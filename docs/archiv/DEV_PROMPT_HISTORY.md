@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-02 bodenrunde-von-selbst-an
+
+### EINGELESEN
+- Manuel, 2026-11-21: „wenn dadurch die gemoetrie besser an das hinkommt was gefordert ist .. muss der
+  benutzer darauf hingewiesen werden und der hacken muss gesetzt werden ! aber halt mit dem hinweis "hey
+  ... das dauert nen bissi länger"“ – 2026-11-27: „ok mach die zwei unfertigen arbeiten .. fang damit an..“
+
+### DATEIEN
+- `camaddon/gui_bearbeitung.py` (_haken_nach_vorschau, _bodenrunde_anhaken), `camaddon/schlichten3d_bahn.py`
+  (Schlichtbahn.bodenrunde_minuten), `translations/*.json`, `help/*/bearbeitung.html`,
+  `tests/gui/szenario_bodenrunde.py`, `package.xml` 0.390.0.
+
+### ERGEBNIS
+- „Zum Schluss eine Runde auf dem Teilboden“ hakt sich je Assistent einmal von selbst an, sobald die
+  Vorschau zeigt, dass sie am Fuß etwas wegnimmt; am Haken steht „– dauert 0,2 min länger“ (Kuppel R 20,
+  Kugel Ø 6: 3,54 → 3,76 min, Rest an der Unterkante 1,3 → 1 mm). Abgewählt bleibt abgewählt.
+- Behoben auf dem Weg (der Stand vom 21.11.): Das Anhaken startete die Vorschau mitten im laufenden
+  Durchgang neu; gemerkt wurde dabei eine leere Vorschau, die beim Abwählen (dieselben Werte wie zuerst)
+  wiederkam – der Haken verschwand. Jetzt hakt es erst nach dem Durchgang an.
+- Geprüft im Wochen-Build 26.11.: szenario_bodenrunde (Bild 0_von_selbst angesehen), test_schlichten3d,
+  test_sprache.
 ## P-2026-11-27-01 wochen-build-26-11-sauberer-stand
 
 ### EINGELESEN

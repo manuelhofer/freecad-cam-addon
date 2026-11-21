@@ -1,4 +1,5 @@
-# Der Haken „Zum Schluss eine Runde auf dem Teilboden“ am 3D-Schlichten (vorbelegt aus): Eine
+# Der Haken „Zum Schluss eine Runde auf dem Teilboden“ am 3D-Schlichten (von selbst an, wenn die
+# Runde etwas wegnimmt, mit der Mehrzeit am Haken; abgewählt bleibt abgewählt): Eine
 # Kuppel R 20, die am Teilboden endet (Kugel um (0, 0, −10), unten bei z 0 abgeschnitten), T3 eine
 # Kugel Ø 6. Die Kuppel anklicken, „Bearbeitung“, „Alles vorschlagen“:
 # 1. Im Schritt „Schlichten“ steht unter „3D-Schlichten“ → „Werte ändern“ der Haken, nicht
@@ -87,19 +88,33 @@ def schritte(h):
         return
     h.pruefe(block.aktiv() and block.fraeser().nummer == 3, "3D-Schlichten nicht mit T3")
     h.pruefe(not kasten.isHidden() and kasten.isEnabled(), "Haken verborgen trotz Rest")
-    h.pruefe(not kasten.isChecked(), "Haken vorbelegt an")
-    h.pruefe(kasten.text() == "Zum Schluss eine Runde auf dem Teilboden", f"{kasten.text()!r}")
+    # Von selbst an, weil die Runde hier etwas wegnimmt – mit der Mehrzeit am Haken (Manuel,
+    # 2026-11-21). Abgewählt bleibt abgewählt.
+    yield from _gerechnet(h, panel)
+    h.pruefe(kasten.isChecked(), "Haken nicht von selbst an")
+    h.pruefe(
+        kasten.text().startswith("Zum Schluss eine Runde auf dem Teilboden – dauert ")
+        and kasten.text().endswith(" min länger"),
+        f"{kasten.text()!r}",
+    )
+    h.pruefe(getattr(block.vorschau, "bodenrunden", None) == 1, "von selbst an, aber keine Runde")
     h.pruefe(panel.restschlichten.haken_felder["bodenrunde"].isHidden(), "Haken im Restschlichten")
-    ohne = block.vorschau
-    h.pruefe(getattr(ohne, "bodenrunden", None) == 0, "ohne Haken eine Runde")
-    satz_ohne = block.ergebnis.text()
-    vorher = _hoehe(satz_ohne)
-    print(ascii(f"ohne: {satz_ohne!r}"), flush=True)
     panel.seite_zeigen(beta.abschnitt(block) + beta.ERSTER_ABSCHNITT)
     yield 800
     panel._beta_werte["schlichten3d"][2].setChecked(True)  # „Werte ändern“ aufklappen
     yield 1500
     h.pruefe(kasten.isVisible(), "Haken unter „Werte ändern“ nicht zu sehen")
+    h.bild("0_von_selbst", panel.form)
+    kasten.setChecked(False)
+    yield from _gerechnet(h, panel)
+    yield from h.warte_auf(lambda: block.vorschau is not None, 120000)
+    h.pruefe(not kasten.isChecked(), "abgewählt, aber wieder an")
+    h.pruefe(kasten.text() == "Zum Schluss eine Runde auf dem Teilboden", f"{kasten.text()!r}")
+    ohne = block.vorschau
+    h.pruefe(getattr(ohne, "bodenrunden", None) == 0, "ohne Haken eine Runde")
+    satz_ohne = block.ergebnis.text()
+    vorher = _hoehe(satz_ohne)
+    print(ascii(f"ohne: {satz_ohne!r}"), flush=True)
     h.bild("1_ohne", panel.form)
 
     # --- 2. Mit Haken ---------------------------------------------------------------------------
@@ -113,7 +128,8 @@ def schritte(h):
     if mit is not None and getattr(mit, "bodenrunden", 0):
         tief = min(p.z for p in mit.punkte)
         h.pruefe(abs(tief) < 1e-6, f"tiefste Spitze {tief}")
-        print(ascii(f"Zeit: {ohne.zeit:.2f} -> {mit.zeit:.2f} min"), flush=True)
+        if ohne is not None:
+            print(ascii(f"Zeit: {ohne.zeit:.2f} -> {mit.zeit:.2f} min"), flush=True)
     h.pruefe(
         vorher is not None and nachher is not None and nachher < vorher,
         f"Rest an der Unterkante: {vorher} -> {nachher}",

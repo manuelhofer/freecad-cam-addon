@@ -3998,7 +3998,8 @@ class _Schlichten3D(_Strategie):
                 True,
             ),
             # Zum Schluss eine Runde mit der Spitze auf dem Teilboden (schlichten3d_bahn.
-            # _bodenrunde) – eine neue Bahn, darum vorbelegt aus, bis Manuel sie im Bild sieht.
+            # _bodenrunde) – verborgen, bis die Vorschau zeigt, dass sie etwas wegnimmt; dann
+            # von selbst an, mit der Mehrzeit am Haken (_haken_nach_vorschau; Manuel, 2026-11-21).
             ("bodenrunde", tr("ba.s3.bodenrunde"), tr("ba.s3.bodenrunde.tooltip"), False),
         )
 
@@ -5309,9 +5310,37 @@ class _Block:
             if sichtbar:
                 # Verborgen sperrt haken_pruefen ihn und hängt „– geht …“ an – er geht immer.
                 text, tooltip = self._haken_texte["bodenrunde"]
+                # Manuel, 2026-11-21: „wenn dadurch die gemoetrie besser an das hinkommt was
+                # gefordert ist .. muss der benutzer darauf hingewiesen werden und der hacken muss
+                # gesetzt werden ! aber halt mit dem hinweis "hey ... das dauert nen bissi
+                # länger"“ – je Assistent einmal von selbst an; wer abwählt, bleibt dabei. Am Haken
+                # steht, wie viel länger es dauert.
+                if not getattr(self.panel, "_bodenrunde_gehakt", False):
+                    self.panel._bodenrunde_gehakt = True
+                    if not kasten.isChecked():
+                        # Erst nach diesem Lauf: Das Anhaken startet die Vorschau neu und leert
+                        # dabei block.vorschau – mitten im Lauf gemerkt, kam beim Abwählen (dieselben
+                        # Werte wie zuerst) eine leere Vorschau aus dem Merker, der Haken verschwand.
+                        QtCore.QTimer.singleShot(0, self._bodenrunde_anhaken)
+                mehr = float(getattr(self.vorschau, "bodenrunde_minuten", 0.0) or 0.0)
+                if kasten.isChecked() and mehr > 0:
+                    minuten = f"{max(mehr, 0.1):.1f}".replace(".", tr("zahl.komma"))
+                    text = tr("ba.s3.bodenrunde.laenger", text=text, minuten=minuten)
                 kasten.setText(text)
                 kasten.setToolTip(tooltip)
                 kasten.setEnabled(True)
+
+    def _bodenrunde_anhaken(self):
+        """Hakt „Zum Schluss eine Runde auf dem Teilboden“ an (_haken_nach_vorschau) – nicht, wenn
+        das Fenster inzwischen zu ist."""
+        kasten = getattr(self, "haken_felder", {}).get("bodenrunde")
+        if kasten is None or getattr(self.panel, "geschlossen", False):
+            return
+        try:
+            if not kasten.isChecked():
+                kasten.setChecked(True)  # rechnet die Vorschau neu
+        except RuntimeError:  # Qt hat den Kasten schon abgebaut
+            pass
 
     def werte(self):
         werte = {feld: self.wert(feld) for feld in self.felder}

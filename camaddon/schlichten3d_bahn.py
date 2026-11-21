@@ -171,6 +171,7 @@ class Schlichtbahn:
     winkel: float = None  # Zeilen im Winkel: Grad zu X (dann `laengs_x` im gedrehten Teil)
     unterkante: object = None  # Unterkante: der Rest, den der Teilboden stehen lässt; None: keiner
     bodenrunden: int = 0  # die Runden mit der Spitze auf dem Teilboden am Schluss (_bodenrunde)
+    bodenrunde_minuten: float = 0.0  # so viel länger dauert die Bahn mit diesen Runden
     # Die gewählten Flächen reichen bis an den Teilboden (dort nahm er ihnen Lagen): Dann kann eine
     # Runde auf dem Boden etwas wegnehmen, auch wenn das grobe Raster der Vorschau keinen Rest an
     # der Unterkante sieht (Rippe mit 80° Schräge: in der Vorschau keiner, fertig 0,22 mm).
@@ -1065,7 +1066,13 @@ def _mit_bodenrunde(bahn, runden, raster, w):
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
     z_min = min(bahn.z_min, min(float(np.min(t[:, 2])) for t, _zu in runden))
     return replace(
-        bahn, punkte=punkte, laenge=laenge, zeit=zeit, z_min=z_min, bodenrunden=len(runden)
+        bahn,
+        punkte=punkte,
+        laenge=laenge,
+        zeit=zeit,
+        z_min=z_min,
+        bodenrunden=len(runden),
+        bodenrunde_minuten=max(zeit - bahn.zeit, 0.0),
     )
 
 

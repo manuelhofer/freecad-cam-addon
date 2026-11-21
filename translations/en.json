@@ -3492,6 +3492,8 @@
     "ba.s3.spirale": "Under the rim as a spiral downwards",
     "ba.s3.spirale.tooltip": "If the ball goes all the way round under the rim at every height, it does not run contour by contour but spirals down: once round at the top, then one contour lower per turn, once round at the bottom – no step from contour to contour. Where it does not go all the way round, it stays with contours.",
     "ba.s3.bodenrunde": "Finish with one pass on the part floor",
+    "ba.s3.bodenrunde.laenger": "{text} – takes {minuten} min longer",
+    "zahl.komma": ".",
     "ba.s3.bodenrunde.tooltip": "At the end the ball runs once around the bottom edge, the tip exactly on the bottom of the part, never below it. Otherwise the rows end at different heights above it – with the pass the rest at the bottom edge is everywhere as small as this ball allows. Takes a little longer.",
     "hs.fehler.keine": "No face selected – click the walls and fillets under the rim in 3D.",
     "hs.fehler.kugel": "The wall under the rim needs a ball end mill.",

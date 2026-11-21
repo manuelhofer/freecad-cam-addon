@@ -3492,6 +3492,8 @@
     "ba.s3.spirale": "Unter dem Rand als Spirale hinab",
     "ba.s3.spirale.tooltip": "Geht die Kugel unter dem Rand in jeder Höhe rundum, fährt sie nicht Linie für Linie, sondern als Spirale hinab: einmal rundum oben, dann je Umdrehung eine Linie tiefer, einmal rundum unten – ohne Absatz von Linie zu Linie. Wo es nicht rundum geht, bleibt es bei den Linien.",
     "ba.s3.bodenrunde": "Zum Schluss eine Runde auf dem Teilboden",
+    "ba.s3.bodenrunde.laenger": "{text} – dauert {minuten} min länger",
+    "zahl.komma": ",",
     "ba.s3.bodenrunde.tooltip": "Die Kugel fährt am Ende einmal um die Unterkante, die Spitze genau auf dem Teilboden, nie darunter. Die Zeilen enden sonst unterschiedlich weit darüber – mit der Runde wird der Rest an der Unterkante überall so klein, wie es mit dieser Kugel geht. Dauert etwas länger.",
     "hs.fehler.keine": "Keine Fläche gewählt – die Wände und Rundungen unter dem Rand im 3D anklicken.",
     "hs.fehler.kugel": "Für die Wand unter dem Rand braucht es einen Kugelfräser.",

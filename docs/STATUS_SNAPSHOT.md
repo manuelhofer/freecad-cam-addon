@@ -538,10 +538,7 @@ post_211126_13_wochenupdate). Zwei Arbeiten liegen UNFERTIG und ungepusht auf ei
 - `rundgewinde` (Arbeitsbaum `.claude/worktrees/wf_9dac7ff4-80b-1`, Commits bb00ec52, 6b84547a): Kern und
   Assistent gebaut, der zweite Bauer wurde angehalten – Prüfungen/Szenario nicht bestätigt, kein Zweifler.
   Weiter: `$S/wf_rundgewinde2.js` als Vorlage (Skript im Scratchpad, sonst aus dem Verlauf der Sitzung).
-- `bodenrunde-von-selbst` (in wt_f52): Manuel, 21.11.: „wenn dadurch die gemoetrie besser an das hinkommt
-  was gefordert ist .. muss der benutzer darauf hingewiesen werden und der hacken muss gesetzt werden ! aber
-  halt mit dem hinweis "hey ... das dauert nen bissi länger"“. Haken geht von selbst an und zeigt „dauert
-  0,2 min länger“; FEHLER: nach dem Abwählen bekommt der Block keine Vorschau mehr (szenario_bodenrunde rot).
+- `bodenrunde-von-selbst`: **erledigt in 0.390.0** (P-2026-11-27-02).
 Danach: Hobeln an der Drehmaschine (C4 + C1), Rohr ungeschwenkt unter TRAORI/M128.
 
 **Auftrag vom 2026-11-21 – Rundgewinde außen fräsen (wörtlich im Verlauf P-2026-11-21-06), in Arbeit (Zweig
