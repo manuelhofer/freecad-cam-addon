@@ -107,6 +107,18 @@ def wendel(dokument, job_name, laengs, radial):
     return vw.erkennen(netz, laengs, radial)
 
 
+def rundgewinde(dokument, job_name, laengs, radial):
+    """(Gewinde, Kennung des Modells) am Teil des Jobs (rundgewinde.Gewinde oder None) – für das
+    Angebot „Rundgewinde“ im Assistenten (W-043). Die Schnitte verteilt auf die Nebenrechner
+    (rundgewinde.erkennen_verteilt; hier ein Unterpool)."""
+    from . import rundgewinde as rg
+    from . import rundgewinde_operation as ro
+
+    job = _job(dokument, job_name)
+    form = vs._teil(job.Model.Group)
+    return rg.erkennen_verteilt(form, laengs, radial), ro.modellkennung(form)
+
+
 def rest(
     dokument,
     job_name,

@@ -807,7 +807,10 @@ def rundung(g, form, zustellung, kammhoehe=KAMMHOEHE, r_oben=None, seitlich=None
                 stufen.extend((float(u), r_stufe) for u in lagen)
         k += 1
     lagen = _ohne_doppelte(stufen + fertig)
-    return Plan(lagen, form, stufen=len(stufen), bereiche=b, extra={"passt": passt})
+    # Tiefen: die Stufen (je Tiefe eine oder mehrere Bahnen nebeneinander) und die fertige Tiefe.
+    tiefen = len({r for _u, r in stufen}) + 1
+    extra = {"passt": passt, "tiefen": tiefen}
+    return Plan(lagen, form, stufen=len(stufen), bereiche=b, extra=extra)
 
 
 def kanten(g, form, weg, kammhoehe=KAMMHOEHE, vorher=()):
@@ -1063,3 +1066,60 @@ def bahn(g, form, lagen, enden, schritt_grad=SCHRITT_GRAD, kammhoehe=0.0):
         kammhoehe,
         wendel_bahnen=len(lagen) * g.gaenge,
     )
+
+
+# --- Die Vorschau im Assistenten ---------------------------------------------------------------
+
+
+@dataclass
+class Vorschau:
+    """Beide Schritte grob genug für das Fenster – genau wie die Operationen (dieselben Bahnen)."""
+
+    rundung: object = None  # vierachs_bahn.Schlichtbahn
+    kanten: object = None
+    lagen_rundung: list = field(default_factory=list)
+    lagen_kanten: list = field(default_factory=list)
+    stufen: int = 0  # Tiefen der Rundung (Stufen nach ap und die fertige Tiefe)
+    rest_grund: float = 0.0
+    rest_kanten: float = 0.0
+    eindringen: float = 0.0
+    satz: str = ""  # was nicht geht (leer: es geht)
+    satz_kanten: str = ""  # die Kanten gehen nicht so (die Rundung schon)
+
+
+def vorschau(
+    g, kugel, kanten_form, weg, zustellung, seitlich, kammhoehe, enden_kugel, enden_kanten
+):
+    """Schritt 1 mit der Kugel `kugel`, Schritt 2 mit `kanten_form` auf dem Weg `weg` (None: ohne
+    Kanten) – Bahnen, Rest und Eindringen gegen das Profil. Auch für einen Nebenrechner (nur Daten
+    hinein und heraus)."""
+    plan_r = rundung(g, kugel, zustellung, kammhoehe, r_oben=enden_kugel.stange_radius,
+                     seitlich=seitlich)  # fmt: skip
+    if plan_r.satz:
+        return Vorschau(satz=plan_r.satz)
+    b = plan_r.bereiche
+    try:
+        bahn_r = bahn(g, kugel, plan_r.lagen, enden_kugel, kammhoehe=kammhoehe)
+    except ValueError as fehler:
+        return Vorschau(satz=str(fehler))
+    ergebnis = Vorschau(
+        rundung=bahn_r, lagen_rundung=plan_r.lagen, stufen=plan_r.extra.get("tiefen", 1)
+    )
+    schritte = [(kugel, plan_r.lagen)]
+    ergebnis.rest_grund, _e = abweichung(g, schritte, stellen(b.grund))
+    if kanten_form is not None and (b.kante_links or b.kante_rechts):
+        plan_k = kanten(g, kanten_form, weg, kammhoehe, vorher=schritte)
+        if plan_k.satz:
+            ergebnis.satz_kanten = plan_k.satz
+        else:
+            try:
+                ergebnis.kanten = bahn(g, kanten_form, plan_k.lagen, enden_kanten)
+                ergebnis.lagen_kanten = plan_k.lagen
+                schritte.append((kanten_form, plan_k.lagen))
+            except ValueError as fehler:
+                ergebnis.satz_kanten = str(fehler)
+    kante = np.concatenate([stellen(b.kante_links), stellen(b.kante_rechts)])
+    if len(kante):
+        ergebnis.rest_kanten, _e = abweichung(g, schritte, kante)
+    _r, ergebnis.eindringen = abweichung(g, schritte)
+    return ergebnis

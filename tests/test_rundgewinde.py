@@ -279,6 +279,24 @@ except ValueError as satz:
     print("Satz:", satz)
     pruefe("weiter heraus" in str(satz), f"Satz: {satz}")
 
+# --- Die Vorschau im Assistenten (gui_rundgewinde, auf einem Nebenrechner) ----------------------
+enden = rg.Enden(20.0, g.teil_vorne + 1.0, g.teil_hinten - 40.0, 3.0)
+v = rg.vorschau(g, kugel4, radien, rg.RADIENFRAESER, 0.5, 0.4, 0.02, enden, enden)
+print(
+    f"Vorschau: Rundung {v.rundung.wendel_bahnen} Bahnen in {v.stufen} Tiefen, Kanten "
+    f"{v.kanten.wendel_bahnen if v.kanten else 0}, Rest {v.rest_grund:.4f}/{v.rest_kanten:.4f}"
+)
+pruefe(
+    not v.satz and v.stufen == 6 and v.kanten is not None and v.kanten.wendel_bahnen == 2,
+    f"Vorschau: {v.satz!r}, {v.stufen} Tiefen",
+)
+pruefe(
+    v.rest_grund <= rg.TOLERANZ and v.rest_kanten <= rg.TOLERANZ and v.eindringen <= 0.005,
+    f"Vorschau: Rest {v.rest_grund}, {v.rest_kanten}, Eindringen {v.eindringen}",
+)
+v5 = rg.vorschau(g, ff.kugel(2.5), radien, rg.RADIENFRAESER, 0.5, 0.4, 0.02, enden, enden)
+pruefe(v5.rundung is None and "Ø 4" in v5.satz, f"Vorschau Ø 5: {v5.satz!r}")
+
 print(f"Dauer {time.time() - beginn:.1f} s")
 if fehler:
     print(f"{len(fehler)} Fehler")

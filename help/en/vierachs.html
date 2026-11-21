@@ -198,6 +198,26 @@ again)</b> – every row on its own, climb milling, the cutter lifts in between.
 they are back in the list.</li>
 </ul>
 
+<h3>Step 2: mill round thread</h3>
+<p>If the part has a round thread (a helix with a rounded root, the turns side by side),
+<b>Mill round thread</b> appears ticked by itself – lead, depth and edges are shown below it,
+measured from sections of the model (to 0.001 mm per turn). Every pass is a helix with exactly
+this lead; C only turns in one direction.</p>
+<ol>
+<li><b>Rounding</b> – the ball through the middle of the helix, step by step (<b>Depth per
+step</b>, empty: ap of its application), finally the root finished. If the ball fits the root
+exactly, one pass does it there; a smaller one runs it in passes side by side. If it is too big,
+a sentence says which one fits.</li>
+<li><b>Edges</b> – the rounded top edges: with the <b>corner-rounding cutter</b> one pass per edge
+(preselected if one with the edge radius is there), otherwise with the <b>ball in single
+steps</b>, pass beside pass by the <b>scallop height</b>. If a tool is missing, the button leads
+to the tool manager.</li>
+</ol>
+<p><b>Overrun at the back</b> (empty 3 mm): this far behind the part the thread is still
+finished, in the bar – for parting off. At the front every pass starts in the air in front of the
+face. If the bar does not stick out of the chuck far enough for it, a sentence says so. The
+preview shows the passes in the part (rounding blue, edges orange) and the time. In the job:
+“Round thread rounding T…” and “Round thread edges T…”.</p>
 <h3>Step 2: all-round roughing</h3>
 <p>The bar is removed all round down to the finishing allowance – in layers,
 with a cutter pointing at the axis from outside while the rotary axis

@@ -66,6 +66,7 @@ from . import aufloesung as au
 from . import bestueckung as bs
 from . import formteile as ft
 from . import fraeserform as ff
+from . import gui_rundgewinde as grg
 from . import halter as hl
 from . import job_schnittwerte as js
 from . import magazin as mg
@@ -1194,6 +1195,7 @@ class VierachsPanel:
             return False  # „Weiter“: das Fenster bleibt offen
         schruppen, schlichten = self._gewaehlt()
         bearbeitung = schruppen or schlichten or self.plan_an() or self.entgraten_an()
+        bearbeitung = bearbeitung or self.rundgewinde.an()
         if bearbeitung and not self._bearbeitung_pruefen():
             return False  # der Grund steht rot im Fenster
         # Job und Stange: ein Schritt Rückgängig. Die Bearbeitungen kommen in einem eigenen
@@ -1263,7 +1265,8 @@ class VierachsPanel:
             return False
         rest = self._rest_auftrag
         return (
-            self._vorschau_uhr.isActive()
+            self.rundgewinde.rechnet_noch()
+            or self._vorschau_uhr.isActive()
             or any(not a.erledigt for a in self._vorschau_auftraege.values())
             or (rest is not None and not rest.erledigt)
         )
@@ -1286,6 +1289,9 @@ class VierachsPanel:
         self._uhr.stop()
         self._vorschau_uhr.stop()
         self._vorschau_abbrechen()
+        block = getattr(self, "rundgewinde", None)
+        if block is not None:
+            block.schliessen()
         if self.einfahren:
             self.einfahren.stopp()
         self._farben_zurueck()
@@ -1646,6 +1652,9 @@ class VierachsPanel:
         knoepfe.addWidget(self.knopf_flaechen_leeren)
         knoepfe.addStretch()
         aufbau.addWidget(zeile)
+
+        # --- Rundgewinde (W-043): von selbst angeboten, wenn das Teil eines hat ---
+        self.rundgewinde = grg.Block(self, aufbau, haken, grau, gelb, klappbar, _Reihen)
 
         # --- Rundum schruppen ---
         self.mit_schruppen = haken(
@@ -2022,7 +2031,7 @@ class VierachsPanel:
         self.abstandsfelder = abstaende.widget
         aufbau.addWidget(self.abstandsfelder)
         # Die Beschriftungen aller Blöcke gleich breit: die Felder stehen untereinander.
-        bloecke = (oben, schruppen, schlichten, plan, entgraten, abstaende)
+        bloecke = (oben, self.rundgewinde.reihen, schruppen, schlichten, plan, entgraten, abstaende)
         breite = max(r.breite_beschriftung() for r in bloecke)
         for reihen in bloecke:
             reihen.raster.setColumnMinimumWidth(0, breite)
@@ -2454,6 +2463,7 @@ class VierachsPanel:
             )
             self._schlichten_setzen(self._schlichten_vorschlag)
         self._schlichten_vorschlagen()
+        self.rundgewinde.pruefen()  # erkennt auf einem Nebenrechner, kommt dann von selbst
 
     def werkstoff(self):
         """Kennung des gewählten Werkstoffs, oder wz.ALLE."""
@@ -4831,7 +4841,7 @@ class VierachsPanel:
         self.schlichten_messstopp.setEnabled(beide)
         self.schlichten_messstopp.setVisible(self.zu_aendern is None)
         bearbeitung = schruppen or schlichten or self.plan_an() or self.entgraten_an()
-        self.abstandsfelder.setEnabled(bearbeitung)
+        self.abstandsfelder.setEnabled(bearbeitung or self.rundgewinde.an())
         self.hinweis_bearbeitung.setText("")
         self._lage_zeigen()
         if bearbeitung:
@@ -5916,6 +5926,9 @@ class VierachsPanel:
                         abstand,
                     )
                 )
+        block = getattr(self, "rundgewinde", None)
+        if block is not None:
+            bedarf.extend(block.bedarf())
         if self.zu_aendern is not None and self.job is not None:
             for op in js.operationen(self.job):
                 if vo.ist_rundum(op) and op is not self.zu_aendern:
@@ -6024,6 +6037,9 @@ class VierachsPanel:
             return False
         if self.entgraten_an() and (self.entgratfraeser() is None or self.entgrateinsatz() is None):
             return False
+        block = getattr(self, "rundgewinde", None)
+        if block is not None and not block.kann_anlegen():
+            return False
         return not self.hinweis_bearbeitung.text()
 
     def werkzeugverwaltung(self, nummer=None):
@@ -6082,6 +6098,8 @@ class VierachsPanel:
         ):
             self._vorschau_rechnen()
             self._vorschau_abwarten()
+        if not self.rundgewinde.fertig_rechnen():
+            return False
         if schruppen and (
             self.fraeser() is None or self.einsatz() is None or self.vorschau is None
         ):
@@ -6120,8 +6138,11 @@ class VierachsPanel:
         )
         plan_abstaende = (self._ueberlauf_fuer(self.planfraeser()), abstand, sicherheit)
         entgrat_abstaende = (self._ueberlauf_fuer(self.entgratfraeser()), abstand, sicherheit)
-        anzahl = sum(1 for an in (schruppen, schlichten, plan, entgraten) if an)
-        if anzahl > 1 and (plan or entgraten):
+        rundgewinde = self.rundgewinde.an()
+        anzahl = sum(1 for an in (schruppen, schlichten, plan, entgraten, rundgewinde) if an)
+        if rundgewinde and anzahl == 1:
+            name = tr("rg.transaktion")
+        elif anzahl > 1 and (plan or entgraten or rundgewinde):
             name = tr("va.transaktion.mehrere")
         elif schruppen and schlichten:
             name = tr("va.transaktion.beide")
@@ -6177,6 +6198,9 @@ class VierachsPanel:
                     )
                     self._aufloesung_setzen(neu_schruppen)
                     angelegt.append(neu_schruppen)
+                    uhren.atmen()
+                if rundgewinde:  # nach dem Schruppen: erst die Rundung, dann die Kanten
+                    angelegt.extend(self.rundgewinde.anlegen(achse))
                     uhren.atmen()
                 if schlichten:
                     tc_davor = tc if schruppen else None
