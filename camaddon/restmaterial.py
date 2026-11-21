@@ -976,8 +976,14 @@ def _zentrier_fase(op):
 
 def operationsarten_rundum():
     """Wie job_schnittwerte.operationsart() „Rundum schruppen“, „Rundum schlichten“, „Plan
-    indexiert“ und „Rundum entgraten“ nennt (die Namen ihrer Module)."""
-    return ("vierachs_operation", "vierachs_schlichten", "vierachs_plan", "vierachs_entgraten")
+    indexiert“, „Rundum entgraten“ und „Rundgewinde“ nennt (die Namen ihrer Module)."""
+    return (
+        "vierachs_operation",
+        "vierachs_schlichten",
+        "vierachs_plan",
+        "vierachs_entgraten",
+        "rundgewinde_operation",
+    )
 
 
 # --- Der Quader (W-006 S3d) ----------------------------------------------------------------

@@ -302,7 +302,7 @@ def gewaehlte_operation(dokument):
     seine erste Rundum-Operation; sonst None."""
     jobs = js.jobs(dokument)
     for objekt in FreeCADGui.Selection.getSelection(dokument.Name):
-        if vo.ist_rundum(objekt):
+        if vo.ist_rundum(objekt) and type(objekt.Proxy).__name__ != "Rundgewinde":
             return objekt
         job = next(
             (j for j in jobs if objekt is j or objekt is getattr(j, "Operations", None)), None
@@ -310,7 +310,11 @@ def gewaehlte_operation(dokument):
         if job is not None:
             operationen = js.operationen(job)
             gefunden = [o for o in operationen if vo.ist_schruppen(o)]
-            gefunden += [o for o in operationen if vo.ist_rundum(o)]
+            gefunden += [
+                o
+                for o in operationen
+                if vo.ist_rundum(o) and type(o.Proxy).__name__ != "Rundgewinde"
+            ]
             if gefunden:
                 return gefunden[0]
     return None

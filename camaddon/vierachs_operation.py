@@ -850,10 +850,15 @@ def _vorgeschlagener_name(name):
 
 def ist_rundum(op):
     """Ist `op` eine 4-Achs-Operation des Addons: „Rundum schruppen“, „Rundum schlichten“
-    (vierachs_schlichten), „Plan indexiert“ (vierachs_plan) oder „Rundum entgraten“
-    (vierachs_entgraten)?"""
+    (vierachs_schlichten), „Plan indexiert“ (vierachs_plan), „Rundum entgraten“
+    (vierachs_entgraten) oder „Rundgewinde“ (rundgewinde_operation)?"""
     name = type(getattr(op, "Proxy", None)).__name__
-    return ist_schruppen(op) or name in ("RundumSchlichten", "PlanIndexiert", "RundumEntgraten")
+    return ist_schruppen(op) or name in (
+        "RundumSchlichten",
+        "PlanIndexiert",
+        "RundumEntgraten",
+        "Rundgewinde",
+    )
 
 
 def ist_schruppen(op):

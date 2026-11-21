@@ -55,6 +55,8 @@ EINSATZ_NACH_OPERATION = {
     "vierachs_schlichten": (wz.SCHLICHTEN,),  # „Rundum schlichten“ (W-003 V5)
     "vierachs_plan": (wz.PLANEN, wz.SCHRUPPEN, wz.SCHLICHTEN),  # „Plan indexiert“ (W-003 V4c)
     "vierachs_entgraten": (wz.FASEN, wz.SCHLICHTEN, wz.SCHRUPPEN),  # „Rundum entgraten“ (V4d)
+    # „Rundgewinde“ (W-043): Kugel – Schlichten, Radienfräser – Verrunden
+    "rundgewinde_operation": (wz.SCHLICHTEN, wz.VERRUNDEN, wz.SCHRUPPEN),
     "bohrung": (wz.SCHRUPPEN, wz.SCHLICHTEN, wz.PLANEN),  # „Bohrung fräsen“ (W-006 S3g)
     "ringnut": (wz.VOLLNUT,),  # „Ringnut fräsen“: Scheiben-/T-Nutenfräser (Spezifikation 13.7)
     "hobeln": (wz.HOBELN,),  # „Dichtnut hobeln“: Stoßwerkzeug, Hub (Spezifikation 13.10)
