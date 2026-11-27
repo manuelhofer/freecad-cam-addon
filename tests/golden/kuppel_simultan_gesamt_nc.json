@@ -1,6 +1,6 @@
 {
-  "sha256": "39dfef067c19884349754376a945a0fb6c4143b010a65570e6be81f488984bb1",
+  "sha256": "7ccbd5e5c792fdc47fafa1a559e2e17462f4626b555d8c357c0f228552f302a5",
   "nc_saetze": 3712,
-  "geladene_punkte_sha256": "5dd4ec7be9bedf6327804d4b9ead729bf00eca406ddaee08bad1dd002b02fa7b",
-  "geladene_befehle_sha256": "896b293cd22b327eaa354f1c13a3546ed570cfe599f32170828bc76a0de13205"
+  "geladene_punkte_sha256": "fe8522f0a987c2e611ff66c38234c378430cb7f8850877aaed5b7bc0dbf35807",
+  "geladene_befehle_sha256": "3fd55986167652e846f72421cde131f2e814ef3b424f54aa5bedb7093ebcdd58"
 }

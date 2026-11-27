@@ -1,10 +1,10 @@
 {
   "punkte": 3538,
-  "sha256": "c370ff45d16d3cf01e88c0b1bfa575aec194a8609eb0cb458d14429b411a75fd",
-  "zeit_s": 94.40460903198671,
+  "sha256": "fc5aeca7a26f2f21beefd4116df5259dc5f448720c1afa661b20a2cf4a50a4e4",
+  "zeit_s": 94.43973177935068,
   "rest_mm": 0.017734135811949714,
   "befehle": 3606,
-  "befehle_sha256": "72ce1af126f8e01445f52881c2bccff1af25d716789573f1a0d3c71f8fe78269",
+  "befehle_sha256": "3f03268011d032b98dbbfdb5e8f8fcd4b880aede9842abc979a0ebd9c0826c8c",
   "stichprobe": [
     [
       -1.423424,
@@ -340,6 +340,6 @@
       0.0
     ]
   ],
-  "rechenzeit_s": 11.036551060999045,
+  "rechenzeit_s": 17.59865318199445,
   "spitzenspeicher_python_mb": null
 }

@@ -20,9 +20,17 @@ import FreeCADGui as Gui
 # Im Wochen-Build 2026.11.11 (27.1 dev vom 10.11.) testLollipopBallOnAShaft: im Fenster ist der
 # Hüllkasten des Körpers 0,002 mm kleiner als erwartet (2,99806 statt 3) – genauso ohne das Addon
 # (im Fenster mit leerem Profil nachgesehen, 2026-11-11; ohne Fenster grün).
+# Im Wochen-Build 2026.11.26 (27.1 dev vom 26.11.) dazu im Fenster: test000_setup_is_headless von
+# TestPathJobRemove (prüft FreeCAD.GuiUp == False – im Fenster immer rot) und testTopEdge /
+# testBottomEdgeOverCone von TestPathHelixSteppedHole (finden die Kante Ø 14 nicht: StopIteration) –
+# alle drei genauso ohne das Addon (TestCAMApp im Fenster mit leerem Profil, 2026-11-27; ohne
+# Fenster grün).
 BEKANNT_JE_VERSION = {
     (27, 1): {
         "CAMTests.TestPathToolBit.TestPathToolBitDerivedShapes.testLollipopBallOnAShaft",
+        "CAMTests.TestPathJobRemove.TestPathJobRemove.test000_setup_is_headless",
+        "CAMTests.TestPathHelix.TestPathHelixSteppedHole.testTopEdge",
+        "CAMTests.TestPathHelix.TestPathHelixSteppedHole.testBottomEdgeOverCone",
     },
     (1, 1): {
         "CAMTests.TestPathOpUtil.TestPathOpUtil.test46",

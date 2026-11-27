@@ -12,6 +12,33 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-01 wochen-build-26-11-sauberer-stand
+
+### EINGELESEN
+- Manuel, 2026-11-27: „Bitte die aktuelle Weekly runterladen“ – „lass schonmal die üblichen tests gegen
+  das wochenbuild laufen“ – „schau das das alles laeuft was jetzt irgendwie komisch ist so das erstmal
+  wieder ein sauberer stand da ist ! aber noch nicht weiter bauen“.
+
+### DATEIEN
+- `tests/golden/` (kuppel_simultan, kuppel_simultan_gesamt(_nc), simultan_folge,
+  welle_absatz_schlichten(_linien)@occ-8.0), `tests/test_vierachs_schlichten.py`,
+  `tests/gui/szenario_cam_eigene_pruefungen.py`.
+
+### ERGEBNIS
+- Wochen-Build 2026.11.26 (FreeCAD 27.1 dev, Revision 20261126) geholt, Starter nachgezogen. Darin
+  OpenCascade 8.0.2 statt 8.0.1.
+- Voller Lauf auf 8cd47793 (0.389.0): 151 von 156 Prüfdateien, 195 von 197 Szenarien grün. Alle Roten nicht
+  das Addon:
+  - fünf Prüfdateien vergleichen bitgenau, OCC 8.0.2 vernetzt um Tausendstel anders (im Build 18.11. alle
+    grün): höchstens 0,000003 mm, eine Bahn 5 Punkte mehr, Zeit 94,40 → 94,44 s; die gespiegelte
+    4-Achs-Bahn 7 Punkte mehr, 0,00002 mm im kleinsten Radius. Referenzen neu geschrieben, die Spiegel-
+    Prüfung lässt Vernetzungsrauschen zu (20 Punkte, 0,0001 mm).
+  - szenario_cam_eigene_pruefungen: drei Prüfungen von FreeCAD (TestPathJobRemove.test000_setup_is_headless,
+    TestPathHelixSteppedHole.testTopEdge / testBottomEdgeOverCone) – genauso rot ohne Addon im Fenster;
+    in die Liste der bekannten.
+  - szenario_bearbeitung: einmal Absturz in FreeCAD (free(): invalid size) beim Schließen des
+    Aufgabenfensters; dreimal wiederholt grün (auch im Build 18.11.).
+- Danach grün: die fünf Prüfdateien, beide Szenarien.
 ## P-2026-11-21-08 antworten-rohr-ungeschwenkt-und-bodenrunde
 
 ### EINGELESEN
