@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-11 schraege-bohrung-wendel-statt-ringe
+
+### EINGELESEN
+- Kein neuer Auftrag. Manuel will die Fläche „halbwechs schick“ (P-2026-11-27-07); beim Übernehmen fiel auf:
+  64 min Fertigfräsen an seinem Testteil, je Höhe hinein, ein Ring, heraus.
+
+### DATEIEN
+- `camaddon/schraege_bohrung_bahn.py` (Fertigwerte.spirale, fertig_planen), `package.xml` 0.397.0.
+
+### ERGEBNIS
+- Das Fertigfräsen der schrägen Bohrung fährt eine durchgehende Wendel von Höhe zu Höhe statt einzelner
+  Ringe; oben und unten je ein ebener Umlauf für saubere Ränder. Keine Ansatzstelle je Höhe an der Wand,
+  der Weg hinein und heraus fällt je Höhe weg: Manuels Testteil mit der Simtek R 1 24,6 → 16,2 m,
+  im Assistenten 64 → 39 min; Lollipop Ø 8 21 min.
+- Zwischen zwei Höhen fährt die Achse so weit hinaus wie auf der engeren (am Rand der Bohrung lag die
+  Schneide gemittelt 0,0029 mm in der Wand – mit der eigenen Prüfung gefunden, jetzt 0).
+- Gemessen (test_schraege_bohrung, 3 Werkzeuge × 2 Teile gegen die echte Fläche): Rest auf den Kämmen
+  ≤ 0,0100 mm bei Kammhöhe 0,01, Eindringen ≤ 0,0014 mm (Netz), eigene Prüfung 0, Hals–Wand wie vorher.
+- Geprüft: test_schraege_bohrung, szenario_schraege_bohrung, szenario_schraege_bohrung_nur_loch.
 ## P-2026-11-27-10 schraege-bohrung-an-der-3-achs-fraese
 
 ### EINGELESEN

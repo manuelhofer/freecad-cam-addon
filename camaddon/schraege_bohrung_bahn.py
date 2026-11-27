@@ -516,6 +516,11 @@ class Fertigwerte:
     vorschub: float = 0.0  # mm/min an der Schneide – für die Zeit; 0: 1000
     eintauchen: float = 0.0
     richtungen: int = 0  # Punkte je Höhenlinie; 0: aus der Kammhöhe (richtungen_fuer)
+    # Eine durchgehende Wendel von Höhe zu Höhe statt einzelner Ringe (oben und unten je ein ebener
+    # Umlauf): keine Ansatzstelle je Höhe an der Wand, und der Weg hinein und heraus fällt je Höhe
+    # weg – an Manuels Testteil mit der Simtek R 1 24,6 → 16,6 m (133 Höhen). Die Wand ist längs der
+    # schrägen Achse gerade, zwischen zwei Ringen liegt das Werkzeug darum genau wie auf ihnen.
+    spirale: bool = True
 
 
 @dataclass
@@ -615,14 +620,18 @@ def fertig_planen(b, werte, namen=()):
     oben = _auf_der_achse(b, u, z_frei)
     punkte.append(bn.Punkt(True, oben[0], oben[1], max(w.sicher, z_frei)))
     punkte.append(bn.Punkt(True, oben[0], oben[1], z_frei))
+    ringe = []  # je Höhe (z_b, Mitte, xs, ys, s) – alle mit derselben ersten Richtung
+    j0 = None
     for z_b, mitte, richtungen, s, luft_schneide, luft_rest in _lagen_verteilt(
         b, u, lagen, n, w.aufmass, uhr
     ):
         if not np.all(np.isfinite(s)) or s.min() < -GLEICH:
             raise ValueError(tr("sb.fehler.zu_gross"))
         # Beginnen, wo die Achse am weitesten hinaus darf: Der Halbkreis von der Mitte bleibt dann
-        # innerhalb des Umlaufs (Thales: jeder seiner Punkte liegt näher an der Mitte als s).
-        j0 = int(np.argmax(s))
+        # innerhalb des Umlaufs (Thales: jeder seiner Punkte liegt näher an der Mitte als s). Mit
+        # der Wendel für alle Höhen dieselbe Stelle (die der ersten) – sonst spränge sie.
+        if j0 is None or not w.spirale:
+            j0 = int(np.argmax(s))
         reihe = np.roll(np.arange(n), -j0)
         s, richtungen = s[reihe], richtungen[reihe]
         luft_schneide, luft_rest = luft_schneide[reihe], luft_rest[reihe]
@@ -631,18 +640,59 @@ def fertig_planen(b, werte, namen=()):
         gerechnet.append((z_b, mitte, richtungen, s))
         xs = mitte[0] + s * np.cos(richtungen)
         ys = mitte[1] + s * np.sin(richtungen)
+        ringe.append((z_b, mitte, xs, ys, s))
+    weiter = int(math.ceil(UEBERLAUF_WINKEL / (360.0 / n)))
+
+    def umlauf(ring, von, bis):
+        nonlocal laenge
+        z_b, _mitte, xs, ys, s = ring
+        for j in list(range(von, n)) + list(range(0, bis + 1)):
+            p = bn.Punkt(False, float(xs[j]), float(ys[j]), z_b, anteil=_anteil(float(s[j]), r_max))
+            laenge += bn.weg(punkte[-1], p)
+            punkte.append(p)
+
+    def hinein(ring):
+        nonlocal laenge
+        z_b, mitte, xs, ys, _s = ring
         # Auf der Achse hinab (von oben oder von der Höhe davor).
         punkte.append(bn.Punkt(False, mitte[0], mitte[1], z_b, eintauchen=True))
         laenge += bn.weg(punkte[-2], punkte[-1])
         # Auf einem Halbkreis tangential an die Wand.
         laenge += _halbkreis(punkte, mitte, (xs[0], ys[0]), z_b, uhr, r_max)
-        # Der Umlauf, ein Stück über den Anfang hinaus.
-        weiter = int(math.ceil(UEBERLAUF_WINKEL / (360.0 / n)))
-        for j in list(range(1, n)) + list(range(0, weiter + 1)):
-            p = bn.Punkt(False, float(xs[j]), float(ys[j]), z_b, anteil=_anteil(float(s[j]), r_max))
-            laenge += bn.weg(punkte[-1], p)
-            punkte.append(p)
-        laenge += _halbkreis(punkte, (punkte[-1].x, punkte[-1].y), mitte, z_b, uhr, r_max)
+
+    def heraus(ring):
+        nonlocal laenge
+        laenge += _halbkreis(punkte, (punkte[-1].x, punkte[-1].y), ring[1], ring[0], uhr, r_max)
+
+    if not w.spirale or len(ringe) < 2:
+        for ring in ringe:
+            hinein(ring)
+            umlauf(ring, 1, weiter)  # der Umlauf, ein Stück über den Anfang hinaus
+            heraus(ring)
+    else:
+        hinein(ringe[0])
+        umlauf(ringe[0], 1, 0)  # oben ein ebener Umlauf: der Rand wird sauber
+        for (z0, m0, _x0, _y0, s0), (z1, m1, _x1, _y1, s1) in zip(ringe, ringe[1:], strict=False):
+            richtung = gerechnet[0][2]  # für alle Höhen dieselben Richtungen, gleich gerollt
+            for j in list(range(1, n)) + [0]:
+                t = (j if j else n) / n
+                # Zwischen zwei Höhen so weit hinaus wie auf der engeren: Am Rand der Bohrung darf
+                # die Achse auf der Höhe ohne Wand weiter hinaus als eine Höhe tiefer – dazwischen
+                # gemittelt lag die Schneide 0,0029 mm in der Wand (gemessen, pruefen).
+                s_j = float(min(s0[j], s1[j]))
+                mx = m0[0] + (m1[0] - m0[0]) * t
+                my = m0[1] + (m1[1] - m0[1]) * t
+                p = bn.Punkt(
+                    False,
+                    float(mx + s_j * math.cos(richtung[j])),
+                    float(my + s_j * math.sin(richtung[j])),
+                    z0 + (z1 - z0) * t,
+                    anteil=_anteil(s_j, r_max),
+                )
+                laenge += bn.weg(punkte[-1], p)
+                punkte.append(p)
+        umlauf(ringe[-1], 1, weiter)  # unten ein ebener Umlauf, ein Stück über den Anfang hinaus
+        heraus(ringe[-1])
     # Auf der Achse hinauf bis über die Oberkante – erst dort im Eilgang.
     punkte.append(bn.Punkt(False, oben[0], oben[1], z_frei, anteil=1.0))
     laenge += bn.weg(punkte[-2], punkte[-1])
