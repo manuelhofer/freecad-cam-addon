@@ -448,11 +448,23 @@ def sicht_fuer(form, laengs, radial, rand=RAND, toleranz=vh.TOLERANZ):
     """Die Sicht (Sicht) auf die Form (Part.Shape im Job) im Raster der Hüllfläche, `rand` (mm)
     über ihre Enden hinaus. Die letzten Ergebnisse bleiben gemerkt – für dieselbe Form (gleiche
     Kennung und Lage), Achse und Raster rechnet es nicht noch einmal."""
+    gemerkt = sicht_gemerkt(form, laengs, radial, rand, toleranz)
+    if gemerkt is None:
+        fnetz = vernetze(form, toleranz)
+        l_, _u, _v = vh.rahmen(laengs, radial)
+        a_teil = fnetz.netz.punkte @ l_
+        a_werte = raster_a(float(a_teil.min()) - rand, float(a_teil.max()) + rand)
+        gemerkt = sicht(fnetz, laengs, radial, a_werte, vh.raster_phi())
+        merke_sicht(form, laengs, radial, gemerkt, rand, toleranz)
+    return gemerkt
+
+
+def _sicht_schluessel(form, laengs, radial, rand, toleranz):
     kasten = form.BoundBox
     # Ohne form.Area im Schlüssel (bis 0.383.2): OpenCascade rechnete den Flächeninhalt bei jedem
     # Aufruf über alle Flächen, auch wenn die Sicht gemerkt war – 46 × 0,05–0,07 s im Fenster im
     # Kurvennut-Szenario (2026-11-15). Stattdessen dieselbe Form (isSame, wie ft.volumen).
-    schluessel = (
+    return (
         form.hashCode(),
         tuple(round(w, 6) for w in (kasten.XMin, kasten.YMin, kasten.ZMin, kasten.XMax)),
         tuple(round(float(w), 9) for w in laengs),
@@ -460,18 +472,33 @@ def sicht_fuer(form, laengs, radial, rand=RAND, toleranz=vh.TOLERANZ):
         rand,
         toleranz,
     )
-    gemerkt = _ZWISCHEN.get(schluessel)
+
+
+def sicht_gemerkt(form, laengs, radial, rand=RAND, toleranz=vh.TOLERANZ):
+    """Die gemerkte Sicht wie sicht_fuer() – oder None, ohne zu rechnen."""
+    gemerkt = _ZWISCHEN.get(_sicht_schluessel(form, laengs, radial, rand, toleranz))
     if gemerkt is None or not gemerkt[0].isSame(form):
-        fnetz = vernetze(form, toleranz)
-        l_, _u, _v = vh.rahmen(laengs, radial)
-        a_teil = fnetz.netz.punkte @ l_
-        a_werte = raster_a(float(a_teil.min()) - rand, float(a_teil.max()) + rand)
-        _ZWISCHEN.pop(schluessel, None)
-        if len(_ZWISCHEN) >= _ZWISCHEN_HOECHSTENS:
-            _ZWISCHEN.pop(next(iter(_ZWISCHEN)))
-        gemerkt = (form, sicht(fnetz, laengs, radial, a_werte, vh.raster_phi()))
-        _ZWISCHEN[schluessel] = gemerkt
+        return None
     return gemerkt[1]
+
+
+def merke_sicht(form, laengs, radial, sicht_, rand=RAND, toleranz=vh.TOLERANZ):
+    """Legt die Sicht ab, die sicht_fuer() für diese Form rechnen würde – auch eine, die ein
+    Nebenrechner an derselben Form gerechnet hat (sicht_im_dokument)."""
+    schluessel = _sicht_schluessel(form, laengs, radial, rand, toleranz)
+    _ZWISCHEN.pop(schluessel, None)
+    if len(_ZWISCHEN) >= _ZWISCHEN_HOECHSTENS:
+        _ZWISCHEN.pop(next(iter(_ZWISCHEN)))
+    _ZWISCHEN[schluessel] = (form, sicht_)
+
+
+def sicht_im_dokument(dokument, job, laengs, radial, rand=RAND, toleranz=vh.TOLERANZ):
+    """sicht_fuer() für den Nebenrechner: das Modell des Jobs `job` (Name) in der Kopie
+    `dokument` (Manuels Rundgewinde: 4,1 Mio. Dreiecke, 9 s Vernetzen – nicht im Fenster)."""
+    from . import vierachs_rohteil as vr
+
+    form = vr.modell(dokument.getObject(job)).Shape
+    return sicht_fuer(form, tuple(laengs), tuple(radial), rand, toleranz)
 
 
 def bereich_fuer(form, laengs, radial, namen_, radius, toleranz=vh.TOLERANZ):

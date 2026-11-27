@@ -125,6 +125,18 @@ class Helfer:
     def modal(self):
         return QtGui.QApplication.activeModalWidget()
 
+    def pause_marke(self):
+        """Ab hier misst pause_seit_marke() die längste Pause des Fensters (wie pausen.txt) – für
+        ein Szenario, das eine Strecke prüft (Öffnen, ein Klick)."""
+        sonde = getattr(starten, "sonde", None)
+        if sonde is not None:
+            sonde.seit_marke = 0.0
+
+    def pause_seit_marke(self):
+        """Die längste Pause des Fensters (s) seit pause_marke()."""
+        sonde = getattr(starten, "sonde", None)
+        return sonde.seit_marke if sonde is not None else 0.0
+
     def pruefe(self, bedingung, text):
         if not bedingung:
             self.fehler.append(text)
@@ -155,6 +167,7 @@ class _Sonde:
     def __init__(self):
         self.zuletzt = time.perf_counter()
         self.laengste = 0.0
+        self.seit_marke = 0.0  # die längste seit Helfer.pause_marke()
         self.stellen = {}  # Auslöser -> [längste Pause, wie viele Pausen, wo es darin rechnete]
         self.uhr = QtCore.QTimer()
         self.uhr.setInterval(20)
@@ -168,6 +181,7 @@ class _Sonde:
     def _tick(self):
         jetzt = time.perf_counter()
         self.laengste = max(self.laengste, jetzt - self.zuletzt)
+        self.seit_marke = max(self.seit_marke, jetzt - self.zuletzt)
         self.zuletzt = jetzt
 
     def ruhe(self):
@@ -222,6 +236,7 @@ class _Sonde:
 
     def _pause_fertig(self, pause):
         dauer = max(pause[4:], default=0.0) + 0.05
+        self.seit_marke = max(self.seit_marke, dauer)
         ausloeser = max(pause[1], key=pause[1].get)
         innen = sorted(pause[2].items(), key=lambda e: -e[1])[:4]
         weg = max(pause[3], key=pause[3].get)

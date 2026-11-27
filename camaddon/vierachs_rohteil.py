@@ -512,7 +512,18 @@ def vermesse_im_dokument(dokument, teil, flaeche, nahe=None, umgedreht=False):
     """vermesse() für den Nebenrechner: das Teil `teil` (Name) in der Kopie `dokument`, seine
     Fläche `flaeche` („FaceN“) – zurück vermessung_als_daten(). ValueError wie vermesse()."""
     form = dokument.getObject(teil).Shape
-    return vermessung_als_daten(vermesse(form, form.getElement(flaeche), nahe, umgedreht))
+    vermessung = vermesse(form, form.getElement(flaeche), nahe, umgedreht)
+    # Das feine Netz als Python-Liste (an Manuels Rundgewinde 8,2 Mio. Punkte, 16,4 Mio. Dreiecke:
+    # über 3 GB) braucht der Arbeiter nicht mehr – die Punkte hält _netz_feld als Feld (0,2 GB)
+    # für „Umdrehen“.
+    ft.vernetzt_vergessen(form, TESSELLIERUNG)
+    return vermessung_als_daten(vermessung)
+
+
+def vermessung_gemerkt(form, flaeche, nahe=None, umgedreht=False):
+    """Die gemerkte Vermessung wie vermesse() – oder None, ohne zu rechnen."""
+    schluessel = _vermessen_schluessel(form, flaeche, nahe, umgedreht, ist_eben(flaeche))
+    return _vermessen_gemerkt(schluessel, form, flaeche)
 
 
 # So viele Punkte hat das grobe Netz (GROB_MM) eines Teils mindestens, dessen Vermessung und Sicht

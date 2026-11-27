@@ -826,6 +826,14 @@ class VierachsPanel:
         self._vorschlichten_von_hand = False
         self._vorschlichten_vorgeschlagen = False
         self._halter_auftrag = None  # stößt der Halter an (vierachs_vorschau.halter, Frage 7)
+        # Ein großes Teil (vierachs_rohteil.gross; Manuels Rundgewinde, 2026-11-27: 48 s beim
+        # Öffnen, 26 s bei „Weiter“, in denen das Fenster stand) vermisst ein Nebenrechner, und die
+        # Sicht für Flächen und „Plan indexiert“ rechnet einer vorab: (Teil, Form, groß?), die
+        # Aufträge dazu und die angekommenen Sichten (_sicht_schluessel → (Form, Sicht)).
+        self._gross = None
+        self._vermessen_auftrag = None
+        self._sicht_auftrag = None  # (Auftrag, Schlüssel)
+        self._sichten = {}
         self._vorwaermen()
         self._vorschau_ergebnisse = {}
         self._vorschau_gruende = {}
@@ -1264,8 +1272,11 @@ class VierachsPanel:
         if self.geschlossen:
             return False
         rest = self._rest_auftrag
+        vermessen = self._vermessen_auftrag
         return (
-            self.rundgewinde.rechnet_noch()
+            (vermessen is not None and not vermessen.erledigt)
+            or self._sicht_wartet()
+            or self.rundgewinde.rechnet_noch()
             or self._vorschau_uhr.isActive()
             or any(not a.erledigt for a in self._vorschau_auftraege.values())
             or (rest is not None and not rest.erledigt)
@@ -1289,6 +1300,8 @@ class VierachsPanel:
         self._uhr.stop()
         self._vorschau_uhr.stop()
         self._vorschau_abbrechen()
+        self._vermessen_abbrechen()
+        self._sicht_abbrechen()
         block = getattr(self, "rundgewinde", None)
         if block is not None:
             block.schliessen()
@@ -2132,20 +2145,34 @@ class VierachsPanel:
         teil = vr.original(teil)
         form = teil.Shape
         if flaeche in vr.TEILACHSEN:
-            vermessung, element, am_futter = vr.vermesse_achse(form, flaeche), None, False
+            vermessung, am_futter = vr.vermesse_achse(form, flaeche), False
         else:
             try:
                 element = form.getElement(flaeche)
-                vermessung = vr.vermesse(form, element, nahe)
+                if not vr.ist_eben(element) and vr.achse_der_runden(element) is None:
+                    raise ValueError(flaeche)
+                # Eine ebene Fläche eines Teils aus einem STL liegt am Futter (seine Standfläche;
+                # Manuel, 2026-10-11: „Standfläche zum Futter, abstechen“) – „Umdrehen“ legt sie
+                # nach vorne.
+                am_futter = vr.ist_eben(element) and stl_teil.aus_stl(teil)
+                if self._im_hintergrund_vermessen(
+                    teil,
+                    form,
+                    element,
+                    flaeche,
+                    nahe,
+                    am_futter,
+                    lambda v: self._flaeche_vermessen(teil, flaeche, nahe, am_futter, v),
+                ):
+                    return  # ein großes Teil: weiter, wenn der Nebenrechner es vermessen hat
+                vermessung = vr.vermesse(form, element, nahe, am_futter)
             except ValueError:  # weder eben noch rund (oder keine solche Fläche)
                 self._hinweis(tr("va.nicht_eben", flaeche=flaeche, teil=teil.Label))
                 return
-            # Eine ebene Fläche eines Teils aus einem STL liegt am Futter (seine Standfläche;
-            # Manuel, 2026-10-11: „Standfläche zum Futter, abstechen“) – „Umdrehen“ legt sie nach
-            # vorne.
-            am_futter = vr.ist_eben(element) and stl_teil.aus_stl(teil)
-            if am_futter:
-                vermessung = vr.vermesse(form, element, nahe, True)
+        self._flaeche_vermessen(teil, flaeche, nahe, am_futter, vermessung)
+
+    def _flaeche_vermessen(self, teil, flaeche, nahe, am_futter, vermessung):
+        """waehle_flaeche(), wenn die Vermessung da ist."""
         self._nahe, self.umgedreht = nahe, am_futter
         if self.zu_aendern is not None and teil is not self.teil:
             self._hinweis(tr("va.aendern.anderes_teil", teil=self.teil.Label))
@@ -2189,9 +2216,83 @@ class VierachsPanel:
             self.vermessung = vr.vermesse_achse(self.teil.Shape, self.flaeche, self.umgedreht)
             self._anwenden()
             return
-        element = self.teil.Shape.getElement(self.flaeche)
-        self.vermessung = vr.vermesse(self.teil.Shape, element, self._nahe, self.umgedreht)
-        self._anwenden()
+        form = self.teil.Shape
+        element = form.getElement(self.flaeche)
+
+        def vermessen(vermessung):
+            self.vermessung = vermessung
+            self._anwenden()
+
+        if self._im_hintergrund_vermessen(
+            self.teil, form, element, self.flaeche, self._nahe, self.umgedreht, vermessen
+        ):
+            return
+        vermessen(vr.vermesse(form, element, self._nahe, self.umgedreht))
+
+    def _ist_gross(self, teil):
+        """Ist `teil` so fein zu vernetzen, dass Vermessen und Sicht spürbar dauern
+        (vierachs_rohteil.gross)? Einmal je Teil und Form gefragt."""
+        if teil is None:
+            return False
+        form = teil.Shape
+        if self._gross is None or self._gross[0] is not teil or not self._gross[1].isSame(form):
+            self._gross = (teil, form, vr.gross(form))
+        return self._gross[2]
+
+    def _im_hintergrund_vermessen(self, teil, form, element, flaeche, nahe, umgedreht, weiter):
+        """Ein großes Teil (_ist_gross) vermisst ein Nebenrechner – das Fenster bleibt bedienbar,
+        dreht das Rad und sagt „rechnet …“ (rechnet_noch); ist die Vermessung da, geht es mit
+        `weiter(vermessung)` weiter. True, wenn der Auftrag läuft; False: der Aufrufer vermisst
+        selbst (ein kleines Teil, schon gemerkt, kein Nebenrechner)."""
+        from . import nebenrechner as nr
+
+        self._vermessen_abbrechen()
+        if (
+            teil.Document is not self.doc
+            or vr.vermessung_gemerkt(form, element, nahe, umgedreht) is not None
+            or not self._ist_gross(teil)
+        ):
+            return False
+        pool = nr.pool()
+        if not pool.verfuegbar():
+            return False
+        wo = tuple(FreeCAD.Vector(nahe)) if nahe is not None else None
+        try:
+            auftrag = pool.auftrag(
+                "vierachs_rohteil",
+                "vermesse_im_dokument",
+                pool.kopie(self.doc, wiederverwenden=True),
+                teil.Name,
+                flaeche,
+                wo,
+                bool(umgedreht),
+            )
+        except nr.NichtVerfuegbar:
+            return False
+
+        def angekommen(fertig):
+            if self.geschlossen or fertig is not self._vermessen_auftrag or fertig.abgebrochen:
+                return
+            self._vermessen_auftrag = None
+            if fertig.fehler is not None and fertig.fehlerart == "ValueError":
+                self._hinweis(tr("va.nicht_eben", flaeche=flaeche, teil=teil.Label))
+                return
+            if fertig.fehler is not None:  # der Nebenrechner ist gescheitert: hier rechnen
+                FreeCAD.Console.PrintWarning(f"CAM-Addon: Vermessen: {fertig.fehler}\n")
+                vermessung = vr.vermesse(form, element, nahe, umgedreht)
+            else:
+                vermessung = vr.vermessung_aus_daten(fertig.ergebnis)
+                vr.merke_vermessung(form, element, nahe, umgedreht, vermessung)
+            weiter(vermessung)
+
+        auftrag.bei_fertig = angekommen
+        self._vermessen_auftrag = auftrag
+        return True
+
+    def _vermessen_abbrechen(self):
+        auftrag, self._vermessen_auftrag = self._vermessen_auftrag, None
+        if auftrag is not None and not auftrag.erledigt:
+            auftrag.abbrechen()
 
     def plus90(self):
         """Dreht das Teil in der Stange um weitere 90°."""
@@ -3109,12 +3210,113 @@ class VierachsPanel:
         """Was ein Strahl von außen zuerst trifft (vierachs_flaechen.Sicht) – für das Teil, wie
         es im Job liegt, und die gewählte Rundachse; einmal gerechnet (vf.sicht_fuer merkt es
         sich)."""
+        from . import nebenrechner as nr
+
         achse = self.achse()
+        vorab = self._sicht_vorab_da()
+        if vorab is not None:
+            return vorab
         QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
+            laufend = self._sicht_auftrag
+            pool = nr.pool()
+            if (
+                laufend is not None
+                and laufend[1] == self._sicht_schluessel()
+                and not getattr(pool, "_in_abfrage", False)  # aus einem Rückruf: dort nicht warten
+            ):
+                # Selten: Die Sicht des großen Teils wird gebraucht, bevor sie da ist (Schritt 2
+                # wartet sonst auf sie, rechnet_noch) – warten, das Fenster zeichnet weiter.
+                with contextlib.suppress(nr.Fehler):
+                    pool.warten([laufend[0]], zwischendurch=nr.ereignisse_ohne_eingaben)
+                vorab = self._sicht_vorab_da()
+                if vorab is not None:
+                    return vorab
             return vf.sicht_fuer(vr.modell(self.job).Shape, achse.laengs, va.radial(achse))
         finally:
             QtGui.QApplication.restoreOverrideCursor()
+
+    def _sicht_schluessel(self):
+        """Was die Sicht bestimmt: das Original (seine Form), die Lage des Klons im Job und die
+        Stangenachse – nicht der Klon selbst, den jede Eingabe in Schritt 1 neu berechnet."""
+        klon = vr.modell(self.job)
+        achse = self.achse()
+        return (
+            vr.original(klon).Shape.hashCode(),
+            tuple(klon.Placement.toMatrix().A),
+            tuple(float(w) for w in achse.laengs),
+            tuple(float(w) for w in va.radial(achse)),
+        )
+
+    def _sicht_vorab_da(self):
+        """Die Sicht, die ein Nebenrechner vorab gerechnet hat (_sicht_vorab), für das Teil, wie
+        es jetzt im Job liegt – oder None."""
+        if self.job is None or not self._sichten:
+            return None
+        schluessel = self._sicht_schluessel()
+        eintrag = self._sichten.get(schluessel)
+        if eintrag is None or not eintrag[0].isSame(vr.original(vr.modell(self.job)).Shape):
+            return None
+        return eintrag[1]
+
+    def _sicht_vorab(self):
+        """An einem großen Teil (_ist_gross) rechnet ein Nebenrechner die Sicht, sobald das Teil
+        in der Stange liegt – wer zu „Weiter“ kommt, findet sie meist fertig (an Manuels
+        Rundgewinde 9 s Vernetzen statt 26 s Stehen bei „Weiter“)."""
+        from . import nebenrechner as nr
+
+        if self.job is None or self.teil is None or stl_teil.aus_stl(self.teil):
+            return
+        if not self._ist_gross(self.teil):
+            return
+        schluessel = self._sicht_schluessel()
+        laufend = self._sicht_auftrag
+        if self._sicht_vorab_da() is not None or (
+            laufend is not None and laufend[1] == schluessel and not laufend[0].erledigt
+        ):
+            return
+        self._sicht_abbrechen()
+        pool = nr.pool()
+        if not pool.verfuegbar():
+            return
+        original = vr.original(vr.modell(self.job)).Shape
+        try:
+            auftrag = pool.auftrag(
+                "vierachs_flaechen",
+                "sicht_im_dokument",
+                pool.kopie(self.doc, wiederverwenden=True),
+                self.job.Name,
+                schluessel[2],
+                schluessel[3],
+            )
+        except nr.NichtVerfuegbar:
+            return
+
+        def angekommen(fertig):
+            if self.geschlossen or fertig.abgebrochen or fertig.fehler is not None:
+                if fertig.fehler is not None:
+                    FreeCAD.Console.PrintLog(f"CAM-Addon: Sicht vorab: {fertig.fehler}\n")
+                return
+            while len(self._sichten) >= 4:
+                self._sichten.pop(next(iter(self._sichten)))
+            self._sichten[schluessel] = (original, fertig.ergebnis)
+
+        auftrag.bei_fertig = angekommen
+        self._sicht_auftrag = (auftrag, schluessel)
+
+    def _sicht_abbrechen(self):
+        laufend, self._sicht_auftrag = self._sicht_auftrag, None
+        if laufend is not None and not laufend[0].erledigt:
+            laufend[0].abbrechen()
+
+    def _sicht_wartet(self):
+        """Wartet „Weiter“ auf die Sicht, die ein Nebenrechner vorab rechnet? Nur, wenn Schritt 2
+        sie gleich braucht: gewählte Flächen, oder rundum mit einer Achse quer zur Stange („Plan
+        indexiert“ sucht die ebenen Mantelflächen)."""
+        laufend = self._sicht_auftrag
+        if laufend is None or laufend[0].erledigt or self.seite != 1 or self.job is None:
+            return False
+        return bool(self.gewaehlte) or bool(self.achse().quer)
 
     def _erreichbar(self, sicht, nummer):
         """(Text, Farbe), wie weit ein radiales Werkzeug an die Fläche `nummer` kommt."""
@@ -5009,7 +5211,13 @@ class VierachsPanel:
 
         try:
             nr.pool().vorwaermen(
-                ["vierachs_vorschau", "vierachs_huelle", "vierachs_bahn", "vierachs_quer"]
+                [
+                    "vierachs_vorschau",
+                    "vierachs_huelle",
+                    "vierachs_bahn",
+                    "vierachs_quer",
+                    "vierachs_flaechen",
+                ]
             )
         except Exception as fehler:  # noqa: BLE001 – ohne Vorwärmen rechnet die Vorschau wie bisher
             FreeCAD.Console.PrintLog(f"CAM-Addon: Nebenrechner vorwärmen: {fehler}\n")
@@ -6676,6 +6884,7 @@ class VierachsPanel:
         if erstes_mal:
             self._job_zeigen()
         self._auffrischen()
+        self._sicht_vorab()
         return True
 
     def _rohteil_aendern(self):

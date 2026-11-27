@@ -9,11 +9,20 @@
 # Rundum schruppen und schlichten sind aus (die Stange ist so rund wie das Gewinde). Mit „Kugel in
 # Einzelschritten“ werden es mehr Kanten-Bahnen. „Anlegen“: „Rundgewinde Rundung T1“ und
 # „Rundgewinde Kanten T2“, C dreht in beiden nur in eine Richtung.
+#
+# Das Teil ist fein zu vernetzen (0,87 Mio. Punkte, vierachs_rohteil.gross): Vermessen und die
+# Sicht für „Plan indexiert“ rechnen Nebenrechner – beim Öffnen und bei „Weiter“ steht das Fenster
+# keine Sekunde (Manuel, 2026-11-27, an seinem Probeteil 48 s und 26 s: „Warum hältst du an … Da
+# zwei Fehler sind ?? Und behebst die nicht?“). Was der Nebenrechner liefert, ist dasselbe, wie es
+# das Fenster selbst rechnet (Vermessung und Sicht, Zahl für Zahl).
 import os
 import sys
+import time
 
 import FreeCAD
 import FreeCADGui as Gui
+import numpy as np
+from PySide import QtCore
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -62,19 +71,68 @@ def schritte(h):
     Gui.Selection.addSelection(doc.Name, teil.Name, rt.stirn_von(teil))
     yield 500
 
-    Gui.runCommand("CamAddon_Vierachs")
-    yield 1500
+    beginn = time.perf_counter()
+    h.pause_marke()
+    QtCore.QTimer.singleShot(0, lambda: Gui.runCommand("CamAddon_Vierachs"))
+    yield from h.warte_auf(lambda: gui_vierachs.VierachsPanel.offen is not None, 30000, 20)
     panel = gui_vierachs.VierachsPanel.offen
-    h.pruefe(panel is not None and panel.job is not None, "kein Fenster oder kein Job")
-    if panel is None or panel.job is None:
+    h.pruefe(panel is not None, "kein Fenster")
+    if panel is None:
         return
+    yield from h.warte_auf(lambda: panel.job is not None, 120000, 50)
+    h.pruefe(panel.job is not None, "kein Job")
+    if panel.job is None:
+        return
+    vermessen_s = time.perf_counter() - beginn
     h.pruefe(panel.buchstabe() == "C", f"Rundachse {panel.buchstabe()}")
     panel.feld_stange.setText("40")
     yield from h.warte_auf(lambda: not panel._uhr.isActive(), 3000)
     yield from h.warte_auf(lambda: not (panel.einfahren and panel.einfahren.laeuft()), 3000)
-    panel.knopf_weiter.click()  # Weiter
-    yield 300
+    yield from h.warte_auf(lambda: panel.knopf_weiter.isEnabled(), 120000, 50)
+    bereit_s = time.perf_counter() - beginn
+    oeffnen = h.pause_seit_marke()
+    h.pause_marke()
+    QtCore.QTimer.singleShot(0, panel.knopf_weiter.click)  # Weiter
+    yield from h.warte_auf(lambda: panel.seite == 2, 30000, 20)
+    yield 500
+    weiter = h.pause_seit_marke()
+    with open(os.path.join(os.environ["CAMADDON_AUSGABE"], "takt.txt"), "w") as datei:
+        datei.write(
+            f"längste Pause: öffnen {oeffnen:.2f} s, Weiter {weiter:.2f} s; Job nach "
+            f"{vermessen_s:.1f} s, „Weiter“ frei nach {bereit_s:.1f} s\n"
+        )
     h.pruefe(panel.seite == 2, f"Seite {panel.seite}")
+    # Bis 0.391.0 stand es 4,3 s beim Öffnen und 2,7 s bei „Weiter“; Schritt 2 selbst füllt sich
+    # in 0,4–0,8 s (Werkzeuge, Entgraten) – die Grenze lässt dem Spiel eines vollen Rechners.
+    h.pruefe(oeffnen < 1.5 and weiter < 1.5, f"stand {oeffnen:.2f} / {weiter:.2f} s")
+    # Was die Nebenrechner lieferten, ist, was das Fenster selbst rechnet.
+    from camaddon import vierachs_achsen as va
+    from camaddon import vierachs_flaechen as vf
+    from camaddon import vierachs_rohteil as vr
+
+    h.pruefe(bool(panel._sichten), "die Sicht kam nicht vom Nebenrechner")
+    achse = panel.achse()
+    selbst = vf.sicht(
+        vf._vernetze(vr.modell(panel.job).Shape, vf.vh.TOLERANZ),
+        achse.laengs,
+        va.radial(achse),
+        panel._sicht().a,
+        panel._sicht().phi,
+    )
+    for feld in ("a", "phi", "flaeche", "r", "zuerst", "eintritt", "austritt"):
+        h.pruefe(
+            np.asarray(getattr(selbst, feld)).tobytes()
+            == np.asarray(getattr(panel._sicht(), feld)).tobytes(),
+            f"Sicht {feld} anders als im Fenster gerechnet",
+        )
+    vr._VERMESSEN.clear()
+    vr._FELD.clear()
+    form = panel.teil.Shape
+    hier = vr.vermesse(form, form.getElement(panel.flaeche), panel._nahe, panel.umgedreht)
+    h.pruefe(
+        vr.vermessung_als_daten(hier) == vr.vermessung_als_daten(panel.vermessung),
+        "Vermessung anders als im Fenster gerechnet",
+    )
     job = panel.job
     for kasten in (panel.mit_plan, panel.mit_entgraten):
         if kasten.isChecked():
@@ -141,6 +199,12 @@ def schritte(h):
     namen = [o.Label for o in ops]
     h.pruefe(namen == ["Rundgewinde Rundung T1", "Rundgewinde Kanten T2"], f"Operationen: {namen}")
     for op in ops:
+        # Die Bahn zum Vergleichen zwischen zwei Ständen (Ergebnisse unverändert).
+        with open(
+            os.path.join(os.environ["CAMADDON_AUSGABE"], op.Label.replace(" ", "_") + ".gcode"),
+            "w",
+        ) as datei:
+            datei.write(op.Path.toGCode())
         befehle = op.Path.Commands
         rund = [b.Parameters["C"] for b in befehle if "C" in b.Parameters]
         schritte_c = [b - a for a, b in zip(rund, rund[1:], strict=False) if abs(b - a) > 1e-6]

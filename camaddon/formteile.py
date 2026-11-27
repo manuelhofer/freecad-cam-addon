@@ -47,6 +47,14 @@ def vernetzt(form, toleranz):
     return netz
 
 
+def vernetzt_vergessen(form, toleranz):
+    """Das gemerkte Netz der Form mit dieser Toleranz loslassen (vernetzt)."""
+    schluessel = (form.hashCode(), float(toleranz))
+    eintrag = _NETZE.get(schluessel)
+    if eintrag is not None and eintrag[0].isSame(form):
+        del _NETZE[schluessel]
+
+
 def flaeche(form, nummer):
     """Die Fläche `nummer` (0 ist „Face1“) – wie `form.Faces[nummer]`, ohne die anderen."""
     if nummer < 0:
