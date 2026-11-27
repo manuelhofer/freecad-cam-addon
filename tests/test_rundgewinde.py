@@ -248,8 +248,8 @@ vz = math.copysign(1.0, np.mean(steigung_prog))
 phase = np.array([(z - vz * 5.0 * c / 360.0) for z, c, _o, _s in saetze])
 g_op = ro.gewinde_der_operation(op1)
 lagen_op = [
-    ro.plan_der_operation(op1, g_op, kugel4).lagen,
-    ro.plan_der_operation(op2, g_op, radien, [(kugel4, r4.lagen)]).lagen,
+    ro.plan_der_operation(op1, g_op, kugel4, job=job).lagen,
+    ro.plan_der_operation(op2, g_op, radien, [(kugel4, r4.lagen)], job).lagen,
 ]
 u0 = lagen_op[0][0][0]
 neben = 0.0
@@ -259,17 +259,41 @@ for (_z, _c, o, _s), ph in zip(saetze, phase, strict=True):
     neben = max(neben, float(np.min(np.abs((ph - soll + 2.5) % 5.0 - 2.5))))
 print(f"Phase: jeder Satz höchstens {neben:.4f} mm neben seiner Wendel")
 pruefe(neben < 0.0012, f"Versatz zwischen den Bahnen bis {neben}")
+# Die Stange dicker als das Teil (Ø 44 am Ø 40, der Durchmesser nicht vorgedreht): Vorschau und
+# Operation stufen gleich ab der Stange – früher die Operation ab dem Teil (6 statt 10 Stufen,
+# erste Bahn 2,5 mm tief statt ap 0,5).
+job.Stock.Radius = 22.0
+enden44 = ro.enden_im_job(op1, job)
+enden44.stange_radius = max(enden44.stange_radius, g_op.r_aussen)
+v44 = rg.vorschau(g_op, kugel4, None, None, 0.5, 0.0, rg.KAMMHOEHE, enden44, enden44)
+lagen44 = ro.plan_der_operation(op1, g_op, kugel4, job=job).lagen
+print(f"Stange Ø 44: Vorschau {len(v44.lagen_rundung)} Lagen, Operation {len(lagen44)}")
+pruefe(not v44.satz and np.allclose(v44.lagen_rundung, lagen44), "Stange Ø 44: Lagen verschieden")
+pruefe(abs(max(r for _u, r in lagen44) - 21.5) < 1e-6, f"Stange Ø 44: oben {lagen44}")
+job.Stock.Radius = 20.0
+# Die Kennung hängt nicht am Vernetzen für die Anzeige (der Hüllquader wird dabei eng): sonst
+# passt die Kennung aus dem Nebenrechner nie, und „Anlegen“ erkennt im Hauptfaden noch einmal.
+frisch = vr.modell(job).Shape.copy()
+vor = ro.modellkennung(frisch)
+frisch.tessellate(0.05)
+pruefe(ro.modellkennung(frisch) == vor == kennung, f"Kennung: {vor} / {ro.modellkennung(frisch)}")
 # Hinten: 3 mm Überlauf plus der Radius hinter dem Teilende (in die Stange zum Abstechen).
 bahn1 = ro.rechne(op1, job, modell)
 a_min = min(p.a for p in bahn1.punkte if not p.eilgang)
 pruefe(abs(a_min - (g_job.teil_hinten - 3.0 - 2.0)) < 1e-6, f"hinten bis a {a_min}")
 frei_vorn = [p for p in bahn1.punkte if not p.eilgang and p.frei]
-# Vorn in der Luft im Freivorschub – bis freiwege.VORLAUF Weg vor der Stange (die Stirn des
-# Fräsers trifft die Stange bei a = Stange vorn + Radius).
-_r, _hinten, a_stange = vo.stange(job, FreeCAD.Vector(achse_l))
-luft = a_stange + 2.0
-pruefe(frei_vorn and min(p.a for p in frei_vorn) > luft, "Freivorschub bis ins Material")
-pruefe(frei_vorn and min(p.a for p in frei_vorn) < luft + 0.2, "Luft im Schnittvorschub")
+# Vorn in der Luft im Freivorschub – bis freiwege.VORLAUF Weg vor der Stange: Die Kugel trifft
+# sie bei a = Stange vorn + ihre halbe Breite auf Höhe der Stange (oberste Stufe, Spitze 0,5 unter
+# der Stange: √(2² − 1,5²) = 1,32 statt des Radius 2 – sonst 18 mm Wendelweg Luft im Vorschub).
+r_stange, _hinten, a_stange = vo.stange(job, FreeCAD.Vector(achse_l))
+for r_lage in sorted({round(p.r, 6) for p in frei_vorn}):
+    breite = math.sqrt(max(0.0, 4.0 - max(0.0, 2.0 - (r_stange - r_lage)) ** 2))
+    pruefe(abs(rg.breite_bis(kugel4, r_stange - r_lage) - breite) < 0.002, f"Breite bei {r_lage}")
+    a_frei = min(p.a for p in frei_vorn if abs(p.r - r_lage) < 1e-6)
+    luft = a_stange + breite
+    pruefe(a_frei > luft, f"Freivorschub bis ins Material bei r {r_lage}: {a_frei} ≤ {luft}")
+    pruefe(a_frei < luft + 0.2, f"Luft im Schnittvorschub bei r {r_lage}: {a_frei} − {luft}")
+pruefe(frei_vorn, "kein Freivorschub vorn")
 # Die Stange zu kurz für den Überlauf: ein Satz.
 op1.Ueberlauf = 30.0
 try:

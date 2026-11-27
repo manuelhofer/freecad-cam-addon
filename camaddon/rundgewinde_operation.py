@@ -18,6 +18,8 @@ die Anzeige ist die von „Rundum schruppen“ (gui_vierachs_operation).
 Läuft ohne Oberfläche.
 """
 
+import zlib
+
 import FreeCAD
 import numpy as np
 import Path
@@ -129,10 +131,22 @@ class Rundgewinde(PathOp.ObjectOp):
 
 def modellkennung(form):
     """Ein Text, der sich ändert, wenn sich das Modell ändert – auch über Speichern und Laden
-    (der hashCode von OpenCascade tut das nicht): Flächen, Kanten, Hüllquader."""
-    kasten = form.BoundBox
-    werte = (kasten.XMin, kasten.YMin, kasten.ZMin, kasten.XMax, kasten.YMax, kasten.ZMax)
-    return f"{len(form.Faces)}/{form.countElement('Edge')}/" + "/".join(f"{w:.4f}" for w in werte)
+    (der hashCode von OpenCascade tut das nicht): Flächen, Kanten und die Ecken (gerundet, mit
+    einer Prüfsumme). Nicht der Hüllquader: Der ist vor dem Vernetzen für die Anzeige lose und
+    danach eng (Manuels Kopie: Y ±65,4984 frisch geladen, ±55 angezeigt) – die Kennung aus dem
+    Nebenrechner passte darum nie zur angezeigten Form, und „Anlegen“ erkannte das Gewinde je
+    Operation im Hauptfaden noch einmal (1,3 … 1,9 s). Die Ecken: 0,002 s an Manuels Teil
+    (optimalBoundingBox 0,31 s)."""
+    ecken = np.array([(v.X, v.Y, v.Z) for v in form.Vertexes], dtype=float).reshape(-1, 3)
+    ecken = np.round(ecken, 4) + 0.0  # + 0.0: −0.0 wird 0.0
+    ecken = ecken[np.lexsort(ecken.T[::-1])]
+    summe = zlib.crc32(np.ascontiguousarray(ecken).tobytes())
+    werte = (*ecken.min(axis=0), *ecken.max(axis=0)) if len(ecken) else (0.0,) * 6
+    return (
+        f"{len(form.Faces)}/{form.countElement('Edge')}/{len(ecken)}/"
+        + "/".join(f"{w:.4f}" for w in werte)
+        + f"/{summe:08x}"
+    )
 
 
 def gewinde_merken(obj, g, kennung):
@@ -205,12 +219,16 @@ def enden_im_job(obj, job):
     )
 
 
-def plan_der_operation(obj, g, form, vorher=()):
-    """rundgewinde.Plan der Operation – ValueError mit dem Satz, wenn es nicht geht."""
+def plan_der_operation(obj, g, form, vorher=(), job=None):
+    """rundgewinde.Plan der Operation – ValueError mit dem Satz, wenn es nicht geht. Die
+    Tiefenstufen der Rundung beginnen an der Stange des `job` (ohne: am Außenradius) – wie die
+    Vorschau im Assistenten. Früher hier immer am Außenradius: Stange Ø 44 am Teil Ø 40 zeigte die
+    Vorschau 10 Stufen, angelegt wurden 6, die erste Bahn 2,5 mm tief statt ap 0,5."""
     kamm = float(obj.Kammhoehe) or rg.KAMMHOEHE
     if obj.Schritt == RUNDUNG:
+        r_oben = enden_im_job(obj, job).stange_radius if job is not None else None
         plan = rg.rundung(
-            g, form, float(obj.Zustellung), kamm, r_oben=None, seitlich=float(obj.Seitlich)
+            g, form, float(obj.Zustellung), kamm, r_oben=r_oben, seitlich=float(obj.Seitlich)
         )
     else:
         plan = rg.kanten(g, form, WEG_WERTE.get(obj.Weg, rg.KUGEL), kamm, vorher=vorher)
@@ -231,7 +249,7 @@ def rundungen_davor(obj, job, g):
         if form is None:
             continue
         try:
-            ergebnis.append((form, plan_der_operation(op, g, form).lagen))
+            ergebnis.append((form, plan_der_operation(op, g, form, job=job).lagen))
         except ValueError:
             continue
     return ergebnis
@@ -244,7 +262,7 @@ def rechne(obj, job, modell):
         raise ValueError(tr("vs.fehler.form"))
     g = gewinde_fuer(obj, modell)
     vorher = rundungen_davor(obj, job, g) if obj.Schritt == KANTEN else ()
-    plan = plan_der_operation(obj, g, form, vorher)
+    plan = plan_der_operation(obj, g, form, vorher, job)
     enden = enden_im_job(obj, job)
     enden.stange_radius = max(enden.stange_radius, g.r_aussen)
     return rg.bahn(g, form, plan.lagen, enden, kammhoehe=float(obj.Kammhoehe))

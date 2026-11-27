@@ -1003,6 +1003,21 @@ class Enden:
     halter: float = 0.0  # so weit reicht der Halter seitlich über die Werkzeugachse (zum Futter)
 
 
+def breite_bis(form, h):
+    """So weit reicht das Werkzeug `form` (radial gestellt) längs über seine Mitte hinaus, so weit
+    es bis zur Höhe `h` über der Spitze liegt – davor berührt es eine Stange, die `h` über der
+    Spitze endet, nicht. Früher immer der volle Radius: an der obersten Stufe (Kugel Ø 4, Spitze
+    0,5 unter der Stange) 0,76 mm längs, am Ø 40 rund 18 mm Wendelweg Luft im Schnittvorschub."""
+    if h >= form.hoehe_rand - 1e-9:
+        return float(form.radius)
+    if h <= 0.0:
+        return 0.0
+    rho = np.linspace(0.0, form.radius, 2001)
+    unter = rho[form.hoehe(rho) <= h]
+    # Eine Rasterweite dazu: lieber ein Hauch früher im Schnittvorschub als zu spät.
+    return float(min(form.radius, (unter.max() if len(unter) else 0.0) + form.radius / 2000))
+
+
 def bahn_enden(g, form, enden):
     """(a vorn, a hinten) der Mitte des Werkzeugs: vorn den Sicherheitsabstand vor der Stange (in
     der Luft), hinten den Überlauf hinter dem Teilende plus den Radius – bis dorthin ist das Profil
@@ -1038,9 +1053,9 @@ def bahn(g, form, lagen, enden, schritt_grad=SCHRITT_GRAD, kammhoehe=0.0):
     phi = 0.0
     umdrehungen = 0.0
     r_min = math.inf
-    luft_bis = enden.a_stange_vorne + form.radius  # davor berührt das Werkzeug nichts
     for gang in range(g.gaenge):
         for u, r in lagen:
+            luft_bis = enden.a_stange_vorne + breite_bis(form, enden.stange_radius - r)
             basis = g.a0 + gang * g.teilung + u  # a = basis + p · φ / 360
             phi_start = (vorne - basis) * 360.0 / p
             # C dreht nur in eine Richtung (g.drehung): den Anfang um ganze Umdrehungen dorthin,
