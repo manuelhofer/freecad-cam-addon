@@ -3623,6 +3623,7 @@
     "beta.anlegen.nichts": "Bis zu diesem Schritt ist nichts angehakt.",
     "beta.anlegen.spaeter": "Danach: {liste}.",
     "beta.ebene.satz": "{anzahl} Flächen kommen in einer eigenen Ebene dran (türkis im Teil) – „Anlegen“ in der Übersicht legt sie an und führt dorthin.",
+    "beta.ebene.satz.eine": "Eine Fläche kommt in einer eigenen Ebene dran (türkis im Teil) – „Anlegen“ in der Übersicht legt sie an und führt dorthin.",
     "beta.anlegen.liste_ohne_zeit": "Bis hierher angehakt: {liste} – die Zeit steht noch nicht fest.",
     "befehl.beta.aufspannung.titel": "Neue Aufspannung",
     "befehl.beta.aufspannung.tooltip": "Dasselbe Teil anders gespannt: ein neuer Job für das Teil des gewählten Jobs – die Schritte beginnen bei der Aufspannung (welche Fläche unten liegt). Erst den Job im Baum anklicken.",

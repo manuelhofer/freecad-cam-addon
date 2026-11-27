@@ -1980,9 +1980,11 @@ class BetaPanel(BearbeitungPanel):
         # Gezeigt statt aufgezählt: Die Flächen stehen türkis im Teil (_mit_eigenen_farben), der
         # Satz trägt das Kästchen in dieser Farbe; die Namen sind sein Tooltip.
         self.ebene_text.setTextFormat(QtCore.Qt.RichText)
+        anzahl = len(self._beta_geschwenkt)
+        # Eine Fläche: nicht „1 Flächen kommen …“ (gesehen an der Spannpratze, 2026-11-27).
+        satz = tr("beta.ebene.satz.eine") if anzahl == 1 else tr("beta.ebene.satz", anzahl=anzahl)
         self.ebene_text.setText(
-            f"<span style='color: {EBENE_FARBE};'>■</span> "
-            + html.escape(tr("beta.ebene.satz", anzahl=len(self._beta_geschwenkt)), quote=False)
+            f"<span style='color: {EBENE_FARBE};'>■</span> " + html.escape(satz, quote=False)
         )
         self.ebene_text.setToolTip(", ".join(self._beta_geschwenkt))
         self.ebene_text.show()

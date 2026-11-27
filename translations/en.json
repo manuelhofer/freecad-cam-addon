@@ -3623,6 +3623,7 @@
     "beta.anlegen.nichts": "Nothing is ticked up to this step.",
     "beta.anlegen.spaeter": "After that: {liste}.",
     "beta.ebene.satz": "{anzahl} faces are machined in a plane of their own (teal on the part) – “Create” in the overview creates it and takes you there.",
+    "beta.ebene.satz.eine": "One face is machined in a plane of its own (teal on the part) – “Create” in the overview creates it and takes you there.",
     "beta.anlegen.liste_ohne_zeit": "Ticked up to here: {liste} – the time is not known yet.",
     "befehl.beta.aufspannung.titel": "New setup",
     "befehl.beta.aufspannung.tooltip": "The same part clamped differently: a new job for the part of the selected job – the steps start at the setup (which face lies at the bottom). Click the job in the tree first.",
