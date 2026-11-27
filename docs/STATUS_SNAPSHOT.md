@@ -535,10 +535,10 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 **In Arbeit seit 2026-11-27 (zwei Workflows, Skripte in ~/freecad_cam/wip/strategien/<thema>/):**
 - Schräge Bohrung an der 5-Achs-Maschine: **erledigt in 0.397.1** (Ebene längs der Bohrungsachse).
   Schlicht-Einsatz für Nutenfräser: 0.397.2. Offen: Befehle für den Werkzeugantrieb anderer Steuerungen.
-- **Läuft seit 2026-11-27 abends:** Workflow „av-teile-durchspielen“ (Skript
-  ~/freecad_cam/wip/strategien/av_teile/wf_av_teile.js, Zweig `av-teile`): Alltags-Frästeile neutral
-  nachbauen + echte STEP-Modelle (beides vertraulich, nur lokal unter ~/freecad_cam/wip/strategien/av_teile/)
-  durchspielen, Funde beheben, gegenprüfen. Manuel: kein voller Prüflauf zum Suchen – „du musst neues wissen“.
+- Alltagsteile durchgespielt: **19 Korrekturen in 0.398.0** (P-2026-11-28-01); Teile, Bilder und das
+  Szenario-Werkzeug lokal unter ~/freecad_cam/wip/strategien/av_teile/ (vertraulich, nie ins Repo). Offen:
+  Fenster steht 4 s am Freiformteil (entgrat3d), hochkant liegendes STEP-Teil, Restmaterial „kein Rest“
+  bei 7 mm Rest, fünf Fragen in OFFENE_FRAGEN.
 - `schraege-bohrung` – **erledigt in 0.396.0** (P-2026-11-27-10): drei Schritte unter „Löcher“; offen: Scheibe im
   Sackloch (Frage 4), Schlicht-Einsatz für Nutenfräser, Manuels Teil an der 5-Achs-Maschine durchspielen.
 - `traori` – **erledigt in 0.394.0** (P-2026-11-27-08); Frage 1 in OFFENE_FRAGEN (hat die 840D TRAORI?).

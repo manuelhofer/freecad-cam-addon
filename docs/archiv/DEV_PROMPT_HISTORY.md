@@ -12,6 +12,51 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-01 alltagsteile-durchgespielt-19-korrekturen
+
+### EINGELESEN
+- Manuel, 2026-11-27 (wörtlich in P-2026-11-27-14): „such nach sachen die noch nicht passen !“, „du musst
+  neues wissen“, Alltags-Frästeile aus den Daten des AV-Helfers nachbauen und durchlaufen lassen; dazu der
+  Ordner mit echten 3D-Modellen („davon darf nichts ins Repo“).
+
+### DATEIEN
+- Commits P-2026-11-27-A1 … A19 (Zweig `av-teile`, übernommen): `camaddon/bohrung_bahn.py`, `bohrung.py`,
+  `zugang.py`, `bahnzugang.py`, `gui_bearbeitung.py`, `gui_bearbeitung_beta.py`, `restmaterial*.py`,
+  `entgrat3d_bahn.py`, `reichweite.py`, `translations/*.json`, `tests/test_bohrung.py`, `test_zugang.py`,
+  `test_bahnzugang.py`, sechs neue Szenarien (fasen_dabei, geteilte_bohrung, kehle_ohne_kugel,
+  kernloch_kontur, nur_senkung, schritte_neu); `docs/OFFENE_FRAGEN.md`, `package.xml` 0.398.0.
+
+### ERGEBNIS
+- Durchgespielt (Assistent „Bearbeitung“, 3-Achs-Beispielfräse, Starterkiste, bis zum Programm): zwölf
+  neutral nachgebaute Alltagsteile (Klemmplatte mit Senkungen, Leiste mit Gewindereihe, Klotz mit
+  Kreistaschen, Anschlussklotz von zwei Seiten, Platte mit Langlöchern, Leiste mit Nut und Kehlnut, Riegel
+  mit Bohrung und Fasen, Prisma, Spannpratze, Deckel mit Senkungen und Fase, Flansch-Bohrkreis, Gehäuse mit
+  tiefer Tasche) und sechs echte Einzelteile aus STEP-Dateien (nur lokal). 35 Läufe ohne Traceback; alle
+  Programme (LinuxCNC, Siemens) ohne F0/Dopplungen, nichts im Fertigteil, kein Eilgang durchs Material.
+- 16 Funde, 19 Korrekturen (je mit Prüfung), u. a.:
+  - (Sicherheit) „Bohrung fräsen“ tauchte in einer Bohrung kaum größer als der Fräser senkrecht 50 mm ins
+    Volle („0 Umläufe“) – jetzt bleibt sie dem Bohrer, mit Knopf „Bohrer Ø … anlegen“.
+  - (Sicherheit) Bohrungen aus STEP (zwei Halbzylinder) wurden nicht als Bohrung erkannt; Restmaterial
+    tauchte dort senkrecht ein – jetzt Bohrungen.
+  - Schräge Flächen, die nach oben offen sind (V-Nut, 45°-Schräge), galten an der 3-Achs-Fräse als „von
+    oben nicht“ und blieben still stehen – jetzt über „gekippt spannen“ in einer eigenen Ebene.
+  - Kernlöcher, in die der Konturfräser nicht passt, zählten als fertig – jetzt orange mit Knopf.
+  - Kreistaschen wurden doppelt gefräst (Bohrung fräsen nach dem Räumen): 10:18 → 2:43 min.
+  - Übersicht: ausgelassene Fasen orange mit „Fasen dazu“ und Knopf „Fasenfräser 90° Ø 10 anlegen“
+    (Fase 13,6 → 1,0 min); kein „anhaken“-Knopf mehr, der in eine Sackgasse ohne Werkzeug führt; „Nicht
+    dabei“ ohne Sätze, die nichts fehlen lassen; „Bruchgefahr“ beim Räumen unter „Bitte ansehen“.
+  - Nur die Wand einer Senkung gewählt: „Weiter“ geht ohne Frage zur Tasche.
+- Gegenprüfung fand zwei „falsch“ in den Korrekturen selbst (Fase verschwand aus der Übersicht; angelegte
+  Operationen verloren beim Neuberechnen still Bohrungen) – behoben (HelixMin als Eigenschaft: ältere
+  Dateien rechnen wie vorher).
+- Offen: Fenster steht nach „Alles vorschlagen“ an einem Freiformteil noch etwa 4 s (entgrat3d,
+  isInside); hochkant liegendes STEP-Teil wird so genommen, wie es liegt; Restmaterial meldet an einem
+  Teil „kein Rest“, das Prüfen findet 7 mm; fünf Fragen zum Vorgehen in OFFENE_FRAGEN.
+- Geprüft nach der Übernahme im Wochen-Build 26.11.: test_bahnzugang, test_bohrung, test_zugang,
+  test_testteil, test_goldene_bahnen, test_pruefstand, test_schraege_bohrung, test_entgraten3d,
+  test_restmaterial, test_sprache und 15 Szenarien (die sechs neuen, fase, fase_stufen, fase_quader, rest,
+  ecken, bearbeitung, schraege_bohrung_nur_loch, schraege_bohrung_fuenfachs, bodenrunde).
+- Vertraulich: Aus beiden Quellen steht nichts im Repo (Diff auf Firmen-/Teilenamen und Pfade geprüft).
 ## P-2026-11-27-16 hobeln-drehmaschine-klinge-ansehen
 
 ### EINGELESEN
