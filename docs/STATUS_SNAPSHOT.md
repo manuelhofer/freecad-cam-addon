@@ -535,9 +535,8 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 **Stand beim Anhalten am 2026-11-21 (Manuel: „zum ende kommen und den update post … und dann ruhen“):**
 GitHub main = 0.389.0; Wochen-Update gepostet (Discussion 7, Archiv im Zweig `forum`,
 post_211126_13_wochenupdate). Zwei Arbeiten liegen UNFERTIG und ungepusht auf eigenen Zweigen:
-- `rundgewinde` (Arbeitsbaum `.claude/worktrees/wf_9dac7ff4-80b-1`, Commits bb00ec52, 6b84547a): Kern und
-  Assistent gebaut, der zweite Bauer wurde angehalten – Prüfungen/Szenario nicht bestätigt, kein Zweifler.
-  Weiter: `$S/wf_rundgewinde2.js` als Vorlage (Skript im Scratchpad, sonst aus dem Verlauf der Sitzung).
+- `rundgewinde`: **erledigt in 0.391.0** (P-2026-11-27-03). Offen daraus: an Manuels 2-Mio.-Teil steht das
+  Fenster beim Öffnen des 4-Achs-Assistenten 47,6 s und bei „Weiter“ 26,4 s – in den Nebenrechner.
 - `bodenrunde-von-selbst`: **erledigt in 0.390.0** (P-2026-11-27-02).
 Danach: Hobeln an der Drehmaschine (C4 + C1), Rohr ungeschwenkt unter TRAORI/M128.
 

@@ -12,6 +12,41 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-03 rundgewinde-fraesen
+
+### EINGELESEN
+- Manuel, 2026-11-21 (wörtlich in P-2026-11-21-06): Rundgewinde Steigung 5 auf der CLX – „erst die rundung
+  3 tief“, dann die Kantenrundungen „mit radien fräsern … sondarn auch mit kugelfräsern und dann in
+  einzelschritten“, „3 mm (einstellbar) drüber … damit man abstechen kann“. 2026-11-27: „ok mach die zwei
+  unfertigen arbeiten“.
+
+### DATEIEN
+- `camaddon/rundgewinde.py`, `camaddon/rundgewinde_operation.py`, `camaddon/gui_rundgewinde.py`,
+  `camaddon/gui_vierachs.py`, `camaddon/vierachs_vorschau.py`, `camaddon/vierachs_operation.py`,
+  `camaddon/restmaterial.py`, `camaddon/job_schnittwerte.py`, `help/*/vierachs.html`, `translations/*.json`,
+  `tests/rundgewinde_teil.py`, `tests/test_rundgewinde.py`, `tests/gui/szenario_rundgewinde.py`,
+  `package.xml` 0.391.0.
+
+### ERGEBNIS
+- 4-Achs-Assistent an der Drehmaschine: Ein Teil mit Rundgewinde bekommt „Rundgewinde fräsen“ von selbst
+  angehakt („Steigung 5 mm, rechtsgängig, 3 mm tief, Kanten R 0,5 mm“), mit Vorschau im Teil (Rundung
+  blau, Kanten orange) und Zeit. Einstellbar: Kugel, Kanten mit Radienfräser oder Kugel, Überlauf hinten
+  (3 mm), Kammhöhe, Tiefe je Stufe.
+- Steigung genau aus Schnitten durch die Form: an Manuels Teil 4,999999 (vorher 4,970). Rundung mit der
+  Kugel in Tiefenstufen ab der Stange; Kanten mit dem Radienfräser (je Kante eine Wendelbahn) oder mit der
+  Kugel in Einzelschritten nach Kammhöhe. Hinten der Überlauf in die Stange, vorn Anlauf in der Luft;
+  reicht die Stange nicht, sagt ein Satz, wie weit sie heraus muss. Zu große Kugel: „passt bis Ø 3,99“.
+- An Manuels Kopie (exakt gegen die Form gerechnet): Rest im Grund 0,0045 mm, an den Kanten 0,0032 mm,
+  Eindringen höchstens 0,0035 mm. Programm (Drehmaschine, C + Z): Z je Umdrehung 5,000026, jeder Satz
+  höchstens 0,0006 mm neben der Wendel, auch über 360° (ACN/ACP, G93), keine Drift über 22 Gänge.
+- Gegenprüfung (eigene Rechnung, Satz für Satz): hält; ein Fund „falsch“ behoben – bei einer Stange dicker
+  als das Teil plante die Vorschau die Stufen ab der Stange, die angelegte Operation ab dem Teil (erste
+  Bahn 2,5 statt 0,5 tief). Dazu: Kennung des Modells unabhängig von der Vernetzung, Anlauf nach der Breite.
+- Offen (nicht vom Rundgewinde): An Manuels Teil (2 Mio. Punkte im Netz) steht das Fenster beim Öffnen des
+  4-Achs-Assistenten 47,6 s (vierachs_rohteil.vermesse) und bei „Weiter“ 26,4 s (vierachs_flaechen.sicht)
+  – gehört in den Nebenrechner. Speicher dort bis 11,5 GB mit 4 Nebenrechnern.
+- Geprüft im Wochen-Build 26.11. nach der Übernahme: test_rundgewinde, test_vierachs_wendel, test_sprache,
+  test_goldene_bahnen, szenario_rundgewinde (Bilder 1 und 2 angesehen), szenario_vierachs_wendel.
 ## P-2026-11-27-02 bodenrunde-von-selbst-an
 
 ### EINGELESEN
