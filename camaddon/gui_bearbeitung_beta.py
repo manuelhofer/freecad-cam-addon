@@ -1396,6 +1396,9 @@ class BetaPanel(BearbeitungPanel):
             teile = [html.escape(tr("beta.uebersicht.nichts"))]
         if rest:
             teile.append(f"<span style='color: {REST_FARBE};'>■</span> {html.escape(rest)}")
+        fasen = self._uebersicht_fasen()
+        if fasen:
+            teile.append(f"<span style='color: {UNFERTIG_FARBE};'>■</span> {fasen}")
         if unterkante:
             teile.append(f"<span style='color: {UNTERKANTE_FARBE};'>■</span> {unterkante}")
         nicht_dabei = self._nicht_dabei_offen()
@@ -1574,6 +1577,7 @@ class BetaPanel(BearbeitungPanel):
             eigene += [(n, EBENE_FARBE) for n in getattr(self, "_beta_geschwenkt", None) or ()]
         if getattr(self, "_seite", 0) == UEBERSICHT:
             eigene += [(n, REST_FARBE) for n in self._rest_flaechen()]
+            eigene += [(n, UNFERTIG_FARBE) for n in self._ausgelassene_fasen()]
         for name, farbe in eigene:
             if name.startswith("Face") and name[4:].isdigit():
                 neu[int(name[4:]) - 1] = farbe
@@ -1637,6 +1641,10 @@ class BetaPanel(BearbeitungPanel):
             self._beta_nur = None if self._beta_nur == kennung else kennung
             self._uebersicht_zeigen()
             return
+        if ziel == FASEN_DAZU:
+            self.fasen_dazu()  # wählt sie, hakt „Fase“ an und rechnet neu
+            self._beta_knoepfe()
+            return
         if not ziel.startswith(VERWEIS_BLOCK):
             return
         _marke, kennung, rest = ziel.split("|", 2)
@@ -1695,6 +1703,29 @@ class BetaPanel(BearbeitungPanel):
         if verweis:
             satz += " " + _verweise_fuer(self.schlichten3d.s.kennung, verweis)
         return satz
+
+    def _ausgelassene_fasen(self):
+        """Die Fasen, die „Alles vorschlagen“ ausließ (Fasen nur angeklickt – Manuel, 2026-10-24)
+        und die noch nicht gewählt sind."""
+        gewaehlt = set(self.gewaehlte)
+        return [n for n in getattr(self, "_ohne_fasen", None) or () if n not in gewaehlt]
+
+    def _uebersicht_fasen(self):
+        """Der Satz zu den ausgelassenen Fasen (orange im Teil) mit dem Verweis „Fasen dazu“ – „“
+        ohne. Im alten Fenster stand die Zeile unter der Liste der Flächen; die Schritte springen
+        nach „Alles vorschlagen“ gleich in die Übersicht, und dort fehlte sie: Am Deckel mit
+        2-mm-Fase ringsum blieb die Fase stumm weg, das Prüfen fand 1,5 mm rot (Zweifler
+        2026-11-27 – vorher stand sie violett da, weil die 3-Achs-Fräse sie für unerreichbar
+        hielt)."""
+        namen = self._ausgelassene_fasen()
+        if not namen:
+            return ""
+        if len(namen) == 1:
+            satz = tr("beta.uebersicht.fasen.eine")
+        else:
+            satz = tr("beta.uebersicht.fasen", anzahl=len(namen))
+        verweis = html.escape(tr("ba.alles.fasen_dazu"))
+        return f"{html.escape(satz)} <a href='{FASEN_DAZU}'>{verweis}</a>"
 
     def _uebersicht_rest(self):
         """Ein Satz zu diesen Flächen – sie stehen violett im Teil; „“ ohne."""
@@ -3188,6 +3219,7 @@ def _knapp_liste(job):
 
 VERWEIS_BLOCK = "block|"  # in der Übersicht: „block|<Kennung>|<Verweis der Strategie>“
 ZEIGE = "zeige|"  # Verweis einer Zeile der Übersicht: nur ihre Wege im Teil
+FASEN_DAZU = "fasen|"  # Verweis in der Übersicht: die ausgelassenen Fasen in die Wahl
 # Zeigen statt beschreiben (Manuel, 2026-11-11: „gibts vll einfach ne andere möglichkeit das gesagte
 # … zu zeigen“): Was der Satz mit „Face1, Face2, Face4“ sagte, steht als Farbe im Teil.
 UNFERTIG_FARBE = "#f08c00"  # hat am Ende keine genaue Bahn

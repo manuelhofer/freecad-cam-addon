@@ -4005,6 +4005,8 @@
     "beta.fertig.knapp.rat": "Länger ausspannen oder ein längeres Werkzeug nehmen (Werkzeugverwaltung) – „Auf der Maschine prüfen …“ zeigt, wo Halter oder Schaft anstoßen.",
     "beta.anleitung.ein_teil": "Liegt das Teil so richtig? Dann „Weiter“ oder gleich „Alles vorschlagen →“ – sonst die Fläche anklicken, die unten liegt.",
     "beta.uebersicht.rest": "{anzahl} Flächen gehen von oben nicht (violett im Teil) – „Anlegen und Teil umspannen …“ nimmt sie in der nächsten Aufspannung.",
+    "beta.uebersicht.fasen": "{anzahl} Fasen sind nicht dabei (orange im Teil) – gefräst wird eine Fase nur, wenn man sie dazunimmt:",
+    "beta.uebersicht.fasen.eine": "Eine Fase ist nicht dabei (orange im Teil) – gefräst wird eine Fase nur, wenn man sie dazunimmt:",
     "beta.uebersicht.unterkante": "An der Unterkante bleibt ein Rest bis {hoehe} {e_laenge} hoch (rot im Teil).",
     "rn.nut.text": "Ø {d} × {breite}, {tiefe} tief",
     "rn.grund.oben_zu": "Über der Nut ist die Bohrung zu – von oben kommt kein Werkzeug hinein.",

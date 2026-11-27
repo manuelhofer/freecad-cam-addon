@@ -4005,6 +4005,8 @@
     "beta.fertig.knapp.rat": "Clamp it longer or take a longer tool (tool management) – “Check on the machine …” shows where holder or shank touch.",
     "beta.anleitung.ein_teil": "Is the part lying correctly? Then “Next” or straight to “Suggest everything →” – otherwise click the face that lies at the bottom.",
     "beta.uebersicht.rest": "{anzahl} faces cannot be reached from above (purple on the part) – “Create and re-clamp the part …” takes them in the next setup.",
+    "beta.uebersicht.fasen": "{anzahl} chamfers are not included (orange on the part) – a chamfer is only milled when you add it:",
+    "beta.uebersicht.fasen.eine": "One chamfer is not included (orange on the part) – a chamfer is only milled when you add it:",
     "beta.uebersicht.unterkante": "A rest up to {hoehe} {e_laenge} high remains at the bottom edge (red on the part).",
     "rn.nut.text": "Ø {d} × {breite}, {tiefe} deep",
     "rn.grund.oben_zu": "Above the groove the bore is closed – no tool gets in from above.",
