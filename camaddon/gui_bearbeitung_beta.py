@@ -1348,6 +1348,21 @@ class BetaPanel(BearbeitungPanel):
                 f"{{balken{len(dauern) - 1}}}</span>&nbsp;</td>"
                 f"<td align='right'>{html.escape(zeit)}</td></tr>"
             )
+            bahn = block.vorschau
+            if bahn is not None and getattr(bahn, "haelt", True) is False:
+                # Keine Bahn hält die Last (Räumen): Das stand nur in der Ergebniszeile des Blocks,
+                # die Übersicht schwieg – angehakt, „Anlegen“ ging (Alltagsteil, 2026-11-27: bis
+                # 8,2 ae am Ø 12, „Bruchgefahr“).
+                last = (getattr(bahn, "ueberlastet", None) or {}).get(bahn.variante, 0.0)
+                achtung.append(
+                    html.escape(
+                        tr(
+                            "ra.warnung.last",
+                            operation=block.s.titel(),
+                            last=dezimal(f"{last:.1f}"),
+                        )
+                    )
+                )
             hinweis = _ohne_marken(block.hinweis.text())
             if hinweis and tr("va.planfraeser.keiner") in block.hinweis.text():
                 continue  # dafür steht der Knopf „Beispiel-Werkzeuge anlegen“ darunter
