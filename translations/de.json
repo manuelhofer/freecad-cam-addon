@@ -4173,5 +4173,14 @@
     "ba.flaeche.schraeg_bohrung": "{name}  schräge Bohrung {bohrung}",
     "ba.sb.fehlt": "Die schräge Bohrung hängt {ueberhang} mm über – dafür fehlt ein Werkzeug, das unter den Rand reicht.",
     "ba.sb.anlegen": "{name} anlegen",
-    "ba.sb.geschwenkt": "An dieser Maschine wird die Bohrung angestellt (Ebene schwenken)."
+    "ba.sb.geschwenkt": "An dieser Maschine wird die Bohrung angestellt (Ebene schwenken).",
+    "sb.warnung.hals": "Die Halslänge ist nicht eingetragen – angenommen {lang} mm. Am Halter nachmessen und eintragen.",
+    "sb.grund.ohne_vorarbeit": "Zuerst vorbohren und vorarbeiten – sonst fährt das Werkzeug ins Volle.",
+    "sb.grund.eintauchen": "Das Werkzeug (Ø {d}) passt nicht in das vorgearbeitete Loch (Ø {loch}) – es tauchte ins Volle.",
+    "sb.grund.vorarbeit": "Davor bleiben bis {dicke} mm vor der Wand stehen – die Schneide nimmt höchstens {ueberstand} mm auf einmal.",
+    "sb.grund.boden_scheibe": "Mit Boden noch nicht mit einer Scheibe: Was unter ihrer Schneide sitzt (der Plattenkörper), kennt das Addon nicht. Ein Lollipop geht.",
+    "sb.grund.an_der_wand": "Die eigene Prüfung findet das Werkzeug {tief} mm an der Wand.",
+    "ba.sb.hals_geschaetzt": "Hals {lang} mm lang angenommen – eintragen.",
+    "ba.sb.vorarbeit_anhaken": "Vorbohren und vorarbeiten anhaken",
+    "ba.sb.vorarbeit_fehlt": "Die schräge Bohrung wird erst nach Vorbohren und Vorarbeiten fertig."
 }

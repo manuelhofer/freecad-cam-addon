@@ -58,13 +58,9 @@ EINSATZ_NACH_OPERATION = {
     # „Rundgewinde“ (W-043): Kugel – Schlichten, Radienfräser – Verrunden
     "rundgewinde_operation": (wz.SCHLICHTEN, wz.VERRUNDEN, wz.SCHRUPPEN),
     "bohrung": (wz.SCHRUPPEN, wz.SCHLICHTEN, wz.PLANEN),  # „Bohrung fräsen“ (W-006 S3g)
-    "ringnut": (wz.VOLLNUT,),
+    "ringnut": (wz.VOLLNUT,),  # „Ringnut fräsen“: Scheiben-/T-Nutenfräser (Spezifikation 13.7)
     # „Schräge Bohrung“: vorarbeiten mit dem Schaftfräser, fertig mit Scheibe/Lollipop
-    "schraege_bohrung": (
-        wz.SCHRUPPEN,
-        wz.SCHLICHTEN,
-        wz.VOLLNUT,
-    ),  # „Ringnut fräsen“: Scheiben-/T-Nutenfräser (Spezifikation 13.7)
+    "schraege_bohrung": (wz.SCHRUPPEN, wz.SCHLICHTEN, wz.VOLLNUT),
     "hobeln": (wz.HOBELN,),  # „Dichtnut hobeln“: Stoßwerkzeug, Hub (Spezifikation 13.10)
     "gewindefraesen": (wz.GEWINDEFRAESEN,),  # „Gewinde fräsen“ (W-006 S3g)
     "planfraesen": (wz.PLANEN, wz.SCHRUPPEN, wz.SCHLICHTEN),  # „Planfräsen“ (W-006 S3)

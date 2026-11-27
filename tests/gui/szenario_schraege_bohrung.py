@@ -32,6 +32,7 @@ def schritte(h):
     from camaddon import schraege_bohrung as sbop
     from camaddon import schraege_bohrung_bahn as sbb
     from camaddon import werkzeuge as wz
+    from camaddon.sprache import tr
 
     bohrer = wz.Werkzeug(
         nummer=5, name="Bohrer 20", art=wz.BOHRER, durchmesser=20.0, schneiden=2,
@@ -109,6 +110,25 @@ def schritte(h):
     panel.seite_zeigen(beta.abschnitt(panel.schraeg_fertig) + beta.ERSTER_ABSCHNITT)
     yield 800
     h.bild("2_loecher", panel.form)
+    # Vorarbeiten abgehakt: Nach dem Bohren Ø 20 stehen bis 15,8 mm vor der Wand – das Fertigfräsen
+    # sagt rot, warum nicht, und „Nicht fertig“ bietet den Knopf, der es wieder anhakt (Zweifler
+    # 2026-11-27: vorher fuhr die Scheibe dann vom Mittelpunkt aus ins Volle).
+    panel.schraeg_vorarbeiten.haken.setChecked(False)
+    yield 1500
+    yield from h.warte_auf(fertig_gerechnet, 300000)
+    yield 2000
+    rot = panel.schraeg_fertig.hinweis.text()
+    print("SB ohne vorarbeiten", repr(rot), repr(panel.unfertig_knopf.text()), flush=True)
+    h.pruefe("vor der Wand" in rot, f"ohne Vorarbeiten nicht rot: {rot!r}")
+    h.pruefe(panel.unfertig_knopf.text() == tr("ba.sb.vorarbeit_anhaken"),
+             f"Knopf: {panel.unfertig_knopf.text()!r}")  # fmt: skip
+    h.bild("2b_ohne_vorarbeiten", panel.form)
+    panel.unfertig_knopf.click()
+    yield 1500
+    yield from h.warte_auf(fertig_gerechnet, 300000)
+    yield 2000
+    h.pruefe(panel.schraeg_vorarbeiten.aktiv(), "Vorarbeiten nicht wieder angehakt")
+    h.pruefe(not panel.schraeg_fertig.hinweis.text(), "Fertig nach dem Knopf noch rot")
     panel._block_zeigen(panel.schraeg_fertig)
     yield 1500
     Gui.activeDocument().activeView().viewTop()  # von oben: die Höhenlinien in der Bohrung

@@ -193,10 +193,23 @@ def werkzeugkoerper(masse, laenge, halter, mit_kern=False):
         if mit_kern and radius > EINDRINGEN:
             teile.append((KERN, Part.makeSphere(radius - EINDRINGEN, mitte)))
     elif stirn is not None and not stirn.eben and oben - spitze > 1e-6:
-        teile.append((SCHNEIDE, drehkoerper(stirn, spitze, oben)))
+        schneide = drehkoerper(stirn, spitze, oben)
         if mit_kern and stirn.radius > EINDRINGEN:
             kern, unten = _kern(stirn, EINDRINGEN)
-            teile.append((KERN, drehkoerper(kern, spitze + unten, oben)))
+            kern = drehkoerper(kern, spitze + unten, oben)
+        else:
+            kern = None
+        if getattr(masse, "scheibe", False):
+            # Die Scheibe mit Eckradius (Vollradius-Platte, T-Nutenfräser mit Radius) ist oben
+            # gerundet wie unten: gespiegelt an ihrer Mitte geschnitten. Oben scharf lag der Kern
+            # an der schrägen Bohrung ab 4° Neigung an der korrekten Bahn im Teil (0,001 mm³;
+            # 8°: 0,026 – Zweifler 2026-11-27).
+            schneide = _oben_wie_unten(schneide, spitze, oben)
+            if kern is not None:
+                kern = _oben_wie_unten(kern, spitze, oben)
+        teile.append((SCHNEIDE, schneide))
+        if kern is not None:
+            teile.append((KERN, kern))
     else:
         zylinder(SCHNEIDE, radius, spitze, oben)
         if mit_kern and radius > EINDRINGEN:
@@ -212,6 +225,13 @@ def werkzeugkoerper(masse, laenge, halter, mit_kern=False):
     if form is not None:
         teile.append((HALTER, form))
     return teile
+
+
+def _oben_wie_unten(koerper, spitze, oben):
+    """Der Drehkörper geschnitten mit sich selbst, gespiegelt an der Ebene mitten zwischen
+    `spitze` und `oben`: oben dieselbe Rundung wie unten."""
+    mitte = FreeCAD.Vector(0, 0, (spitze + oben) / 2)
+    return koerper.common(koerper.mirror(mitte, FreeCAD.Vector(0, 0, 1)))
 
 
 def _kern_oben(masse):
@@ -784,6 +804,18 @@ class Maschinendaten:
     aufnahme: str
 
 
+def _scheibe(tc, bibliothek):
+    """Ist das Werkzeug des Controllers ein Nutenfräser (eine Scheibe)?"""
+    from . import job_schnittwerte as js
+    from . import werkzeuge as wz
+
+    w = js.werkzeug_von(tc, bibliothek) if bibliothek is not None else None
+    if w is None:
+        bit = getattr(tc, "Tool", None)
+        return hasattr(bit, "BladeThickness")
+    return w.art == wz.NUTENFRAESER
+
+
 def vorbereiten(abfahrt, job, bibliothek, ergebnis, nullpunkt=None):
     """Die Daten für die Prüfung aus Job und Werkzeugverwaltung; Hinweise (kein Teil, ohne
     Halter geprüft) kommen in `ergebnis.hinweise`."""
@@ -806,10 +838,13 @@ def vorbereiten(abfahrt, job, bibliothek, ergebnis, nullpunkt=None):
         nummer = getattr(op.tc, "ToolNumber", 0)
         halter = rw.werkzeughalter(op.tc, bibliothek)
         masse = rw.werkzeugmasse(op.tc, bibliothek, op.laenge)
-        if getattr(op, "art", "") in ("ringnut", "schraege_bohrung"):
+        if getattr(op, "art", "") == "ringnut" or (
+            getattr(op, "art", "") == "schraege_bohrung" and _scheibe(op.tc, bibliothek)
+        ):
             # Nur in „Ringnut fräsen“ schneidet die Scheibe auch mit ihrer Oberseite (so breit wie
             # die Nut liegt sie an der oberen Ringfläche an): der Kern oben kleiner (_kern_oben).
-            # Ebenso an der schrägen Bohrung (schraege_bohrung): Die Scheibe fährt die Wand in
+            # Ebenso an der schrägen Bohrung (schraege_bohrung), dort nur die Scheibe des
+            # Fertigfräsens, nicht der Schaftfräser des Vorarbeitens: Sie fährt die Wand in
             # Höhenlinien, auch ihre Oberseite liegt an. Andere Operationen mit einem Nutenfräser
             # prüfen wie bis 0.371.
             masse = replace(masse, scheibe=True)

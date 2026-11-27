@@ -3056,12 +3056,14 @@ class _Bohrung(_Strategie):
         }
 
 
-def _schraege_bohrung(form, flaechen):
-    """Die erste schräge Bohrung (schraege_bohrung_bahn) unter `flaechen` – ValueError ohne."""
+def _schraege_bohrungen(form, flaechen):
+    """Alle schrägen Bohrungen (schraege_bohrung_bahn) unter `flaechen` – ValueError ohne. Alle:
+    mit nur der ersten blieben die anderen stehen und galten doch als fertig (Zweifler
+    2026-11-27)."""
     liste = sbb.schraege_bohrungen(form, list(flaechen) or None)
     if not liste:
         raise ValueError(tr("sb.fehler.keine"))
-    return liste[0]
+    return liste
 
 
 class _SchraegeBohrung(_Strategie):
@@ -3112,9 +3114,9 @@ class _SchraegVorbohren(_SchraegeBohrung):
         return sbb.AUFMASS_VOR
 
     def vorschau(self, job, werkzeug, werte, flaechen):
-        b = _schraege_bohrung(vr.modell(job).Shape, flaechen)
+        liste = _schraege_bohrungen(vr.modell(job).Shape, flaechen)
         *_rohteil, oben = pf.rohteil_von_oben(job)
-        return sbb.vorbohr_bahn(b, werkzeug, oben, werte.get("vorschub", 0.0), werte["aufmass"])
+        return sbb.vorbohr_bahn(liste, werkzeug, oben, werte.get("vorschub", 0.0), werte["aufmass"])
 
     def ergebnis_text(self, bahn, zeit):
         hube = tr("ba.zahl.hub") if bahn.hube == 1 else tr("ba.zahl.hube", n=bahn.hube)
@@ -3123,11 +3125,11 @@ class _SchraegVorbohren(_SchraegeBohrung):
     def lege_an(self, job, tc, werte, flaechen):
         from . import werkzeuge_aus_cam as wac
 
-        b = _schraege_bohrung(vr.modell(job).Shape, flaechen)
+        liste = _schraege_bohrungen(vr.modell(job).Shape, flaechen)
         werkzeug = wac.vom_controller(tc)
-        stelle = sbb.vorbohr_stelle(b, werkzeug, werte["aufmass"])
+        stellen = sbb.vorbohr_stellen(liste, werkzeug, werte["aufmass"])
         name = tr("ba.sb.vorbohren.name", werkzeug=f"T{tc.ToolNumber}")
-        return bh.an_stellen_anlegen(job, tc, [stelle], name)[0]
+        return bh.an_stellen_anlegen(job, tc, stellen, name)[0]
 
     def ist(self, op):
         return False  # FreeCADs eigene Operation – sie ändert FreeCADs Fenster
@@ -3177,9 +3179,9 @@ class _SchraegVorarbeiten(_SchraegeBohrung):
         return sbb.AUFMASS_VOR
 
     def vorschau(self, job, werkzeug, werte, flaechen):
-        b = _schraege_bohrung(vr.modell(job).Shape, flaechen)
+        b = _schraege_bohrungen(vr.modell(job).Shape, flaechen)
         vorgebohrt = float(werte.get("vorgebohrt", 0.0) or 0.0)
-        if not sbb.vorarbeiten_noetig(b, vorgebohrt, werte["aufmass"]):
+        if not sbb.vorarbeiten_noetig(b, vorgebohrt, werte["aufmass"], werte.get("ueberstand")):
             raise ValueError(tr("ba.sb.vorarbeiten.unnoetig"))
         *_rohteil, oben = pf.rohteil_von_oben(job)
         return sbop.vorarbeit_bahn(
@@ -3248,7 +3250,9 @@ class _SchraegFertig(_SchraegeBohrung):
         return (("gleichlauf", tr("ba.gleichlauf"), tr("ba.gleichlauf.tooltip"), True),)
 
     def werkzeug_passt(self, werkzeug):
-        return ff.hinterschneidend(werkzeug)
+        # Auch ohne eingetragene Halslänge, wenn ein dünner Hals eingetragen ist (die Simtek-
+        # Platte aus der Herstellerliste): Die Länge schätzt die Bahn und sagt es.
+        return sbb.kann(werkzeug)
 
     def vorschlag(self, feld, werkzeug, einsatz):
         return sbb.KAMMHOEHE
@@ -3262,6 +3266,11 @@ class _SchraegFertig(_SchraegeBohrung):
             "eintauchen": werte.get("eintauchen", 0.0),
             "halter": werte.get("halter"),
             "laenge": werte.get("laenge", 0.0),
+            # Was davor frei wird – sonst führe es ins Volle (schraege_bohrung_bahn.
+            # vorarbeit_grund).
+            "vorgebohrt": werte.get("vorgebohrt", 0.0),
+            "vorarbeit_aufmass": werte.get("vorarbeit_aufmass"),
+            "geraeumt_pruefen": "vorgebohrt" in werte,
         }
 
     def vorschau(self, job, werkzeug, werte, flaechen):
@@ -3273,13 +3282,19 @@ class _SchraegFertig(_SchraegeBohrung):
         return "schraege_bohrung", (werkzeug, list(flaechen), self._weiter(werte))
 
     def ergebnis_text(self, bahn, zeit):
-        return tr(
+        text = tr(
             "ba.sb.fertig.ergebnis",
             hoehen=bahn.hoehen,
             abstand=groesse_zeigen(bahn.abstand, einheiten.LAENGE, 2) or "0",
             hals=groesse_zeigen(bahn.hals, einheiten.LAENGE, 1) or "0",
             zeit=zeit,
         )
+        lang = float(getattr(bahn, "hals_geschaetzt", 0.0) or 0.0)
+        if lang > 0:
+            text += " " + tr(
+                "ba.sb.hals_geschaetzt", lang=groesse_zeigen(lang, einheiten.LAENGE, 0)
+            )
+        return text
 
     def lege_an(self, job, tc, werte, flaechen):
         return sbop.lege_an(
@@ -5614,11 +5629,17 @@ class _Block:
         if self.s.kennung == "schraeg_fertig" and self.fraeser() is not None:
             # Hals, Schaft und Halter gegen die Wand rechnet die schräge Bohrung selbst.
             werte["halter"], werte["laenge"] = self.panel._ringnut_halter(self.fraeser())
+        if self.s.kennung == "schraeg_fertig":
+            werte["vorgebohrt"], werte["vorarbeit_aufmass"] = self.panel._schraeg_geraeumt()
         if self.s.kennung == "schraeg_vorarbeiten":
             # Wie groß davor gebohrt wird: Bleibt rundum wenig, ist Vorarbeiten unnötig.
             bohren = self.panel.schraeg_vorbohren
             bohrer = bohren.fraeser() if bohren.aktiv() else None
             werte["vorgebohrt"] = float(bohrer.durchmesser) if bohrer is not None else 0.0
+            # … und was das Werkzeug danach auf einmal nimmt (sein Überstand).
+            if self.panel.job is not None:
+                liste = self.panel._schraege_bohrungen_der_wahl(vr.modell(self.panel.job).Shape)
+                werte["ueberstand"] = self.panel._schraeg_ueberstand(liste)
         if self.s.kennung == "nut":
             werte["eintauchen_bei"] = dict(self.eintauchen)
         elif self.s.kennung == "raeumen":
@@ -6655,18 +6676,18 @@ class _Block:
             return
         try:
             form = vr.modell(self.panel.job).Shape
-            b = _schraege_bohrung(form, getattr(self, "_angebot_flaechen", ()))
+            liste = _schraege_bohrungen(form, getattr(self, "_angebot_flaechen", ()))
         except ValueError:
             self.angebot.leeren()
             return
-        _mitte, r = sbb.vorbohr_zylinder(b, self.wert("aufmass"))
+        r = min(sbb.vorbohr_zylinder(b, self.wert("aufmass"))[1] for b in liste)
         d = min(math.floor(2 * r), SCHRAEG_BOHRER_HOECHSTENS)
         if d < 1:
             self.angebot.leeren()
             return
         text = tr("ba.sb.bohrer_fehlt", bis=groesse_zeigen(2 * r, einheiten.LAENGE, 1) or "0")
         knopf_ = tr("ba.raeumen.vorbohren.anlegen", d=groesse_zeigen(d, einheiten.LAENGE, 1) or "0")
-        tiefe = b.z_oben - b.z_unten
+        tiefe = max(b.z_oben - b.z_unten for b in liste)
 
         def anlegen():
             self.panel._vorbohrer_anlegen(d, tiefe)
@@ -12475,28 +12496,55 @@ class BearbeitungPanel:
 
     # --- Schräge Bohrung (3 Achsen; Manuel, 2026-11-27) ---------------------------------------
 
-    def _schraege_bohrung_der_wahl(self, form):
-        """Die erste gewählte schräge Bohrung (schraege_bohrung_bahn) – oder None."""
-        liste = sbb.schraege_bohrungen(
+    def _schraege_bohrungen_der_wahl(self, form):
+        """Alle gewählten schrägen Bohrungen (schraege_bohrung_bahn) – [] ohne."""
+        return sbb.schraege_bohrungen(
             form, self.schraeg_fertig.s.flaechen_fuer(form, self.gewaehlte)
         )
-        return liste[0] if liste else None
+
+    def _schraeg_geraeumt(self):
+        """(Ø des Vorbohrens oder 0, Aufmaß des Vorarbeitens oder None): was vor dem
+        Fertigfräsen frei ist – angehakt, mit Werkzeug, und das Vorarbeiten nur, wenn es nötig
+        ist (sonst legt es nichts an)."""
+        bohren = self.schraeg_vorbohren
+        bohrer = bohren.fraeser() if bohren.aktiv() else None
+        d = float(bohrer.durchmesser) if bohrer is not None else 0.0
+        arbeit = self.schraeg_vorarbeiten
+        if not arbeit.aktiv() or arbeit.fraeser() is None:
+            return d, None
+        aufmass = arbeit.wert("aufmass") if "aufmass" in arbeit.felder else sbb.AUFMASS_VOR
+        if self.job is not None:
+            liste = self._schraege_bohrungen_der_wahl(vr.modell(self.job).Shape)
+            if liste and not sbb.vorarbeiten_noetig(
+                liste, d, aufmass, self._schraeg_ueberstand(liste)
+            ):
+                return d, None
+        return d, aufmass
+
+    def _schraeg_ueberstand(self, liste):
+        """Der Überstand (mm) des Werkzeugs im Block „Schräge Bohrung fertig“ – oder None."""
+        block = self.schraeg_fertig
+        werkzeug = block.fraeser() if block.moeglich else None
+        if werkzeug is None or not liste:
+            return None
+        umriss, _lang = sbb.umriss_fuer(liste, werkzeug, *self._ringnut_halter(werkzeug))
+        return umriss.ueberstand if umriss is not None else None
 
     def _schraeg_werkzeuge_waehlen(self, form):
         """Wählt fürs Vorbohren den größten Bohrer, der hineinpasst (schraege_bohrung_bahn.
         vorbohrer), und fürs Fertigfräsen das Werkzeug, das unter den Rand reicht und die
         Kammhöhe in der kürzesten Zeit schafft (schraege_bohrung_bahn.waehlen) – solange keiner
         von Hand gewählt ist. Die anderen bleiben wählbar."""
-        b = self._schraege_bohrung_der_wahl(form)
-        if b is None:
+        liste = self._schraege_bohrungen_der_wahl(form)
+        if not liste:
             return
         block = self.schraeg_vorbohren
         if block.moeglich and block._fraeser and not block.fraeser_von_hand:
             aufmass = block.wert("aufmass") if "aufmass" in block.felder else sbb.AUFMASS_VOR
-            self._selbst_setzen(block, sbb.vorbohrer(b, block._fraeser, aufmass))
+            self._selbst_setzen(block, sbb.vorbohrer(liste, block._fraeser, aufmass))
         block = self.schraeg_fertig
         if block.moeglich and block._fraeser and not block.fraeser_von_hand:
-            self._selbst_setzen(block, self._schraeg_beste(b, block))
+            self._selbst_setzen(block, self._schraeg_beste(liste, block))
 
     def _selbst_setzen(self, block, werkzeug):
         """Wählt `werkzeug` im Block, ohne dass es als „von Hand“ zählt."""
@@ -12509,12 +12557,23 @@ class BearbeitungPanel:
         finally:
             block._setzt_selbst = False
 
-    def _schraeg_beste(self, b, block):
+    def _schraeg_beste(self, liste, block):
         """Das beste Werkzeug fürs Fertigfräsen (schraege_bohrung_bahn.waehlen) – gemerkt je
-        Bohrung, Werkzeugen und Werkstoff: Jedes rechnet eine grobe Bahn (am Testteil 0,1 s)."""
+        Bohrungen, Werkzeugen und Werkstoff: Jedes rechnet eine grobe Bahn (am Testteil 0,1 s).
+        Was Vorbohren und Vorarbeiten frei machen, zählt mit: ein Werkzeug mit kleinem Überstand
+        führe sonst ins Volle (Zweifler 2026-11-27)."""
         werkstoff = self.werkstoff()
         kammhoehe = block.wert("kammhoehe") if "kammhoehe" in block.felder else sbb.KAMMHOEHE
-        schluessel = (b, tuple(w.kennung for w in block._fraeser), werkstoff, kammhoehe)
+        bohren = self.schraeg_vorbohren
+        bohrer = bohren.fraeser() if bohren.aktiv() else None
+        arbeit = self.schraeg_vorarbeiten
+        if arbeit.aktiv() and arbeit.fraeser() is not None:
+            aufmass = arbeit.wert("aufmass") if "aufmass" in arbeit.felder else sbb.AUFMASS_VOR
+        else:
+            aufmass = None
+        geraeumt = sbb.Geraeumt(float(bohrer.durchmesser) if bohrer is not None else 0.0, aufmass)
+        schluessel = (tuple(liste), tuple(w.kennung for w in block._fraeser), werkstoff,
+                      kammhoehe, geraeumt)  # fmt: skip
         gemerkt = self.__dict__.setdefault("_schraeg_gemerkt", {})
         if schluessel in gemerkt:
             return gemerkt[schluessel]
@@ -12528,7 +12587,7 @@ class BearbeitungPanel:
             return js.werte_im_job(w, einsaetze[wahl], self.job)[1]
 
         beste, _gruende = sbb.waehlen(
-            b, block._fraeser, self._ringnut_halter, vorschub_von, kammhoehe
+            liste, block._fraeser, self._ringnut_halter, vorschub_von, kammhoehe, geraeumt
         )
         gemerkt[schluessel] = beste
         return beste
@@ -12542,16 +12601,44 @@ class BearbeitungPanel:
         liste = sbb.schraege_bohrungen(form, list(namen))
         if not liste or self.bibliothek is None:
             return None
-        b = liste[0]
+        angebot = self._schraeg_vorarbeit_angebot(liste)
+        if angebot is not None:
+            return angebot
+        b = max(liste, key=lambda x: x.hinterschnitt)
         satz = tr(
             "ba.sb.fehlt",
             ueberhang=groesse_zeigen(b.hinterschnitt, einheiten.LAENGE, 2) or "0",
         )
-        vorschlag = sbb.vorschlag_werkzeug(b)
+        vorschlag = sbb.vorschlag_werkzeug(liste)
         if vorschlag is None:
             return dezimal(satz), tr("va.werkzeugverwaltung"), self.werkzeugverwaltung
         knopf_text = tr("ba.sb.anlegen", name=vorschlag.name)
         return dezimal(satz), knopf_text, lambda: self._schraeg_werkzeug_anlegen(vorschlag)
+
+    def _schraeg_vorarbeit_angebot(self, liste):
+        """(Satz, Knopf, Aktion) – oder None: Ist ein Werkzeug fürs Fertigfräsen da, aber
+        Vorbohren oder Vorarbeiten abgehakt (es führe ins Volle, schraege_bohrung_bahn.
+        vorarbeit_grund), der Satz mit dem Knopf, der beide wieder anhakt."""
+        block = self.schraeg_fertig
+        werkzeug = block.fraeser() if block.aktiv() else None
+        if werkzeug is None:
+            return None
+        umriss, _lang = sbb.umriss_fuer(liste, werkzeug, *self._ringnut_halter(werkzeug))
+        grund = sbb.vorarbeit_grund(liste, umriss, sbb.Geraeumt(*self._schraeg_geraeumt()))
+        if not grund:
+            return None
+        # Der Grund mit Zahlen steht rot am Block; hier nur, was der Knopf tut.
+        satz = tr("ba.sb.vorarbeit_fehlt")
+        return satz, tr("ba.sb.vorarbeit_anhaken"), self._schraeg_vorarbeit_anhaken
+
+    def _schraeg_vorarbeit_anhaken(self):
+        """„Vorbohren und vorarbeiten anhaken“ (_schraeg_vorarbeit_angebot)."""
+        for block in (self.schraeg_vorbohren, self.schraeg_vorarbeiten):
+            if block.moeglich and not block.haken.isChecked():
+                block.haken.setChecked(True)
+                block.von_hand = True
+        self.unfertig_angebot.hide()
+        self.vorschau_starten()
 
     def _schraeg_werkzeug_anlegen(self, vorschlag):
         """„Simtek simmill PX R 1 anlegen“ (_schraeg_angebot): in die Werkzeugverwaltung (und ins

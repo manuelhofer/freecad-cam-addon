@@ -4173,5 +4173,14 @@
     "ba.flaeche.schraeg_bohrung": "{name}  inclined hole {bohrung}",
     "ba.sb.fehlt": "The inclined hole overhangs {ueberhang} mm – a tool that reaches under the rim is missing.",
     "ba.sb.anlegen": "Add {name}",
-    "ba.sb.geschwenkt": "On this machine the hole is machined tilted (swivel plane)."
+    "ba.sb.geschwenkt": "On this machine the hole is machined tilted (swivel plane).",
+    "sb.warnung.hals": "The neck length is not entered – assumed {lang} mm. Measure it on the holder and enter it.",
+    "sb.grund.ohne_vorarbeit": "Pre-drill and pre-machine first – otherwise the tool cuts into solid material.",
+    "sb.grund.eintauchen": "The tool (Ø {d}) does not fit into the pre-machined hole (Ø {loch}) – it would plunge into solid material.",
+    "sb.grund.vorarbeit": "Up to {dicke} mm remain in front of the wall – the cutting edge takes at most {ueberstand} mm at once.",
+    "sb.grund.boden_scheibe": "Not yet with a disc in a hole with a bottom: the addon does not know what sits below its cutting edge (the insert body). A lollipop works.",
+    "sb.grund.an_der_wand": "The own check finds the tool {tief} mm at the wall.",
+    "ba.sb.hals_geschaetzt": "Neck assumed {lang} mm long – enter it.",
+    "ba.sb.vorarbeit_anhaken": "Tick pre-drill and pre-machine",
+    "ba.sb.vorarbeit_fehlt": "The inclined hole is finished only after pre-drilling and pre-machining."
 }

@@ -4,9 +4,13 @@
 # (Simtek simmill PX R 1), Lollipop, T-Nutenfräser mit Eckradius. Jede Bahn wird mit EIGENER Rechnung
 # gegen das Modell nachgemessen: das Netz der Wand (OpenCascade, 0,005 mm), je Punkt der Wand der
 # waagrechte Abstand zur Achse des Werkzeugs und dessen Profil in dieser Höhe – analytisch, nicht aus
-# fraeserform.Umriss. Gemessen: Eindringen (≤ Netz-Toleranz), Rest (≤ Kammhöhe + Sehnenfehler), Hals
-# frei, Vorbohren und Vorarbeiten nie näher als das Aufmaß. Dazu die Operation im Job (nur G3 im
-# Bogen, Programm für LinuxCNC). Am kleinen Skript-Teil und an Manuels Beispielteil.
+# fraeserform.Umriss. Gemessen: Eindringen (≤ Netz-Toleranz), Hals frei, Vorbohren und Vorarbeiten
+# nie näher als das Aufmaß; der Rest auf einem feinen Raster der Zylinderfläche selbst (die Kämme
+# zwischen den Höhen und die Sehnen im Umlauf treffen: ≤ Kammhöhe). Dazu die Funde des Zweiflers
+# vom 2026-11-27: Ausfahren in der engen Bohrung (Ø 12, 3°), zwei Bohrungen, Kollision ab 4°,
+# Simtek aus der Herstellerliste ohne Halslänge, Scheibe mit Boden, Fertig nur nach dem Vorarbeiten.
+# Dazu die Operation im Job (nur G3 im Bogen, Programm für LinuxCNC). Am kleinen Skript-Teil und an
+# Manuels Beispielteil.
 import math
 import os
 import sys
@@ -82,11 +86,14 @@ pruefe(
     f"Manuels Teil: {b_manuel}",
 )
 pruefe(abs(b_manuel.hinterschnitt - 1.5722) < 1e-3, f"Hinterschnitt {b_manuel.hinterschnitt}")
-# Zugang: an der 3-Achs-Fräse kommt die Wand von oben dran.
-zugang = zg.ohne_schwenken(zg.zugang(manuel), form=manuel)
+# Zugang: an der 3-Achs-Fräse kommt die Wand von oben dran – ohne den übergebenen Zugang zu ändern.
+roh = zg.ohne_schwenken(zg.zugang(manuel))
+vorher_flaechen = [list(r.flaechen) for r in roh.richtungen]
+zugang = zg.mit_schraegen_bohrungen(manuel, roh)
 oben = zugang.richtungen[0] if zugang.richtungen else None
 pruefe(oben is not None and b_manuel.name in oben.flaechen, f"Zugang von oben: {zugang}")
 pruefe(b_manuel.name not in zugang.unerreichbar, "Wand unerreichbar")
+pruefe([list(r.flaechen) for r in roh.richtungen] == vorher_flaechen, "Zugang an Ort geändert")
 
 
 # --- Die Werkzeuge -------------------------------------------------------------------------------
@@ -186,6 +193,54 @@ def fertig(b, w, kamm=0.01):
     return sb.fertig_planen(b, werte)
 
 
+def rest_auf_kaemmen(form, b, bahn, w, sektoren=(0.3, 2.4, 4.5), breite=2.0):
+    """Das meiste, was an der Wand stehen bleibt (mm, waagrecht – oben abgeschätzt): auf einem
+    feinen Raster der Zylinderfläche des Modells (Achse, Radius, Surface.value der BRep-Fläche)
+    in drei Sektoren je `breite` Grad – in der Höhe ein Fünfzehntel des Höhenabstands, rundum ein Viertel
+    des Winkels zwischen zwei Punkten des Umlaufs: So liegen Punkte auf den Kämmen und mitten
+    zwischen zwei Punkten des Umlaufs (Zweifler 2026-11-27: das Netz traf die Kämme nicht).
+    Gibt (Rest, Punkte ohne Werkzeug)."""
+    zyl = form.Faces[int(b.name[4:]) - 1].Surface
+    c = np.array([zyl.Center.x, zyl.Center.y, zyl.Center.z])
+    a = np.array([zyl.Axis.x, zyl.Axis.y, zyl.Axis.z])
+    # Die Richtungen u = 0 und u = π/2 der Fläche selbst (Surface.value).
+    p0, p1 = zyl.value(0.0, 0.0), zyl.value(math.pi / 2, 0.0)
+    ex = (np.array([p0.x, p0.y, p0.z]) - c) / b.radius
+    ey = (np.array([p1.x, p1.y, p1.z]) - c) / b.radius
+    rho, (h_a, h_b), _hals_ab, _ = profil(w)
+    n = len(bahn.lagen[0][2])
+    du = 2 * math.pi / n / 4
+    v_lo, v_hi = sorted(((b.z_unten - c[2]) / a[2], (b.z_oben - c[2]) / a[2]))
+    v = np.arange(v_lo - 1.0, v_hi + 1.0, bahn.abstand / 15)
+    h_mitte = ff.umriss(w).h_mitte
+    groesster, ohne = 0.0, 0
+    for mitte_u in sektoren:
+        u = np.arange(mitte_u - math.radians(breite) / 2, mitte_u + math.radians(breite) / 2, du)
+        uu, vv = np.meshgrid(u, v)
+        p = (c[None, None, :] + b.radius * (np.cos(uu)[..., None] * ex + np.sin(uu)[..., None] * ey)
+             + vv[..., None] * a).reshape(-1, 3)  # fmt: skip
+        p = p[(p[:, 2] >= b.z_unten) & (p[:, 2] <= b.z_oben)]
+        rest = np.full(len(p), math.inf)
+        for z_b, _m, richtungen, s in bahn.lagen:
+            h = p[:, 2] - z_b
+            drin = (h >= h_a) & (h <= h_b)
+            if not drin.any():
+                continue
+            mitte = np.array(b.mitte(z_b + h_mitte))
+            achse = mitte + s[:, None] * np.stack((np.cos(richtungen), np.sin(richtungen)), axis=1)
+            # Nur die Strecken des Umlaufs vor dem Sektor (von der Mitte aus gesehen).
+            ziel = p[drin, :2].mean(axis=0) - mitte
+            winkel = np.arctan2(achse[:, 1] - mitte[1], achse[:, 0] - mitte[0])
+            nah = np.abs(np.angle(np.exp(1j * (winkel - math.atan2(ziel[1], ziel[0]))))) < 0.35
+            k = np.flatnonzero(nah)
+            idx = np.flatnonzero(drin)
+            abstand = zu_strecken(p[idx, :2], achse[k], achse[(k + 1) % n]).min(axis=1)
+            rest[idx] = np.minimum(rest[idx], abstand - rho(h[idx]))
+        ohne += int((~np.isfinite(rest)).sum())
+        groesster = max(groesster, float(rest[np.isfinite(rest)].max()))
+    return groesster, ohne
+
+
 wand = {"klein": netz(klein, b_klein), "manuel": netz(manuel, b_manuel)}
 for name_teil, b, punkte in (
     ("klein", b_klein, wand["klein"]),
@@ -194,17 +249,21 @@ for name_teil, b, punkte in (
     for name_w, w in (("simtek", simtek), ("lollipop", lolli), ("tnut", tnut)):
         bahn = fertig(b, w)
         schneide, luft_hals = sb.pruefen(b, bahn.punkte, ff.umriss(w))
-        eindringen, rest, hals = nachmessen(b, bahn, w, punkte)
-        sehne = max(s.max() for *_r, s in bahn.lagen) * (1 - math.cos(math.pi / sb.RICHTUNGEN))
+        eindringen, _rest_netz, hals = nachmessen(b, bahn, w, punkte)
+        form_teil = klein if name_teil == "klein" else manuel
+        rest, ohne = rest_auf_kaemmen(form_teil, b, bahn, w)
+        n_umlauf = len(bahn.lagen[0][2])
         print(ascii(
-            f"{name_teil} {name_w}: {bahn.hoehen} Hoehen je {bahn.abstand:.3f}, {bahn.zeit:.1f} min"
-            f" (vf 500), Rest {rest:.4f} (Sehne {sehne:.4f}), Eindringen {eindringen:.5f},"
-            f" eigene Pruefung {schneide:.5f}, Hals-Wand {hals:.3f} / {luft_hals:.3f}"
+            f"{name_teil} {name_w}: {bahn.hoehen} Hoehen je {bahn.abstand:.4f}, {n_umlauf} Punkte"
+            f" je Umlauf, {bahn.zeit:.1f} min (vf 500), Rest auf den Kaemmen {rest:.4f},"
+            f" Eindringen {eindringen:.5f}, eigene Pruefung {schneide:.5f},"
+            f" Hals-Wand {hals:.3f} / {luft_hals:.3f}"
         ))  # fmt: skip
         pruefe(bahn.reicht, f"{name_teil} {name_w}: reicht nicht ({bahn.rest})")
         pruefe(schneide >= -1e-6, f"{name_teil} {name_w}: eigene Prüfung {schneide}")
         pruefe(eindringen <= 0.002, f"{name_teil} {name_w}: Eindringen {eindringen}")
-        pruefe(rest <= 0.01 + sehne + 0.002, f"{name_teil} {name_w}: Rest {rest}")
+        # Die Kammhöhe 0,01 – Kamm und Sehne zusammen (vorher 0,0125–0,0135).
+        pruefe(rest <= 0.01 + 0.0005 and ohne == 0, f"{name_teil} {name_w}: Rest {rest} ({ohne})")
         pruefe(hals >= sb.SPIEL_HALS - 0.002, f"{name_teil} {name_w}: Hals {hals}")
         pruefe(luft_hals >= sb.SPIEL_HALS - 1e-6, f"{name_teil} {name_w}: Hals {luft_hals}")
         # Gleichlauf: gegen den Uhrzeigersinn (die Winkel steigen), Bögen G3.
@@ -227,8 +286,107 @@ beste, gruende = sb.waehlen(b_manuel, [schaft12, dick, simtek, lolli, tnut])
 pruefe(beste is lolli, f"Wahl: {beste and wz.zeile(beste)}")
 pruefe(dick.kennung in gruende and schaft12.kennung not in gruende, f"Gründe: {gruende}")
 
-# --- Vorbohren und Vorarbeiten -------------------------------------------------------------------
+# --- Funde des Zweiflers (2026-11-27) ------------------------------------------------------------
+from camaddon import schraege_bohrung as sbop  # noqa: E402
 from camaddon import werkzeugkiste as wk  # noqa: E402
+
+
+def platte(bohrungen, groesse=(120.0, 120.0), tiefe=20.0):
+    """Platte mit schrägen Bohrungen [(x, Ø, Neigung um X in Grad)], durchgehend."""
+    teil = Part.makeBox(groesse[0], groesse[1], tiefe, V(-groesse[0] / 2, -groesse[1] / 2, 0))
+    for x, d, neigung in bohrungen:
+        a = V(0, -math.sin(math.radians(neigung)), math.cos(math.radians(neigung)))
+        teil = teil.cut(Part.makeCylinder(d / 2, tiefe + 40, V(x, 0, 0) + a * (-10 / a.z), a))
+    return teil
+
+
+# 1. Die enge Bohrung Ø 12, 3°, 20 tief mit der Simtek-Platte Ø 11,7: Ausfahren auf der Achse –
+# senkrecht aus der untersten Mitte schnitt sie im Eilgang 0,89 mm in die fertige Wand.
+eng = sb.schraege_bohrungen(platte([(0.0, 12.0, 3.0)]))[0]
+bahn_eng = sbop.fertig_bahn(eng, simtek, None, 0.0, 0.01)
+luft_eng, hals_eng = sb.bahn_pruefen(bahn_eng, ff.umriss(simtek))
+print(ascii(f"eng: {bahn_eng.hoehen} Hoehen, eigene Pruefung {luft_eng:.6f}, Hals {hals_eng:.3f}"))
+pruefe(luft_eng >= -1e-6 and hals_eng >= sb.SPIEL_HALS - 1e-6, f"eng: {luft_eng} {hals_eng}")
+pruefe(all(p.z >= eng.z_frei for p in bahn_eng.punkte if p.eilgang), "eng: Eilgang im Teil")
+ende = bahn_eng.punkte[-2]
+auf_achse = eng.mitte(ende.z + 1.0)
+pruefe(math.hypot(ende.x - auf_achse[0], ende.y - auf_achse[1]) < 1e-6, "eng: nicht auf der Achse")
+# Die Platte passt nicht ins vorgearbeitete Loch (Ø 10,37): kein Vorschlag, mit Grund.
+bahn, grund = sb.werkzeug_pruefen(eng, simtek, geraeumt=sb.Geraeumt(10.0, sb.AUFMASS_VOR))
+pruefe(bahn is None and "10,37" in str(grund).replace(".", ","), f"eng: {grund!r}")
+pruefe(sb.vorschlag_werkzeug(eng) is None, "eng: Simtek vorgeschlagen")
+
+# 2. Zwei schräge Bohrungen (3° und 5°): beide gefräst, beide vorgebohrt und vorgearbeitet.
+zwei_teil = platte([(-30.0, 30.0, 3.0), (30.0, 30.0, 5.0)], (140.0, 80.0))
+zwei = sb.schraege_bohrungen(zwei_teil)
+pruefe(len(zwei) == 2, f"zwei: {zwei}")
+bahn_zwei = sbop.fertig_bahn(zwei, simtek, None, 0.0, 0.01)
+xs = [p.x for p in bahn_zwei.punkte if not p.eilgang]
+pruefe(len(bahn_zwei.namen) == 2 and min(xs) < -35 and max(xs) > 35, f"zwei: {bahn_zwei.namen}")
+luft_zwei, hals_zwei = sb.bahn_pruefen(bahn_zwei, ff.umriss(simtek))
+pruefe(luft_zwei >= -1e-6 and hals_zwei >= sb.SPIEL_HALS - 1e-6, f"zwei: {luft_zwei} {hals_zwei}")
+bohrer20 = wz.Werkzeug(art=wz.BOHRER, durchmesser=20.0, schneiden=2, schneidenlaenge=60.0)
+hube = sb.vorbohr_bahn(zwei, bohrer20, 21, 200).hube
+pruefe(len(sb.vorbohr_stellen(zwei, bohrer20)) == 2 and hube == 2, f"zwei: vorbohren {hube}")
+arbeit = sb.vorarbeit_bahn(zwei, schaft12, schaft12.einsaetze(wz.ALLE)[1], 21, 25, vorschub=900.0)
+xs = [p.x for p in arbeit.punkte]
+pruefe(min(xs) < -35 and max(xs) > 35, "zwei: nur eine vorgearbeitet")
+
+# 3. „Kollision prüfen“: Die Scheibe ist oben gerundet wie unten – der Kern liegt an der korrekten
+# Bahn bei 5° und 8° nicht im Teil (vorher 0,0045 und 0,026 mm³).
+from dataclasses import replace  # noqa: E402
+
+from camaddon import kollision as kl  # noqa: E402
+from camaddon import reichweite as rw  # noqa: E402
+
+L = 80.0
+koerper = dict(kl.werkzeugkoerper(replace(rw.masse_des_werkzeugs(simtek), scheibe=True), L, None,
+                                  mit_kern=True))  # fmt: skip
+kern = koerper[kl.KERN]
+pruefe(abs(kern.BoundBox.ZMax + L - (2.0 - kl.EINDRINGEN)) < 1e-3, f"Kern oben {kern.BoundBox}")
+for neigung in (5.0, 8.0):
+    teil = platte([(0.0, 40.0, neigung)])
+    b = sb.schraege_bohrungen(teil)[0]
+    bahn = sbop.fertig_bahn(b, simtek, None, 0.0, 0.01)
+    im_teil = 0.0
+    for z_b, mitte, richtungen, s in bahn.lagen[::6]:
+        for j in np.argsort(-s)[:3].tolist():
+            k = kern.copy()
+            k.translate(V(mitte[0] + s[j] * math.cos(richtungen[j]),
+                          mitte[1] + s[j] * math.sin(richtungen[j]), z_b + L))  # fmt: skip
+            im_teil = max(im_teil, k.common(teil).Volume)
+    print(ascii(f"Kollision {neigung:g} Grad: Kern im Teil {im_teil:.6f} mm3"))
+    pruefe(im_teil < 1e-6, f"Kollision {neigung}: Kern im Teil {im_teil}")
+
+# 4. Die Simtek aus „Werkzeuge der Hersteller“ ohne Halslänge: geschätzt, gesagt.
+kiste = wk.werkzeuge(wk.simtek_vollradius())[0]
+bahn, grund = sb.werkzeug_pruefen(b_manuel, kiste, geraeumt=sb.Geraeumt(20.0, sb.AUFMASS_VOR))
+pruefe(sb.kann(kiste) and bahn is not None and bahn.hals_geschaetzt >= 30, f"Kiste: {grund!r}")
+
+# 5. Mit Boden keine Scheibe (der Plattenkörper unter der Schneide ist unbekannt), Lollipop ja.
+bahn, grund = sb.werkzeug_pruefen(b_boden[0], simtek)
+pruefe(bahn is None and grund == sprache.tr("sb.grund.boden_scheibe"), f"Boden: {grund!r}")
+bahn, grund = sb.werkzeug_pruefen(b_boden[0], lolli)
+pruefe(bahn is not None, f"Boden Lollipop: {grund!r}")
+
+# 6. Fertig nur mit dem, was davor frei wird: ohne Vorbohren ins Volle, nach dem Bohren Ø 20 bis
+# 15,8 mm vor der Wand; nach dem Vorarbeiten 1,87 mm – das nehmen alle drei.
+m, r = sb.vorbohr_zylinder(b_manuel, sb.AUFMASS_VOR)
+dicke = sb.stehen_bleibt(b_manuel, m, r)
+print(ascii(f"nach dem Vorarbeiten stehen bis {dicke:.3f} mm"))
+pruefe(abs(dicke - (b_manuel.hinterschnitt + sb.AUFMASS_VOR)) < 0.01, f"stehen_bleibt {dicke}")
+for w in (simtek, lolli, tnut):
+    u_w = ff.umriss(w)
+    pruefe(sb.vorarbeit_grund(b_manuel, u_w, sb.Geraeumt(0.0, None))
+           == sprache.tr("sb.grund.ohne_vorarbeit"), "ohne Vorarbeit")  # fmt: skip
+    pruefe(sb.vorarbeit_grund(b_manuel, u_w, sb.Geraeumt(20.0, None)) is not None, "nur gebohrt")
+    pruefe(sb.vorarbeit_grund(b_manuel, u_w, sb.Geraeumt(20.0, 0.3)) is None, "vorgearbeitet")
+# „unnötig“ nur, wenn die Schneide den Rest auf einmal nimmt: Bohrer Ø 46 lässt rundum 0,95, vor
+# der überhängenden Wand 2,8 mm – mehr als die 2,5 der Simtek.
+noetig = sb.vorarbeiten_noetig(b_manuel, 46.0, 0.3, 2.5)
+pruefe(not sb.vorarbeiten_noetig(b_manuel, 46.0) and noetig, "vorarbeiten_noetig mit Überstand")
+
+# --- Vorbohren und Vorarbeiten -------------------------------------------------------------------
 
 bohrer = [
     wz.Werkzeug(art=wz.BOHRER, durchmesser=d, schneiden=2, schneidenlaenge=lc)

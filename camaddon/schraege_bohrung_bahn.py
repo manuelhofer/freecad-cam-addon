@@ -31,9 +31,11 @@ Von oben gesehen hängt die eine Hälfte der Wand über (unten weiter außen als
   SPIEL_HALS mehr): Die Schneide tangiert dann die schräge Wand, nie hinein. Wo der Hals zuerst
   anstößt, bleibt Rest (Fertigbahn.rest – „reicht nicht“ mit Zahl). Von oben nach unten: Die
   Späne fallen durch das offene Loch, die Scheibe schneidet unten frisch und oben nur noch, was die
-  Höhe davor stehen ließ. Je Höhe mittig hinab, auf einem Halbkreis tangential an die Wand, ein
-  Umlauf im Gleichlauf (M3: gegen den Uhrzeigersinn, das Material rechts), ein Stück weiter, auf
-  einem Halbkreis zurück zur Mitte.
+  Höhe davor stehen ließ. Je Höhe auf der schrägen Achse hinab, auf einem Halbkreis tangential an
+  die Wand, ein Umlauf im Gleichlauf (M3: gegen den Uhrzeigersinn, das Material rechts), ein Stück
+  weiter, auf einem Halbkreis zurück zur Mitte; am Ende auf der Achse hinauf bis über das Teil.
+  Mehrere Bohrungen nacheinander (fertig_alle). Nur, wenn Vorbohren und Vorarbeiten genug frei
+  machen (vorarbeit_grund), mit Boden keine Scheibe (boden_grund).
 
 Gerechnet wird die Wand als Zylinder (Achse, Radius) – genau, ohne Netz: Der waagrechte Schnitt
 des Werkzeugs auf einer Höhe ist ein Kreis, sein Abstand zur schrägen Achse am weitesten Punkt
@@ -68,7 +70,16 @@ VORARBEITEN_AB = 1.0  # mm – steht nach dem Bohren rundum mehr, räumt erst de
 # rechnet die Bahn mit dem Modell).
 SPIEL_HALS = 0.2
 KAMMHOEHE = 0.01  # mm – Vorschlag, wie beim 3D-Schlichten (schlichten3d_bahn.GRATHOEHE)
-RICHTUNGEN = 180  # Punkte je Höhenlinie (alle 2°: Sehnenfehler am Testteil 0,003 mm, innen)
+# So viel der Kammhöhe gehört den Sehnen im Umlauf (richtungen_fuer), der Rest dem Abstand der
+# Höhen: Kamm und Sehne liegen an derselben Stelle übereinander – fest 180 Punkte gaben an
+# Manuels Teil 0,0125–0,0135 statt 0,01 mm (Zweifler 2026-11-27). 0,15: 250–290 Punkte je
+# Umlauf.
+SEHNE_ANTEIL = 0.15
+# … und so viel bleibt frei: Kamm und Sehne an der geneigten Wand, waagrecht gemessen auf einem
+# feinen Raster (test_schraege_bohrung), gaben mit 0,85 + 0,15 noch 0,0102–0,0103 bei 0,01.
+KAMM_RESERVE = 0.05
+RICHTUNGEN_MIN = 36
+RICHTUNGEN_MAX = 2000
 RICHTUNGEN_WAHL = 48  # … für die Wahl des Werkzeugs (nur Reichweite und Zeit)
 REST_OK = 0.02  # mm – so viel darf unter einem Überhang stehen bleiben (neben der Kammhöhe)
 UEBERLAUF_WINKEL = 10.0  # Grad – so weit fährt der Umlauf über seinen Anfang hinaus
@@ -286,11 +297,7 @@ def _stellen(umriss, z_b, z_lo, z_hi, aufmass, neigung=None):
     immer mehr Luft. Am Vollradius R 1 bei 3° bleiben 20 der 100 Abschnitte (5-mal schneller)."""
     h_a, h_b, r, _r_min, schneidet = umriss.arrays()
     if neigung is not None:
-        sin_n = math.sin(math.radians(neigung))
-        rand = umriss.r_max * (1 - math.cos(math.radians(neigung))) + 0.002
-        weg = np.maximum(np.abs(h_a - umriss.h_mitte), np.abs(h_b - umriss.h_mitte))
-        noetig_ = r >= umriss.r_max - weg * sin_n - rand
-        behalten = ~schneidet | noetig_
+        behalten = _zaehlen(umriss, neigung)
         h_a, h_b, r, schneidet = h_a[behalten], h_b[behalten], r[behalten], schneidet[behalten]
     a = np.maximum(z_b + h_a, z_lo)
     b = np.minimum(z_b + h_b, z_hi)
@@ -300,6 +307,16 @@ def _stellen(umriss, z_b, z_lo, z_hi, aufmass, neigung=None):
     s = np.concatenate((schneidet[drin], schneidet[drin]))
     noetig = np.where(s, aufmass, aufmass + SPIEL_HALS)
     return z, rho, noetig, s
+
+
+def _zaehlen(umriss, neigung):
+    """Welche Abschnitte des Umrisses zuerst an die Wand kommen können (_stellen): alle von Hals,
+    Schaft, Halter, von der Schneide nur die nahe der weitesten Stelle."""
+    h_a, h_b, r, _r_min, schneidet = umriss.arrays()
+    sin_n = math.sin(math.radians(neigung))
+    rand = umriss.r_max * (1 - math.cos(math.radians(neigung))) + 0.002
+    weg = np.maximum(np.abs(h_a - umriss.h_mitte), np.abs(h_b - umriss.h_mitte))
+    return ~schneidet | (r >= umriss.r_max - weg * sin_n - rand)
 
 
 def _grenzen(b):
@@ -373,12 +390,14 @@ def vorbohr_zylinder(b, aufmass=AUFMASS_VOR):
 
 
 def vorbohrer(b, werkzeuge, aufmass=AUFMASS_VOR):
-    """Der größte Bohrer aus `werkzeuge`, der in den Zylinder (vorbohr_zylinder) passt – oder
-    None. Zu kurz (Schneidenlänge unter der Tiefe) zählt nicht."""
+    """Der größte Bohrer aus `werkzeuge`, der in den Zylinder (vorbohr_zylinder) jeder der
+    Bohrungen `b` (eine oder mehrere) passt – oder None. Zu kurz (Schneidenlänge unter der Tiefe)
+    zählt nicht."""
     from . import werkzeuge as wz
 
-    _mitte, r = vorbohr_zylinder(b, aufmass)
-    tiefe = b.z_oben - b.z_unten
+    liste = _liste(b)
+    r = min(vorbohr_zylinder(x, aufmass)[1] for x in liste)
+    tiefe = max(x.z_oben - x.z_unten for x in liste)
     passend = [
         w
         for w in werkzeuge
@@ -396,16 +415,26 @@ def _bohrung_fuer(b, mitte, radius):
 
 def vorbohr_bahn(b, werkzeug, oben, vorschub, aufmass=AUFMASS_VOR, hub=0.0):
     """Die Bewegungen des Bohrzyklus (bohren.Bohrbahn) für den Bohrer `werkzeug` mittig im
-    Zylinder (vorbohr_zylinder) – durchgehend mit vollem Ø bis zum Grund, die Spitze darunter; mit
-    Boden die Spitze um das Aufmaß über dem tiefsten Punkt der Wand. ValueError ohne Platz."""
-    mitte, r = vorbohr_zylinder(b, aufmass)
+    Zylinder (vorbohr_zylinder) jeder der Bohrungen `b` (eine oder mehrere) – durchgehend mit
+    vollem Ø bis zum Grund, die Spitze darunter; mit Boden die Spitze um das Aufmaß über dem
+    tiefsten Punkt der Wand. ValueError ohne Platz."""
     d = float(werkzeug.durchmesser)
-    if d / 2 > r + GLEICH:
-        raise ValueError(tr("sb.fehler.bohrer_gross", d=einheiten.text(2 * r, einheiten.LAENGE)))
     winkel = float(werkzeug.spitzenwinkel or bh.SPITZENWINKEL)
-    z_voll = b.z_unten if b.durch else b.z_unten + aufmass + bh.spitze(d, winkel)
-    loch = bb.Bohrung(b.name, mitte, d / 2, b.z_oben, z_voll, b.durch)
-    return bh.planen([loch], d, winkel, oben, oben + 5.0, vorschub, hub)
+    loecher = []
+    for x in _liste(b):
+        mitte, r = vorbohr_zylinder(x, aufmass)
+        if d / 2 > r + GLEICH:
+            raise ValueError(
+                tr("sb.fehler.bohrer_gross", d=einheiten.text(2 * r, einheiten.LAENGE))
+            )
+        _m, _r, z_voll = vorbohr_stelle(x, werkzeug, aufmass)
+        loecher.append(bb.Bohrung(x.name, mitte, d / 2, x.z_oben, z_voll, x.durch))
+    return bh.planen(loecher, d, winkel, oben, oben + 5.0, vorschub, hub)
+
+
+def vorbohr_stellen(bohrungen, werkzeug, aufmass=AUFMASS_VOR):
+    """[(x, y, z)] für bohren.an_stellen_anlegen – je Bohrung eine Stelle (vorbohr_stelle)."""
+    return [vorbohr_stelle(b, werkzeug, aufmass) for b in _liste(bohrungen)]
 
 
 def vorbohr_stelle(b, werkzeug, aufmass=AUFMASS_VOR):
@@ -423,20 +452,33 @@ def vorarbeit_bohrung(b, aufmass=AUFMASS_VOR):
     return _bohrung_fuer(b, mitte, r)
 
 
-def vorarbeiten_noetig(b, bohrer_d, aufmass=AUFMASS_VOR):
-    """Steht nach dem Bohren mit `bohrer_d` (0: ohne Bohrer) rundum mehr als VORARBEITEN_AB?"""
-    _mitte, r = vorbohr_zylinder(b, aufmass)
-    return r - bohrer_d / 2 > VORARBEITEN_AB
+def vorarbeiten_noetig(b, bohrer_d, aufmass=AUFMASS_VOR, ueberstand=None):
+    """Steht nach dem Bohren mit `bohrer_d` (0: ohne Bohrer) an einer der Bohrungen `b` rundum
+    mehr als VORARBEITEN_AB – oder, mit dem `ueberstand` des Werkzeugs fürs Fertigfräsen, mehr
+    vor der Wand, als es auf einmal nimmt (vorarbeit_grund)? Ohne das ließ „unnötig“ an Manuels
+    Teil bis 2,87 mm vor der überhängenden Wand – die Simtek-Platte nimmt 2,5 (Zweifler
+    2026-11-27)."""
+    for x in _liste(b):
+        mitte, r = vorbohr_zylinder(x, aufmass)
+        if r - bohrer_d / 2 > VORARBEITEN_AB:
+            return True
+        zu_viel = ueberstand is not None and (
+            bohrer_d <= 0 or stehen_bleibt(x, mitte, bohrer_d / 2) > ueberstand - RAND_VORARBEIT
+        )
+        if zu_viel:
+            return True
+    return False
 
 
 def vorarbeit_bahn(b, werkzeug, einsatz, oben, sicher, aufmass=AUFMASS_VOR, gleichlauf=True,
                    vorschub=0.0, eintauchen=0.0, stand=None):  # fmt: skip
     """Die Bahn „Bohrung fräsen“ (bohrung_bahn.Bohrbahn) mit dem Schaftfräser `werkzeug` im
-    senkrechten Zylinder (vorarbeit_bohrung) – geschruppt bis an ihn, ohne Schlichtzug: Die Wand
-    macht die Scheibe fertig. ValueError mit einem Satz."""
+    senkrechten Zylinder (vorarbeit_bohrung) jeder der Bohrungen `b` (eine oder mehrere) –
+    geschruppt bis an ihn, ohne Schlichtzug: Die Wand macht die Scheibe fertig. ValueError mit
+    einem Satz."""
     from . import werkzeuge as wz
 
-    loch = vorarbeit_bohrung(b, aufmass)
+    loecher = [vorarbeit_bohrung(x, aufmass) for x in _liste(b)]
     d = float(werkzeug.durchmesser)
     lc = float(wz.mass(werkzeug, "schneidenlaenge")) or 2 * d
     ap = float(getattr(einsatz, "ap", 0.0) or 0.0) or lc
@@ -455,7 +497,7 @@ def vorarbeit_bahn(b, werkzeug, einsatz, oben, sicher, aufmass=AUFMASS_VOR, glei
         vorschub=vorschub,
         eintauchen=eintauchen,
     )
-    return bb.planen(werte, [loch], stand)
+    return bb.planen(werte, loecher, stand)
 
 
 # --- Fertig: die Wand mit dem Werkzeug, das unter den Rand reicht ----------------------------
@@ -473,12 +515,12 @@ class Fertigwerte:
     sicherheit: float = vb.SICHERHEIT
     vorschub: float = 0.0  # mm/min an der Schneide – für die Zeit; 0: 1000
     eintauchen: float = 0.0
-    richtungen: int = RICHTUNGEN
+    richtungen: int = 0  # Punkte je Höhenlinie; 0: aus der Kammhöhe (richtungen_fuer)
 
 
 @dataclass
 class Fertigbahn:
-    """Ergebnis von fertig_planen()."""
+    """Ergebnis von fertig_planen() / fertig_alle()."""
 
     punkte: list
     hoehen: int
@@ -490,17 +532,34 @@ class Fertigbahn:
     hals: float  # mm – der kleinste Abstand von Hals, Schaft, Halter zur Wand
     namen: tuple = ()
     lagen: list = field(default_factory=list)  # [(z_b, Mitte, Richtungen, s)] – für die Prüfung
+    # [(SchraegeBohrung, von, bis)] – welche Punkte zu welcher Bohrung gehören (pruefen je Stück)
+    stuecke: list = field(default_factory=list)
+    hals_geschaetzt: float = 0.0  # mm – ohne eingetragene Halslänge so lang angenommen
 
     @property
     def reicht(self):
         return self.rest <= REST_OK
 
 
+def richtungen_fuer(b, umriss, kammhoehe):
+    """So viele Punkte je Höhenlinie, dass die Sehnen zwischen ihnen höchstens SEHNE_ANTEIL der
+    Kammhöhe an der Wand stehen lassen: Die Achse läuft auf einem Kreis mit Radius s, die Sehne
+    bleibt in der Mitte s · (1 − cos(π/n)) zurück. Fest 180 ließen an Manuels Teil (s ≈ 19–21)
+    0,003 mm dazu – gemessen 0,0125–0,0135 mm Rest bei Kammhöhe 0,01 (Zweifler 2026-11-27)."""
+    fehler = max(SEHNE_ANTEIL * max(kammhoehe, 1e-4), 1e-6)
+    # s höchstens so weit, wie die Wand waagrecht von der Mitte weg ist (die Ellipse R / cos).
+    s = max(b.radius / math.cos(math.radians(b.neigung)) + b.hinterschnitt - umriss.r_max, 1.0)
+    n = math.pi / math.acos(max(1.0 - fehler / s, -1.0))
+    return int(min(max(math.ceil(n), RICHTUNGEN_MIN), RICHTUNGEN_MAX))
+
+
 def hoehen(b, umriss, kammhoehe, aufmass=0.0):
     """Die Höhen der Spitze (z_b) von oben nach unten und ihr Abstand: Die weiteste Stelle der
     Schneide (Umriss.h_mitte) fährt vom oberen Rand bis zum unteren (mit Boden: so tief, wie die
-    Spitze um das Aufmaß über ihm bleibt)."""
-    abstand = umriss.abstand_fuer(max(kammhoehe, 1e-4), b.neigung)
+    Spitze um das Aufmaß über ihm bleibt). Von der Kammhöhe gilt hier (1 − SEHNE_ANTEIL −
+    KAMM_RESERVE), SEHNE_ANTEIL gehört den Sehnen im Umlauf (richtungen_fuer)."""
+    kamm = max(kammhoehe, 1e-4) * (1.0 - SEHNE_ANTEIL - KAMM_RESERVE)
+    abstand = umriss.abstand_fuer(kamm, b.neigung)
     # Über die Ränder hinaus, so weit die Berührstelle neben der weitesten Stelle liegt: An der
     # geneigten Wand berührt eine Kugel R 4 bei 5° 0,35 mm darunter – auf h_mitte am Rand blieben
     # dort 0,015 mm stehen (gemessen am Skript-Teil, test_schraege_bohrung).
@@ -520,9 +579,22 @@ def _anteil(s, r):
     return min(1.0, s / (s + r)) if s > GLEICH else 1.0
 
 
+def _auf_der_achse(b, umriss, z):
+    """(x, y) der Werkzeugachse mit der Spitze auf z, mittig in der Bohrung: Die weiteste Stelle
+    der Schneide liegt auf der schrägen Achse."""
+    return b.mitte(z + umriss.h_mitte)
+
+
 def fertig_planen(b, werte, namen=()):
     """Die Bahn (Fertigbahn) an der schrägen Bohrung `b`. ValueError mit einem Satz, wenn das
-    Werkzeug nicht passt (keine Schneide, die vorsteht; mittig zu groß)."""
+    Werkzeug nicht passt (keine Schneide, die vorsteht; mittig zu groß).
+
+    Hinein, von Höhe zu Höhe und heraus fährt das Werkzeug auf der schrägen Achse (_auf_der_achse):
+    Dort passt es auf jeder Höhe (s ≥ 0), und weil Bohrung und Werkzeug längs der Achse gleich
+    gegeneinander liegen, auch dazwischen und darüber. Senkrecht aus der untersten Mitte hinauf
+    schnitt die Scheibe in einer engen Bohrung (Ø 12, 3°, 20 tief, Simtek Ø 11,7) im Eilgang
+    0,89 mm in die fertige Wand (Zweifler 2026-11-27); erst über der Oberkante (z_frei +
+    sicherheit) im Eilgang."""
     w = werte
     u = w.umriss
     if u is None or u.ueberstand <= 0:
@@ -530,7 +602,8 @@ def fertig_planen(b, werte, namen=()):
     lagen, abstand = hoehen(b, u, w.kammhoehe, w.aufmass)
     if not lagen:
         raise ValueError(tr("sb.fehler.flach"))
-    n = max(int(w.richtungen), 12)
+    n = int(w.richtungen) if w.richtungen and w.richtungen > 0 else None
+    n = max(n or richtungen_fuer(b, u, w.kammhoehe), 12)
     uhr = not w.gleichlauf
     r_max = u.r_max
     punkte = []
@@ -538,8 +611,12 @@ def fertig_planen(b, werte, namen=()):
     rest = 0.0
     hals = math.inf
     gerechnet = []
-    for k, (z_b, mitte, richtungen, s, luft_schneide, luft_rest) in enumerate(
-        _lagen_verteilt(b, u, lagen, n, w.aufmass, uhr)
+    z_frei = b.z_frei + w.sicherheit  # darüber im Eilgang
+    oben = _auf_der_achse(b, u, z_frei)
+    punkte.append(bn.Punkt(True, oben[0], oben[1], max(w.sicher, z_frei)))
+    punkte.append(bn.Punkt(True, oben[0], oben[1], z_frei))
+    for z_b, mitte, richtungen, s, luft_schneide, luft_rest in _lagen_verteilt(
+        b, u, lagen, n, w.aufmass, uhr
     ):
         if not np.all(np.isfinite(s)) or s.min() < -GLEICH:
             raise ValueError(tr("sb.fehler.zu_gross"))
@@ -554,12 +631,8 @@ def fertig_planen(b, werte, namen=()):
         gerechnet.append((z_b, mitte, richtungen, s))
         xs = mitte[0] + s * np.cos(richtungen)
         ys = mitte[1] + s * np.sin(richtungen)
-        if k == 0:
-            punkte.append(bn.Punkt(True, mitte[0], mitte[1], w.sicher))
-            punkte.append(bn.Punkt(True, mitte[0], mitte[1], b.z_frei + w.sicherheit))
-            punkte.append(bn.Punkt(False, mitte[0], mitte[1], z_b, eintauchen=True))
-        else:
-            punkte.append(bn.Punkt(False, mitte[0], mitte[1], z_b, eintauchen=True))
+        # Auf der Achse hinab (von oben oder von der Höhe davor).
+        punkte.append(bn.Punkt(False, mitte[0], mitte[1], z_b, eintauchen=True))
         laenge += bn.weg(punkte[-2], punkte[-1])
         # Auf einem Halbkreis tangential an die Wand.
         laenge += _halbkreis(punkte, mitte, (xs[0], ys[0]), z_b, uhr, r_max)
@@ -570,7 +643,10 @@ def fertig_planen(b, werte, namen=()):
             laenge += bn.weg(punkte[-1], p)
             punkte.append(p)
         laenge += _halbkreis(punkte, (punkte[-1].x, punkte[-1].y), mitte, z_b, uhr, r_max)
-    punkte.append(bn.Punkt(True, punkte[-1].x, punkte[-1].y, w.sicher))
+    # Auf der Achse hinauf bis über die Oberkante – erst dort im Eilgang.
+    punkte.append(bn.Punkt(False, oben[0], oben[1], z_frei, anteil=1.0))
+    laenge += bn.weg(punkte[-2], punkte[-1])
+    punkte.append(bn.Punkt(True, oben[0], oben[1], max(w.sicher, z_frei)))
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
     return Fertigbahn(
         punkte,
@@ -581,9 +657,64 @@ def fertig_planen(b, werte, namen=()):
         min(lagen),
         rest,
         hals,
-        (b.name,),
+        tuple(namen) or (b.name,),
         gerechnet,
+        [(b, 0, len(punkte))],
     )
+
+
+def _liste(bohrungen):
+    """Eine Bohrung oder mehrere – immer als Liste."""
+    if isinstance(bohrungen, SchraegeBohrung):
+        return [bohrungen]
+    return list(bohrungen)
+
+
+def fertig_alle(bohrungen, werte):
+    """Die Bahn (Fertigbahn) über alle schrägen Bohrungen, eine nach der anderen (die nächste
+    zuerst), verbunden im Eilgang auf `werte.sicher`. Vorher fräste nur die erste (liste[0]) –
+    die anderen galten im Assistenten trotzdem als fertig (Zweifler 2026-11-27)."""
+    liste = _reihenfolge(_liste(bohrungen))
+    if not liste:
+        raise ValueError(tr("sb.fehler.keine"))
+    teile = [fertig_planen(b, werte) for b in liste]
+    if len(teile) == 1:
+        return teile[0]
+    punkte, stuecke, lagen = [], [], []
+    for b, teil in zip(liste, teile, strict=True):
+        stuecke.append((b, len(punkte), len(punkte) + len(teil.punkte)))
+        punkte.extend(teil.punkte)
+        lagen.extend(teil.lagen)
+    zeit = bn.zeit(punkte, werte.vorschub if werte.vorschub > 0 else 1000.0,
+                   werte.eintauchen or None)  # fmt: skip
+    return Fertigbahn(
+        punkte,
+        sum(t.hoehen for t in teile),
+        min(t.abstand for t in teile),
+        sum(t.laenge for t in teile),
+        zeit,
+        min(t.z_min for t in teile),
+        max(t.rest for t in teile),
+        min(t.hals for t in teile),
+        tuple(b.name for b in liste),
+        lagen,
+        stuecke,
+    )
+
+
+def _reihenfolge(liste):
+    """Die Bohrungen auf kurzem Weg: von der ersten (nach Namen) jeweils die nächste."""
+    offen = sorted(liste, key=lambda b: (len(b.name), b.name))
+    if len(offen) <= 1:
+        return offen
+    folge = [offen.pop(0)]
+    while offen:
+        x, y = folge[-1].mitte(folge[-1].z_oben)
+        naechste = min(offen, key=lambda b: math.hypot(b.mitte(b.z_oben)[0] - x,
+                                                       b.mitte(b.z_oben)[1] - y))  # fmt: skip
+        offen.remove(naechste)
+        folge.append(naechste)
+    return folge
 
 
 LAGEN_VERTEILT_AB = 24  # so viele Höhen: auf die Nebenrechner (darunter lohnt der Weg nicht)
@@ -596,7 +727,7 @@ def lagen_stueck(b, umriss, lagen, n, aufmass, uhr):
     vorzeichen = -1.0 if uhr else 1.0
     ergebnis = []
     for z_b in lagen:
-        mitte = b.mitte(z_b + umriss.h_mitte)
+        mitte = _auf_der_achse(b, umriss, z_b)
         richtungen = vorzeichen * np.arange(n) * (2 * math.pi / n)
         s, schneide, rest = reichweite(b, umriss, z_b, mitte, richtungen, aufmass, rahmen)
         ergebnis.append((z_b, mitte, richtungen, s, schneide, rest))
@@ -644,24 +775,180 @@ def _halbkreis(punkte, von, nach, z, uhr, r):
     return laenge
 
 
+# --- Was das Werkzeug vorfindet --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Geraeumt:
+    """Was vor dem Fertigfräsen ausgeräumt ist: der Bohrer (Ø, 0: keiner) und das Vorarbeiten
+    (sein Aufmaß, None: nicht vorgearbeitet) – beide mittig im senkrechten Zylinder
+    (vorbohr_zylinder)."""
+
+    vorgebohrt: float = 0.0
+    vorarbeit_aufmass: float = None
+
+    def loch(self, b):
+        """((x, y), Radius) des senkrechten Lochs, das vor dem Fertigfräsen frei ist."""
+        if self.vorarbeit_aufmass is not None:
+            return vorbohr_zylinder(b, self.vorarbeit_aufmass)
+        mitte, _r = vorbohr_zylinder(b, AUFMASS_VOR)
+        return mitte, max(self.vorgebohrt, 0.0) / 2
+
+
+def stehen_bleibt(b, mitte, radius, punkte=720):
+    """So viel steht nach dem Ausräumen des senkrechten Lochs (`mitte`, `radius`) waagrecht
+    höchstens noch vor der Wand (mm) – am oberen und unteren Rand, dazwischen weniger (der
+    Abstand zur Wand ändert sich längs der Höhe linear mit der wandernden Mitte)."""
+    u = np.array(b.achse, dtype=float)
+    rahmen = _Rahmen(b)
+    a, c = rahmen.ab[0], rahmen.ab[1]
+    t = np.linspace(0.0, 2 * math.pi, punkte, endpoint=False)
+    kreis = b.radius * (np.cos(t)[:, None] * a[None, :] + np.sin(t)[:, None] * c[None, :])
+    dicke = 0.0
+    for z in (b.z_unten, b.z_oben):
+        # Den Kreis quer zur Achse längs der Achse auf die Höhe z geschoben: der waagrechte Schnitt.
+        p = np.array(b.punkt, dtype=float)[None, :] + kreis
+        p = p + ((z - p[:, 2]) / u[2])[:, None] * u[None, :]
+        weit = np.hypot(p[:, 0] - mitte[0], p[:, 1] - mitte[1]).max()
+        dicke = max(dicke, float(weit - radius))
+    return dicke
+
+
+RAND_VORARBEIT = 0.05  # mm – so viel weniger als ihr Überstand nimmt die Schneide auf einmal
+
+
+def vorarbeit_grund(bohrungen, umriss, geraeumt):
+    """Ein Satz, warum das Werkzeug nach dem, was `geraeumt` (Geraeumt) ausgeräumt hat, nicht
+    fertigfräsen kann – oder None. Es taucht je Höhe auf der Achse ein (das muss im Freien sein)
+    und nimmt dann auf einmal, was vor der Wand steht (höchstens sein Überstand: mehr, und Hals
+    oder Plattenkörper rieben am Material). Ohne Vorbohren und Vorarbeiten führe die Scheibe
+    vom Mittelpunkt aus ins Volle (Zweifler 2026-11-27)."""
+    if geraeumt is None or umriss is None:
+        return None
+    for b in _liste(bohrungen):
+        mitte, radius = geraeumt.loch(b)
+        if radius <= GLEICH:
+            return tr("sb.grund.ohne_vorarbeit")
+        versatz = max(
+            math.hypot(x - mitte[0], y - mitte[1])
+            for x, y in (b.mitte(b.z_oben), b.mitte(b.z_unten))
+        )
+        if umriss.r_max + versatz > radius + GLEICH:
+            return tr(
+                "sb.grund.eintauchen",
+                d=einheiten.text(2 * umriss.r_max, einheiten.LAENGE),
+                loch=einheiten.text(2 * radius, einheiten.LAENGE),
+            )
+        dicke = stehen_bleibt(b, mitte, radius)
+        if dicke > umriss.ueberstand - RAND_VORARBEIT:
+            return tr(
+                "sb.grund.vorarbeit",
+                dicke=einheiten.text(dicke, einheiten.LAENGE),
+                ueberstand=einheiten.text(umriss.ueberstand, einheiten.LAENGE),
+            )
+    return None
+
+
+def boden_grund(bohrungen, werkzeug):
+    """Ein Satz, warum `werkzeug` an einer Bohrung mit Boden (noch) nicht fertigfräst – oder
+    None. Unter der Schneide einer Scheibe kann ein Plattenkörper sitzen, dicker als die Schneide
+    breit ist (Simtek simmill PX: S 3,5 bei w 2, „neutral“ – mittig wären es 0,75 mm unter der
+    Schneide): Das Modell kennt ihn nicht, an der untersten Höhe führe er in den Boden (Zweifler
+    2026-11-27). Durchgehend ist unten Luft. Lollipop und Schwalbenschwanz haben unter der
+    Schneide nichts."""
+    from . import werkzeuge as wz
+
+    if werkzeug is None or werkzeug.art != wz.NUTENFRAESER:
+        return None
+    if all(b.durch for b in _liste(bohrungen)):
+        return None
+    return tr("sb.grund.boden_scheibe")
+
+
 # --- Werkzeug wählen -------------------------------------------------------------------------
 
+HALS_RESERVE = 5.0  # mm – so viel länger als die Bohrung tief ist ein geschätzter Hals
 
-def werkzeug_pruefen(b, werkzeug, halter=None, laenge=0.0, kammhoehe=KAMMHOEHE, vorschub=0.0):
+
+def hals_schaetzbar(werkzeug):
+    """Steht beim Werkzeug ein Hals-Ø dünner als die Schneide, aber keine Halslänge? Dann nimmt
+    die schräge Bohrung den Hals so lang an, wie sie tief ist (umriss_fuer) – und sagt es. Die
+    Simtek-Platte aus „Werkzeuge der Hersteller“ (Hals Ø 6,7, die Länge hängt am Klemmhalter)
+    hatte sonst keinen Überstand und tauchte im Assistenten nicht auf (Zweifler 2026-11-27)."""
+    if werkzeug is None or werkzeug.art not in ff.HINTERSCHNEIDEND or werkzeug.durchmesser <= 0:
+        return False
+    if ff._eingetragen(werkzeug, "hals_laenge") > 0:
+        return False
+    hals_d = ff._eingetragen(werkzeug, "hals_d")
+    return 0 < hals_d < float(werkzeug.durchmesser) - 0.1
+
+
+def kann(werkzeug):
+    """Kommt `werkzeug` für das Fertigfräsen in Frage (die Schneide steht über, eingetragen oder
+    mit geschätzter Halslänge)?"""
+    return ff.hinterschneidend(werkzeug) or hals_schaetzbar(werkzeug)
+
+
+def umriss_fuer(bohrungen, werkzeug, halter=None, laenge=0.0):
+    """(fraeserform.Umriss, geschätzte Halslänge in mm oder 0) – ohne eingetragene Halslänge
+    (hals_schaetzbar) mit einem Hals so lang wie die tiefste Bohrung plus HALS_RESERVE."""
+    import copy
+
+    if werkzeug is None:
+        return None, 0.0
+    if not hals_schaetzbar(werkzeug):
+        return ff.umriss(werkzeug, halter, laenge), 0.0
+    w = copy.deepcopy(werkzeug)
+    u = ff.umriss(w)
+    tiefe = max(max(b.z_frei, b.z_oben) - b.z_unten for b in _liste(bohrungen))
+    w.hals_laenge = float(math.ceil(tiefe + (u.schneide_oben if u else 0.0) + HALS_RESERVE))
+    return ff.umriss(w, halter, laenge), w.hals_laenge
+
+
+EINDRINGEN_OK = 1e-4  # mm – so viel zeigt die eigene Prüfung an Rundung, ohne dass es zählt
+
+
+def bahn_pruefen(bahn, umriss, aufmass=0.0, nur_verbindungen=False):
+    """Die eigene Prüfung (pruefen) je Bohrung über ihr Stück der Bahn: (Luft der Schneide, Luft
+    von Hals/Schaft/Halter) – die kleinste."""
+    schneide = rest = math.inf
+    for b, von, bis in bahn.stuecke:
+        a, r = pruefen(b, bahn.punkte[von:bis], umriss, aufmass, nur_verbindungen)
+        schneide, rest = min(schneide, a), min(rest, r)
+    return schneide, rest
+
+
+def werkzeug_pruefen(bohrungen, werkzeug, halter=None, laenge=0.0, kammhoehe=KAMMHOEHE,
+                     vorschub=0.0, geraeumt=None):  # fmt: skip
     """(Fertigbahn mit wenigen Richtungen, None) – oder (None, Satz), warum das Werkzeug hier
-    nicht geht: keine Schneide, die vorsteht; zu groß fürs Loch; reicht nicht weit genug unter den
-    Rand (mit Zahl, wie weit es reicht und was fehlt)."""
-    u = ff.umriss(werkzeug, halter, laenge) if werkzeug is not None else None
+    nicht geht: keine Schneide, die vorsteht; Scheibe in einer Bohrung mit Boden; mit dem, was
+    `geraeumt` (Geraeumt) frei hat, nicht (vorarbeit_grund); zu groß fürs Loch; reicht nicht weit
+    genug unter den Rand (mit Zahl, wie weit es reicht und was fehlt); die eigene Prüfung findet
+    die Bahn an der Wand (bahn_pruefen)."""
+    liste = _liste(bohrungen)
+    u, geschaetzt = umriss_fuer(liste, werkzeug, halter, laenge)
     if u is None or u.ueberstand <= 0.05:
         return None, tr("sb.grund.kein_ueberstand")
+    grund = boden_grund(liste, werkzeug) or vorarbeit_grund(liste, u, geraeumt)
+    if grund:
+        return None, grund
     werte = Fertigwerte(umriss=u, kammhoehe=kammhoehe, vorschub=vorschub,
-                        richtungen=RICHTUNGEN_WAHL, sicher=b.z_frei + 10.0)  # fmt: skip
+                        richtungen=RICHTUNGEN_WAHL,
+                        sicher=max(b.z_frei for b in liste) + 10.0)  # fmt: skip
     try:
-        bahn = fertig_planen(b, werte)
+        bahn = fertig_alle(liste, werte)
     except ValueError as fehler:
         return None, str(fehler)
+    bahn.hals_geschaetzt = geschaetzt
     if not bahn.reicht:
-        return None, reicht_nicht_text(b, u, bahn.rest)
+        schlimmste = max(liste, key=lambda b: b.hinterschnitt)
+        return None, reicht_nicht_text(schlimmste, u, bahn.rest)
+    schneide, rest = bahn_pruefen(bahn, u, nur_verbindungen=True)
+    if schneide < -EINDRINGEN_OK or rest < SPIEL_HALS - EINDRINGEN_OK:
+        return None, tr(
+            "sb.grund.an_der_wand",
+            tief=einheiten.text(max(-schneide, SPIEL_HALS - rest, 0.0), einheiten.LAENGE),
+        )
     return bahn, None
 
 
@@ -676,7 +963,8 @@ def reicht_nicht_text(b, umriss, rest):
     )
 
 
-def waehlen(b, werkzeuge, halter_von=None, vorschub_von=None, kammhoehe=KAMMHOEHE):
+def waehlen(bohrungen, werkzeuge, halter_von=None, vorschub_von=None, kammhoehe=KAMMHOEHE,
+            geraeumt=None):  # fmt: skip
     """(bestes Werkzeug oder None, {Kennung: Grund}): von den Werkzeugen, deren Schneide unter den
     Rand reicht und die ins Loch passen, das mit der kürzesten Zeit bei dieser Kammhöhe – die
     schönste Fläche in der kürzesten Zeit (größerer Profilradius: weniger Höhen). `halter_von(w)`
@@ -687,7 +975,8 @@ def waehlen(b, werkzeuge, halter_von=None, vorschub_von=None, kammhoehe=KAMMHOEH
             continue
         halter, laenge = halter_von(w) if halter_von else (None, 0.0)
         vorschub = (vorschub_von(w) if vorschub_von else 0.0) or 1000.0
-        bahn, grund = werkzeug_pruefen(b, w, halter, laenge, kammhoehe, vorschub)
+        bahn, grund = werkzeug_pruefen(bohrungen, w, halter, laenge, kammhoehe, vorschub,
+                                       geraeumt)  # fmt: skip
         if bahn is None:
             gruende[w.kennung] = grund
             continue
@@ -696,45 +985,56 @@ def waehlen(b, werkzeuge, halter_von=None, vorschub_von=None, kammhoehe=KAMMHOEH
     return beste, gruende
 
 
-HALS_RESERVE = 5.0  # mm – so viel länger als die Bohrung tief ist der Hals des Vorschlags
 # Je Bohrung der Vorschlag (vorschlag_werkzeug): „Nicht fertig“ fragt bei jeder Vorschau danach.
 _VORSCHLAG = OrderedDict()
 
 
-def vorschlag_werkzeug(b, werkzeug=None):
-    """Ein Werkzeug, das unter den Überhang reicht: `werkzeug` oder die Vollradius-Platte aus der
-    Werkzeugkiste der Hersteller (werkzeugkiste.SIMTEK_VOLLRADIUS) – ohne eingetragene
-    Halslänge mit einem Hals so lang wie die Bohrung tief plus HALS_RESERVE (der Klemmhalter
-    muss so weit reichen). None, wenn es auch so nicht reicht."""
+def vorschlag_werkzeug(bohrungen, werkzeug=None):
+    """Ein Werkzeug, das unter den Überhang aller `bohrungen` reicht: `werkzeug` oder die
+    Vollradius-Platte aus der Werkzeugkiste der Hersteller (werkzeugkiste.SIMTEK_VOLLRADIUS) –
+    ohne eingetragene Halslänge mit einem Hals so lang wie die Bohrung tief plus HALS_RESERVE
+    (der Klemmhalter muss so weit reichen). None, wenn es auch so nicht reicht oder die eigene
+    Prüfung es an der Wand findet (werkzeug_pruefen)."""
     import copy
 
     from . import werkzeugkiste as wk
 
+    liste = _liste(bohrungen)
     if werkzeug is None:
-        if b in _VORSCHLAG:
-            return copy.deepcopy(_VORSCHLAG[b])
-        vorschlag = vorschlag_werkzeug(b, wk.werkzeuge(wk.simtek_vollradius())[0])
-        _VORSCHLAG[b] = vorschlag
+        schluessel = tuple(liste)
+        if schluessel in _VORSCHLAG:
+            return copy.deepcopy(_VORSCHLAG[schluessel])
+        vorschlag = vorschlag_werkzeug(liste, wk.werkzeuge(wk.simtek_vollradius())[0])
+        _VORSCHLAG[schluessel] = vorschlag
         while len(_VORSCHLAG) > _FORMEN:
             _VORSCHLAG.popitem(last=False)
         return copy.deepcopy(vorschlag)
     w = copy.deepcopy(werkzeug)
-    if not w.hals_laenge:
-        u = ff.umriss(w)
-        tiefe = max(b.z_frei, b.z_oben) - b.z_unten
-        w.hals_laenge = float(math.ceil(tiefe + (u.schneide_oben if u else 0.0) + HALS_RESERVE))
-    bahn, _grund = werkzeug_pruefen(b, w)
+    _u, geschaetzt = umriss_fuer(liste, w)
+    if geschaetzt:
+        w.hals_laenge = geschaetzt
+    # Mit dem, was der Assistent davor bestenfalls frei macht (vorbohren und vorarbeiten): In
+    # einer engen Bohrung (Ø 12) passt die Platte Ø 11,7 nicht ins vorgearbeitete Loch.
+    bahn, _grund = werkzeug_pruefen(liste, w, geraeumt=Geraeumt(0.0, AUFMASS_VOR))
     return w if bahn is not None else None
 
 
 # --- Die eigene Prüfung ----------------------------------------------------------------------
 
 
-def _abgefahren(punkte, schritt=0.5):
-    """Die Bahn in Stücken: (x, y, z) alle `schritt` mm, Bögen auf dem Bogen – ohne Eilgänge über
-    dem Teil (die prüft die Kollision)."""
+def _verbindung(von, nach):
+    """Ein Satz, der nicht im Umlauf liegt: Eilgang, Bogen oder einer, der die Höhe wechselt –
+    hinein, hinaus und von Höhe zu Höhe. Den Umlauf selbst setzt fertig_planen an die Grenze."""
+    return nach.eilgang or nach.bogen is not None or abs(nach.z - von.z) > GLEICH
+
+
+def _abgefahren(punkte, schritt=0.5, nur=None):
+    """Die Bahn in Stücken: (x, y, z) alle `schritt` mm, Bögen auf dem Bogen – auch die Eilgänge
+    (was über der Oberkante liegt, lässt pruefen aus)."""
     xs, ys, zs = [], [], []
     for von, nach in zip(punkte, punkte[1:], strict=False):
+        if nur is not None and not nur(von, nach):
+            continue
         laenge = bn.weg(von, nach)
         anzahl = max(1, int(math.ceil(laenge / schritt)))
         t = np.linspace(0.0, 1.0, anzahl + 1)
@@ -751,19 +1051,27 @@ def _abgefahren(punkte, schritt=0.5):
         xs.append(x)
         ys.append(y)
         zs.append(von.z + (nach.z - von.z) * t)
+    if not xs:
+        return np.zeros(0), np.zeros(0), np.zeros(0)
     return np.concatenate(xs), np.concatenate(ys), np.concatenate(zs)
 
 
-def pruefen(b, punkte, umriss, aufmass=0.0):
-    """Die eigene Prüfung: jede Stelle der Bahn (in Stücken) mit dem ganzen Umriss gegen die Wand.
-    Gibt (kleinste Luft der Schneide über das Aufmaß hinaus, kleinste Luft von Hals/Schaft/Halter
-    zur Wand) in mm – negativ: so weit hinein."""
+def pruefen(b, punkte, umriss, aufmass=0.0, nur_verbindungen=False):
+    """Die eigene Prüfung: jede Stelle der Bahn (in Stücken) mit dem Umriss gegen die Wand – von
+    der Schneide die Abschnitte, die zuerst anstoßen können (_zaehlen). Mit `nur_verbindungen`
+    nur hinein, hinaus und von Höhe zu Höhe (_verbindung): für die Wahl des Werkzeugs, dort
+    kostete die ganze Bahn 1–5 s je Werkzeug im Fenster. Gibt (kleinste Luft der Schneide über
+    das Aufmaß hinaus, kleinste Luft von Hals/Schaft/Halter zur Wand) in mm – negativ: so weit
+    hinein."""
     rahmen = _Rahmen(b)
     z_lo, z_hi = _grenzen(b)
-    x, y, z = _abgefahren(punkte)
+    x, y, z = _abgefahren(punkte, nur=_verbindung if nur_verbindungen else None)
     h_a, h_b, r, _r_min, schneidet = umriss.arrays()
     schneide = rest = math.inf
-    for i in range(len(r)):
+    if x.size == 0:
+        return schneide, rest
+    zaehlt = _zaehlen(umriss, b.neigung)
+    for i in np.flatnonzero(zaehlt):
         for h in (h_a[i], h_b[i]):
             zz = np.clip(z + h, z_lo, z_hi)
             gilt = (z + h_b[i] >= z_lo) & (z + h_a[i] <= z_hi)

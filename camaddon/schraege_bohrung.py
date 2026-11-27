@@ -23,7 +23,6 @@ import Path
 import Path.Op.Base as PathOp
 
 from . import bahn as bn
-from . import fraeserform as ff
 from . import materialstand as mst
 from . import namen, uhren
 from . import planfraesen as pf
@@ -107,6 +106,9 @@ class SchraegeBohrungOp(PathOp.ObjectOp):
                 FreeCAD.Console.PrintWarning(
                     f"{obj.Label}: {tr('sb.warnung.rest', rest=f'{ergebnis.rest:.2f}')}\n"
                 )
+            if ergebnis.hals_geschaetzt:
+                lang = f"{ergebnis.hals_geschaetzt:g}"
+                FreeCAD.Console.PrintWarning(f"{obj.Label}: {tr('sb.warnung.hals', lang=lang)}\n")
         else:
             obj.Hoehen = ergebnis.lagen
         self.commandlist.extend(
@@ -114,19 +116,20 @@ class SchraegeBohrungOp(PathOp.ObjectOp):
         )
 
 
-def bohrung_der(obj, modell):
-    """Die schräge Bohrung (schraege_bohrung_bahn.SchraegeBohrung) der Operation; ValueError."""
+def bohrungen_der(obj, modell):
+    """[SchraegeBohrung] der Operation – alle ihre Flächen (vorher nur die erste, die anderen
+    blieben stehen: Zweifler 2026-11-27); ValueError ohne."""
     form_teil = vs._teil(modell)
     liste = sb.schraege_bohrungen(form_teil, list(vo.flaechen(obj)) or None)
     if not liste:
         raise ValueError(tr("sb.fehler.keine"))
-    return liste[0]
+    return liste
 
 
 def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
     """Die Bahn für die Operation `obj` im Job. ValueError mit einem Satz, wenn es nicht geht."""
     werkzeug, halter, laenge = rnop.werkzeug_des_controllers(obj.ToolController)
-    b = bohrung_der(obj, modell)
+    b = bohrungen_der(obj, modell)
     *_rohteil, oben = pf.rohteil_von_oben(job)
     gleichlauf = sp.fuer_m3(obj.Gleichlauf, obj.ToolController)
     if obj.Schritt == SCHRITT_VORARBEITEN:
@@ -161,37 +164,62 @@ def vorarbeit_bahn(b, werkzeug, zustellung, zeilenabstand, oben, sicher, aufmass
 
 def fertig_bahn(b, werkzeug, halter, laenge, kammhoehe=sb.KAMMHOEHE, gleichlauf=True, sicher=None,
                 sicherheit=vb.SICHERHEIT, vorschub=0.0, eintauchen=0.0):  # fmt: skip
-    """Die Bahn des Fertigfräsens (schraege_bohrung_bahn.Fertigbahn)."""
-    umriss = ff.umriss(werkzeug, halter, laenge) if werkzeug is not None else None
+    """Die Bahn des Fertigfräsens (schraege_bohrung_bahn.Fertigbahn) an der Bohrung `b` oder an
+    allen der Liste `b`. Ohne eingetragene Halslänge geschätzt (schraege_bohrung_bahn.
+    umriss_fuer) – die Bahn sagt es (hals_geschaetzt)."""
+    liste = sb._liste(b)
+    umriss, geschaetzt = sb.umriss_fuer(liste, werkzeug, halter, laenge)
     if umriss is None or umriss.ueberstand <= 0.05:
         raise ValueError(tr("sb.fehler.kein_ueberstand"))
+    grund = sb.boden_grund(liste, werkzeug)
+    if grund:
+        raise ValueError(grund)
+    z_frei = max(x.z_frei for x in liste)
     werte = sb.Fertigwerte(
         umriss=umriss,
         kammhoehe=kammhoehe if kammhoehe > 0 else sb.KAMMHOEHE,
         gleichlauf=gleichlauf,
-        sicher=sicher if sicher is not None else b.z_frei + sicherheit + 3.0,
+        sicher=sicher if sicher is not None else z_frei + sicherheit + 3.0,
         sicherheit=sicherheit,
         vorschub=vorschub,
         eintauchen=eintauchen,
     )
-    return sb.fertig_planen(b, werte, (b.name,))
+    bahn = sb.fertig_alle(liste, werte)
+    bahn.hals_geschaetzt = geschaetzt
+    return bahn
 
 
 def vorschau_fertig(job, werkzeug, flaechen, kammhoehe, gleichlauf=True, vorschub=0.0,
-                    eintauchen=0.0, halter=None, laenge=0.0):  # fmt: skip
-    """Die Bahn des Fertigfräsens für den Assistenten – reine Daten rein und raus (auch im
-    Nebenrechner, bearbeitung_vorschau)."""
+                    eintauchen=0.0, halter=None, laenge=0.0, vorgebohrt=0.0,
+                    vorarbeit_aufmass=None, geraeumt_pruefen=False):  # fmt: skip
+    """Die Bahn des Fertigfräsens für den Assistenten an allen gewählten schrägen Bohrungen –
+    reine Daten rein und raus (auch im Nebenrechner, bearbeitung_vorschau). Mit
+    `geraeumt_pruefen`: was Vorbohren (Ø `vorgebohrt`) und Vorarbeiten (Aufmaß
+    `vorarbeit_aufmass`, None: aus) davor frei machen, muss dem Werkzeug reichen
+    (schraege_bohrung_bahn.vorarbeit_grund) – sonst rot mit Satz."""
     form_teil = vs._teil(job.Model.Group) if hasattr(job, "Model") else job
     liste = sb.schraege_bohrungen(form_teil, list(flaechen) or None)
     if not liste:
         raise ValueError(tr("sb.fehler.keine"))
-    bahn = fertig_bahn(liste[0], werkzeug, halter, laenge, kammhoehe, gleichlauf,
+    if geraeumt_pruefen:
+        umriss, _geschaetzt = sb.umriss_fuer(liste, werkzeug, halter, laenge)
+        grund = sb.vorarbeit_grund(liste, umriss, sb.Geraeumt(vorgebohrt, vorarbeit_aufmass))
+        if grund:
+            raise ValueError(grund)
+    bahn = fertig_bahn(liste, werkzeug, halter, laenge, kammhoehe, gleichlauf,
                        None, vb.SICHERHEIT, vorschub, eintauchen)  # fmt: skip
     if not bahn.reicht:
         # Der Hals stößt an, bevor die Schneide unter den Überhang kommt: rot mit Zahl.
-        raise ValueError(
-            sb.reicht_nicht_text(liste[0], ff.umriss(werkzeug, halter, laenge), bahn.rest)
-        )
+        schlimmste = max(liste, key=lambda b: b.hinterschnitt)
+        umriss, _geschaetzt = sb.umriss_fuer(liste, werkzeug, halter, laenge)
+        raise ValueError(sb.reicht_nicht_text(schlimmste, umriss, bahn.rest))
+    # Hinein, hinaus, von Höhe zu Höhe: die eigene Prüfung (den Umlauf legt die Bahn selbst an
+    # die Grenze).
+    umriss, _geschaetzt = sb.umriss_fuer(liste, werkzeug, halter, laenge)
+    schneide, rest = sb.bahn_pruefen(bahn, umriss, nur_verbindungen=True)
+    if schneide < -sb.EINDRINGEN_OK or rest < sb.SPIEL_HALS - sb.EINDRINGEN_OK:
+        tief = max(-schneide, sb.SPIEL_HALS - rest, 0.0)
+        raise ValueError(tr("sb.grund.an_der_wand", tief=f"{tief:.2f}"))
     bahn.zeit_mit = (float(vorschub), float(eintauchen or 0.0))
     return bahn
 
@@ -244,11 +272,11 @@ def _werte(obj, aufmass, kammhoehe, zustellung, zeilenabstand, gleichlauf):
 def _endtiefe(obj, job):
     """Die Endtiefe: der Grund der Bohrung."""
     try:
-        b = bohrung_der(obj, job.Model.Group)
+        liste = bohrungen_der(obj, job.Model.Group)
     except ValueError:
         return
     obj.setExpression("FinalDepth", None)
-    obj.FinalDepth = b.z_unten
+    obj.FinalDepth = min(b.z_unten for b in liste)
 
 
 def aendere(obj, tc, flaechen=None, aufmass=sb.AUFMASS_VOR, kammhoehe=sb.KAMMHOEHE,

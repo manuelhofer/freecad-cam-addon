@@ -27,7 +27,7 @@ Strategien in der Ebene wie heute. Läuft ohne Oberfläche.
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from FreeCAD import Vector
@@ -541,11 +541,13 @@ def mit_schraegen_bohrungen(form, zugang_):
         return zugang_
     unerreichbar = {k: v for k, v in zugang_.unerreichbar.items() if k not in namen}
     richtungen = list(zugang_.richtungen)
-    von_oben = next((r for r in richtungen if r.achse[2] > 1 - GENAU), None)
-    if von_oben is None:
-        von_oben = Richtung(achse=(0.0, 0.0, 1.0), flaechen=[])
-        richtungen.insert(0, von_oben)
-    von_oben.flaechen = sorted(set(von_oben.flaechen) | set(namen), key=lambda s: int(s[4:]))
+    i = next((i for i, r in enumerate(richtungen) if r.achse[2] > 1 - GENAU), None)
+    if i is None:
+        richtungen.insert(0, Richtung(achse=(0.0, 0.0, 1.0), flaechen=[]))
+        i = 0
+    # Eine Kopie der Richtung: der übergebene Zugang bleibt, wie er war.
+    flaechen = sorted(set(richtungen[i].flaechen) | set(namen), key=lambda s: int(s[4:]))
+    richtungen[i] = replace(richtungen[i], flaechen=flaechen)
     return Zugang(richtungen, unerreichbar, zugang_.spannflaeche)
 
 
