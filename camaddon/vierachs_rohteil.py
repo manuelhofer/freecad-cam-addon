@@ -291,22 +291,43 @@ def vermesse(form, flaeche, nahe=None, umgedreht=False):
     Eine runde Fläche (achse_der_runden, V2b): ihre Achse wird die Stangenachse, nach vorne
     das Ende des Teils, das `nahe` (der angeklickte Punkt; ohne: die Mitte der Fläche) näher
     liegt – `umgedreht`: das andere. ValueError, wenn die Fläche weder eben noch rund ist.
+
+    Gemerkt je Form, Fläche, `nahe` und `umgedreht` (VERMESSEN_GEMERKT): An Manuels Rundgewinde
+    (8,2 Mio. Punkte) kostet eine Vermessung 30 s – der Assistent rechnet sie dort auf einem
+    Nebenrechner (vermesse_im_dokument) und legt sie hier ab (merke_vermessung), so dass
+    einstellung() und „Umdrehen“ zurück sie nicht noch einmal rechnen.
     """
-    if not ist_eben(flaeche):
+    eben = ist_eben(flaeche)
+    rund = None
+    if not eben:
         rund = achse_der_runden(flaeche)
         if rund is None:
             raise ValueError("Die Stirnfläche ist weder eben noch rund.")
-        return _vermesse_rund(form, flaeche, rund, nahe, umgedreht)
+    schluessel = _vermessen_schluessel(form, flaeche, nahe, umgedreht, eben)
+    gemerkt = _vermessen_gemerkt(schluessel, form, flaeche)
+    if gemerkt is not None:
+        return gemerkt
+    if not eben:
+        ergebnis = _vermesse_rund(form, flaeche, rund, nahe, umgedreht)
+    else:
+        ergebnis = _vermesse_eben(form, flaeche, umgedreht)
+    _vermessen_merken(schluessel, form, flaeche, ergebnis)
+    return _vermessung_kopie(ergebnis)
+
+
+def _vermesse_eben(form, flaeche, umgedreht):
+    """vermesse() für eine ebene Fläche."""
     normale = aussennormale(flaeche)
     if umgedreht:  # die Fläche liegt am Futter: Die Stange zeigt von ihr weg nach vorne
         normale = normale * -1
     u, v = _quer(normale)
-    punkte = _punkte(form)
+    punkte = _punkte_feld(form)
+    entlang = _skalar(punkte, normale)
     # Umgedreht ist vorne das andere Ende des Teils, sonst die Fläche selbst.
-    hoehe = max(p.dot(normale) for p in punkte) if umgedreht else flaeche.CenterOfMass.dot(normale)
-    laengs = [p.dot(normale) - hoehe for p in punkte]
+    hoehe = _groesstes(entlang) if umgedreht else flaeche.CenterOfMass.dot(normale)
+    laengs = entlang - hoehe
     # Der weiteste Punkt von einer Mitte liegt immer auf der Hülle.
-    huelle = konvexe_huelle([(p.dot(u), p.dot(v)) for p in punkte])
+    huelle = _huelle(_skalar(punkte, u), _skalar(punkte, v))
     kreis = kreis_der_flaeche(flaeche)
     mitte = kreis[0] if kreis else flaeche.CenterOfMass
     mitte_flaeche = (mitte.dot(u), mitte.dot(v))
@@ -320,9 +341,204 @@ def vermesse(form, flaeche, nahe=None, umgedreht=False):
         mitte_flaeche=mitte_flaeche,
         mitte_teil=(x, y),
         noetig={MITTE_FLAECHE: 2 * weitester, MITTE_TEIL: 2 * r},
-        vorne=max(laengs),
-        hinten=min(laengs),
+        vorne=_groesstes(laengs),
+        hinten=_kleinstes(laengs),
     )
+
+
+# --- Schnell und Zahl für Zahl wie bis 0.391.0 -----------------------------------------------
+# Bis 0.391.0 rechnete vermesse() jeden Punkt in Python (p.dot(u) …, konvexe_huelle über alle): an
+# Manuels Rundgewinde 2,4 s für die Projektionen und 14 s für die Hülle, nach 28 s Vernetzen. Jetzt
+# rechnet numpy dieselben Produkte in derselben Reihenfolge, und die Hülle sieht nur die Punkte,
+# die nicht klar innen liegen – dieselben Zahlen, Bit für Bit (geprüft an allen Flächen der
+# Beispielteile und an Manuels Teil).
+
+VERMESSEN_GEMERKT = 8  # so viele Vermessungen bleiben gemerkt
+_VERMESSEN = {}  # Schlüssel → (Form, Fläche, Vermessung), die älteste zuerst
+HUELLE_STUECKE = 4096  # in so viele Winkelstücke rundum teilt _huelle die Punkte
+HUELLE_SPIEL = 1e-9  # so weit (mal die Größe) muss ein Punkt innen liegen, damit er wegfällt
+
+
+def _skalar(punkte, richtung):
+    """p.dot(richtung) für jede Zeile von `punkte` (n, 3) – wie FreeCAD.Vector.dot gerechnet:
+    (x · rx + y · ry) + z · rz, ohne zusammengezogene Rundung."""
+    return punkte[:, 0] * richtung.x + punkte[:, 1] * richtung.y + punkte[:, 2] * richtung.z
+
+
+def _groesstes(werte):
+    """max(werte) wie Python: bei Gleichstand der erste (+0,0 und −0,0 sind gleich)."""
+    import numpy as np
+
+    groesstes = werte.max()
+    return float(werte[int(np.flatnonzero(werte == groesstes)[0])])
+
+
+def _kleinstes(werte):
+    """min(werte) wie Python: bei Gleichstand der erste."""
+    import numpy as np
+
+    kleinstes = werte.min()
+    return float(werte[int(np.flatnonzero(werte == kleinstes)[0])])
+
+
+def _huelle(x, y):
+    """konvexe_huelle() der Punkte (x[i], y[i]) – dasselbe Ergebnis, aber gerechnet nur über die
+    Punkte, die nicht klar innen liegen: Von einer Mitte aus gesehen liegt je Winkelstück
+    (HUELLE_STUECKE rundum) der weiteste Punkt; das Vieleck um sie liegt in der Hülle, und was um
+    mehr als HUELLE_SPIEL mal die Größe in ihm liegt, ist keine Ecke. Doppelte Punkte zählen
+    einmal, in der Reihenfolge, in der sie zuerst kommen (wie set() in konvexe_huelle)."""
+    import numpy as np
+
+    nummern = np.arange(len(x))
+    if len(x) > 4 * HUELLE_STUECKE:
+        nummern = nummern[~_klar_innen(x, y)]
+    paare = np.ascontiguousarray(np.column_stack((x[nummern], y[nummern])))
+    _, erste = np.unique(paare.view(np.dtype((np.void, 16))).ravel(), return_index=True)
+    nummern = nummern[np.sort(erste)]
+    return konvexe_huelle(list(zip(x[nummern].tolist(), y[nummern].tolist(), strict=True)))
+
+
+def _klar_innen(x, y):
+    """Je Punkt: liegt er um mehr als HUELLE_SPIEL mal die Größe innen im Vieleck aus den
+    weitesten Punkten je Winkelstück (_huelle)? Die Mitte ist die der äußersten Punkte in acht
+    Richtungen – sie liegt in deren Hülle und so in der des Teils. Geprüft wird je Punkt nur die
+    Kante seines Sektors um die Mitte; liegt die Mitte nicht klar innen, fällt kein Punkt weg."""
+    import numpy as np
+
+    nichts = np.zeros(len(x), dtype=bool)
+    acht = [
+        int(np.argmax(x * math.cos(w) + y * math.sin(w)))
+        for w in (k * math.pi / 4 for k in range(8))
+    ]
+    mx, my = float(np.mean(x[acht])), float(np.mean(y[acht]))
+    dx, dy = x - mx, y - my
+    winkel = np.arctan2(dy, dx)
+    abstand = np.hypot(dx, dy)
+    stueck = np.minimum(
+        ((winkel + math.pi) * (HUELLE_STUECKE / (2 * math.pi))).astype(np.int64), HUELLE_STUECKE - 1
+    )
+    weitester = np.full(HUELLE_STUECKE, -1.0)
+    np.maximum.at(weitester, stueck, abstand)
+    aussen = np.flatnonzero(abstand == weitester[stueck])
+    ecken = konvexe_huelle([(float(x[i]), float(y[i])) for i in aussen])
+    if len(ecken) < 3:
+        return nichts
+    ex = np.array([p[0] for p in ecken])
+    ey = np.array([p[1] for p in ecken])
+    alpha = np.arctan2(ey - my, ex - mx)
+    erste = int(np.argmin(alpha))
+    ex, ey, alpha = np.roll(ex, -erste), np.roll(ey, -erste), np.roll(alpha, -erste)
+    if np.any(np.diff(alpha) <= 0):  # die Mitte liegt nicht klar innen
+        return nichts
+    k = np.searchsorted(alpha, winkel, side="right") - 1
+    k[k < 0] = len(ex) - 1  # vor der ersten Ecke: der Sektor über −π
+    ax, ay = ex[k], ey[k]
+    bx, by = np.roll(ex, -1)[k], np.roll(ey, -1)[k]
+    groesse = 1.0 + float(max(np.abs(x).max(), np.abs(y).max()))
+    kreuz = (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+    return kreuz > HUELLE_SPIEL * groesse * np.hypot(bx - ax, by - ay)
+
+
+def _vermessen_schluessel(form, flaeche, nahe, umgedreht, eben):
+    """Was eine Vermessung bestimmt – an einer ebenen Fläche zählt `nahe` nicht."""
+    wo = None if eben or nahe is None else tuple(float(w) for w in FreeCAD.Vector(nahe))
+    return (form.hashCode(), flaeche.hashCode(), wo, bool(umgedreht))
+
+
+def _vermessen_gemerkt(schluessel, form, flaeche):
+    eintrag = _VERMESSEN.get(schluessel)
+    if eintrag is None or not eintrag[0].isSame(form) or not eintrag[1].isSame(flaeche):
+        return None
+    _VERMESSEN[schluessel] = _VERMESSEN.pop(schluessel)  # zuletzt gebraucht: bleibt am längsten
+    return _vermessung_kopie(eintrag[2])
+
+
+def _vermessen_merken(schluessel, form, flaeche, vermessung):
+    _VERMESSEN.pop(schluessel, None)
+    _VERMESSEN[schluessel] = (form, flaeche, _vermessung_kopie(vermessung))
+    while len(_VERMESSEN) > VERMESSEN_GEMERKT:
+        _VERMESSEN.pop(next(iter(_VERMESSEN)))
+
+
+def vermessung_als_daten(vermessung):
+    """Die Vermessung als Tupel aus Zahlen – zum Verschicken (FreeCAD.Vector lässt sich nicht
+    pickeln); vermessung_aus_daten() macht wieder eine daraus."""
+    v = vermessung
+    kreis = None if v.kreis is None else (tuple(v.kreis[0]), v.kreis[1])
+    return (
+        tuple(v.normale),
+        (tuple(v.quer[0]), tuple(v.quer[1])),
+        v.hoehe,
+        kreis,
+        tuple(v.mitte_flaeche),
+        tuple(v.mitte_teil),
+        dict(v.noetig),
+        v.vorne,
+        v.hinten,
+        v.rund,
+    )
+
+
+def vermessung_aus_daten(daten):
+    """Die Vermessung aus vermessung_als_daten()."""
+    normale, quer, hoehe, kreis, mitte_flaeche, mitte_teil, noetig, vorne, hinten, rund = daten
+    return Vermessung(
+        normale=FreeCAD.Vector(*normale),
+        quer=(FreeCAD.Vector(*quer[0]), FreeCAD.Vector(*quer[1])),
+        hoehe=hoehe,
+        kreis=None if kreis is None else (FreeCAD.Vector(*kreis[0]), kreis[1]),
+        mitte_flaeche=tuple(mitte_flaeche),
+        mitte_teil=tuple(mitte_teil),
+        noetig=dict(noetig),
+        vorne=vorne,
+        hinten=hinten,
+        rund=rund,
+    )
+
+
+def _vermessung_kopie(vermessung):
+    """Eine eigene Kopie – wer die Vektoren darin ändert, ändert nicht die gemerkte."""
+    return vermessung_aus_daten(vermessung_als_daten(vermessung))
+
+
+def merke_vermessung(form, flaeche, nahe, umgedreht, vermessung):
+    """Legt eine Vermessung ab, die anderswo gerechnet wurde (ein Nebenrechner an derselben Form):
+    vermesse() gibt sie danach zurück, ohne zu rechnen."""
+    schluessel = _vermessen_schluessel(form, flaeche, nahe, umgedreht, ist_eben(flaeche))
+    _vermessen_merken(schluessel, form, flaeche, vermessung)
+
+
+def vermesse_im_dokument(dokument, teil, flaeche, nahe=None, umgedreht=False):
+    """vermesse() für den Nebenrechner: das Teil `teil` (Name) in der Kopie `dokument`, seine
+    Fläche `flaeche` („FaceN“) – zurück vermessung_als_daten(). ValueError wie vermesse()."""
+    form = dokument.getObject(teil).Shape
+    return vermessung_als_daten(vermesse(form, form.getElement(flaeche), nahe, umgedreht))
+
+
+# So viele Punkte hat das grobe Netz (GROB_MM) eines Teils mindestens, dessen Vermessung und Sicht
+# der Assistent auf einem Nebenrechner rechnet (gross()): Das feine Netz (TESSELLIERUNG) hat das
+# 200- bis 400-Fache – an Manuels Rundgewinde 20 847 grob, 8,2 Mio. fein (30 s Vermessen), am
+# Rundgewinde der Prüfung (tests/rundgewinde_teil.py, Ø 40 × 30) 4 083 grob, 0,87 Mio. fein (3,1 s);
+# unter 500 grob (höchstens 0,2 Mio. fein) bleibt es unter einer halben Sekunde.
+GROSS_AB = 500
+GROB_MM = 1.0
+
+
+def gross(form):
+    """Ist das Teil so fein zu vernetzen, dass Vermessen und Sicht eine spürbare Zeit brauchen?
+    Geschätzt am groben Netz (GROB_MM) – das rechnet OpenCascade allein, an Manuels Rundgewinde
+    in 0,23 s. Ein Körper aus einem STL ist es nie (er bringt sein Netz mit)."""
+    from . import stl_teil
+
+    try:
+        if stl_teil.netz_fuer(form) is not None:
+            return False
+        import MeshPart
+
+        netz = MeshPart.meshFromShape(Shape=form.copy(False, False), LinearDeflection=GROB_MM)
+    except Exception:  # noqa: BLE001 – ohne grobes Netz: wie bisher hier rechnen
+        return False
+    return netz.CountPoints >= GROSS_AB
 
 
 TEILACHSEN = {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}  # statt einer Fläche (W-017)
@@ -337,10 +553,11 @@ def vermesse_achse(form, achse, umgedreht=False):
     if umgedreht:
         normale = normale * -1
     u, v = _quer(normale)
-    punkte = _punkte(form)
-    hoehe = max(p.dot(normale) for p in punkte)
-    laengs = [p.dot(normale) - hoehe for p in punkte]
-    huelle = konvexe_huelle([(p.dot(u), p.dot(v)) for p in punkte])
+    punkte = _punkte_feld(form)
+    entlang = _skalar(punkte, normale)
+    hoehe = _groesstes(entlang)
+    laengs = entlang - hoehe
+    huelle = _huelle(_skalar(punkte, u), _skalar(punkte, v))
     x, y, r = kleinster_kreis(huelle)
     return Vermessung(
         normale=normale,
@@ -350,8 +567,8 @@ def vermesse_achse(form, achse, umgedreht=False):
         mitte_flaeche=(x, y),
         mitte_teil=(x, y),
         noetig={MITTE_FLAECHE: 2 * r, MITTE_TEIL: 2 * r},
-        vorne=max(laengs),
-        hinten=min(laengs),
+        vorne=_groesstes(laengs),
+        hinten=_kleinstes(laengs),
     )
 
 
@@ -360,8 +577,8 @@ def zylinder_um(form, oben=0.0, seite=0.0, unten=0.0):
     kleinste Kreis um seinen Umriss von oben, mit Aufmaß `seite` am Umfang, `oben` und `unten` in
     der Höhe (W-021; Manuel, 2026-10-12: „ich kann auch auf der fräsmaschine ein dreibacken futter
     einspannen und somit runde rohteile haben“)."""
-    punkte = _punkte(form)
-    x, y, r = kleinster_kreis(konvexe_huelle([(p.x, p.y) for p in punkte]))
+    punkte = _punkte_feld(form)
+    x, y, r = kleinster_kreis(_huelle(punkte[:, 0], punkte[:, 1]))
     bb = form.BoundBox
     return x, y, r + seite, bb.ZMin - unten, bb.ZLength + oben + unten
 
@@ -372,32 +589,61 @@ def _vernetzt(form):
     return ft.vernetzt(form, TESSELLIERUNG)
 
 
-def _punkte(form):
-    """Punkte des Teils für Umriss und Länge: die Tessellierung mit Ecken und Kanten – für den
-    Umriss reicht das. Ein Körper aus einem STL hat sie schon (stl_teil.netz_fuer): genau, ohne
-    68.242 Flächen zu vernetzen (2,4 s beim Anklicken, P-2026-10-11-100)."""
+def _punkte_feld(form):
+    """Punkte des Teils für Umriss und Länge als numpy-Feld (n, 3): die Tessellierung mit Ecken
+    und Kanten – für den Umriss reicht das. Ein Körper aus einem STL hat sie schon
+    (stl_teil.netz_fuer): genau, ohne 68.242 Flächen zu vernetzen (2,4 s beim Anklicken,
+    P-2026-10-11-100)."""
+    import numpy as np
+
     from . import stl_teil
 
     aus_stl = stl_teil.netz_fuer(form)
     if aus_stl is not None:
-        return [FreeCAD.Vector(*q) for q in aus_stl[0]]
+        return np.asarray(aus_stl[0], dtype=float).reshape(-1, 3)
+    return _netz_feld(form)
+
+
+def _netz_feld(form):
+    """Die Punkte der Tessellierung (TESSELLIERUNG) und die Ecken der Form als numpy-Feld (n, 3),
+    in dieser Reihenfolge – das letzte gemerkt (dieselbe Form: isSame), „Umdrehen“ fragt wieder.
+    """
+    import numpy as np
+
+    gemerkt = _FELD.get("form")
+    if gemerkt is not None and gemerkt[0].isSame(form):
+        return gemerkt[1]
     punkte, _dreiecke = _vernetzt(form)
-    return list(punkte) + [ecke.Point for ecke in form.Vertexes]
+    punkte = list(punkte) + [ecke.Point for ecke in form.Vertexes]
+    # Je Achse für sich (fromiter): an Manuels Rundgewinde 1,8 s statt 4,4 s über eine Liste aus
+    # Tupeln.
+    feld = np.empty((len(punkte), 3))
+    for spalte, achse in enumerate("xyz"):
+        feld[:, spalte] = np.fromiter((getattr(p, achse) for p in punkte), float, len(punkte))
+    _FELD["form"] = (form, feld)
+    return feld
+
+
+_FELD = {}  # _netz_feld: "form" → (Form, Feld) – das zuletzt gerechnete
 
 
 def _vermesse_rund(form, flaeche, rund, nahe, umgedreht):
     """vermesse() für eine runde Fläche mit der Achse `rund` (Punkt, Richtung)."""
     auf_der_achse, achse = rund
-    punkte, _dreiecke = _vernetzt(form)
-    punkte = list(punkte) + [ecke.Point for ecke in form.Vertexes]
-    t = [(p - auf_der_achse).dot(achse) for p in punkte]
+    punkte = _netz_feld(form)
+    t = (
+        (punkte[:, 0] - auf_der_achse.x) * achse.x
+        + (punkte[:, 1] - auf_der_achse.y) * achse.y
+        + (punkte[:, 2] - auf_der_achse.z) * achse.z
+    )
     bezug = FreeCAD.Vector(nahe) if nahe is not None else flaeche.CenterOfMass
-    vorne_plus = (bezug - auf_der_achse).dot(achse) >= (min(t) + max(t)) / 2
+    vorne_plus = (bezug - auf_der_achse).dot(achse) >= (float(t.min()) + float(t.max())) / 2
     normale = achse if vorne_plus != bool(umgedreht) else achse * -1
     u, v = _quer(normale)
-    hoehe = max(p.dot(normale) for p in punkte)  # das vordere Ende des Teils
-    laengs = [p.dot(normale) - hoehe for p in punkte]
-    huelle = konvexe_huelle([(p.dot(u), p.dot(v)) for p in punkte])
+    entlang = _skalar(punkte, normale)
+    hoehe = _groesstes(entlang)  # das vordere Ende des Teils
+    laengs = entlang - hoehe
+    huelle = _huelle(_skalar(punkte, u), _skalar(punkte, v))
     mitte_flaeche = (auf_der_achse.dot(u), auf_der_achse.dot(v))
     x, y, r = kleinster_kreis(huelle)
     weitester = max(math.hypot(p[0] - mitte_flaeche[0], p[1] - mitte_flaeche[1]) for p in huelle)
@@ -414,8 +660,8 @@ def _vermesse_rund(form, flaeche, rund, nahe, umgedreht):
         mitte_flaeche=mitte_flaeche,
         mitte_teil=(x, y),
         noetig={MITTE_FLAECHE: 2 * weitester, MITTE_TEIL: 2 * r},
-        vorne=max(laengs),
-        hinten=min(laengs),
+        vorne=_groesstes(laengs),
+        hinten=_kleinstes(laengs),
         rund=True,
     )
 
