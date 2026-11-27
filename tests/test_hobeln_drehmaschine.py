@@ -228,24 +228,37 @@ def luft_zur_wand(nut, stellungen):
     return kleinste
 
 
-def _strecke(px, py, a, b):
-    """(Abstand, Anteil) des Punkts zur Strecke a–b (je (x, y, …))."""
+def _zahl_oder_none(text):
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _strecke(px, py, pz, a, b):
+    """(Abstand, Anteil) des Punkts zur Strecke a–b (je (x, y, z, …)): der Anteil in X, Y, der
+    Abstand mit Z – die Spuren liegen in X, Y übereinander; ohne Z fand die Suche nach feinem
+    Teilen polar die Spur daneben (0,0048 mm „daneben“, nur in Z; mit Z 0,0005 mm)."""
     ax, ay = b[0] - a[0], b[1] - a[1]
     n = ax * ax + ay * ay
     t = 0.0 if n < 1e-18 else max(0.0, min(1.0, ((px - a[0]) * ax + (py - a[1]) * ay) / n))
-    return math.hypot(px - a[0] - t * ax, py - a[1] - t * ay), t
+    dz = pz - (a[2] + t * (b[2] - a[2]))
+    return math.hypot(px - a[0] - t * ax, py - a[1] - t * ay, dz), t
 
 
-def nachrechnen(teil, maschine, zeilen):
+def nachrechnen(teil, maschine, zeilen, sprung=False):
     """(Abweichung mm, Abweichung Grad, Luft zur Wand mm, Stellungen, (Hub von, bis) mm/min) des
     gelesenen Programms gegen die Bahn des Jobs: je Schnittsatz (unter der Stirn) in der Mitte und
     am Ende, im Satz linear in X, Y, C4, C1; die Sehne der Bahn des Jobs von der letzten aus
-    vorwärts gesucht (nach einem Sprung – nächste Spur – über alle)."""
+    vorwärts gesucht (nach einem Sprung – nächste Spur – über alle). Mit `sprung`: C1 steht schon
+    am Satzanfang auf dem Winkel des Satzes (SPOS im Satz positioniert, bevor X, Y, C4 weit
+    sind) – dann zählt nur die Luft, auch am Anfang des Satzes."""
     rahmen = infos[maschine].stirn
     saetze = lesen(zeilen, hd.ohne_y(rahmen))
     soll = bahn_des_jobs(jobs[teil][1])
     sx = np.array([p[0] for p in soll])
     sy = np.array([p[1] for p in soll])
+    sz = np.array([p[2] for p in soll])
     j, weit_mm, weit_grad, stellungen, hube = 1, 0.0, 0.0, [], []
     vorher = None
     for satz in saetze:
@@ -253,27 +266,31 @@ def nachrechnen(teil, maschine, zeilen):
             vorher = satz
             continue
         ende = None
-        for t in (0.5, 1.0):
+        for t in (0.0, 0.5, 1.0) if sprung else (0.5, 1.0):
             m = [a + t * (b - a) for a, b in zip(vorher[1:6], satz[1:6], strict=True)]
+            if sprung:
+                m[4] = satz[5]
             ux, uy = im_teil(rahmen, m[0], m[1], m[3])
             phi = m[4] + m[3] - stoss.spindelwinkel
             stellungen.append((ux, uy, phi))
-            d, s_ = _strecke(ux, uy, soll[j - 1], soll[j])
+            d, s_ = _strecke(ux, uy, m[2], soll[j - 1], soll[j])
             while j + 1 < len(soll):
-                d2, s2 = _strecke(ux, uy, soll[j], soll[j + 1])
+                d2, s2 = _strecke(ux, uy, m[2], soll[j], soll[j + 1])
                 if d2 > d + 1e-9:
                     break
                 j, d, s_ = j + 1, d2, s2
             if d > 0.05:  # ein Sprung (die nächste Spur): über alle, ab der Stelle davor
-                k0 = j - 1 + int(((sx[j - 1 :] - ux) ** 2 + (sy[j - 1 :] - uy) ** 2).argmin())
+                abstand = (
+                    (sx[j - 1 :] - ux) ** 2 + (sy[j - 1 :] - uy) ** 2 + (sz[j - 1 :] - m[2]) ** 2
+                )
+                k0 = j - 1 + int(abstand.argmin())
                 j = max(1, k0)
-                d, s_ = _strecke(ux, uy, soll[j - 1], soll[j])
+                d, s_ = _strecke(ux, uy, m[2], soll[j - 1], soll[j])
                 if j + 1 < len(soll):
-                    d2, s2 = _strecke(ux, uy, soll[j], soll[j + 1])
+                    d2, s2 = _strecke(ux, uy, m[2], soll[j], soll[j + 1])
                     if d2 < d:
                         j, d, s_ = j + 1, d2, s2
-            dz = m[2] - (soll[j - 1][2] + s_ * (soll[j][2] - soll[j - 1][2]))
-            weit_mm = max(weit_mm, math.hypot(d, dz))
+            weit_mm = max(weit_mm, d)  # mit Z (_strecke)
             w_soll = soll[j - 1][3] + s_ * (soll[j][3] - soll[j - 1][3])
             weit_grad = max(weit_grad, abs((phi - w_soll + 180.0) % 360.0 - 180.0))
             ende = (ux, uy, m[2])
@@ -315,16 +332,20 @@ for (teil, maschine), art in soll_weg.items():
         pruefe(any(" Y0.000 " in z for z in zeilen), "kurz_y: ohne Y0")
         continue
     mm, grad, luft, anzahl, (von, bis) = nachrechnen(teil, maschine, zeilen)
+    luft_sprung = nachrechnen(teil, maschine, zeilen, sprung=True)[2]
     print(
         ascii(
             f"{teil}/{maschine} ({art}): {len(zeilen)} Zeilen, {anzahl} Stellungen – Schneide "
             f"{mm:.4f} mm neben der Bahn, Klinge {grad:.3f} Grad neben der Richtung, Luft zur Wand "
-            f"{luft:.4f} mm" + (f", Hub {von:.0f}…{bis:.0f} mm/min" if bis else "")
+            f"{luft:.4f} mm (SPOS springt: {luft_sprung:.4f} mm)"
+            + (f", Hub {von:.0f}…{bis:.0f} mm/min" if bis else "")
         )
     )
     pruefe(mm < 0.003, f"{teil}/{maschine}: Schneide {mm:.4f} mm neben der Bahn")
     pruefe(grad < 0.01, f"{teil}/{maschine}: Klinge {grad:.4f} Grad neben der Richtung")
     pruefe(luft > -0.0005, f"{teil}/{maschine}: Klinge {-luft:.4f} mm in der Wand")
+    # SPOS springt am Satzanfang: polar ohne Teilen nach ΔC1 an der Kreisnut −0,0031 mm in der Wand.
+    pruefe(luft_sprung > -0.0005, f"{teil}/{maschine}: SPOS springt, {-luft_sprung:.4f} in Wand")
     if bis:
         pruefe(bis < 6000.0 * 1.01, f"{teil}/{maschine}: Hub bis {bis:.0f} mm/min")
     # Mit „Spindel als Rundachse mitführen“: M1=70, je Satz C1=DC(…) statt SPOS, danach M1=5 –
@@ -352,15 +373,31 @@ for (teil, maschine), art in soll_weg.items():
             f"TRANSMIT: {mit_t.hinweise}",
         )
         # Die anderen Steuerungen: ohne belegten Befehl für den Werkzeugantrieb ein Satz, kein
-        # Winkel, der die Hauptspindel träfe (kein M19, kein SPOS).
-        for kennung in ("fanuc", "haas", "linuxcnc", "mazak", "mach", "heidenhain", "grbl"):
-            p_ = pp.programm(pp.abschnitte(job), pp.steuerung(kennung), i, "H")
-            gesagt = " ".join(p_.hinweise)
-            pruefe(
-                ("angetriebene Werkzeug" in gesagt or "nicht auf einen Winkel" in gesagt)
-                and not any(z.startswith("M19") or "SPOS" in z for z in p_.zeilen),
-                f"{kennung} an der Drehmaschine: {p_.hinweise}",
-            )
+        # Winkel, der die Hauptspindel träfe (kein M19, kein SPOS) – und die Bearbeitung bleibt
+        # aus, mit dem Grund als Kommentar: Bis 0.394.0 + ef4a52b4 schrieb Fanuc 2180 Sätze auf
+        # Z −2 mit der Klinge in beliebiger Stellung (2,9 breit in der Nut 3: in die Wand).
+        for kennung in (
+            "fanuc", "haas", "linuxcnc", "mazak", "mach", "heidenhain", "heidenhain_tnc640", "grbl"
+        ):  # fmt: skip
+            for haken in (False, True):
+                st_ = pp.steuerung(kennung).ersetzt(spindel_achse=haken)
+                p_ = pp.programm(pp.abschnitte(job), st_, i, "H")
+                gesagt = " ".join(p_.hinweise)
+                tief = [
+                    z for z in p_.zeilen
+                    for w_ in z.replace("Z ", "Z").split()
+                    if w_.startswith("Z") and _zahl_oder_none(w_[1:]) is not None
+                    and _zahl_oder_none(w_[1:]) < -1e-6
+                ]  # fmt: skip
+                kommentar = [z for z in p_.zeilen if "werkzeugantrieb" in z.lower()]
+                pruefe(
+                    ("angetriebene Werkzeug" in gesagt or "nicht auf einen Winkel" in gesagt)
+                    and not any(z.startswith("M19") or "SPOS" in z for z in p_.zeilen)
+                    and not tief
+                    and kommentar,
+                    f"{kennung} (Haken {haken}) an der Drehmaschine: {len(tief)} Sätze unter Z 0"
+                    f" ({tief[:2]}), Kommentar {kommentar[:1]}, {p_.hinweise}",
+                )
     if (teil, maschine) == ("kreis", "ohne_y"):
         langsamer = [h for h in erg.hinweise if "langsamer" in h]
         print(ascii(f"kreis/ohne_y: {langsamer or 'nirgends gebremst'}"))
@@ -394,6 +431,19 @@ ergebnis_r = pruefung.pruefe_job(job_r, rw.nullpunkt(job_r))
 pruefe(
     not ergebnis_r.ueberschreitungen,
     f"Prüffenster polar: {[u.text() for u in ergebnis_r.ueberschreitungen][:2]}",
+)
+# … mit derselben Geschwindigkeit der C-Achse der Hauptspindel wie das Programm (_info_aus): bis
+# ef4a52b4 rechnete das Prüffenster G93 immer mit 100 U/min.
+from camaddon import maschine as mm_  # noqa: E402
+
+pruefe(
+    abs((pruefung._c_geschwindigkeit() or 0.0) - infos["ohne_y"].c_geschwindigkeit) < 1e-6,
+    f"Prüffenster C4: {pruefung._c_geschwindigkeit()} statt {infos['ohne_y'].c_geschwindigkeit}",
+)
+mm_.spindeln(polar_maschine[1]).haupt_c.Geschwindigkeit = 37.0  # U/min
+pruefe(
+    abs((pruefung._c_geschwindigkeit() or 0.0) - 37.0 * 360.0) < 1e-6,
+    f"Prüffenster C4 mit 37 U/min: {pruefung._c_geschwindigkeit()} °/min",
 )
 # Gegenprobe: Mit dem Winkel des Teils statt des gedrehten (C1 ohne C4, wie das Programm bis
 # 0.394.0 schrieb) dreht die Klinge polar quer zur Nut und steht in der Wand – das Nachrechnen

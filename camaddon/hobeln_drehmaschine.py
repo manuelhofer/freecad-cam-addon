@@ -56,6 +56,12 @@ TOLERANZ = (
     0.001  # mm – so weit darf die Schneide im Teil zwischen zwei Sätzen neben der Sehne liegen
 )
 TEILE_MAX = 64  # in höchstens so viele Stücke wird ein Satz geteilt
+# ° – so weit darf C1 polar je Satz mindestens springen (_gerade), auch wo die Richtung im Teil
+# gleich bleibt (gerade Seite: dort hat die Klinge die volle Luft, Nut 3 – Klinge 2,9). Gemessen
+# (test_hobeln_drehmaschine, SPOS springt am Satzanfang): 0,1° und 0,5° Kreisnut Luft 0,0074 mm,
+# Rechteck 0,0063 mm – 0,5° mit 53 153 statt 163 970 Zeilen (Rechteck); 1° Kreis 0,0023 mm;
+# ohne Teilen −0,0031 mm.
+SPRUNG_MIN = 0.5
 # °/min – so schnell dreht die Hauptspindel ohne Angabe an der Maschine (export: 100 U/min).
 C_GESCHWINDIGKEIT = 36000.0
 SPINDEL = "SPINDEL"  # wie hobeln_bahn.SPINDEL – die Notiz mit dem Winkel vor einem Satz
@@ -309,6 +315,17 @@ class _Umrechnung:
             if abw > TOLERANZ:
                 # Die Abweichung fällt mit dem Quadrat der Teilung.
                 teile = min(TEILE_MAX, int(math.ceil(math.sqrt(abw / TOLERANZ))))
+        if self.weg.art == WEG_POLAR and w0 is not None:
+            # Polar dreht C1 je Satz um die Richtung im Teil UND die Drehung von C4 (C1 = θ + φ).
+            # Springt die Werkzeugspindel am Satzanfang auf den neuen Winkel (SPOS im Satz), steht
+            # die Klinge dort um ΔC1 quer – an der Fräse nur um Δθ. Kreisnut R 12 um (18, 0) ohne
+            # Teilen: 0,003 mm in der Wand (linear 0,010 Luft). Darum so fein geteilt, dass ΔC1 je
+            # Satz nicht über Δθ des ganzen Satzes liegt (was die Fräse fährt), mindestens
+            # SPRUNG_MIN.
+            d_c1 = abs((w1 - w0) + (winkel1 - winkel0))
+            grenze = max(abs(w1 - w0), SPRUNG_MIN)
+            if d_c1 > grenze:
+                teile = min(TEILE_MAX, max(teile, int(math.ceil(d_c1 / grenze))))
         for k in range(1, teile + 1):
             t = k / teile
             q = tuple(a + t * (b - a) for a, b in zip(von, ziel, strict=True))

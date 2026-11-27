@@ -1309,8 +1309,10 @@ class Pruefung:
 
                 if rahmen is not None and hd.ist_hobeln(befehle):
                     # Dichtnut hobeln: dieselben Sätze wie im Programm – Y mit fester Hauptspindel
-                    # oder polar (hobeln_drehmaschine), nicht „C dreht mit“ der Stirnseite.
-                    return hd.befehle(befehle, rahmen)
+                    # oder polar (hobeln_drehmaschine), nicht „C dreht mit“ der Stirnseite. Mit
+                    # der Geschwindigkeit der C-Achse der Hauptspindel wie im Programm
+                    # (postprozessor._info_aus), sonst rechnete G93 hier mit 100 U/min.
+                    return hd.befehle(befehle, rahmen, None, self._c_geschwindigkeit())
                 if rahmen is not None:
                     job = st.job_von(op)
                     modus = st.modus(job) if job is not None else st.MIT
@@ -1358,6 +1360,16 @@ class Pruefung:
             } - {None}
             self._vierte = buchstaben in ({"A"}, {"B"})
         return self._vierte
+
+    def _c_geschwindigkeit(self):
+        """°/min – so schnell dreht die C-Achse der Hauptspindel höchstens (ihre
+        „Geschwindigkeit“ in U/min × 360, wie postprozessor._info_aus); None: unbekannt."""
+        try:
+            haupt_c = m.spindeln(self.maschine).haupt_c
+        except Exception:
+            return None
+        u_min = float(getattr(haupt_c, "Geschwindigkeit", 0.0) or 0.0) if haupt_c else 0.0
+        return u_min * 360.0 or None
 
     def _mantel(self, op):
         """An der 4. Achse (vierte_achse): wie hoch Z 0 des Programms über dem Nullpunkt des Jobs

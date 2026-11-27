@@ -3381,7 +3381,9 @@ Daraus (Lesart, nach der gebaut wird):
    Maschine): Siemens `SPOS[n]=DC(w)`, als Achse `M n=70`, `C1=DC(w)`, `M n=5`
    (Programmierhandbuch Grundlagen 03/2013, Kap. 7.4: Spindeln mit Nummer adressiert, „N90 M2=70 /
    N100 X50 C180“); die anderen Steuerungen ohne belegten Satz für den Antrieb einer Drehmaschine:
-   leer mit Hinweis. Kein TRANSMIT fürs Hobeln (die Steuerung wählte C4, der Winkel hinge davon
+   leer – dann lässt das Programm die Bearbeitung aus (Kommentar und Hinweis), statt die
+   Schnittsätze ohne Winkel zu schreiben (Klinge 2,9 in der Nut 3: in die Wand). Kein TRANSMIT
+   fürs Hobeln (die Steuerung wählte C4, der Winkel hinge davon
    ab). Zählt die C-Achse des Antriebs gegen DIN 66217 (Haken aus), dreht das Vorzeichen um. Im
    Assistenten (an der Stange der Drehmaschine, „Bearbeitung“ von vorn) eine Zeile im Block,
    welcher Weg. Prüfung `tests/test_hobeln_drehmaschine.py` (Rechteck 40 × 25 R 6 8 mm

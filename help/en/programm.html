@@ -308,7 +308,8 @@ the block, as an axis “M{n}=70”, “{achse}=DC({w})”, “M{n}=5”. The ma
 turns along as C4 (polar, in G93); the C1 angle is the direction of the groove in the part plus
 the rotation of C4. TRANSMIT does not apply to planing – the program must know where C4 is. For
 Fanuc, Haas, Mazak, LinuxCNC and Mach no command for the drive of a lathe is documented: enter
-what the machine builder specifies – until then the program says the angle is missing. If the
+what the machine builder specifies – until then the program leaves the operation out and says
+so in a comment – with the blade not oriented it would run into the wall. If the
 drive's C axis counts against DIN 66217 (tick “turns per DIN 66217” off), the program writes the
 angle with the opposite sign.</p>
 

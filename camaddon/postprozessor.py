@@ -2505,6 +2505,25 @@ def programm(
         elif hobeln_drehen:
             from . import hobeln_drehmaschine as hd
 
+            # Ohne Befehl, der den Werkzeugantrieb ausrichtet (Fanuc, Haas, Mazak, LinuxCNC, Mach,
+            # Klartext an der Drehmaschine; oder kein Antrieb): die Bearbeitung auslassen, der
+            # Grund steht als Kommentar im Programm. Geschrieben stünden sonst die ganzen
+            # Schnittsätze (Rechteck Ø 80: 2180 Sätze auf Z −2) mit der Klinge in beliebiger
+            # Stellung – 2,9 breit in einer 3 breiten Nut: in die Wand.
+            ohne = _werkzeug_hobeln(s, info, abschnitt, [])
+            if not ohne["n"]:
+                grund = tr(
+                    "pp.hinweis.hobeln_ohne_antrieb", operation=abschnitt.name, maschine=info.name
+                )
+            elif not (ohne["vor"] or ohne["satz"] or spindel_achse_wirksam(s, drehen=True)):
+                grund = f"{abschnitt.name}: " + tr("pp.hinweis.werkzeug_winkel", steuerung=s.name)
+            else:
+                grund = ""
+            if grund:
+                if grund not in hinweise:
+                    hinweise.append(grund)
+                zeilen.append(_kommentar(s, grund))
+                continue
             try:
                 bericht = {}
                 befehle_roh = hd.befehle(
