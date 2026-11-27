@@ -12,6 +12,24 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-13 schraege-bohrung-an-der-5-achs-maschine
+
+### EINGELESEN
+- Manuel, 2026-11-27: „auf der 5 achs ist das ja so ne sache ... da geht das mit dem schrägen loch ja eh mit
+  schrägstellen des tisches ..“ – und „die offenen sachen bitte nun angehen ?!?!“
+
+### DATEIEN
+- `camaddon/gui_bearbeitung.py` (_bohrachse, _schwenkachse, _schwenkwinkel, _schraege, _schraege_gruppen),
+  `tests/gui/szenario_schraege_bohrung_fuenfachs.py` (neu), `package.xml` 0.397.1.
+
+### ERGEBNIS
+- An der 5-Achs-Maschine bot der Assistent für die Wand der schrägen Bohrung „Flanke“ und den
+  3-Achs-Schritt „vorarbeiten“ an, keine Ebene. Jetzt zählt die Wand dort wie eine schräge Fläche: „Face4
+  ist 3° schräg: „Anlegen“ legt dafür eine Ebene an“; die Ebene steht längs der Bohrungsachse (an Manuels
+  Testteil „Ebene Face4 (A3 C0)“), darin „Bohrung fräsen T1“ (2 Lagen, 19 Umläufe, etwa 4 min).
+- An der 3-Achs-Fräse unverändert (szenario_schraege_bohrung_nur_loch).
+- Geprüft: szenario_schraege_bohrung_fuenfachs (Bild 2 angesehen), szenario_loch_schraeg, szenario_flanke,
+  szenario_angestellt, szenario_schraege_bohrung_nur_loch, test_sprache.
 ## P-2026-11-27-12 antworten-auf-die-fragen-1-bis-4
 
 ### EINGELESEN

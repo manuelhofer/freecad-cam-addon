@@ -533,13 +533,8 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 ## Nächster Schritt (konkret)
 
 **In Arbeit seit 2026-11-27 (zwei Workflows, Skripte in ~/freecad_cam/wip/strategien/<thema>/):**
-- **OFFEN, als Nächstes (gefunden 2026-11-27 beim Durchspielen, noch nicht behoben):** Manuels Testteil an der
-  5-Achs-Beispielmaschine Tisch/Tisch, nur die Wand der schrägen Bohrung gewählt: Der Assistent hakt
-  „flanke“ und den 3-Achs-Schritt „schraeg_vorarbeiten“ an und zeigt KEINE Zeile „… schräg: Anlegen legt
-  dafür eine Ebene an“. Manuel erwartet dort Schrägstellen des Tisches und normal bohren/fräsen. Szenario
-  dazu (rot): ~/freecad_cam/wip/strategien/schraege_bohrung/szenario_schraege_bohrung_fuenfachs.py.
-  Danach: Schlicht-Einsatz für Nutenfräser/Simtek; Befehle für den Werkzeugantrieb anderer Steuerungen
-  (Hobeln an der Drehmaschine wird dort ausgelassen).
+- Schräge Bohrung an der 5-Achs-Maschine: **erledigt in 0.397.1** (Ebene längs der Bohrungsachse).
+  Offen: Schlicht-Einsatz für Nutenfräser; Befehle für den Werkzeugantrieb anderer Steuerungen.
 - `schraege-bohrung` – **erledigt in 0.396.0** (P-2026-11-27-10): drei Schritte unter „Löcher“; offen: Scheibe im
   Sackloch (Frage 4), Schlicht-Einsatz für Nutenfräser, Manuels Teil an der 5-Achs-Maschine durchspielen.
 - `traori` – **erledigt in 0.394.0** (P-2026-11-27-08); Frage 1 in OFFENE_FRAGEN (hat die 840D TRAORI?).

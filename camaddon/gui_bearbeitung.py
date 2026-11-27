@@ -1062,6 +1062,33 @@ def _schraeg(form, name):
     return winkel
 
 
+def _bohrachse(form, name):
+    """Die Achse (nach oben) der schrägen Bohrung, deren Wand `name` ist – sonst None
+    (schraege_bohrung_bahn)."""
+    try:
+        gefunden = sbb.schraege_bohrungen(form, [name])
+    except Exception:  # noqa: BLE001 – keine Form mit Flächen
+        return None
+    return FreeCAD.Vector(*gefunden[0].achse) if gefunden else None
+
+
+def _schwenkachse(form, name):
+    """Wohin die Maschine für `name` schwenkt: die Außennormale einer schrägen ebenen Fläche oder
+    die Achse einer schrägen Bohrung (Manuel, 2026-11-27: „auf der 5 achs ... da geht das mit dem
+    schrägen loch ja eh mit schrägstellen des tisches“)."""
+    return _aussennormale(form, name) or _bohrachse(form, name)
+
+
+def _schwenkwinkel(form, name):
+    """_schraeg() – für die Wand einer schrägen Bohrung die Neigung ihrer Achse."""
+    winkel = _schraeg(form, name)
+    if winkel is None:
+        achse = _bohrachse(form, name)
+        if achse is not None:
+            winkel = math.degrees(math.acos(max(-1.0, min(1.0, achse.z))))
+    return winkel
+
+
 def _klappknopf(text, tooltip):
     """Ein fetter Knopf mit Pfeil, der einen Bereich auf- und zuklappt."""
     knopf = QtGui.QToolButton()
@@ -9319,6 +9346,12 @@ class BearbeitungPanel:
         ]
         if fuenf:
             namen = [n for n in namen if not self.flanke.s.passt(form, n)]
+            # Die Wand einer schrägen Bohrung: Die Maschine stellt ihre Achse senkrecht, in der
+            # Ebene ist sie eine gewöhnliche Bohrung – nicht die Flanke und nicht die Schritte der
+            # 3-Achs-Fräse (an Manuels Testteil bot der Assistent sonst „Flanke“ und „vorarbeiten“).
+            namen += [
+                n for n in self.gewaehlte if n not in namen and _bohrachse(form, n) is not None
+            ]
         self._schraege_merk = (schluessel, namen)
         return list(namen)
 
@@ -9415,8 +9448,8 @@ class BearbeitungPanel:
             )
 
         richtungen = []
-        for name in sorted(schraege, key=lambda n: _schraeg(form, n)):
-            n = _aussennormale(form, name)
+        for name in sorted(schraege, key=lambda n: _schwenkwinkel(form, n) or 0.0):
+            n = _schwenkachse(form, name)
             if n is None:
                 continue
             gleich = next(
@@ -9907,7 +9940,7 @@ class BearbeitungPanel:
                 self.schwenken_zeile.show()
             return
         name = schraege[0]
-        winkel = f"{_schraeg(form, name):.0f}"
+        winkel = f"{_schwenkwinkel(form, name):.0f}"
         if self._fuenfachs():
             self.schwenken_text.setText(tr("ba.schwenken.automatisch", name=name, winkel=winkel))
         else:
