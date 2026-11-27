@@ -1439,6 +1439,7 @@
     "va.fehler": "Der Job ließ sich nicht anlegen: {fehler}",
     "rw.ueberschreitung": "{achse} fährt in „{operation}“ bis {stellung}, die Grenze ist {grenze} (bei {punkt}).",
     "rw.ueberschreitung.spitze": "An der Grenze stünde die Spitze von {werkzeug} bei {punkt}.",
+    "rw.ueberschreitung.spitze_ohne": "An der Grenze stünde die Werkzeugspitze bei {punkt}.",
     "rw.bereich": "{achse} braucht {von} … {bis}, die Grenzen sind {minimum} … {maximum}.",
     "rw.zu_weit": "{weg} zu weit",
     "rw.keine_grenze": "offen",

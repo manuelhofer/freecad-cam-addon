@@ -121,6 +121,12 @@ def pruefen():
                 ],
             )
             assert mz.bahn_grund(m, arc), "Innere Kreisextrema nicht geprüft"
+            # Der Satz nennt das Werkzeug – ohne eins „die Werkzeugspitze“, nie „von  bei“
+            # (Alltagsteile, 2026-11-27).
+            mit_t = mz.bahn_grund(m, arc, "Tasche", werkzeug="T1")
+            ohne_t = mz.bahn_grund(m, arc, "Tasche")
+            assert "von  " not in mit_t + ohne_t, (mit_t, ohne_t)
+            assert "Spitze" not in mit_t or "T1" in mit_t, mit_t
             datei = str(profil / "maschine3.FCStd")
             ma.Document.saveAs(datei)
             rw.merke_maschine(job, datei)

@@ -1439,6 +1439,7 @@
     "va.fehler": "The job could not be created: {fehler}",
     "rw.ueberschreitung": "{achse} travels to {stellung} in “{operation}”; the limit is {grenze} (at {punkt}).",
     "rw.ueberschreitung.spitze": "At the limit the tip of {werkzeug} would be at {punkt}.",
+    "rw.ueberschreitung.spitze_ohne": "At the limit the tool tip would be at {punkt}.",
     "rw.bereich": "{achse} needs {von} … {bis}; the limits are {minimum} … {maximum}.",
     "rw.zu_weit": "{weg} too far",
     "rw.keine_grenze": "open",

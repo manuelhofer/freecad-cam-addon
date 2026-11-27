@@ -154,7 +154,13 @@ class _Maschinen:
     slotRedoDocument = _dokument  # noqa: N815
 
 
-def bahn_grund(maschine, befehle, name="", grenzen=True, schritte=None, versatz=None):
+def werkzeug_text(operation):
+    """„T3“ – das Werkzeug der Operation für die Sätze von bahn_grund; leer ohne Werkzeug."""
+    nummer = getattr(getattr(operation, "ToolController", None), "ToolNumber", 0)
+    return f"T{nummer}" if nummer else ""
+
+
+def bahn_grund(maschine, befehle, name="", grenzen=True, schritte=None, versatz=None, werkzeug=""):
     """Grund bei fehlender Achse, unlesbarer Bewegung oder überschrittener Grenze, sonst leer.
 
     Der bestehende Reichweitenkern prüft auch innere Kreisextrema. Hier werden
@@ -166,14 +172,15 @@ def bahn_grund(maschine, befehle, name="", grenzen=True, schritte=None, versatz=
     `schritte`: (Schritte, unbekannte Befehle) von `reichweite._bahn(befehle, …,
     rueckzug=True)`, wenn der Aufrufer sie schon hat (abfahren.abfahrt). `versatz`: In
     geschwenkter Lage zählen die Sätze vom Nullpunkt nach dem Schwenken
-    (reichweite.Pruefung.versatz).
+    (reichweite.Pruefung.versatz). `werkzeug` („T1“): für den Satz „An der Grenze stünde die Spitze
+    von T1 …“ – ohne stand dort „die Spitze von  bei …“ (Alltagsteile, 2026-11-27).
     """
     p = maschine.pruefung
     kin = Kinematik(p, maschine.aufnahme, maschine.laenge, maschine.nullpunkt, versatz)
     linear, dreh = p.achsen_fuer(maschine.aufnahme)
     result = rw.Ergebnis()
     sammler = rw._Sammler(p, result)
-    sammler.beginne(name, linear, dreh, kin)
+    sammler.beginne(name, linear, dreh, kin, werkzeug)
     vorhanden = {a.buchstabe for a in maschine.rundachsen}
     fremd = {b for c in befehle for b in c.Parameters if b in rw.RUNDACHSEN} - vorhanden
     if fremd:
@@ -281,7 +288,9 @@ def _operation_erreichbar(job, operation):
             m.nullpunkt,
         )
         versatz = m.pruefung.versatz(operation, m.aufnahme, m.laenge, m.nullpunkt)
-        return not bahn_grund(m, befehle, operation.Label, versatz=versatz)
+        return not bahn_grund(
+            m, befehle, operation.Label, versatz=versatz, werkzeug=werkzeug_text(operation)
+        )
     except (ValueError, RuntimeError) as fehler:
         FreeCAD.Console.PrintLog(f"CAM-Addon: Bahnzugang: {fehler}\n")
         return False

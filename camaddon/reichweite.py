@@ -123,11 +123,11 @@ class Ueberschreitung:
             punkt=punkt_text(self.punkt, self.x_durchmesser, self.umgekehrt),
         )
         if self.an_grenze is not None:
-            text += " " + tr(
-                "rw.ueberschreitung.spitze",
-                werkzeug=self.werkzeug,
-                punkt=punkt_text(self.an_grenze, self.x_durchmesser, self.umgekehrt),
-            )
+            punkt = punkt_text(self.an_grenze, self.x_durchmesser, self.umgekehrt)
+            if self.werkzeug:
+                text += " " + tr("rw.ueberschreitung.spitze", werkzeug=self.werkzeug, punkt=punkt)
+            else:  # „die Werkzeugspitze“ – nicht „die Spitze von  bei …“
+                text += " " + tr("rw.ueberschreitung.spitze_ohne", punkt=punkt)
         return text
 
 

@@ -517,6 +517,7 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
                 grenzen=False,
                 schritte=None if schritte is None else (schritte, unbekannt),
                 versatz=versatz,
+                werkzeug=mz.werkzeug_text(op),
             )
             if grund:
                 ergebnis.hinweise.append(

@@ -3828,7 +3828,9 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
                     versatz = fuer_op.pruefung.versatz(
                         op, fuer_op.aufnahme, fuer_op.laenge, fuer_op.nullpunkt
                     )
-                grund = mz.bahn_grund(fuer_op, gefahren, op.Label, versatz=versatz)
+                grund = mz.bahn_grund(
+                    fuer_op, gefahren, op.Label, versatz=versatz, werkzeug=mz.werkzeug_text(op)
+                )
             except (ValueError, RuntimeError) as fehler:
                 grund = str(fehler)
             if grund:
