@@ -950,6 +950,17 @@ def _kleine_fase(form, name):
     return ft.flaeche(form, int(name[4:]) - 1).BoundBox.ZLength <= FASE_HOECHSTENS
 
 
+def _schraeg_nach_oben(flaeche):
+    """Eine ebene Fläche, deren Normale schräg nach oben zeigt (weder waagerecht noch senkrecht)."""
+    try:
+        if flaeche.Surface.__class__.__name__ != "Plane":
+            return False
+        z = vr.aussennormale(flaeche).z
+    except Exception:  # noqa: BLE001 – keine Fläche mit Normale
+        return False
+    return 1e-6 < z < 1.0 - 1e-6
+
+
 def _fase_fuer_block(form, name):
     """Fräst der Block „Fase“ die Fläche – eine Fase (fase_bahn.ist_fase), keine Senkung über
     einer Bohrung (die senkt „Senken“)?"""
@@ -8251,9 +8262,13 @@ class BearbeitungPanel:
         nummer = int(name[4:]) - 1 if name.startswith("Face") and name[4:].isdigit() else -1
         if not 0 <= nummer < ft.anzahl(form):
             return False
+        flaeche = ft.flaeche(form, nummer)
         analytisch = (
             not self._ist_stl()  # die Dreiecke eines STL sind eben – und doch Freiform
-            and ft.flaeche(form, nummer).Surface.__class__.__name__ in ANALYTISCH
+            and flaeche.Surface.__class__.__name__ in ANALYTISCH
+            # Eine schräge Ebene, die nach oben offen ist (die Flanke einer V-Nut), gehört zu
+            # nichts anderem: Sie nehmen 3D-Schruppen und -Schlichten, wenn sonst keiner.
+            and not _schraeg_nach_oben(flaeche)
         )
         return any(
             b.s.passt(form, name)

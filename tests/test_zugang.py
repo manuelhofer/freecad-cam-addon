@@ -146,5 +146,27 @@ oben4 = z4.richtung_von(rundungen[0])
 assert all(z4.richtung_von(r) is oben4 for r in rundungen) and oben4 is not None, z4.unerreichbar
 assert tuple(round(c, 3) for c in oben4.achse) == (0, 0, 1), oben4
 assert bohrung in z4.unerreichbar, z4
+# Ein Prisma mit V-Nut 90° (Alltagsteile, 2026-11-27): An der 3-Achs-Fräse kommen die beiden
+# Flanken von oben dran – nicht „die Maschine schwenkt nicht so weit“; die Querbohrung bleibt
+# unerreichbar, ohne Form (nur der Zugang) bleibt alles wie bisher.
+prisma = Part.makeBox(60, 40, 30)
+keil = Part.makePolygon([V(-1, 20, 15), V(-1, 35, 30.01), V(-1, 5, 30.01), V(-1, 20, 15)])
+prisma = prisma.cut(Part.Face(keil).extrude(V(62, 0, 0))).cut(quer)
+z5 = zg.zugang(prisma, spannflaeche=zg.spannflaeche_unten(prisma))
+flanken = [
+    f"Face{i + 1}"
+    for i, f in enumerate(prisma.Faces)
+    if f.Surface.__class__.__name__ == "Plane" and 0.1 < abs(f.normalAt(0, 0).z) < 0.9
+]
+assert len(flanken) == 2, flanken
+mit = zg.ohne_schwenken(z5, form=prisma)
+assert all(mit.richtung_von(f) is mit.richtungen[0] for f in flanken), mit
+assert mit.richtungen[0].achse[2] > 0.999 and not set(flanken) & set(mit.unerreichbar), mit
+quer5 = [
+    f"Face{i + 1}" for i, f in enumerate(prisma.Faces) if f.Surface.__class__.__name__ == "Cylinder"
+]
+assert quer5 and all(q in mit.unerreichbar for q in quer5), mit.unerreichbar
+ohne = zg.ohne_schwenken(z5)
+assert all(f in ohne.unerreichbar for f in flanken), ohne.unerreichbar
 print(f"Schwenkteil {dauer:.2f} s")
 print("OK", os.path.basename(__file__))

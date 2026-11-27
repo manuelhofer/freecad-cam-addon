@@ -517,7 +517,49 @@ def ohne_schwenken(zugang_, oben=(0.0, 0.0, 1.0), form=None):
     ergebnis = Zugang(bleibt, unerreichbar, zugang_.spannflaeche)
     if form is not None and _gleich(k, Vector(0.0, 0.0, 1.0)):
         ergebnis = mit_schraegen_bohrungen(form, ergebnis)
+        ergebnis = mit_schraegen_von_oben(form, ergebnis)
     return ergebnis
+
+
+def mit_schraegen_von_oben(form, zugang_):
+    """Was die Maschine nicht schwenken kann, das aber offen nach oben liegt – eine schräge Ebene
+    (Fase, Flanke einer V-Nut, die Schräge einer Pratze), ein Kegel, eine Rundung, keine Normale
+    nach unten, von oben frei zu sehen –, kommt von oben dran: Ein Fasen-, Kugel- oder
+    Radiusfräser nimmt es an der 3-Achs-Fräse. zugang() gibt eine schräge Ebene ihrer Normalen
+    (der Stirn), an der 5-Achs-Maschine bleibt das so. Bis 0.397.2 hieß es an der 3-Achs-Fräse
+    „die Maschine schwenkt nicht so weit“: Am Prisma blieb die V-Nut 90° ganz Rohteil (20 mm),
+    an Riegel, Pratze und Deckel die Fasen (Alltagsteile, 2026-11-27)."""
+    grund = tr("zg.grund.maschine")
+    kandidaten = [n for n, g in zugang_.unerreichbar.items() if g == grund]
+    if not kandidaten:
+        return zugang_
+    oben = Vector(0.0, 0.0, 1.0)
+    kv = np.array((0.0, 0.0, 1.0))
+    try:
+        strahlen = None
+        namen = []
+        for name in kandidaten:
+            fl = _flaeche(int(name[4:]) - 1, ft.flaeche(form, int(name[4:]) - 1))
+            if not bool(np.all(fl.normalen @ kv > GENAU)):
+                continue  # senkrecht oder nach unten: das bleibt der Mantel bzw. unerreichbar
+            if strahlen is None:
+                strahlen = _Strahlen(form)
+            starts = fl.punkte + ABSTAND * fl.normalen + ABSTAND * kv
+            if bool(strahlen.frei(starts, kv).all()):
+                namen.append(name)
+    except Exception:  # noqa: BLE001 – keine Form mit Flächen: wie bisher
+        return zugang_
+    if not namen:
+        return zugang_
+    unerreichbar = {n: g for n, g in zugang_.unerreichbar.items() if n not in namen}
+    richtungen = list(zugang_.richtungen)
+    i = next((i for i, r in enumerate(richtungen) if _gleich(Vector(*r.achse), oben)), None)
+    if i is None:
+        richtungen.insert(0, Richtung(achse=(0.0, 0.0, 1.0), flaechen=[]))
+        i = 0
+    flaechen = sorted(set(richtungen[i].flaechen) | set(namen), key=lambda s: int(s[4:]))
+    richtungen[i] = replace(richtungen[i], flaechen=flaechen)
+    return Zugang(richtungen, unerreichbar, zugang_.spannflaeche)
 
 
 def mit_schraegen_bohrungen(form, zugang_):
