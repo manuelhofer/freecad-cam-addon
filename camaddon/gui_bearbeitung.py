@@ -4231,6 +4231,11 @@ VORBOHRER_LUFT = 0.5  # mm – am liebsten so viel größer als der Fräser, dam
 FLANKE_VOR_SPIRALE = 0.3
 # Kegelsenker nach DIN 335 C (Ø, Ø der Spitze, Schaft-Ø; übliche Katalogmaße): „Kegelsenker …
 # anlegen“ nimmt den kleinsten, der die Senkung abdeckt und dessen Spitze in die Bohrung passt.
+# Ø (mm) – die Fasenfräser, die „Fasenfräser … anlegen“ anbietet (_fasenfraeser_vorschlag): der
+# kleinste, dessen Kegel die Fase mit 1 mm Luft überdeckt; die Spitze (Ø, mm) wie üblich.
+FASENFRAESER_REIHE = (6.0, 10.0, 12.0, 16.0, 20.0)
+FASENFRAESER_SPITZE = 0.5
+
 KEGELSENKER_REIHE = (
     (6.3, 1.5, 5.0),
     (8.3, 2.0, 6.0),
@@ -12437,10 +12442,82 @@ class BearbeitungPanel:
                     lambda: self._fase_fraeser_nehmen(werkzeug),
                 )
             )
+        neu = None
+        if not passende and block.aktiv() and (jetzt is None or jetzt.art != wz.FASENFRAESER):
+            neu = self._fasenfraeser_vorschlag()
+        if neu is not None:
+            # Kein Fasenfräser mit ihrem Winkel da: Der Schaftfräser macht die Fase in Stufen – an
+            # der Platte 80 × 60 mit 2-mm-Fase ringsum 41 Lagen, 13,6 min statt einer Runde
+            # (szenario_fasen_dabei, 2026-11-27). Der nächste Schritt als Knopf: ihn anlegen.
+            spitzenwinkel, durchmesser = neu
+            saetze.append(tr("ba.fase.fasenfraeser_fehlt", winkel=f"{spitzenwinkel:g}"))
+            knoepfe.append(
+                (
+                    tr(
+                        "ba.fase.fasenfraeser_anlegen",
+                        winkel=f"{spitzenwinkel:g}",
+                        d=groesse_zeigen(durchmesser, einheiten.LAENGE, 1) or "0",
+                    ),
+                    lambda: self._fasenfraeser_anlegen(spitzenwinkel, durchmesser),
+                )
+            )
         if saetze:
             block.angebot.zeigen(dezimal(" ".join(saetze)), knoepfe)
         else:
             block.angebot.leeren()
+
+    def _fasenfraeser_vorschlag(self):
+        """(Spitzenwinkel, Ø) eines Fasenfräsers aus FASENFRAESER_REIHE für die gewählten Fasen
+        des Blocks „Fase“ – alle mit einem Winkel, breit genug für die breiteste; None, wenn keiner
+        passt, keine Werkzeugverwaltung da ist oder sie schon einen Fasenfräser dieses Winkels hat
+        (dann bietet der Satz ihn an bzw. fehlen ihm Schnittwerte)."""
+        if self.job is None or self.bibliothek is None:
+            return None
+        try:
+            form = vr.modell(self.job).Shape
+            fasen = fb.fasen(form, self.fase.s.flaechen_fuer(form, self._wahl(self.fase)))
+        except Exception:  # noqa: BLE001 – keine Fasen zu finden: kein Angebot
+            return None
+        if not fasen:
+            return None
+        spitzenwinkel = round(2 * fasen[0].winkel)
+        if not all(fb.kegel_passt(f, spitzenwinkel) for f in fasen):
+            return None
+        if any(
+            w.art == wz.FASENFRAESER and fb.kegel_passt(fasen[0], wf.kegel(w)[2])
+            for w in self.bibliothek.werkzeuge
+        ):
+            return None
+        breite = max(f.breite for f in fasen)
+        for durchmesser in FASENFRAESER_REIHE:
+            if (durchmesser - FASENFRAESER_SPITZE) / 2 >= breite + 1.0:
+                return spitzenwinkel, durchmesser
+        return None
+
+    def _fasenfraeser_anlegen(self, spitzenwinkel, durchmesser):
+        """„Fasenfräser 90° Ø 12 anlegen“ (_fase_angebot): VHM, zwei Schneiden, mit Richtwerten in
+        die Werkzeugverwaltung und ins Magazin; dann nimmt ihn der Block „Fase“ (eine Runde)."""
+        if self.bibliothek is None:
+            return
+        werkzeug = wz.Werkzeug(
+            nummer=self.bibliothek.naechste_nummer(),
+            name=tr("ba.fase.fasenfraeser_name", winkel=f"{spitzenwinkel:g}", d=f"{durchmesser:g}"),
+            art=wz.FASENFRAESER,
+            durchmesser=float(durchmesser),
+            schneiden=2,
+            schneidenlaenge=float(durchmesser) / 2,
+            spitzenwinkel=float(spitzenwinkel),
+            spitzen_d=FASENFRAESER_SPITZE,
+            schaft=float(durchmesser),
+            schneidstoff=wz.VHM,
+        )
+        self._werkzeug_anlegen(werkzeug)
+        block = self.fase
+        block.fraeser_fuellen(self.bibliothek, self.werkstoff())
+        if block.fraeser_setzen(werkzeug):
+            block.fraeser_von_hand = True
+        block.angebot.leeren()
+        self.vorschau_starten()
 
     def _fase_fraeser_nehmen(self, werkzeug):
         """„T6 nehmen“: dieser Fräser im Block „Fase“ – der Fasenfräser (eine Runde statt der

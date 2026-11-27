@@ -4,7 +4,9 @@
 # es: „4 Fasen sind nicht dabei (orange im Teil) … Fasen dazu“. Vorher sprangen die Schritte gleich
 # in die Übersicht, und die Fase fehlte stumm (das Prüfen fand 1,5 mm rot). Ein Klick auf „Fasen
 # dazu“: die Fasen sind gewählt, „Fase“ ist angehakt und hat eine Zeit (der Schaftfräser in
-# Stufen), der Satz ist weg. Bilder: 1_uebersicht (mit dem Satz), 2_fasen_dazu.
+# Stufen), der Satz ist weg. Der Block „Fase“ bietet „Fasenfräser 90° Ø … anlegen“ an; ein Klick:
+# Fase mit ihm in einer Runde, weniger als ein Drittel der Zeit. Bilder: 1_uebersicht (mit dem
+# Satz), 2_fasen_dazu, 3_fasenfraeser.
 # ZEITLIMIT: 600
 import FreeCAD
 import FreeCADGui as Gui
@@ -99,6 +101,31 @@ def schritte(h):
     h.pruefe("Fasen sind nicht dabei" not in text, "Satz zu den Fasen steht noch da")
     h.pruefe("Fase" in text, "„Fase“ fehlt in der Übersicht")
     h.bild("2_fasen_dazu", panel.form)
+
+    # Kein Fasenfräser in der Starterkiste: Der Block „Fase“ bietet ihn an (Stufen 13,6 min).
+    angebot = block.angebot.text()
+    knoepfe = [k for k in block.angebot.knoepfe() if "anlegen" in k.text()]
+    print("FD angebot", repr(angebot), [k.text() for k in knoepfe], flush=True)
+    h.pruefe("Fasenfräser 90°" in angebot, f"kein Angebot Fasenfräser: {angebot!r}")
+    h.pruefe(len(knoepfe) == 1, "kein Knopf „Fasenfräser … anlegen“")
+    zeit_stufen = block.zeit or 0.0
+    if knoepfe:
+        knoepfe[0].click()
+        yield 1500
+        yield from h.warte_auf(fertig_gerechnet, 300000)
+        yield 2000
+        fraeser = block.fraeser()
+        print("FD fasenfraeser", fraeser and wz.zeile(fraeser), block.zeit, flush=True)
+        h.pruefe(fraeser is not None and fraeser.art == wz.FASENFRAESER, f"Fräser: {fraeser}")
+        h.pruefe(not block.hinweis.text(), f"Fase rot: {block.hinweis.text()!r}")
+        h.pruefe(
+            block.zeit is not None and block.zeit < zeit_stufen / 3,
+            f"Fase mit dem Fasenfräser {block.zeit} statt {zeit_stufen} min",
+        )
+        h.pruefe("Fasenfräser" not in block.angebot.text(), "Angebot steht noch da")
+        panel.seite_zeigen(beta.UEBERSICHT)
+        yield 1500
+        h.bild("3_fasenfraeser", panel.form)
     panel.reject()
     yield 500
     FreeCAD.closeDocument(doc.Name)
