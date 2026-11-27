@@ -136,6 +136,7 @@
     "pp.kopf.trafo_noetig": "Braucht die 5-Achs-Transformation der Maschine ({befehl}) – ohne sie den Haken „Rohr ungeschwenkt einrichten“ ausschalten.",
     "pp.hinweis.lage_ohne_zyklus": "Rohr im Futter auf dem Rundtisch: {steuerung} schreibt es ohne 5-Achs-Transformation – den Nullpunkt erst nach dem Schwenken auf {schwenk} und C 0 einrichten (Kopf des Programms, Einrichtblatt).",
     "pp.hinweis.lage_haken": "Ungeschwenkt einrichten (Siemens TRAORI, Heidenhain M128) geht mit dem Haken „Rohr ungeschwenkt einrichten“.",
+    "pp.hinweis.lage_ebene": "Eine geschwenkte Ebene (3+2) im selben Programm zählt vom Nullpunkt des Jobs – darum hier ohne Transformation.",
     "pp.haken.grossbuchstaben": "Kommentare in Großbuchstaben",
     "pp.haken.grossbuchstaben.erklaerung": "„(RAEUMEN T1)“ statt „(Raeumen T1)“ – ältere Fanuc-Steuerungen nehmen in Kommentaren keine Kleinbuchstaben. Vorbelegt an bei Fanuc und Mazak.",
     "pp.haken.transmit": "Stirnseite mit TRANSMIT",

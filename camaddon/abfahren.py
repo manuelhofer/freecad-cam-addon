@@ -88,10 +88,10 @@ class OperationAbfahrt:
     # auf dem Mantel“ …; leer: vom Nullpunkt des Jobs.
     bezug: str = ""
     # Das Rohr im Futter auf dem Rundtisch unter der 5-Achs-Transformation
-    # (postprozessor.rohr_unter_transformation): Das Programm zählt von G54 an der Stirn der
-    # Stange, so weit (dx, dy, dz, im Job) vom Nullpunkt des Jobs – in geschwenkter Lage die Spitze
-    # am Werkstück (`werkstueck_ab`, Kinematik.am_werkstueck), sonst die Spitze wie bisher, um ihn
-    # verschoben (`programm_ab`). None: wie bisher.
+    # (postprozessor.rohr_unter_transformation_im_job): Das Programm zählt von G54 an der Stirn
+    # der Stange, so weit (dx, dy, dz, im Job) vom Nullpunkt des Jobs – in geschwenkter Lage die
+    # Spitze am Werkstück (`werkstueck_ab`, Kinematik.am_werkstueck), sonst die Spitze wie
+    # bisher, um ihn verschoben (`programm_ab`). None: wie bisher.
     werkstueck_ab: tuple = None
     programm_ab: tuple = None
 
@@ -106,10 +106,10 @@ def bezug_text(op, job, versatz, pruefung):
     vom Nullpunkt des Jobs. An der 4. Achse Z 0 oben auf dem Mantel (wie das Programm); das Rohr
     im Futter auf dem Rundtisch in geschwenkter Lage vom Nullpunkt nach dem Schwenken. Schreibt
     die Steuerung des Jobs es ungeschwenkt unter ihrer 5-Achs-Transformation
-    (postprozessor.rohr_unter_transformation), zählt ihr Programm von der Stirn der Stange – in
-    geschwenkter Lage am Werkstück (OperationAbfahrt.werkstueck_ab), sonst um sie verschoben
-    (OperationAbfahrt.programm_ab): So zeigt „Spitze im Programm“ dieselben Zahlen wie das
-    Programm, und die Zeile sagt, wovon sie zählen."""
+    (postprozessor.rohr_unter_transformation_im_job), zählt ihr Programm von der Stirn der
+    Stange – in geschwenkter Lage am Werkstück (OperationAbfahrt.werkstueck_ab), sonst um sie
+    verschoben (OperationAbfahrt.programm_ab): So zeigt „Spitze im Programm“ dieselben Zahlen
+    wie das Programm, und die Zeile sagt, wovon sie zählen."""
     from . import vierachs_operation as vo
     from . import vierachs_rohteil as vr
 
@@ -122,10 +122,10 @@ def bezug_text(op, job, versatz, pruefung):
             vorn = vr.stirn_oben(job) or 0.0
             werte = {"befehl": pp.transformation_name(s), "vorn": eb._zahl(vorn), "mm": eb._mm()}
             if vo.ist_rundum(op) and vo.schwenk(op):
-                if pp.rohr_unter_transformation(s):
+                if pp.rohr_unter_transformation_im_job(job, s):
                     return tr("ab.bezug.trafo_geschwenkt", **werte)
                 return tr("ab.bezug.geschwenkt")
-            if pp.rohr_unter_transformation(s) and vorn > 1e-6:
+            if pp.rohr_unter_transformation_im_job(job, s) and vorn > 1e-6:
                 return tr("ab.bezug.stirn_stange", **werte)
             return ""
         if versatz is not None and pruefung.vierte_achse():
@@ -149,7 +149,7 @@ def _programm_ab(op, job):
         from . import postprozessor as pp
 
         weg = vr.stirn_weg(job)
-        if weg is None or not pp.rohr_unter_transformation(eb.steuerung_des_jobs(job)):
+        if weg is None or not pp.rohr_unter_transformation_im_job(job, eb.steuerung_des_jobs(job)):
             return None, None
         if vo.ist_rundum(op) and vo.schwenk(op):
             return tuple(weg), None
@@ -171,7 +171,7 @@ def programm_nullpunkt_text(job, pruefung):
             from . import postprozessor as pp
 
             s = eb.steuerung_des_jobs(job)
-            if pp.rohr_unter_transformation(s):
+            if pp.rohr_unter_transformation_im_job(job, s):
                 vorn = vr.stirn_oben(job) or 0.0
                 return tr(
                     "rw.nullpunkt.trafo",

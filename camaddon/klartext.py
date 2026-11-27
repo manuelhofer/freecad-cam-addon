@@ -231,10 +231,17 @@ class _Uebersetzer:
             self.pol = cc
 
     def kommentar(self, text):
+        # An einer Wortgrenze umbrechen, wo eine in den Satz passt – sonst brach der Kopf der
+        # TNC 640 unter FUNCTION TCPM mitten in „Schwenken“ um (Zweifler 2026-11-27).
         text = text.strip()
         while text:
-            self.aus.append(";" + text[:KOMMENTAR_LAENGE])
-            text = text[KOMMENTAR_LAENGE:]
+            stueck = text[:KOMMENTAR_LAENGE]
+            if len(text) > KOMMENTAR_LAENGE:
+                grenze = stueck.rfind(" ")
+                if grenze > 0:
+                    stueck = stueck[:grenze]
+            self.aus.append(";" + stueck)
+            text = text[len(stueck) :].strip()
 
     def gerade(self, ziel, eilgang, m=None):
         """Ein L-Satz zum Punkt `ziel` ({Achse: Wert}, absolut) – nur, was sich ändert."""

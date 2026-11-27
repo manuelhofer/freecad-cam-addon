@@ -1031,6 +1031,28 @@ TOLERANZ_TRAFO = (
 )
 
 
+def lage_trafo_grund(befehle):
+    """(Grund, fährt) für die Sätze einer Bahn in geschwenkter Lage, ohne Maschine gerechnet:
+    Grund – warum lage_unter_transformation sie nicht schreiben kann (ein Bohrzyklus, ein
+    anderer Satz mit Koordinaten; „“: kann sie) –, fährt – ob ein Satz die Spitze an einen
+    bekannten Punkt bringt (sonst hat sie unter der Transformation nichts zu fahren). Dieselben
+    Regeln wie dort; so entscheiden Programm, Einrichtblatt und Prüffenster gleich
+    (postprozessor.rohr_unter_transformation_im_job, Zweifler 2026-11-27)."""
+    stand, faehrt = [None, None, None], False
+    for befehl in befehle:
+        name = befehl.Name.upper()
+        werte = befehl.Parameters
+        if name.startswith("(") or name in ("G93", "G94"):
+            continue
+        if name not in BEWEGUNG + BOGEN:
+            if name in ZYKLEN or any(k in werte for k in "XYZABCIJK"):
+                return tr("sw.fehler.zyklus_trafo", zyklus=name), faehrt
+            continue
+        stand = [werte[k] if k in werte else stand[i] for i, k in enumerate("XYZ")]
+        faehrt = faehrt or None not in stand
+    return "", faehrt
+
+
 def lage_unter_transformation(
     befehle, fest, laengs, drehsinn, oben=None, eilgang=0.0, toleranz=TOLERANZ_TRAFO
 ):  # fmt: skip
@@ -1058,8 +1080,9 @@ def lage_unter_transformation(
     die Bahn im Job meint C und X, Y, Z zugleich linear – verdichtet, wo das weiter als
     `toleranz` auseinanderliegt (wie simultan.verdichtet). Vorschub: unter der Transformation ist
     F die Geschwindigkeit der Spitze am Werkstück (kein G93, wie simultan.befehle_mit_tcpm) – je
-    Satz so, dass er so lange dauert wie in G93 der Bahn; ein Eilgang, in dem C dreht, wird G1 mit
-    `eilgang` (mm/s – im Eilgang hält keine Steuerung die Spitze sicher).
+    Satz so, dass er so lange dauert wie in G93 der Bahn; jeder Eilgang darunter wird G1 mit
+    `eilgang` (mm/s): Die Spitze fährt im Werkstück gerade, auch wo C dreht und an einer 840D mit
+    RTLIOF (G0 dort achsweise).
 
     Davor, ohne Transformation (ungeschwenkt gezählt): auf die Schwenkhöhe, über die Achse von C,
     A fest schwenken, C auf den ersten Satz – wie der Weg ohne Transformation (befehle_ohne_zyklus),
@@ -1108,6 +1131,15 @@ def lage_unter_transformation(
             for i in range(1, n + 1)
         ]
 
+    def eilsatz(satz):
+        """Ein Eilgang unter der Transformation: G1 mit `eilgang` – so fährt die Spitze im
+        Werkstück gerade. Ein G0 hinge an RTLION/RTLIOF der 840D: bei RTLIOF fährt sie G0 unter
+        TRAORI achsweise, nicht gerade (Zweifler 2026-11-27); die Heidenhain fährt FMAX ohnehin
+        gerade. Ohne bekannten Eilgang bleibt es G0."""
+        if eilgang > 0:
+            return Path.Command("G1", {**satz, "F": float(eilgang)})
+        return Path.Command("G0", satz)
+
     stand, c_stand = [None, None, None], 0.0
     g93, f_satz = False, 0.0  # G93: F der Bahn ist 1/Dauer (1/s), sonst mm/s
     vorschub = 0.0  # zuletzt geschriebenes F unter der Transformation (mm/s)
@@ -1150,9 +1182,9 @@ def lage_unter_transformation(
             if hinauf > 1e-6:
                 ueber_ihm = tuple(ziel[k] + hinauf * a[2][k] for k in range(3))
                 p = im_werkstueck(ueber_ihm, c_ziel)
-                saetze.append(Path.Command("G0", {"X": p.x, "Y": p.y, "Z": p.z, "C": c_ziel}))
+                saetze.append(eilsatz({"X": p.x, "Y": p.y, "Z": p.z, "C": c_ziel}))
             p = im_werkstueck(ziel, c_ziel)
-            saetze.append(Path.Command("G0", {"X": p.x, "Y": p.y, "Z": p.z, "C": c_ziel}))
+            saetze.append(eilsatz({"X": p.x, "Y": p.y, "Z": p.z, "C": c_ziel}))
             continue
         if name in BOGEN:
             mitte = (stand[0] + werte.get("I", 0.0), stand[1] + werte.get("J", 0.0))
@@ -1170,7 +1202,7 @@ def lage_unter_transformation(
             eil = name in ("G0", "G00")
         dreht = abs(c_ziel - c_stand) > 1e-12
         punkte = [(im_werkstueck(p, c), c) for p, c in wege]
-        if eil and not dreht:
+        if eil and not dreht and not eilgang > 0:
             p, c = punkte[-1]
             saetze.append(Path.Command("G0", {"X": p.x, "Y": p.y, "Z": p.z, "C": c}))
         else:

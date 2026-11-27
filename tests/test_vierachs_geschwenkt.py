@@ -520,6 +520,10 @@ for kennung, ein, aus, schwenken, zurueck in (
     unter = zeilen[an[0] : aus_i[0]]
     pruefe(not any(re.search(r"\bA1?=?[+-]?\d", z.split(";")[0]) for z in unter), f"{kennung}: A")
     pruefe(not any("G93" in z for z in unter), f"{kennung}: G93 unter der Transformation")
+    # Kein Eilgang unter der Transformation: G1 mit Eilganggeschwindigkeit, gerade im Werkstück –
+    # ein G0 führe an einer 840D mit RTLIOF achsweise (Zweifler 2026-11-27).
+    eilig = [z for z in unter if re.match(r"G0 ", z) or "FMAX" in z]
+    pruefe(not eilig, f"{kennung}: Eilgang unter der Transformation {eilig[:2]}")
     pruefe(not any(re.search(r"\bF0+(\.0+)?(?![\d.])", z) for z in unter), f"{kennung}: F0")
     pruefe(
         not any(z.startswith(("CYCLE800", "PLANE SPATIAL", "PLANE RESET")) for z in zeilen),
@@ -742,6 +746,73 @@ pruefe(any(abs(z - (0.5 - vorn)) < 1e-3 for z in plan_z), f"Mischjob: Stirn Z {p
 pruefe(0 < aus_t < null_t < erst_plan, f"Mischjob: TRAFOOF {aus_t}, A 0 {null_t}, {erst_plan}")
 misch_trafo = eb.nullpunkt_text(job, sprache.tr, steuerung=mit_trafo["siemens"])
 pruefe("G55" not in misch_trafo and "ungeschwenkt" in misch_trafo, misch_trafo)
+# Ohne Maschine kommt die geschwenkte Lage nicht ins Programm – die Stirn von oben zählt trotzdem
+# von der Stirn der Stange, wie Einrichtblatt und Prüffenster ohne Maschine sagen.
+ohne_m = pp.programm(pp.abschnitte(job), mit_trafo["siemens"], info, "Rohr").zeilen
+plan_ohne = [float(w) for z in ohne_m for w in re.findall(r"^G1 Z(-?\d+\.\d+)", z)]
+pruefe(
+    pp.rohr_unter_transformation_im_job(job, mit_trafo["siemens"])
+    and any(abs(z - (0.5 - vorn)) < 1e-3 for z in plan_ohne),
+    f"ohne Maschine: Stirn Z {plan_ohne}",
+)
+
+# --- Mit einer Ebene (3+2) im selben Programm: nach dem Schwenken, überall gleich ---------------
+# Fund des Zweiflers (2026-11-27): Das Programm fiel dann auf „Nullpunkt nach dem Schwenken“
+# zurück, Einrichtblatt und Prüffenster fragten nur die Steuerung und sagten „ungeschwenkt an der
+# Stirn der Stange“ – eingerichtet nach dem Einrichtblatt hätte das Programm von einem falschen
+# G54 gezählt. Jetzt entscheiden alle drei mit rohr_unter_transformation_im_job.
+pruefe(
+    sw.lage_trafo_grund([Path.Command("G81", {"X": 0.0, "Y": 0.0, "Z": -1.0, "R": 2.0})])[0]
+    and sw.lage_trafo_grund(befehle) == ("", True),
+    "lage_trafo_grund: Bohrzyklus oder Bahn falsch",
+)
+ebene_job = sw.lege_an(job, "", maschine_sw, winkel=(30, 0))
+ebene_op = doc.addObject("Path::Feature", "EbenePlanen")
+ebene_op.addProperty("App::PropertyLink", "ToolController")
+ebene_op.ToolController = tc
+ebene_op.addProperty("App::PropertyBool", "Active")
+ebene_op.Active = True
+ebene_op.Path = Path.Path(
+    [
+        Path.Command("G0", {"X": -5.0, "Y": 0.0, "Z": 10.0}),
+        Path.Command("G1", {"Z": 0.0, "F": 5.0}),
+        Path.Command("G1", {"X": 5.0, "F": 5.0}),
+        Path.Command("G0", {"Z": 10.0}),
+    ]
+)
+ebene_job.Operations.Group = [ebene_op]
+doc.recompute()
+setattr(job, pp.EIGENSCHAFT_STEUERUNG, "siemens")
+mit_ebene = pp.programm(pp.abschnitte(job, maschine=maschine_sw), mit_trafo["siemens"], info, "R")
+ebene_null = eb.nullpunkt_text(job, sprache.tr, steuerung=mit_trafo["siemens"])
+ebene_pruef = ab.programm_nullpunkt_text(job, p)
+print(ascii(f"Mit Ebene: {mit_ebene.hinweise} | {ebene_null} | {ebene_pruef}"))
+pruefe(
+    not pp.rohr_unter_transformation_im_job(job, mit_trafo["siemens"])
+    and not any(z.strip() == "TRAORI" for z in mit_ebene.zeilen)
+    and any(sprache.tr("pp.hinweis.lage_ebene") in h for h in mit_ebene.hinweise)
+    and any(re.search(r"G5[45]: .*A [−-]90 und C 0 schwenken", z) for z in mit_ebene.zeilen),
+    f"mit Ebene: Programm {mit_ebene.hinweise}",
+)
+pruefe(
+    "nach dem Schwenken" in ebene_null and "ungeschwenkt, Rundachsen" not in ebene_null,
+    f"mit Ebene: Einrichtblatt {ebene_null}",
+)
+pruefe(ebene_pruef == sprache.tr("rw.nullpunkt.geschwenkt"), f"mit Ebene: {ebene_pruef!r}")
+# Gegenprobe: die Ebene ohne aktive Bearbeitung – wieder unter TRAORI, überall.
+ebene_op.Active = False
+pruefe(
+    pp.rohr_unter_transformation_im_job(job, mit_trafo["siemens"])
+    and "TRAORI" in ab.programm_nullpunkt_text(job, p)
+    and any(
+        z.strip() == "TRAORI"
+        for z in pp.programm(
+            pp.abschnitte(job, maschine=maschine_sw), mit_trafo["siemens"], info, "R"
+        ).zeilen
+    ),
+    "Ebene ohne Bearbeitung: nicht unter TRAORI",
+)
+setattr(job, pp.EIGENSCHAFT_STEUERUNG, "")
 
 FreeCAD.closeDocument(doc.Name)
 FreeCAD.closeDocument(asm.Document.Name)

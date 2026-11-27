@@ -1430,6 +1430,11 @@ class Abschnitt:
     # unter der 5-Achs-Transformation zählt auch eine Bearbeitung ohne Schwenken von dort. None:
     # kein solcher Job.
     stirn_oben: tuple = None
+    # Eine Bearbeitung in geschwenkter Lage („C, A −90°“), die etwas tut – auch wenn sie nicht ins
+    # Programm kam (ohne Maschine, außer Reichweite): Sie entscheidet mit, ob das Programm unter
+    # der 5-Achs-Transformation schreibt (_unter_transformation).
+    lage_op: bool = False
+    aus_ebene: bool = False  # aus einer geschwenkten Ebene (3+2) desselben Programms
 
 
 @dataclass
@@ -1839,6 +1844,58 @@ def transformation_name(s):
     return " ".join(worte[:2]) if worte[0] == "FUNCTION" and len(worte) > 1 else worte[0]
 
 
+def _unter_transformation(abschnitte, s):
+    """Schreibt das Programm die Abschnitte in geschwenkter Lage unter der 5-Achs-Transformation
+    der Steuerung `s` – ungeschwenkt eingerichtet, alle Bearbeitungen von G54 an der Stirn der
+    Stange? Nur mit rohr_unter_transformation, einer Bearbeitung in geschwenkter Lage
+    (Abschnitt.lage_op), ohne Ebene (3+2) im selben Programm (deren Bezugspunkt zählt vom
+    Nullpunkt des Jobs) und wenn jede sich so schreiben lässt (kein Bohrzyklus, etwas zu fahren).
+    Kam eine nicht ins Programm (ohne Maschine, außer Reichweite), zählen die übrigen trotzdem von
+    der Stirn der Stange – wie Einrichtblatt und Prüffenster (rohr_unter_transformation_im_job)
+    es sagen, die ohne Maschine entscheiden. Fand der Zweifler am 2026-11-27: Sie fragten nur die
+    Steuerung, das Programm fiel mit einer Ebene im selben Programm auf „nach dem Schwenken“
+    zurück – eingerichtet nach dem Einrichtblatt, hätte es von einem falschen G54 gezählt."""
+    kandidaten = [a for a in abschnitte if a.lage_op]
+    lage = [a for a in kandidaten if a.fest is not None and a.befehle]
+    return bool(
+        rohr_unter_transformation(s)
+        and kandidaten
+        and not any(a.aus_ebene or a.schwenkung is not None for a in abschnitte)
+        and not any(a.lage_grund for a in kandidaten)
+        and all(a.lage_zyklus is not None for a in lage)
+    )
+
+
+def rohr_unter_transformation_im_job(job, s):
+    """Schreibt das Programm den Job (seine Aufspannung, mit ihren Ebenen) mit der Steuerung `s`
+    unter der 5-Achs-Transformation (_unter_transformation)? Dieselbe Entscheidung, ohne Maschine
+    und ohne die Bahnen umzurechnen – für Einrichtblatt und Prüffenster, damit sie vom selben
+    Nullpunkt zählen wie das Programm."""
+    from . import reichweite as rw
+
+    if not rohr_unter_transformation(s):
+        return False
+    grund = rw.grundjob_von(job) or job
+
+    def aktiv(j):
+        return [
+            op
+            for op in getattr(getattr(j, "Operations", None), "Group", [])
+            if getattr(op, "Active", True) and getattr(op, "Path", None) is not None
+        ]
+
+    if any(sw.ist_ebene(t) and aktiv(t) for t in sw.aufspannung_der_reihe_nach(grund)):
+        return False
+    kandidaten = [op for op in aktiv(grund) if _lage_op(op, sw.ist_ebene(grund))]
+    if not kandidaten:
+        return False
+    for op in kandidaten:
+        grund_op, faehrt = sw.lage_trafo_grund(list(op.Path.Commands))
+        if grund_op or not faehrt:
+            return False
+    return True
+
+
 def _lage_im_zyklus(abschnitte, s, hinweise, info):
     """(Abschnitte, Versatz (dx, dy, dz)): Unter der 5-Achs-Transformation
     (rohr_unter_transformation) die Abschnitte in geschwenkter Lage mit ihren Sätzen darunter
@@ -1848,12 +1905,15 @@ def _lage_im_zyklus(abschnitte, s, hinweise, info):
     dass der Nullpunkt erst nach dem Schwenken eingerichtet wird. Mit einer Ebene (3+2) im selben
     Programm bleibt es ebenso: Deren Bezugspunkt zählt vom Nullpunkt des Jobs."""
     lage = [a for a in abschnitte if a.fest is not None and a.befehle]
-    if not lage:
+    if not lage and not any(a.lage_op for a in abschnitte):
         return abschnitte, OHNE_VERSATZ
     mit = rohr_unter_transformation(s)
-    fehlt = [a for a in lage if a.lage_zyklus is None]
-    grund = next((a.lage_grund for a in fehlt if a.lage_grund), "")
-    if not mit or fehlt or any(a.schwenkung is not None for a in abschnitte):
+    grund = next((a.lage_grund for a in abschnitte if a.lage_op and a.lage_grund), "")
+    if not grund and any(a.aus_ebene or a.schwenkung is not None for a in abschnitte):
+        grund = tr("pp.hinweis.lage_ebene")
+    if not _unter_transformation(abschnitte, s):
+        if not lage:  # nichts davon im Programm: wie bisher, ohne Hinweis
+            return abschnitte, OHNE_VERSATZ
         umgekehrt = set(getattr(info, "umgekehrt", ()) or ())
         schwenk = fest_text(lage[0].fest.rund, umgekehrt)
         hinweis = tr("pp.hinweis.lage_ohne_zyklus", steuerung=s.name, schwenk=schwenk)
@@ -3601,7 +3661,14 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
             # Nichts zu fräsen (ein „3D-Schruppen“ ohne Rest): kein Werkzeugwechsel dafür – nur
             # der Hinweis, damit man die leere Operation im Job findet.
             ergebnis.append(
-                Abschnitt(op.Label, 0, 0.0, False, hinweis=tr("pp.hinweis.leer", name=op.Label))
+                Abschnitt(
+                    op.Label,
+                    0,
+                    0.0,
+                    False,
+                    hinweis=tr("pp.hinweis.leer", name=op.Label),
+                    aus_ebene=geschwenkt,
+                )
             )
             continue
         tc = getattr(op, "ToolController", None)
@@ -3657,9 +3724,24 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
                 ),
                 lage_grund=lage_grund,
                 stirn_oben=None if geschwenkt else vr.stirn_weg(job),
+                lage_op=_lage_op(op, geschwenkt),
+                aus_ebene=geschwenkt,
             )
         )
     return _nullpunkt_geschwenkt(ergebnis)
+
+
+def _lage_op(op, geschwenkt):
+    """Ist `op` eine Bearbeitung in geschwenkter Lage („C, A −90°“) im Grundjob, die etwas tut
+    (_arbeitet, an ihrer Bahn im Job)? Wie rohr_unter_transformation_im_job sie zählt."""
+    from . import vierachs_operation as vo
+
+    return bool(
+        not geschwenkt
+        and vo.ist_rundum(op)
+        and vo.schwenk(op)
+        and _arbeitet(list(op.Path.Commands))
+    )
 
 
 def naechster_nullpunkt(register):

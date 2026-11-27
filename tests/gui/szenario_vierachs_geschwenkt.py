@@ -115,7 +115,10 @@ def schritte(h):
     )
     h.bild("1_seite1", panel.form)
     h.pruefe(panel.accept() is False, "„Weiter“ schließt das Fenster")
-    yield 1500
+    # Am großen Teil (die Nut aus 101 Zylindern) kommt Schritt 2 erst, wenn die Nebenrechner Sicht
+    # und Außenkanten vorab gerechnet haben (gui_vierachs._vorab, seit 0.392.0) – darauf warten.
+    yield from h.warte_auf(lambda: panel.seite == 2, 180000)
+    yield 1000
     h.pruefe(panel.seite == 2, f"Seite {panel.seite}")
     panel.mit_schruppen.setChecked(False)
     panel.mit_schlichten.setChecked(False)
@@ -138,7 +141,8 @@ def schritte(h):
         if (np.abs(radien(k) - r_max) < 0.02).all() and 0.5 < k.Length < 20.0
     )
     Gui.Selection.addSelection(doc.Name, klon.Name, rand)
-    yield 3000
+    yield from h.warte_auf(lambda: len(panel.flaechen()) > 50, 120000)
+    yield 1000
     h.pruefe(len(panel.flaechen()) > 50, f"gewählt: {len(panel.flaechen())} Flächen")
     h.pruefe(panel.mit_plan.isChecked(), "„Plan indexiert“ mit der Randkante aus")
     yield from h.warte_auf(lambda: panel.vorschau_plan is not None, 120000)

@@ -136,6 +136,7 @@
     "pp.kopf.trafo_noetig": "Needs the machine's 5-axis transformation ({befehl}) – without it, switch off the option „Set up the tube unswivelled“.",
     "pp.hinweis.lage_ohne_zyklus": "Tube in the chuck on the rotary table: {steuerung} writes it without 5-axis transformation – set the origin only after swivelling to {schwenk} and C 0 (program header, setup sheet).",
     "pp.hinweis.lage_haken": "Setting it unswivelled (Siemens TRAORI, Heidenhain M128) works with the option „Set up the tube unswivelled“.",
+    "pp.hinweis.lage_ebene": "A tilted plane (3+2) in the same program counts from the job origin – so here without the transformation.",
     "pp.haken.grossbuchstaben": "Comments in capitals",
     "pp.haken.grossbuchstaben.erklaerung": "“(RAEUMEN T1)” instead of “(Raeumen T1)” – older Fanuc controls do not take lowercase letters in comments. On by default for Fanuc and Mazak.",
     "pp.haken.transmit": "Face with TRANSMIT",

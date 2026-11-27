@@ -770,7 +770,8 @@ def nullpunkt_text(job, tr, info=None, steuerung=None):
 
 def _nullpunkt_geschwenkt(job, tr, steuerung=None):
     """Der Nullpunkt in geschwenkter Lage („C, A auf 90°“). Unter der 5-Achs-Transformation der
-    Steuerung (postprozessor.rohr_unter_transformation) ungeschwenkt, wie Manuel einrichtet: X, Y 0
+    Steuerung (postprozessor.rohr_unter_transformation_im_job – dieselbe Entscheidung wie das
+    Programm, auch mit einer Ebene im selben Programm) ungeschwenkt, wie Manuel einrichtet: X, Y 0
     mittig im Rohr (angetastet – es muss nicht genau auf C sitzen), Z 0 oben an der Stirn der
     Stange – für alle Bearbeitungen des Jobs, wie das Programm. Ohne sie eingerichtet
     nach dem Schwenken, an der Stirn auf der Achse von C – so hängt das Programm nicht an der Höhe
@@ -781,7 +782,7 @@ def _nullpunkt_geschwenkt(job, tr, steuerung=None):
     from . import vierachs_rohteil as vr
 
     s = steuerung if steuerung is not None else steuerung_des_jobs(job)
-    if pp.rohr_unter_transformation(s):
+    if pp.rohr_unter_transformation_im_job(job, s):
         vorn = vr.stirn_oben(job) or 0.0
         befehl = pp.transformation_name(s)
         if vorn > 1e-6:
