@@ -1,9 +1,9 @@
-# Neu installiert – keine Maschine, kein Werkzeug (Manuel, 2026-11-11: „ultra easy … ohne gross
-# nachzudenken in freecad sein perfektes CAM“): ein Block mit Tasche und zwei Bohrungen Ø 8,
-# „Bearbeitung“ ohne Auswahl und ohne Klick ins Teil, „Alles vorschlagen →“. Die Übersicht sagt,
-# dass kein Fräser da ist, und bietet „Beispiel-Werkzeuge anlegen“: Danach steht der Vorschlag mit
-# Zeiten, die Bohrungen bekommen von selbst den Ø 6 (nicht rot „kleiner als der Fräser“), und
-# „Anlegen“ geht.
+# Neu installiert – keine Maschine, kein Fräser, nur ein Kegelsenker (Manuel, 2026-11-11: „ultra
+# easy … ohne gross nachzudenken in freecad sein perfektes CAM“): ein Block mit Tasche und zwei
+# Bohrungen Ø 8, „Bearbeitung“ ohne Auswahl und ohne Klick ins Teil, „Alles vorschlagen →“. Die
+# Übersicht sagt, dass kein Fräser da ist, und bietet „Beispiel-Werkzeuge anlegen“: Danach steht der
+# Vorschlag mit Zeiten, die Bohrungen bekommen von selbst den Ø 6 (nicht rot „kleiner als der
+# Fräser“), und „Anlegen“ geht.
 import FreeCAD
 import FreeCADGui as Gui
 import Part
@@ -21,7 +21,14 @@ def schritte(h):
     yield 500
     from camaddon import gui_bearbeitung
     from camaddon import gui_bearbeitung_beta as beta
+    from camaddon import werkzeuge as wz
 
+    # Nur ein Kegelsenker in der Werkzeugverwaltung (etwa nach „Kegelsenker anlegen“): Das ist
+    # kein Fräser – „Beispiel-Werkzeuge anlegen“ muss trotzdem dastehen (Zweifler 2026-11-27).
+    wz.Bibliothek(
+        [wz.Werkzeug(nummer=9, name="Senker", art=wz.KEGELSENKER, durchmesser=12.4,
+                     schneiden=3, spitzenwinkel=90.0, spitzen_d=2.5, schaft=8.0)]
+    ).speichern()  # fmt: skip
     V = FreeCAD.Vector
     doc = FreeCAD.newDocument("Teil")
     teil = doc.addObject("Part::Feature", "Block")

@@ -1300,9 +1300,11 @@ class BetaPanel(BearbeitungPanel):
         from . import werkzeuge as wz
 
         satz = tr("va.planfraeser.keiner")
-        if self.bibliothek is not None and any(
-            w.art != wz.BOHRER for w in self.bibliothek.werkzeuge
-        ):
+        # Was räumen, planen, Konturen fräsen kann – nicht ein Senker, Gewindebohrer, Fasenfräser
+        # (nach „Kegelsenker anlegen“ in einer leeren Verwaltung verschwand sonst der Kasten,
+        # obwohl kein Fräser da war; Zweifler 2026-11-27).
+        fraeser = (wz.SCHAFTFRAESER, wz.KUGELFRAESER, wz.TORUSFRAESER, wz.PLANFRAESER)
+        if self.bibliothek is not None and any(w.art in fraeser for w in self.bibliothek.werkzeuge):
             # Es gibt Fräser – nur keinen für diese Strategie (ein Kugelfräser für die Kehle):
             # „Beispiel-Werkzeuge anlegen“ legte sonst die Starterkiste ein zweites Mal an (T8–T11).
             return False
