@@ -12,6 +12,42 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-08 rohr-ungeschwenkt-unter-traori
+
+### EINGELESEN
+- Manuels Ablauf vom 2026-11-21 (wörtlich in P-2026-11-21-08): Rohr im nicht genau ausgerichteten Futter
+  auf dem waagerechten Rundtisch, „über 4 punkte die mitte des rohreres und die z oben an der strin“, dann
+  A 90° schwenken und fahren; „theoretisch muss das nicht mal mittig sein“.
+
+### DATEIEN
+- `camaddon/schwenken.py` (lage_unter_transformation, lage_trafo_grund), `camaddon/postprozessor.py`,
+  `camaddon/steuerung.py` (rohr_transformation), `camaddon/einrichtblatt.py`, `camaddon/reichweite.py`,
+  Programm- und Prüffenster, `help/*/vierachs.html`, `translations/*.json`,
+  `tests/test_vierachs_geschwenkt.py`, `tests/gui/szenario_vierachs_geschwenkt.py`,
+  `docs/OFFENE_FRAGEN.md`, `package.xml` 0.394.0.
+
+### ERGEBNIS
+- „Rohr ungeschwenkt einrichten“ schreibt die Sätze jetzt unter der 5-Achs-Transformation der Steuerung:
+  Siemens TRAORI … TRAFOOF, Heidenhain M128/M129 (iTNC 530) bzw. FUNCTION TCPM (TNC 640). X/Y/Z zählen die
+  Spitze im Werkstück ab G54 (ungeschwenkt angetastet: Rohrmitte, Z oben an der Stirn der Stange), C und F
+  in jedem Satz, kein G93; Eilgänge unter der Transformation als G1 mit Eilganggeschwindigkeit (gerade im
+  Werkstück, unabhängig von RTLION). Der Weg mit CYCLE800/PLANE SPATIAL + C entfällt.
+- Haken an Siemens/Heidenhain **vorbelegt an** (Manuels Einrichten ist der Standard); Steuerungen ohne
+  Transformation (Fanuc, Haas, LinuxCNC, Mazak) bleiben bei „Nullpunkt nach dem Schwenken“, mit Satz.
+  Ohne Haken: Zeile für Zeile wie vorher.
+- Nachgerechnet (Bauer und Zweifler je mit eigener Kinematik, Satz für Satz): Spitze höchstens 0,0008 mm
+  neben der Bahn; Rohr 5 mm neben C und 5 mm tiefer gespannt, dasselbe Programm, nur G54 neu: ebenso.
+  Gegenprobe ohne Transformation 204,5 mm daneben; der alte Weg mit 5 mm außermittig 9,90 mm daneben.
+  Alle Übergänge mindestens 2,0 mm von Rohteil und Futter (Spitze; Halter/Spindel nicht gerechnet).
+  140 Programme anderer Maschinen/Steuerungen byte-gleich (eine Heidenhain-Datei: nur Kommentarumbruch).
+- Fund „falsch“ behoben: Einrichtblatt und Prüffenster entschieden nur nach der Steuerung, das Programm
+  auch nach dem Inhalt des Jobs (Ebene 3+2 im selben Programm → fällt zurück) – jetzt eine Entscheidung.
+- Nur gerechnet, an keiner Steuerung belegt: dass das Werkstück-Koordinatensystem unter TRAORI/M128 mit dem
+  Tisch dreht und G54 bei A 0 C 0 gilt (dieselbe Annahme wie die Simultan-Ausgabe). Frage 1 in
+  OFFENE_FRAGEN: hat Manuels alte 840D TRAORI?
+- Geprüft nach der Übernahme im Wochen-Build 26.11.: test_vierachs_geschwenkt, test_postprozessor,
+  test_einrichtblatt, test_programmkopf, test_sprache, test_programm_pruefen, test_goldene_bahnen,
+  test_vierachs_vierte_achse, szenario_vierachs_geschwenkt (Bild 6_programm_an angesehen).
 ## P-2026-11-27-07 auftrag-schraege-bohrung-3achs
 
 ### EINGELESEN

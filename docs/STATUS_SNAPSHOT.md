@@ -537,7 +537,7 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
   (Ø 100 × 30, Bohrung Ø 50 um 3° geneigt) an der 3-Achs-Fräse: vorbohren, vorarbeiten, Wand mit einem
   Werkzeug, das unter den Überhang reicht (Simtek-Vollradius-Scheibe und alle anderen); wörtlich im Verlauf
   P-2026-11-27-07.
-- `traori` – Rohr ungeschwenkt einrichten unter TRAORI / M128 (P-2026-11-21-08).
+- `traori` – **erledigt in 0.394.0** (P-2026-11-27-08); Frage 1 in OFFENE_FRAGEN (hat die 840D TRAORI?).
 Danach: Hobeln an der Drehmaschine (C4 + C1).
 
 **Stand beim Anhalten am 2026-11-21 (Manuel: „zum ende kommen und den update post … und dann ruhen“):**
