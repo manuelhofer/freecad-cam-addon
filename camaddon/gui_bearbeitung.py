@@ -13094,7 +13094,9 @@ class BearbeitungPanel:
         if gross is None or float(klein.durchmesser) >= float(gross.durchmesser) - 1e-6:
             return
         waende = rest.s.flaechen_fuer(form, self.gewaehlte)
-        bohrungen = {b.name for b in bb.bohrungen(form, waende)}
+        # Mit den anderen Stücken einer Wand aus Halbzylindern (STEP, Bohrung.teile) – sonst
+        # galt die zweite Hälfte als Rundung kleiner als der Fräser.
+        bohrungen = {n for b in bb.bohrungen(form, waende) for n in (b.name, *b.teile)}
         radius = float(gross.durchmesser) / 2
         if any(
             r < radius - 1e-6 and name not in bohrungen
@@ -13163,6 +13165,16 @@ class BearbeitungPanel:
                 weg |= set(self._durch_waende(form))
             weg |= {f for f in flaechen if f not in weg and self._ohne_rohteil(form, f)}
             return [f for f in flaechen if f not in weg]
+        if block is self.rest:
+            # Die Wände der Bohrungen, die ein angehakter Block bohrt, fräst, reibt oder schneidet,
+            # fährt das Restmaterial nicht nach: An der Platte mit vier Ø 7 aus Halbzylindern lief
+            # es nach „Bohrer Ø 7 anlegen“ zu 100 % durch die Luft (52 mm, Alltagsteile
+            # 2026-11-27). Wie bei der Kontur – außer einer wetteifert um genau dieselben Flächen.
+            weg = set()
+            for anderer in (self.bohren, self.bohrung, self.reiben, self.gewinde):
+                if anderer.aktiv() and not self._gleiche_flaechen(block, form, anderer):
+                    weg |= set(self._eigene(anderer, form))
+            return [f for f in flaechen if f not in weg] if weg else flaechen
         if block is self.schlichten3d and self._spirale_nach_flanke(form):
             # Die Flanke schruppt die Wände unter dem Rand mit Aufmaß, die Spirale macht sie fertig.
             return flaechen + [f for f in self._spirale_nach_flanke(form) if f not in flaechen]
