@@ -145,6 +145,12 @@ GRUPPEN = (
             "spindel_achse_ein",
             "spindel_achse_satz",
             "spindel_achse_aus",
+            # An der Drehmaschine statt der Spindel der Werkzeugantrieb (hobeln_drehmaschine).
+            "werkzeug_winkel_vor",
+            "werkzeug_winkel_satz",
+            "werkzeug_achse_ein",
+            "werkzeug_achse_satz",
+            "werkzeug_achse_aus",
         ),
     ),
 )
@@ -248,6 +254,9 @@ HAKEN_VON = {
     "spindel_achse_ein": "spindel_achse",
     "spindel_achse_satz": "spindel_achse",
     "spindel_achse_aus": "spindel_achse",
+    "werkzeug_achse_ein": "spindel_achse",
+    "werkzeug_achse_satz": "spindel_achse",
+    "werkzeug_achse_aus": "spindel_achse",
 }
 
 
@@ -830,10 +839,14 @@ class ProgrammDialog(QtGui.QDialog):
             return False
         if feld in HOBELN_FELDER:
             # Nur, wo der Job hobelt – sonst wären es sechs Zeilen, die nichts bewirken.
+            # An der Drehmaschine richtet der Werkzeugantrieb die Klinge aus (werkzeug_…), an der
+            # Fräse die Spindel (spindel_…); der Haken „Spindel als Rundachse“ gilt für beide.
             s = self.steuerung()
-            if drehen or s.dialekt == "mpr" or not self._hat_hobeln():
+            if s.dialekt == "mpr" or not self._hat_hobeln():
                 return False
-            if feld in ("spindel_achse_ein", "spindel_achse_satz", "spindel_achse_aus"):
+            if feld != "spindel_achse" and feld.startswith("spindel_") == drehen:
+                return False
+            if feld.endswith(("_achse_ein", "_achse_satz", "_achse_aus")):
                 return not pp.spindel_achse_grund(s)  # wo es nicht geht: nur der graue Haken
             return True
         if feld in NUR_GCODE and self.steuerung().dialekt == "klartext":

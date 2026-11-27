@@ -1305,6 +1305,12 @@ class Pruefung:
 
             if st.ist_stirn(op, befehle):
                 rahmen = st.rahmen(self, aufnahme, eingespannt, nullpunkt_des_jobs)
+                from . import hobeln_drehmaschine as hd
+
+                if rahmen is not None and hd.ist_hobeln(befehle):
+                    # Dichtnut hobeln: dieselben Sätze wie im Programm – Y mit fester Hauptspindel
+                    # oder polar (hobeln_drehmaschine), nicht „C dreht mit“ der Stirnseite.
+                    return hd.befehle(befehle, rahmen)
                 if rahmen is not None:
                     job = st.job_von(op)
                     modus = st.modus(job) if job is not None else st.MIT

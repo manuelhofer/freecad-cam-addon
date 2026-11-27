@@ -3362,6 +3362,35 @@ Daraus (Lesart, nach der gebaut wird):
    ausnehmen, eigene Prüfung zählt). Vorschau: die Klinge als Strich an einigen Stellen.
 7. *Rest* – Beispielteil (Deckel mit umlaufender Nut, Radien), Hilfe de/en, Szenario, Bild.
 
+8. *An der Drehmaschine* – **gebaut (2026-11-27):** Manuel, 2026-11-15 (Frage 5): „bei mir auf der
+   maschine muss eine auser mittige eckige nut auch hobeln gehen .. und da sollte man einfach die c4
+   (hauptspindel) und die C1 (werkzeug spindel) berechnen“. Die Bahn bleibt die der Fräse (X, Y, Z
+   im Teil, „(SPINDEL w)“); `camaddon/hobeln_drehmaschine.py` macht daraus die Sätze der
+   Drehmaschine – im Programm (postprozessor, statt `stirnseite.befehle`) und im Prüffenster
+   (reichweite) gleich. Zwei Wege: **Y** – passt die konvexe Hülle der Bahn in einer festen
+   Stellung der Hauptspindel in den Rahmen von X und Y (`stirnseite.Rahmen`, Y bis zum
+   eingestellten Anteil), steht C4 dort (die nächste an 0, in 0,5°-Schritten gesucht), X/Y fahren
+   die Nut; **polar** – sonst (ohne Y, Y zu kurz): X = r, C4 = −α, Y auf der Drehachse; Sätze so
+   geteilt, dass die Schneide im Teil höchstens 0,001 mm neben der Sehne liegt; G93 mit der Zeit
+   aus dem Hub im Teil, nie kürzer als C4 mit seiner Höchstgeschwindigkeit dreht (Hinweis, wo
+   gebremst); näher als 1 mm an der Drehmitte (und durch sie) abgelehnt. Mehrere feste Stellungen
+   nacheinander nicht – dazwischen tauchte die Klinge mitten in der Nut senkrecht ein. Der Winkel
+   von C1 = Richtung im Teil + Drehung des Teils (ein Kreis um die Drehmitte: C1 steht). Im
+   Programm eigene Befehle für den Werkzeugantrieb (`werkzeug_winkel_vor/_satz`,
+   `werkzeug_achse_ein/_satz/_aus`, {n} Nummer des Antriebs, {achse} seine C-Achse aus der
+   Maschine): Siemens `SPOS[n]=DC(w)`, als Achse `M n=70`, `C1=DC(w)`, `M n=5`
+   (Programmierhandbuch Grundlagen 03/2013, Kap. 7.4: Spindeln mit Nummer adressiert, „N90 M2=70 /
+   N100 X50 C180“); die anderen Steuerungen ohne belegten Satz für den Antrieb einer Drehmaschine:
+   leer mit Hinweis. Kein TRANSMIT fürs Hobeln (die Steuerung wählte C4, der Winkel hinge davon
+   ab). Zählt die C-Achse des Antriebs gegen DIN 66217 (Haken aus), dreht das Vorzeichen um. Im
+   Assistenten (an der Stange der Drehmaschine, „Bearbeitung“ von vorn) eine Zeile im Block,
+   welcher Weg. Prüfung `tests/test_hobeln_drehmaschine.py` (Rechteck 40 × 25 R 6 8 mm
+   außermittig, Kreis R 12 außermittig; mit Y, ohne Y, kurzes Y; das Siemens-Programm mit eigener
+   Kinematik gelesen: Schneide ≤ 0,0009 mm neben der Bahn, Klinge ≤ 0,005° neben der Richtung,
+   Luft zur Wand ≥ 0,009 mm; Gegenprobe ohne C4 im Winkel: 180°, 0,15 mm in der Wand), Szenario
+   `tests/gui/szenario_hobeln_drehmaschine.py`. Offen: ob C1 an Manuels CLX mit steigender Zahl
+   gegen den Uhrzeigersinn dreht (von vorn gesehen, DIN) – das sagt nur die Maschine.
+
 **Vorsicht (nicht belegt):** wie viel die stehende Spindel aushält – in die Hilfe schreiben, nicht
 verschweigen. Ob die 840D powerline TANG hat und die Spindel als Folgeachse nimmt, zeigt nur die
 Maschine; der Grundweg (Winkel je Satz) braucht beides nicht.

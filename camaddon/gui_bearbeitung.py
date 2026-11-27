@@ -4890,6 +4890,7 @@ class _Hobeln(_Strategie):
             "vorgefraest": set(werte["vorgefraest"]) if "vorgefraest" in werte else None,
             "oben": werte.get("oben"),
             "aus_dem_vollen": not werte.get("vorfraesen"),
+            "drehmaschine": werte.get("drehmaschine"),
         }
 
     def vorschau(self, job, werkzeug, werte, flaechen):
@@ -4928,6 +4929,8 @@ class _Hobeln(_Strategie):
             zeilen.append(tr("ba.hobeln.nicht", name=name, grund=grund))
         if len(bahn.je_nut) > 1:
             zeilen.append(tr("ba.ringnut.zusammen", zeit=zeit))
+        if getattr(bahn, "weg", ""):  # an der Drehmaschine: welcher Weg (hobeln_drehmaschine)
+            zeilen.append(bahn.weg)
         return "<br>".join(html.escape(z, quote=False) for z in zeilen)
 
     def lege_an(self, job, tc, werte, flaechen):
@@ -11724,9 +11727,11 @@ class BearbeitungPanel:
                 zusatz["boden_rest"] = reste
             return zusatz or None
         if block is self.hobeln:
+            dreh = self._hobel_drehmaschine()  # an der Stirn der Drehmaschine: welcher Weg
             if not self._hobeln_vorfraesen():
-                return {"oben": self._hobel_oben(form)}  # aus dem Vollen
+                return {"oben": self._hobel_oben(form), "drehmaschine": dreh}  # aus dem Vollen
             return {
+                "drehmaschine": dreh,
                 "wand_aufmass": self._hobel_wand_aufmass(form),
                 "vorgefraest": tuple(sorted(self._hobel_vorgefraest(form))),
                 "oben": self._hobel_oben(form),
@@ -12193,6 +12198,35 @@ class BearbeitungPanel:
         """Ist „Vorher fräsen, Rest hobeln“ am Block „Dichtnut hobeln“ angehakt?"""
         kasten = self.hobeln.haken_felder.get("vorfraesen")
         return kasten is not None and kasten.isChecked()
+
+    def _hobel_drehmaschine(self):
+        """An der Stirn der Drehmaschine (W-025, hobeln_drehmaschine): {rahmen, haupt, werkzeug} –
+        der Rahmen von X und Y (stirnseite.Rahmen) und die Namen der Hauptspindel und des
+        Werkzeugantriebs („C4“, „C1“) für die Zeile, welcher Weg die Nut fährt. None an der Fräse.
+        Je Maschinendatei einmal gerechnet (die Kinematik dauert)."""
+        if self.job is None or not stangen_job(self.job) or not drehmaschine_stirn(self.job):
+            return None
+        datei = rw.gemerkte_maschine(self.job)
+        gemerkt = getattr(self, "_hobel_dreh_gemerkt", {})
+        if datei not in gemerkt:
+            try:
+                info = pp.maschineninfo(self.job)
+            except Exception:  # noqa: BLE001 – ohne lesbare Maschine: keine Zeile
+                info = None
+            gemerkt[datei] = info
+            self._hobel_dreh_gemerkt = gemerkt
+        info = gemerkt[datei]
+        if info is None or info.stirn is None:
+            return None
+        werkzeug = self.hobeln.fraeser()
+        antrieb = info.angetrieben.get(int(getattr(werkzeug, "nummer", 0) or 0), "")
+        if not antrieb and info.antrieb_c:
+            antrieb = sorted(info.antrieb_c)[0]
+        return {
+            "rahmen": info.stirn,
+            "haupt": info.rundachsen.get("C", "C"),
+            "werkzeug": info.antrieb_c.get(antrieb, "C"),
+        }
 
     def _hobel_oben(self, form):
         """Die Oberkante des Materials über den Dichtnuten: die Oberkante der Wände, wenn das

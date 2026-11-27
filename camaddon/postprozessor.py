@@ -163,6 +163,18 @@ class Steuerung:
     # B-63534EN/02, 4.4 S. 46)? Dann bekommt jeder Satz mit Winkel ein F, mit dem X, Y, Z im
     # Vorschub des Jobs fahren. Siemens nein: F gilt den Geometrieachsen (FGROUP-Grundstellung).
     spindel_achse_f_mit: bool = False
+    # Dasselbe an der Drehmaschine (hobeln_drehmaschine; Manuel, 2026-11-15: „die c4 (hauptspindel)
+    # und die C1 (werkzeug spindel) berechnen“): Die Klinge sitzt im angetriebenen Werkzeug, die
+    # Hauptspindel dreht das Teil – orientiert wird der Werkzeugantrieb, nicht die Spindel, die
+    # „SPOS“ ohne Nummer meint (an der Drehmaschine die Hauptspindel). {n} die Nummer des Antriebs
+    # (S1 → 1), {achse} der Name seiner C-Achse aus den Maschinendaten („C1“), {w} {wf} {w0} wie
+    # oben.
+    # Leer: die Steuerung kann es nicht oder der Befehl ist einzutragen (Hinweis).
+    werkzeug_winkel_vor: str = ""
+    werkzeug_winkel_satz: str = ""
+    werkzeug_achse_ein: str = ""
+    werkzeug_achse_satz: str = ""
+    werkzeug_achse_aus: str = ""
     taster: str = ""
     taster_ein: str = ""
     taster_aus: str = ""
@@ -467,6 +479,11 @@ BEFEHLSFELDER = (
     "spindel_achse_ein",
     "spindel_achse_satz",
     "spindel_achse_aus",
+    "werkzeug_winkel_vor",
+    "werkzeug_winkel_satz",
+    "werkzeug_achse_ein",
+    "werkzeug_achse_satz",
+    "werkzeug_achse_aus",
     "taster",
     "taster_ein",
     "taster_aus",
@@ -1257,6 +1274,29 @@ for _kennung, (_ein, _satz, _aus, _hersteller_felder, _f_mit) in _SPINDEL_ACHSE.
     )
 
 
+# An der Drehmaschine (hobeln_drehmaschine): der Werkzeugantrieb mit seiner Nummer. Siemens
+# adressiert jede Spindel mit ihrer Nummer – „SPOS[n]=…“ positioniert die Spindel n, „M n=70“
+# schaltet sie in den Achsbetrieb, danach fährt sie unter dem Namen ihrer Achse („N90 M2=70 / N100
+# X50 C180“, Programmierhandbuch Grundlagen 03/2013, Kap. 7.4, S. 115–120, wie oben); M n=5 zurück.
+# Die anderen Steuerungen: kein belegter Satz für den Antrieb einer Drehmaschine (Fanuc, Haas,
+# Mazak: ein M-Befehl des Maschinenherstellers) – leer, das Programm sagt es (pp.hinweis
+# .werkzeug_winkel).
+WERKZEUG_HOBELN_FELDER = (
+    "werkzeug_winkel_vor",
+    "werkzeug_winkel_satz",
+    "werkzeug_achse_ein",
+    "werkzeug_achse_satz",
+    "werkzeug_achse_aus",
+)
+STEUERUNGEN["siemens"] = dataclasses.replace(
+    STEUERUNGEN["siemens"],
+    werkzeug_winkel_satz=" SPOS[{n}]=DC({w})",
+    werkzeug_achse_ein="M{n}=70",
+    werkzeug_achse_satz="{achse}=DC({w})",
+    werkzeug_achse_aus="M{n}=5",
+)
+
+
 def spindel_achse_grund(s):
     """Warum die Spindel an dieser Steuerung nicht als Rundachse mitfahren kann – "" wenn sie es
     kann (mit den Befehlen, die eingetragen sind oder einzutragen sind)."""
@@ -1267,14 +1307,15 @@ def spindel_achse_grund(s):
     return ""
 
 
-def spindel_achse_wirksam(s):
-    """Fährt die Spindel beim Hobeln als Rundachse mit (Haken an, Ein und Satz eingetragen)?"""
-    return bool(
-        s.spindel_achse
-        and not spindel_achse_grund(s)
-        and s.spindel_achse_ein.strip()
-        and s.spindel_achse_satz.strip()
+def spindel_achse_wirksam(s, drehen=False):
+    """Fährt die Spindel beim Hobeln als Rundachse mit (Haken an, Ein und Satz eingetragen)? Mit
+    `drehen` an der Drehmaschine der Werkzeugantrieb (werkzeug_achse_ein, _satz)."""
+    ein, satz = (
+        (s.werkzeug_achse_ein, s.werkzeug_achse_satz)
+        if drehen
+        else (s.spindel_achse_ein, s.spindel_achse_satz)
     )
+    return bool(s.spindel_achse and not spindel_achse_grund(s) and ein.strip() and satz.strip())
 
 
 # Fanuc mit Roll-over der Achse (Parameter 1008 ROAx = 1): ein Absolutwert nimmt nur mit RABx = 0
@@ -1341,6 +1382,12 @@ class Maschineninfo:
     hauptspindel: str = ""  # ihre Nummer („4“ bei S4/C4); leer: keine bekannt
     hauptspindel_name: str = ""  # ihr NC-Name („S4“)
     antrieb_c: dict = field(default_factory=dict)  # Nummer des Antriebs → seine C-Achse („C1“)
+    # Nummer des Antriebs → zählt seine C-Achse nach DIN 66217 (Haken an ihrer Betriebsart)? Beim
+    # Hobeln an der Drehmaschine (hobeln_drehmaschine) dreht sonst das Vorzeichen des Winkels um.
+    antrieb_din: dict = field(default_factory=dict)
+    # °/min – so schnell dreht die C-Achse der Hauptspindel höchstens (ihre „Geschwindigkeit“);
+    # 0: unbekannt (hobeln_drehmaschine.C_GESCHWINDIGKEIT).
+    c_geschwindigkeit: float = 0.0
     schwenkdatensatz: str = ""  # Name des Schwenkdatensatzes (CYCLE800 _TC); leer: der einzige
     # U/min – die Höchstdrehzahl der Spindel, die das Werkzeug antreibt; 0: unbekannt. Darüber
     # schreibt das Programm sie und die Vorschübe im selben Maß kleiner (fz bleibt): Die
@@ -1534,6 +1581,26 @@ def feld_text(feld):
         "spindel_achse_aus": (
             tr("pp.feld.spindel_achse_aus"),
             tr("pp.feld.spindel_achse_aus.tooltip"),
+        ),
+        "werkzeug_winkel_vor": (
+            tr("pp.feld.werkzeug_winkel_vor"),
+            tr("pp.feld.werkzeug_winkel_vor.tooltip"),
+        ),
+        "werkzeug_winkel_satz": (
+            tr("pp.feld.werkzeug_winkel_satz"),
+            tr("pp.feld.werkzeug_winkel_satz.tooltip"),
+        ),
+        "werkzeug_achse_ein": (
+            tr("pp.feld.werkzeug_achse_ein"),
+            tr("pp.feld.werkzeug_achse_ein.tooltip"),
+        ),
+        "werkzeug_achse_satz": (
+            tr("pp.feld.werkzeug_achse_satz"),
+            tr("pp.feld.werkzeug_achse_satz.tooltip"),
+        ),
+        "werkzeug_achse_aus": (
+            tr("pp.feld.werkzeug_achse_aus"),
+            tr("pp.feld.werkzeug_achse_aus.tooltip"),
         ),
         "taster": (tr("pp.feld.taster"), tr("pp.feld.taster.tooltip")),
         "taster_ein": (tr("pp.feld.taster_ein"), tr("pp.feld.taster_ein.tooltip")),
@@ -2212,6 +2279,36 @@ def _korrektur_kreis(befehle, i, s, abschnitt):
     return None, None
 
 
+def _hobelbahn(befehle_):
+    """Trägt die Bahn Winkel einer Klinge (Dichtnut hobeln, „(SPINDEL …)“)? Path.Command oder
+    (Name, {…})."""
+    return any(
+        (b[0] if isinstance(b, tuple) else b.Name).startswith("(" + SPINDEL_NOTIZ) for b in befehle_
+    )
+
+
+def _werkzeug_hobeln(s, info, abschnitt, hinweise):
+    """Wie das Programm beim Hobeln an der Drehmaschine den Werkzeugantrieb stellt:
+    {n, achse, vorzeichen, vor, satz} – die Nummer des Antriebs des Werkzeugs (Maschineninfo
+    .angetrieben), der Name seiner C-Achse, −1, wenn sie gegen DIN 66217 zählt, und die Befehle
+    der Steuerung (werkzeug_winkel_vor, _satz). Ohne bekannten Antrieb: keine Befehle, ein
+    Hinweis."""
+    n = str(info.angetrieben.get(int(abschnitt.werkzeug or 0), "") or "")
+    ergebnis = {
+        "n": n,
+        "achse": info.antrieb_c.get(n, "") or (f"C{n}" if n else "C"),
+        "vorzeichen": 1.0 if info.antrieb_din.get(n, True) else -1.0,
+        "vor": s.werkzeug_winkel_vor,
+        "satz": s.werkzeug_winkel_satz,
+    }
+    if not n:
+        ergebnis.update(vor="", satz="")
+        hinweis = tr("pp.hinweis.hobeln_ohne_antrieb", operation=abschnitt.name, maschine=info.name)
+        if hinweis not in hinweise:
+            hinweise.append(hinweis)
+    return ergebnis
+
+
 def _befehl(eintrag):
     """(Name, {Adresse: Wert}) aus einem Path.Command oder einem Paar."""
     if isinstance(eintrag, tuple):
@@ -2378,6 +2475,13 @@ def programm(
                 hinweise.append(f"{abschnitt.name}: {grund}")
                 zeilen.append(_kommentar(s, f"{abschnitt.name}: {grund}"))
                 continue
+        # Dichtnut hobeln an der Stirn der Drehmaschine (hobeln_drehmaschine): Hauptspindel und
+        # Werkzeugantrieb je Satz – gerechnet hier, nicht von TRANSMIT (die Steuerung rechnete C,
+        # und der Winkel der Klinge im Teil hinge davon ab).
+        hobeln_drehen = bool(
+            abschnitt.stirn and info.drehmaschine and info.stirn is not None
+            and _hobelbahn(befehle_roh)
+        )  # fmt: skip
         transmit = bool(
             abschnitt.stirn
             and info.drehmaschine
@@ -2385,6 +2489,11 @@ def programm(
             and s.transmit
             and s.transmit_ein
         )
+        if transmit and hobeln_drehen:
+            transmit = False
+            hinweis = tr("pp.hinweis.hobeln_transmit", operation=abschnitt.name)
+            if hinweis not in hinweise:
+                hinweise.append(hinweis)
         # Mit TRANSMIT zählt X im Radius (DIAMOF) und Y ist gedacht – auch ohne Y-Achse: Bohren
         # ohne Durchmesser und ohne Achsfilter.
         info_zyklus = None if transmit else info
@@ -2393,6 +2502,26 @@ def programm(
             # Steuerung rechnet C.
             mx, my = info.stirn.mitte
             befehle_roh = [_verschoben(b, -mx, -my) for b in befehle_roh]
+        elif hobeln_drehen:
+            from . import hobeln_drehmaschine as hd
+
+            try:
+                bericht = {}
+                befehle_roh = hd.befehle(
+                    befehle_roh, info.stirn, None, info.c_geschwindigkeit or None, True, bericht
+                )
+            except ValueError as grund:
+                hinweise.append(f"{abschnitt.name}: {grund}")
+                zeilen.append(_kommentar(s, f"{abschnitt.name}: {grund}"))
+                continue
+            if bericht.get("langsamer", 1.0) < 0.99:
+                hinweise.append(
+                    tr(
+                        "pp.hinweis.hobeln_langsamer",
+                        operation=abschnitt.name,
+                        prozent=f"{100.0 * bericht['langsamer']:.0f}",
+                    )
+                )
         elif abschnitt.stirn and info.stirn is not None:
             # An der Stirnseite: Y, so weit es reicht, sonst hilft C (stirnseite).
             from . import stirnseite as st
@@ -2587,7 +2716,11 @@ def programm(
         spindel_winkel = None  # beim Hobeln: der Winkel der stehenden Spindel für den nächsten Satz
         spindel_davor = None  # … der Winkel (fortlaufend, Grad) aus der Notiz davor
         # Mit dem Haken „Spindel als Rundachse“: der Winkel als Achswort im Satz, ohne Halt.
-        achse = spindel_achse_wirksam(s)
+        # An der Drehmaschine der Werkzeugantrieb mit seiner Nummer und Achse (_werkzeug_hobeln).
+        hobeln = _werkzeug_hobeln(s, info, abschnitt, hinweise) if hobeln_drehen else None
+        achse = spindel_achse_wirksam(s, drehen=hobeln is not None)
+        if hobeln is not None and not hobeln["n"]:
+            achse = False
         achse_an = False  # schon eingeschaltet (spindel_achse_ein) in dieser Bearbeitung
         achse_davor = None  # der zuletzt geschriebene Winkel (fortlaufend) – für F (Fanuc)
         f_roh = None  # das zuletzt gelesene F der Bahn (FreeCAD: mm/s)
@@ -2619,6 +2752,8 @@ def programm(
                         roh = float(text_[len(SPINDEL_NOTIZ) :])
                     except ValueError:
                         roh = None
+                    if hobeln is not None and roh is not None:
+                        roh *= hobeln["vorzeichen"]  # der Antrieb zählt gegen DIN 66217
                     if achse:
                         # Die Spindel fährt den Winkel im Satz als Achse (fortlaufend) – vom Winkel
                         # davor linear bis auf den des Satzes, keine Mitte nötig.
@@ -2626,21 +2761,27 @@ def programm(
                         continue
                     if s.spindel_achse and "spindel_achse" not in gesehen:
                         gesehen.add("spindel_achse")  # Haken an, aber nicht möglich: der Grundweg
-                        grund = spindel_achse_grund(s) or tr(
-                            "pp.hinweis.spindel_achse_fehlt", steuerung=s.name
-                        )
+                        if hobeln:
+                            fehlt = tr("pp.hinweis.werkzeug_achse_fehlt", steuerung=s.name)
+                        else:
+                            fehlt = tr("pp.hinweis.spindel_achse_fehlt", steuerung=s.name)
+                        grund = spindel_achse_grund(s) or fehlt
                         hinweise.append(grund)
                     spindel_winkel = None if roh is None else roh % 360.0
-                    if roh is not None and s.spindel_winkel_vor and spindel_davor is not None:
+                    winkel_vor = hobeln["vor"] if hobeln else s.spindel_winkel_vor
+                    winkel_satz = hobeln["satz"] if hobeln else s.spindel_winkel_satz
+                    if roh is not None and winkel_vor and spindel_davor is not None:
                         # Wer vor dem Satz dreht, dreht am alten Punkt: auf die Mitte zwischen dem
                         # Winkel davor und dem des Satzes – mit dem des Satzes schwenkte die Klinge
                         # dort einen ganzen Satzschritt voraus (am Deckel, b 3,5 × 1,1, R 12: ihre
                         # hintere Ecke 0,032 mm in der Wand; hobeln_bahn._klinge_luft rechnet so).
                         spindel_winkel = ((spindel_davor + roh) / 2.0) % 360.0
                     spindel_davor = roh
-                    if not (s.spindel_winkel_vor or s.spindel_winkel_satz):
+                    if not (winkel_vor or winkel_satz):
                         if s.kennung in SPINDEL_WINKEL_NIE:
                             hinweis = tr("pp.hinweis.spindel_winkel_nie", steuerung=s.name)
+                        elif hobeln is not None:
+                            hinweis = tr("pp.hinweis.werkzeug_winkel", steuerung=s.name)
                         else:
                             hinweis = tr("pp.hinweis.spindel_winkel", steuerung=s.name)
                         if hinweis not in hinweise:
@@ -2834,7 +2975,7 @@ def programm(
                 woerter.append(laenge_offen)
                 laenge_offen = ""
             weg = _weg(stand, parameter) if bewegung else 0.0
-            if achse and bewegung and s.spindel_achse_f_mit:
+            if achse and bewegung and s.spindel_achse_f_mit and hobeln is None:
                 if "F" in parameter and float(parameter["F"]) > 0.0:
                     f_roh = float(parameter["F"])
                 if achse_an and gross not in ("G0", "G00") and f_roh is not None and not g93:
@@ -2944,20 +3085,28 @@ def programm(
                 woerter.append(_wort(s, _adresse(s, adresse, info), _zahl(wert, stellen)))
             if spindel_winkel is not None and bewegung and achse:
                 werte_w = _winkel_werte(spindel_winkel)
+                if hobeln is not None:
+                    werte_w.update(n=hobeln["n"], achse=hobeln["achse"])
+                felder_achse = (
+                    ("werkzeug_achse_ein", "werkzeug_achse_satz", "werkzeug_achse_aus")
+                    if hobeln is not None
+                    else ("spindel_achse_ein", "spindel_achse_satz", "spindel_achse_aus")
+                )
+                achse_satz = getattr(s, felder_achse[1])
                 if not achse_an:  # vor dem ersten Satz mit Winkel: die Spindel wird Achse
-                    for feld_ in ("spindel_achse_ein", "spindel_achse_satz", "spindel_achse_aus"):
+                    for feld_ in felder_achse:
                         _hersteller(s, feld_, hinweise, gesehen, zeilen)
-                    warnung = spindel_achse_warnung(s)
+                    warnung = spindel_achse_warnung(s) if hobeln is None else ""
                     if warnung and "spindel_achse_rollover" not in gesehen:
                         gesehen.add("spindel_achse_rollover")  # im Fenster und für den Einrichter
                         hinweise.append(warnung)
                         if s.kommentare:
                             zeilen.append(_kommentar(s, warnung))
-                    zeilen.extend(_zeilen(_fuellen(s.spindel_achse_ein, **werte_w)))
+                    zeilen.extend(_zeilen(_fuellen(getattr(s, felder_achse[0]), **werte_w)))
                     achse_an = True
-                woerter.append(_fuellen(s.spindel_achse_satz, **werte_w).strip())
+                woerter.append(_fuellen(achse_satz, **werte_w).strip())
                 zu_gross = s.zahl_max and abs(spindel_winkel) > s.zahl_max
-                if zu_gross and "{wf}" in s.spindel_achse_satz and "zahl_max" not in gesehen:
+                if zu_gross and "{wf}" in achse_satz and "zahl_max" not in gesehen:
                     gesehen.add("zahl_max")  # fortlaufend über ±99999.999 (Fanuc): ein Alarm
                     hinweise.append(
                         tr(
@@ -2973,10 +3122,13 @@ def programm(
             if spindel_winkel is not None and bewegung:
                 w_text = _zahl(spindel_winkel, 3)
                 w_ganz = str(int(round(spindel_winkel)) % 360)
-                if s.spindel_winkel_vor:
-                    zeilen.extend(_zeilen(_fuellen(s.spindel_winkel_vor, w=w_text, w0=w_ganz)))
-                if s.spindel_winkel_satz:
-                    woerter.append(_fuellen(s.spindel_winkel_satz, w=w_text, w0=w_ganz).strip())
+                extra = {"n": hobeln["n"], "achse": hobeln["achse"]} if hobeln else {}
+                vor_ = hobeln["vor"] if hobeln else s.spindel_winkel_vor
+                satz_ = hobeln["satz"] if hobeln else s.spindel_winkel_satz
+                if vor_:
+                    zeilen.extend(_zeilen(_fuellen(vor_, w=w_text, w0=w_ganz, **extra)))
+                if satz_:
+                    woerter.append(_fuellen(satz_, w=w_text, w0=w_ganz, **extra).strip())
                 spindel_winkel = None
             zeile = " ".join(woerter)
             if gross in ("G0", "G00") and zeilen and zeilen[-1] == zeile:
@@ -2987,7 +3139,9 @@ def programm(
                 if vorschau is not None and saetze >= vorschau:
                     zeilen.append(_kommentar(s, tr("pp.vorschau_ende")))
                     return fertig(zeilen, saetze)
-        if achse_an:  # nach dem Hobeln: die Spindel wieder im Drehzahlbetrieb
+        if achse_an and hobeln is not None:  # der Werkzeugantrieb wieder im Drehzahlbetrieb
+            zeilen.extend(_zeilen(_fuellen(s.werkzeug_achse_aus, n=hobeln["n"])))
+        elif achse_an:  # nach dem Hobeln: die Spindel wieder im Drehzahlbetrieb
             zeilen.extend(_zeilen(s.spindel_achse_aus))
         if transmit:
             zeilen.extend(_zeilen(s.transmit_aus))
@@ -4038,6 +4192,10 @@ def _info_aus(dok, m, msp):
         for spindel, c in spindeln.antriebe:
             if c is not None and m.nc_nummer(spindel):
                 info.antrieb_c[m.nc_nummer(spindel)] = c.NcName.strip()
+                info.antrieb_din[m.nc_nummer(spindel)] = bool(getattr(c, "NachDin", True))
+        if spindeln.haupt_c is not None:
+            u_min = float(getattr(spindeln.haupt_c, "Geschwindigkeit", 0.0) or 0.0)
+            info.c_geschwindigkeit = u_min * 360.0
 
         def hochlauf(ba):
             return max(0.0, float(getattr(ba, "Hochlaufzeit", 0.0) or 0.0)) if ba else 0.0

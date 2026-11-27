@@ -384,18 +384,21 @@ class Hobelvorschau:
     zeit: float  # Minuten
     geplant: list = None  # aus einem Nebenrechner: hobeln_bahn.geplant() fürs Fenster
     zeit_mit: tuple = None  # (Vorschub, Eintauchen) mm/min, mit denen `zeit` gerechnet ist
+    weg: str = ""  # an der Drehmaschine: welcher Weg die Nut fährt (hobeln_drehmaschine.Weg.text)
 
 
 def vorschau(job, werkzeug, flaechen, zustellung=ZUSTELLUNG, rest=REST, leerumlaeufe=1,
              vorschub=0.0, eintauchen=0.0, wand_aufmass=0.0, vorgefraest=None, oben=None,
-             aus_dem_vollen=True):  # fmt: skip
+             aus_dem_vollen=True, drehmaschine=None):  # fmt: skip
     """Die Hobelbahn für den Assistenten (gui_bearbeitung) – je gewählte Nut planen(), mehrere
     gleichzeitig (_nuten_verteilt); im Fenster in einem Nebenrechner (bearbeitung_vorschau.hobeln),
     die Nuten dann als Unteraufträge. Nuten, die nicht gehen, mit ihrem Satz in `nicht_passend`;
     geht keine, ValueError mit dem ersten Satz. `oben`: die Oberkante des Materials über den Nuten
     (None: das Rohteil). `aus_dem_vollen`: die ganze Nut ab `oben`; sonst nur `rest` über dem
     Grund, und `vorgefraest` sind die Gründe, die ein Block davor bis auf den Rest fräst (None:
-    nicht prüfen) – die anderen gehen nicht; `wand_aufmass` zählt nur dann."""
+    nicht prüfen) – die anderen gehen nicht; `wand_aufmass` zählt nur dann. `drehmaschine`: an
+    der Stirn der Drehmaschine {rahmen, haupt, werkzeug} (gui_bearbeitung._hobel_drehmaschine) –
+    dann sagt `weg`, wie sie die Nuten fährt (hobeln_drehmaschine.weg_waehlen)."""
     form_teil = vs._teil(job.Model.Group)
     gewaehlt = list(flaechen)
     alle = [n for n in hb.alle_hobelnuten(form_teil) if set(n.flaechen) & set(gewaehlt)]
@@ -449,7 +452,23 @@ def vorschau(job, werkzeug, flaechen, zustellung=ZUSTELLUNG, rest=REST, leerumla
         fehler.daten = {"waende": waende}  # der Assistent bietet „Schlichten danach“ an
         raise fehler
     zeit = _zeit_hintereinander(saetze, w)
-    return Hobelvorschau(punkte, je_nut, nicht, namen_, zeit, zeit_mit=(w.vorschub, w.eintauchen))
+    return Hobelvorschau(
+        punkte, je_nut, nicht, namen_, zeit, zeit_mit=(w.vorschub, w.eintauchen),
+        weg=_weg_text(punkte, drehmaschine),
+    )  # fmt: skip
+
+
+def _weg_text(punkte, drehmaschine):
+    """Die Zeile zum Weg an der Drehmaschine (hobeln_drehmaschine) – "" an der Fräse."""
+    if not drehmaschine or drehmaschine.get("rahmen") is None:
+        return ""
+    from . import hobeln_drehmaschine as hd
+
+    try:
+        weg = hd.weg_waehlen([(p.x, p.y) for p in punkte], drehmaschine["rahmen"])
+    except ValueError as grund:
+        return tr("ba.hobeln.weg_fehlt", grund=str(grund))
+    return weg.text(drehmaschine.get("haupt", "C"), drehmaschine.get("werkzeug", "C"))
 
 
 def _zeit_hintereinander(je_nut, w):

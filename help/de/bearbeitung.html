@@ -1215,6 +1215,22 @@ Block.</li>
 <p><b>Vorsicht:</b> Wie viel Last die <b>stehende Spindel</b> aushält, ist nicht belegt – kein
 Hersteller nennt einen Wert. Am ersten Teil langsam fahren (Vorschub-Override) und die Zustellung
 klein lassen.</p>
+<p><b>An der Drehmaschine</b> (das Teil im Futter, die Nut in der Stirn – auch eckig und
+außermittig, was Stechdrehen nicht kann): Das Stoßwerkzeug sitzt axial im angetriebenen Werkzeug;
+die Werkzeugspindel (z. B. C1) stellt die Klinge, die Hauptspindel (z. B. C4) hält oder dreht
+das Teil. Eine Zeile im Block sagt, welcher Weg es wird:</p>
+<ul>
+<li><b>Mit Y:</b> Passt die ganze Nut in den Y-Weg (so viel Prozent, wie an der Y-Achse
+eingestellt), steht C4 fest – auf dem Winkel nächst 0, der sie hineinbringt –, X und Y fahren die
+Nut wie an der Fräse.</li>
+<li><b>Polar:</b> ohne Y oder wenn Y nirgends reicht. C4 dreht das Teil, X fährt radial; der
+Winkel von C1 ist die Fahrtrichtung im mitdrehenden Teil, um C4 gedreht – bei einem Kreis um die
+Drehmitte steht C1 still. Nahe der Drehmitte dreht C4 schnell: Die Klinge fährt dort langsamer,
+damit C4 nicht schneller muss, als die Maschine kann (im Programm ein Hinweis); näher als 1 mm
+oder durch die Mitte geht polar nicht.</li>
+</ul>
+<p>Mehrere feste Stellungen von C4 nacheinander gibt es nicht: Die Klinge müsste dazwischen mitten
+in der Nut senkrecht wieder hinein.</p>
 
 <h3>Ein STL aus einer N-Eck-Stange</h3>
 <p>Ein Netz (STL) anklicken und <b>Bearbeitung</b>: Im Fenster „STL als Teil“ steht unten

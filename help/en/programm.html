@@ -299,6 +299,18 @@ as an axis. Tangential control (Siemens TANG) and normal direction control (Fanu
 not built in: both make a rotary axis follow the path; none of the manuals says the main spindle
 may be that axis. <b>No manufacturer states how much a stationary spindle can take – go slowly on
 the first part, with little infeed and feed override, first in the air.</b></p>
+<p><b>On the lathe</b> it is not the spindle that sets the blade but the tool drive the slotting
+tool sits in – “SPOS” without a number would hit the main spindle there. So other commands apply
+here: <b>Orient the tool drive before / in the block</b> and, with the tick box above, <b>Tool
+drive as axis on / in the block / off</b>; <code>{n}</code> is the drive number (S1 → 1),
+<code>{achse}</code> the name of its C axis from the machine (C1). Siemens: “SPOS[{n}]=DC({w})” in
+the block, as an axis “M{n}=70”, “{achse}=DC({w})”, “M{n}=5”. The main spindle stays put (with Y) or
+turns along as C4 (polar, in G93); the C1 angle is the direction of the groove in the part plus
+the rotation of C4. TRANSMIT does not apply to planing – the program must know where C4 is. For
+Fanuc, Haas, Mazak, LinuxCNC and Mach no command for the drive of a lathe is documented: enter
+what the machine builder specifies – until then the program says the angle is missing. If the
+drive's C axis counts against DIN 66217 (tick “turns per DIN 66217” off), the program writes the
+angle with the opposite sign.</p>
 
 <a name="c_achse"></a>
 <h3>C axis (lathe)</h3>
