@@ -61,6 +61,8 @@ class Bohrung:
     z_unten: float  # Grund der Wand
     durch: bool  # unter dem Grund ist kein Material
     spitze: float = 0.0  # Grad: Unten schließt ein Kegel an wie die Spitze eines Bohrers; 0 nicht
+    # Die anderen Flächen derselben Wand („Face8“, …), wenn sie aus Stücken besteht (_teile_der_wand)
+    teile: tuple = ()
 
 
 @dataclass
@@ -116,13 +118,17 @@ class Bohrbahn:
 
 def bohrungen(form, namen=None):
     """[Bohrung] – die senkrechten Zylinderflächen des Teils (nur `namen`, wenn gegeben), deren
-    Material außen liegt, ganz herum."""
+    Material außen liegt, ganz herum – auch eine Wand aus mehreren Stücken (_teile_der_wand), dann
+    einmal, unter dem Namen des ersten Stücks (die anderen in Bohrung.teile)."""
     import FreeCAD
     import Part
 
     ergebnis = []
+    schon = set()  # Stücke einer Wand, die schon als Bohrung dabei ist
     for nummer, flaeche in ft.mit_namen(form, namen):
         name = f"Face{nummer + 1}"
+        if name in schon:
+            continue
         flaeche_ = flaeche.Surface
         if not isinstance(flaeche_, Part.Cylinder):
             continue
@@ -130,8 +136,12 @@ def bohrungen(form, namen=None):
         if abs(abs(achse.z) - 1.0) > 1e-6:
             continue
         u0, u1, v0, v1 = flaeche.ParameterRange
+        teile = ()
         if u1 - u0 < 2 * math.pi - 1e-6:
-            continue  # nur ein Stück eines Zylinders: keine ganze Bohrung
+            # Nur ein Stück eines Zylinders: eine Bohrung, wenn die Stücke daneben sie schließen.
+            teile = _teile_der_wand(form, flaeche, u1 - u0)
+            if teile is None:
+                continue
         mitte = flaeche_.Center
         punkt = flaeche.valueAt((u0 + u1) / 2, (v0 + v1) / 2)
         normale = flaeche.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
@@ -161,9 +171,61 @@ def bohrungen(form, namen=None):
                 z_unten,
                 durch,
                 spitze,
+                teile,
             )
         )
+        schon.update(teile)
     return ergebnis
+
+
+def _teile_der_wand(form, flaeche, bogen):
+    """Die Namen der anderen Stücke derselben Wand, wenn die senkrechte Zylinderfläche `flaeche`
+    (über den Winkel `bogen`) nur ein Stück ist und die Nachbarn mit gleicher Achse, gleichem
+    Radius und gleicher Höhe sie ganz herum schließen; None sonst. So schreiben viele CAD-Systeme
+    eine Bohrung ins STEP: zwei Halbzylinder (oft mit der Achse nach unten). Bis 0.397.2 war das
+    keine Bohrung: Am echten Teil (Platte, 4 × Ø 7 durch, 8 dick) blieb „Bohrung fräsen“ weg, das
+    Restmaterial tauchte je Loch 8 mm senkrecht ins Volle (Alltagsteile, 2026-11-27)."""
+    import Part
+
+    zyl = flaeche.Surface
+    bb = flaeche.BoundBox
+
+    def gleich(f):
+        s = f.Surface
+        if not isinstance(s, Part.Cylinder) or abs(abs(s.Axis.z) - 1.0) > 1e-6:
+            return False
+        if abs(s.Radius - zyl.Radius) > 1e-5:
+            return False
+        if math.hypot(s.Center.x - zyl.Center.x, s.Center.y - zyl.Center.y) > 1e-5:
+            return False
+        b = f.BoundBox
+        return abs(b.ZMin - bb.ZMin) < 1e-5 and abs(b.ZMax - bb.ZMax) < 1e-5
+
+    gefunden = [flaeche]
+    offen = [flaeche]
+    try:
+        while offen:
+            jetzt = offen.pop()
+            for kante in jetzt.Edges:
+                for nachbar in form.ancestorsOfType(kante, Part.Face):
+                    if any(nachbar.isSame(g) for g in gefunden) or not gleich(nachbar):
+                        continue
+                    gefunden.append(nachbar)
+                    offen.append(nachbar)
+                    u0, u1 = nachbar.ParameterRange[:2]
+                    bogen += u1 - u0
+    except Exception:  # noqa: BLE001 – keine Form mit Kanten und Flächen
+        return None
+    if len(gefunden) < 2 or bogen < 2 * math.pi - 1e-6:
+        return None
+    alle = _flaechen_von(form)
+    namen = []
+    for teil in gefunden[1:]:
+        nummer = next((i for i, f in enumerate(alle) if f.isSame(teil)), None)
+        if nummer is None:
+            return None
+        namen.append(f"Face{nummer + 1}")
+    return tuple(sorted(namen, key=lambda n: int(n[4:])))
 
 
 def _unter_dem_rand(form, mitte, radius, z_oben):
@@ -648,5 +710,12 @@ def planen(werte, liste, stand=None):
         raise ValueError(tr("bo.fehler.nichts"))
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
     return Bohrbahn(
-        punkte, gefraest, lagen, umlaeufe, z_min, laenge, zeit, tuple(b.name for b in zu_klein)
+        punkte,
+        gefraest,
+        lagen,
+        umlaeufe,
+        z_min,
+        laenge,
+        zeit,
+        tuple(n for b in zu_klein for n in (b.name, *b.teile)),
     )

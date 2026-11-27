@@ -90,6 +90,30 @@ stufe = stufe.cut(Part.makeCylinder(4.25, 8, V(45, 15, 4)))
 stufe = stufe.cut(Part.makeCone(4.25, 0, 2.55, V(45, 15, 4), V(0, 0, -1))).removeSplitter()
 boden = {round(2 * b.radius, 2): b.durch for b in bb.bohrungen(stufe)}
 pruefe(boden == {11.0: False, 6.6: True, 8.5: False}, f"Senkung, Spitze: durchgehend {boden}")
+# Eine Wand aus zwei Halbzylindern mit der Achse nach unten – so kommen Bohrungen oft aus STEP
+# (Alltagsteile, 2026-11-27: bis dahin keine Bohrung, das Restmaterial tauchte senkrecht hinein).
+geteilt = Part.makeBox(40, 40, 8)
+for drehung in (0, 180):
+    haelfte = Part.makeCylinder(3.5, 10, V(20, 20, 9), V(0, 0, -1), 180)
+    haelfte.rotate(V(20, 20, 0), V(0, 0, 1), drehung)
+    geteilt = geteilt.cut(haelfte)
+geteilt = Part.Solid(geteilt.Shells[0])
+haelften = [
+    f"Face{i + 1}" for i, f in enumerate(geteilt.Faces) if isinstance(f.Surface, Part.Cylinder)
+]
+ganz = bb.bohrungen(geteilt)
+zweite = bb.bohrungen(geteilt, haelften[1:])
+pruefe(
+    len(haelften) == 2
+    and len(ganz) == 1
+    and ganz[0].durch
+    and abs(ganz[0].radius - 3.5) < 1e-6
+    and {ganz[0].name, *ganz[0].teile} == set(haelften)
+    and len(bb.bohrungen(geteilt, haelften)) == 1
+    and len(zweite) == 1
+    and zweite[0].teile == (haelften[0],),
+    f"Halbzylinder {haelften}: {ganz}, nur die zweite {zweite}",
+)
 print("Bohrungen ok")
 
 
