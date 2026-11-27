@@ -110,8 +110,26 @@ def schritte(h):
     from camaddon import vierachs_flaechen as vf
     from camaddon import vierachs_rohteil as vr
 
-    h.pruefe(bool(panel._sichten), "die Sicht kam nicht vom Nebenrechner")
     achse = panel.achse()
+    h.pruefe(
+        {name for name, _s in panel._vorab_da} == {"sicht", "kanten"},
+        f"vom Nebenrechner kam nur {sorted(name for name, _s in panel._vorab_da)}",
+    )
+    from camaddon import vierachs_entgratbahn as ve
+
+    kanten_hier = ve.kanten_rechnen(
+        vr.modell(panel.job).Shape, achse.laengs, va.radial(achse), [], ve.VORSCHAU_SCHRITT
+    )
+    kanten_dort = panel._entgrat_kanten()
+    h.pruefe(
+        len(kanten_hier) == len(kanten_dort)
+        and all(
+            (k.name, k.flaechen, k.laenge, k.knick, k.fahrt, k.material, k.punkte.tobytes())
+            == (d.name, d.flaechen, d.laenge, d.knick, d.fahrt, d.material, d.punkte.tobytes())
+            for k, d in zip(kanten_hier, kanten_dort, strict=False)
+        ),
+        "Außenkanten anders als im Fenster gerechnet",
+    )
     selbst = vf.sicht(
         vf._vernetze(vr.modell(panel.job).Shape, vf.vh.TOLERANZ),
         achse.laengs,

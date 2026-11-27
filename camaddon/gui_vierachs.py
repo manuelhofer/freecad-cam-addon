@@ -828,12 +828,12 @@ class VierachsPanel:
         self._halter_auftrag = None  # stößt der Halter an (vierachs_vorschau.halter, Frage 7)
         # Ein großes Teil (vierachs_rohteil.gross; Manuels Rundgewinde, 2026-11-27: 48 s beim
         # Öffnen, 26 s bei „Weiter“, in denen das Fenster stand) vermisst ein Nebenrechner, und die
-        # Sicht für Flächen und „Plan indexiert“ rechnet einer vorab: (Teil, Form, groß?), die
-        # Aufträge dazu und die angekommenen Sichten (_sicht_schluessel → (Form, Sicht)).
+        # Sicht für Flächen und „Plan indexiert“ und die Außenkanten rechnen welche vorab:
+        # (Teil, Form, groß?), die Aufträge dazu und was angekommen ist (_vorab).
         self._gross = None
         self._vermessen_auftrag = None
-        self._sicht_auftrag = None  # (Auftrag, Schlüssel)
-        self._sichten = {}
+        self._vorab_auftraege = {}  # „sicht“/„kanten“ → (Auftrag, _vorab_schluessel)
+        self._vorab_da = {}  # (Name, Schlüssel) → (Form des Originals, Ergebnis)
         self._vorwaermen()
         self._vorschau_ergebnisse = {}
         self._vorschau_gruende = {}
@@ -1275,7 +1275,7 @@ class VierachsPanel:
         vermessen = self._vermessen_auftrag
         return (
             (vermessen is not None and not vermessen.erledigt)
-            or self._sicht_wartet()
+            or self._vorab_wartet()
             or self.rundgewinde.rechnet_noch()
             or self._vorschau_uhr.isActive()
             or any(not a.erledigt for a in self._vorschau_auftraege.values())
@@ -1301,7 +1301,7 @@ class VierachsPanel:
         self._vorschau_uhr.stop()
         self._vorschau_abbrechen()
         self._vermessen_abbrechen()
-        self._sicht_abbrechen()
+        self._vorab_abbrechen()
         block = getattr(self, "rundgewinde", None)
         if block is not None:
             block.schliessen()
@@ -3209,36 +3209,21 @@ class VierachsPanel:
     def _sicht(self):
         """Was ein Strahl von außen zuerst trifft (vierachs_flaechen.Sicht) – für das Teil, wie
         es im Job liegt, und die gewählte Rundachse; einmal gerechnet (vf.sicht_fuer merkt es
-        sich)."""
-        from . import nebenrechner as nr
-
+        sich), an einem großen Teil vorab von einem Nebenrechner (_vorab)."""
         achse = self.achse()
-        vorab = self._sicht_vorab_da()
+        vorab = self._vorab_holen("sicht")
         if vorab is not None:
             return vorab
         QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
-            laufend = self._sicht_auftrag
-            pool = nr.pool()
-            if (
-                laufend is not None
-                and laufend[1] == self._sicht_schluessel()
-                and not getattr(pool, "_in_abfrage", False)  # aus einem Rückruf: dort nicht warten
-            ):
-                # Selten: Die Sicht des großen Teils wird gebraucht, bevor sie da ist (Schritt 2
-                # wartet sonst auf sie, rechnet_noch) – warten, das Fenster zeichnet weiter.
-                with contextlib.suppress(nr.Fehler):
-                    pool.warten([laufend[0]], zwischendurch=nr.ereignisse_ohne_eingaben)
-                vorab = self._sicht_vorab_da()
-                if vorab is not None:
-                    return vorab
             return vf.sicht_fuer(vr.modell(self.job).Shape, achse.laengs, va.radial(achse))
         finally:
             QtGui.QApplication.restoreOverrideCursor()
 
-    def _sicht_schluessel(self):
-        """Was die Sicht bestimmt: das Original (seine Form), die Lage des Klons im Job und die
-        Stangenachse – nicht der Klon selbst, den jede Eingabe in Schritt 1 neu berechnet."""
+    def _vorab_schluessel(self):
+        """Was Sicht und Außenkanten bestimmt: das Original (seine Form), die Lage des Klons im
+        Job und die Stangenachse – nicht der Klon selbst, den jede Eingabe in Schritt 1 neu
+        berechnet."""
         klon = vr.modell(self.job)
         achse = self.achse()
         return (
@@ -3248,46 +3233,79 @@ class VierachsPanel:
             tuple(float(w) for w in va.radial(achse)),
         )
 
-    def _sicht_vorab_da(self):
-        """Die Sicht, die ein Nebenrechner vorab gerechnet hat (_sicht_vorab), für das Teil, wie
-        es jetzt im Job liegt – oder None."""
-        if self.job is None or not self._sichten:
+    def _vorab_holen(self, name):
+        """Was ein Nebenrechner vorab gerechnet hat (_vorab: „sicht“, „kanten“) für das Teil,
+        wie es jetzt im Job liegt – oder None: dann rechnet der Aufrufer selbst. Rechnet er noch
+        daran, wartet es (selten: „Weiter“ wartet sonst darauf, rechnet_noch); das Fenster
+        zeichnet dabei weiter."""
+        from . import nebenrechner as nr
+
+        if self.job is None:
             return None
-        schluessel = self._sicht_schluessel()
-        eintrag = self._sichten.get(schluessel)
+        schluessel = self._vorab_schluessel()
+        laufend = self._vorab_auftraege.get(name)
+        pool = nr.pool()
+        if (
+            laufend is not None
+            and laufend[1] == schluessel
+            and not laufend[0].erledigt
+            and not getattr(pool, "_in_abfrage", False)  # aus einem Rückruf: dort nicht warten
+        ):
+            QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+            try:
+                with contextlib.suppress(nr.Fehler):
+                    pool.warten([laufend[0]], zwischendurch=nr.ereignisse_ohne_eingaben)
+            finally:
+                QtGui.QApplication.restoreOverrideCursor()
+        eintrag = self._vorab_da.get((name, schluessel))
         if eintrag is None or not eintrag[0].isSame(vr.original(vr.modell(self.job)).Shape):
             return None
         return eintrag[1]
 
-    def _sicht_vorab(self):
-        """An einem großen Teil (_ist_gross) rechnet ein Nebenrechner die Sicht, sobald das Teil
-        in der Stange liegt – wer zu „Weiter“ kommt, findet sie meist fertig (an Manuels
-        Rundgewinde 9 s Vernetzen statt 26 s Stehen bei „Weiter“)."""
-        from . import nebenrechner as nr
-
+    def _vorab(self):
+        """An einem großen Teil (_ist_gross) rechnen Nebenrechner, sobald das Teil in der Stange
+        liegt, was Schritt 2 braucht: die Sicht (Flächen, „Plan indexiert“) und die Außenkanten
+        rundum (Entgraten) – an Manuels Rundgewinde standen dafür bei „Weiter“ 26 s und 3,9 s das
+        Fenster; wer zu „Weiter“ kommt, findet sie meist fertig."""
         if self.job is None or self.teil is None or stl_teil.aus_stl(self.teil):
             return
         if not self._ist_gross(self.teil):
             return
-        schluessel = self._sicht_schluessel()
-        laufend = self._sicht_auftrag
-        if self._sicht_vorab_da() is not None or (
+        schluessel = self._vorab_schluessel()
+        laengs, radial = schluessel[2], schluessel[3]
+        for name, modul, funktion, argumente in (
+            ("sicht", "vierachs_flaechen", "sicht_im_dokument", (laengs, radial)),
+            (
+                "kanten",
+                "vierachs_entgratbahn",
+                "kanten_im_dokument",
+                (laengs, radial, (), ve.VORSCHAU_SCHRITT),
+            ),
+        ):
+            self._vorab_starten(name, schluessel, modul, funktion, argumente)
+
+    def _vorab_starten(self, name, schluessel, modul, funktion, argumente):
+        from . import nebenrechner as nr
+
+        laufend = self._vorab_auftraege.get(name)
+        if (name, schluessel) in self._vorab_da or (
             laufend is not None and laufend[1] == schluessel and not laufend[0].erledigt
         ):
             return
-        self._sicht_abbrechen()
+        if laufend is not None and not laufend[0].erledigt:
+            laufend[0].abbrechen()
+        self._vorab_auftraege.pop(name, None)
         pool = nr.pool()
         if not pool.verfuegbar():
             return
         original = vr.original(vr.modell(self.job)).Shape
         try:
             auftrag = pool.auftrag(
-                "vierachs_flaechen",
-                "sicht_im_dokument",
+                modul,
+                funktion,
                 pool.kopie(self.doc, wiederverwenden=True),
                 self.job.Name,
-                schluessel[2],
-                schluessel[3],
+                *argumente,
             )
         except nr.NichtVerfuegbar:
             return
@@ -3295,28 +3313,33 @@ class VierachsPanel:
         def angekommen(fertig):
             if self.geschlossen or fertig.abgebrochen or fertig.fehler is not None:
                 if fertig.fehler is not None:
-                    FreeCAD.Console.PrintLog(f"CAM-Addon: Sicht vorab: {fertig.fehler}\n")
+                    FreeCAD.Console.PrintLog(f"CAM-Addon: {name} vorab: {fertig.fehler}\n")
                 return
-            while len(self._sichten) >= 4:
-                self._sichten.pop(next(iter(self._sichten)))
-            self._sichten[schluessel] = (original, fertig.ergebnis)
+            while len(self._vorab_da) >= 8:
+                self._vorab_da.pop(next(iter(self._vorab_da)))
+            self._vorab_da[(name, schluessel)] = (original, fertig.ergebnis)
 
         auftrag.bei_fertig = angekommen
-        self._sicht_auftrag = (auftrag, schluessel)
+        self._vorab_auftraege[name] = (auftrag, schluessel)
 
-    def _sicht_abbrechen(self):
-        laufend, self._sicht_auftrag = self._sicht_auftrag, None
-        if laufend is not None and not laufend[0].erledigt:
-            laufend[0].abbrechen()
+    def _vorab_abbrechen(self):
+        for auftrag, _schluessel in self._vorab_auftraege.values():
+            if not auftrag.erledigt:
+                auftrag.abbrechen()
+        self._vorab_auftraege.clear()
 
-    def _sicht_wartet(self):
-        """Wartet „Weiter“ auf die Sicht, die ein Nebenrechner vorab rechnet? Nur, wenn Schritt 2
-        sie gleich braucht: gewählte Flächen, oder rundum mit einer Achse quer zur Stange („Plan
-        indexiert“ sucht die ebenen Mantelflächen)."""
-        laufend = self._sicht_auftrag
-        if laufend is None or laufend[0].erledigt or self.seite != 1 or self.job is None:
+    def _vorab_wartet(self):
+        """Wartet „Weiter“ auf das, was Nebenrechner vorab rechnen (_vorab)? Die Außenkanten
+        immer, die Sicht nur, wenn Schritt 2 sie gleich braucht: gewählte Flächen, oder rundum
+        mit einer Achse quer zur Stange („Plan indexiert“ sucht die ebenen Mantelflächen)."""
+        if self.seite != 1 or self.job is None:
             return False
-        return bool(self.gewaehlte) or bool(self.achse().quer)
+        for name, (auftrag, _schluessel) in self._vorab_auftraege.items():
+            if auftrag.erledigt:
+                continue
+            if name != "sicht" or self.gewaehlte or self.achse().quer:
+                return True
+        return False
 
     def _erreichbar(self, sicht, nummer):
         """(Text, Farbe), wie weit ein radiales Werkzeug an die Fläche `nummer` kommt."""
@@ -4524,11 +4547,18 @@ class VierachsPanel:
         if self.job is None or stl_teil.aus_stl(self.teil):
             return []
         achse = self.achse()
+        flaechen = self.flaechen()
+        if not flaechen:  # rundum: an einem großen Teil vorab gerechnet (_vorab)
+            vorab = self._vorab_holen("kanten")
+            if vorab is not None:
+                import copy
+
+                return copy.deepcopy(vorab)  # wie ve.kanten: eine eigene Kopie
         return ve.kanten(
             vr.modell(self.job).Shape,
             achse.laengs,
             va.radial(achse),
-            self.flaechen(),
+            flaechen,
             ve.VORSCHAU_SCHRITT,
         )
 
@@ -6884,7 +6914,7 @@ class VierachsPanel:
         if erstes_mal:
             self._job_zeigen()
         self._auffrischen()
-        self._sicht_vorab()
+        self._vorab()
         return True
 
     def _rohteil_aendern(self):

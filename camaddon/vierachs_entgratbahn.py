@@ -96,6 +96,15 @@ def kanten(form, laengs, radial, namen, schritt=SCHRITT, mindest_knick=MINDEST_K
     )
 
 
+def kanten_im_dokument(dokument, job, laengs, radial, namen, schritt=SCHRITT):
+    """kanten() für den Nebenrechner: am Modell des Jobs `job` (Name) in der Kopie `dokument` –
+    an Manuels Rundgewinde 3,9 s, die sonst bei „Weiter“ das Fenster anhielten."""
+    from . import vierachs_rohteil as vr
+
+    form = vr.modell(dokument.getObject(job)).Shape
+    return kanten_rechnen(form, tuple(laengs), tuple(radial), list(namen), schritt)
+
+
 def kanten_rechnen(form, laengs, radial, namen, schritt=SCHRITT, mindest_knick=MINDEST_KNICK):
     """[Kante] – die Außenkanten der Flächen `namen` („Face3“ …; leer: alle) von `form`
     (Part.Shape), jede einmal: wo eine gewählte Fläche mit einer anderen um mindestens
