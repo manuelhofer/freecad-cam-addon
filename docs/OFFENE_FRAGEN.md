@@ -37,3 +37,12 @@ Achsbetrieb, und heißt die Achse dann C1?
 *Warum nur Manuel:* Das steht in den Maschinendaten deiner CLX.
 *Was die Antwort ändert:* Wenn nein, trage ich die richtigen Befehle für deine Maschine ein. Ohne den Haken
 (Vorgabe) fährt es mit SPOS[1]=DC(…) und Halt je Satz – das braucht die Antwort nicht.
+
+## 4. Simtek-Vollradiusplatte: wo sitzt der Plattenkörper? (seit 2026-11-27)
+
+**Die Frage:** Die Platte ist am Rand 2 mm breit (w), ihr Körper 3,5 mm dick (S). Steht der dickere Körper
+nach oben (zum Schaft), nach unten oder mittig über? Ein Foto der Platte von der Seite reicht.
+*Warum nur Manuel:* Die Maßtabelle sagt es nicht, und geraten könnte der Körper in einem Sackloch in den
+Boden fahren.
+*Was die Antwort ändert:* Bis dahin fräst die Scheibe nur durchgehende schräge Bohrungen (wie dein
+Testteil); bei einer Bohrung mit Boden nimmt der Assistent den Lollipop und sagt warum.

@@ -12542,9 +12542,21 @@ class BearbeitungPanel:
         if block.moeglich and block._fraeser and not block.fraeser_von_hand:
             aufmass = block.wert("aufmass") if "aufmass" in block.felder else sbb.AUFMASS_VOR
             self._selbst_setzen(block, sbb.vorbohrer(liste, block._fraeser, aufmass))
+        self._schraeg_ohne_bohrer(liste)
         block = self.schraeg_fertig
         if block.moeglich and block._fraeser and not block.fraeser_von_hand:
             self._selbst_setzen(block, self._schraeg_beste(liste, block))
+
+    def _schraeg_ohne_bohrer(self, liste):
+        """Ohne Bohrer, der in die schräge Bohrung passt, ist „vorbohren“ nicht angehakt: Der
+        Schaftfräser fräst dann aus dem Vollen vor, mit Wendel (Manuel, 2026-11-27: „ich will ja
+        auch ohne vorbohren heist ein fräser muss da vorfräsen und dann eben das fertigmachen“).
+        Angehakt ohne Bohrer stand der Block rot da und sperrte „Anlegen“."""
+        block = self.schraeg_vorbohren
+        aufmass = block.wert("aufmass") if "aufmass" in block.felder else sbb.AUFMASS_VOR
+        bohrer = [w for w in (block._fraeser or ()) if w.art == wz.BOHRER]
+        if sbb.vorbohrer(liste, bohrer, aufmass) is None and block.haken.isChecked():
+            block.haken.setChecked(False)
 
     def _selbst_setzen(self, block, werkzeug):
         """Wählt `werkzeug` im Block, ohne dass es als „von Hand“ zählt."""

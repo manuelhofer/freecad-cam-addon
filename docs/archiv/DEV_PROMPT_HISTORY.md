@@ -12,6 +12,51 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-10 schraege-bohrung-an-der-3-achs-fraese
+
+### EINGELESEN
+- Manuel, 2026-11-27 (Auftrag wörtlich in P-2026-11-27-07), dazu während des Baus: „was ist mit meinem
+  schrägen loch ???“ – „ich will aber auch nur das loch herstellen ... wenn ich es auswähle ist das machbar
+  ja ? ;)“ – „ich will ja auch ohne vorbohren heist ein fräser muss da vorfräsen und dann eben das
+  fertigmachen mit dem werkzeug ...“ – „also halt auf der drei achs“ – „auf der 5 achs ist das ja so ne
+  sache ... da geht das mit dem schrägen loch ja eh mit schrägstellen des tisches ..“
+
+### DATEIEN
+- `camaddon/schraege_bohrung.py`, `camaddon/schraege_bohrung_bahn.py` (neu), `camaddon/gui_bearbeitung.py`
+  (drei Blöcke unter „Löcher“, _schraeg_ohne_bohrer), `camaddon/zugang.py`, `camaddon/kollision.py`,
+  `camaddon/fraeserform.py`, `camaddon/werkzeuge.py` (Nutenfräser: Eckradius), `camaddon/werkzeugkiste.py`
+  (Simtek simmill PX), `beispiele/testteil_schräge_bohrung_mit_rundnutfraeser.FCStd` (Manuels Teil),
+  `beispiele/README.md`, `help/*`, `translations/*.json`, `tests/test_schraege_bohrung.py`,
+  `tests/gui/szenario_schraege_bohrung.py`, `tests/gui/szenario_schraege_bohrung_nur_loch.py`,
+  `docs/OFFENE_FRAGEN.md`, `package.xml` 0.396.0.
+
+### ERGEBNIS
+- Assistent „Bearbeitung“ an der 3-Achs-Fräse: Eine Bohrung, deren Achse gegen Z geneigt ist, bekommt
+  unter „Löcher“ drei Schritte: **vorbohren** (der größte Bohrer im Magazin, der senkrecht passt, ohne die
+  Wand zu berühren), **vorarbeiten** (Schaftfräser wie „Bohrung fräsen“ im senkrechten Zylinder, mit
+  Aufmaß), **fertig** (die ganze Wand in Höhenlinien mit einem Werkzeug, das unter den Rand reicht).
+- Fertig rechnet mit dem wahren Umriss (Schneide, Hals, Schaft, Halter) – Vollradius-Scheiben, Scheiben-/
+  T-Nut-Fräser, Lollipop, Schwalbenschwanz; vorgewählt das schnellste bei der Kammhöhe. Reicht keines,
+  steht rot mit Zahlen, wie weit es reicht; fehlt eines, Knopf „simmill PX R1 anlegen“.
+- **Nur das Loch gewählt** (über die Schritte, nicht „Alles vorschlagen“): nur diese Schritte, zwei
+  Operationen. **Ohne Bohrer** ist „vorbohren“ nicht angehakt (stand vorher rot da und sperrte „Anlegen“
+  – in der Übernahme gefunden und behoben); der Schaftfräser taucht mit Wendel aus dem Vollen ein, kein
+  senkrechter Satz im Material, durch bis Z −0,5 (szenario_schraege_bohrung_nur_loch).
+- An Manuels Testteil (Ø 50, 3°, Hinterschnitt 1,57): Vorbohrer höchstens Ø 47,9; Vorarbeiten Ø 12 3,1 min,
+  nie näher als 0,300 mm an der Wand; Simtek R 1: 133 Höhen alle 0,23 mm, 64 min, Hals 0,9 mm frei;
+  gemessen Rest ≤ 0,0043 mm bei Kammhöhe 0,01, kein Eindringen. Lollipop Ø 8: 28,9 min.
+- Gegenprüfung (eigene Rechnung gegen die echte Fläche, 1 Mio. Punkte): acht Funde, alle behoben –
+  (Sicherheit) Eilgang am Ende schnitt in engen Bohrungen 0,89 mm in die fertige Wand; mehrere Bohrungen:
+  nur die erste; „Kollision prüfen“ meldete die richtige Bahn ab 4° als „im Teil“; Simtek aus der
+  Herstellerliste mit Überstand 0; Plattenkörper bei Sacklöchern; Kammhöhe; Vorarbeiten gegen Überstand.
+- Offen: Bohrung mit Boden – keine Scheibe (Lage des Plattenkörpers unbekannt, Frage 4), nur Lollipop; die
+  Zeit kommt aus R 1 bei Kammhöhe 0,01 (größerer Radius/gröbere Kammhöhe halbiert sie); die Simtek hat nur
+  Vollnut-Richtwerte (vf 537 in P1), ein Schlicht-Einsatz fehlt; Halslänge der Platte geschätzt (Satz sagt
+  es). 5-Achs: Anstellen bleibt (szenario_loch_schraeg grün; Manuels Teil dort nicht durchgespielt).
+- Geprüft nach der Übernahme im Wochen-Build 26.11.: zwölf Prüfdateien (u. a. test_schraege_bohrung,
+  test_testteil, test_goldene_bahnen, test_kollision, test_zugang, test_werkzeuge), szenario_schraege_bohrung,
+  szenario_schraege_bohrung_nur_loch (Bilder angesehen), szenario_werkzeugverwaltung, szenario_bearbeitung,
+  szenario_loch_schraeg.
 ## P-2026-11-27-09 dichtnut-hobeln-an-der-drehmaschine
 
 ### EINGELESEN

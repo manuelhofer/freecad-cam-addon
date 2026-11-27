@@ -533,10 +533,8 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 ## Nächster Schritt (konkret)
 
 **In Arbeit seit 2026-11-27 (zwei Workflows, Skripte in ~/freecad_cam/wip/strategien/<thema>/):**
-- `schraege-bohrung` – Manuels neues Testteil beispiele/testteil_schräge_bohrung_mit_rundnutfraeser.FCStd
-  (Ø 100 × 30, Bohrung Ø 50 um 3° geneigt) an der 3-Achs-Fräse: vorbohren, vorarbeiten, Wand mit einem
-  Werkzeug, das unter den Überhang reicht (Simtek-Vollradius-Scheibe und alle anderen); wörtlich im Verlauf
-  P-2026-11-27-07.
+- `schraege-bohrung` – **erledigt in 0.396.0** (P-2026-11-27-10): drei Schritte unter „Löcher“; offen: Scheibe im
+  Sackloch (Frage 4), Schlicht-Einsatz für Nutenfräser, Manuels Teil an der 5-Achs-Maschine durchspielen.
 - `traori` – **erledigt in 0.394.0** (P-2026-11-27-08); Frage 1 in OFFENE_FRAGEN (hat die 840D TRAORI?).
 - Hobeln an der Drehmaschine (C4 + C1): **erledigt in 0.395.0** (P-2026-11-27-09); Fragen 2 und 3.
 
