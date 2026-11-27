@@ -192,6 +192,11 @@ def _teile_der_wand(form, flaeche, bogen):
 
     zyl = flaeche.Surface
     bb = flaeche.BoundBox
+    if _zylinder_zahl(form).get(_zylinder_schluessel(zyl, bb), 0) < 2:
+        # Kein zweites Stück mit gleicher Achse, Radius und Höhe: Die Suche über die Nachbarn
+        # (ancestorsOfType je Kante über die ganze Form) kostete am Klotz mit 64 Taschen, Ecken
+        # R 3 (256 Viertelzylinder) 0,91 s je bohrungen() statt 0,02 s (Zweifler 2026-11-27).
+        return None
 
     def gleich(f):
         s = f.Surface
@@ -229,6 +234,40 @@ def _teile_der_wand(form, flaeche, bogen):
             return None
         namen.append(f"Face{nummer + 1}")
     return tuple(sorted(namen, key=lambda n: int(n[4:])))
+
+
+_ZYLINDER = []  # [(Form, {Schlüssel: Zahl})] – die letzte Form (_zylinder_zahl)
+
+
+def _zylinder_schluessel(zyl, bb):
+    """Achse (x, y), Radius und Höhe einer senkrechten Zylinderfläche, gerundet."""
+    return (
+        round(float(zyl.Center.x), 4),
+        round(float(zyl.Center.y), 4),
+        round(float(zyl.Radius), 4),
+        round(float(bb.ZMin), 4),
+        round(float(bb.ZMax), 4),
+    )
+
+
+def _zylinder_zahl(form):
+    """{Schlüssel (_zylinder_schluessel): wie viele senkrechte Zylinderflächen der Form} – für
+    dieselbe Form (isSame) einmal gezählt."""
+    import Part
+
+    if _ZYLINDER and _ZYLINDER[0][0].isSame(form):
+        return _ZYLINDER[0][1]
+    zahl = {}
+    try:
+        for f in _flaechen_von(form):
+            s = f.Surface
+            if isinstance(s, Part.Cylinder) and abs(abs(s.Axis.z) - 1.0) <= 1e-6:
+                k = _zylinder_schluessel(s, f.BoundBox)
+                zahl[k] = zahl.get(k, 0) + 1
+    except Exception:  # noqa: BLE001 – keine Form mit Flächen: nichts gezählt
+        return {}
+    _ZYLINDER[:] = [(form, zahl)]
+    return zahl
 
 
 def _unter_dem_rand(form, mitte, radius, z_oben):
