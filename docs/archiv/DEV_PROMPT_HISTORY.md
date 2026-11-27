@@ -12,6 +12,42 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-09 dichtnut-hobeln-an-der-drehmaschine
+
+### EINGELESEN
+- Manuel, 2026-11-15 (wörtlich in P-2026-11-15-21): „bei mir auf der maschine muss eine auser mittige eckige
+  nut auch hobeln gehen .. und da sollte man einfach die c4 (hauptspindel) und die C1 (werkzeug spindel)
+  berechnen ... um die nut herstellen zu können“ – und „bau das doch so das es immer funktioniert“.
+
+### DATEIEN
+- `camaddon/hobeln_drehmaschine.py` (neu), `camaddon/postprozessor.py`, `camaddon/steuerung.py` (Befehle für
+  den Werkzeugantrieb), `camaddon/reichweite.py`, `camaddon/hobeln.py`, `camaddon/gui_bearbeitung.py`,
+  `help/*`, `docs/spezifikation_strategien.md` (13.10 Schritt 8), `translations/*.json`,
+  `tests/test_hobeln_drehmaschine.py`, `tests/gui/szenario_hobeln_drehmaschine.py`, `docs/OFFENE_FRAGEN.md`,
+  `package.xml` 0.395.0.
+
+### ERGEBNIS
+- Dichtnut hobeln an der Drehmaschine: Nut in der Stirn, Stoßwerkzeug axial im angetriebenen Werkzeug.
+  Zwei Wege, das Addon nimmt den passenden und sagt ihn in einer Zeile: **mit Y** (C4 steht, X/Y fahren die
+  Nut, C1 dreht die Klinge) oder **polar** (ohne Y oder Y zu kurz: C4 dreht das Teil, X radial, C1 =
+  Richtung im Teil + Drehung von C4; G93; wo C4 zu schnell drehen müsste, fährt die Klinge langsamer;
+  näher als 1 mm an der Drehmitte wird abgelehnt).
+- Programm: Der Werkzeugantrieb richtet die Klinge aus, mit Nummer und Achsname aus den Maschinendaten
+  (Siemens SPOS[1]=DC(…) je Satz; mit „Spindel als Rundachse“ M1=70, C1=DC, M1=5). Vorher hätte „SPOS“ ohne
+  Nummer an der Drehmaschine die Hauptspindel gedreht.
+- Nachgerechnet (Bauer und Zweifler je mit eigener Kinematik, Siemens, Satz für Satz, 20 Zwischenstellen):
+  Schneide höchstens 0,0009 mm neben der Bahn, Klinge 0,005° neben der Richtung, nie in der Wand (Luft
+  ≥ 0,0074 mm). 57 Programme anderer Maschinen/Operationen byte-gleich.
+- Gegenprüfung, behoben: (Sicherheit) Fanuc, Haas, Mazak, LinuxCNC, Mach, Heidenhain und GRBL haben an der
+  Drehmaschine keinen belegten Befehl für den Werkzeugantrieb – das Programm schrieb das Hobeln trotzdem,
+  ohne die Klinge auszurichten. Jetzt lässt es die Bearbeitung aus und sagt warum (Kommentar in der Datei,
+  Hinweis im Fenster), bis jemand den Befehl einträgt. Polar feiner geteilt (SPOS am Satzanfang lag
+  0,003 mm in der Wand); Prüffenster rechnet mit der Geschwindigkeit von C4 aus der Maschine.
+- Nicht gebaut: mehrere feste C4-Stellungen nacheinander (die Klinge müsste mitten in der Nut senkrecht ins
+  Material) – dann polar. An keiner Maschine gefahren. Fragen 2 und 3 in OFFENE_FRAGEN.
+- Geprüft nach der Übernahme im Wochen-Build 26.11.: test_hobeln_drehmaschine, test_hobeln,
+  test_postprozessor, test_sprache, test_stirnseite, test_werkzeuge, test_goldene_bahnen, test_programmkopf,
+  szenario_hobeln_drehmaschine (Bilder 3 und 4 angesehen), szenario_hobeln.
 ## P-2026-11-27-08 rohr-ungeschwenkt-unter-traori
 
 ### EINGELESEN

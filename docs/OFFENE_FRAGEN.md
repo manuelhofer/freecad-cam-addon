@@ -19,3 +19,21 @@ TRAORI eingeben – kommt ein Alarm, fehlt sie.
 *Was die Antwort ändert:* Fehlt sie, schalte ich den Haken für deine Maschine aus (dann gilt „Nullpunkt
 nach dem Schwenken“, und das Rohr muss mittig auf dem Tisch sitzen). Eilt nicht: Ohne TRAORI bricht die
 Steuerung beim Satz TRAORI mit einem Alarm ab, bevor etwas fährt.
+
+## 2. Hobeln an der CLX: in welche Richtung dreht C1 (Werkzeugantrieb)? (seit 2026-11-27)
+
+**Die Frage:** Seit 0.395.0 kann „Dichtnut hobeln“ an der Drehmaschine. Das Addon rechnet: C1 dreht mit
+steigender Zahl nach DIN 66217 (+C rechtsherum um +Z, Z vom Futter zum Werkzeug). Probier es einmal in der
+Luft: SPOS[1]=DC(0), dann SPOS[1]=DC(90) – zeigt die Schneide erst nach +X und dann nach +Y?
+*Warum nur Manuel:* Das zeigt nur die Maschine; falsch herum stünde die Klinge quer in der Nut.
+*Was die Antwort ändert:* Dreht sie andersherum, an der C-Achse des Antriebs den Haken „dreht nach DIN
+66217“ ausschalten (oder ich stelle es für deine CLX um) – das Programm dreht dann das Vorzeichen.
+
+## 3. Hobeln an der CLX: Werkzeugantrieb als Achse – stimmt „M1=70“ und heißt die Achse C1? (seit 2026-11-27)
+
+**Die Frage:** Mit dem Haken „Spindel als Rundachse mitführen (ohne Halt je Satz)“ schreibt das Programm
+M1=70, dann C1=DC(…) je Satz, am Ende M1=5. Schaltet M1=70 an deiner 840D den Werkzeugantrieb in den
+Achsbetrieb, und heißt die Achse dann C1?
+*Warum nur Manuel:* Das steht in den Maschinendaten deiner CLX.
+*Was die Antwort ändert:* Wenn nein, trage ich die richtigen Befehle für deine Maschine ein. Ohne den Haken
+(Vorgabe) fährt es mit SPOS[1]=DC(…) und Halt je Satz – das braucht die Antwort nicht.
