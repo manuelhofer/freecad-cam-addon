@@ -12,6 +12,30 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-12 antworten-auf-die-fragen-1-bis-4
+
+### EINGELESEN
+- Manuel, 2026-11-27, zu den vier offenen Fragen: „es ist ein rundeinstich platte die auf einen halter
+  geschraubt wird frontal .. und man fräst mit der runden seite ??? versteh die frage nicht .. 1. ich denke
+  ich weis es aber nicht ? ... 2. das ist einstellbar ?? das werkzeug ist ja in der werkzeugliste .. und da
+  wird die drehrichtung bestimmt ?? .. 3. versteh ich nicht .. und die offenen sachen bitte nun angehen ?!?!“
+
+### DATEIEN
+- `docs/OFFENE_FRAGEN.md`, `docs/STATUS_SNAPSHOT.md`.
+
+### ERGEBNIS
+- Die Fragen waren zu sehr aus der Sicht des Programms gestellt – alle vier selbst entschieden, raus:
+  - Frage 4 (Simtek-Platte): Sie wird frontal auf den Halter geschraubt, gefräst wird mit dem runden Rand.
+    Der dickere Plattenkörper (S 3,5 gegen w 2) liegt damit zum Halter hin (in der Simtek-Zeichnung steht
+    „Fräserschaft“ an dieser Seite), die freie Stirnseite schließt mit der Schneide ab. So wird modelliert;
+    die Scheibe darf damit auch ins Sackloch.
+  - Frage 1 (TRAORI an der 840D): Manuel nimmt an, ja. Der Haken bleibt an; fehlt TRAORI, bricht die
+    Steuerung beim Satz TRAORI mit Alarm ab, bevor etwas fährt.
+  - Frage 2 (Drehsinn von C1 beim Hobeln an der Drehmaschine): bleibt bei DIN 66217 (einstellbar an der
+    Achse in den Maschinendaten); das Programm bekommt im Kopf den Hinweis, die Stellung der Klinge vor dem
+    ersten Teil in der Luft anzusehen.
+  - Frage 3 (M1=70): betrifft nur den Haken „Spindel als Rundachse“, der aus ist – bleibt, wie es ist.
+- Lehre: Fragen in Werkstattworten stellen oder gar nicht ([[keine-fragen-zu-kleinigkeiten]]).
 ## P-2026-11-27-11 schraege-bohrung-wendel-statt-ringe
 
 ### EINGELESEN
