@@ -1956,6 +1956,19 @@ class BetaPanel(BearbeitungPanel):
                 self._beta_nachbarn = (kennung, tw.nachbarn(form))
             self._beta_fehlende = tw.fehlende(form, self.gewaehlte, self._beta_nachbarn[1])
             if self._beta_fehlende:
+                # Der Grund einer gewählten Bohrung (die Flachsenkung Ø 15 über der Ø 9) gehört zu
+                # ihr – „Bohrung fräsen“ fräst ihn mit. Sonst blieb „Weiter“ auf „Flächen“ stehen,
+                # bis eine der drei Antworten zur „Tasche“ geklickt war (Alltagsteil Klemmplatte,
+                # Manuel: „ich will aber auch nur das loch herstellen“).
+                from . import bohrung_bahn as bb
+
+                gewaehlt = set(self.gewaehlte)
+                self._beta_fehlende = [
+                    f
+                    for f in self._beta_fehlende
+                    if bb.bohrung_ueber_boden(form, f) not in gewaehlt
+                ]
+            if self._beta_fehlende:
                 self._beta_voll, wer = self._tasche_voll(form, self.gewaehlte + self._beta_fehlende)
         except Exception as fehler:  # nie das Fenster sperren, weil die Prüfung scheitert
             FreeCAD.Console.PrintLog(f"Beta: Tasche nicht geprüft: {fehler}\n")
