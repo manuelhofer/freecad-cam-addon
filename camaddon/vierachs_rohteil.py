@@ -1191,8 +1191,8 @@ def stirn_oben(job):
     Stirn des Teils) steht (mm, längs ihrer Achse) – das Planaufmaß; None ohne diese Lage.
 
     Ungeschwenkt richtet Manuel dort Z 0 ein (2026-11-15: „dann ist z0 vom tisch die entfernteste
-    stelle .. und wenn das rohr senkrecht … ist mittig im rohr xy0“) – mit dem Schwenkzyklus der
-    Steuerung (postprozessor.lage_mit_zyklus)."""
+    stelle .. und wenn das rohr senkrecht … ist mittig im rohr xy0“) – unter der
+    5-Achs-Transformation der Steuerung (postprozessor.rohr_unter_transformation)."""
     if not im_tischfutter(job):
         return None
     rohteil = job.Stock
@@ -1203,8 +1203,8 @@ def stirn_oben(job):
 def stirn_weg(job):
     """Der Weg (dx, dy, dz in mm, im Job) vom Nullpunkt des Jobs zur Stirn der Stange im Futter
     auf dem Rundtisch, längs ihrer Achse (laengs · stirn_oben) – None ohne diese Lage. Dort liegt
-    G54 mit dem Schwenkzyklus (schwenken.lage_mit_zyklus); auch wenn das Rohteil im Job gedreht
-    ist, nicht nur längs Job-Z (Zweifler 2026-11-15)."""
+    G54 unter der 5-Achs-Transformation (schwenken.lage_unter_transformation); auch wenn das
+    Rohteil im Job gedreht ist, nicht nur längs Job-Z (Zweifler 2026-11-15)."""
     oben = stirn_oben(job)
     if oben is None:
         return None

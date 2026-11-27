@@ -769,9 +769,10 @@ def nullpunkt_text(job, tr, info=None, steuerung=None):
 
 
 def _nullpunkt_geschwenkt(job, tr, steuerung=None):
-    """Der Nullpunkt in geschwenkter Lage („C, A auf 90°“). Mit dem Schwenkzyklus der Steuerung
-    (postprozessor.lage_mit_zyklus) ungeschwenkt, wie Manuel einrichtet: X, Y 0 mittig im Rohr,
-    Z 0 oben an der Stirn der Stange – für alle Bearbeitungen des Jobs. Ohne ihn eingerichtet
+    """Der Nullpunkt in geschwenkter Lage („C, A auf 90°“). Unter der 5-Achs-Transformation der
+    Steuerung (postprozessor.rohr_unter_transformation) ungeschwenkt, wie Manuel einrichtet: X, Y 0
+    mittig im Rohr (angetastet – es muss nicht genau auf C sitzen), Z 0 oben an der Stirn der
+    Stange – für alle Bearbeitungen des Jobs, wie das Programm. Ohne sie eingerichtet
     nach dem Schwenken, an der Stirn auf der Achse von C – so hängt das Programm nicht an der Höhe
     des Futters (schwenken.schwenkung_der_operation); fährt der Job auch ohne Schwenken, hat diese
     Lage den nächsten Nullpunkt (postprozessor._nullpunkt_geschwenkt)."""
@@ -780,16 +781,12 @@ def _nullpunkt_geschwenkt(job, tr, steuerung=None):
     from . import vierachs_rohteil as vr
 
     s = steuerung if steuerung is not None else steuerung_des_jobs(job)
-    if pp.lage_mit_zyklus(s):
+    if pp.rohr_unter_transformation(s):
         vorn = vr.stirn_oben(job) or 0.0
+        befehl = pp.transformation_name(s)
         if vorn > 1e-6:
-            text = tr(
-                "eb.nullpunkt.zyklus_aufmass", mm=_mm(), vorn=_zahl(vorn), zyklus=pp._zyklus_name(s)
-            )
-        else:
-            text = tr("eb.nullpunkt.zyklus", zyklus=pp._zyklus_name(s))
-        # Ungeprüft, ob die Steuerung den Rahmen beim Drehen von C fest lässt (wie im Kopf).
-        return f"{text}. {tr('pp.kopf.zyklus_probelauf')}"
+            return tr("eb.nullpunkt.trafo_aufmass", mm=_mm(), vorn=_zahl(vorn), befehl=befehl)
+        return tr("eb.nullpunkt.trafo", befehl=befehl)
     schwenk = vr.schwenk_anzeige(job).rstrip("°")
     ops = [o for o in getattr(getattr(job, "Operations", None), "Group", []) if o.Active]
     ohne = [o for o in ops if not (vo.ist_rundum(o) and vo.schwenk(o)) and not pp.ohne_arbeit(o)]

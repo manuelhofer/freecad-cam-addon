@@ -462,12 +462,6 @@ class Schwenkung:
     # die Schwenkhöhe kennt (Rohr und Futter); am Wechselpunkt stand es irgendwo über dem Tisch.
     # None: dort, wo es steht.
     ueber: tuple = None
-    # Mit Schwenkzyklus in geschwenkter Lage (lage_mit_zyklus): vor dem Zyklus erst auf `hoehe`
-    # und über `ueber` (ungeschwenkt gezählt) – CYCLE800 und PLANE SPATIAL schwenken, wo das
-    # Werkzeug steht; vor einem Zurück, das selbst zurückdreht (PLANE RESET TURN), im geschwenkten
-    # Rahmen auf (Höhe, (X, Y)) über die Achse von C (`rueckzug_rahmen`).
-    vor_zyklus: bool = False
-    rueckzug_rahmen: tuple = None
 
     def gesamt(self):
         """Die Abbildung Ebene → Programm."""
@@ -1032,72 +1026,189 @@ def zurueck_aus_der_lage(schwenkung):
     return saetze
 
 
-def lage_mit_zyklus(befehle, fest, maschine, oben=None):
-    """Die geschwenkte Lage („C, A −90°“, `fest`: schwenkung_der_operation) mit dem Schwenkzyklus
-    der Steuerung: (Sätze, Schwenkung) – oder None ohne Abbildung.
+TOLERANZ_TRAFO = (
+    0.005  # mm – so weit darf die Spitze unter der Transformation neben der Bahn liegen
+)
 
-    Eingerichtet wird ungeschwenkt, wie Manuel einrichtet (2026-11-15): X, Y 0 mittig im Rohr, auf
-    der Achse von C, Z 0 an der Stirn der Stange – `oben`: der Weg (dx, dy, dz, im Job) vom
-    Nullpunkt des Jobs dorthin, längs der Stangenachse (vierachs_rohteil.stirn_weg; None: 0). Der
-    Zyklus schwenkt um diesen Punkt: Den Weg zur Schwenkachse nimmt die Steuerung aus ihrer
-    Kinematik, das Programm hängt so nicht an der Höhe des Futters (der Fund des Zweiflers von
-    0.376: 5 mm tiefer gespannt waren ohne Zyklus mit G54 bei A 0 7,07 mm neben der Bahn). Die Ebene
-    des Zyklus ist die Drehung der Lage selbst (Abbildung ohne Versatz, umgekehrt): Im geschwenkten
-    Rahmen stehen dieselben X, Y, Z wie „nach dem Schwenken eingerichtet“, nur um den Weg von der
-    Stirn des Teils zur Stirn der Stange verschoben; C dreht darin wie an einer liegenden 4. Achse.
 
-    `befehle`: die Sätze der Bahn im Job (ohne den Kommentar vorn). Die Sätze ohne Vorspann (kein
-    „G0 A…“ – das stellt der Zyklus), zum ersten Punkt auf der Schwenkhöhe darüber und hinunter
-    (befehle_ohne_zyklus)."""
+def lage_unter_transformation(
+    befehle, fest, laengs, drehsinn, oben=None, eilgang=0.0, toleranz=TOLERANZ_TRAFO
+):  # fmt: skip
+    """Die geschwenkte Lage („C, A −90°“, `fest`: schwenkung_der_operation) unter der
+    5-Achs-Transformation der Steuerung (Siemens TRAORI, Heidenhain M128 / FUNCTION TCPM):
+    (Sätze, Schwenkung) – None ohne Abbildung; ValueError bei einem Satz, der sich so nicht
+    schreiben lässt (ein Bohrzyklus).
+
+    Eingerichtet wird ungeschwenkt, wie Manuel einrichtet (2026-11-21: „wir stellen das rohr
+    senkrecht auf den horizontal stehenden tisch … in ein drei backen futter das auch nicht perfekt
+    ausgerichtet ist .. dann tasten wir es an .. holen eben über 4 punkte die mitte des rohreres und
+    die z oben an der strin … dann lassen wir … um 90 grad schwenken“): G54 bei Rundachsen 0 mit
+    X, Y mittig im Rohr und Z oben an der Stirn der Stange – `oben`: der Weg (dx, dy, dz, im Job)
+    vom Nullpunkt des Jobs dorthin (vierachs_rohteil.stirn_weg; None: 0). Unter der Transformation
+    zählen X, Y, Z die Spitze im Werkstück, das sich mit A und C dreht; die Steuerung führt die
+    Linearachsen aus ihrer Kinematik nach. Sitzt das Rohr nicht genau auf C (Manuel spannt nicht
+    genau mittig), ändert sich so nur der angetastete G54 – das Programm bleibt gleich. Der Weg mit
+    CYCLE800 / PLANE SPATIAL und C als Achse im geschwenkten Rahmen (0.388.0) hing daran, dass die
+    Steuerung den Rahmen beim Drehen von C fest im Raum lässt, und daran, dass das Rohr genau auf
+    C sitzt (Zweifler 2026-11-21) – er entfällt.
+
+    `befehle`: die Sätze der Bahn im Job (ohne den Kommentar vorn): X, Y, Z im Job, C dreht das
+    Teil um `laengs` (−`drehsinn` · C, vierachs_bahn) – die Spitze am Werkstück ist die gedrehte.
+    Zwischen zwei Sätzen, in denen C dreht, fährt die Steuerung die Spitze im Werkstück gerade;
+    die Bahn im Job meint C und X, Y, Z zugleich linear – verdichtet, wo das weiter als
+    `toleranz` auseinanderliegt (wie simultan.verdichtet). Vorschub: unter der Transformation ist
+    F die Geschwindigkeit der Spitze am Werkstück (kein G93, wie simultan.befehle_mit_tcpm) – je
+    Satz so, dass er so lange dauert wie in G93 der Bahn; ein Eilgang, in dem C dreht, wird G1 mit
+    `eilgang` (mm/s – im Eilgang hält keine Steuerung die Spitze sicher).
+
+    Davor, ohne Transformation (ungeschwenkt gezählt): auf die Schwenkhöhe, über die Achse von C,
+    A fest schwenken, C auf den ersten Satz – wie der Weg ohne Transformation (befehle_ohne_zyklus),
+    an derselben Stelle der Maschine. Dann TCPM_EIN, die Sätze, TCPM_AUS. Zurück (hoch, über C,
+    A auf 0) schreibt der Postprozessor mit der Schwenkung, wie in der Lage ohne Transformation."""
+    import Path
+
+    from . import simultan as si
+
     if fest is None or fest.abbildung is None or fest.versatz is None:
         return None
-    import numpy
+    d = FreeCAD.Vector(*(float(w) for w in oben)) if oben is not None else FreeCAD.Vector()
+    achse = FreeCAD.Vector(*(float(w) for w in laengs))
+    vor = -float(drehsinn or 1)
 
-    a = numpy.array(fest.abbildung.a, dtype=float)
-    d = numpy.array(tuple(float(w) for w in oben) if oben is not None else (0.0, 0.0, 0.0))
-    ad = a @ d  # wohin der Weg zur Stirn der Stange geschwenkt ist (im Programm)
-    rahmen = Abbildung(fest.abbildung.a, tuple(float(-w) for w in ad))
-    hoehe_rahmen = None if fest.hoehe is None else float(fest.hoehe) - float(ad[2])
-    im_rahmen = Schwenkung(FreeCAD.Placement(), dict(fest.rund), rahmen, hoehe=hoehe_rahmen)
-    saetze = befehle_ohne_zyklus(befehle, im_rahmen, schon_oben=True)
-    rund = {k: float(w) for k, w in fest.rund.items()}
-    for i, satz in enumerate(saetze):  # das Schwenken selbst macht der Zyklus
-        if satz.Name == "G0" and {k: float(w) for k, w in satz.Parameters.items()} == rund:
-            del saetze[i]
-            break
-    # Die Ebene des Zyklus: Rahmen → Job ist die Drehung zurück (a ist orthonormal).
-    m = a.T
-    matrix = FreeCAD.Matrix(
-        m[0][0], m[0][1], m[0][2], 0.0, m[1][0], m[1][1], m[1][2], 0.0,
-        m[2][0], m[2][1], m[2][2], 0.0, 0.0, 0.0, 0.0, 1.0,
-    )  # fmt: skip
-    ebene_ = FreeCAD.Placement(FreeCAD.Vector(), FreeCAD.Placement(matrix).Rotation)
-    # Ungeschwenkt gezählt (von der Stirn der Stange): die Schwenkhöhe, über der Achse von C.
+    def im_werkstueck(punkt, c):
+        """Die Spitze im Werkstück, von G54 an der Stirn der Stange gezählt."""
+        return FreeCAD.Rotation(achse, vor * c).multVec(FreeCAD.Vector(*punkt)) - d
+
+    def stuecke(p0, c0, p1, c1):
+        """[(Punkt, C)] von (p0, c0) nach (p1, c1) ohne den Anfang – so viele gleiche Stücke, dass
+        die Spitze im Werkstück höchstens `toleranz` neben der Bahn liegt."""
+        if abs(c1 - c0) < 1e-12:
+            return [(p1, c1)]
+
+        def bahn(t):
+            p = tuple(a + (b - a) * t for a, b in zip(p0, p1, strict=True))
+            return im_werkstueck(p, c0 + (c1 - c0) * t)
+
+        n = 1
+        while n < 1024:
+            punkte = [bahn(i / n) for i in range(n + 1)]
+            weit = 0.0
+            for i in range(n):
+                for t in (0.25, 0.5, 0.75):
+                    gerade = punkte[i] + (punkte[i + 1] - punkte[i]) * t
+                    weit = max(weit, (bahn((i + t) / n) - gerade).Length)
+            if weit <= toleranz:
+                break
+            n *= 2
+        return [
+            (
+                tuple(a + (b - a) * i / n for a, b in zip(p0, p1, strict=True)),
+                c0 + (c1 - c0) * i / n,
+            )
+            for i in range(1, n + 1)
+        ]
+
+    stand, c_stand = [None, None, None], 0.0
+    g93, f_satz = False, 0.0  # G93: F der Bahn ist 1/Dauer (1/s), sonst mm/s
+    vorschub = 0.0  # zuletzt geschriebenes F unter der Transformation (mm/s)
+    saetze, erster = [], None
+    for befehl in befehle:
+        name = befehl.Name.upper()
+        werte = {k: float(v) for k, v in befehl.Parameters.items()}
+        if name.startswith("("):
+            if not name.rstrip(")").endswith("G93"):  # „… Vorschub G93“ gilt hier nicht
+                saetze.append(befehl)
+            continue
+        if name in ("G93", "G94"):
+            g93 = name == "G93"
+            continue
+        if name not in BEWEGUNG + BOGEN:
+            if name in ZYKLEN:
+                raise ValueError(tr("sw.fehler.zyklus_trafo", zyklus=name))
+            if not any(k in werte for k in "XYZABCIJK"):
+                saetze.append(befehl)  # G90, G17, M-Befehle …
+                continue
+            raise ValueError(tr("sw.fehler.zyklus_trafo", zyklus=name))
+        if "F" in werte:
+            f_satz = werte["F"]
+        ziel = [werte[k] if k in werte else stand[i] for i, k in enumerate("XYZ")]
+        c_ziel = werte.get("C", c_stand)
+        if None in ziel:  # noch nicht bekannt, wo: merken, nicht fahren
+            stand, c_stand = ziel, c_ziel
+            continue
+        ziel = tuple(float(w) for w in ziel)
+        if erster is None:
+            erster = (ziel, c_ziel)
+            stand, c_stand = list(ziel), c_ziel
+            saetze.append((si.TCPM_EIN, {}))
+            # Erst auf der Schwenkhöhe über den ersten Punkt (die Achse des Werkzeugs entlang),
+            # dann hinunter – wie befehle_ohne_zyklus anfahren: dort steht nichts im Weg.
+            a = fest.abbildung.a
+            hinauf = (
+                float(fest.hoehe) - sum(a[2][k] * ziel[k] for k in range(3)) if fest.hoehe else 0
+            )
+            if hinauf > 1e-6:
+                ueber_ihm = tuple(ziel[k] + hinauf * a[2][k] for k in range(3))
+                p = im_werkstueck(ueber_ihm, c_ziel)
+                saetze.append(Path.Command("G0", {"X": p.x, "Y": p.y, "Z": p.z, "C": c_ziel}))
+            p = im_werkstueck(ziel, c_ziel)
+            saetze.append(Path.Command("G0", {"X": p.x, "Y": p.y, "Z": p.z, "C": c_ziel}))
+            continue
+        if name in BOGEN:
+            mitte = (stand[0] + werte.get("I", 0.0), stand[1] + werte.get("J", 0.0))
+            uhr = name in ("G2", "G02")
+            wege, anfang, c_anfang = [], tuple(stand), c_stand
+            bogen = _bogen_punkte(tuple(stand), ziel, mitte, uhr)
+            for k, punkt in enumerate(bogen, start=1):
+                c_k = c_anfang + (c_ziel - c_anfang) * k / len(bogen)
+                wege.extend(stuecke(anfang, c_anfang + (c_ziel - c_anfang) * (k - 1) / len(bogen),
+                                    punkt, c_k))  # fmt: skip
+                anfang = punkt
+            eil = False
+        else:
+            wege = stuecke(tuple(stand), c_stand, ziel, c_ziel)
+            eil = name in ("G0", "G00")
+        dreht = abs(c_ziel - c_stand) > 1e-12
+        punkte = [(im_werkstueck(p, c), c) for p, c in wege]
+        if eil and not dreht:
+            p, c = punkte[-1]
+            saetze.append(Path.Command("G0", {"X": p.x, "Y": p.y, "Z": p.z, "C": c}))
+        else:
+            if eil:
+                f = float(eilgang) if eilgang > 0 else vorschub
+            elif g93 and f_satz > 0:
+                # So lange wie in G93: die Länge der Spitze im Werkstück durch die Dauer.
+                laenge, davor = 0.0, im_werkstueck(tuple(stand), c_stand)
+                for p, _c in punkte:
+                    laenge += (p - davor).Length
+                    davor = p
+                f = laenge * f_satz if laenge > 1e-9 else vorschub
+            else:
+                f = f_satz if f_satz > 0 else vorschub
+            for p, c in punkte:
+                satz = {"X": p.x, "Y": p.y, "Z": p.z, "C": c}
+                if f > 0:
+                    satz["F"] = f
+                saetze.append(Path.Command("G1", satz))
+            if f > 0:
+                vorschub = f
+        stand, c_stand = list(ziel), c_ziel
+    if erster is None:
+        return [], None
+    saetze.append((si.TCPM_AUS, {}))
+    # Davor ungeschwenkt gezählt (von der Stirn der Stange): die Schwenkhöhe, über der Achse von C
+    # – dieselbe Stelle der Maschine wie ohne Transformation (fest.hoehe zählt nach dem Schwenken).
     v = fest.versatz
-    hoehe = None if fest.hoehe is None else float(fest.hoehe) + float(v[2]) - float(d[2])
-    ueber_rahmen = None
-    if fest.ueber is not None:
-        ueber_rahmen = (float(fest.ueber[0]) - float(ad[0]), float(fest.ueber[1]) - float(ad[1]))
-    richtung, richtung_achse = -1, ""
-    if maschine is not None:
-        from . import maschine as mm
-
-        bezug = mm.schwenk_bezug(getattr(maschine.pruefung, "maschine", None))
-        richtung = zyklus_richtung(maschine, maschine.richtung(rund), rund, bezug)
-        reihe = siemens_reihenfolge(maschine)
-        richtung_achse = reihe[bezug - 1].buchstabe if len(reihe) >= bezug else ""
-    schwenkung = Schwenkung(
-        ebene_,
-        dict(fest.rund),
-        rahmen,
-        hoehe=hoehe,
-        richtung=richtung,
-        richtung_achse=richtung_achse,
-        ueber=(-float(d[0]), -float(d[1])),
-        vor_zyklus=True,
-        rueckzug_rahmen=None if ueber_rahmen is None else (hoehe_rahmen, ueber_rahmen),
-    )
-    return saetze, schwenkung
+    hoehe = None if fest.hoehe is None else float(fest.hoehe) + float(v[2]) - d.z
+    ueber = (-d.x, -d.y)
+    davor = []
+    if hoehe is not None:
+        davor.append(Path.Command("G0", {"Z": hoehe}))
+    davor.append(Path.Command("G0", {"X": ueber[0], "Y": ueber[1]}))
+    davor.append(Path.Command("G0", {k: float(w) for k, w in fest.rund.items()}))
+    davor.append(Path.Command("G0", {"C": float(erster[1])}))
+    schwenkung = Schwenkung(FreeCAD.Placement(), dict(fest.rund), None, hoehe=hoehe, ueber=ueber)
+    return davor + saetze, schwenkung
 
 
 def versatz_der_operation(op, maschine):

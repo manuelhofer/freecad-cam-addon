@@ -8,7 +8,10 @@
 # bietet „C, A auf 90°“ zuerst an und A zuletzt; die Stange steht auf dem Futter mittig auf C; die Bahn
 # bleibt im Job (C, kein A – so zeigt FreeCAD sie richtig); die Maschine fährt A fest und C – mit
 # eigener Kinematik nachgemessen trifft die Spitze die Bahn; das Programm (Siemens, Heidenhain)
-# schwenkt erst hoch über Stange und Futter, dann A, und am Ende zurück; ohne Maschine geht die
+# schwenkt erst hoch über Stange und Futter, dann A, und am Ende zurück; mit dem Haken „Rohr
+# ungeschwenkt einrichten“ (vorbelegt an) unter TRAORI bzw. M128 / FUNCTION TCPM – das Programm
+# Satz für Satz gelesen und die Transformation selbst ausgeführt trifft die Spitze die Bahn, auch
+# mit dem Rohr 5 mm neben C und tiefer gespannt (Manuel, 2026-11-21); ohne Maschine geht die
 # Operation nicht ins Programm; Kollision und Rest: nichts berührt sich, nirgends ins Teil; das
 # Futter zählt in der Kollision (Gegenprobe mit Backen bis an die Nut).
 import dataclasses
@@ -255,44 +258,53 @@ reich = p.pruefe_job(job, nullpunkt, bib)
 pruefe(not reich.ueberschreitungen, f"über: {[u.text() for u in reich.ueberschreitungen][:2]}")
 pruefe(not any("radial" in h for h in reich.hinweise), f"Hinweise: {reich.hinweise}")
 
-# --- Das Programm ohne Schwenkzyklus: erst hoch, A fest, C dreht, am Ende zurück ---------------
-# (Haken „Mit dem Schwenkzyklus der Steuerung“ aus – oder eine Steuerung ohne: „nach dem Schwenken
-# einrichten“, wie bis 0.385, mit Hinweis.)
+# --- Ohne den Haken „Rohr ungeschwenkt einrichten“: hoch, A fest, C dreht, am Ende zurück -------
+# (oder eine Steuerung, deren 5-Achs-Transformation das Addon dafür nicht schreibt: „nach dem
+# Schwenken einrichten“, wie bis 0.393, mit Hinweis.)
 maschine_sw = sw.Maschine(p, aufnahme, eins, nullpunkt)
 info = pp.maschineninfo_dokument(asm.Document)
-ohne_zyklus = {k: pp.steuerung(k).ersetzt(schwenkzyklus=False) for k in ("siemens", "heidenhain")}
-# Ungeschwenkt einrichten hängt an einem eigenen Haken, vorbelegt aus (Zweifler 2026-11-15: ob C
-# unter CYCLE800 / PLANE SPATIAL den Rahmen mitnimmt, ist an keiner Maschine belegt).
-steuerung_zyklus = {
-    k: pp.steuerung(k, {"rohr_ungeschwenkt": True}) for k in ("siemens", "heidenhain")
-}
-for kennung in ("siemens", "heidenhain"):
-    vorgabe = pp.steuerung(kennung)
+ohne_trafo = {k: pp.steuerung(k, {"rohr_ungeschwenkt": False}) for k in ("siemens", "heidenhain")}
+mit_trafo = {k: pp.steuerung(k) for k in ("siemens", "heidenhain", "heidenhain_tnc640")}
+for kennung, vorgabe in mit_trafo.items():
+    # Manuels Einrichten ist der Standard (2026-11-21): vorbelegt an.
     pruefe(
-        vorgabe.schwenkzyklus and vorgabe.lage_mit_zyklus and not vorgabe.rohr_ungeschwenkt,
-        f"{kennung}: Haken vorbelegt {vorgabe.schwenkzyklus} {vorgabe.rohr_ungeschwenkt}",
+        vorgabe.rohr_transformation
+        and vorgabe.rohr_ungeschwenkt
+        and pp.rohr_unter_transformation(vorgabe),
+        f"{kennung}: Haken vorbelegt {vorgabe.rohr_transformation} {vorgabe.rohr_ungeschwenkt}",
     )
-    pruefe(not pp.lage_mit_zyklus(vorgabe), f"{kennung}: ungeschwenkt still vorbelegt")
+for kennung in ("fanuc", "haas", "linuxcnc", "mazak"):
+    # Ohne 5-Achs-Transformation im Addon (Fanuc G43.4, Haas G234: nicht gebaut; LinuxCNC, Mazak):
+    # der Nullpunkt nach dem Schwenken – mit Satz, ohne Haken.
+    s_ = pp.steuerung(kennung)
+    alt = pp.programm(pp.abschnitte(job, maschine=maschine_sw), s_, info, "Rohr")
+    satz = [h for h in alt.hinweise if "ohne 5-Achs-Transformation" in h]
+    pruefe(
+        not pp.rohr_unter_transformation(s_) and satz and "Haken" not in satz[0],
+        f"{kennung}: {alt.hinweise}",
+    )
+for kennung in ("siemens", "heidenhain"):
     # Ohne den Haken: der Weg „nach dem Schwenken“ (0.376.0) Zeile für Zeile – dasselbe Programm
-    # wie mit Abschnitten, die den Weg mit Zyklus gar nicht kennen (so schrieb es die Basis).
+    # wie mit Abschnitten, die den Weg unter der Transformation gar nicht kennen (die Basis).
     roh = pp.abschnitte(job, maschine=maschine_sw)
     basis = [dataclasses.replace(a, lage_zyklus=None, stirn_oben=None) for a in roh]
-    jetzt = pp.programm(roh, vorgabe, info, "Rohr")
-    wie_basis = pp.programm(basis, vorgabe, info, "Rohr")
+    jetzt = pp.programm(roh, ohne_trafo[kennung], info, "Rohr")
+    wie_basis = pp.programm(basis, ohne_trafo[kennung], info, "Rohr")
     pruefe(
         jetzt.zeilen == wie_basis.zeilen,
         f"{kennung}: Haken aus ist nicht der Weg nach dem Schwenken "
         f"({len(jetzt.zeilen)}/{len(wie_basis.zeilen)} Zeilen)",
     )
     pruefe(
-        not any("ohne Teil" in z for z in jetzt.zeilen), f"{kennung}: Probelauf ohne Haken im Kopf"
+        not any(z.strip().endswith(("TRAORI", "M128")) for z in jetzt.zeilen),
+        f"{kennung}: Transformation ohne Haken",
     )
 for kennung, schwenken, zurueck, c_wort in (
     ("siemens", "G0 A1=-90.000", "G0 A1=0.000", r"C1="),
     ("heidenhain", "L A-90.000 R0 FMAX", "L A+0.000 R0 FMAX", r" C[+-]\d"),
 ):
     programm = pp.programm(
-        pp.abschnitte(job, maschine=maschine_sw), ohne_zyklus[kennung], info, "Rohr"
+        pp.abschnitte(job, maschine=maschine_sw), ohne_trafo[kennung], info, "Rohr"
     )
     zeilen = [z.split(" ", 1)[1] if kennung == "heidenhain" else z for z in programm.zeilen]
     an = next((i for i, z in enumerate(zeilen) if z == schwenken), -1)
@@ -301,7 +313,7 @@ for kennung, schwenken, zurueck, c_wort in (
     ueber_c = zeilen[an - 1] if an > 0 else ""
     print(
         ascii(
-            f"{kennung} ohne Zyklus: {hoch} | {zeilen[an] if an >= 0 else '-'} | "
+            f"{kennung} ohne Haken: {hoch} | {zeilen[an] if an >= 0 else '-'} | "
             f"Hinweise {programm.hinweise}"
         )
     )
@@ -312,35 +324,28 @@ for kennung, schwenken, zurueck, c_wort in (
     pruefe(sum(z.startswith(schwenken) for z in zeilen) == 1, f"{kennung}: A mehrmals")
     pruefe(zurueck in zeilen[erste_c:], f"{kennung}: am Ende nicht zurück")
     pruefe(
-        len(programm.hinweise) == 1 and "ohne Schwenkzyklus" in programm.hinweise[0],
-        f"{kennung} ohne Zyklus: {programm.hinweise}",
+        len(programm.hinweise) == 1
+        and "ohne 5-Achs-Transformation" in programm.hinweise[0]
+        and "„Rohr ungeschwenkt einrichten“" in programm.hinweise[0],
+        f"{kennung} ohne Haken: {programm.hinweise}",
     )
     pruefe(not any("CAM-Addon:" in z for z in zeilen), f"{kennung}: Kommentar der Bahn im Programm")
     # Im Kopf: G54 wird nach dem Schwenken eingerichtet (A wie die Steuerung zählt).
     kopf = [z for z in zeilen if re.search(r"G54: .*A [−-]90 und C 0 schwenken", z)]
     pruefe(kopf, f"{kennung}: Kopf ohne Nullpunkt nach dem Schwenken")
 
-# --- Mit dem Schwenkzyklus: ungeschwenkt eingerichtet, wie Manuel (2026-11-15) ---------------
-# „dann ist z0 vom tisch die entfernteste stelle .. und wenn das rohr senkrecht also man durch das
-# loch zum tisch schauen kann ist mittig im rohr xy0“: G54 bei A 0 C 0 mitten im Rohr, oben an der
-# Stirn der Stange; CYCLE800 / PLANE SPATIAL schwenkt um ihn, den Weg zur Schwenkachse nimmt die
-# Steuerung aus ihrer Kinematik. Nachgerechnet mit eigener Kinematik: Die Spitze trifft die Bahn –
-# auch mit dem Rohr 5 mm tiefer gespannt (G54 an der Stirn gemessen). Gegenprobe: dasselbe
-# Programm mit G54 nach dem Schwenken an der Stirn des Teils eingerichtet liegt um das Planaufmaß
-# daneben – Einrichtblatt und Kopf sagen deshalb, wo.
+# --- Unter der 5-Achs-Transformation: ungeschwenkt eingerichtet, wie Manuel (2026-11-21) -------
+# „wir stellen das rohr senkrecht auf den horizontal stehenden tisch ... in ein drei backen futter
+# das auch nicht perfekt ausgerichtet ist .. dann tasten wir es an .. holen eben über 4 punkte die
+# mitte des rohreres und die z oben an der strin ... dann lassen wir ... um 90 grad schwenken“:
+# G54 bei A 0 C 0 mitten im Rohr, oben an der Stirn der Stange; das Programm schaltet TRAORI bzw.
+# M128 / FUNCTION TCPM ein, X, Y, Z zählen die Spitze im Werkstück, das sich mit A und C dreht.
+# Nachgerechnet: das Programm Satz für Satz gelesen und die Transformation selbst ausgeführt
+# (Werkstückpunkt + A, C → Linearachsen der Maschine, mit ihrer Kinematik) – die Spitze trifft die
+# Bahn im Job, auch mit dem Rohr 5 mm neben C und 5 mm tiefer gespannt (dann ändert sich nur der
+# angetastete G54). Gegenprobe: dasselbe Programm ohne Transformation liegt daneben.
 vorn = vr.stirn_oben(job)
 pruefe(vorn is not None and vorn > 0.5, f"Stirn der Stange über dem Teil: {vorn}")
-lage = [a for a in pp.abschnitte(job, maschine=maschine_sw) if a.lage_zyklus is not None]
-pruefe(len(lage) == 1, f"Abschnitte mit Schwenkzyklus: {len(lage)}")
-im_zyklus, schwenk_zyklus, _register = lage[0].lage_zyklus
-pruefe(
-    not any(b.Name == "G0" and set(b.Parameters) == {"A"} for b in im_zyklus),
-    "im Zyklus steht A noch in den Sätzen",
-)
-pruefe(
-    abs(abs(sw.zyklus_winkel(schwenk_zyklus.ebene)[1][2]) - 90.0) < 1e-6,
-    f"Winkel des Zyklus: {sw.zyklus_winkel(schwenk_zyklus.ebene)}",
-)
 # Der Weg zur Stirn der Stange unabhängig von vierachs_rohteil abgeleitet: der weiteste Punkt des
 # Rohteils längs der Stangenachse der Maschine (achse.laengs), im Job.
 laengs_job = V(achse.laengs)
@@ -351,121 +356,253 @@ pruefe(
     max(abs(a - b) for a, b in zip(vr.stirn_weg(job), d_job, strict=True)) < 1e-6,
     f"stirn_weg {vr.stirn_weg(job)} statt {d_job}",
 )
-# Der Zyklus stellt A (im Programm steht es nicht mehr): davor so, wie er schwenkt.
-geschwenkt_im_zyklus = [Path.Command("G0", dict(schwenk_zyklus.rund)), *im_zyklus]
-_anzahl, mit_zyklus = neben_der_bahn(geschwenkt_im_zyklus, nullpunkt, ursprung=d_job)
-_anzahl, mit_zyklus_tiefer = neben_der_bahn(geschwenkt_im_zyklus, tiefer, ursprung=d_job)
-_anzahl, falsch_eingerichtet = neben_der_bahn(geschwenkt_im_zyklus, nullpunkt)
-print(
-    ascii(
-        f"Schwenkzyklus: {mit_zyklus:.6f} mm, 5 mm tiefer {mit_zyklus_tiefer:.6f} mm, G54 nach dem "
-        f"Schwenken an der Stirn des Teils {falsch_eingerichtet:.3f} mm (Planaufmaß {vorn:g})"
-    )
-)
-pruefe(mit_zyklus < 1e-6, f"Schwenkzyklus: {mit_zyklus:.4f} mm neben der Bahn")
-pruefe(mit_zyklus_tiefer < 1e-6, f"Schwenkzyklus 5 mm tiefer: {mit_zyklus_tiefer:.4f} mm")
-pruefe(abs(falsch_eingerichtet - vorn) < 1e-6, f"Gegenprobe: {falsch_eingerichtet:.4f} mm")
-for kennung, zyklus_satz, zurueck_satz, c_wort in (
-    ("siemens", "CYCLE800(", "CYCLE800()", r"C1="),
-    ("heidenhain", "PLANE SPATIAL", "PLANE RESET", r" C[+-]\d"),
+lage = [a for a in pp.abschnitte(job, maschine=maschine_sw) if a.lage_zyklus is not None]
+pruefe(len(lage) == 1, f"Abschnitte unter der Transformation: {len(lage)}")
+marken = [b[0] for b in lage[0].lage_zyklus[0] if isinstance(b, tuple)]
+pruefe(marken == ["TCPM_EIN", "TCPM_AUS"], f"Marken: {marken}")
+
+# Die Bahn im Job: je Satz mit C die Spitze am Werkstück (C dreht das Teil um laengs, −Drehsinn).
+bahn = mit_c(befehle)
+bahn_c = np.array([b["C"] for b in bahn])
+bahn_am_teil = np.array(
+    [
+        tuple(FreeCAD.Rotation(V(achse.laengs), -achse.drehsinn * b["C"]).multVec(
+            V(*(b.get(x, 0.0) for x in "XYZ"))
+        ))
+        for b in bahn
+    ]
+)  # fmt: skip
+umgekehrt = set(info.umgekehrt)  # A und C zählen an der Steuerung gegen das Gelenk (DIN 66217)
+
+
+def gelenk(buchstabe, wert):
+    return -wert if buchstabe in umgekehrt else wert
+
+
+def saetze_unter(zeilen, ein, aus):
+    """Das Programm Satz für Satz gelesen: [(Punkt im Werkstück (X, Y, Z), A, C wie das Gelenk)]
+    zwischen `ein` und `aus` – A und C, wie sie davor stehen, modal."""
+    stand = {"A": 0.0, "C": 0.0}
+    erg, drin = [], False
+    for z in zeilen:
+        satz = z.split(";")[0].strip()
+        if satz == ein:
+            drin = True
+            continue
+        if satz == aus:
+            break
+        werte = dict(re.findall(r"\b([XYZ])([+-]?\d+\.\d+)", satz))
+        for b in "AC":  # Siemens „C1=ACP(12.000)“, Heidenhain „C+12.000“
+            m = re.search(rf"\b{b}1?=?(?:AC[PN]\()?([+-]?\d+\.\d+)", satz)
+            if m:
+                werte[b] = m.group(1)
+        stand.update({k: float(v) for k, v in werte.items()})
+        if drin and set(werte) & set("XYZC"):
+            erg.append(
+                (
+                    tuple(stand.get(k, 0.0) for k in "XYZ"),
+                    gelenk("A", stand["A"]),
+                    gelenk("C", stand["C"]),
+                )
+            )
+    return erg
+
+
+def am_teil_soll(c, punkt):
+    """Der Punkt der Bahn mit diesem C, der `punkt` (am Teil, im Job) am nächsten liegt – sein
+    Abstand (mm); inf, wenn kein Satz der Bahn dieses C hat."""
+    gleich = np.abs((bahn_c - c + 180.0) % 360.0 - 180.0) < 0.003
+    if not gleich.any():
+        return math.inf
+    return float(np.min(np.linalg.norm(bahn_am_teil[gleich] - np.array(punkt), axis=1)))
+
+
+def g54_ungeschwenkt(null):
+    """So tastet Manuel an: die Linearachsen, an denen die Spitze bei A 0, C 0 oben an der Stirn
+    der Stange, mitten im Rohr steht (das Rohr am Nullpunkt `null`, wie es wirklich sitzt)."""
+    verfahren.grundstellung()
+    start = np.array([verfahren.stellung(a) for a in linear])
+    j0, s = jacobi(null)
+    ziel = np.array(d_job) - np.array(tuple(s))
+    return start + np.linalg.lstsq(j0, ziel, rcond=None)[0], j0
+
+
+def fahre(wege, a_g, c_g):
+    verfahren.grundstellung()
+    for a, w in zip(linear, wege, strict=True):
+        verfahren.setze(a, w, grenzen=False)
+    verfahren.setze(rund["A"], a_g, grenzen=False)
+    verfahren.setze(rund["C"], c_g, grenzen=False)
+
+
+def werkzeugachse_im_job(null):
+    welt = m.globale_platzierung(aufnahme.Lcs)
+    unten, oben = welt.multVec(eins.spitze()), welt.multVec(eins.spitze() + eins.achse() * 10.0)
+    job_welt = m.globale_platzierung(ws.Lcs).multiply(FreeCAD.Placement(null, FreeCAD.Rotation()))
+    return (job_welt.inverse().multVec(oben) - job_welt.inverse().multVec(unten)) * 0.1
+
+
+def unter_trafo(saetze, null, trafo=True, proben=40):
+    """Die Steuerung fährt `saetze` (saetze_unter) am Rohr, das am Nullpunkt `null` sitzt: G54
+    ungeschwenkt angetastet, unter der Transformation je Satz die Rundachsen gestellt und die
+    Linearachsen so, dass die Spitze am Werkstück (das sich mit A, C dreht) bei G54 + Punkt steht –
+    die Kinematik der Maschine, wie die Steuerung sie kennt. `trafo` False: dasselbe Programm ohne
+    Transformation (X, Y, Z sind die Linearachsen ab G54). (größte Abweichung von der Bahn (mm),
+    größte der Werkzeugachse (Grad), Proben)."""
+    g54, j0 = g54_ungeschwenkt(null)
+    weit, winkel, n = 0.0, 0.0, 0
+    for punkt, a_g, c_g in saetze[1 :: max(1, len(saetze) // proben)]:
+        if trafo:
+            fahre(g54, a_g, c_g)
+            js, s = jacobi(null)
+            ziel = np.array(d_job) + np.array(punkt) - np.array(tuple(s))
+            wege = g54 + np.linalg.solve(js, ziel)
+        else:
+            wege = g54 + np.linalg.solve(j0, np.array(punkt))
+        fahre(wege, a_g, c_g)
+        weit = max(weit, am_teil_soll(c_g, tuple(spitze_im_job(null))))
+        soll_achse = FreeCAD.Rotation(V(achse.laengs), -achse.drehsinn * c_g).multVec(
+            op.Werkzeugrichtung
+        )
+        abw = math.degrees(werkzeugachse_im_job(null).getAngle(soll_achse))
+        winkel = max(winkel, abw)
+        n += 1
+    verfahren.grundstellung()
+    return weit, winkel, n
+
+
+neben_c = nullpunkt + V(5.0, 0.0, -5.0)  # das Rohr 5 mm neben C und 5 mm tiefer gespannt
+saetze_je = {}
+for kennung, ein, aus, schwenken, zurueck in (
+    ("siemens", "TRAORI", "TRAFOOF", "G0 A1=-90.000", "G0 A1=0.000"),
+    ("heidenhain", "M128", "M129", "L A-90.000 R0 FMAX", "L A+0.000 R0 FMAX"),
+    (
+        "heidenhain_tnc640",
+        "FUNCTION TCPM F TCP AXIS POS PATHCTRL AXIS",
+        "FUNCTION RESET TCPM",
+        "L A-90.000 R0 FMAX",
+        "L A+0.000 R0 FMAX",
+    ),
 ):
     programm = pp.programm(
-        pp.abschnitte(job, maschine=maschine_sw), steuerung_zyklus[kennung], info, "Rohr"
+        pp.abschnitte(job, maschine=maschine_sw), mit_trafo[kennung], info, "Rohr"
     )
-    zeilen = [z.split(" ", 1)[1] if kennung == "heidenhain" else z for z in programm.zeilen]
-    an = [i for i, z in enumerate(zeilen) if z.startswith(zyklus_satz) and z != zurueck_satz]
-    erste_c = next((i for i, z in enumerate(zeilen) if re.search(c_wort, z)), -1)
-    zurueck = [i for i, z in enumerate(zeilen) if z.startswith(zurueck_satz)]
-    print(ascii(f"{kennung} mit Zyklus: {[zeilen[i] for i in an]} | Hinweise {programm.hinweise}"))
-    # Erst hoch, über C (X 0 Y 0 ungeschwenkt), dann der Zyklus; A steht nicht mehr im Programm.
-    # (nach dem Wechselpunkt ganz oben ohne „Z“ davor – dort ist es schon hoch)
-    davor = [z for z in zeilen[max(0, an[0] - 12) : an[0]] if re.match(r"(G0|L) |G53", z)]
+    zeilen = [z.split(" ", 1)[1] if kennung.startswith("heid") else z for z in programm.zeilen]
+    an = [i for i, z in enumerate(zeilen) if z == ein]
+    aus_i = [i for i, z in enumerate(zeilen) if z == aus]
+    schw = [i for i, z in enumerate(zeilen) if z == schwenken]
+    zur = [i for i, z in enumerate(zeilen) if z == zurueck]
+    print(
+        ascii(f"{kennung}: {ein} {an}, {aus} {aus_i}, A {schw} {zur}, Hinweise {programm.hinweise}")
+    )
+    pruefe(not programm.hinweise, f"{kennung}: Hinweise {programm.hinweise}")
     pruefe(
-        len(an) == 1 and an[0] < erste_c and zurueck and zurueck[-1] > erste_c,
-        f"{kennung}: Zyklus {an}, erstes C {erste_c}, zurück {zurueck}",
+        len(an) == 1 and len(aus_i) == 1 and len(schw) == 1 and len(zur) == 1,
+        f"{kennung}: ein {an} aus {aus_i} schwenken {schw} zurück {zur}",
     )
+    if not (an and aus_i and schw and zur):
+        continue
+    # Erst hoch, über C (ungeschwenkt X 0 Y 0), A schwenken, C auf den ersten Satz – dann die
+    # Transformation; am Ende aus, hoch, über C, A zurück.
+    davor = [z for z in zeilen[max(0, schw[0] - 8) : schw[0]] if re.match(r"(G0|L) ", z)]
     pruefe(
         len(davor) >= 2
-        and any("Z" in z for z in davor[:-1])
-        and re.search(r"X\+?0\.000 Y\+?0\.000", davor[-1]),
-        f"{kennung}: vor dem Zyklus {davor}",
+        and "Z" in davor[-2]
+        and re.search(r"X\+?0\.000 Y\+?0\.000", davor[-1])
+        and schw[0] < an[0] < aus_i[0] < zur[0],
+        f"{kennung}: davor {davor}, A {schw} ein {an} aus {ab} zurück {zur}",
     )
+    danach = [z for z in zeilen[aus_i[0] : zur[0]] if re.match(r"(G0|L) ", z)]
     pruefe(
-        not any(re.search(r"\bA1?=?[+-]?90", z.split(";")[0]) for z in zeilen),
-        f"{kennung}: A im Programm",
+        len(danach) == 2 and "Z" in danach[0] and re.search(r"X\+?0\.000 Y\+?0\.000", danach[1]),
+        f"{kennung}: danach {danach}",
     )
-    pruefe(not programm.hinweise, f"{kennung} mit Zyklus: {programm.hinweise}")
-    # Die Vorzugsrichtung: A an der Steuerung −90 (nach DIN umgedreht), die kleinere der zwei
-    # Stellungen (die andere: A +90 mit C 180 – jedes C der Bahn läge 180° daneben).
-    richtung_ok = (
-        an and zeilen[an[0]].endswith(",-1,0,1)")
-        if kennung == "siemens"
-        else an and zeilen[an[0]].split()[-1] == "SEQ-"
-    )
-    pruefe(richtung_ok, f"{kennung}: Vorzugsrichtung im Zyklus {[zeilen[i] for i in an]}")
+    unter = zeilen[an[0] : aus_i[0]]
+    pruefe(not any(re.search(r"\bA1?=?[+-]?\d", z.split(";")[0]) for z in unter), f"{kennung}: A")
+    pruefe(not any("G93" in z for z in unter), f"{kennung}: G93 unter der Transformation")
+    pruefe(not any(re.search(r"\bF0+(\.0+)?(?![\d.])", z) for z in unter), f"{kennung}: F0")
     pruefe(
-        any("ungeschwenkt einrichten" in z for z in zeilen)
-        and not any("schwenken, dann einrichten" in z for z in zeilen),
-        f"{kennung}: Kopf ohne ungeschwenkt einrichten",
+        not any(z.startswith(("CYCLE800", "PLANE SPATIAL", "PLANE RESET")) for z in zeilen),
+        f"{kennung}: Schwenkzyklus im Programm",
     )
-    probelauf = [z for z in zeilen if "C einmal ohne Teil" in z and "nicht mitdreht" in z]
-    pruefe(probelauf and probelauf[0] in zeilen[: an[0]], f"{kennung}: Kopf ohne Probelauf")
-    pruefe(not any(z.startswith("G55") for z in zeilen), f"{kennung}: G55 mit Schwenkzyklus")
-    if kennung == "siemens":  # CYCLE800() dreht nicht zurück: danach A 0 über C
-        pruefe("G0 A1=0.000" in zeilen[zurueck[-1] :], "siemens: nach CYCLE800() nicht auf A 0")
-    else:  # PLANE RESET TURN dreht selbst: vorher im Rahmen über C
-        vor_reset = zeilen[zurueck[-1] - 1] if zurueck else ""
-        pruefe(re.search(r"^L [XY][+-]\d", vor_reset), f"heidenhain: vor PLANE RESET {vor_reset}")
-    # Die Sätze im Zyklus: dieselben X, Y, Z wie ohne Zyklus, um den geschwenkten Weg zur Stirn
-    # der Stange verschoben (a · d).
-    if kennung == "siemens":
-        ohne = pp.programm(
-            pp.abschnitte(job, maschine=maschine_sw), ohne_zyklus["siemens"], info, "Rohr"
-        ).zeilen
-        ad = np.array(schwenkung.abbildung.a) @ np.array(d_job)
-
-        def bahnsaetze(zz):
-            aus = []
-            for z in zz:
-                if z.startswith("G1 ") and "C1=" in z:
-                    w = dict(re.findall(r"\b([XYZ])(-?\d+\.\d+)", z))
-                    aus.append(tuple(float(w.get(k, "nan")) for k in "XYZ"))
-            return aus
-
-        mit_s, ohne_s = bahnsaetze(zeilen), bahnsaetze(ohne)
-        paare = [
-            (m_, o_)
-            for m, o in zip(mit_s, ohne_s, strict=False)
-            for m_, o_ in [(m, o)]
-            if not any(math.isnan(x) for x in m + o)
-        ]
-        weit = max(
-            (max(abs(m[i] - o[i] + ad[i]) for i in range(3)) for m, o in paare), default=math.inf
+    pruefe(not any(z.startswith("G55") for z in zeilen), f"{kennung}: G55 unter der Transformation")
+    # Im Kopf: ungeschwenkt einrichten, das Rohr muss nicht genau mittig sitzen; die Maschine
+    # braucht die Transformation. Kein Probelauf mehr (der hing am Weg mit dem Schwenkzyklus).
+    kopf = zeilen[: schw[0]]
+    pruefe(
+        any("ungeschwenkt einrichten" in z and "nicht genau mittig" in z for z in kopf)
+        and any("Braucht die 5-Achs-Transformation" in z for z in kopf)
+        and not any("ohne Teil" in z for z in zeilen),
+        f"{kennung}: Kopf {[z for z in kopf if 'ungeschwenkt' in z or 'Transformation' in z]}",
+    )
+    saetze = saetze_je[kennung] = saetze_unter(zeilen, ein, aus)
+    # Alle Sätze: G54 + Punkt ist die Spitze am Teil (ohne Maschine gerechnet) – außer dem
+    # ersten, über dem ersten Punkt der Bahn auf der Schwenkhöhe.
+    weit_alle = [am_teil_soll(c, tuple(np.array(pk) + np.array(d_job))) for pk, _a, c in saetze]
+    daneben = sum(1 for w in weit_alle[1:] if w > 0.002)
+    print(
+        ascii(
+            f"{kennung}: {len(saetze)} Sätze unter {ein}, höchstens {max(weit_alle[1:]):.4f} mm "
+            f"von der Bahn, {daneben} daneben"
         )
-        print(ascii(f"Sätze mit/ohne Zyklus: {len(mit_s)}/{len(ohne_s)}, höchstens {weit:.4f} mm"))
-        pruefe(len(mit_s) == len(ohne_s) and weit < 0.0015, f"Sätze im Zyklus: {weit:.4f} mm")
+    )
+    pruefe(len(saetze) >= len(bahn) - 5 and daneben == 0, f"{kennung}: {daneben} Sätze daneben")
+    pruefe(all(abs(a - 90.0) < 1e-6 for _p, a, _c in saetze), f"{kennung}: A unter der Trafo")
+    # Die Steuerung fährt es: mittig gespannt und 5 mm neben C, 5 mm tiefer – dasselbe Programm.
+    mittig = unter_trafo(saetze, nullpunkt)
+    neben = unter_trafo(saetze, neben_c)
+    ohne = unter_trafo(saetze, neben_c, trafo=False)
+    print(
+        ascii(
+            f"{kennung}: Spitze mittig {mittig[0]:.4f} mm / Achse {mittig[1]:.4f}°, 5 mm neben C "
+            f"{neben[0]:.4f} mm / {neben[1]:.4f}° ({neben[2]} Proben); ohne Transformation "
+            f"{ohne[0]:.1f} mm"
+        )
+    )
+    pruefe(mittig[0] < 0.002 and mittig[1] < 0.01, f"{kennung}: mittig {mittig}")
+    pruefe(neben[0] < 0.002 and neben[1] < 0.01, f"{kennung}: 5 mm neben C {neben}")
+    pruefe(ohne[0] > 5.0, f"{kennung}: Gegenprobe ohne Transformation {ohne}")
+    if kennung == "siemens":
+        # Vorschub unter TRAORI: mm/min an der Spitze, so lange je Satz wie G93 der Bahn – kein
+        # Sprung zwischen zwei Sätzen, in denen C dreht.
+        f_c = [
+            float(re.search(r"F(\d+\.\d+)", z).group(1))
+            for z in unter
+            if z.startswith("G1 ") and "C1=" in z and " F" in z and "F30000" not in z
+        ]
+        spruenge = max(abs(b - a) / a for a, b in zip(f_c, f_c[1:], strict=False))
+        print(ascii(f"Vorschub unter TRAORI: {min(f_c):.1f} … {max(f_c):.1f} mm/min"))
+        pruefe(spruenge < 0.2 and min(f_c) > 100.0, f"Vorschub springt um {spruenge:.0%}")
+# Der alte Weg mit demselben Versatz: nach dem Schwenken eingerichtet, das Rohr 5 mm neben C –
+# C dreht es um die Achse von C, nicht um seine eigene (das hing an „genau mittig“).
+_anzahl, alt_neben = neben_der_bahn(gefahren, neben_c)
+print(ascii(f"Ohne Transformation, nach dem Schwenken eingerichtet, 5 mm neben C: {alt_neben:.2f}"))
+pruefe(alt_neben > 1.0, f"Gegenprobe alter Weg 5 mm neben C: {alt_neben:.4f} mm")
+
 # Einrichtblatt: das Futter auf dem Rundtisch und der Nullpunkt nach dem Schwenken.
 futter_text = eb.spannung_text(job, sprache.tr)
 null_text = eb.nullpunkt_text(job, sprache.tr)
 print(ascii(f"Einrichtblatt: {futter_text} | {null_text}"))
 pruefe(f"Dreibackenfutter Ø {futter_d:g}" in futter_text, f"Einrichtblatt Spannung: {futter_text}")
 pruefe("nach dem Schwenken auf A −90" in null_text, f"Einrichtblatt Nullpunkt: {null_text}")
-# Mit dem Schwenkzyklus (Siemens, wie „Programm schreiben“ ihn schreibt): ungeschwenkt.
-zyklus_text = eb.nullpunkt_text(job, sprache.tr, steuerung=steuerung_zyklus["siemens"])
-print(ascii(f"Einrichtblatt mit Zyklus: {zyklus_text}"))
+# Unter der Transformation (Siemens, wie „Programm schreiben“ es schreibt): ungeschwenkt.
+trafo_text = eb.nullpunkt_text(job, sprache.tr, steuerung=mit_trafo["siemens"])
+print(ascii(f"Einrichtblatt unter TRAORI: {trafo_text}"))
 pruefe(
-    "ungeschwenkt" in zyklus_text
-    and "mittig im Rohr" in zyklus_text
-    and f"{eb._zahl(vorn)} mm über der Stirn des Teils" in zyklus_text
-    and "CYCLE800" in zyklus_text,
-    f"Einrichtblatt mit Zyklus: {zyklus_text}",
+    "ungeschwenkt" in trafo_text
+    and "mittig im Rohr" in trafo_text
+    and "nicht genau mittig" in trafo_text
+    and f"{eb._zahl(vorn)} mm über der Stirn des Teils" in trafo_text
+    and "TRAORI" in trafo_text
+    and "ohne Teil" not in trafo_text,
+    f"Einrichtblatt unter TRAORI: {trafo_text}",
 )
-ohne_text = eb.nullpunkt_text(job, sprache.tr, steuerung=ohne_zyklus["siemens"])
+ohne_text = eb.nullpunkt_text(job, sprache.tr, steuerung=ohne_trafo["siemens"])
 pruefe("nach dem Schwenken" in ohne_text, f"Einrichtblatt Haken aus: {ohne_text}")
 sprache.setze_sprache("en")
-englisch = eb.nullpunkt_text(job, sprache.tr, steuerung=steuerung_zyklus["heidenhain"])
+englisch = eb.nullpunkt_text(job, sprache.tr, steuerung=mit_trafo["heidenhain"])
 sprache.setze_sprache("de")
-pruefe("unswivelled" in englisch and "PLANE SPATIAL" in englisch, f"englisch: {englisch}")
+pruefe("unswivelled" in englisch and "M128" in englisch, f"englisch: {englisch}")
 ohne = pp.abschnitte(job)  # ohne Maschine: nicht ins Programm
 pruefe(
     ohne and not ohne[0].befehle and "geschwenkter Lage (A −90°)" in ohne[0].hinweis,
@@ -505,6 +642,43 @@ pruefe(
     futter_texte, f"Gegenprobe: das Futter trifft nichts ({[b.text() for b in gegen.befunde][:2]})"
 )
 setattr(job, vr.EIGENSCHAFT_SPANNLAENGE, vr.SPANNLAENGE)
+# Mit Siemens am Job (Haken an, wie vorbelegt): „Spitze im Programm“ zählt wie das Programm unter
+# TRAORI – am Werkstück, von G54 an der Stirn der Stange –, und die Nullpunktzeile sagt es.
+job.addProperty("App::PropertyString", pp.EIGENSCHAFT_STEUERUNG, "CAM-Addon", "")
+setattr(job, pp.EIGENSCHAFT_STEUERUNG, "siemens")
+fahrt_t = ab.abfahrt(p, job, nullpunkt, bib)
+bezug_t = fahrt_t.operationen[0].bezug
+satz_t = ab.programm_nullpunkt_text(job, p)
+print(ascii(f"Prüffenster unter TRAORI: {bezug_t} | {satz_t}"))
+pruefe("TRAORI" in bezug_t and "Stirn der Stange" in bezug_t, f"Spitze zählt von: {bezug_t}")
+pruefe("TRAORI" in satz_t and "ungeschwenkt" in satz_t, f"Prüffenster: {satz_t!r}")
+programm_t = saetze_je.get("siemens", [])
+gezeigt, getroffen, soll_weit = 0, 0, 0.0
+stationen_t = fahrt_t.stationen
+for i in range(0, len(stationen_t), max(1, len(stationen_t) // 60)):
+    st = stationen_t[i]
+    if st.ziel or st.stellungen is None or None in st.stellungen:
+        continue
+    if abs(st.rund.get("A", 0.0) - 90.0) > 1e-6 or "C" not in st.rund:
+        continue
+    werte = fahrt_t.spitze(i, dict(zip(fahrt_t.achsen, st.stellungen, strict=True)))
+    punkt = np.array([werte[k] for k in "XYZ"])
+    gezeigt += 1
+    beste = min(
+        (
+            float(np.linalg.norm(punkt - np.array(pk)))
+            for pk, _a, c in programm_t
+            if abs((c - werte["C"] + 180.0) % 360.0 - 180.0) < 0.003
+        ),
+        default=math.inf,
+    )
+    getroffen += beste < 0.002
+    soll_t = fahrt_t.soll(i)
+    soll_weit = max(soll_weit, float(np.linalg.norm(punkt - np.array([soll_t[k] for k in "XYZ"]))))
+print(ascii(f"Spitze im Prüffenster: {getroffen}/{gezeigt} Stationen wie im Programm"))
+pruefe(gezeigt > 10 and getroffen >= gezeigt - 2, f"Spitze im Prüffenster {getroffen}/{gezeigt}")
+pruefe(soll_weit < 1e-3, f"Soll im Prüffenster: {soll_weit:.4f} mm neben der Spitze")
+setattr(job, pp.EIGENSCHAFT_STEUERUNG, "")
 
 # --- Mischjob: danach die Stirn von oben planen (A 0) --------------------------------------------
 # Das Programm schwenkt nach der geschwenkten Lage zurück (hoch, über C, A 0), die Prüfung fährt
@@ -539,7 +713,7 @@ pruefe(
 misch_befunde = [b.text() for b in kb.kollision(misch, job, nullpunkt, bib).befunde]
 pruefe(not misch_befunde, f"Mischjob: {misch_befunde[:2]}")
 zeilen = pp.programm(
-    pp.abschnitte(job, maschine=maschine_sw), ohne_zyklus["siemens"], info, "Rohr"
+    pp.abschnitte(job, maschine=maschine_sw), ohne_trafo["siemens"], info, "Rohr"
 ).zeilen
 an = next((i for i, z in enumerate(zeilen) if z == "G0 A1=-90.000"), -1)
 zurueck = next((i for i, z in enumerate(zeilen) if z == "G0 A1=0.000"), -1)
@@ -553,17 +727,21 @@ pruefe(
 )
 misch_null = eb.nullpunkt_text(job, sprache.tr)
 pruefe("G54 ungeschwenkt" in misch_null and "G55 nach dem Schwenken" in misch_null, misch_null)
-# Mit dem Schwenkzyklus: ein Nullpunkt für beide (G54 an der Stirn der Stange) – die Stirn von oben
-# zählt ebenso von dort (Z 0,5 über der Stirn des Teils: 0,5 − Planaufmaß).
+# Unter TRAORI: ein Nullpunkt für beide (G54 an der Stirn der Stange) – die Stirn von oben zählt
+# ebenso von dort (Z 0,5 über der Stirn des Teils: 0,5 − Planaufmaß); vor ihr TRAFOOF und zurück.
 zeilen = pp.programm(
-    pp.abschnitte(job, maschine=maschine_sw), steuerung_zyklus["siemens"], info, "Rohr"
+    pp.abschnitte(job, maschine=maschine_sw), mit_trafo["siemens"], info, "Rohr"
 ).zeilen
 plan_z = [float(w) for z in zeilen for w in re.findall(r"^G1 Z(-?\d+\.\d+)", z)]
-print(ascii(f"Mischjob mit Zyklus: G55 {[z for z in zeilen if z.startswith('G55')]}, {plan_z}"))
-pruefe(not any(z.startswith("G55") for z in zeilen), "Mischjob mit Zyklus: G55")
+erst_plan = next((i for i, z in enumerate(zeilen) if z.startswith("G1 Z")), -1)
+aus_t = next((i for i, z in enumerate(zeilen) if z == "TRAFOOF"), -1)
+null_t = next((i for i, z in enumerate(zeilen) if z == "G0 A1=0.000"), -1)
+print(ascii(f"Mischjob unter TRAORI: G55 {[z for z in zeilen if z.startswith('G55')]}, {plan_z}"))
+pruefe(not any(z.startswith("G55") for z in zeilen), "Mischjob unter TRAORI: G55")
 pruefe(any(abs(z - (0.5 - vorn)) < 1e-3 for z in plan_z), f"Mischjob: Stirn Z {plan_z}")
-misch_zyklus = eb.nullpunkt_text(job, sprache.tr, steuerung=steuerung_zyklus["siemens"])
-pruefe("G55" not in misch_zyklus and "ungeschwenkt" in misch_zyklus, misch_zyklus)
+pruefe(0 < aus_t < null_t < erst_plan, f"Mischjob: TRAFOOF {aus_t}, A 0 {null_t}, {erst_plan}")
+misch_trafo = eb.nullpunkt_text(job, sprache.tr, steuerung=mit_trafo["siemens"])
+pruefe("G55" not in misch_trafo and "ungeschwenkt" in misch_trafo, misch_trafo)
 
 FreeCAD.closeDocument(doc.Name)
 FreeCAD.closeDocument(asm.Document.Name)

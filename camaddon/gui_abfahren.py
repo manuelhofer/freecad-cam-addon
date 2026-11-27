@@ -1192,7 +1192,7 @@ class Abspieler(QtGui.QWidget):
             text = html.escape(tr("ab.spitze", punkt=punkt))
         if self.angehalten:
             soll = rw.punkt_text(
-                rw._programmpunkt(station.punkt, station.rund),
+                self.abfahrt.soll(self.laufend()),
                 pruefung.x_durchmesser,
                 pruefung.umgekehrt,
             )

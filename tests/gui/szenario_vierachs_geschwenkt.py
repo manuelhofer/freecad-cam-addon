@@ -6,7 +6,11 @@
 # Ø 60: Die Liste „Rundachse“ zeigt „C, A −90° – Rohr im Futter auf dem Rundtisch …“ zuerst und hat
 # sie gewählt. „Weiter“, „Rundum schruppen/schlichten“ aus, die Randkante der Nut angeklickt: „Plan
 # indexiert“ mit T1; „Anlegen“: die Bahn dreht C, kein A. „Auf der Maschine prüfen“: „Alle Achsen
-# bleiben in ihren Grenzen.“, „Nichts berührt sich“, am Ende „nirgends ins Teil“.
+# bleiben in ihren Grenzen.“, „Nichts berührt sich“, am Ende „nirgends ins Teil“; mit Siemens am
+# Job zählt „Spitze im Programm“ wie das Programm unter TRAORI (Manuel, 2026-11-21: ungeschwenkt
+# antasten, das Rohr nicht genau mittig). „Programm schreiben“: der Haken „Rohr ungeschwenkt
+# einrichten“ vorbelegt an – TRAORI, ohne CYCLE800 (Bild 6), aus: A schwenkt, Nullpunkt nach dem
+# Schwenken (Bild 7).
 # ZEITLIMIT: 900
 import math
 
@@ -163,6 +167,12 @@ def schritte(h):
     h.bild("3_angelegt")
 
     # --- Auf der Maschine prüfen -----------------------------------------------------------
+    # Die Steuerung am Job: Siemens (wie nach „Programm schreiben“ mit ihr) – das Prüffenster zählt
+    # dann wie ihr Programm unter TRAORI.
+    from camaddon import postprozessor as pp
+
+    job.addProperty("App::PropertyString", pp.EIGENSCHAFT_STEUERUNG, "CAM-Addon", "")
+    setattr(job, pp.EIGENSCHAFT_STEUERUNG, "siemens")
     FreeCAD.setActiveDocument(doc.Name)
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(job)
@@ -200,14 +210,15 @@ def schritte(h):
     yield 1000
     h.bild("5_am_ende")
     h.bild("5b_pruefen", pruef.form)
-    # Wovon das Programm zählt (Zweifler 2026-11-15): unter dem Nullpunkt ein Satz, an der Spitze
-    # „vom Nullpunkt nach dem Schwenken“ – der Haken „Rohr im Futter ungeschwenkt“ ist aus.
+    # Wovon das Programm zählt: unter dem Nullpunkt ein Satz (G54 ungeschwenkt an der Stirn der
+    # Stange, unter TRAORI), an der Spitze „am Werkstück … wie das Programm unter TRAORI“.
     satz = pruef.nullpunkt_programm.text()
     h.pruefe(
-        pruef.nullpunkt_programm.isVisible() and "nach dem Schwenken" in satz, f"Satz: {satz!r}"
+        pruef.nullpunkt_programm.isVisible() and "TRAORI" in satz and "ungeschwenkt" in satz,
+        f"Satz: {satz!r}",
     )
     spitze = spieler.spitze.text()
-    h.pruefe("nach dem Schwenken" in spitze, f"Spitze: {spitze!r}")
+    h.pruefe("am Werkstück" in spitze and "TRAORI" in spitze, f"Spitze: {spitze!r}")
     yield from _programm_fenster(h, pruef)
     pruef.reject()
     yield 500
@@ -216,38 +227,46 @@ def schritte(h):
 
 
 def _programm_fenster(h, pruef):
-    """„Programm schreiben“ aus dem Prüffenster, Siemens: der Haken „Rohr im Futter ungeschwenkt
-    einrichten (Schwenkzyklus)“ steht vorbelegt aus, das Programm schwenkt mit A (Bild
-    6_programm_aus); angehakt CYCLE800 und im Kopf der Probelauf ohne Teil (Bild 7_programm_an)."""
+    """„Programm schreiben“ aus dem Prüffenster, Siemens: der Haken „Rohr ungeschwenkt
+    einrichten“ steht vorbelegt an – TRAORI, kein CYCLE800, im Kopf ungeschwenkt einrichten und
+    dass die Maschine die Transformation braucht (Bild 6_programm_an); aus: A schwenkt ohne
+    TRAORI, Nullpunkt nach dem Schwenken (Bild 7_programm_aus)."""
     d = pruef.programm_schreiben()
     yield 1500
     d.wahl_steuerung.setCurrentIndex(d.wahl_steuerung.findData("siemens"))
     yield from h.warte_auf(lambda: not d.rechnet(), 120000)
     yield 800
     haken = d.haken.get("rohr_ungeschwenkt")
-    h.pruefe(haken is not None and not haken.isChecked(), f"Haken Rohr ungeschwenkt: {haken}")
+    h.pruefe(haken is not None and haken.isChecked(), f"Haken Rohr ungeschwenkt: {haken}")
     text = d.vorschau.toPlainText()
-    h.pruefe("G0 A1=-90.000" in text and "CYCLE800(1" not in text, "Haken aus: nicht mit A")
+    h.pruefe(
+        "\nTRAORI\n" in text
+        and "G0 A1=-90.000" in text
+        and "CYCLE800(1" not in text
+        and "nicht genau mittig" in text
+        and "Braucht die 5-Achs-Transformation" in text,
+        "Haken an: nicht unter TRAORI",
+    )
     if haken is not None:
         d.einstellungen.ensureWidgetVisible(haken)
         d.einstellungen.horizontalScrollBar().setValue(0)
     yield 500
-    h.bild("6_programm_aus", d)
+    h.bild("6_programm_an", d)
     if haken is not None:
-        haken.setChecked(True)
+        haken.setChecked(False)
         yield 800
         yield from h.warte_auf(lambda: not d.rechnet(), 120000)
         yield 800
         text = d.vorschau.toPlainText()
         h.pruefe(
-            "CYCLE800(1" in text and "C einmal ohne Teil" in text,
-            "Haken an: kein CYCLE800 oder kein Probelauf im Kopf",
+            "G0 A1=-90.000" in text and "TRAORI" not in text and "erst auf A −90" in text,
+            "Haken aus: nicht der Weg nach dem Schwenken",
         )
         d.einstellungen.ensureWidgetVisible(haken)
         d.einstellungen.horizontalScrollBar().setValue(0)
         yield 500
-        h.bild("7_programm_an", d)
-        haken.setChecked(False)
+        h.bild("7_programm_aus", d)
+        haken.setChecked(True)
         yield 800
     d.close()
     yield 500

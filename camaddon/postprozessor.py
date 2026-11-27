@@ -299,18 +299,19 @@ class Steuerung:
     # Siemens: CYCLE800() löscht nur die Schwenkframes – geht es ohne Ebene weiter, fährt das
     # Programm erst zum Wechselpunkt, dann die Rundachsen auf 0.
     schwenken_aus_dreht: bool = False
-    # Das Rohr im Futter auf dem Rundtisch („C, A −90°“) mit dem Schwenkzyklus: ungeschwenkt
-    # eingerichtet, wie Manuel einrichtet (2026-11-15: „z0 vom tisch die entfernteste stelle … ist
-    # mittig im rohr xy0“) – den Abstand zur Schwenkachse nimmt die Steuerung aus ihrer Kinematik
-    # (lage_mit_zyklus). Nur wo C danach als Achse im geschwenkten Rahmen fahren darf: Siemens
-    # CYCLE800, Heidenhain PLANE SPATIAL; Fanuc G68.2 noch nicht (ob C unter G68.2 fahren darf, ist
-    # ungeprüft). Das kann die Steuerung – geschrieben wird es nur mit `rohr_ungeschwenkt`.
-    lage_mit_zyklus: bool = False
-    # Der Haken dazu, vorbelegt aus (Zweifler 2026-11-15): Ob die Steuerung den Rahmen nach
-    # CYCLE800 / PLANE SPATIAL fest im Raum lässt, während C programmiert dreht, ist an keiner
-    # Maschine belegt – nimmt sie ihn mit, läge jeder Satz um den C-Winkel verdreht am Teil. Aus:
-    # Nullpunkt nach dem Schwenken (wie 0.376.0); an: im Kopf ein Probelauf ohne Teil.
-    rohr_ungeschwenkt: bool = False
+    # Das Rohr im Futter auf dem Rundtisch („C, A −90°“) unter der 5-Achs-Transformation
+    # (`tcpm_ein`, Siemens TRAORI, Heidenhain M128 / FUNCTION TCPM): ungeschwenkt eingerichtet, wie
+    # Manuel einrichtet (2026-11-21: „wir stellen das rohr senkrecht … in ein drei backen futter das
+    # auch nicht perfekt ausgerichtet ist .. dann tasten wir es an … dann lassen wir … um 90 grad
+    # schwenken“) – Schwenken und Drehen rechnet die Steuerung aus ihrer Kinematik mit, das Rohr
+    # muss nicht genau auf C sitzen (schwenken.lage_unter_transformation). Das kann die Steuerung
+    # (Siemens, Heidenhain); Fanuc, Haas: noch nicht gebaut – dort der Nullpunkt nach dem Schwenken.
+    rohr_transformation: bool = False
+    # Der Haken dazu, vorbelegt an (Manuels Einrichten ist der Standard); aus: Nullpunkt nach dem
+    # Schwenken einrichten (wie 0.376.0). Der Weg mit CYCLE800 / PLANE SPATIAL und C als Achse im
+    # geschwenkten Rahmen (0.388.0) entfällt: Er hing daran, dass die Steuerung den Rahmen beim
+    # Drehen von C fest lässt, und dass das Rohr genau auf C sitzt (Zweifler 2026-11-21).
+    rohr_ungeschwenkt: bool = True
     # 5 Achsen simultan mit TCPM (Manuel, 2026-10-03: „TCPM bleibt aus … später als Haken“): die
     # Steuerung führt die Spitze – im Programm die Spitze im Werkstück und die Rundachsen je
     # Punkt, F in mm/min statt G93 ({t}: Werkzeugnummer). Aus oder leer: ohne TCPM, die
@@ -855,7 +856,7 @@ STEUERUNGEN = {
         # ersten zwei Buchstaben, höchstens 32 Zeichen).
         marke="{marke}:",
         schwenken_aus="CYCLE800()",
-        lage_mit_zyklus=True,
+        rohr_transformation=True,
         # TRAORI: Transformation mit Orientierung – X, Y, Z sind die Spitze im Werkstück, die
         # Rundachsen stehen je Satz; TRAFOOF schaltet sie ab (Grundlagen, „Fünfachs-Transformation“).
         tcpm_ein="TRAORI",
@@ -1132,7 +1133,7 @@ _HEIDENHAIN = {
     ),
     "g93": False,
     "schwenken_aus_dreht": True,  # PLANE RESET TURN MB MAX: zieht zurück und dreht auf 0
-    "lage_mit_zyklus": True,
+    "rohr_transformation": True,
     "dialekt": "klartext",
 }
 
@@ -1416,14 +1417,18 @@ class Abschnitt:
     # (vierachs_rohteil.mantel_oben) – an einer Fräse mit 4. Achse (vierte_achse) zählt Z im
     # Programm vom Mantel oben. None: kein solcher Job.
     mantel: float = None
-    # In geschwenkter Lage dieselbe Bearbeitung mit dem Schwenkzyklus der Steuerung
-    # (schwenken.lage_mit_zyklus): (Sätze, Schwenkung, Nullpunkte des Jobs) – ungeschwenkt
-    # eingerichtet, Z 0 an der Stirn der Stange. Mit einer Steuerung, die das kann
-    # (lage_mit_zyklus), schreibt das Programm sie so; sonst `fest`.
+    # In geschwenkter Lage dieselbe Bearbeitung unter der 5-Achs-Transformation der Steuerung
+    # (schwenken.lage_unter_transformation): (Sätze, Schwenkung, Nullpunkte des Jobs) –
+    # ungeschwenkt eingerichtet, Z 0 an der Stirn der Stange. Mit einer Steuerung, die das kann
+    # (rohr_unter_transformation), schreibt das Programm sie so; sonst `fest`. None auch, wenn
+    # die Bahn sich so nicht schreiben lässt (dann mit `lage_grund`).
     lage_zyklus: tuple = None
+    lage_grund: str = ""
+    unter_trafo: bool = False  # … so geschrieben (_lage_im_zyklus)
     # Im Job mit dem Rohr im Futter auf dem Rundtisch: der Weg (dx, dy, dz in mm, im Job) vom
-    # Nullpunkt des Jobs zur Stirn der Stange, längs ihrer Achse (vierachs_rohteil.stirn_weg) – mit
-    # dem Schwenkzyklus zählt auch eine Bearbeitung ohne Schwenken von dort. None: kein solcher Job.
+    # Nullpunkt des Jobs zur Stirn der Stange, längs ihrer Achse (vierachs_rohteil.stirn_weg) –
+    # unter der 5-Achs-Transformation zählt auch eine Bearbeitung ohne Schwenken von dort. None:
+    # kein solcher Job.
     stirn_oben: tuple = None
 
 
@@ -1818,36 +1823,44 @@ def _messen_saetze(s, gemessen, info, nummer=1, korrigiert=None, abschnitte=()):
 _NULLPUNKT = re.compile(r"G5([4-9])|G59\.([1-9])|G54\.1\s*P(\d+)")
 
 
-def lage_mit_zyklus(s):
-    """Schreibt die Steuerung `s` das Rohr im Futter auf dem Rundtisch („C, A −90°“) mit ihrem
-    Schwenkzyklus – ungeschwenkt eingerichtet? Nur, wo sie es kann (Steuerung.lage_mit_zyklus), mit
-    dem Haken „Schwenkzyklus“ und dem eigenen, vorbelegt aus (Steuerung.rohr_ungeschwenkt)."""
-    return bool(s.schwenkzyklus and s.schwenken and s.lage_mit_zyklus and s.rohr_ungeschwenkt)
+def rohr_unter_transformation(s):
+    """Schreibt die Steuerung `s` das Rohr im Futter auf dem Rundtisch („C, A −90°“) unter ihrer
+    5-Achs-Transformation – ungeschwenkt eingerichtet? Nur, wo sie es kann
+    (Steuerung.rohr_transformation, mit Befehlen ein und aus), mit dem Haken „Rohr ungeschwenkt
+    einrichten“ (Steuerung.rohr_ungeschwenkt, vorbelegt an)."""
+    return bool(s.rohr_transformation and s.rohr_ungeschwenkt and s.tcpm_ein and s.tcpm_aus)
 
 
-def _zyklus_name(s):
-    """Der Name des Schwenkzyklus für einen Satz: „CYCLE800“, „PLANE SPATIAL“."""
-    worte = s.schwenken.strip().split("\n")[-1].split("(")[0].split()
+def transformation_name(s):
+    """Der Befehl der 5-Achs-Transformation für einen Satz: „TRAORI“, „M128“, „FUNCTION TCPM“."""
+    worte = s.tcpm_ein.strip().split("\n")[0].split("(")[0].split()
     if not worte:
         return ""
-    return " ".join(worte[:2]) if len(worte) > 1 and worte[1].isalpha() else worte[0]
+    return " ".join(worte[:2]) if worte[0] == "FUNCTION" and len(worte) > 1 else worte[0]
 
 
 def _lage_im_zyklus(abschnitte, s, hinweise, info):
-    """(Abschnitte, Versatz (dx, dy, dz)): Mit dem Schwenkzyklus (lage_mit_zyklus) die Abschnitte in
-    geschwenkter Lage mit ihren Sätzen im Zyklus (Abschnitt.lage_zyklus) und dem Nullpunkt des Jobs
-    (G54 statt G55 für „nach dem Schwenken“); die übrigen Bearbeitungen des Jobs zählen dann ebenso
-    von der Stirn der Stange (Abschnitt.stirn_oben, um den Versatz verschoben). Ohne Zyklus bleibt
-    alles und ein Hinweis sagt, dass der Nullpunkt erst nach dem Schwenken eingerichtet wird. Mit
-    einer Ebene (3+2) im selben Programm bleibt es ebenso: Deren Bezugspunkt zählt vom Nullpunkt des
-    Jobs."""
-    lage = [a for a in abschnitte if a.lage_zyklus is not None]
+    """(Abschnitte, Versatz (dx, dy, dz)): Unter der 5-Achs-Transformation
+    (rohr_unter_transformation) die Abschnitte in geschwenkter Lage mit ihren Sätzen darunter
+    (Abschnitt.lage_zyklus) und dem Nullpunkt des Jobs (G54 statt G55 für „nach dem Schwenken“);
+    die übrigen Bearbeitungen des Jobs zählen dann ebenso von der Stirn der Stange
+    (Abschnitt.stirn_oben, um den Versatz verschoben). Ohne bleibt alles und ein Hinweis sagt,
+    dass der Nullpunkt erst nach dem Schwenken eingerichtet wird. Mit einer Ebene (3+2) im selben
+    Programm bleibt es ebenso: Deren Bezugspunkt zählt vom Nullpunkt des Jobs."""
+    lage = [a for a in abschnitte if a.fest is not None and a.befehle]
     if not lage:
         return abschnitte, OHNE_VERSATZ
-    if not lage_mit_zyklus(s) or any(a.schwenkung is not None for a in abschnitte):
+    mit = rohr_unter_transformation(s)
+    fehlt = [a for a in lage if a.lage_zyklus is None]
+    grund = next((a.lage_grund for a in fehlt if a.lage_grund), "")
+    if not mit or fehlt or any(a.schwenkung is not None for a in abschnitte):
         umgekehrt = set(getattr(info, "umgekehrt", ()) or ())
-        schwenk = fest_text(lage[0].fest.rund, umgekehrt) if lage[0].fest is not None else ""
+        schwenk = fest_text(lage[0].fest.rund, umgekehrt)
         hinweis = tr("pp.hinweis.lage_ohne_zyklus", steuerung=s.name, schwenk=schwenk)
+        if s.rohr_transformation and s.tcpm_ein and not s.rohr_ungeschwenkt:
+            hinweis = f"{hinweis} {tr('pp.hinweis.lage_haken')}"
+        if mit and grund:
+            hinweis = f"{hinweis} {grund}"
         if hinweis not in hinweise:
             hinweise.append(hinweis)
         return abschnitte, OHNE_VERSATZ
@@ -1856,8 +1869,15 @@ def _lage_im_zyklus(abschnitte, s, hinweise, info):
         weg = tuple(-float(w) for w in a.stirn_oben) if a.stirn_oben else OHNE_VERSATZ
         if a.lage_zyklus is not None:
             befehle, schwenkung, nullpunkte = a.lage_zyklus
+            # Zurück (hoch, über C, A auf 0) wie ohne Transformation – mit der Schwenkung, die
+            # ungeschwenkt von der Stirn der Stange zählt (programm, fest_stand).
             a = dataclasses.replace(
-                a, befehle=list(befehle), schwenkung=schwenkung, fest=None, nullpunkte=nullpunkte
+                a,
+                befehle=list(befehle),
+                schwenkung=None,
+                fest=schwenkung,
+                nullpunkte=nullpunkte,
+                unter_trafo=True,
             )
         elif any(weg):
             a = dataclasses.replace(a, befehle=sw.verschoben(a.befehle, weg))
@@ -1990,10 +2010,6 @@ def _rund_umdrehen(abschnitt, info):
         # In geschwenkter Lage zählen die festen Rundachsen wie an der Maschine (wie 3+2 ohne
         # Zyklus): A der Tisch/Tisch gegen das Gelenk.
         fest = set(getattr(abschnitt.fest, "rund", {}) or {}) & set(info.umgekehrt)
-        if abschnitt.lage_zyklus is not None and abschnitt.schwenkung is not None:
-            # … mit dem Schwenkzyklus ebenso: Die Vorzugsrichtung (_DIR, SEQ) zählt A wie die
-            # Steuerung – sonst nähme sie A +90 mit C 180, und jedes C der Bahn läge 180° daneben.
-            fest |= set(abschnitt.schwenkung.rund) & set(info.umgekehrt)
         return ({buchstabe} if buchstabe else set()) | fest
     if info.rundachsen:
         return set(info.umgekehrt)
@@ -2160,8 +2176,9 @@ def programm(
         # Fein geprüfte Bahnen haben nur einen kleinen Vorrat für die Steuerungsglättung.
         s = s.ersetzt(toleranz=min(s.toleranz, 0.0001))
     zeilen, hinweise = [], []
-    # Das Rohr im Futter auf dem Rundtisch: mit dem Schwenkzyklus ungeschwenkt eingerichtet, wo die
-    # Steuerung ihn kann (_lage_im_zyklus); an der 4. Achse Z vom Mantel oben (Abschnitt.mantel).
+    # Das Rohr im Futter auf dem Rundtisch: unter der 5-Achs-Transformation ungeschwenkt
+    # eingerichtet, wo die Steuerung sie kann (_lage_im_zyklus); an der 4. Achse Z vom Mantel oben
+    # (Abschnitt.mantel).
     abschnitte, versatz_zyklus = _lage_im_zyklus(abschnitte, s, hinweise, info)
     versatz = versatz_zyklus
     mantel = next((a.mantel for a in abschnitte if a.mantel is not None), None)
@@ -2445,18 +2462,6 @@ def programm(
                     programm=True,
                 )
                 notiz(tr("pp.ebene", rundachsen=rund))
-                if zyklus and abschnitt.schwenkung.vor_zyklus:
-                    # In geschwenkter Lage mit dem Zyklus: erst hoch über Rohr und Futter, über
-                    # die Achse von C – dort dreht sich unter dem Werkzeug nur, was die
-                    # Schwenkhöhe kennt (wie ohne Zyklus, schwenken.schwenkung_der_operation).
-                    vor = abschnitt.schwenkung
-                    if vor.hoehe is not None and not (gewechselt and _wechselpunkt_oben(s, info)):
-                        woerter = ["G0", *([laenge_offen] if laenge_offen else [])]
-                        zeilen.append(" ".join([*woerter, _wort(s, "Z", _zahl(vor.hoehe))]))
-                        laenge_offen = ""
-                    if vor.ueber is not None:
-                        x, y = vor.ueber
-                        zeilen.append(f"G0 {_wort(s, 'X', _zahl(x))} {_wort(s, 'Y', _zahl(y))}")
                 if zyklus:
                     zeilen.extend(_schwenken_ein(s, abschnitt.schwenkung, info, umgekehrt))
             geschwenkt = abschnitt.schwenkung
@@ -3174,16 +3179,7 @@ def _schwenken_aus(s, schwenkung, zyklus, oben=False, info=None, auf_null=True):
     der sie nicht selbst zurückdreht (Siemens CYCLE800()), danach ebenso – mit `auf_null`: es
     geht ohne Ebene weiter."""
     if zyklus:
-        zeilen = []
-        rueckzug = getattr(schwenkung, "rueckzug_rahmen", None)
-        if rueckzug is not None and s.schwenken_aus_dreht:
-            # Dreht das Zurück selbst (PLANE RESET TURN): erst im geschwenkten Rahmen hoch und
-            # über die Achse von C, wie hinein (Schwenkung.rueckzug_rahmen).
-            hoehe, (x, y) = rueckzug
-            if hoehe is not None and not oben:
-                zeilen.append(f"G0 {_wort(s, 'Z', _zahl(hoehe))}")
-            zeilen.append(f"G0 {_wort(s, 'X', _zahl(x))} {_wort(s, 'Y', _zahl(y))}")
-        zeilen.extend(_zeilen(s.schwenken_aus))
+        zeilen = _zeilen(s.schwenken_aus)
         if auf_null and not s.schwenken_aus_dreht:
             zeilen.extend(_schwenken_aus(s, schwenkung, False, oben, info))
         return zeilen
@@ -3546,7 +3542,7 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
             # bringen; weder Rundachsen noch einen zusätzlichen Z-Schwenkanlauf erfinden.
             befehle = sw.befehle_ohne_zyklus(befehle, schwenkung, schon_oben=True)
             schwenkung = None
-        fest, lage_zyklus = None, None
+        fest, lage_zyklus, lage_grund = None, None, ""
         if not geschwenkt and vo.ist_rundum(op) and vo.schwenk(op):
             # In geschwenkter Lage („C, A auf 90°“): Die Sätze hängen an der Kinematik der
             # Maschine (Programm ohne TCPM) – ohne Maschine nicht ins Programm.
@@ -3558,8 +3554,21 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
                 # Der Kommentar „nur über Programm schreiben“ (vo.pfad_kommentar) ist für FreeCADs
                 # eigene Postprozessoren – hier wird die Bahn eins.
                 befehle = [b for b in befehle if not b.Name.startswith(vo.KOMMENTAR_GESCHWENKT)]
-                # Mit dem Schwenkzyklus (wenn die Steuerung ihn kann): ungeschwenkt eingerichtet.
-                lage_zyklus = sw.lage_mit_zyklus(befehle, fest, fuer_op, vr.stirn_weg(job))
+                # Unter der 5-Achs-Transformation (wenn die Steuerung sie kann): ungeschwenkt
+                # eingerichtet, an der Stirn der Stange.
+                try:
+                    lage_zyklus = sw.lage_unter_transformation(
+                        befehle,
+                        fest,
+                        getattr(op, "Stangenachse", (0.0, 0.0, 1.0)),
+                        int(getattr(op, "Drehsinn", 1) or 1),
+                        vr.stirn_weg(job),
+                        si.eilganggeschwindigkeit(fuer_op),
+                    )
+                except ValueError as fehler:
+                    lage_grund = str(fehler)
+                if lage_zyklus is not None and lage_zyklus[1] is None:
+                    lage_zyklus = None  # nichts zu fahren
                 befehle = sw.befehle_ohne_zyklus(befehle, fest)
         befehle_tcpm = None
         if not geschwenkt and so.ist_simultan(op):
@@ -3646,6 +3655,7 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
                 lage_zyklus=(
                     None if lage_zyklus is None else (lage_zyklus[0], lage_zyklus[1], nullpunkte)
                 ),
+                lage_grund=lage_grund,
                 stirn_oben=None if geschwenkt else vr.stirn_weg(job),
             )
         )
@@ -4147,7 +4157,7 @@ def _kopfzeilen(s, abschnitte, marken, info=None):
     gesagt = set()
     for a in abschnitte:
         fest_register = a.nullpunkte[0] if a.nullpunkte else "G54"
-        if a.fest is None or fest_register in gesagt:
+        if a.fest is None or a.unter_trafo or fest_register in gesagt:
             continue
         gesagt.add(fest_register)
         umgekehrt = set(getattr(info, "umgekehrt", ()) or ())
@@ -4161,22 +4171,16 @@ def _kopfzeilen(s, abschnitte, marken, info=None):
                 ),
             )
         )
-    # Das Rohr im Futter auf dem Rundtisch mit dem Schwenkzyklus: ungeschwenkt eingerichtet.
-    lage = next((a for a in abschnitte if a.lage_zyklus is not None and a.fest is None), None)
+    # Das Rohr im Futter auf dem Rundtisch unter der 5-Achs-Transformation: ungeschwenkt
+    # eingerichtet, das Rohr muss nicht genau auf C sitzen – und die Maschine braucht sie.
+    lage = next((a for a in abschnitte if a.unter_trafo), None)
     if lage is not None:
+        register = lage.nullpunkte[0] if lage.nullpunkte else "G54"
+        befehl = transformation_name(s)
         zeilen.append(
-            _kommentar(
-                s,
-                tr(
-                    "pp.kopf.nullpunkt_zyklus",
-                    register=(lage.nullpunkte[0] if lage.nullpunkte else "G54"),
-                    zyklus=_zyklus_name(s),
-                ),
-            )
+            _kommentar(s, tr("pp.kopf.nullpunkt_trafo", register=register, befehl=befehl))
         )
-        # Ungeprüft, ob die Steuerung den Rahmen beim Drehen von C fest im Raum lässt
-        # (Steuerung.rohr_ungeschwenkt): vor dem ersten Teil ohne Teil ausprobieren.
-        zeilen.append(_kommentar(s, tr("pp.kopf.zyklus_probelauf")))
+        zeilen.append(_kommentar(s, tr("pp.kopf.trafo_noetig", befehl=befehl)))
     # An der 4. Achse: wo Z 0 liegt – oben auf dem Mantel, mit dem Ø, an dem man antastet.
     mantel = next((a for a in abschnitte if a.mantel is not None), None)
     if mantel is not None and vierte_achse(info):

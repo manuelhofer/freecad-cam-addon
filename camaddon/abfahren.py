@@ -87,6 +87,13 @@ class OperationAbfahrt:
     # Wovon „Spitze im Programm“ zählt, wenn nicht vom Nullpunkt des Jobs (bezug_text): „Z 0 oben
     # auf dem Mantel“ …; leer: vom Nullpunkt des Jobs.
     bezug: str = ""
+    # Das Rohr im Futter auf dem Rundtisch unter der 5-Achs-Transformation
+    # (postprozessor.rohr_unter_transformation): Das Programm zählt von G54 an der Stirn der
+    # Stange, so weit (dx, dy, dz, im Job) vom Nullpunkt des Jobs – in geschwenkter Lage die Spitze
+    # am Werkstück (`werkstueck_ab`, Kinematik.am_werkstueck), sonst die Spitze wie bisher, um ihn
+    # verschoben (`programm_ab`). None: wie bisher.
+    werkstueck_ab: tuple = None
+    programm_ab: tuple = None
 
     @property
     def einspannung(self):
@@ -98,8 +105,11 @@ def bezug_text(op, job, versatz, pruefung):
     """Wovon die Punkte der Operation im Programm zählen, in Worten fürs Prüffenster – „“, wenn
     vom Nullpunkt des Jobs. An der 4. Achse Z 0 oben auf dem Mantel (wie das Programm); das Rohr
     im Futter auf dem Rundtisch in geschwenkter Lage vom Nullpunkt nach dem Schwenken. Schreibt
-    die Steuerung des Jobs es ungeschwenkt mit ihrem Schwenkzyklus (postprozessor.lage_mit_zyklus),
-    zählt ihr Programm von der Stirn der Stange – die Zeile sagt es (Zweifler 2026-11-15)."""
+    die Steuerung des Jobs es ungeschwenkt unter ihrer 5-Achs-Transformation
+    (postprozessor.rohr_unter_transformation), zählt ihr Programm von der Stirn der Stange – in
+    geschwenkter Lage am Werkstück (OperationAbfahrt.werkstueck_ab), sonst um sie verschoben
+    (OperationAbfahrt.programm_ab): So zeigt „Spitze im Programm“ dieselben Zahlen wie das
+    Programm, und die Zeile sagt, wovon sie zählen."""
     from . import vierachs_operation as vo
     from . import vierachs_rohteil as vr
 
@@ -110,13 +120,13 @@ def bezug_text(op, job, versatz, pruefung):
 
             s = eb.steuerung_des_jobs(job)
             vorn = vr.stirn_oben(job) or 0.0
-            werte = {"zyklus": pp._zyklus_name(s), "vorn": eb._zahl(vorn), "mm": eb._mm()}
+            werte = {"befehl": pp.transformation_name(s), "vorn": eb._zahl(vorn), "mm": eb._mm()}
             if vo.ist_rundum(op) and vo.schwenk(op):
-                if pp.lage_mit_zyklus(s):
-                    return tr("ab.bezug.zyklus_geschwenkt", **werte)
+                if pp.rohr_unter_transformation(s):
+                    return tr("ab.bezug.trafo_geschwenkt", **werte)
                 return tr("ab.bezug.geschwenkt")
-            if pp.lage_mit_zyklus(s) and vorn > 1e-6:
-                return tr("ab.bezug.stirn_teil", **werte)
+            if pp.rohr_unter_transformation(s) and vorn > 1e-6:
+                return tr("ab.bezug.stirn_stange", **werte)
             return ""
         if versatz is not None and pruefung.vierte_achse():
             return tr("ab.bezug.mantel")
@@ -125,10 +135,34 @@ def bezug_text(op, job, versatz, pruefung):
     return ""
 
 
+def _programm_ab(op, job):
+    """(OperationAbfahrt.werkstueck_ab, OperationAbfahrt.programm_ab) der Operation: unter der
+    5-Achs-Transformation der Weg zur Stirn der Stange (vierachs_rohteil.stirn_weg) – an der
+    Operation in geschwenkter Lage als Spitze am Werkstück, an den übrigen als Verschiebung."""
+    from . import vierachs_operation as vo
+    from . import vierachs_rohteil as vr
+
+    try:
+        if not vr.im_tischfutter(job):
+            return None, None
+        from . import einrichtblatt as eb
+        from . import postprozessor as pp
+
+        weg = vr.stirn_weg(job)
+        if weg is None or not pp.rohr_unter_transformation(eb.steuerung_des_jobs(job)):
+            return None, None
+        if vo.ist_rundum(op) and vo.schwenk(op):
+            return tuple(weg), None
+        return None, (tuple(weg) if any(abs(w) > 1e-9 for w in weg) else None)
+    except Exception:  # noqa: BLE001 – ohne ihn zählt die Spitze wie bisher
+        return None, None
+
+
 def programm_nullpunkt_text(job, pruefung):
     """Ein Satz unter dem Nullpunkt im Prüffenster: wo G54 im Programm liegt, wenn nicht am
     Nullpunkt des Jobs – an der 4. Achse oben auf dem Mantel, das Rohr im Futter auf dem
-    Rundtisch nach dem Schwenken oder (Schwenkzyklus) an der Stirn der Stange; „“ sonst."""
+    Rundtisch nach dem Schwenken oder (unter der 5-Achs-Transformation) an der Stirn der Stange;
+    „“ sonst."""
     from . import einrichtblatt as eb
     from . import vierachs_rohteil as vr
 
@@ -137,11 +171,11 @@ def programm_nullpunkt_text(job, pruefung):
             from . import postprozessor as pp
 
             s = eb.steuerung_des_jobs(job)
-            if pp.lage_mit_zyklus(s):
+            if pp.rohr_unter_transformation(s):
                 vorn = vr.stirn_oben(job) or 0.0
                 return tr(
-                    "rw.nullpunkt.zyklus",
-                    zyklus=pp._zyklus_name(s),
+                    "rw.nullpunkt.trafo",
+                    befehl=pp.transformation_name(s),
                     vorn=eb._zahl(vorn),
                     mm=eb._mm(),
                 )
@@ -354,10 +388,39 @@ class Abfahrt:
         """Wo die Spitze bei `stellungen` ({Achse: Stellung}, etwa so, wie die Maschine an
         Station `index` wirklich steht) im Programm steht: {"X": …, "Y": …, "Z": …} und die
         Rundachsen – für den Abspieler (4e)."""
-        kinematik = self.kinematik(self.stationen[index].operation)
-        x, y, z = kinematik.programm(stellungen)
+        operation = self.stationen[index].operation
+        kinematik = self.kinematik(operation)
+        op = self.operationen[operation] if 0 <= operation < len(self.operationen) else None
+        if op is not None and op.werkstueck_ab is not None:
+            # Unter der Transformation: die Spitze im Werkstück, ab G54 an der Stirn der Stange.
+            x, y, z = (
+                p - float(d)
+                for p, d in zip(kinematik.am_werkstueck(stellungen), op.werkstueck_ab, strict=True)
+            )
+        else:
+            x, y, z = kinematik.programm(stellungen)
+            if op is not None and op.programm_ab is not None:
+                x, y, z = (p - float(d) for p, d in zip((x, y, z), op.programm_ab, strict=True))
         werte = {"X": x, "Y": y, "Z": z}
         werte.update(kinematik.rundachsen(stellungen))
+        return werte
+
+    def soll(self, index):
+        """Wo die Spitze an Station `index` im Programm stehen soll ({"X": …, "Y": …, "Z": …} und
+        die Rundachsen) – wie spitze(), nur aus dem Punkt der Bahn statt aus den Stellungen."""
+        station = self.stationen[index]
+        werte = rw._programmpunkt(station.punkt, station.rund)
+        op = self.operationen[station.operation] if station.operation is not None else None
+        if op is not None and op.werkstueck_ab is not None:
+            kinematik = self.kinematik(station.operation)
+            stellungen = kinematik.stellungen(station.punkt, station.rund)
+            if stellungen is not None:
+                punkt = kinematik.am_werkstueck(stellungen)
+                for k, p, d in zip("XYZ", punkt, op.werkstueck_ab, strict=True):
+                    werte[k] = float(p) - float(d)
+        elif op is not None and op.programm_ab is not None:
+            for k, d in zip("XYZ", op.programm_ab, strict=True):
+                werte[k] = float(werte[k]) - float(d)
         return werte
 
     def _fertig(self):
@@ -562,6 +625,7 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
                 _anstoss(op),
                 versatz,
                 "" if geschwenkt else bezug_text(op, job, versatz, pruefung),
+                *((None, None) if geschwenkt else _programm_ab(op, job)),
             )
         )
         anflug_von = WECHSEL if nummer else HOME  # woher die erste Station kommt (ziel)

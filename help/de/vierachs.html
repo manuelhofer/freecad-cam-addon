@@ -111,17 +111,20 @@ angeklickten Fläche und dieser Maschine, vorgewählt.</li>
 <b>„C, A −90° – Rohr im Futter auf dem Rundtisch, Werkzeug von oben“</b>: Das Rohr steht senkrecht im
 Dreibackenfutter mitten auf C, die Stange ist um Spannlänge und Lücke länger. Das Programm fährt
 hoch über Rohr und Futter, über die Achse von C, schwenkt A fest auf −90, dann dreht C, und das
-Werkzeug kommt von oben; danach schwenkt es genauso zurück. <b>Den Nullpunkt richtest du nach dem
-Schwenken ein</b>: A auf −90, C auf 0, auf der Achse von C, an der Stirn des Teils – so hängt das
-Programm nicht an der Höhe des Futters; fährt der Job auch ungeschwenkt (die Stirn von oben),
-bekommt die geschwenkte Lage den nächsten Nullpunkt (G55). Ungeschwenkt einrichten wie gewohnt –
-Rohr senkrecht, X 0 Y 0 mittig im Rohr, Z 0 oben an der Stirn der Stange – geht mit dem Haken
-„Rohr ungeschwenkt einrichten“ (Siemens CYCLE800, Heidenhain PLANE
-SPATIAL): Den Weg zur Schwenkachse nimmt dann die Steuerung aus ihrer Kinematik. Der Haken ist
-vorbelegt aus: Ob die Steuerung den Rahmen beim Drehen von C fest im Raum lässt, ist an keiner
-Maschine geprüft – nimmt sie ihn mit, fräst sie an falscher Stelle. Vor dem ersten Teil deshalb C
-einmal ohne Teil bei geschwenktem Tisch fahren (so steht es auch im Kopf des Programms). Welcher
-Weg gilt, steht im Kopf des Programms und im Einrichtblatt.
+Werkzeug kommt von oben; danach schwenkt es genauso zurück. <b>Den Nullpunkt richtest du
+ungeschwenkt ein, wie gewohnt</b>: Rohr senkrecht im Futter, A und C auf 0, über vier Punkte die
+Mitte des Rohrs antasten (X 0 Y 0) und Z 0 oben an der Stirn der Stange. Das Rohr muss dafür
+nicht genau mittig auf C sitzen: Mit Siemens und Heidenhain fährt das Programm die Bahn unter der
+5-Achs-Transformation der Steuerung (Siemens TRAORI, Heidenhain M128 bzw. FUNCTION TCPM) – X, Y, Z
+sind dann die Spitze am Werkstück, und die Steuerung rechnet Schwenken und Drehen aus ihrer
+Kinematik mit. Die Maschine braucht diese Option; hat sie sie nicht, schalte im Fenster „Programm
+schreiben“ den Haken „Rohr ungeschwenkt einrichten“ aus (er ist vorbelegt an). Ohne ihn – und mit
+Steuerungen, für die das Addon die Transformation noch nicht schreibt (Fanuc, Haas, LinuxCNC …) –
+richtest du den Nullpunkt <b>nach dem Schwenken</b> ein: A auf −90, C auf 0, auf der Achse von C,
+an der Stirn des Teils; dann muss das Rohr genau auf C sitzen, und fährt der Job auch ungeschwenkt
+(die Stirn von oben), bekommt die geschwenkte Lage den nächsten Nullpunkt (G55). Welcher Weg gilt,
+steht im Kopf des Programms, im Einrichtblatt und unter „Auf der Maschine prüfen“ – dort zählt
+„Spitze im Programm“ vom selben Nullpunkt wie das Programm.
 Die Bahn im Job zeigt FreeCAD richtig um das Teil, ein Maschinenprogramm wird sie
 aber nur mit <a href="programm.html">Programm schreiben</a> des Addons – FreeCADs eigene
 Postprozessoren kennen das Schwenken nicht, ein Kommentar vorn in der Bahn sagt das. A in

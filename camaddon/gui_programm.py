@@ -854,9 +854,10 @@ class ProgrammDialog(QtGui.QDialog):
             # fahren X und C mit X je nach Parameter im Radius oder Durchmesser – nicht gebaut.
             return bool(pp.steuerung(self.kennung()).transmit_ein)
         if feld == "rohr_ungeschwenkt":
-            # Nur, wo die Steuerung das Rohr im Futter mit ihrem Zyklus schwenken kann (Siemens,
-            # Heidenhain) – vorbelegt aus (postprozessor.Steuerung.rohr_ungeschwenkt).
-            return bool(pp.steuerung(self.kennung()).lage_mit_zyklus)
+            # Nur, wo die Steuerung das Rohr im Futter unter ihrer 5-Achs-Transformation fahren
+            # kann (Siemens TRAORI, Heidenhain M128) – vorbelegt an
+            # (postprozessor.Steuerung.rohr_ungeschwenkt).
+            return bool(pp.steuerung(self.kennung()).rohr_transformation)
         if feld == "wechselpunkt_mks":
             return not self.info.wechsel_wks
         if feld == "wechselpunkt_wks":
