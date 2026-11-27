@@ -61,6 +61,10 @@ RUNDACHSE = "A"
 # So tief steckt die Stange im Futter – am Job, damit „Auf der Maschine prüfen“ den
 # Nullpunkt so vorschlägt (W-003 V2c); ausgeblendet.
 EIGENSCHAFT_SPANNLAENGE = "CamAddonSpannlaenge"
+# Die Vermessungen des Teils, am Job gemerkt (JSON, vermessungen_am_job_merken): An Manuels
+# Rundgewinde kostet eine Vermessung 30 s – nach dem Laden der Datei rechnete einstellung() sie beim
+# Ändern einer Operation und im Prüffenster im Fenster noch einmal (Manuel, 2026-11-27).
+EIGENSCHAFT_VERMESSUNGEN = "CamAddonVermessungen"
 # Die Abstechbreite – am Job, weil die Lücke hinter dem Teil auch größer sein kann (der
 # Fräser braucht Platz, V3f): So rechnet einstellung() sie zurück; ausgeblendet.
 EIGENSCHAFT_ABSTECHBREITE = "CamAddonAbstechbreite"
@@ -508,6 +512,70 @@ def merke_vermessung(form, flaeche, nahe, umgedreht, vermessung):
     _vermessen_merken(schluessel, form, flaeche, vermessung)
 
 
+def _form_kennung(form):
+    """Ein Text, der die Form auch nach Speichern und Laden wiedererkennt
+    (rundgewinde_operation.modellkennung)."""
+    from . import rundgewinde_operation as ro
+
+    return ro.modellkennung(form)
+
+
+def vermessungen_am_job_merken(job, form):
+    """Schreibt die gemerkten Vermessungen von `form` (vermesse, merke_vermessung) an den Job –
+    vermessungen_vom_job() legt sie nach dem Laden der Datei wieder ab, statt neu zu vernetzen.
+    Ändert den Job nur, wenn sich etwas geändert hat."""
+    import json
+
+    flaechen = form.Faces
+    eintraege = []
+    for schluessel, (gemerkte_form, flaeche, vermessung) in _VERMESSEN.items():
+        if not gemerkte_form.isSame(form):
+            continue
+        nummer = next((i for i, f in enumerate(flaechen, 1) if f.isSame(flaeche)), None)
+        if nummer is None:
+            continue
+        _form, _flaeche, wo, umgedreht = schluessel
+        eintraege.append([nummer, wo, umgedreht, vermessung_als_daten(vermessung)])
+    if not eintraege:
+        return
+    text = json.dumps({"form": _form_kennung(form), "vermessungen": eintraege})
+    if EIGENSCHAFT_VERMESSUNGEN not in job.PropertiesList:
+        job.addProperty(
+            "App::PropertyString",
+            EIGENSCHAFT_VERMESSUNGEN,
+            "CAM-Addon",
+            tr("va.eigenschaft.vermessungen"),
+        )
+        job.setEditorMode(EIGENSCHAFT_VERMESSUNGEN, 2)  # ausgeblendet – das Addon nutzt sie
+    if getattr(job, EIGENSCHAFT_VERMESSUNGEN) != text:
+        setattr(job, EIGENSCHAFT_VERMESSUNGEN, text)
+
+
+def vermessungen_vom_job(job, form):
+    """Legt die am Job gemerkten Vermessungen für `form` ab (merke_vermessung) – nur, wenn die
+    Form noch dieselbe ist (_form_kennung). Wie viele; ändert nichts am Dokument."""
+    import json
+
+    text = getattr(job, EIGENSCHAFT_VERMESSUNGEN, "") or ""
+    if not text:
+        return 0
+    try:
+        daten = json.loads(text)
+        if daten.get("form") != _form_kennung(form):
+            return 0
+        anzahl = 0
+        for nummer, wo, umgedreht, vermessung in daten.get("vermessungen", ()):
+            flaeche = form.getElement(f"Face{int(nummer)}")
+            nahe = None if wo is None else FreeCAD.Vector(*wo)
+            if vermessung_gemerkt(form, flaeche, nahe, umgedreht) is None:
+                merke_vermessung(form, flaeche, nahe, umgedreht, vermessung_aus_daten(vermessung))
+            anzahl += 1
+        return anzahl
+    except Exception as fehler:  # noqa: BLE001 – unlesbar: dann wird eben neu vermessen
+        FreeCAD.Console.PrintLog(f"CAM-Addon: gemerkte Vermessung nicht lesbar: {fehler}\n")
+        return 0
+
+
 def vermesse_im_dokument(dokument, teil, flaeche, nahe=None, umgedreht=False):
     """vermesse() für den Nebenrechner: das Teil `teil` (Name) in der Kopie `dokument`, seine
     Fläche `flaeche` („FaceN“) – zurück vermessung_als_daten(). ValueError wie vermesse()."""
@@ -819,6 +887,7 @@ def richte_ein(dokument, teil, lage_, stange, achse, job=None, beschriftung=None
             dokument.removeObject(rohteil.Name)
         job.Stock = neu
     _merke(job, EIGENSCHAFT_SPANNLAENGE, stange.spannlaenge, tr("va.eigenschaft.spannlaenge"))
+    vermessungen_am_job_merken(job, teil.Shape)
     _merke(job, EIGENSCHAFT_ABSTECHBREITE, stange.abstechbreite, tr("va.eigenschaft.abstechbreite"))
     _merke_reitstock(job, stange.reitstock)
     _merke_schwenk(job, achse)
@@ -888,6 +957,7 @@ def einstellung(job):
         return None
     laengs = rohteil.Placement.Rotation.multVec(FreeCAD.Vector(0, 0, 1))
     platz = klon.Placement.multiply(teil.Placement.inverse())  # Welt → Job
+    vermessungen_vom_job(job, form)  # nach dem Laden: nicht neu vernetzen
     aus_netz = _ebenen_aus_netz(form, platz, laengs)
     if aus_netz:  # ein Körper aus einem STL: über sein Netz, nicht Fläche für Fläche
         flaeche, umgedreht = aus_netz

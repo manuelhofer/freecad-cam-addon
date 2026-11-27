@@ -75,6 +75,22 @@ def schritte(h):
     Gui.Selection.addSelection(doc.Name, teil.Name, rt.stirn_von(teil))
     yield 500
 
+    from camaddon import nebenrechner as nr
+
+    # Der erste Vermess-Auftrag scheitert im Nebenrechner (ein Teil, das es dort nicht gibt – wie
+    # ein Arbeiter, dem der Speicher ausgeht): Das Fenster rechnet NICHT selbst (es stünde so lange),
+    # sondern sagt es, mit „Noch einmal“ und „Hier rechnen“ (Manuel, 2026-11-27).
+    pool = nr.pool()
+    echt = pool.auftrag
+    kaputt = []
+
+    def auftrag(modul, funktion, *argumente, **weiter):
+        if funktion == "vermesse_im_dokument" and not kaputt:
+            kaputt.append(True)
+            argumente = (argumente[0], "GibtEsNicht", *argumente[2:])
+        return echt(modul, funktion, *argumente, **weiter)
+
+    pool.auftrag = auftrag
     beginn = time.perf_counter()
     h.pause_marke()
     QtCore.QTimer.singleShot(0, lambda: Gui.runCommand("CamAddon_Vierachs"))
@@ -82,8 +98,23 @@ def schritte(h):
     panel = gui_vierachs.VierachsPanel.offen
     h.pruefe(panel is not None, "kein Fenster")
     if panel is None:
+        pool.auftrag = echt
         return
-    from camaddon import nebenrechner as nr
+    yield from h.warte_auf(lambda: getattr(panel, "_vermessen_offen", None) is not None, 60000, 20)
+    pool.auftrag = echt
+    h.pruefe(bool(kaputt), "der Vermess-Auftrag ging nicht über den Pool")
+    h.pruefe(
+        getattr(panel, "_vermessen_offen", None) is not None
+        and panel.job is None
+        and "vermessen:nochmal" in panel.urteil.text()
+        and "vermessen:hier" in panel.urteil.text(),
+        f"gescheitertes Vermessen: {panel.urteil.text()!r}, Job {panel.job}",
+    )
+    h.pruefe(h.pause_seit_marke() < 1.5, "gescheitert: das Fenster rechnete selbst")
+    h.bild("0_gescheitert", panel.form)
+    h.pause_marke()
+    panel._vermessen_verweis("vermessen:nochmal")
+    yield 200
 
     erster = panel._vermessen_auftrag
     h.pruefe(erster is not None, "das große Teil vermisst kein Nebenrechner")

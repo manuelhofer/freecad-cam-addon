@@ -1515,7 +1515,10 @@ class VierachsPanel:
 
         self.urteil = QtGui.QLabel()
         self.urteil.setWordWrap(True)
-        self.urteil.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.urteil.setTextInteractionFlags(
+            QtCore.Qt.TextSelectableByMouse | QtCore.Qt.LinksAccessibleByMouse
+        )
+        self.urteil.linkActivated.connect(self._vermessen_verweis)
         aufbau.addWidget(self.urteil)
         # Unten rechts „Weiter“ wie im Assistenten „Bearbeitung“ (Manuel, 2026-10-03: „wenn ein
         # Zurück steht, bitte auch ein Anlegen unten rechts, wo das Weiter stand“).
@@ -2351,9 +2354,19 @@ class VierachsPanel:
                 self._auffrischen()
                 self._hinweis(tr("va.nicht_eben", flaeche=flaeche, teil=teil.Label))
                 return
-            if fertig.fehler is not None:  # der Nebenrechner ist gescheitert: hier rechnen
+            if fertig.fehler is not None:
+                # Der Nebenrechner ist gescheitert (an einem großen Teil meist der Speicher). Bis
+                # 0.392.0 rechnete dann das Fenster selbst und stand wie früher (Manuels
+                # Rundgewinde 30 s) – jetzt sagt es ein Satz, mit „Noch einmal“ und „Hier rechnen“.
                 FreeCAD.Console.PrintWarning(f"CAM-Addon: Vermessen: {fertig.fehler}\n")
-                vermessung = vr.vermesse(form, element, nahe, umgedreht)
+                self._vermessen_offen = (teil, form, element, flaeche, nahe, umgedreht, weiter)
+                self._auffrischen()
+                self._hinweis(
+                    tr("va.vermessen.gescheitert", teil=teil.Label)
+                    + f' <a href="vermessen:nochmal">{tr("va.vermessen.nochmal")}</a>'
+                    + f' · <a href="vermessen:hier">{tr("va.vermessen.hier")}</a>'
+                )
+                return
             else:
                 vermessung = vr.vermessung_aus_daten(fertig.ergebnis)
                 vr.merke_vermessung(form, element, nahe, umgedreht, vermessung)
@@ -2366,7 +2379,26 @@ class VierachsPanel:
         self._auffrischen()
         return True
 
+    def _vermessen_verweis(self, verweis):
+        """Die Verweise unter einem gescheiterten Vermessen: „Noch einmal“ (wieder ein
+        Nebenrechner) oder „Hier rechnen“ (im Fenster – es steht so lange)."""
+        offen, self._vermessen_offen = getattr(self, "_vermessen_offen", None), None
+        if offen is None or not str(verweis).startswith("vermessen:"):
+            return
+        teil, form, element, flaeche, nahe, umgedreht, weiter = offen
+        self.urteil.setText("")
+        if str(verweis).endswith("nochmal") and self._im_hintergrund_vermessen(
+            teil, form, element, flaeche, nahe, umgedreht, weiter
+        ):
+            return
+        try:
+            weiter(vr.vermesse(form, element, nahe, umgedreht))
+        except ValueError:
+            self._auffrischen()
+            self._hinweis(tr("va.nicht_eben", flaeche=flaeche, teil=teil.Label))
+
     def _vermessen_abbrechen(self):
+        self._vermessen_offen = None
         auftrag, self._vermessen_auftrag = self._vermessen_auftrag, None
         if auftrag is not None and not auftrag.erledigt:
             auftrag.abbrechen()
@@ -7127,7 +7159,8 @@ class VierachsPanel:
                 self.teil_text.setText(tr("va.teil.vermisst", **vermessen.was))
             else:
                 self.teil_text.setText(tr("va.teil.leer"))
-            self.urteil.setText("")
+            if getattr(self, "_vermessen_offen", None) is None:  # sonst steht dort „Noch einmal“
+                self.urteil.setText("")
             return
         einheit_laenge = einheiten.LAENGE
         self.knopf_umdrehen.setVisible(True)

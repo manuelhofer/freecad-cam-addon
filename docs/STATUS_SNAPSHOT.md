@@ -536,8 +536,8 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 GitHub main = 0.389.0; Wochen-Update gepostet (Discussion 7, Archiv im Zweig `forum`,
 post_211126_13_wochenupdate). Zwei Arbeiten liegen UNFERTIG und ungepusht auf eigenen Zweigen:
 - `rundgewinde`: **erledigt in 0.391.0** (P-2026-11-27-03). Die Wartezeiten an Manuels 2-Mio.-Teil (48 s / 26 s)
-  sind seit 0.392.0 weg (P-2026-11-27-05); offen: Knopf „noch einmal“, wenn ein Nebenrechner scheitert,
-  und der Ändern-Weg/das Prüffenster vermessen noch im Fenster.
+  sind seit 0.392.0 weg (P-2026-11-27-05); „Noch einmal“ bei gescheitertem Nebenrechner und die
+  am Job gemerkte Vermessung seit 0.393.0 (P-2026-11-27-06).
 - `bodenrunde-von-selbst`: **erledigt in 0.390.0** (P-2026-11-27-02).
 Danach: Hobeln an der Drehmaschine (C4 + C1), Rohr ungeschwenkt unter TRAORI/M128.
 

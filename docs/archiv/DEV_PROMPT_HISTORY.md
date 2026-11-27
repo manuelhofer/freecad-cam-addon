@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-06 vermessen-gescheitert-und-am-job-gemerkt
+
+### EINGELESEN
+- Manuel, 2026-11-27, nachdem ich zwei offene Punkte wieder nur als „kommt als Nächstes“ gemeldet hatte:
+  „unnnnndddd du wartest auf was ??? unnnnnddd warum muss ich das jedes mal nachfragen???“
+
+### DATEIEN
+- `camaddon/gui_vierachs.py` (_vermessen_verweis, Hinweis statt Rechnen im Fenster),
+  `camaddon/vierachs_rohteil.py` (vermessungen_am_job_merken, vermessungen_vom_job, einstellung, richte_ein),
+  `translations/*.json`, `tests/test_vierachs_rohteil.py`, `tests/gui/szenario_rundgewinde.py`,
+  `package.xml` 0.393.0.
+
+### ERGEBNIS
+- Scheitert der Nebenrechner beim Vermessen eines großen Teils, rechnet das Fenster nicht mehr selbst
+  (es stünde wie früher), sondern sagt es rot mit zwei Verweisen: „Noch einmal“ und „Hier rechnen (das
+  Fenster steht so lange)“. Im Szenario nachgestellt (Auftrag scheitert), Bild 0_gescheitert angesehen.
+- Die Vermessung steht jetzt am Job (ausgeblendete Eigenschaft CamAddonVermessungen, mit Kennung der
+  Form): Nach dem Laden der Datei legt einstellung() sie wieder ab, statt neu zu vernetzen – der
+  Ändern-Weg (Doppelklick auf eine 4-Achs-Operation) und das Prüffenster warten damit nicht mehr (an
+  Manuels Teil sonst rund 30 s). Gilt für Jobs, die ab 0.393.0 angelegt oder neu eingerichtet werden;
+  ältere vermessen einmal je Sitzung. Ändert sich das Teil, gilt die gemerkte nicht.
+- Geprüft im Wochen-Build 26.11.: test_vierachs_rohteil (neu: Merker leeren, vom Job zurück, andere Form),
+  test_sprache, test_vierachs_operation, test_vierachs_plan, szenario_rundgewinde, szenario_vierachs_nase.
+- Lehre (zum zweiten Mal an diesem Tag): „Noch offen“ am Ende einer Antwort heißt weiterbauen, nicht
+  aufhören.
 ## P-2026-11-27-05 vierachs-fenster-steht-nicht-mehr
 
 ### EINGELESEN

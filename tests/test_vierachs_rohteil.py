@@ -229,6 +229,29 @@ job = vr.richte_ein(dok, teil, im_job, stange, "C", beschriftung="Welle – 4 Ac
 dok.commitTransaction()
 
 pruefe(job.Label == "Welle – 4 Achsen", f"Name des Jobs: {job.Label}")
+
+# Die Vermessung steht am Job (2026-11-27): Nach dem Laden der Datei ist der Merker leer – dann legt
+# einstellung() sie vom Job wieder ab, statt neu zu vernetzen (an Manuels Rundgewinde 30 s im
+# Fenster). Passt die Form nicht mehr, gilt sie nicht.
+pruefe(bool(getattr(job, vr.EIGENSCHAFT_VERMESSUNGEN, "")), "keine Vermessung am Job gemerkt")
+_form = teil.Shape
+_gemerkt = [
+    (f, vr.vermessung_als_daten(v)) for _k, (g, f, v) in vr._VERMESSEN.items() if g.isSame(_form)
+]
+pruefe(bool(_gemerkt), "nichts im Merker")
+vr._VERMESSEN.clear()
+pruefe(vr.vermessungen_vom_job(job, _form) >= 1, "vom Job kam keine Vermessung")
+for _f, _daten in _gemerkt:
+    _wieder = vr.vermessung_gemerkt(_form, _f)
+    if _wieder is not None:
+        pruefe(vr.vermessung_als_daten(_wieder) == _daten, "Vermessung vom Job weicht ab")
+        break
+else:
+    pruefe(False, "keine der gemerkten Vermessungen kam vom Job zurück")
+vr._VERMESSEN.clear()
+pruefe(vr.vermessungen_vom_job(job, Part.makeBox(3, 4, 5)) == 0, "Vermessung für eine andere Form")
+pruefe(vr.einstellung(job) is not None, "einstellung() nach dem Leeren des Merkers")
+
 rohteil = job.Stock
 pruefe(
     PathStock.StockType.FromStock(rohteil) == PathStock.StockType.CreateCylinder,
