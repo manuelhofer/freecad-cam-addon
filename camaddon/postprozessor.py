@@ -2533,6 +2533,10 @@ def programm(
                 hinweise.append(f"{abschnitt.name}: {grund}")
                 zeilen.append(_kommentar(s, f"{abschnitt.name}: {grund}"))
                 continue
+            # In welche Richtung der Werkzeugantrieb mit steigendem Winkel dreht, weiß nur die
+            # Maschine (Manuel, 2026-11-27, auf die Frage danach: „das ist einstellbar ??“) – der
+            # Satz steht im Programm, vor der Bearbeitung.
+            zeilen.append(_kommentar(s, tr("pp.kommentar.hobeln_klinge_pruefen")))
             if bericht.get("langsamer", 1.0) < 0.99:
                 hinweise.append(
                     tr(

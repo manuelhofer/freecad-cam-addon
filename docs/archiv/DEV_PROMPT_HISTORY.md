@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-16 hobeln-drehmaschine-klinge-ansehen
+
+### EINGELESEN
+- Manuel, 2026-11-27, zur Frage nach dem Drehsinn von C1: „das ist einstellbar ?? das werkzeug ist ja in der
+  werkzeugliste .. und da wird die drehrichtung bestimmt ??“
+
+### DATEIEN
+- `camaddon/postprozessor.py`, `translations/*.json`, `package.xml` 0.397.4.
+
+### ERGEBNIS
+- Beim Hobeln an der Drehmaschine steht vor der Bearbeitung im Programm: „Vor dem ersten Teil in der Luft
+  ansehen: Die Klinge zeigt längs der Nut – steht sie quer, in den Maschinendaten an der C-Achse des
+  Werkzeugantriebs den Drehsinn umstellen“. (Die Drehrichtung M3/M4 in der Werkzeugliste ist etwas anderes:
+  Beim Hobeln steht die Spindel, es geht um den Zählsinn des Winkels.)
+- Geprüft: test_hobeln_drehmaschine, test_sprache.
 ## P-2026-11-27-15 ergebnissatz-nicht-doppelt
 
 ### EINGELESEN

@@ -108,6 +108,7 @@
     "pp.feld.werkzeug_achse_aus.tooltip": "Lines after the planing path on the lathe: the drive back in speed mode (Siemens M{n}=5).",
     "pp.hinweis.werkzeug_winkel": "{steuerung}: for planing a seal groove on the lathe, the command that orients the driven tool per block is missing – enter “Orient the tool drive” under “Commands” (set by the machine builder). Until then the program leaves the operation out – with the blade not oriented it would run into the wall.",
     "pp.hinweis.werkzeug_achse_fehlt": "“Carry the spindle as a rotary axis”: for {steuerung}, “Tool drive as axis on” or “… in the block” is missing – enter how your lathe switches the drive. Until then the path stops at every block.",
+    "pp.kommentar.hobeln_klinge_pruefen": "Before the first part, watch it in the air: the blade points along the groove – if it stands across, change the direction of the tool drive's C axis in the machine data",
     "pp.hinweis.hobeln_transmit": "{operation}: seal groove planing without TRANSMIT – the program computes the blade angle from the position of the main spindle, which TRANSMIT would choose on its own.",
     "pp.hinweis.hobeln_ohne_antrieb": "{operation}: on {maschine} the slotting tool sits on no tool drive – without one the blade cannot be oriented, the program leaves the operation out. Check its turret station.",
     "pp.hinweis.hobeln_langsamer": "{operation}: close to the turning centre the blade moves slower (down to {prozent} % of the stroke) – the main spindle turns as fast as it can there.",
