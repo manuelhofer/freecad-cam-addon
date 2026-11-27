@@ -1307,7 +1307,9 @@ EINSAETZE_JE_ART = {
     FASENFRAESER: (FASEN,),
     RADIENFRAESER: (VERRUNDEN,),
     PLANFRAESER: (PLANEN,),
-    NUTENFRAESER: (VOLLNUT,),
+    # Schlichten: die Wand einer schrägen Bohrung mit dem Rand der Scheibe (schraege_bohrung) – ein
+    # dünner Span, nicht die volle Nut (Manuels Testteil rechnete sonst mit Vollnut-Werten).
+    NUTENFRAESER: (VOLLNUT, SCHLICHTEN),
     FORMFRAESER: (SCHLICHTEN,),
     GEWINDEFRAESER: (GEWINDEFRAESEN,),
     BOHRER: (BOHREN,),

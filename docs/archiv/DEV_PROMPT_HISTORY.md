@@ -12,6 +12,33 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-14 schlicht-einsatz-nutenfraeser-und-auftrag-alltagsteile
+
+### EINGELESEN
+- Manuel, 2026-11-27: „super ... aber bitte weiter arbeiten an allem bis morgen früh druch arbeiten einfach ..
+  such nach sachen die noch nicht passen !“ – „immer diese prüflaeufe ... es is doch alles geprüft du musst
+  neues wissen“ – „am liebsten wäre mir, wenn du dir einfach Teile aus dem Netz raussuchst oder aus den
+  Prüfdateien … für die lokale LLM mit AV … das sind alles Bauteile, die könntest du nachbauen, als
+  Testteile durchlaufen lassen, wie man sie am besten macht … Und wie dann das Add-on das machen würde …
+  nicht die Schweißteile, sondern … eigentlich nur die Frästeile.“ – „/home/manuel/ntfs_platte/spionage/
+  Hier … gibt's auch noch Sachen … was Zeichnungen und Parts angeht. Was wichtig ist, davon darf nichts ins
+  Repo … Das kann man jetzt hier lokal benutzen, um … zu testen“.
+
+### DATEIEN
+- `camaddon/werkzeuge.py` (Nutenfräser: Einsatz „Schlichten“), `package.xml` 0.397.2,
+  `docs/STATUS_SNAPSHOT.md`.
+
+### ERGEBNIS
+- Der Nutenfräser (Scheibe, Vollradius-Platte) hat neben „Vollnut“ den Einsatz „Schlichten“ (Richtwert
+  vc 210 statt 140 m/min in P1). Das Fertigfräsen der schrägen Bohrung nimmt ihn: Simtek R 1 an Manuels
+  Testteil vf 806 statt 537, im Assistenten 39 → 26 min.
+- Geprüft: test_werkzeuge, test_werkzeugkiste, test_werkzeugkiste_datei, test_schraege_bohrung,
+  test_ringnut, test_sprache, szenario_werkzeugverwaltung, szenario_schraege_bohrung_nur_loch,
+  szenario_ringnut.
+- Kein voller Prüflauf mehr zum Suchen. Stattdessen läuft der Workflow „av-teile-durchspielen“: zwölf
+  neutral nachgebaute Alltags-Frästeile (aus den gelesenen Zeichnungen des AV-Helfers) und sechs echte
+  3D-Modelle (STEP/IGES, nur lokal) im Assistenten bis zum Programm durchspielen, Funde beheben,
+  gegenprüfen. Beide Quellen sind vertraulich: nichts davon ins Repo, keine Namen/Nummern, nur lesen.
 ## P-2026-11-27-13 schraege-bohrung-an-der-5-achs-maschine
 
 ### EINGELESEN
