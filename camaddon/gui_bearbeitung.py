@@ -297,8 +297,12 @@ class _Satz(QtGui.QLabel):
         # Leer nimmt der Satz keinen Platz (ein leeres Etikett ist eine Zeile hoch).
         leer = not self.text()
         zu = self._eingeklappt and "<a " not in self.text()
-        self.setVisible(self._erlaubt and not leer and not zu)
-        self.spiegel.setVisible(not leer)
+        oben = self._erlaubt and not leer and not zu
+        self.setVisible(oben)
+        # In den Schritten nicht zweimal: Steht der Satz wegen seines Verweises schon im Überblick,
+        # fehlt er bei den Werten (am 3D-Schlichten stand „→ 41 Kurven … Kugel Ø 3 anlegen“ sonst
+        # über und unter den aufgeklappten Werten).
+        self.spiegel.setVisible(not leer and not (self._eingeklappt and oben))
 
 
 def _bibliothek_der_pruefung():

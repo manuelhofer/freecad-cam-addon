@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-15 ergebnissatz-nicht-doppelt
+
+### EINGELESEN
+- Manuel, 2026-11-27: „such nach sachen die noch nicht passen !“ – beim Durchsehen der Bilder gefunden.
+
+### DATEIEN
+- `camaddon/gui_bearbeitung.py` (Ergebnissatz._sichtbarkeit), `package.xml` 0.397.3.
+
+### ERGEBNIS
+- In den Schritten stand der Ergebnissatz eines Blocks zweimal, wenn er einen Verweis trägt und „Werte
+  ändern“ aufgeklappt ist (3D-Schlichten: „→ 41 Kurven … Kugel Ø 3 anlegen und Restschlichten anhaken“
+  über und unter den Werten). Jetzt nur noch oben.
+- Geprüft: szenario_bodenrunde (Bild 0_von_selbst angesehen).
 ## P-2026-11-27-14 schlicht-einsatz-nutenfraeser-und-auftrag-alltagsteile
 
 ### EINGELESEN
