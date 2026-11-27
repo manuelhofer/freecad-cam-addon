@@ -168,14 +168,30 @@ def sicht(fnetz, laengs, radial, a_werte, phi_werte):
     zuerst = np.zeros(anzahl, dtype=np.int64)
     eintritt = np.zeros(anzahl, dtype=np.int64)
     austritt = np.zeros(anzahl, dtype=np.int64)
+    # Je Winkel nur die Dreiecke, die er überhaupt treffen kann (_je_winkel): Bis 0.391.0 ging
+    # jeder Winkel alle Dreiecke durch – an Manuels Rundgewinde (4,1 Mio. Dreiecke, 360 Winkel)
+    # stand das Fenster bei „Weiter“ 26 s. Dieselben Dreiecke in derselben Reihenfolge: dieselbe
+    # Sicht, Zahl für Zahl.
+    anfang, auswahl = _je_winkel(u, v, dreiecke, phi_werte)
     for j, phi in enumerate(phi_werte):
+        kandidaten = auswahl[anfang[j] : anfang[j + 1]]
+        if not len(kandidaten):
+            continue
         c, s = math.cos(phi), math.sin(phi)
-        x = u * c + v * s
-        y = v * c - u * s
-        treffer = _strahl(a, x, y, dreiecke, a_werte[0], schritt, len(a_werte))
+        ecken = dreiecke[kandidaten]
+        e_u, e_v = u[ecken], v[ecken]
+        treffer = _strahl_ecken(
+            a[ecken],
+            e_u * c + e_v * s,
+            e_v * c - e_u * s,
+            a_werte[0],
+            schritt,
+            len(a_werte),
+        )
         if treffer is None:
             continue
         index, dreieck, wert = treffer
+        dreieck = kandidaten[dreieck]
         # Ein Dreieck, in dessen Ebene der Strahl liegt, streift er nur (eine Wand quer zur
         # Achse genau an ihrer Stelle): Das zählt nicht – dort trifft er die Nachbarflächen.
         zu_ihm = n_u[dreieck] * c + n_v[dreieck] * s
@@ -198,18 +214,76 @@ def sicht(fnetz, laengs, radial, a_werte, phi_werte):
     return Sicht(a_werte, phi_werte, flaeche, r, zuerst, eintritt, austritt)
 
 
-def _strahl(a, x, y, dreiecke, a0, schritt, anzahl):
+# _je_winkel: So viel weiter (rad) reicht der Winkelbereich eines Dreiecks über seine Ecken hinaus,
+# und Dreiecke mit einer Ecke so nah an der Achse (mm) oder einem Bereich fast so weit wie ein
+# halber Kreis (rad unter π) zählen für jeden Winkel – dort entscheidet das Rundungsrauschen, auf
+# welcher Seite der Achse der Strahl sie trifft (die Ecke bei r ≥ 1e-3 mm liegt um 1e-9 mm neben
+# dem Strahl, gerundet wird um 1e-14 mm).
+WINKEL_SPIEL = 1e-6
+ACHSE_NAH = 1e-3
+FAST_HALB = 1e-3
+
+
+def _je_winkel(u, v, dreiecke, phi_werte):
+    """(anfang, auswahl): die Dreiecke, die der Strahl unter phi_werte[j] vor der Achse treffen
+    kann, sind auswahl[anfang[j] : anfang[j + 1]] – aufsteigend wie in `dreiecke`, so dass sicht()
+    sie in derselben Reihenfolge sieht wie mit allen. Ein Dreieck, das die Achse nicht umschließt,
+    sieht man von ihr aus unter den Winkeln zwischen seinen Ecken; nur dort kann es ein Strahl
+    vor der Achse (x > 0) treffen. `u`, `v`: die Punkte quer zur Achse (vh.rahmen)."""
+    n_phi = len(phi_werte)
+    m = len(dreiecke)
+    if not m or not n_phi:
+        return np.zeros(n_phi + 1, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    zwei_pi = 2.0 * math.pi
+    winkel = np.arctan2(v, u)[dreiecke]
+    d1 = np.remainder(winkel[:, 1] - winkel[:, 0] + math.pi, zwei_pi) - math.pi
+    d2 = np.remainder(winkel[:, 2] - winkel[:, 0] + math.pi, zwei_pi) - math.pi
+    von = np.minimum(np.minimum(d1, d2), 0.0) - WINKEL_SPIEL
+    bis = np.maximum(np.maximum(d1, d2), 0.0) + WINKEL_SPIEL
+    rundum = bis - von >= math.pi - FAST_HALB
+    rundum |= np.hypot(u, v)[dreiecke].min(axis=1) < ACHSE_NAH
+    psi = np.remainder(np.asarray(phi_werte, dtype=float), zwei_pi)
+    ordnung = np.argsort(psi, kind="stable")
+    psi_sortiert = psi[ordnung]
+    anfang_w = np.remainder(winkel[:, 0] + von, zwei_pi)
+    ende_w = anfang_w + (bis - von)
+    i_von = np.searchsorted(psi_sortiert, anfang_w, side="left")
+    i_bis = np.searchsorted(psi_sortiert, ende_w, side="right")
+    i_um = np.searchsorted(psi_sortiert, ende_w - zwei_pi, side="right")  # über 2π: ab 0
+    i_von[rundum], i_bis[rundum], i_um[rundum] = 0, n_phi, 0
+    je_1 = np.maximum(i_bis - i_von, 0)
+    je_2 = np.maximum(i_um, 0)
+    nummern = np.arange(m, dtype=np.int64)
+    dreieck = np.concatenate((np.repeat(nummern, je_1), np.repeat(nummern, je_2)))
+    beginn_1 = np.cumsum(je_1) - je_1
+    beginn_2 = np.cumsum(je_2) - je_2
+    stelle = np.concatenate(
+        (
+            np.repeat(i_von - beginn_1, je_1) + np.arange(int(je_1.sum())),
+            np.repeat(-beginn_2, je_2) + np.arange(int(je_2.sum())),
+        )
+    )
+    welcher = ordnung[stelle]
+    folge = np.lexsort((dreieck, welcher))
+    auswahl = dreieck[folge]
+    anfang = np.zeros(n_phi + 1, dtype=np.int64)
+    anfang[1:] = np.cumsum(np.bincount(welcher, minlength=n_phi))
+    return anfang, auswahl
+
+
+def _strahl_ecken(a, x, y, a0, schritt, anzahl):
     """Wo die Strahlen y = 0 an den Stellen a0 + k · schritt die Dreiecke treffen – auch hinter
-    der Achse (x ≤ 0; P-2026-10-03-07): (Zelle k, Dreieck, x) für alle Treffer, oder None. Ein
-    Dreieck schneidet die Ebene y = 0 in einer Strecke; über ihr ist x linear."""
-    p, q, s = dreiecke[:, 0], dreiecke[:, 1], dreiecke[:, 2]
-    y_p, y_q, y_s = y[p], y[q], y[s]
+    der Achse (x ≤ 0; P-2026-10-03-07): (Zelle k, Dreieck, x) für alle Treffer, oder None.
+    `a`, `x`, `y`: (m, 3) je Dreieck die Werte seiner drei Ecken (bis 0.391.0 Punktwerte und
+    Dreiecke getrennt); „Dreieck“ ist die Zeile darin. Ein Dreieck schneidet die Ebene y = 0 in
+    einer Strecke; über ihr ist x linear."""
+    y_p, y_q, y_s = y[:, 0], y[:, 1], y[:, 2]
     zaehlt = np.minimum(np.minimum(y_p, y_q), y_s) <= 0.0
     zaehlt &= np.maximum(np.maximum(y_p, y_q), y_s) >= 0.0
     auswahl = np.flatnonzero(zaehlt)
     if not len(auswahl):
         return None
-    ecken = (p[auswahl], q[auswahl], s[auswahl])
+    a, x, y = a[auswahl], x[auswahl], y[auswahl]
     a_von = np.full(len(auswahl), math.inf)
     a_bis = np.full(len(auswahl), -math.inf)
     x_von = np.zeros(len(auswahl))
@@ -224,13 +298,14 @@ def _strahl(a, x, y, dreiecke, a0, schritt, anzahl):
         a_bis = np.where(groesser, stelle_a, a_bis)
         x_bis = np.where(groesser, stelle_x, x_bis)
 
-    for k in ecken:  # Ecken auf der Ebene
-        nimm(y[k] == 0.0, a[k], x[k])
-    for k1, k2 in ((ecken[0], ecken[1]), (ecken[1], ecken[2]), (ecken[2], ecken[0])):
-        y1, y2 = y[k1], y[k2]
+    for k in range(3):  # Ecken auf der Ebene
+        nimm(y[:, k] == 0.0, a[:, k], x[:, k])
+    for k1, k2 in ((0, 1), (1, 2), (2, 0)):
+        y1, y2 = y[:, k1], y[:, k2]
         kreuzt = y1 * y2 < 0.0  # die Kante geht durch die Ebene
         t = np.where(kreuzt, y1 / np.where(kreuzt, y1 - y2, 1.0), 0.0)
-        nimm(kreuzt, a[k1] + t * (a[k2] - a[k1]), x[k1] + t * (x[k2] - x[k1]))
+        a1, a2, x1, x2 = a[:, k1], a[:, k2], x[:, k1], x[:, k2]
+        nimm(kreuzt, a1 + t * (a2 - a1), x1 + t * (x2 - x1))
     welches, index = vh._ausbreiten(a_von, a_bis, a0, schritt, anzahl)
     if not len(index):
         return None
