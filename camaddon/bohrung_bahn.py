@@ -568,10 +568,14 @@ def _bohrung(punkte, b, w, r, stand=None):
         if ringe:
             # Nach außen: je Ring um ae weiter, ein Halbkreis hinüber, dann ganz herum.
             radius = r_helix
+            dort = r_helix  # der Radius, auf dem der Fräser gerade steht (bei `winkel`)
             richtung = -1.0 if uhr else 1.0
             while radius < r_aussen - GLEICH:
                 neu = min(radius + w.zeilenabstand, r_aussen)
-                hier = _auf_kreis(b.mitte, radius, winkel)
+                if stand is not None and not _ring_hat_material(stand, b.mitte, neu, r, lage):
+                    radius = neu  # dort ist schon alles weg: nicht durch die Luft fahren
+                    continue
+                hier = _auf_kreis(b.mitte, dort, winkel)
                 ziel = _auf_kreis(b.mitte, neu, winkel + math.pi)
                 # Der Halbkreis von hier zum Ziel gegenüber bleibt im neuen Ring (sein weitester
                 # Punkt liegt genau auf ihm) – der Eingriff wächst über einen halben Umlauf an.
@@ -581,7 +585,7 @@ def _bohrung(punkte, b, w, r, stand=None):
                     punkte, b.mitte, neu, winkel, winkel + richtung * 2 * math.pi, lage, lage, uhr
                 )
                 winkel += richtung * 2 * math.pi
-                radius = neu
+                radius = dort = neu
         vorige = lage
     z_min = vorige
     if w.schlichten and _radius_schlichten(b, w, r) > GLEICH:
@@ -591,6 +595,24 @@ def _bohrung(punkte, b, w, r, stand=None):
     letzter = punkte[-1]
     punkte.append(bn.Punkt(True, letzter.x, letzter.y, w.sicher))
     return laenge, len(lagen), umlaeufe, z_min
+
+
+def _ring_hat_material(stand, mitte, radius, r, lage):
+    """Trifft der Fräser (Radius `r`) auf dem Ring mit `radius` um `mitte` in der Lage `lage`
+    noch Material, das mehr als materialstand.MATERIAL über ihr steht (Punkte etwa 1 mm
+    auseinander, je das Höchste unter dem Fräser)? Eine Kreistasche Ø 60, die das Räumen schon
+    geräumt hat, fuhr „Bohrung fräsen“ sonst auf jeder Lage Ring um Ring noch einmal ab: 7978 von
+    8639 mm im Vorschub ohne Material, 9,7 von 26,8 min (Alltagsteil Klotz mit Kreistaschen,
+    2026-11-27)."""
+    from . import materialstand as ms
+
+    anzahl = max(12, int(math.ceil(2 * math.pi * radius)))
+    grenze = lage + ms.MATERIAL
+    for i in range(anzahl):
+        x, y = _auf_kreis(mitte, radius, 2 * math.pi * i / anzahl)
+        if stand.hoechste_bei(x, y, r) > grenze:
+            return True
+    return False
 
 
 def _radius_schlichten(b, w, r):

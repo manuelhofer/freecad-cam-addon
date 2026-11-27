@@ -326,6 +326,25 @@ radien = {
 pruefe(10.7 in radien and 11.0 in radien, f"vorgebohrt: Radien {sorted(radien)}")
 
 
+# Die Kreistasche hat das Räumen davor schon bis auf 0,3 mm an der Wand geräumt (Alltagsteil Klotz
+# mit Kreistaschen, 2026-11-27): keine Ringe mehr durch die Luft, nur der Schlichtzug an der Wand.
+def bis_aufs_aufmass(q_, gx_, gy_):
+    q_.h[np.hypot(gx_ - 70.0, gy_ - 30.0) < 17.0 - 0.3] = 10.0
+
+
+geraeumte_tasche = bb.planen(werte_fuer(), [sack], stand_mit(bis_aufs_aufmass))
+radien = {
+    round(math.hypot(p.x - 70.0, p.y - 30.0), 3)
+    for p in boegen(geraeumte_tasche)
+    if abs(p.bogen[0] - 70.0) < 1e-6 and abs(p.bogen[1] - 30.0) < 1e-6
+}
+pruefe(
+    radien <= {11.0} and geraeumte_tasche.laenge < 0.5 * mitte_frei.laenge,
+    f"geräumte Tasche: Radien {sorted(radien)}, {geraeumte_tasche.laenge:.0f} mm "
+    f"(vorgebohrt {mitte_frei.laenge:.0f} mm)",
+)
+
+
 # Die Wand steht gleich neben der Bohrung (eine Tasche, 0,1 mm neben ihr, mit dem Aufmaß vom Räumen
 # davor): Im Kreis der Bohrung ist bis 12 geräumt, der Rand des Fräsers reicht aber bis an sie –
 # kein Eilgang hinab, die Helix beginnt am Rohteil. Bis 0.366.0 sah `oben` nur den Kreis selbst:
