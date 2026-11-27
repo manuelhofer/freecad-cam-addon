@@ -1246,6 +1246,29 @@ class BetaPanel(BearbeitungPanel):
     def _unfertig_ohne(self):
         return tuple(self._beta_nicht_dabei)
 
+    def _nicht_dabei_offen(self):
+        """„Nicht dabei“ ohne die Strategien, deren Flächen jetzt ein anderer angehakter Block
+        fertig macht: Nach „Bohrer Ø 6,6 anlegen“ bohrt „Bohren“ die Löcher – rot „Bohrung fräsen:
+        … kleiner als der Fräser“ stand trotzdem noch da, als fehle etwas (Alltagsteile Leiste,
+        Prisma, Anschlussklotz, 2026-11-27)."""
+        if not self._beta_nicht_dabei or self.job is None:
+            return dict(self._beta_nicht_dabei)
+        try:
+            form = vr.modell(self.job).Shape
+            nach_kennung = {b.s.kennung: b for b in self.bloecke}
+            fertig = set()
+            for block in self.aktive_bloecke():
+                fertig |= set(self._fertige_flaechen(block, form))
+            offen = {}
+            for kennung, eintrag in self._beta_nicht_dabei.items():
+                block = nach_kennung.get(kennung)
+                flaechen = set(self._flaechen(block, form)) if block is not None else set()
+                if not flaechen or not flaechen <= fertig:
+                    offen[kennung] = eintrag
+            return offen
+        except Exception:  # noqa: BLE001 – lässt sich nicht nachrechnen: alle, wie bisher
+            return dict(self._beta_nicht_dabei)
+
     def _ohne_fraeser(self):
         """Hat die Werkzeugverwaltung für das, was angehakt ist, gar keinen Fräser (neu
         installiert)? Dann sagt es jede Strategie mit demselben Satz."""
@@ -1352,12 +1375,13 @@ class BetaPanel(BearbeitungPanel):
             teile.append(f"<span style='color: {REST_FARBE};'>■</span> {html.escape(rest)}")
         if unterkante:
             teile.append(f"<span style='color: {UNTERKANTE_FARBE};'>■</span> {unterkante}")
-        if self._beta_nicht_dabei:
+        nicht_dabei = self._nicht_dabei_offen()
+        if nicht_dabei:
             # Der Satz der Strategie mit seinen Verweisen („T1 auf 51 mm ausspannen“, „So
             # einrichten“): Ein Klick hier behebt es, die Strategie kommt wieder dazu.
             nicht = "<br>".join(
                 f"<b>{html.escape(titel)}:</b> {_kurz_mit_verweisen(kennung, satz)}"
-                for kennung, (titel, satz) in self._beta_nicht_dabei.items()
+                for kennung, (titel, satz) in nicht_dabei.items()
             )
             teile.append(
                 f"<span style='color: #c03030;'>{html.escape(tr('beta.uebersicht.nicht_dabei'))}"
@@ -1370,9 +1394,7 @@ class BetaPanel(BearbeitungPanel):
             )
         # Die ganzen Sätze unter „Nicht dabei“ (dort steht nur der Grund und was ihn behebt).
         self.uebersicht_text.setToolTip(
-            "\n\n".join(
-                f"{titel}: {_ohne_marken(satz)}" for titel, satz in self._beta_nicht_dabei.values()
-            )
+            "\n\n".join(f"{titel}: {_ohne_marken(satz)}" for titel, satz in nicht_dabei.values())
         )
         # Nennt ein Satz eine Fläche („Face27“), leuchtet sie unter der Maus im Teil auf.
         self.uebersicht_text.setText(mit_flaechen("<br><br>".join(teile), schrift))

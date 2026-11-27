@@ -4,7 +4,8 @@
 # „Alles vorschlagen“: Die Kontur ist angehakt (das Aufmaß an den Taschenwänden) – um die
 # Kernlöcher fährt sie mit dem Ø 12 nicht. Bis 0.397.2 zählten sie trotzdem als fertig: nichts
 # orange, kein Knopf, die Löcher fehlten im Programm. Jetzt: „… werden so nicht fertig“ mit dem
-# Knopf „Bohrer Ø 4,2 anlegen“; geklickt: „Bohren“ angehakt, nichts mehr unfertig.
+# Knopf „Bohrer Ø 4,2 anlegen“; geklickt: „Bohren“ angehakt, nichts mehr unfertig, und „Nicht
+# dabei – Bohrung fräsen …“ steht nicht mehr da.
 import FreeCAD
 import FreeCADGui as Gui
 import Part
@@ -87,6 +88,10 @@ def schritte(h):
         yield 2000
         h.pruefe(panel.bohren.aktiv(), "Bohren nach dem Klick nicht angehakt")
         h.pruefe(panel.unfertig.isHidden(), f"noch unfertig: {panel.unfertig.text()!r}")
+        # „Bohrung fräsen“ kam nicht in die Ø 4,2 – jetzt bohrt sie „Bohren“: Unter „Nicht dabei“
+        # steht es nicht mehr, als fehle noch etwas.
+        uebersicht = panel.uebersicht_text.text()
+        h.pruefe("Nicht dabei" not in uebersicht, f"Nicht dabei bleibt: {uebersicht!r}")
         h.bild("2_bohrer_angelegt", panel.form)
     panel.reject()
     yield 500
