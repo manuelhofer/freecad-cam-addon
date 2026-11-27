@@ -11083,6 +11083,26 @@ class BearbeitungPanel:
 
     # --- Das Teil muss herauskommen (Grundsatz 0) -------------------------------------------
 
+    def _kontur_fertig(self, form):
+        """Die Wände der Kontur ohne die Bohrungen, in die ihr Fräser nicht hineinpasst: Um die
+        fährt sie nicht. Bis 0.397.2 zählten sie als fertig – am Gehäuse mit der Tasche standen
+        vier Kernlöcher Ø 4,2 (Ø 12 in der Kontur) nirgends, kein „Bohrer Ø 4,2 anlegen“, und das
+        Prüfen fand 11 mm Rest (Alltagsteile, 2026-11-27)."""
+        flaechen = self._flaechen(self.kontur, form)
+        werkzeug = self.kontur.fraeser()
+        if werkzeug is None or not flaechen:
+            return flaechen
+        try:
+            eng = {
+                n
+                for b in bb.bohrungen(form, flaechen)
+                if 2.0 * b.radius < float(werkzeug.durchmesser) - 1e-6
+                for n in (b.name, *b.teile)
+            }
+        except Exception:  # noqa: BLE001 – keine Form mit Bohrungen: alle wie bisher
+            return flaechen
+        return [f for f in flaechen if f not in eng]
+
     def _fertige_flaechen(self, block, form):
         """Die gewählten Flächen, die der Block mit seinen Werten genau fertig macht – so, wie
         sie gezeichnet sind: ohne Aufmaß, mit seinem Haken „Schlichten“. Schruppen mit Aufmaß
@@ -11124,6 +11144,8 @@ class BearbeitungPanel:
                     # Nicht die, die kleiner sind als der Fräser (Bohrbahn.zu_klein).
                     zu_klein = set(getattr(block.vorschau, "zu_klein", ()) or ())
                     return [f for f in self._flaechen(block, form) if f not in zu_klein]
+                if block is self.kontur:
+                    return self._kontur_fertig(form)
                 return self._flaechen(block, form)
             if block is self.nut:
                 # Das Aufmaß bleibt an den Wänden – der Grund ist auf Tiefe (an der Ringnut des
