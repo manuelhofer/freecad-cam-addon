@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-04 nicht-anhalten-wartezeiten-und-ueberlauf
+
+### EINGELESEN
+- Manuel, 2026-11-27, nachdem ich zwei Dinge nur gemeldet hatte (Fenster steht an seinem Teil 48 s und 26 s;
+  zwei Felder „Überlauf“): „Warum hältst du an wen. Da zwei Fehler sind ?? Und behebst die nicht?“
+
+### DATEIEN
+- `translations/*.json`, `help/*/vierachs.html`, `package.xml` 0.391.1.
+
+### ERGEBNIS
+- Das Feld im Rundgewinde-Block heißt „Gewinde hinter dem Teil weiter“ (statt eines zweiten „Überlauf“);
+  der Tooltip sagt, dass der „Überlauf“ unter „Abstände“ nur für die Rundum-Bahnen gilt.
+- Die Wartezeiten (vierachs_rohteil.vermesse beim Öffnen, vierachs_flaechen.sicht bei „Weiter“) gehen in
+  die Nebenrechner – Workflow „vierachs-warten“ läuft (Bauen, Gegenprüfen, Nacharbeiten).
+- Lehre: Gefundenes beheben, nicht melden und warten (Memory „Immer weiter bauen“).
 ## P-2026-11-27-03 rundgewinde-fraesen
 
 ### EINGELESEN
