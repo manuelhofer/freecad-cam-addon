@@ -267,15 +267,23 @@ def _planfraeser(w, unsicher, schaft_unsicher):
 
 
 def _nutenfraeser(w, unsicher, schaft_unsicher):
-    """Eine Scheibe mit der Schneidenbreite am Hals."""
+    """Eine Scheibe mit der Schneidenbreite am Hals – mit dem Eckradius an beiden Ecken des
+    Umfangs (halb so groß wie die Breite: ein Vollradius)."""
     r, _lc, s = _masse(w)
     b = wz.mass(w, "schneidenbreite")
     hals = wz.mass(w, "hals_d") / 2
     hals_oben = b + wz.mass(w, "hals_laenge")
+    e = min(wz.wert(w, "eckradius"), b / 2, r)
+    if e > 0:
+        rechts = _bogen(r - e, b - e, e, 90, 0, 8) + _bogen(r - e, e, e, 0, -90, 8)
+        scheibe = [(0, b)] + rechts + [(0, 0)]
+        scheibe = scheibe + [(-x, y) for x, y in reversed(scheibe)]
+    else:
+        scheibe = _rechteck(-r, 0, r, b)
     return [
         _schaft(w, hals_oben, min(s, r), schaft_unsicher),
         Teil(SCHAFT, _rechteck(-hals, b, hals, hals_oben), unsicher),
-        Teil(SCHNEIDE, _rechteck(-r, 0, r, b), unsicher),
+        Teil(SCHNEIDE, scheibe, unsicher),
     ]
 
 

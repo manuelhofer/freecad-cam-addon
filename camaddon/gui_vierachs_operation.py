@@ -29,6 +29,7 @@ def _ist_eben(objekt):
     from . import raeumen as ra
     from . import ringnut as rn
     from . import schlichten3d as s3op
+    from . import schraege_bohrung as sbop
     from . import schruppen3d as r3op
 
     return (
@@ -42,6 +43,7 @@ def _ist_eben(objekt):
         or bst.ist_bleistift(objekt)
         or bo.ist_bohrungsfraesen(objekt)
         or rn.ist_ringnut(objekt)
+        or sbop.ist_schraege_bohrung(objekt)
         or eg.ist_entgraten(objekt)
         or e3op.ist_entgraten3d(objekt)
         or fa.ist_fase_op(objekt)

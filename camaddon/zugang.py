@@ -292,7 +292,10 @@ def zugang(form, unten=(0.0, 0.0, -1.0), spannflaeche=None, maschine=None):
             ),
             None,
         )
-    return _mit_ringnuten(form, Zugang(richtungen, unerreichbar, spannflaeche), oben)
+    ergebnis = _mit_ringnuten(form, Zugang(richtungen, unerreichbar, spannflaeche), oben)
+    if abs(oben.z - 1.0) <= GLEICH:
+        ergebnis = mit_schraegen_bohrungen(form, ergebnis)
+    return ergebnis
 
 
 def _mit_ringnuten(form, zugang_, oben):
@@ -501,16 +504,49 @@ def _waende_zu_ihrer_tasche(form, nachbarn, flaechen, richtungen, strahlen, merk
     richtungen[:] = [r for r in richtungen if r.flaechen]
 
 
-def ohne_schwenken(zugang_, oben=(0.0, 0.0, 1.0)):
+def ohne_schwenken(zugang_, oben=(0.0, 0.0, 1.0), form=None):
     """Der Zugang einer Maschine, die nicht schwenkt: nur die Richtung `oben` bleibt, die Flächen
-    der anderen sind unerreichbar – „die Maschine schwenkt nicht so weit“."""
+    der anderen sind unerreichbar – „die Maschine schwenkt nicht so weit“. Mit `form` kommen die
+    Wände schräger Bohrungen von oben dran (mit_schraegen_bohrungen)."""
     k = Vector(*oben)
     bleibt = [r for r in zugang_.richtungen if _gleich(Vector(*r.achse), k)]
     unerreichbar = dict(zugang_.unerreichbar)
     for r in zugang_.richtungen:
         if r not in bleibt:
             unerreichbar.update(dict.fromkeys(r.flaechen, tr("zg.grund.maschine")))
-    return Zugang(bleibt, unerreichbar, zugang_.spannflaeche)
+    ergebnis = Zugang(bleibt, unerreichbar, zugang_.spannflaeche)
+    if form is not None and _gleich(k, Vector(0.0, 0.0, 1.0)):
+        ergebnis = mit_schraegen_bohrungen(form, ergebnis)
+    return ergebnis
+
+
+def mit_schraegen_bohrungen(form, zugang_):
+    """Die Wand einer schrägen Bohrung (schraege_bohrung_bahn), die sonst unerreichbar wäre, kommt
+    von oben dran: An der 3-Achs-Fräse arbeitet sie ein Werkzeug heraus, das unter den Rand reicht
+    (Manuel, 2026-11-27). Eine, die eine geschwenkte Richtung erreicht, bleibt dort – an der
+    5-Achs-Maschine stellt man an."""
+    if not zugang_.unerreichbar:
+        return zugang_
+    from . import schraege_bohrung_bahn as sb
+
+    try:
+        namen = [
+            b.name
+            for b in sb.schraege_bohrungen(form, list(zugang_.unerreichbar))
+            if b.name != zugang_.spannflaeche
+        ]
+    except Exception:  # noqa: BLE001 – keine Form mit Flächen: wie bisher
+        return zugang_
+    if not namen:
+        return zugang_
+    unerreichbar = {k: v for k, v in zugang_.unerreichbar.items() if k not in namen}
+    richtungen = list(zugang_.richtungen)
+    von_oben = next((r for r in richtungen if r.achse[2] > 1 - GENAU), None)
+    if von_oben is None:
+        von_oben = Richtung(achse=(0.0, 0.0, 1.0), flaechen=[])
+        richtungen.insert(0, von_oben)
+    von_oben.flaechen = sorted(set(von_oben.flaechen) | set(namen), key=lambda s: int(s[4:]))
+    return Zugang(richtungen, unerreichbar, zugang_.spannflaeche)
 
 
 def spannflaeche_unten(form, unten=(0.0, 0.0, -1.0)):

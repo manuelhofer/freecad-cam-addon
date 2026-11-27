@@ -806,10 +806,12 @@ def vorbereiten(abfahrt, job, bibliothek, ergebnis, nullpunkt=None):
         nummer = getattr(op.tc, "ToolNumber", 0)
         halter = rw.werkzeughalter(op.tc, bibliothek)
         masse = rw.werkzeugmasse(op.tc, bibliothek, op.laenge)
-        if getattr(op, "art", "") == "ringnut":
+        if getattr(op, "art", "") in ("ringnut", "schraege_bohrung"):
             # Nur in „Ringnut fräsen“ schneidet die Scheibe auch mit ihrer Oberseite (so breit wie
             # die Nut liegt sie an der oberen Ringfläche an): der Kern oben kleiner (_kern_oben).
-            # Andere Operationen mit einem Nutenfräser prüfen wie bis 0.371.
+            # Ebenso an der schrägen Bohrung (schraege_bohrung): Die Scheibe fährt die Wand in
+            # Höhenlinien, auch ihre Oberseite liegt an. Andere Operationen mit einem Nutenfräser
+            # prüfen wie bis 0.371.
             masse = replace(masse, scheibe=True)
         werkzeuge.append(Werkzeugdaten(op.tc.Name, nummer, masse, halter))
         if (halter is None or hl.ist_vorschlag(halter)) and nummer not in ohne_halter:

@@ -2325,6 +2325,8 @@ class BetaPanel(BearbeitungPanel):
         try:
             form = vr.modell(self.job).Shape
             ergebnis = zg.zugang(form, spannflaeche=self._unten or zg.spannflaeche_unten(form))
+            if not self._fuenfachs():  # 3 Achsen: die schräge Bohrung von oben (zugang)
+                ergebnis = zg.ohne_schwenken(ergebnis, form=form)
         except Exception as fehler:
             FreeCAD.Console.PrintLog(f"Beta: Zugang nicht gerechnet: {fehler}\n")
             return set()
@@ -2342,7 +2344,7 @@ class BetaPanel(BearbeitungPanel):
             form = vr.modell(self.job).Shape
             ergebnis = zg.zugang(form, spannflaeche=self._unten or zg.spannflaeche_unten(form))
             if not self._fuenfachs():
-                ergebnis = zg.ohne_schwenken(ergebnis)
+                ergebnis = zg.ohne_schwenken(ergebnis, form=form)
             namen = set(ergebnis.unerreichbar)
             spann = ergebnis.spannflaeche  # die Fläche im Spannmittel – erst umgespannt frei
             if isinstance(spann, str) and spann.startswith("Face"):

@@ -18,6 +18,7 @@ und für CAM aus werkzeugform – so rechnet die Bahn mit dem Werkzeug, das man 
 Läuft ohne Oberfläche.
 """
 
+import functools
 import math
 from dataclasses import dataclass
 from functools import cached_property
@@ -403,6 +404,9 @@ def von_werkzeug(werkzeug):
         return radien(spitze / 2, profil, r)
     if w.art == wz.PLANFRAESER:
         return _planfraeser(w, r)
+    if w.art == wz.NUTENFRAESER and wz.wert(w, "eckradius") > 0:
+        # Die Scheibe mit Eckradius (die Vollradius-Platte): von unten wie ein Torusfräser.
+        return torus(r, min(wz.wert(w, "eckradius"), wz.mass(w, "schneidenbreite") / 2, r))
     # Schaft-, Nuten-, Schwalbenschwanzfräser: Was über der Stirn schmaler wird, trifft von
     # außen nichts zuerst.
     return scheibe(r)
@@ -416,3 +420,234 @@ def _planfraeser(w, r):
     if innen <= _GENAU or innen >= r:
         return scheibe(r)
     return kegel(r - innen, r, ap)
+
+
+# --- Der Umriss von der Seite (Schräge Bohrung) --------------------------------------------
+# Die Form oben beschreibt nur die Stirn – was von unten zuerst trifft. Unter einen Überhang
+# reicht ein Werkzeug nur, wenn seine Schneide seitlich über Hals und Schaft vorsteht (Manuel,
+# 2026-11-27: „soll aber mit allen vollradien gehen ... oder mit allem was nen hinterschnitt
+# eröglicht halt“): Vollradius- und Scheibenfräser, Lollipop, Schwalbenschwanz. Dafür der ganze
+# Fräser als Drehkörper, je Höhe sein Radius – dieselben Maße wie sein Bild (werkzeugform).
+
+SCHNEIDE, HALS, SCHAFT, HALTER = "schneide", "hals", "schaft", "halter"
+UMRISS_SCHRITT = 0.02  # mm – so fein wird eine gerundete Schneide in der Höhe unterteilt
+# Arten, deren Schneide über Hals und Schaft vorstehen kann. Formfräser fehlen: Ihr Profil
+# kennt das Addon nicht (sein Bild deutet es nur an).
+HINTERSCHNEIDEND = (wz.NUTENFRAESER, wz.LOLLIPOPFRAESER, wz.SCHWALBENSCHWANZFRAESER)
+
+
+@dataclass(frozen=True)
+class Umriss:
+    """Der ganze Fräser von der Seite als Drehkörper: Abschnitte [h_von, h_bis] (mm über der
+    Spitze) mit dem größten Radius darin (`radius`, für Kollision und Lage) und dem kleinsten
+    (`radius_min`, für den Rest zwischen zwei Bahnen), je Abschnitt sein Stück (SCHNEIDE, HALS,
+    SCHAFT, HALTER). Abschnitte dürfen sich überlappen (der Hals sitzt mitten auf der Kugel des
+    Lollipops) – es zählt jeder."""
+
+    h_von: tuple
+    h_bis: tuple
+    radius: tuple
+    radius_min: tuple
+    stueck: tuple
+
+    def arrays(self):
+        """(h_von, h_bis, radius, radius_min, schneidet) als numpy-Felder."""
+        return self._arrays
+
+    @cached_property
+    def _arrays(self):
+        return (
+            np.array(self.h_von, dtype=float),
+            np.array(self.h_bis, dtype=float),
+            np.array(self.radius, dtype=float),
+            np.array(self.radius_min, dtype=float),
+            np.array([s == SCHNEIDE for s in self.stueck]),
+        )
+
+    @property
+    def r_max(self):
+        """Der größte Radius der Schneide (mm)."""
+        return max(r for r, s in zip(self.radius, self.stueck, strict=True) if s == SCHNEIDE)
+
+    @property
+    def h_mitte(self):
+        """Die Höhe über der Spitze, in der die Schneide am weitesten reicht – die Mitte der
+        Abschnitte mit dem größten Radius (Scheibe: ihre Mitte, Lollipop: die Kugelmitte)."""
+        r = self.r_max
+        hoehen = [
+            (a, b)
+            for a, b, rr, s in zip(self.h_von, self.h_bis, self.radius, self.stueck, strict=True)
+            if s == SCHNEIDE and rr >= r - 1e-6
+        ]
+        return (min(a for a, _b in hoehen) + max(b for _a, b in hoehen)) / 2
+
+    @property
+    def schneide_oben(self):
+        """Bis wohin die Schneide reicht (mm über der Spitze)."""
+        return max(b for b, s in zip(self.h_bis, self.stueck, strict=True) if s == SCHNEIDE)
+
+    @property
+    def ueberstand(self):
+        """So weit steht die Schneide seitlich über das vor, was über ihrer weitesten Stelle sitzt
+        (Hals, Schaft, Halter) – so tief reicht sie höchstens unter einen Rand (mm; Simtek nennt es
+        tmax). 0, wenn darüber nichts schmaler ist."""
+        mitte = self.h_mitte
+        darueber = [
+            (a, r)
+            for a, b, r, s in zip(self.h_von, self.h_bis, self.radius, self.stueck, strict=True)
+            if s != SCHNEIDE and b > mitte + 1e-9
+        ]
+        if not darueber:
+            return 0.0
+        # Das Stück gleich darüber (der Hals): Was weiter oben dicker ist (Schaft, Halter), bleibt
+        # über dem Teil oder stößt an – das rechnet die Bahn.
+        return max(self.r_max - min(darueber)[1], 0.0)
+
+    def _tiefe(self, versatz):
+        """Wie weit die Schneide in der Höhe h_mitte + versatz (numpy) hinter ihrer weitesten
+        Stelle zurückbleibt (mm, mit dem kleinsten Radius je Abschnitt); inf außerhalb."""
+        h_a, h_b, _r, r_min, schneidet = self.arrays()
+        h = self.h_mitte + np.asarray(versatz, dtype=float)
+        drin = schneidet[None, :] & (h[:, None] >= h_a[None, :] - 1e-9)
+        drin &= h[:, None] <= h_b[None, :] + 1e-9
+        r = np.where(drin, r_min[None, :], -np.inf).max(axis=1)
+        return self.r_max - r
+
+    def _neigungen(self, neigung):
+        steigung = math.tan(math.radians(abs(neigung)))
+        return np.linspace(-steigung, steigung, 5) if steigung > 0 else np.zeros(1)
+
+    def _kontakt(self, steigung):
+        """(Versatz der Berührstelle von h_mitte, Tiefe dort) an einer Wand mit `steigung`."""
+        h_a, h_b, _r, _r_min, schneidet = self.arrays()
+        t = np.linspace(h_a[schneidet].min(), h_b[schneidet].max(), 801) - self.h_mitte
+        d = self._tiefe(t) + steigung * t
+        i = int(np.argmin(d))
+        return float(t[i]), float(d[i])
+
+    def kammhoehe(self, abstand, neigung=0.0):
+        """So viel bleibt an einer Wand zwischen zwei Bahnen stehen, die `abstand` (mm)
+        übereinander liegen – aus dem Profil der Schneide. Mit `neigung` (Grad) ist die Wand
+        gegen die Achse geneigt, je nach Seite bis so weit hin und her: Eine gerade Schneide
+        (T-Nutenfräser) liegt dann nur mit einer Ecke an – an Manuels Testteil (3°) ließ der
+        Abstand für die senkrechte Wand 0,06 statt 0,01 mm stehen."""
+        schlimmste = 0.0
+        for steigung in self._neigungen(neigung):
+            c, d0 = self._kontakt(steigung)
+            t = np.linspace(c, c + max(abstand, 0.0), 81)
+            hier = self._tiefe(t) + steigung * t
+            davor = self._tiefe(t - abstand) + steigung * (t - abstand)
+            schlimmste = max(schlimmste, float((np.minimum(hier, davor) - d0).max()))
+        return schlimmste
+
+    @functools.lru_cache(maxsize=64)  # noqa: B019 – der Umriss ist unveränderlich und klein
+    def kontakt_versatz(self, neigung=0.0):
+        """So weit (mm) liegt die Berührstelle an einer um `neigung` (Grad) geneigten Wand
+        höchstens über oder unter h_mitte – um so viel müssen die Höhen über die Ränder hinaus,
+        damit die Wand bis an die Kante fertig wird."""
+        return max(abs(self._kontakt(s)[0]) for s in self._neigungen(neigung))
+
+    @functools.lru_cache(maxsize=64)  # noqa: B019 – der Umriss ist unveränderlich und klein
+    def abstand_fuer(self, kammhoehe, neigung=0.0):
+        """Der größte Abstand zweier Bahnen (mm), bei dem höchstens `kammhoehe` stehen bleibt."""
+        unten, oben = 0.0, max(self.schneide_oben, UMRISS_SCHRITT)
+        if self.kammhoehe(oben, neigung) <= kammhoehe:
+            return oben
+        for _ in range(30):
+            mitte = (unten + oben) / 2
+            if self.kammhoehe(mitte, neigung) <= kammhoehe:
+                unten = mitte
+            else:
+                oben = mitte
+        return max(unten, UMRISS_SCHRITT)
+
+
+def _eingetragen(werkzeug, feld):
+    """Das Maß, wie es eingetragen ist – 0, wenn nicht (keine Schätzung wie werkzeuge.mass): Ein
+    geschätzter Hals gäbe einen Hinterschnitt vor, den das Werkzeug nicht hat."""
+    if not wz.hat_feld(werkzeug, feld):
+        return 0.0
+    return float(getattr(werkzeug, feld, 0.0) or 0.0)
+
+
+def _gerundet(von, bis, radius_bei):
+    """Abschnitte eines gerundeten Stücks: je UMRISS_SCHRITT der größte und kleinste Radius."""
+    anzahl = max(1, int(math.ceil((bis - von) / UMRISS_SCHRITT - 1e-9)))
+    ergebnis = []
+    for i in range(anzahl):
+        a = von + (bis - von) * i / anzahl
+        b = von + (bis - von) * (i + 1) / anzahl
+        werte = [radius_bei(x) for x in np.linspace(a, b, 5)]
+        ergebnis.append((a, b, max(werte), min(werte), SCHNEIDE))
+    return ergebnis
+
+
+def _schneide_umriss(w):
+    """[(h_von, h_bis, radius, radius_min, SCHNEIDE)] der Schneide – und bis wohin sie reicht."""
+    r = w.durchmesser / 2
+    if w.art == wz.NUTENFRAESER:
+        b = _eingetragen(w, "schneidenbreite") or float(wz.mass(w, "schneidenbreite"))
+        e = min(wz.wert(w, "eckradius"), b / 2, r)
+        if e <= _GENAU:
+            return [(0.0, b, r, r, SCHNEIDE)], b
+
+        def rand(h):
+            if h < e:
+                return r - e + math.sqrt(max(e * e - (e - h) ** 2, 0.0))
+            if h > b - e:
+                return r - e + math.sqrt(max(e * e - (h - (b - e)) ** 2, 0.0))
+            return r
+
+        teile = _gerundet(0.0, e, rand)
+        if b - 2 * e > _GENAU:
+            teile.append((e, b - e, r, r, SCHNEIDE))
+        return teile + _gerundet(b - e, b, rand), b
+    if w.art == wz.LOLLIPOPFRAESER:
+        return _gerundet(0.0, 2 * r, lambda h: math.sqrt(max(r * r - (h - r) ** 2, 0.0))), r
+    if w.art == wz.SCHWALBENSCHWANZFRAESER:
+        h = float(wz.mass(w, "schneidenlaenge"))
+        oben = max(r - h / math.tan(math.radians(min(max(wz.wert(w, "flankenwinkel"), 1.0), 89.0))),
+                   r * 0.15)  # fmt: skip
+        return _gerundet(0.0, h, lambda x: r + (oben - r) * x / h if h > 0 else r), h
+    lc = float(wz.mass(w, "schneidenlaenge")) or 2 * r
+    return [(0.0, lc, r, r, SCHNEIDE)], lc
+
+
+def umriss(werkzeug, halter=None, laenge=0.0):
+    """Der Umriss (Umriss) eines Fräsers aus der Werkzeugverwaltung – Schneide, Hals, Schaft und
+    mit einem geraden Halter (halter.Halter) und der Länge ab Spindelnase `laenge` auch der Halter
+    –, oder None, wenn das Addon die Art nicht kennt. Hals nur, wenn seine Länge eingetragen ist
+    (ohne: der Schaft gleich über der Schneide), sein Ø eingetragen oder so dick wie der Schaft;
+    der Schaft eingetragen oder so dick wie die Schneide – wie ringnut_bahn.profil."""
+    w = werkzeug
+    if w is None or w.durchmesser <= 0 or w.art not in ARTEN:
+        return None
+    teile, oben = _schneide_umriss(w)
+    d = float(w.durchmesser)
+    schaft = _eingetragen(w, "schaft") or d
+    hals_d = _eingetragen(w, "hals_d") or schaft
+    hals_l = _eingetragen(w, "hals_laenge")
+    if hals_l > 0:
+        teile.append((oben, oben + hals_l, hals_d / 2, hals_d / 2, HALS))
+        oben += hals_l
+    gerade = halter is not None and not getattr(halter, "gewinkelt", False) and laenge > 0
+    ende = laenge - halter.laenge if gerade else max(float(wz.laenge_fuer_cam(w)), oben)
+    if ende > oben + _GENAU:
+        teile.append((oben, ende, schaft / 2, schaft / 2, SCHAFT))
+    if gerade:
+        z = 0.0
+        for abschnitt in halter.abschnitte:
+            if abschnitt.laenge <= 0:
+                continue
+            r = max(abschnitt.d_oben, abschnitt.d_unten) / 2
+            teile.append((laenge - z - abschnitt.laenge, laenge - z, r, r, HALTER))
+            z += abschnitt.laenge
+    return Umriss(*(tuple(t[i] for t in teile) for i in range(5)))
+
+
+def hinterschneidend(werkzeug, halter=None, laenge=0.0):
+    """Reicht die Schneide dieses Werkzeugs seitlich unter einen Rand (Umriss.ueberstand > 0)?"""
+    if werkzeug is None or werkzeug.art not in HINTERSCHNEIDEND:
+        return False
+    u = umriss(werkzeug, halter, laenge)
+    return u is not None and u.ueberstand > 0.05

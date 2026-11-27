@@ -929,6 +929,51 @@ def _einstechen():
     )
 
 
+SIMTEK_VOLLRADIUS = "simtek-simmill-px-p12001020"  # Kennung der Reihe (schraege_bohrung_bahn)
+
+
+def simtek_vollradius():
+    """Die Reihe der Vollradius-Platte (_simtek) – ohne alle Reihen zu lesen (reihen() liest die
+    mitgelieferten Kataloge: im Assistenten 20 s, gemessen 2026-11-27)."""
+    return _simtek()
+
+
+def _simtek():
+    """Die Vollradius-Platte Simtek simmill PX P12.0010.20 V X800 (Manuel, 2026-11-27, mit Bild:
+    „mit so einer rundplatte an einem halter … rausarbeiten den hinterschnitt“) – für die schräge
+    Bohrung an der 3-Achs-Fräse (schraege_bohrung_bahn). Gelesen auf simtek.com am 2026-11-27."""
+    return Reihe(
+        kennung=SIMTEK_VOLLRADIUS,
+        art=wz.NUTENFRAESER,
+        hersteller="Simtek",
+        titel="simmill PX P12.0010.20 V X800 – Fräsen von Vollradiusnuten, R 1",
+        quelle=(
+            "Produktseite simtek.com (2026-11-27): R 1, Breite w 2, ØDS 11,7, ØDmin 12, S 3,5, "
+            "3 Schneiden (ZEFP), tmax 2,5, Schneidstoff X800, neutral. Den Hals-Ø 6,7 rechnet "
+            "die Kiste aus ØDS − 2 · tmax: So weit steht die Schneide über, so tief reicht sie "
+            "unter einen Rand. Die Dicke S 3,5 des Plattenkörpers erklärt die Seite nicht – "
+            "angenommen ist, dass er innerhalb von tmax liegt. Halslänge, Schaft und Gesamtlänge "
+            "hängen am Klemmhalter (Toolfinder, Anschluss PD06.0) und stehen dort nicht – "
+            "eintragen. Schnittwerte stehen nur im PDF „Schnittparameter“: hier Richtwerte."
+        ),
+        groessen=(
+            {
+                "durchmesser": 11.7,
+                "schneidenbreite": 2.0,
+                "eckradius": 1.0,
+                "schneiden": 3,
+                "hals_d": 6.7,
+                "name": "simmill PX R1",
+                "artikel": "P12.0010.20 V X800",
+                "link": "https://www.simtek.com/de_DE/Produkte/simmill/simmill-PX/"
+                "P12001020VX800-p71151",
+            },
+        ),
+        gemeinsam={"schneidstoff": wz.WSP},
+        bezeichnung=f"Simtek simmill PX, X800 · {RICHTWERTE}",
+    )
+
+
 def eingebaute():
     """Die eingebauten Reihen der Werkzeugkiste, Manuels zuerst."""
     return (
@@ -942,6 +987,7 @@ def eingebaute():
         _holex_kugel(),
         _holex_torus(),
         *_beispiele(),
+        _simtek(),
         _drehen(),
         *_einstechen(),
     )

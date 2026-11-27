@@ -108,6 +108,16 @@ def hobeln(dokument, job_name, werkzeug, flaechen, weiter, zeit):
     return vorschau, _frei(None, vorschau, zeit, job)
 
 
+def schraege_bohrung(dokument, job_name, werkzeug, flaechen, weiter, zeit):
+    """(Fertigbahn, None) – schraege_bohrung.vorschau_fertig mit dem Werkzeug `werkzeug`, das unter
+    den Rand reicht, an der schrägen Bohrung `flaechen`; `weiter` ihre Schlüsselwörter. Die
+    Höhenlinien fahren an der Wand, nicht im Freien (`zeit` bleibt ungenutzt)."""
+    from . import schraege_bohrung as sbop
+
+    job = _job(dokument, job_name)
+    return sbop.vorschau_fertig(job, werkzeug, flaechen, **weiter), None
+
+
 def empfehlung(dokument, job_name, daten, ecken, kennung, aufnahme, unterkante=None):
     """(Empfehlung, Empfehlung für die Ecken, für die Unterkante) – neben der Vorschau des
     3D-Schlichtens, in einem eigenen Auftrag (schlichten3d._empfehlung, _ecken_empfehlung,

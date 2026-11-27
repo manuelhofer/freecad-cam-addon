@@ -19,11 +19,16 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def dateien():
     """[(Pfad, Bytes, sha256)] der Dateien in beispiele/ mit export-ignore, sortiert."""
     alle = subprocess.run(
-        ["git", "ls-files", "beispiele"], cwd=REPO, capture_output=True, text=True, check=True
+        # quotepath aus: Sonst stünde „testteil_schräge_…“ als "testteil_schr\303\244ge_…" da.
+        ["git", "-c", "core.quotepath=off", "ls-files", "beispiele"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.split("\n")
     alle = [p for p in alle if p]
     attribute = subprocess.run(
-        ["git", "check-attr", "export-ignore", "--", *alle],
+        ["git", "-c", "core.quotepath=off", "check-attr", "export-ignore", "--", *alle],
         cwd=REPO,
         capture_output=True,
         text=True,

@@ -34,7 +34,7 @@ part</b>.</li>
 <li><b>Roughing</b> – how the material comes out: one tick per strategy with its time; the fastest
 sequence is ticked. Above it, which tools fit the pocket – your own and, with <b>What would the
 catalogue have?</b>, larger ones from the manufacturers.</li>
-<li><b>Holes</b> – spotting, drilling, bore milling, countersinking, reaming, threads.</li>
+<li><b>Holes</b> – spotting, drilling, bore milling, countersinking, reaming, threads, inclined holes.</li>
 <li><b>Finishing</b> – walls, floors and free-form faces, ring grooves in bores.</li>
 <li><b>Edges</b> – chamfers and deburring.</li>
 </ol>
@@ -1202,6 +1202,34 @@ program); closer than 1 mm, or through the centre, polar does not work.</li>
 </ul>
 <p>Several fixed C4 positions one after the other are not offered: in between, the blade would
 have to plunge straight down in the middle of the groove.</p>
+
+<h3>22. Inclined hole (3 axes)</h3>
+<p>For a <b>hole whose axis is tilted against Z</b> – on a 3-axis mill. Seen from above, one half of
+the wall overhangs (further out at the bottom than at the top). Clicking its wall lists “inclined
+hole Ø 50, 3° inclined, 30 deep”, and three steps are ticked under holes:</p>
+<ul>
+<li><b>Pre-drill:</b> the largest vertical cylinder that fits into the hole over its whole height
+(in the example Ø 50 − 1.57 − 2 × stock), and in it the largest drill of the tool library that
+fits. If there is none, a button offers one.</li>
+<li><b>Pre-machine:</b> if a lot is left after drilling, the end mill clears the vertical cylinder
+like “Mill bore” – never closer to the wall than the stock.</li>
+<li><b>Finish:</b> the whole wall in contour levels with a tool whose cutting edge sticks out
+sideways beyond neck and shank: a full-radius insert (type “Slot cutter” with corner radius = half
+the width, e.g. Simtek simmill PX R 1), disc and T-slot cutters, lollipop, dovetail – any size. At
+each level it moves out until the cutting edge just touches the inclined wall; neck, shank and
+holder stay 0.2 mm away from the wall. The step between levels follows from the <b>scallop
+height</b> and the profile of the cutting edge. Top to bottom, climb milling, in and out in the
+middle. Preselected is the tool that reaches the scallop height in the shortest time; the others
+remain selectable.</li>
+<li>If no tool reaches far enough under the rim, red text says how far it reaches and what is
+missing; if there is none at all, a button under “Not finished” adds the Simtek insert from the
+manufacturers' tools (with a neck as long as the hole is deep – enter the clamping holder
+afterwards).</li>
+<li>Neck diameter and neck length must be entered: without a neck the shank sits right above the
+cutting edge, and the tool cannot reach under the rim.</li>
+<li>On a 5-axis machine the hole is machined tilted (swivel plane) – this way applies when
+swivelling is not possible.</li>
+</ul>
 
 <h3>An STL from a polygon bar</h3>
 <p>Click a mesh (STL) and <b>Machining (milling)</b>: the window “STL as part” has

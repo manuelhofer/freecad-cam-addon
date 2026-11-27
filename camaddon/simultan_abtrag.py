@@ -367,8 +367,9 @@ class Pruefstand:
             if not getattr(op, "Active", True):
                 continue
             from .ringnut import ist_ringnut
+            from .schraege_bohrung import ist_unter_dem_rand
 
-            if ist_ringnut(op):
+            if ist_ringnut(op) or ist_unter_dem_rand(op):
                 # Unter dem Rand: von oben nimmt sie nichts weg – als Zylinder auf dem Höhenfeld
                 # gefahren, fehlte der Rand über der Nut bis Ø 2·(e + D/2) (wie materialstand).
                 continue

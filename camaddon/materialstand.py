@@ -302,10 +302,13 @@ def fuer_schritte(job, vor=None, dazu=()):
 
             if so.ist_simultan(was):
                 return None  # Keine aus der senkrechten Ersatzbahn angenommene Vorbearbeitung.
-            if rnop.ist_ringnut(was):
+            from . import schraege_bohrung as sbop
+
+            if rnop.ist_ringnut(was) or sbop.ist_unter_dem_rand(was):
                 # Die Ringnut liegt unter dem Rand: Von oben nimmt sie nichts weg. Abgefahren
                 # senkte ihre Scheibe den Rand über der Nut bis auf Nuthöhe (am Lagersitz Ø 62 auf
-                # Ø 65 hinaus) – ihre Bahn prüft ringnut_bahn.pruefen im Schnitt r–z.
+                # Ø 65 hinaus) – ihre Bahn prüft ringnut_bahn.pruefen im Schnitt r–z. Ebenso das
+                # Fertigfräsen der schrägen Bohrung (schraege_bohrung_bahn.pruefen).
                 stand.kennung = stand.kennung + (kennung,)
                 _merken(_kopie(stand))
                 continue

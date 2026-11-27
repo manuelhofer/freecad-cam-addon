@@ -1602,11 +1602,13 @@ def fuer_quader(abfahrt, job, am_werkstueck):
 
 
 def _ist_ringnut(job, name):
-    """Ist die Operation `name` des Jobs eine „Ringnut fräsen“ (ringnut)?"""
+    """Ist die Operation `name` des Jobs eine „Ringnut fräsen“ (ringnut) – oder fräst sie sonst
+    unter dem Rand (das Fertigfräsen der schrägen Bohrung, schraege_bohrung)?"""
     from .ringnut import ist_ringnut
+    from .schraege_bohrung import ist_unter_dem_rand
 
     ops = getattr(getattr(job, "Operations", None), "Group", None) or []
-    return any(o.Label == name and ist_ringnut(o) for o in ops)
+    return any(o.Label == name and (ist_ringnut(o) or ist_unter_dem_rand(o)) for o in ops)
 
 
 def _ebene_namen(form, namen):

@@ -190,6 +190,11 @@
    "pfad": "beispiele/testteil_4achs_nase.FCStd",
    "bytes": 5284178,
    "sha256": "be3320b90526bd3a153701aea2e4f6d76e5e46f8d5af1ac7032bc82430d3a741"
+  },
+  {
+   "pfad": "beispiele/testteil_schräge_bohrung_mit_rundnutfraeser.FCStd",
+   "bytes": 31897,
+   "sha256": "3b897625816ff70c97378d7ee7635b78a42e706d8ac6e121e5fef92e3c6004e0"
   }
  ]
 }

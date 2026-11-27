@@ -279,6 +279,7 @@ def feld_text(feld, art):
         (DREHWERKZEUG, "eckradius"): tr("wv.eckradius.drehen"),
         (EINSTECHWERKZEUG, "eckradius"): tr("wv.eckradius.drehen"),
         (EINSTECHWERKZEUG, "schneidenbreite"): tr("wv.schneidenbreite.stechen"),
+        (NUTENFRAESER, "eckradius"): tr("wv.eckradius.scheibe"),
     }
     if (art, feld) in eigen:
         return eigen[(art, feld)]
@@ -1091,8 +1092,11 @@ ARTDATEN = {
         GRUPPE_FRAESEN,
         # Die Halslänge seit „Ringnut fräsen“: Wie tief die Scheibe unter einen Rand reicht,
         # entscheidet, ob eine Sicherungsringnut geht (ringnut_bahn) – leer bleibt sie geschätzt.
-        ("durchmesser", "schneiden", "schneidenbreite", "hals_d", "hals_laenge", "gesamtlaenge")
-        + ("schaft",)
+        # Der Eckradius seit „Schräge Bohrung“ (Manuel, 2026-11-27: die Vollradius-Platte Simtek
+        # simmill PX, R 1 bei 2 breit): an beiden Ecken der Scheibe; halb so groß wie die Breite
+        # ist der Umfang ein Vollradius. 0: scharfe Ecken wie bisher.
+        ("durchmesser", "schneiden", "schneidenbreite", "eckradius", "hals_d", "hals_laenge")
+        + ("gesamtlaenge", "schaft")
         + _SCHNEIDSTOFF,
         {
             "durchmesser": 50.0,
@@ -1553,6 +1557,8 @@ def merkmale(werkzeug):
         teile.append(f"b {_laenge_text(w.schneidenbreite)}")
     if ARTDATEN[w.art].gruppe == GRUPPE_DREHEN and w.eckradius:
         teile.append(f"r {_laenge_text(w.eckradius)}")
+    if w.art == NUTENFRAESER and w.eckradius:  # die Vollradius-Scheibe: „R 1“
+        teile.append(f"R {_laenge_text(w.eckradius)}")
     if hat_feld(w, "schneiden"):
         teile.append(f"z {w.schneiden}")
     if hat_feld(w, "schneidstoff"):

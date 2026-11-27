@@ -1113,8 +1113,9 @@ def fuer_ebene(job, schritt=0.5, fortschritt=None, jobs=None):
                 material.ausgelassen += ((op.Label, davor.Label),)
                 continue  # Nicht gefahrener Schnitt darf keinen freien Raum vortäuschen.
             from .ringnut import ist_ringnut
+            from .schraege_bohrung import ist_unter_dem_rand
 
-            if ist_ringnut(op):
+            if ist_ringnut(op) or ist_unter_dem_rand(op):
                 # Der Scheibenfräser schneidet nur seine Scheibe (unter dem Rand); als Zylinder
                 # mit der Länge des ToolBits gefahren, nähme er den Rand über der Nut weg. Die Nut
                 # bleibt hier stehen – das täuscht keinen freien Raum vor.

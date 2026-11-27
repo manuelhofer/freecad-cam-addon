@@ -74,6 +74,8 @@ from . import ringnut as rnop
 from . import ringnut_bahn as rnb
 from . import schlichten3d as s3op
 from . import schlichten3d_bahn as s3b
+from . import schraege_bohrung as sbop
+from . import schraege_bohrung_bahn as sbb
 from . import schruppen3d as r3op
 from . import schruppen3d_bahn as r3b
 from . import senken as sk
@@ -129,6 +131,12 @@ GEMERKT_BOHRER = "BaBohrer"  # … fürs Bohren
 GEMERKT_FLANKENFRAESER = "BaFlankenFraeser"  # … für die Flanke (5 Achsen simultan)
 GEMERKT_REIBAHLE = "BaReibahle"  # … fürs Reiben
 GEMERKT_RINGNUTFRAESER = "BaRingnutFraeser"  # … für die Ringnut
+GEMERKT_SCHRAEG_BOHRER = "BaSchraegBohrer"  # … fürs Vorbohren der schrägen Bohrung
+GEMERKT_SCHRAEG_FRAESER = "BaSchraegFraeser"  # … für ihr Vorarbeiten
+GEMERKT_SCHRAEG_SCHEIBE = "BaSchraegScheibe"  # … für ihr Fertigfräsen (unter den Rand)
+# mm – so groß ist der Bohrer höchstens, den „Bohrer Ø … anlegen“ an der schrägen Bohrung anbietet:
+# Spiralbohrer gibt es üblich bis Ø 20 lang genug; größer bohrt man mit Wendeplatten auf.
+SCHRAEG_BOHRER_HOECHSTENS = 20
 GEMERKT_STOSSWERKZEUG = "BaStosswerkzeug"  # … fürs Hobeln der Dichtnut
 GEMERKT_GEWINDEBOHRER = "BaGewindebohrer"  # … fürs Gewinde
 GEMERKT_GEWINDEFRAESER = "BaGewindefraeser"  # … fürs Gewindefräsen
@@ -1132,6 +1140,7 @@ def ist_bearbeitung(op):
         or fa.ist_fase_op(op)
         or gf.ist_gewindefraesen(op)
         or rnop.ist_ringnut(op)
+        or sbop.ist_schraege_bohrung(op)
     )
 
 
@@ -3045,6 +3054,247 @@ class _Bohrung(_Strategie):
             "schlichten": bool(op.Schlichten),
             "gleichlauf": bool(op.Gleichlauf),
         }
+
+
+def _schraege_bohrung(form, flaechen):
+    """Die erste schräge Bohrung (schraege_bohrung_bahn) unter `flaechen` – ValueError ohne."""
+    liste = sbb.schraege_bohrungen(form, list(flaechen) or None)
+    if not liste:
+        raise ValueError(tr("sb.fehler.keine"))
+    return liste[0]
+
+
+class _SchraegeBohrung(_Strategie):
+    """Gemeinsam für die drei Schritte an der schrägen Bohrung (schraege_bohrung_bahn; Manuel,
+    2026-11-27): Sie passen auf die Wand einer Bohrung, deren Achse gegen Z geneigt ist – an der
+    3-Achs-Fräse. An der 5-Achs-Maschine stellt man an (zugang: Die Wand steht dann in einer
+    geschwenkten Richtung, nicht hier)."""
+
+    def passt(self, form, name):
+        return sbb.ist_schraege_bohrung(form, name)
+
+    def flaechen_fuer(self, form, gewaehlte):
+        return [n for n in gewaehlte if sbb.ist_schraege_bohrung(form, n)]
+
+    def unmoeglich_text(self):
+        return tr("ba.sb.keine")
+
+
+class _SchraegVorbohren(_SchraegeBohrung):
+    """Schritt 1: so groß vorbohren, wie es geht, ohne die Wand zu berühren
+    (schraege_bohrung_bahn.vorbohr_zylinder) – der größte Bohrer, der passt
+    (BearbeitungPanel._schraeg_werkzeuge_waehlen). FreeCADs Bohren an der Stelle."""
+
+    kennung = "schraeg_vorbohren"
+    gemerkt = GEMERKT_SCHRAEG_BOHRER
+    einsatz_reihenfolge = (wz.BOHREN,)
+    bevorzugt = wz.BOHRER
+
+    def titel(self):
+        return tr("ba.sb.vorbohren")
+
+    def text(self):
+        return tr("ba.sb.vorbohren.text")
+
+    def fraeser_tooltip(self):
+        return tr("ba.bohrer.tooltip")
+
+    def einsatz_tooltip(self):
+        return tr("ba.bohren_einsatz.tooltip")
+
+    def felder(self):
+        return (("aufmass", tr("ba.sb.aufmass"), tr("ba.sb.aufmass.tooltip")),)
+
+    def werkzeug_passt(self, werkzeug):
+        return werkzeug.art == wz.BOHRER
+
+    def vorschlag(self, feld, werkzeug, einsatz):
+        return sbb.AUFMASS_VOR
+
+    def vorschau(self, job, werkzeug, werte, flaechen):
+        b = _schraege_bohrung(vr.modell(job).Shape, flaechen)
+        *_rohteil, oben = pf.rohteil_von_oben(job)
+        return sbb.vorbohr_bahn(b, werkzeug, oben, werte.get("vorschub", 0.0), werte["aufmass"])
+
+    def ergebnis_text(self, bahn, zeit):
+        hube = tr("ba.zahl.hub") if bahn.hube == 1 else tr("ba.zahl.hube", n=bahn.hube)
+        return tr("ba.sb.vorbohren.ergebnis", hube=hube, zeit=zeit)
+
+    def lege_an(self, job, tc, werte, flaechen):
+        from . import werkzeuge_aus_cam as wac
+
+        b = _schraege_bohrung(vr.modell(job).Shape, flaechen)
+        werkzeug = wac.vom_controller(tc)
+        stelle = sbb.vorbohr_stelle(b, werkzeug, werte["aufmass"])
+        name = tr("ba.sb.vorbohren.name", werkzeug=f"T{tc.ToolNumber}")
+        return bh.an_stellen_anlegen(job, tc, [stelle], name)[0]
+
+    def ist(self, op):
+        return False  # FreeCADs eigene Operation – sie ändert FreeCADs Fenster
+
+
+class _SchraegVorarbeiten(_SchraegeBohrung):
+    """Schritt 2: steht nach dem Bohren noch viel, räumt der Schaftfräser den senkrechten
+    Zylinder aus wie „Bohrung fräsen“ – nie näher als das Aufmaß an die Wand."""
+
+    kennung = "schraeg_vorarbeiten"
+    gemerkt = GEMERKT_SCHRAEG_FRAESER
+    einsatz_reihenfolge = (wz.SCHRUPPEN, wz.DYNAMISCH, wz.SCHLICHTEN)
+
+    def titel(self):
+        return tr("ba.sb.vorarbeiten")
+
+    def text(self):
+        return tr("ba.sb.vorarbeiten.text")
+
+    def fraeser_tooltip(self):
+        return tr("ba.bohrfraeser.tooltip")
+
+    def einsatz_tooltip(self):
+        return tr("ba.bohreinsatz.tooltip")
+
+    def felder(self):
+        return (
+            ("zustellung", tr("ba.zustellung"), tr("ba.bohrung.zustellung.tooltip")),
+            ("zeilenabstand", tr("ba.zeilenabstand"), tr("ba.bohrung.zeilenabstand.tooltip")),
+            ("aufmass", tr("ba.sb.aufmass"), tr("ba.sb.aufmass.tooltip")),
+        )
+
+    def haken(self):
+        return (("gleichlauf", tr("ba.gleichlauf"), tr("ba.gleichlauf.tooltip"), True),)
+
+    def vorschlag(self, feld, werkzeug, einsatz):
+        if feld == "zustellung":
+            ap = float(getattr(einsatz, "ap", 0.0) or 0.0)
+            lc = float(wz.mass(werkzeug, "schneidenlaenge")) if werkzeug is not None else 0.0
+            return min(ap, lc) if ap > 0 and lc > 0 else (ap or lc or bo.ZUSTELLUNG)
+        if feld == "zeilenabstand":
+            if werkzeug is None or werkzeug.durchmesser <= 0:
+                return 0.0
+            r = werkzeug.durchmesser / 2
+            ae = float(getattr(einsatz, "ae", 0.0) or 0.0) or r / 4
+            return min(ae, r)
+        return sbb.AUFMASS_VOR
+
+    def vorschau(self, job, werkzeug, werte, flaechen):
+        b = _schraege_bohrung(vr.modell(job).Shape, flaechen)
+        vorgebohrt = float(werte.get("vorgebohrt", 0.0) or 0.0)
+        if not sbb.vorarbeiten_noetig(b, vorgebohrt, werte["aufmass"]):
+            raise ValueError(tr("ba.sb.vorarbeiten.unnoetig"))
+        *_rohteil, oben = pf.rohteil_von_oben(job)
+        return sbop.vorarbeit_bahn(
+            b, werkzeug, werte["zustellung"], werte["zeilenabstand"], oben, oben + 5.0,
+            werte["aufmass"], werte["gleichlauf"], werte.get("vorschub", 0.0),
+            werte.get("eintauchen", 0.0), werte.get("materialstand"),
+        )  # fmt: skip
+
+    def ergebnis_text(self, bahn, zeit):
+        lagen = tr("ba.zahl.lage") if bahn.lagen == 1 else tr("ba.zahl.lagen", n=bahn.lagen)
+        return tr("ba.sb.vorarbeiten.ergebnis", lagen=lagen, zeit=zeit)
+
+    def lege_an(self, job, tc, werte, flaechen):
+        return sbop.lege_an(
+            job, tc, sbop.SCHRITT_VORARBEITEN, flaechen, aufmass=werte["aufmass"],
+            zustellung=werte["zustellung"], zeilenabstand=werte["zeilenabstand"],
+            gleichlauf=werte["gleichlauf"],
+        )  # fmt: skip
+
+    def aendere(self, op, tc, werte, flaechen):
+        sbop.aendere(
+            op, tc, flaechen, aufmass=werte["aufmass"], zustellung=werte["zustellung"],
+            zeilenabstand=werte["zeilenabstand"], gleichlauf=werte["gleichlauf"],
+        )  # fmt: skip
+
+    def ist(self, op):
+        return sbop.ist_schraege_bohrung(op, sbop.SCHRITT_VORARBEITEN)
+
+    def werte_von(self, op):
+        return {
+            "zustellung": float(op.Zustellung),
+            "zeilenabstand": float(op.Zeilenabstand),
+            "aufmass": float(op.Aufmass),
+            "gleichlauf": bool(op.Gleichlauf),
+        }
+
+
+class _SchraegFertig(_SchraegeBohrung):
+    """Schritt 3: die ganze Wand in Höhenlinien mit einem Werkzeug, dessen Schneide unter den Rand
+    reicht (fraeserform.hinterschneidend – Vollradius-, Scheiben-, Lollipop-,
+    Schwalbenschwanzfräser); vorgewählt das mit der kürzesten Zeit bei der Kammhöhe
+    (BearbeitungPanel._schraeg_werkzeuge_waehlen). Reicht es nicht unter den Überhang, steht rot,
+    wie weit es reicht und was fehlt. Die Vorschau rechnet ein Nebenrechner (hintergrund)."""
+
+    kennung = "schraeg_fertig"
+    gemerkt = GEMERKT_SCHRAEG_SCHEIBE
+    einsatz_reihenfolge = (wz.SCHLICHTEN, wz.VOLLNUT, wz.SCHRUPPEN)
+    bevorzugt = wz.NUTENFRAESER
+
+    def titel(self):
+        return tr("ba.sb.fertig")
+
+    def text(self):
+        return tr("ba.sb.fertig.text")
+
+    def fraeser_tooltip(self):
+        return tr("ba.sb.fertig.werkzeug.tooltip")
+
+    def einsatz_tooltip(self):
+        return tr("ba.sb.fertig.einsatz.tooltip")
+
+    def felder(self):
+        return (("kammhoehe", tr("ba.sb.kammhoehe"), tr("ba.sb.kammhoehe.tooltip")),)
+
+    def haken(self):
+        return (("gleichlauf", tr("ba.gleichlauf"), tr("ba.gleichlauf.tooltip"), True),)
+
+    def werkzeug_passt(self, werkzeug):
+        return ff.hinterschneidend(werkzeug)
+
+    def vorschlag(self, feld, werkzeug, einsatz):
+        return sbb.KAMMHOEHE
+
+    def _weiter(self, werte):
+        """Die Schlüsselwörter für schraege_bohrung.vorschau_fertig – reine Daten."""
+        return {
+            "kammhoehe": werte["kammhoehe"],
+            "gleichlauf": werte["gleichlauf"],
+            "vorschub": werte.get("vorschub", 0.0),
+            "eintauchen": werte.get("eintauchen", 0.0),
+            "halter": werte.get("halter"),
+            "laenge": werte.get("laenge", 0.0),
+        }
+
+    def vorschau(self, job, werkzeug, werte, flaechen):
+        return sbop.vorschau_fertig(job, werkzeug, flaechen, **self._weiter(werte))
+
+    def hintergrund(self, werkzeug, werte, flaechen):
+        """Die Vorschau in einem Nebenrechner (bearbeitung_vorschau.schraege_bohrung): an Manuels
+        Testteil mit der Simtek-Platte 109 Höhen, im Fenster wären es 0,6 s je Eingabe."""
+        return "schraege_bohrung", (werkzeug, list(flaechen), self._weiter(werte))
+
+    def ergebnis_text(self, bahn, zeit):
+        return tr(
+            "ba.sb.fertig.ergebnis",
+            hoehen=bahn.hoehen,
+            abstand=groesse_zeigen(bahn.abstand, einheiten.LAENGE, 2) or "0",
+            hals=groesse_zeigen(bahn.hals, einheiten.LAENGE, 1) or "0",
+            zeit=zeit,
+        )
+
+    def lege_an(self, job, tc, werte, flaechen):
+        return sbop.lege_an(
+            job, tc, sbop.SCHRITT_FERTIG, flaechen, kammhoehe=werte["kammhoehe"],
+            gleichlauf=werte["gleichlauf"],
+        )  # fmt: skip
+
+    def aendere(self, op, tc, werte, flaechen):
+        sbop.aendere(op, tc, flaechen, kammhoehe=werte["kammhoehe"], gleichlauf=werte["gleichlauf"])
+
+    def ist(self, op):
+        return sbop.ist_schraege_bohrung(op, sbop.SCHRITT_FERTIG)
+
+    def werte_von(self, op):
+        return {"kammhoehe": float(op.Kammhoehe), "gleichlauf": bool(op.Gleichlauf)}
 
 
 class _Gewinde(_Strategie):
@@ -4979,6 +5229,10 @@ STRATEGIEN = (
     _Zentrieren,
     _Bohren,
     _Bohrung,
+    # Die schräge Bohrung (3 Achsen): vorbohren, vorarbeiten, mit der Scheibe fertig.
+    _SchraegVorbohren,
+    _SchraegVorarbeiten,
+    _SchraegFertig,
     _Kontur,
     _Rest,
     _Schruppen3D,
@@ -5024,6 +5278,9 @@ SCHRUPPEN_ZUERST = {
     "reiben": 1,
     "gewinde": 1,
     "gewindefraesen": 1,
+    "schraeg_vorbohren": 1,  # die schräge Bohrung: alle drei Schritte bei den Löchern
+    "schraeg_vorarbeiten": 1,
+    "schraeg_fertig": 1,
     "schlichtendanach": 2,
     "rest": 2,
     "schlichten3d": 2,
@@ -5354,6 +5611,14 @@ class _Block:
         if self.s.kennung == "ringnut" and self.fraeser() is not None:
             # Schaft und Halter über der Oberkante prüft die Ringnut selbst (ringnut_bahn).
             werte["halter"], werte["laenge"] = self.panel._ringnut_halter(self.fraeser())
+        if self.s.kennung == "schraeg_fertig" and self.fraeser() is not None:
+            # Hals, Schaft und Halter gegen die Wand rechnet die schräge Bohrung selbst.
+            werte["halter"], werte["laenge"] = self.panel._ringnut_halter(self.fraeser())
+        if self.s.kennung == "schraeg_vorarbeiten":
+            # Wie groß davor gebohrt wird: Bleibt rundum wenig, ist Vorarbeiten unnötig.
+            bohren = self.panel.schraeg_vorbohren
+            bohrer = bohren.fraeser() if bohren.aktiv() else None
+            werte["vorgebohrt"] = float(bohrer.durchmesser) if bohrer is not None else 0.0
         if self.s.kennung == "nut":
             werte["eintauchen_bei"] = dict(self.eintauchen)
         elif self.s.kennung == "raeumen":
@@ -5692,6 +5957,8 @@ class _Block:
             nur_radial = getattr(self, "_nur_radial", False)
             text = tr("ba.von_vorn.nur_radial") if nur_radial else tr("va.planfraeser.keiner")
             self.hinweis.setText(text)
+            if self.s.kennung == "schraeg_vorbohren":
+                self._vorbohrer_angebot()  # kein Bohrer: der Knopf, der einen anlegt
             return
         _n, vorschub, senkrecht = js.werte_im_job(werkzeug, einsatz, self.panel.job)
         werte = dict(self.werte(), vorschub=vorschub, eintauchen=senkrecht, **(zusatz or {}))
@@ -6327,6 +6594,9 @@ class _Block:
         if self.s.kennung == "bohrung":
             self._bohrer_angebot()
             return
+        if self.s.kennung == "schraeg_vorbohren":
+            self._schraeg_bohrer_angebot()
+            return
         if self.s.kennung != "raeumen":
             return
         bahn = self.vorschau
@@ -6374,6 +6644,37 @@ class _Block:
         )
         knopf_ = tr("ba.bohrer_anlegen.knopf", d=", ".join(durchmesser))
         self.angebot.zeigen(text, [(knopf_, lambda: self.panel._bohrer_anlegen(fehlend))])
+
+    def _schraeg_bohrer_angebot(self):
+        """Unter „Schräge Bohrung vorbohren“: Steht in der Werkzeugverwaltung kein Bohrer, der
+        hineinpasst, das Angebot „Bohrer Ø … anlegen und vorbohren“ – der größte, den es üblich
+        gibt (SCHRAEG_BOHRER_HOECHSTENS), höchstens so groß wie der senkrechte Zylinder, der in
+        die Bohrung passt (Manuel: der nächste Schritt ist ein Knopf)."""
+        if self.fraeser() is not None or self.panel.job is None:
+            self.angebot.leeren()
+            return
+        try:
+            form = vr.modell(self.panel.job).Shape
+            b = _schraege_bohrung(form, getattr(self, "_angebot_flaechen", ()))
+        except ValueError:
+            self.angebot.leeren()
+            return
+        _mitte, r = sbb.vorbohr_zylinder(b, self.wert("aufmass"))
+        d = min(math.floor(2 * r), SCHRAEG_BOHRER_HOECHSTENS)
+        if d < 1:
+            self.angebot.leeren()
+            return
+        text = tr("ba.sb.bohrer_fehlt", bis=groesse_zeigen(2 * r, einheiten.LAENGE, 1) or "0")
+        knopf_ = tr("ba.raeumen.vorbohren.anlegen", d=groesse_zeigen(d, einheiten.LAENGE, 1) or "0")
+        tiefe = b.z_oben - b.z_unten
+
+        def anlegen():
+            self.panel._vorbohrer_anlegen(d, tiefe)
+            if self.panel.job is not None:
+                self.panel._haken_vorschlagen(vr.modell(self.panel.job).Shape)
+            self.panel.vorschau_starten()
+
+        self.angebot.zeigen(text, [(knopf_, anlegen)])
 
     def _vorbohrer_angebot_nut(self):
         """Unter der Nut: Passt für eine Nut kein Bohrer aus dem Magazin (nut.vorschau:
@@ -6821,6 +7122,11 @@ class BearbeitungPanel:
         self.senken = next(b for b in self.bloecke if b.s.kennung == "senken")
         self.reiben = next(b for b in self.bloecke if b.s.kennung == "reiben")
         self.ringnut = next(b for b in self.bloecke if b.s.kennung == "ringnut")
+        self.schraeg_vorbohren = next(b for b in self.bloecke if b.s.kennung == "schraeg_vorbohren")
+        self.schraeg_vorarbeiten = next(
+            b for b in self.bloecke if b.s.kennung == "schraeg_vorarbeiten"
+        )
+        self.schraeg_fertig = next(b for b in self.bloecke if b.s.kennung == "schraeg_fertig")
         self.hobeln = next(b for b in self.bloecke if b.s.kennung == "hobeln")
         self.schlichten3d = next(b for b in self.bloecke if b.s.kennung == "schlichten3d")
         self.flanke = next(b for b in self.bloecke if b.s.kennung == "flanke")
@@ -9237,7 +9543,7 @@ class BearbeitungPanel:
         spann = self._unten or zg.spannflaeche_unten(form)
         ergebnis = zg.zugang(form, spannflaeche=spann)
         if not self._fuenfachs():
-            ergebnis = zg.ohne_schwenken(ergebnis)
+            ergebnis = zg.ohne_schwenken(ergebnis, form=form)
         from . import n_eck as ne
 
         if ne.ist_n_eck(self.job):
@@ -9402,6 +9708,9 @@ class BearbeitungPanel:
             elif self.ringnut.s.passt(form, name):
                 nut = rnb.ringnuten(form, [name])[0]
                 text, farbe = tr("ba.flaeche.ringnut_unter", name=name, nut=nut.text()), GRUEN
+            elif self.schraeg_fertig.s.passt(form, name):
+                b = sbb.schraege_bohrungen(form, [name])[0]
+                text, farbe = tr("ba.flaeche.schraeg_bohrung", name=name, bohrung=b.text()), GRUEN
             elif self.hobeln.s.passt(form, name):
                 nut = hbn.hobelnuten(form, [name])[0]
                 text, farbe = tr("ba.flaeche.hobelnut", name=name, nut=nut.text()), GRUEN
@@ -9692,6 +10001,20 @@ class BearbeitungPanel:
                     # Kein Nutenfräser in der Werkzeugverwaltung: Was fehlt, sagt „Nicht fertig“
                     # mit dem Knopf, der einen anlegt (_ringnut_angebot).
                     moeglich, grund = False, tr("ba.ringnut.kein_fraeser")
+                if moeglich and block in (
+                    self.schraeg_vorbohren,
+                    self.schraeg_vorarbeiten,
+                    self.schraeg_fertig,
+                ):
+                    # An der 5-Achs-Maschine stellt man an (Ebene schwenken): Der Weg für drei
+                    # Achsen gilt nur, wenn Schwenken nicht geht (Manuel, 2026-11-27).
+                    eigene = set(block.s.flaechen_fuer(form, self.gewaehlte))
+                    if eigene and eigene <= set(self._geschwenkt(form)):
+                        moeglich, grund = False, tr("ba.sb.geschwenkt")
+                if block is self.schraeg_fertig and moeglich and not block._fraeser:
+                    # Kein Werkzeug, das unter den Rand reicht: „Nicht fertig“ nennt den Überhang
+                    # mit dem Knopf, der eins anlegt (_schraeg_angebot).
+                    moeglich, grund = False, tr("ba.sb.kein_werkzeug")
                 if block is self.hobeln and moeglich and not block._fraeser:
                     # Kein Stoßwerkzeug: Den Knopf, der eins anlegt, zeigt „Nicht fertig“
                     # (_hobeln_angebot) – auch wenn sonst alles fertig wird.
@@ -9730,6 +10053,7 @@ class BearbeitungPanel:
         self._fase_fraeser_waehlen(form)
         self._bohrfraeser_waehlen(form)
         self._ringnutfraeser_waehlen(form)
+        self._schraeg_werkzeuge_waehlen(form)
         self._hobelwerkzeug_waehlen(form)
         self._bloecke_ordnen()
 
@@ -10771,6 +11095,10 @@ class BearbeitungPanel:
             if block.vorschau is not None:
                 return list(getattr(block.vorschau, "namen", ()) or ())
             return [f for n in rnb.ringnuten(form, self._flaechen(block, form)) for f in n.flaechen]
+        if block is self.schraeg_fertig:
+            # Die Wand der schrägen Bohrung – nicht, wenn das Werkzeug nicht unter den Rand reicht
+            # (rot mit Zahl, sbb.reicht_nicht_text).
+            return [] if block.hinweis.text() else self._flaechen(block, form)
         if block is self.hobeln:
             # Der Grund der Nuten, die es hobelt (Hobelvorschau.namen) – die Wände nicht; nur, was
             # ein Block davor bis auf den Rest fräst (sonst tauchte die Klinge in volles Material).
@@ -10866,6 +11194,8 @@ class BearbeitungPanel:
         angebot = self._senken_angebot(form, namen)
         if angebot is None:
             angebot = self._ringnut_angebot(form, namen)
+        if angebot is None:
+            angebot = self._schraeg_angebot(form, namen)
         tipp = ""
         nut_flaechen = {f for n in self._hobelnuten(form) for f in n.flaechen}
         if angebot is None and set(namen) & nut_flaechen and self.job is not None:
@@ -12133,6 +12463,99 @@ class BearbeitungPanel:
     def _ringnutfraeser_anlegen(self, vorschlag):
         """„Scheibenfräser Ø 19 × 2,15 anlegen“ (_ringnut_angebot): mit Richtwerten in die
         Werkzeugverwaltung (und ins Magazin), dann die Haken neu – „Ringnut fräsen“ fräst."""
+        if self.bibliothek is None:
+            return
+        werkzeug = wz.Werkzeug.aus_dict(vorschlag.als_dict())
+        werkzeug.nummer = self.bibliothek.naechste_nummer()
+        self._werkzeug_anlegen(werkzeug)
+        self.unfertig_angebot.hide()
+        if self.job is not None:
+            self._haken_vorschlagen(vr.modell(self.job).Shape)
+        self.vorschau_starten()
+
+    # --- Schräge Bohrung (3 Achsen; Manuel, 2026-11-27) ---------------------------------------
+
+    def _schraege_bohrung_der_wahl(self, form):
+        """Die erste gewählte schräge Bohrung (schraege_bohrung_bahn) – oder None."""
+        liste = sbb.schraege_bohrungen(
+            form, self.schraeg_fertig.s.flaechen_fuer(form, self.gewaehlte)
+        )
+        return liste[0] if liste else None
+
+    def _schraeg_werkzeuge_waehlen(self, form):
+        """Wählt fürs Vorbohren den größten Bohrer, der hineinpasst (schraege_bohrung_bahn.
+        vorbohrer), und fürs Fertigfräsen das Werkzeug, das unter den Rand reicht und die
+        Kammhöhe in der kürzesten Zeit schafft (schraege_bohrung_bahn.waehlen) – solange keiner
+        von Hand gewählt ist. Die anderen bleiben wählbar."""
+        b = self._schraege_bohrung_der_wahl(form)
+        if b is None:
+            return
+        block = self.schraeg_vorbohren
+        if block.moeglich and block._fraeser and not block.fraeser_von_hand:
+            aufmass = block.wert("aufmass") if "aufmass" in block.felder else sbb.AUFMASS_VOR
+            self._selbst_setzen(block, sbb.vorbohrer(b, block._fraeser, aufmass))
+        block = self.schraeg_fertig
+        if block.moeglich and block._fraeser and not block.fraeser_von_hand:
+            self._selbst_setzen(block, self._schraeg_beste(b, block))
+
+    def _selbst_setzen(self, block, werkzeug):
+        """Wählt `werkzeug` im Block, ohne dass es als „von Hand“ zählt."""
+        jetzt = block.fraeser()
+        if werkzeug is None or (jetzt is not None and jetzt.kennung == werkzeug.kennung):
+            return
+        block._setzt_selbst = True
+        try:
+            block.fraeser_setzen(werkzeug)
+        finally:
+            block._setzt_selbst = False
+
+    def _schraeg_beste(self, b, block):
+        """Das beste Werkzeug fürs Fertigfräsen (schraege_bohrung_bahn.waehlen) – gemerkt je
+        Bohrung, Werkzeugen und Werkstoff: Jedes rechnet eine grobe Bahn (am Testteil 0,1 s)."""
+        werkstoff = self.werkstoff()
+        kammhoehe = block.wert("kammhoehe") if "kammhoehe" in block.felder else sbb.KAMMHOEHE
+        schluessel = (b, tuple(w.kennung for w in block._fraeser), werkstoff, kammhoehe)
+        gemerkt = self.__dict__.setdefault("_schraeg_gemerkt", {})
+        if schluessel in gemerkt:
+            return gemerkt[schluessel]
+
+        def vorschub_von(w):
+            einsaetze = block._passende_einsaetze(w, werkstoff)
+            arten = [e.art for e in einsaetze]
+            wahl = next((arten.index(a) for a in block.s.einsatz_reihenfolge if a in arten), 0)
+            if not einsaetze:
+                return 0.0
+            return js.werte_im_job(w, einsaetze[wahl], self.job)[1]
+
+        beste, _gruende = sbb.waehlen(
+            b, block._fraeser, self._ringnut_halter, vorschub_von, kammhoehe
+        )
+        gemerkt[schluessel] = beste
+        return beste
+
+    def _schraeg_angebot(self, form, namen):
+        """(Satz, Knopf, Aktion) unter „Nicht fertig“ – oder None: Ist darunter eine schräge
+        Bohrung, unter deren Überhang kein Werkzeug der Werkzeugverwaltung reicht: wie weit sie
+        überhängt und der Knopf, der die Vollradius-Platte Simtek simmill PX aus der Werkzeugkiste
+        der Hersteller anlegt (mit einem Hals so lang, wie die Bohrung tief ist) – reicht auch
+        die nicht, die Werkzeugverwaltung."""
+        liste = sbb.schraege_bohrungen(form, list(namen))
+        if not liste or self.bibliothek is None:
+            return None
+        b = liste[0]
+        satz = tr(
+            "ba.sb.fehlt",
+            ueberhang=groesse_zeigen(b.hinterschnitt, einheiten.LAENGE, 2) or "0",
+        )
+        vorschlag = sbb.vorschlag_werkzeug(b)
+        if vorschlag is None:
+            return dezimal(satz), tr("va.werkzeugverwaltung"), self.werkzeugverwaltung
+        knopf_text = tr("ba.sb.anlegen", name=vorschlag.name)
+        return dezimal(satz), knopf_text, lambda: self._schraeg_werkzeug_anlegen(vorschlag)
+
+    def _schraeg_werkzeug_anlegen(self, vorschlag):
+        """„Simtek simmill PX R 1 anlegen“ (_schraeg_angebot): in die Werkzeugverwaltung (und ins
+        Magazin), dann die Haken neu – „Schräge Bohrung fertig“ fräst die Wand."""
         if self.bibliothek is None:
             return
         werkzeug = wz.Werkzeug.aus_dict(vorschlag.als_dict())
