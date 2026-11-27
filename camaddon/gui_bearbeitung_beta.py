@@ -1250,24 +1250,49 @@ class BetaPanel(BearbeitungPanel):
         """„Nicht dabei“ ohne die Strategien, deren Flächen jetzt ein anderer angehakter Block
         fertig macht: Nach „Bohrer Ø 6,6 anlegen“ bohrt „Bohren“ die Löcher – rot „Bohrung fräsen:
         … kleiner als der Fräser“ stand trotzdem noch da, als fehle etwas (Alltagsteile Leiste,
-        Prisma, Anschlussklotz, 2026-11-27)."""
+        Prisma, Anschlussklotz, 2026-11-27).
+
+        Gemerkt je Stand (Wahl, Haken, Vorschauen), und je Eintrag nur so viele Blöcke gefragt, bis
+        seine Flächen gedeckt sind, die billigen zuerst: Jede Übersicht rechnete sonst
+        _fertige_flaechen aller Blöcke neu – das Fenster stand 1,7 s (Leiste) bzw. 2,7 s
+        (Beispiel dichtnut_deckel, _schlichten_danach_zusatz) statt 0,6 / 0,85 s (Zweifler
+        2026-11-27)."""
         if not self._beta_nicht_dabei or self.job is None:
             return dict(self._beta_nicht_dabei)
+        aktive = list(self.aktive_bloecke())
+        stand = (
+            id(self.job),
+            tuple(self.gewaehlte),
+            tuple(sorted(self._beta_nicht_dabei.items())),
+            # Neue Werte rechnen eine neue Vorschau (eine neue id) – werte() selbst wäre teuer.
+            tuple((b.s.kennung, id(b.vorschau), b.hinweis.text()) for b in aktive),
+        )
+        merk = getattr(self, "_nicht_dabei_merk", None)
+        if merk is not None and merk[0] == stand:
+            return dict(merk[1])
         try:
             form = vr.modell(self.job).Shape
             nach_kennung = {b.s.kennung: b for b in self.bloecke}
-            fertig = set()
-            for block in self.aktive_bloecke():
-                fertig |= set(self._fertige_flaechen(block, form))
+            teuer = {self.plan, self.raeumen, self.schlichten_danach}
+            reihe = [b for b in aktive if b not in teuer] + [b for b in aktive if b in teuer]
+            gefragt, fertig = set(), set()
             offen = {}
             for kennung, eintrag in self._beta_nicht_dabei.items():
                 block = nach_kennung.get(kennung)
                 flaechen = set(self._flaechen(block, form)) if block is not None else set()
+                for anderer in reihe:
+                    if not flaechen or flaechen <= fertig:
+                        break
+                    if anderer not in gefragt:
+                        gefragt.add(anderer)
+                        fertig |= set(self._fertige_flaechen(anderer, form))
                 if not flaechen or not flaechen <= fertig:
                     offen[kennung] = eintrag
-            return offen
         except Exception:  # noqa: BLE001 – lässt sich nicht nachrechnen: alle, wie bisher
-            return dict(self._beta_nicht_dabei)
+            offen = dict(self._beta_nicht_dabei)
+        # Die Vorschauen mit gemerkt: Solange sie leben, bekommt keine neue ihre id.
+        self._nicht_dabei_merk = (stand, dict(offen), [b.vorschau for b in aktive])
+        return offen
 
     def _ohne_fraeser(self):
         """Hat die Werkzeugverwaltung für das, was angehakt ist, gar keinen Fräser (neu
@@ -1601,7 +1626,9 @@ class BetaPanel(BearbeitungPanel):
             f"<span style='color: {UNFERTIG_FARBE};'>■</span> {html.escape(kurz)}"
         )
         bloecke = self._unfertig_haken()
-        if not bloecke and self._beta_nicht_dabei and self.unfertig_angebot.isHidden():
+        # Nur, wenn „Nicht dabei“ auch dasteht (_nicht_dabei_offen) – sonst wies der Satz ins
+        # Leere (Zweifler 2026-11-27, Anschlussklotz nach „Bohrer … anlegen“).
+        if not bloecke and self.unfertig_angebot.isHidden() and self._nicht_dabei_offen():
             self.unfertig.setText(
                 self.unfertig.text() + " " + html.escape(tr("beta.unfertig.siehe_nicht_dabei"))
             )
