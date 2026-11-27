@@ -35,6 +35,12 @@ TIEFER = 0.5  # mm – so weit fräst er unter den Grund einer durchgehenden Boh
 KERN_ANTEIL = 0.9  # vom Fräserradius: so weit außen darf die Helix laufen, und der Kern fällt
 MIN_STEIGUNG = 0.05  # mm je Umlauf – flacher wird keine Helix (sonst endlos)
 BOGEN_TEILE = 4  # je Umlauf so viele Bögen (G2/G3 mit Z: je ein Viertel)
+# × Fräserradius: so weit muss die Helix mindestens aus der Mitte laufen. Darunter ist es keine
+# Helix mehr, sondern ein senkrechtes Eintauchen ins Volle: Ø 6,6 × 50 mit dem Ø 6 (0,3 Aufmaß)
+# ergab Helixradius 0 – „0 Umläufe“, ein Satz G1 50,5 mm gerade hinab in S235, viermal so tief
+# wie die Schneide lang ist (Alltagsteil Prisma, 2026-11-27). So eine Bohrung gehört dem Bohrer
+# (zu_klein), mit dem Ø 6 also erst ab Ø 6 + 2 × 0,3 + 2 × 0,6 = Ø 7,8 (1,2 × D plus Aufmaß).
+HELIX_MIN = 0.2
 
 # Was unter dem Grund einer Bohrung liegt (durch, Spitze), je Form und Fläche (_unter_gemerkt):
 # Der Assistent fragt bei einem Klick dutzendfach nach denselben Bohrungen – am Deckel mit vier
@@ -86,6 +92,9 @@ class Bohrwerte:
     # mit `kern_frei` (die Leerfahrt hinter ihrer Quelle, die ihn eben geräumt hat).
     nur_schlichten: bool = False
     kern_frei: bool = False
+    # × Fräserradius, so weit läuft die Helix mindestens aus der Mitte (HELIX_MIN); die Nut am
+    # runden Rohteil (vierachs_planbahn) fräst ihre Bohrungen mit 0 wie bisher.
+    helix_min: float = HELIX_MIN
 
 
 @dataclass
@@ -430,7 +439,7 @@ def _bohrung(punkte, b, w, r, stand=None):
     uhr = not w.gleichlauf  # Gleichlauf: das Material (außen) rechts – gegen den Uhrzeigersinn
     aufmass = max(w.aufmass, 0.0) if w.schlichten else 0.0
     r_aussen = b.radius - r - aufmass  # die Mitte des Fräsers beim letzten Schruppring
-    if r_aussen < -GLEICH:
+    if not passt(b, r, aufmass, w.helix_min):
         raise ValueError(
             tr("bo.fehler.zu_klein", durchmesser=einheiten.text(2 * b.radius, einheiten.LAENGE))
         )
@@ -580,6 +589,18 @@ def _schlichten(punkte, b, w, r, oben, z_grund, uhr):
     return laenge
 
 
+def passt(b, r, aufmass=0.0, helix_min=HELIX_MIN):
+    """Ob „Bohrung fräsen“ die Bohrung `b` mit dem Fräserradius `r` kann: die Helix läuft
+    mindestens `helix_min` × r aus der Mitte (sonst taucht der Fräser senkrecht ins Volle)."""
+    return b.radius - r - max(aufmass, 0.0) >= helix_min * r - GLEICH
+
+
+def groesster_durchmesser(radius, aufmass=0.0):
+    """Der größte Fräserdurchmesser, mit dem „Bohrung fräsen“ eine Bohrung mit `radius` kann
+    (passt)."""
+    return 2.0 * (radius - max(aufmass, 0.0)) / (1.0 + HELIX_MIN)
+
+
 def planen(werte, liste, stand=None):
     """Die Bahn „Bohrung fräsen“ (Bohrbahn) für die Bohrungen `liste` ([Bohrung]) mit den
     Werten `werte`. `stand` (materialstand.Materialstand): was die Operationen davor übrig
@@ -610,7 +631,7 @@ def planen(werte, liste, stand=None):
     zu_klein = []
     aufmass = max(w.aufmass, 0.0) if w.schlichten else 0.0
     for b in folge:
-        if b.radius - r - aufmass < -GLEICH:
+        if not passt(b, r, aufmass, w.helix_min):
             zu_klein.append(b)  # dem Bohrer (oder einem kleineren Fräser) – die anderen trotzdem
             continue
         stueck, n_lagen, n_um, z = _bohrung(punkte, b, w, r, stand)

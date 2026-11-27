@@ -399,6 +399,30 @@ pruefe(
 )
 print("gemischt ok")
 
+# --- Kaum größer als der Fräser (Alltagsteil Prisma, 2026-11-27: Ø 6,6 × 50 mit dem Ø 6): Die
+# Helix hätte Radius 0 – ein Satz G1 senkrecht durchs Volle. Das bleibt dem Bohrer; erst mit
+# HELIX_MIN × R Platz fräst er, und dann mit einer echten Helix.
+eng = bb.Bohrung("Eng", (50.0, 30.0), R + 0.3 + 0.05, 20.0, 0.0, True)
+pruefe(not bb.passt(eng, R, 0.3), "Bohrung kaum größer als der Fräser passt")
+try:
+    bb.planen(werte_fuer(), [eng])
+    grund_eng = ""
+except ValueError as grund:
+    grund_eng = str(grund)
+pruefe("Ø" in grund_eng, f"Bohrung kaum größer als der Fräser: {grund_eng!r}")
+weit = bb.Bohrung("Weit", (50.0, 30.0), R + 0.3 + bb.HELIX_MIN * R + 0.01, 20.0, 0.0, True)
+bahn_weit = bb.planen(werte_fuer(), [weit, eng])
+# Bis zum ersten Bogen der Helix senkrecht im Vorschub unter die Oberkante (20): nichts (danach
+# ist die Mitte frei – das Schlichten fährt dort hinab).
+vor_helix = bahn_weit.punkte[: next(i for i, p in enumerate(bahn_weit.punkte) if p.bogen)]
+senkrecht = max((20.0 - p.z for p in vor_helix if not p.eilgang), default=0.0)
+pruefe(
+    bahn_weit.zu_klein == ("Eng",) and bahn_weit.umlaeufe > 1 and senkrecht < 1.0,
+    f"knapp passend: zu klein {bahn_weit.zu_klein}, {bahn_weit.umlaeufe:.1f} Umläufe, "
+    f"senkrecht {senkrecht:.1f} mm im Material",
+)
+print("eng ok")
+
 # --- Die CAM-Operation im Job ---------------------------------------------------------------
 import Path.Main.Job as PathJob
 

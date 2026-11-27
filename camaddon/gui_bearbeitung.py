@@ -12423,7 +12423,8 @@ class BearbeitungPanel:
         radien = [float(b.radius) for b in bb.bohrungen(form, waende)]
         if not radien:
             return
-        grenze = 2.0 * min(radien) - 1e-6
+        # Mit Platz für die Helix (bohrung_bahn.passt) – sonst tauchte der Ø 6 in die Ø 6,6.
+        grenze = bb.groesster_durchmesser(min(radien)) - 1e-6
         jetzt = block.fraeser()
         if jetzt is not None and float(jetzt.durchmesser) <= grenze:
             return

@@ -1211,6 +1211,7 @@ def _bohrung_punkte(bohrung, ebene, w, oben, sicher):
         eintauchwinkel=w.eintauchwinkel,
         sicherheit=w.sicherheit,
         gleichlauf=w.gleichlauf,
+        helix_min=0.0,
     )
     bahn = bb.planen(werte, [_bohrung_eingeengt(bohrung, radius)])
     return _zurueck(bahn.punkte, ebene), bahn
