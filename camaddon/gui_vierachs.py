@@ -2275,6 +2275,7 @@ class VierachsPanel:
                 return
             self._vermessen_auftrag = None
             if fertig.fehler is not None and fertig.fehlerart == "ValueError":
+                self._auffrischen()
                 self._hinweis(tr("va.nicht_eben", flaeche=flaeche, teil=teil.Label))
                 return
             if fertig.fehler is not None:  # der Nebenrechner ist gescheitert: hier rechnen
@@ -2286,7 +2287,9 @@ class VierachsPanel:
             weiter(vermessung)
 
         auftrag.bei_fertig = angekommen
+        auftrag.was = {"teil": teil.Label, "flaeche": flaeche}  # für „wird vermessen …“
         self._vermessen_auftrag = auftrag
+        self._auffrischen()
         return True
 
     def _vermessen_abbrechen(self):
@@ -7059,7 +7062,11 @@ class VierachsPanel:
         mess = self.vermessung
         self.felder.setEnabled(mess is not None)
         if mess is None:
-            self.teil_text.setText(tr("va.teil.leer"))
+            vermessen = self._vermessen_auftrag
+            if vermessen is not None and not vermessen.erledigt:  # ein großes Teil, im Hintergrund
+                self.teil_text.setText(tr("va.teil.vermisst", **vermessen.was))
+            else:
+                self.teil_text.setText(tr("va.teil.leer"))
             self.urteil.setText("")
             return
         einheit_laenge = einheiten.LAENGE

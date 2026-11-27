@@ -1355,6 +1355,7 @@
     "va.teil": "Part",
     "va.teil.leer": "no face chosen yet",
     "va.teil.text": "{teil}, {flaeche} ({art})",
+    "va.teil.vermisst": "{teil}, {flaeche} – measuring …",
     "va.art.rund": "flat, round Ø {d} {e_laenge}",
     "va.art.eben": "flat",
     "va.umdrehen": "Turn around",

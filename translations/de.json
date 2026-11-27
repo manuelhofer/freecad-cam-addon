@@ -1355,6 +1355,7 @@
     "va.teil": "Teil",
     "va.teil.leer": "noch keine Fläche gewählt",
     "va.teil.text": "{teil}, {flaeche} ({art})",
+    "va.teil.vermisst": "{teil}, {flaeche} – wird vermessen …",
     "va.art.rund": "eben, rund Ø {d} {e_laenge}",
     "va.art.eben": "eben",
     "va.umdrehen": "Umdrehen",
