@@ -532,6 +532,14 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
+**In Arbeit seit 2026-11-27 (zwei Workflows, Skripte in ~/freecad_cam/wip/strategien/<thema>/):**
+- `schraege-bohrung` – Manuels neues Testteil beispiele/testteil_schräge_bohrung_mit_rundnutfraeser.FCStd
+  (Ø 100 × 30, Bohrung Ø 50 um 3° geneigt) an der 3-Achs-Fräse: vorbohren, vorarbeiten, Wand mit einem
+  Werkzeug, das unter den Überhang reicht (Simtek-Vollradius-Scheibe und alle anderen); wörtlich im Verlauf
+  P-2026-11-27-07.
+- `traori` – Rohr ungeschwenkt einrichten unter TRAORI / M128 (P-2026-11-21-08).
+Danach: Hobeln an der Drehmaschine (C4 + C1).
+
 **Stand beim Anhalten am 2026-11-21 (Manuel: „zum ende kommen und den update post … und dann ruhen“):**
 GitHub main = 0.389.0; Wochen-Update gepostet (Discussion 7, Archiv im Zweig `forum`,
 post_211126_13_wochenupdate). Zwei Arbeiten liegen UNFERTIG und ungepusht auf eigenen Zweigen:

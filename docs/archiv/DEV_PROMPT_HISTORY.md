@@ -12,6 +12,34 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-07 auftrag-schraege-bohrung-3achs
+
+### EINGELESEN
+- Manuel, 2026-11-27: „folgendes es gbit nen neues testteil .. ziel ist .. das schräge loch mit einer
+  dreiachs maschine und https://www.simtek.com/de_DE/Produkte/simmill/simmill-PX/P12001020VX800-p71151 in
+  etwa so einer platte / werkzeug herrauszuarbeiten .. so das es halbwechs schick ausschaut ... auf einer
+  dreiachsig maschine ist wichtig ... und klar auf einer 5 achs auch aber da geht das ja easy mit anstellen
+  und einem normalen schaftfräser / bohrer ... aber an der drei achs muss man vorborhen ... so das eben die
+  seiten noch nicht beschädigt werden ... und dann vll wen das loch zu gross ist mit einem fräser vorarbeiten
+  wie eine tasche .. und dann eben mit so einer rundplatte an einem halter .. rausarbeiten den hinterschnitt
+  sozusagen ... oder generell halt die fläche mit dem schön machen ... und auch als mögliches werkzeug bei
+  uns in der werkzeugliste muss er irgendwie vorhanden sein ..“ – „<-- das is das testteil“ (Bild) – „das
+  ist der fräser“ (Bild der Simtek-Platte) – „soll aber mit allen vollradien gehen ... oder mit allem was
+  nen hinterschnitt eröglicht halt ..“
+
+### DATEIEN
+- `docs/STATUS_SNAPSHOT.md`.
+
+### ERGEBNIS
+- Testteil (von Manuel nach beispiele/ gelegt: testteil_schräge_bohrung_mit_rundnutfraeser.FCStd):
+  Scheibe Ø 100 × 30, durchgehende Bohrung Ø 50, Achse 3° gegen Z – die Wand wandert 1,57 mm, eine Hälfte
+  hängt über. Werkzeug (Simtek-Seite): Vollradius-Scheibe R 1, w 2, Ø 11,7, S 3,5, 3 Schneiden, tmax 2,5.
+- Lesart ohne Rückfrage: (a) vorbohren mit dem größten Bohrer, der senkrecht hineinpasst, ohne die Wand
+  zu berühren; (b) vorarbeiten wie eine Tasche, was von oben erreichbar ist; (c) die ganze Wand in
+  Höhenlinien mit einem Werkzeug, das unter den Überhang reicht – jede Vollradius-Scheibe, T-Nut-/
+  Scheibenfräser, Lollipop, aus dem wahren Umriss; das passende wählt der Assistent vor. Werkzeug in die
+  Werkzeugliste und die Herstellerliste.
+- Bau läuft als Workflow „schraege-bohrung-3achs“ (Zweig schraege-bohrung), parallel zu „traori“.
 ## P-2026-11-27-06 vermessen-gescheitert-und-am-job-gemerkt
 
 ### EINGELESEN
