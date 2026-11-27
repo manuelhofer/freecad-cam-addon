@@ -35,6 +35,7 @@ Wendel ist bei Ø 110 und Steigung 5 nur 0,8° geneigt – das verschiebt die Fl
 Läuft ohne Oberfläche.
 """
 
+import contextlib
 import math
 from dataclasses import dataclass, field
 
@@ -901,7 +902,23 @@ def kanten(g, form, weg, kammhoehe=KAMMHOEHE, vorher=()):
 
 def _umriss(form, u_t, r_t, schritt=0.005):
     """Der Umriss der Stirn im Längsschnitt (Punkte (u, r)): das Profil links und rechts der
-    Achse, dazu die Seiten des Zylinders darüber (5 mm hoch)."""
+    Achse, dazu die Seiten des Zylinders darüber (5 mm hoch). Der Umriss um die Spitze hängt nur
+    an der Form: einmal je Form gerechnet (an Manuels Teil rechneten „Anlegen“ die Kanten sonst je
+    Kandidat neu, zusammen 1,1 s im Fenster)."""
+    schluessel = ("_rg_umriss", schritt)
+    gemerkt = getattr(form, "_rg_umriss", None)
+    if gemerkt is not None and gemerkt[0] == schluessel:
+        return gemerkt[1] + np.array([u_t, r_t])
+    umriss = _umriss_um_null(form, schritt)
+    # fraeserform.Form ist eingefroren: am Feld vorbei gemerkt (zählt nicht zum Vergleich); eine
+    # Form ohne eigene Attribute rechnet ihn eben jedes Mal.
+    with contextlib.suppress(AttributeError, TypeError):
+        object.__setattr__(form, "_rg_umriss", (schluessel, umriss))
+    return umriss + np.array([u_t, r_t])
+
+
+def _umriss_um_null(form, schritt):
+    """_umriss() mit der Spitze bei (0, 0)."""
     rho = np.linspace(0.0, form.radius, max(3, int(form.radius / schritt) + 1))
     h = form.hoehe(rho)
     h = np.where(np.isfinite(h), h, form.hoehe_rand)
@@ -913,7 +930,7 @@ def _umriss(form, u_t, r_t, schritt=0.005):
     # lagen dort 0,1 mm zwischen zwei Punkten.
     rechts = _gleichmaessig(rechts, schritt)
     links = rechts * np.array([-1.0, 1.0])
-    return np.concatenate([links, rechts]) + np.array([u_t, r_t])
+    return np.concatenate([links, rechts])
 
 
 def _abstand_zum_werkzeug(punkte, form, u_t, r_t):
