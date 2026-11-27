@@ -1272,7 +1272,15 @@ class BetaPanel(BearbeitungPanel):
     def _ohne_fraeser(self):
         """Hat die Werkzeugverwaltung für das, was angehakt ist, gar keinen Fräser (neu
         installiert)? Dann sagt es jede Strategie mit demselben Satz."""
+        from . import werkzeuge as wz
+
         satz = tr("va.planfraeser.keiner")
+        if self.bibliothek is not None and any(
+            w.art != wz.BOHRER for w in self.bibliothek.werkzeuge
+        ):
+            # Es gibt Fräser – nur keinen für diese Strategie (ein Kugelfräser für die Kehle):
+            # „Beispiel-Werkzeuge anlegen“ legte sonst die Starterkiste ein zweites Mal an (T8–T11).
+            return False
         return any(b.moeglich and b.aktiv() and satz in b.hinweis.text() for b in self.bloecke)
 
     def beispielwerkzeuge_anlegen(self):

@@ -11256,6 +11256,9 @@ class BearbeitungPanel:
                 and not b.schon_weg
                 and name in je_block.get(b, ())
                 and b not in (self.entgraten, self.entgraten3d)
+                # Ohne Werkzeug führte „Dafür anhaken“ in eine Sackgasse: „Restschlichten“
+                # angehakt, kein Fräser, „Anlegen“ grau (Alltagsteil Leiste mit Kehlnut R 5).
+                and b.fraeser() is not None
             ]
             ergebnis.append((name, koennten))
         return ergebnis
