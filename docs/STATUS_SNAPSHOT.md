@@ -535,8 +535,9 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 **Stand beim Anhalten am 2026-11-21 (Manuel: „zum ende kommen und den update post … und dann ruhen“):**
 GitHub main = 0.389.0; Wochen-Update gepostet (Discussion 7, Archiv im Zweig `forum`,
 post_211126_13_wochenupdate). Zwei Arbeiten liegen UNFERTIG und ungepusht auf eigenen Zweigen:
-- `rundgewinde`: **erledigt in 0.391.0** (P-2026-11-27-03). Offen daraus: an Manuels 2-Mio.-Teil steht das
-  Fenster beim Öffnen des 4-Achs-Assistenten 47,6 s und bei „Weiter“ 26,4 s – in den Nebenrechner.
+- `rundgewinde`: **erledigt in 0.391.0** (P-2026-11-27-03). Die Wartezeiten an Manuels 2-Mio.-Teil (48 s / 26 s)
+  sind seit 0.392.0 weg (P-2026-11-27-05); offen: Knopf „noch einmal“, wenn ein Nebenrechner scheitert,
+  und der Ändern-Weg/das Prüffenster vermessen noch im Fenster.
 - `bodenrunde-von-selbst`: **erledigt in 0.390.0** (P-2026-11-27-02).
 Danach: Hobeln an der Drehmaschine (C4 + C1), Rohr ungeschwenkt unter TRAORI/M128.
 

@@ -12,6 +12,42 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-27-05 vierachs-fenster-steht-nicht-mehr
+
+### EINGELESEN
+- Manuel, 2026-11-27: „Warum hältst du an … Da zwei Fehler sind ?? Und behebst die nicht?“ (das Fenster
+  stand an seinem Rundgewinde-Teil 48 s beim Öffnen des 4-Achs-Assistenten und 26 s bei „Weiter“). Später:
+  „da war das nutzungslimit und speicherlimit war auch oft vorhanden ..“
+
+### DATEIEN
+- `camaddon/vierachs_flaechen.py` (sicht), `camaddon/vierachs_rohteil.py` (vermesse, gross, Merken),
+  `camaddon/gui_vierachs.py` (Vermessen und Vorab-Rechnungen im Nebenrechner, gemerktes „Weiter“),
+  `camaddon/vierachs_entgratbahn.py`, `translations/*.json`, `tests/gui/_lauf/szenario_lauf.py`
+  (pause_marke), `tests/gui/szenario_rundgewinde.py`, `package.xml` 0.392.0.
+
+### ERGEBNIS
+- An Manuels Kopie (2-Mio.-Netz), längste Pause des Fensters: Öffnen 43,5 → 0,36 s, „Weiter“ 24,3 →
+  0,13 s; alles da nach 47 statt 73 s. Speicher höchstens 9,95 GB (vorher 10,84).
+- Die Sicht prüft je Winkel nur die Dreiecke, die der Strahl treffen kann (12,9 → 0,84 s); das Vermessen
+  rechnet in numpy, die Hülle nur über Punkte, die nicht klar innen liegen (14 → 0,48 s) – beides Zahl für
+  Zahl gleich. Ein großes Teil vermisst ein Nebenrechner; Sicht und Außenkanten rechnen Nebenrechner
+  vorab. Das Fenster zeigt „rechnet …“ und unter „Teil“ „… – wird vermessen …“; ein „Weiter“ während der
+  Rechnung wird gemerkt und kommt, sobald alles da ist.
+- Gegenprüfung: Ergebnisse auch an bösen Zufallsnetzen byte-gleich, Wettläufe gehen gut aus; vier Funde
+  (Bedienung/klein) behoben: „Weiter“ direkt nach einer Eingabe stand 9,8 s (jetzt 0,01 s); dieselbe
+  Fläche noch einmal angeklickt vermaß von vorn; während des Vermessens geändertes Teil; nach dem Schließen
+  rechnete die Wendel-Erkennung weiter (8 Aufträge, jetzt keiner).
+- Programme und Bahnen byte-gleich (nase, plan, wendel, rundgewinde).
+- Offen: Scheitert ein Nebenrechner (z. B. Speichergrenze), rechnet das Fenster selbst und steht wie
+  früher – besser ein Satz mit Knopf „noch einmal“. Die verbleibenden rund 30 s an Manuels Teil sind
+  Vernetzen bei 0,01 mm (im Hintergrund). Der Ändern-Weg (Doppelklick auf eine 4-Achs-Operation) und das
+  Prüffenster vermessen noch im Fenster (gemerkt, wenn schon vermessen).
+- Speicher/Nutzung an diesem Tag: sechs Prüfläufe der Agenten wurden vom Speicherwächter beendet
+  (je eigene Grenze, an Manuels Teil bis 11,5 GB); ein Bauer lief ins Nutzungslimit. Übernahme danach in
+  Zweiergruppen und Szenarien einzeln.
+- Geprüft nach der Übernahme im Wochen-Build 26.11.: zehn Prüfdateien (vierachs_flaechen, _rohteil, _plan,
+  _entgraten, _operation, _bahn, rundgewinde, restmaterial, goldene_bahnen, sprache), szenario_rundgewinde,
+  szenario_vierachs_plan, szenario_vierachs_nase.
 ## P-2026-11-27-04 nicht-anhalten-wartezeiten-und-ueberlauf
 
 ### EINGELESEN
