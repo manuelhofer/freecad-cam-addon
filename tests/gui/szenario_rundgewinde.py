@@ -14,7 +14,11 @@
 # Sicht für „Plan indexiert“ rechnen Nebenrechner – beim Öffnen und bei „Weiter“ steht das Fenster
 # keine Sekunde (Manuel, 2026-11-27, an seinem Probeteil 48 s und 26 s: „Warum hältst du an … Da
 # zwei Fehler sind ?? Und behebst die nicht?“). Was der Nebenrechner liefert, ist dasselbe, wie es
-# das Fenster selbst rechnet (Vermessung und Sicht, Zahl für Zahl).
+# das Fenster selbst rechnet (Vermessung und Sicht, Zahl für Zahl). Wer während des Vermessens
+# dieselbe Fläche noch einmal anklickt, verliert nichts; ändert sich das Teil dabei, vermisst es
+# neu. Eine Eingabe und sofort „Weiter“: Der Klick wartet nicht auf die Nebenrechner (an Manuels
+# Teil nahm er sonst 9,8 s lang keine Eingabe an, was pausen.txt nicht sieht) – Schritt 2 kommt,
+# wenn sie fertig sind.
 import os
 import sys
 import time
@@ -79,6 +83,31 @@ def schritte(h):
     h.pruefe(panel is not None, "kein Fenster")
     if panel is None:
         return
+    from camaddon import nebenrechner as nr
+
+    erster = panel._vermessen_auftrag
+    h.pruefe(erster is not None, "das große Teil vermisst kein Nebenrechner")
+    # Dieselbe Fläche noch einmal anklicken: Das Vermessen läuft weiter, statt von vorn.
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, teil.Name, rt.stirn_von(teil))
+    yield 300
+    h.pruefe(
+        panel._vermessen_auftrag is erster,
+        f"noch einmal angeklickt: {erster} -> {panel._vermessen_auftrag}",
+    )
+    oeffnen = h.pause_seit_marke()
+    # Das Teil ändert sich, während es vermessen wird: Es vermisst die neue Form.
+    form_vorher = teil.Shape
+    teil.Tip.touch()
+    doc.recompute()
+    h.pruefe(not form_vorher.isSame(teil.Shape), "Neuberechnen gab dieselbe Form")
+    h.pause_marke()  # das Neuberechnen selbst ist das Szenario
+    yield from h.warte_auf(lambda: erster is None or erster.erledigt, 120000, 20)
+    zweiter = panel._vermessen_auftrag
+    h.pruefe(
+        panel.job is None and zweiter is not None and zweiter is not erster,
+        f"Teil geändert: Job {panel.job}, Auftrag {erster} -> {zweiter}",
+    )
     yield from h.warte_auf(lambda: panel.job is not None, 120000, 50)
     h.pruefe(panel.job is not None, "kein Job")
     if panel.job is None:
@@ -90,21 +119,62 @@ def schritte(h):
     yield from h.warte_auf(lambda: not (panel.einfahren and panel.einfahren.laeuft()), 3000)
     yield from h.warte_auf(lambda: panel.knopf_weiter.isEnabled(), 120000, 50)
     bereit_s = time.perf_counter() - beginn
-    oeffnen = h.pause_seit_marke()
+    oeffnen = max(oeffnen, h.pause_seit_marke())
+
+    # Drehlage tippen und sofort „Weiter“ (noch in der Zeit, in der die Eingabe nachgezogen
+    # wird): Der Klick übernimmt sie und wartet auf keinen Nebenrechner.
+    pool = nr.pool()
+    gewartet = []
+    warten_vorher = pool.warten
+
+    def warten(*args, **kwargs):
+        gewartet.append(args)
+        return warten_vorher(*args, **kwargs)
+
+    drehlage = panel.feld_drehlage.text()
     h.pause_marke()
-    QtCore.QTimer.singleShot(0, panel.knopf_weiter.click)  # Weiter
+    panel.feld_drehlage.setText("30")
+    pool.warten = warten
+    try:
+        t = time.perf_counter()
+        panel.knopf_weiter.click()
+        klick_eingabe = time.perf_counter() - t
+    finally:
+        del pool.warten
+    yield from h.warte_auf(lambda: panel.seite == 2, 60000, 20)
+    yield 500
+    weiter_eingabe = h.pause_seit_marke()
+    h.pruefe(panel.seite == 2, f"Eingabe und Weiter: Seite {panel.seite}")
+    h.pruefe(not gewartet, "der Klick auf „Weiter“ wartete auf einen Nebenrechner")
+    panel.knopf_zurueck.click()
+    panel.feld_drehlage.setText(drehlage)
+    yield from h.warte_auf(lambda: not panel._uhr.isActive(), 3000)
+    yield from h.warte_auf(lambda: not (panel.einfahren and panel.einfahren.laeuft()), 3000)
+    yield from h.warte_auf(lambda: panel.knopf_weiter.isEnabled(), 120000, 50)
+
+    h.pause_marke()
+    t = time.perf_counter()
+    panel.knopf_weiter.click()  # Weiter
+    klick = time.perf_counter() - t
     yield from h.warte_auf(lambda: panel.seite == 2, 30000, 20)
     yield 500
     weiter = h.pause_seit_marke()
     with open(os.path.join(os.environ["CAMADDON_AUSGABE"], "takt.txt"), "w") as datei:
         datei.write(
-            f"längste Pause: öffnen {oeffnen:.2f} s, Weiter {weiter:.2f} s; Job nach "
-            f"{vermessen_s:.1f} s, „Weiter“ frei nach {bereit_s:.1f} s\n"
+            f"längste Pause: öffnen {oeffnen:.2f} s, Weiter {weiter:.2f} s (Klick {klick:.2f} s), "
+            f"Eingabe und sofort Weiter {weiter_eingabe:.2f} s (Klick {klick_eingabe:.2f} s); "
+            f"Job nach {vermessen_s:.1f} s, „Weiter“ frei nach {bereit_s:.1f} s\n"
         )
     h.pruefe(panel.seite == 2, f"Seite {panel.seite}")
     # Bis 0.391.0 stand es 4,3 s beim Öffnen und 2,7 s bei „Weiter“; Schritt 2 selbst füllt sich
     # in 0,4–0,8 s (Werkzeuge, Entgraten) – die Grenze lässt dem Spiel eines vollen Rechners.
-    h.pruefe(oeffnen < 1.5 and weiter < 1.5, f"stand {oeffnen:.2f} / {weiter:.2f} s")
+    # pausen.txt sieht ein Warten nicht, das zeichnet, aber keine Eingabe annimmt: auch die
+    # Dauer des Klicks selbst.
+    h.pruefe(
+        max(oeffnen, weiter, weiter_eingabe, klick, klick_eingabe) < 1.5,
+        f"stand {oeffnen:.2f} / {weiter:.2f} / {weiter_eingabe:.2f} s, "
+        f"Klick {klick:.2f} / {klick_eingabe:.2f} s",
+    )
     # Was die Nebenrechner lieferten, ist, was das Fenster selbst rechnet.
     from camaddon import vierachs_achsen as va
     from camaddon import vierachs_flaechen as vf
@@ -156,6 +226,9 @@ def schritte(h):
         if kasten.isChecked():
             kasten.setChecked(False)
     block = panel.rundgewinde
+    # Das Gewinde kennt der Block schon vom ersten Mal in Schritt 2 (Drehlage 30): warten, bis
+    # auch die Vorschau rundum da ist, die Schruppen und Schlichten abwählt.
+    yield from h.warte_auf(lambda: not panel.rechnet_noch(), 240000, 50)
     yield from h.warte_auf(lambda: block.gewinde is not None, 240000)
     g = block.gewinde
     h.pruefe(g is not None and abs(g.steigung - 5.0) < 0.001, f"Gewinde: {g}")
@@ -213,6 +286,14 @@ def schritte(h):
     panel.knopf_fertig.click()  # Anlegen
     yield 3000
     h.pruefe(gui_vierachs.VierachsPanel.offen is None, "Fenster nach „Anlegen“ offen")
+    # Nach dem Schließen rechnet nichts mehr für das Fenster (das Erkennen der Wendel lief weiter
+    # und bestellte Hüllflächen).
+    reste = [
+        str(a)
+        for a in list(pool._laufend.values()) + list(pool._warteschlange)
+        if a.modul.startswith(("vierachs", "rundgewinde"))  # nicht: Werkzeugkiste vorbereiten
+    ]
+    h.pruefe(not reste, f"nach dem Schließen rechnet noch: {reste}")
     ops = [o for o in job.Operations.Group if ro.ist_rundgewinde(o)]
     namen = [o.Label for o in ops]
     h.pruefe(namen == ["Rundgewinde Rundung T1", "Rundgewinde Kanten T2"], f"Operationen: {namen}")

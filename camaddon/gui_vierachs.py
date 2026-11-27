@@ -834,6 +834,11 @@ class VierachsPanel:
         self._vermessen_auftrag = None
         self._vorab_auftraege = {}  # „sicht“/„kanten“ → (Auftrag, _vorab_schluessel)
         self._vorab_da = {}  # (Name, Schlüssel) → (Form des Originals, Ergebnis)
+        # „Weiter“ geklickt, während die Nebenrechner noch vorab rechnen (eine Eingabe direkt
+        # davor stößt sie neu an): Schritt 2 kommt, wenn sie fertig sind (_weiter_nachholen) – im
+        # Klick wird nicht gewartet (an Manuels Rundgewinde nahm der Klick sonst 9,8 s lang keine
+        # Eingabe an).
+        self._weiter_wartet = False
         self._vorwaermen()
         self._vorschau_ergebnisse = {}
         self._vorschau_gruende = {}
@@ -1199,7 +1204,7 @@ class VierachsPanel:
         if self.zu_aendern is not None:
             return self._uebernehmen()
         if self.seite == 1:
-            self.zeige_seite(2)
+            self._weiter()
             return False  # „Weiter“: das Fenster bleibt offen
         schruppen, schlichten = self._gewaehlt()
         bearbeitung = schruppen or schlichten or self.plan_an() or self.entgraten_an()
@@ -1224,13 +1229,33 @@ class VierachsPanel:
             self.doc.recompute()
         return True
 
+    def _weiter(self):
+        """„Weiter“ in Schritt 1: Schritt 2 – rechnen Nebenrechner noch vorab, was er braucht
+        (_vorab_wartet; etwa, weil die Eingabe direkt davor die Lage geändert hat), erst wenn sie
+        fertig sind (_weiter_nachholen). Bis dahin dreht das Rad, „Weiter“ ist gesperrt."""
+        if self._vorab_wartet():
+            self._weiter_wartet = True
+            self._knoepfe_beschriften()
+            return
+        self._weiter_wartet = False
+        self.zeige_seite(2)
+
+    def _weiter_nachholen(self):
+        """Ein Vorab-Auftrag ist da: Wartet ein „Weiter“ darauf und ist nun alles da, Schritt 2."""
+        if self.geschlossen or not self._weiter_wartet or self.seite != 1:
+            return
+        if self._vorab_wartet() or self._uhr.isActive():
+            return  # der nächste Auftrag ruft wieder
+        self._weiter_wartet = False
+        self.zeige_seite(2)
+
     def _uebernehmen(self):
         """Beim Ändern: in Schritt 1 „Weiter“; in Schritt 2 „Übernehmen“ – eine geänderte
         Stange als eigener Schritt Rückgängig (wie beim Anlegen), dann die Operation (und ein
         dazugenommenes Schlichten), und schließen. Geht es nicht, bleibt das Fenster offen (der
         Grund steht rot darin)."""
         if self.seite == 1:
-            self.zeige_seite(2)
+            self._weiter()
             return False
         if not self._bearbeitung_pruefen():
             return False
@@ -1302,6 +1327,15 @@ class VierachsPanel:
         self._vorschau_abbrechen()
         self._vermessen_abbrechen()
         self._vorab_abbrechen()
+        # Auch das Erkennen der Wendel und das Vorschlichten: Sie rechneten nach dem Schließen
+        # weiter, die Wendel bestellte sogar neue Hüllflächen (an Manuels Rundgewinde 5 s nach
+        # dem Schließen noch 8 Aufträge).
+        for name in ("_wendel_auftrag", "_vor_auftrag", "_vor_rest_auftrag"):
+            auftraege = getattr(self, name, None)
+            setattr(self, name, None)
+            for auftrag in auftraege.values() if isinstance(auftraege, dict) else [auftraege]:
+                if auftrag is not None and not auftrag.erledigt:
+                    auftrag.abbrechen()
         block = getattr(self, "rundgewinde", None)
         if block is not None:
             block.schliessen()
@@ -2142,6 +2176,7 @@ class VierachsPanel:
         """Legt `teil` mit seiner Fläche `flaeche` („FaceN“) vorne in die Stange – eine runde
         Fläche mit ihrer Achse als Stangenachse, das Ende nahe `nahe` vorne (V2b); „X“, „Y“, „Z“:
         eine Achse des Teils längs der Stange (waehle_teilachse)."""
+        self._weiter_wartet = False
         teil = vr.original(teil)
         form = teil.Shape
         if flaeche in vr.TEILACHSEN:
@@ -2246,6 +2281,20 @@ class VierachsPanel:
         selbst (ein kleines Teil, schon gemerkt, kein Nebenrechner)."""
         from . import nebenrechner as nr
 
+        eben = vr.ist_eben(element)
+        schluessel = (teil, vr._vermessen_schluessel(form, element, nahe, umgedreht, eben))
+        laufend = self._vermessen_auftrag
+        if (
+            laufend is not None
+            and not laufend.erledigt
+            and laufend.schluessel == schluessel
+            and laufend.form.isSame(form)
+        ):
+            # Dieselbe Fläche noch einmal angeklickt, während sie vermessen wird (wer 30 s wartet,
+            # klickt leicht nach): weiterrechnen – bis hier begann es von vorn, an Manuels
+            # Rundgewinde kam der Job 45 s statt 33 s nach dem Öffnen.
+            laufend.weiter = weiter
+            return True
         self._vermessen_abbrechen()
         if (
             teil.Document is not self.doc
@@ -2274,6 +2323,30 @@ class VierachsPanel:
             if self.geschlossen or fertig is not self._vermessen_auftrag or fertig.abgebrochen:
                 return
             self._vermessen_auftrag = None
+            weiter = fertig.weiter
+            try:
+                jetzt = teil.Shape
+            except Exception:  # noqa: BLE001 – das Teil ist weg
+                self._auffrischen()
+                return
+            if not form.isSame(jetzt):
+                # Das Teil hat sich geändert, während es vermessen wurde (das Fenster ist dabei
+                # bedienbar): mit der neuen Form noch einmal – sonst bekäme der Job die alten Maße.
+                try:
+                    neu = jetzt.getElement(flaeche)
+                except ValueError:
+                    self._auffrischen()
+                    self._hinweis(tr("va.nicht_eben", flaeche=flaeche, teil=teil.Label))
+                    return
+                if not self._im_hintergrund_vermessen(
+                    teil, jetzt, neu, flaeche, nahe, umgedreht, weiter
+                ):
+                    try:
+                        weiter(vr.vermesse(jetzt, neu, nahe, umgedreht))
+                    except ValueError:
+                        self._auffrischen()
+                        self._hinweis(tr("va.nicht_eben", flaeche=flaeche, teil=teil.Label))
+                return
             if fertig.fehler is not None and fertig.fehlerart == "ValueError":
                 self._auffrischen()
                 self._hinweis(tr("va.nicht_eben", flaeche=flaeche, teil=teil.Label))
@@ -2288,6 +2361,7 @@ class VierachsPanel:
 
         auftrag.bei_fertig = angekommen
         auftrag.was = {"teil": teil.Label, "flaeche": flaeche}  # für „wird vermessen …“
+        auftrag.schluessel, auftrag.form, auftrag.weiter = schluessel, form, weiter
         self._vermessen_auftrag = auftrag
         self._auffrischen()
         return True
@@ -3238,28 +3312,12 @@ class VierachsPanel:
 
     def _vorab_holen(self, name):
         """Was ein Nebenrechner vorab gerechnet hat (_vorab: „sicht“, „kanten“) für das Teil,
-        wie es jetzt im Job liegt – oder None: dann rechnet der Aufrufer selbst. Rechnet er noch
-        daran, wartet es (selten: „Weiter“ wartet sonst darauf, rechnet_noch); das Fenster
-        zeichnet dabei weiter."""
-        from . import nebenrechner as nr
-
+        wie es jetzt im Job liegt – oder None: dann rechnet der Aufrufer selbst. Gewartet wird
+        hier nie (ein Warten nahm keine Eingabe an – an Manuels Rundgewinde 9,8 s im Klick auf
+        „Weiter“): Schritt 2 kommt erst, wenn beides da ist (_weiter, _vorab_wartet)."""
         if self.job is None:
             return None
         schluessel = self._vorab_schluessel()
-        laufend = self._vorab_auftraege.get(name)
-        pool = nr.pool()
-        if (
-            laufend is not None
-            and laufend[1] == schluessel
-            and not laufend[0].erledigt
-            and not getattr(pool, "_in_abfrage", False)  # aus einem Rückruf: dort nicht warten
-        ):
-            QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
-            try:
-                with contextlib.suppress(nr.Fehler):
-                    pool.warten([laufend[0]], zwischendurch=nr.ereignisse_ohne_eingaben)
-            finally:
-                QtGui.QApplication.restoreOverrideCursor()
         eintrag = self._vorab_da.get((name, schluessel))
         if eintrag is None or not eintrag[0].isSame(vr.original(vr.modell(self.job)).Shape):
             return None
@@ -3322,7 +3380,13 @@ class VierachsPanel:
                 self._vorab_da.pop(next(iter(self._vorab_da)))
             self._vorab_da[(name, schluessel)] = (original, fertig.ergebnis)
 
-        auftrag.bei_fertig = angekommen
+        def fertig_dann_weiter(fertig):
+            angekommen(fertig)
+            if not self.geschlossen and not fertig.abgebrochen:
+                # Aus dem Rückruf des Pools heraus: Schritt 2 erst danach aufbauen.
+                QtCore.QTimer.singleShot(0, self._weiter_nachholen)
+
+        auftrag.bei_fertig = fertig_dann_weiter
         self._vorab_auftraege[name] = (auftrag, schluessel)
 
     def _vorab_abbrechen(self):
@@ -3332,17 +3396,12 @@ class VierachsPanel:
         self._vorab_auftraege.clear()
 
     def _vorab_wartet(self):
-        """Wartet „Weiter“ auf das, was Nebenrechner vorab rechnen (_vorab)? Die Außenkanten
-        immer, die Sicht nur, wenn Schritt 2 sie gleich braucht: gewählte Flächen, oder rundum
-        mit einer Achse quer zur Stange („Plan indexiert“ sucht die ebenen Mantelflächen)."""
+        """Wartet „Weiter“ auf das, was Nebenrechner vorab rechnen (_vorab)? Auf beides: Die
+        Außenkanten braucht Schritt 2 gleich, die Sicht gleich oder beim ersten Klick auf eine
+        Fläche (_sicht) – und dort soll kein Klick warten."""
         if self.seite != 1 or self.job is None:
             return False
-        for name, (auftrag, _schluessel) in self._vorab_auftraege.items():
-            if auftrag.erledigt:
-                continue
-            if name != "sicht" or self.gewaehlte or self.achse().quer:
-                return True
-        return False
+        return any(not auftrag.erledigt for auftrag, _s in self._vorab_auftraege.values())
 
     def _erreichbar(self, sicht, nummer):
         """(Text, Farbe), wie weit ein radiales Werkzeug an die Fläche `nummer` kommt."""
@@ -6823,6 +6882,7 @@ class VierachsPanel:
 
     def _eingabe(self, _text=""):
         if not self._fuellt:
+            self._weiter_wartet = False  # wer nach „Weiter“ weiter eingibt, ist noch in Schritt 1
             self._uhr.start()  # erst nach einer kurzen Pause nachziehen
 
     def _drehlage(self):
