@@ -21,9 +21,9 @@ import Path.Op.Base as PathOp
 
 from . import bahn as bn
 from . import bohrung_bahn as bb
+from . import einheiten, namen, uhren
 from . import kontur as ko
 from . import materialstand as mst
-from . import namen, uhren
 from . import planfraesen as pf
 from . import spindel as sp
 from . import vierachs_bahn as vb
@@ -59,6 +59,11 @@ class BohrungFraesen(PathOp.ObjectOp):
         obj.Tiefer = bb.TIEFER
         obj.Sicherheitsabstand = vb.SICHERHEIT
         obj.Eintauchwinkel = vb.EINTAUCHWINKEL
+        # Neu angelegt: die Helix mindestens 0,2 × r aus der Mitte (bohrung_bahn.HELIX_MIN).
+        # Eine Operation aus einer älteren Datei bekommt die Eigenschaft beim Laden mit 0 – sie
+        # rechnet Zeile für Zeile wie vorher und verliert keine Bohrung (Zweifler 2026-11-27:
+        # Ø 6 in Ø 7 / Ø 7,5 fielen beim Neuberechnen still aus dem Programm).
+        obj.HelixMin = bb.HELIX_MIN
         self._editormodi(obj)
 
     def opOnDocumentRestored(self, obj):
@@ -84,6 +89,7 @@ class BohrungFraesen(PathOp.ObjectOp):
             ("App::PropertyLength", "Tiefer", tr("bo.eigenschaft.tiefer")),
             ("App::PropertyLength", "Sicherheitsabstand", tr("pf.eigenschaft.sicherheit")),
             ("App::PropertyAngle", "Eintauchwinkel", tr("bo.eigenschaft.eintauchwinkel")),
+            ("App::PropertyFloat", "HelixMin", tr("bo.eigenschaft.helix_min")),
             ("App::PropertyInteger", "Bohrungen", tr("bo.eigenschaft.bohrungen")),
             ("App::PropertyInteger", "Lagen", tr("pf.eigenschaft.lagen")),
             ("App::PropertyFloat", "Umlaeufe", tr("bo.eigenschaft.umlaeufe")),
@@ -116,9 +122,27 @@ class BohrungFraesen(PathOp.ObjectOp):
             return
         obj.Bohrungen, obj.Lagen = ergebnis.bohrungen, ergebnis.lagen
         obj.Umlaeufe = round(float(ergebnis.umlaeufe), 2)
+        satz = satz_zu_klein(ergebnis, obj.ToolController)
+        if satz:  # nicht still: im Bericht und als Kommentar im Programm
+            FreeCAD.Console.PrintWarning(f"{obj.Label}: {satz}\n")
+            self.commandlist.append(Path.Command(f"({vo._ascii(satz)})"))
         self.commandlist.extend(
             bn.befehle(ergebnis.punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
         )
+
+
+def satz_zu_klein(bahn, tc=None):
+    """Der Satz zu den Bohrungen, die die Bahn `bahn` nicht fräst (Bohrbahn.zu_klein) – „Ø 7,5:
+    zu eng für die Helix mit Ø 6, nicht gefräst – bohren“; "" ohne."""
+    durchmesser = tuple(getattr(bahn, "zu_klein_durchmesser", ()) or ())
+    if not durchmesser:
+        return ""
+    texte = ", ".join(einheiten.text(d, einheiten.LAENGE) for d in sorted(set(durchmesser)))
+    try:
+        fraeser = einheiten.text(float(tc.Tool.Diameter), einheiten.LAENGE)
+    except (AttributeError, TypeError, ValueError):
+        fraeser = "?"
+    return tr("bo.warnung.zu_klein", n=len(durchmesser), durchmesser=texte, fraeser=fraeser)
 
 
 def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
@@ -155,6 +179,7 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         stand=stand,
         schlichtrest=float(getattr(obj, "Schlichtrest", 0.0) or 0.0),
         nur_schlichten=bool(getattr(obj, "NurSchlichten", False)),
+        helix_min=float(getattr(obj, "HelixMin", 0.0) or 0.0),
     )
 
 
@@ -189,6 +214,7 @@ def schlichtzug(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         schlichtrest=float(getattr(obj, "Schlichtrest", 0.0) or 0.0),
         nur_schlichten=True,
         kern_frei=True,
+        helix_min=float(getattr(obj, "HelixMin", 0.0) or 0.0),
     )
 
 
@@ -215,11 +241,13 @@ def bahn_fuer(
     schlichtrest=0.0,
     nur_schlichten=False,
     kern_frei=False,
+    helix_min=bb.HELIX_MIN,
 ):
     """Die Bahn „Bohrung fräsen“ für Modell und Rohteil des Jobs. `flaechen`: die gewählten
     Zylinderflächen („Face7“ …); leer: alle Bohrungen des Teils. `stand`: der Materialstand
     davor (bohrung_bahn.planen). `schlichtrest`, `nur_schlichten`, `kern_frei`: wie in
-    bohrung_bahn.Bohrwerte. ValueError mit einem Satz, wenn es nicht geht."""
+    bohrung_bahn.Bohrwerte; `helix_min` ebenso (die Operation: ihre Eigenschaft HelixMin).
+    ValueError mit einem Satz, wenn es nicht geht."""
     form_teil = vs._teil(modell)
     *_rohteil, z_oben = pf.rohteil_von_oben(job)
     if oben is None:
@@ -248,6 +276,7 @@ def bahn_fuer(
         schlichtrest=max(float(schlichtrest), 0.0),
         nur_schlichten=bool(nur_schlichten),
         kern_frei=bool(kern_frei),
+        helix_min=max(float(helix_min), 0.0),
     )
     return bb.planen(werte, liste, stand)
 

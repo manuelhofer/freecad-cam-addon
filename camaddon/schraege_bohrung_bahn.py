@@ -471,11 +471,12 @@ def vorarbeiten_noetig(b, bohrer_d, aufmass=AUFMASS_VOR, ueberstand=None):
 
 
 def vorarbeit_bahn(b, werkzeug, einsatz, oben, sicher, aufmass=AUFMASS_VOR, gleichlauf=True,
-                   vorschub=0.0, eintauchen=0.0, stand=None):  # fmt: skip
+                   vorschub=0.0, eintauchen=0.0, stand=None, helix_min=None):  # fmt: skip
     """Die Bahn „Bohrung fräsen“ (bohrung_bahn.Bohrbahn) mit dem Schaftfräser `werkzeug` im
     senkrechten Zylinder (vorarbeit_bohrung) jeder der Bohrungen `b` (eine oder mehrere) –
-    geschruppt bis an ihn, ohne Schlichtzug: Die Wand macht die Scheibe fertig. ValueError mit
-    einem Satz."""
+    geschruppt bis an ihn, ohne Schlichtzug: Die Wand macht die Scheibe fertig. `helix_min`:
+    bohrung_bahn.Bohrwerte (None: HELIX_MIN; die Operation gibt ihre Eigenschaft HelixMin, aus
+    älteren Dateien 0). ValueError mit einem Satz."""
     from . import werkzeuge as wz
 
     loecher = [vorarbeit_bohrung(x, aufmass) for x in _liste(b)]
@@ -496,6 +497,7 @@ def vorarbeit_bahn(b, werkzeug, einsatz, oben, sicher, aufmass=AUFMASS_VOR, glei
         eintauchwinkel=float(werkzeug.eintauchwinkel or vb.EINTAUCHWINKEL),
         vorschub=vorschub,
         eintauchen=eintauchen,
+        helix_min=bb.HELIX_MIN if helix_min is None else max(float(helix_min), 0.0),
     )
     return bb.planen(werte, loecher, stand)
 

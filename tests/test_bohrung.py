@@ -539,6 +539,47 @@ pruefe(len(op.Path.Commands) == anzahl, f"nach dem Laden {len(op.Path.Commands)}
 pruefe(op.getEditorMode("Umlaeufe") == ["ReadOnly"], "Umläufe nach dem Laden")
 print(ascii(f"Operation: {anzahl} Befehle"))
 
+# Eine angelegte Operation verliert keine Bohrung still (Zweifler 2026-11-27: Ø 6 in Ø 7,5 fiel
+# mit HELIX_MIN beim Neuberechnen ohne Satz aus dem Programm). Neu angelegt: HelixMin 0,2, die
+# zu enge sagt es im Bericht und als Kommentar im Programm. Aus einer älteren Datei (ohne die
+# Eigenschaft) 0 – sie fräst beide wie vorher.
+eng_r = R + 0.3 + 0.1 * R  # passt mit 0, nicht mit HELIX_MIN
+platte = Part.makeBox(60, 30, 10)
+platte = platte.cut(Part.makeCylinder(eng_r, 12, V(15, 15, -1)))
+platte = platte.cut(Part.makeCylinder(10, 12, V(42, 15, -1)))
+doc_eng = FreeCAD.newDocument("BohrungEng")
+teil_eng = doc_eng.addObject("Part::Feature", "Platte")
+teil_eng.Shape = platte
+doc_eng.recompute()
+job_eng = PathJob.Create("Job", [teil_eng])
+job_eng.Stock.ExtZpos = 1.0
+doc_eng.recompute()
+tc_eng = js.controller_ohne_transaktion(doc_eng, job_eng, werkzeug, schruppen)
+op_eng = bo.lege_an(job_eng, tc_eng, zustellung=schruppen.ap, zeilenabstand=schruppen.ae)
+doc_eng.recompute()
+kommentare = [b.Name for b in op_eng.Path.Commands if b.Name.startswith("(")]
+pruefe(
+    abs(op_eng.HelixMin - bb.HELIX_MIN) < 1e-9
+    and op_eng.Bohrungen == 1
+    and any("zu eng" in k for k in kommentare),
+    f"neu angelegt: HelixMin {op_eng.HelixMin}, {op_eng.Bohrungen} gefräst, {kommentare}",
+)
+op_eng.removeProperty("HelixMin")  # so sieht eine Operation aus einer älteren Datei aus
+pfad_eng = os.path.join(tempfile.mkdtemp(), "bohrung_eng.FCStd")
+doc_eng.saveAs(pfad_eng)
+FreeCAD.closeDocument(doc_eng.Name)
+doc_eng = FreeCAD.openDocument(pfad_eng)
+op_eng = next(o for o in doc_eng.Objects if bo.ist_bohrungsfraesen(o))
+op_eng.touch()
+doc_eng.recompute()
+kommentare = [b.Name for b in op_eng.Path.Commands if b.Name.startswith("(")]
+pruefe(
+    op_eng.HelixMin == 0.0 and op_eng.Bohrungen == 2 and not any("zu eng" in k for k in kommentare),
+    f"ältere Datei: HelixMin {op_eng.HelixMin}, {op_eng.Bohrungen} gefräst, {kommentare}",
+)
+FreeCAD.closeDocument(doc_eng.Name)
+print("ältere Datei ok")
+
 # Der Boden eines Lochs meint das Loch (bohrung_ueber_boden) – auch der Boden einer Senkung über
 # einer kleineren Bohrung; steht ein Zapfen im Boden, ist es eine Tasche (die Helix nähme ihn weg).
 V = FreeCAD.Vector

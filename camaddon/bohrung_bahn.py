@@ -114,6 +114,9 @@ class Bohrbahn:
     # die anderen fräst die Bahn trotzdem (Manuels Messspitzenhalter, 2026-10-23: die Ø 8,5 mit
     # dem Ø 6, daneben drei Ø 2,5; bis dahin scheiterte das Ganze an der ersten kleinen).
     zu_klein: tuple = ()
+    # Ihre Durchmesser (mm), der Reihe nach – für den Satz an der Operation (bohrung.opExecute):
+    # Eine angelegte Operation, die eine Bohrung nicht fräst, sagt es (sonst fehlte sie still).
+    zu_klein_durchmesser: tuple = ()
 
 
 def bohrungen(form, namen=None):
@@ -727,7 +730,9 @@ def planen(werte, liste, stand=None):
         z_min = min(z_min, z)
     if not gefraest:
         if zu_klein:
-            durchmesser = einheiten.text(2 * zu_klein[0].radius, einheiten.LAENGE)
+            # Die engste nennen – sie ist der Grund (die erste der Reihe war oft eine weitere).
+            eng = min(zu_klein, key=lambda b: b.radius)
+            durchmesser = einheiten.text(2 * eng.radius, einheiten.LAENGE)
             raise ValueError(tr("bo.fehler.zu_klein", durchmesser=durchmesser))
         raise ValueError(tr("bo.fehler.nichts"))
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
@@ -740,4 +745,5 @@ def planen(werte, liste, stand=None):
         laenge,
         zeit,
         tuple(n for b in zu_klein for n in (b.name, *b.teile)),
+        tuple(round(2 * b.radius, 3) for b in zu_klein),
     )

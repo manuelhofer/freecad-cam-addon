@@ -23,6 +23,8 @@ import Path
 import Path.Op.Base as PathOp
 
 from . import bahn as bn
+from . import bohrung as boop
+from . import bohrung_bahn as bb
 from . import materialstand as mst
 from . import namen, uhren
 from . import planfraesen as pf
@@ -57,6 +59,10 @@ class SchraegeBohrungOp(PathOp.ObjectOp):
         obj.Kammhoehe = sb.KAMMHOEHE
         obj.Gleichlauf = True
         obj.Sicherheitsabstand = vb.SICHERHEIT
+        # Wie „Bohrung fräsen“ (bohrung.initOperation): neu angelegt mit HELIX_MIN, aus älteren
+        # Dateien beim Laden 0 – das Vorarbeiten rechnet dann wie vorher, ohne still eine Bohrung
+        # zu verlieren.
+        obj.HelixMin = bb.HELIX_MIN
         self._editormodi(obj)
 
     def opOnDocumentRestored(self, obj):
@@ -74,6 +80,7 @@ class SchraegeBohrungOp(PathOp.ObjectOp):
             ("App::PropertyLength", "Zeilenabstand", tr("sb.eigenschaft.zeilenabstand")),
             ("App::PropertyBool", "Gleichlauf", tr("ra.eigenschaft.gleichlauf")),
             ("App::PropertyLength", "Sicherheitsabstand", tr("pf.eigenschaft.sicherheit")),
+            ("App::PropertyFloat", "HelixMin", tr("bo.eigenschaft.helix_min")),
             ("App::PropertyInteger", "Hoehen", tr("sb.eigenschaft.hoehen")),
             ("App::PropertyLength", "Rest", tr("sb.eigenschaft.rest")),
             ("App::PropertyString", "Materialstand", tr("ms.eigenschaft.materialstand")),
@@ -111,6 +118,10 @@ class SchraegeBohrungOp(PathOp.ObjectOp):
                 FreeCAD.Console.PrintWarning(f"{obj.Label}: {tr('sb.warnung.hals', lang=lang)}\n")
         else:
             obj.Hoehen = ergebnis.lagen
+            satz = boop.satz_zu_klein(ergebnis, obj.ToolController)
+            if satz:  # nicht still (wie bohrung.opExecute)
+                FreeCAD.Console.PrintWarning(f"{obj.Label}: {satz}\n")
+                self.commandlist.append(Path.Command(f"({vo._ascii(satz)})"))
         self.commandlist.extend(
             bn.befehle(ergebnis.punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
         )
@@ -139,6 +150,7 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         return vorarbeit_bahn(
             b, werkzeug, float(obj.Zustellung), float(obj.Zeilenabstand), oben,
             float(obj.SafeHeight), float(obj.Aufmass), gleichlauf, vorschub, eintauchen, stand,
+            helix_min=float(getattr(obj, "HelixMin", 0.0) or 0.0),
         )  # fmt: skip
     return fertig_bahn(
         b, werkzeug, halter, laenge, float(obj.Kammhoehe), gleichlauf,
@@ -152,13 +164,14 @@ class _Einsatz:
 
 
 def vorarbeit_bahn(b, werkzeug, zustellung, zeilenabstand, oben, sicher, aufmass=sb.AUFMASS_VOR,
-                   gleichlauf=True, vorschub=0.0, eintauchen=0.0, stand=None):  # fmt: skip
+                   gleichlauf=True, vorschub=0.0, eintauchen=0.0, stand=None,
+                 helix_min=bb.HELIX_MIN):  # fmt: skip
     """Die Bahn des Vorarbeitens (bohrung_bahn.Bohrbahn, `lagen`: Lagen)."""
     if werkzeug is None:
         raise ValueError(tr("sb.fehler.kein_werkzeug"))
     return sb.vorarbeit_bahn(
         b, werkzeug, _Einsatz(zustellung, zeilenabstand), oben, sicher, aufmass, gleichlauf,
-        vorschub, eintauchen, stand,
+        vorschub, eintauchen, stand, helix_min,
     )  # fmt: skip
 
 
