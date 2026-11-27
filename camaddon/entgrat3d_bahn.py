@@ -304,8 +304,6 @@ def _scharfe_kanten(form, namen):
     """Je konvexe, scharfe Kante der gewählten Flächen und Kanten, nicht auf dem Tisch:
     (Nummer in form.Edges, Kante, ihre zwei Flächen, je Fläche ±1 nach außen) – der Reihe nach,
     wie kanten() sie nimmt."""
-    import FreeCAD
-    import Part
 
     z_unten = form.BoundBox.ZMin
     gesucht = []
@@ -316,35 +314,69 @@ def _scharfe_kanten(form, namen):
         elif name.startswith("Edge"):
             gesucht.append(form.getElement(name))
     gesehen = set()
+    alle = None
+    try:
+        form_schluessel = form.hashCode()
+    except Exception:  # noqa: BLE001 – ohne Schlüssel: nichts merken
+        form_schluessel = None
     for kante in gesucht:
-        nummer = next((i for i, k in enumerate(form.Edges) if k.isSame(kante)), None)
+        if alle is None:
+            alle = form.Edges
+        nummer = next((i for i, k in enumerate(alle) if k.isSame(kante)), None)
         if nummer is None or nummer in gesehen or kante.Length < 2 * SCHRITT:
             continue
         gesehen.add(nummer)
-        flaechen = form.ancestorsOfType(form.Edges[nummer], Part.Face)
-        if len(flaechen) != 2:
-            continue
-        mitte = kante.valueAt(
-            kante.FirstParameter + 0.5 * (kante.LastParameter - kante.FirstParameter)
-        )
-        vorzeichen = tuple(_nach_aussen(form, f, mitte) for f in flaechen)
-        n1, n2 = (_normale(f, mitte, s) for f, s in zip(flaechen, vorzeichen, strict=True))
-        if any(
-            n[2] < -0.999 and abs(f.BoundBox.ZMax - z_unten) < 1e-3
-            for n, f in zip((n1, n2), flaechen, strict=True)
-        ):
-            continue  # auf dem Tisch
-        winkel = math.degrees(math.acos(max(-1.0, min(1.0, float(n1 @ n2)))))
-        if winkel < SCHARF:
-            continue  # glatt
-        # Konvex: Von der Kante ein Stück über Fläche 1 hinaus (+n1) und von Fläche 2 weg (−n2)
-        # liegt Luft – an einer Innenkante (Boden an einer Wand) das Material der anderen Fläche.
-        # Die Winkelhalbierende der Normalen taugt dafür nicht: Sie zeigt an beiden ins Freie.
-        d = (n1 - n2) / np.linalg.norm(n1 - n2)
-        p = np.array([mitte.x, mitte.y, mitte.z])
-        if any(form.isInside(FreeCAD.Vector(*(p + 0.05 * r)), 1e-6, False) for r in (d, -d)):
-            continue  # Innenkante
-        yield nummer, kante, flaechen, vorzeichen
+        schluessel = (form_schluessel, nummer) if form_schluessel is not None else None
+        if schluessel is not None and schluessel in _KANTE:
+            urteil = _KANTE[schluessel]
+        else:
+            urteil = _kante_pruefen(form, alle[nummer], kante, z_unten)
+            if schluessel is not None:
+                _KANTE[schluessel] = urteil
+                while len(_KANTE) > KANTE_MERK:
+                    del _KANTE[next(iter(_KANTE))]
+        if urteil is not None:
+            yield (nummer, kante, *urteil)
+
+
+# Je (Form, Kante) das Urteil von _kante_pruefen: Der Assistent fragt hat_kanten je gewählter
+# Fläche, und jede Kante gehört zu zwei Flächen – am Freiformteil (41 Flächen, 107 Kanten) kostete
+# „Alles vorschlagen“ so 215 isInside zu je 14 ms, das Fenster stand 5 s (Alltagsteile 2026-11-27);
+# gemerkt 176 (3,23 → 2,63 s), dasselbe Ergebnis. Das Vorzeichen je Fläche zu merken, sparte mehr
+# (1,72 s), änderte aber an einer Fläche das Ergebnis – nahe der Kante geprobt, ist es nicht überall
+# dasselbe.
+_KANTE = {}
+KANTE_MERK = 20000
+
+
+def _kante_pruefen(form, kante_der_form, kante, z_unten):
+    """(ihre zwei Flächen, je Fläche ±1 nach außen), wenn die Kante konvex und scharf ist und
+    nicht auf dem Tisch liegt – sonst None (_scharfe_kanten)."""
+    import FreeCAD
+    import Part
+
+    flaechen = form.ancestorsOfType(kante_der_form, Part.Face)
+    if len(flaechen) != 2:
+        return None
+    mitte = kante.valueAt(kante.FirstParameter + 0.5 * (kante.LastParameter - kante.FirstParameter))
+    vorzeichen = tuple(_nach_aussen(form, f, mitte) for f in flaechen)
+    n1, n2 = (_normale(f, mitte, s) for f, s in zip(flaechen, vorzeichen, strict=True))
+    if any(
+        n[2] < -0.999 and abs(f.BoundBox.ZMax - z_unten) < 1e-3
+        for n, f in zip((n1, n2), flaechen, strict=True)
+    ):
+        return None  # auf dem Tisch
+    winkel = math.degrees(math.acos(max(-1.0, min(1.0, float(n1 @ n2)))))
+    if winkel < SCHARF:
+        return None  # glatt
+    # Konvex: Von der Kante ein Stück über Fläche 1 hinaus (+n1) und von Fläche 2 weg (−n2)
+    # liegt Luft – an einer Innenkante (Boden an einer Wand) das Material der anderen Fläche.
+    # Die Winkelhalbierende der Normalen taugt dafür nicht: Sie zeigt an beiden ins Freie.
+    d = (n1 - n2) / np.linalg.norm(n1 - n2)
+    p = np.array([mitte.x, mitte.y, mitte.z])
+    if any(form.isInside(FreeCAD.Vector(*(p + 0.05 * r)), 1e-6, False) for r in (d, -d)):
+        return None  # Innenkante
+    return flaechen, vorzeichen
 
 
 def _glatt(form, nummern, gemerkt, stufen=GLATT_STUFEN):
