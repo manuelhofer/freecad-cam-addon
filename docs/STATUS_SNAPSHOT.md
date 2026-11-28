@@ -532,11 +532,17 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
-**Stand 2026-11-28 (0.407.0, dazu `durchsicht-runde-2` übernommen):** Workflows `vorgehen`, `av-teile2`, `bahnen-durchsicht`, `kehlnut`,
-`bohrung-luft` übernommen; kein Workflow läuft. Als Nächstes aus der Durchsicht: Kehlnut „auf die Seite
-legen“ (zweite Aufspannung nur Kontur, viel Luft – Räumen der offenen Aussparung), Räumen: Eintauch-Schräge
-neben dem Rohteil im Eintauchvorschub, 3+2-Kontur am Schwenkteil, Satz „Werkzeuge für diese Tasche (0,0 mm)“
-an einem Teil nur mit Rinne.
+**Stand 2026-11-28 abends (0.412.0):** Wochen-Update gepostet (Discussion 8, Archiv im Zweig forum).
+Zwei Workflows laufen (Skripte unter ~/freecad_cam/wip/strategien/<thema>/); wird die Sitzung beendet,
+mit `Workflow({scriptPath, resumeFromRunId})` fortsetzen:
+- `nut-wege` (Zweig nut-wege, Basis 42895b15, Lauf wf_6c2527d2-3ec): Nut in Fräserbreite nie voll tiefer als
+  erlaubt, Frage „Wie soll die Nut werden?“, Leergang vor dem Messen (Manuel, 2026-11-28). Bauer und Zweifler
+  fertig, es fehlt die Nacharbeit. Danach `git cherry-pick 42895b15..nut-wege`, Prüfdateien, Szenario, Version.
+- `pp-fehlerfrei` (Basis e775bf36, Lauf wf_cf68cb1a-e48; Manuel: „Postprozessoren müssen fehlerfrei sein!!“):
+  je Steuerungsfamilie ein Prüfer (höchstens zwei zugleich) mit Handbuch und eigenem Nachrechner, dann Bauer
+  (Zweig pp-fehlerfrei), Zweifler, Nacharbeit. Regeln/Nachrechner/Programme: pp_fehlerfrei/<familie>/.
+Offen danach: Entgrater im Assistenten „Bearbeitung“ als Fasenfräser freischalten; Kehlnut auf der Seite
+räumt 20 mm in einer Lage (hängt an nut-wege); 3+2-Kontur am Schwenkteil.
 - **Später, 5-Achs** (Manuel, 2026-11-28): Eine Schräge mit Rundung am Fuß (Pratze, 47,5°) so anstellen,
   dass ein Fräser mit Radius Schräge und Rundung in einem Zug macht – nicht den Fasenfräser anstellen.
 - **Danach zu bauen – Kehlnut** (P-2026-11-28-03): von oben mit einer Kugel kleiner als der Rinnenradius in
