@@ -13193,6 +13193,12 @@ class BearbeitungPanel:
             if self.raeumen.aktiv() and not self._gleiche_flaechen(block, form, self.raeumen):
                 weg |= set(self._durch_waende(form))
             weg |= {f for f in flaechen if f not in weg and self._ohne_rohteil(form, f)}
+            # Und die, an deren Kontur ihr Fräser nirgends herankommt (die Buchstaben einer
+            # Gravur, kb.zugaenglich): Sie bleiben „nicht fertig“, statt neben ihnen ins Teil.
+            werkzeug = block.fraeser()
+            rest = [f for f in flaechen if f not in weg]
+            if werkzeug is not None and rest:
+                weg |= kb.unzugaengliche_waende(form, rest, float(werkzeug.durchmesser) / 2)
             return [f for f in flaechen if f not in weg]
         if block is self.rest:
             # Die Wände der Bohrungen, die ein angehakter Block bohrt, fräst, reibt oder schneidet,

@@ -244,6 +244,11 @@ def bahn_fuer(
     if sicher is None:
         sicher = oben + sicherheit + 3.0
     konturen = kb.konturen(form_teil, list(flaechen))
+    # Nur die Konturen, an die der Fräser irgendwo herankommt (kb.zugaenglich) – sonst fräste er
+    # neben einer Gravur ins Fertigteil.
+    konturen = [k for k in konturen if kb.zugaenglich(form_teil, k, float(form.radius), toleranz)]
+    if not konturen:
+        raise ValueError(tr("ko.fehler.nichts"))
     nur_wo = None
     if radius_davor > 0:
         if radius_davor <= float(form.radius) + kb.REST_SPIEL:

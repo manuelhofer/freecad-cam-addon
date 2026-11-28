@@ -544,6 +544,110 @@ def konturen(form, namen):
     return sorted(ergebnis, key=lambda k: -k.z_unten)
 
 
+# Für zugaenglich(): so viele Stellen je Schleife des Versatzes höchstens, und so viele Punkte am
+# Rand der Stirn (bei ZUGANG_RAND × Radius) je Stelle.
+ZUGANG_STELLEN = 32
+ZUGANG_RICHTUNGEN = 8
+ZUGANG_RAND = 0.9
+ZUGANG_UEBER = 0.05  # mm über der Unterkante wird gefragt
+
+_ZUGANG = {}  # (hashCode der Form, Wände, Radius) -> (Form, bool) – zugaenglich_gemerkt
+
+
+def zugaenglich(form, kontur, r, toleranz=hf.TOLERANZ, schritt=1.0):
+    """Kommt ein Fräser mit Radius `r` irgendwo an die Kontur – steht seine Stirn an wenigstens
+    einer Stelle des Versatzes um r (knapp über der Unterkante, Mitte und Rand) ganz im Freien?
+    False, wenn er überall im Fertigteil stünde oder es keinen Versatz gibt. So an der Gravur
+    (Schrift 0,3 tief, Striche 2 mm breit): Um die Innenformen von „A“, „0“ und „6“ gibt es einen
+    Versatz, aber er liegt auf der Platte. Die Hüllfläche hielt ihn nicht an (ohne_flaechen nimmt
+    ihr die Oberseite, weil sie an die Wände der Buchstaben grenzt), und die Kontur fräste mit dem
+    Ø 12 0,3 mm neben den Buchstaben ins Fertigteil (Prüfen 944 Zellen blau, Alltagsteile Runde 2,
+    2026-11-28)."""
+    try:
+        schleifen = _versaetze(kontur, r, toleranz, schritt)
+    except Exception:  # noqa: BLE001 – OCC: kein Versatz
+        return False
+    if not schleifen:
+        return False
+    z = kontur.z_unten + ZUGANG_UEBER
+    try:
+        polygone = _schnitt_polygone(form, z)
+    except Exception:  # noqa: BLE001 – OCC: kein Schnitt – dann wie bisher, zugänglich
+        return True
+    winkel = 2 * math.pi * np.arange(ZUGANG_RICHTUNGEN) / ZUGANG_RICHTUNGEN
+    dx = np.concatenate([[0.0], ZUGANG_RAND * r * np.cos(winkel)])
+    dy = np.concatenate([[0.0], ZUGANG_RAND * r * np.sin(winkel)])
+    for _segmente, proben in schleifen:
+        n = len(proben.x)
+        stellen = np.arange(0, n, max(1, int(math.ceil(n / ZUGANG_STELLEN))))
+        qx = (proben.x[stellen][:, None] + dx[None, :]).ravel()
+        qy = (proben.y[stellen][:, None] + dy[None, :]).ravel()
+        drin = _im_material(polygone, qx, qy).reshape(len(stellen), len(dx))
+        if (~drin.any(axis=1)).any():
+            return True
+    return False
+
+
+_SCHNITT = {}  # (hashCode der Form, z) -> (Form, [(x, y)]) – _schnitt_polygone
+
+
+def _schnitt_polygone(form, z):
+    """Der Schnitt der Form in der Höhe z als Vielecke [(x, y)] (Kanten in Stücken von 0,2 mm,
+    bei langen Drähten höchstens 2000) – gemerkt je Form und Höhe. Statt isInside je Punkt: an der Gravur 288 Punkte je
+    Kontur, mit isInside 0,45 s, so ein Schnitt und numpy."""
+    import FreeCAD
+
+    kennung = (form.hashCode(), round(float(z), 6))
+    gemerkt = _SCHNITT.get(kennung)
+    if gemerkt is not None and gemerkt[0].isSame(form):
+        return gemerkt[1]
+    polygone = []
+    for draht in form.slice(FreeCAD.Vector(0, 0, 1), float(z)):
+        # Höchstens 2000 Punkte je Draht: der Speicher (Punkte × Kanten) bleibt klein.
+        punkte = draht.discretize(Distance=max(0.2, float(draht.Length) / 2000.0))
+        if len(punkte) >= 3:
+            polygone.append((np.array([p.x for p in punkte]), np.array([p.y for p in punkte])))
+    if len(_SCHNITT) > 32:
+        _SCHNITT.clear()
+    _SCHNITT[kennung] = (form, polygone)
+    return polygone
+
+
+def _im_material(polygone, qx, qy):
+    """Je Punkt (qx, qy): liegt er im Schnitt (gerade-ungerade über alle Vielecke)?"""
+    drin = np.zeros(len(qx), dtype=bool)
+    for px, py in polygone:
+        x0, y0 = px, py
+        x1, y1 = np.roll(px, -1), np.roll(py, -1)
+        kreuzt = (y0[None, :] > qy[:, None]) != (y1[None, :] > qy[:, None])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xs = x0[None, :] + (qy[:, None] - y0[None, :]) * (x1 - x0)[None, :] / (y1 - y0)[None, :]
+        drin ^= (kreuzt & (qx[:, None] < xs)).sum(axis=1) % 2 == 1
+    return drin
+
+
+def unzugaengliche_waende(form, namen, r, toleranz=hf.TOLERANZ):
+    """Die Wände unter `namen`, deren Kontur ein Fräser mit Radius `r` nirgends erreicht
+    (zugaenglich) – gemerkt je Form, Wänden und Radius; leer ohne Wände."""
+    try:
+        kennung = (form.hashCode(), tuple(namen), round(float(r), 6))
+    except Exception:  # noqa: BLE001 – keine Form, die sich merken lässt
+        kennung = None
+    gemerkt = _ZUGANG.get(kennung) if kennung is not None else None
+    if gemerkt is not None and gemerkt[0].isSame(form):
+        return gemerkt[1]
+    try:
+        alle = konturen(form, list(namen))
+    except (ValueError, RuntimeError):
+        alle = []
+    ergebnis = frozenset(n for k in alle if not zugaenglich(form, k, r, toleranz) for n in k.waende)
+    if kennung is not None:
+        if len(_ZUGANG) > 64:
+            _ZUGANG.clear()
+        _ZUGANG[kennung] = (form, ergebnis)
+    return ergebnis
+
+
 # --- Segmente und Proben ----------------------------------------------------------------------
 
 

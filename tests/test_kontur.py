@@ -634,6 +634,24 @@ pruefe(
     k_stufe.einschnitt > -ps.EINSCHNITT_ZULAESSIG and k_stufe.eilgang_abtrag <= 1e-9,
     f"gestufte Wand: Einschnitt {k_stufe.einschnitt:.3f}, im Eilgang {k_stufe.eilgang_abtrag:.1f}",
 )
+pruefe(all(kb.zugaenglich(stufe, k, R) for k in konturen_stufe), "gestufte Wand: nicht zugänglich")
+
+# Eine Gravur (ein „O“ als Rahmen 10 × 10, Strich 2 breit, 0,3 tief): An ihre Wände kommt der
+# Ø 12 nirgends heran – innen ist kein Platz, der Versatz um die Innenform liegt auf der Platte.
+# Bis 0.398.0 fuhr die Kontur ihn dort und fräste 0,3 mm ins Fertigteil (2026-11-28).
+gravur = Part.makeBox(60, 40, 10).cut(
+    Part.makeBox(10, 10, 1, FreeCAD.Vector(25, 15, 9.7)).cut(
+        Part.makeBox(6, 6, 1, FreeCAD.Vector(27, 17, 9.7))
+    )
+)
+gravur_waende = [
+    f"Face{i + 1}" for i, f in enumerate(gravur.Faces) if kb.ist_wand(f) and f.BoundBox.ZMin > 9.0
+]
+pruefe(len(gravur_waende) == 8, f"Gravur: {len(gravur_waende)} Wände statt 8")
+pruefe(
+    kb.unzugaengliche_waende(gravur, gravur_waende, R) == set(gravur_waende),
+    f"Gravur zugänglich: {sorted(kb.unzugaengliche_waende(gravur, gravur_waende, R))}",
+)
 
 if fehler:
     raise AssertionError("\n".join(fehler))
