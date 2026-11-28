@@ -261,10 +261,9 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
         # ist vorsichtiger), dann auf einmal abgetragen.
         # Die Länge im Raum: Senkrecht hinab zählt der Weg, nicht null (MINDEST, VORLAUF).
         eintraege = [
-            [a, b, math.dist(a, b), frage and (schon or _frei(quader, a, b, _weite(quader, a, b,
-                                                                              form, weite)))]
+            [a, b, math.dist(a, b), frage and (schon or _frei_sehne(quader, a, b, form, weite))]
             for a, b in sehnen
-        ]  # fmt: skip
+        ]
         if not nach.eilgang and sehnen:
             von_s, nach_s = [a for a, _b in sehnen], [b for _a, b in sehnen]
             if im_stueck:
@@ -369,6 +368,21 @@ def _ohne_fertigteil(q, a, b, radius):
     t = np.clip(((gx - a[0]) * dx + (gy - a[1]) * dy) / l2, 0.0, 1.0) if l2 > 1e-12 else 0 * gx
     abstand = np.hypot(gx - (a[0] + t * dx), gy - (a[1] + t * dy))
     return not bool((hoch & (abstand <= radius)).any())
+
+
+def _frei_sehne(quader, a, b, form, weite):
+    """Ist die Sehne a → b frei für den Freivorschub? Fällt sie, zählt auch Material bis VORLAUF
+    unter ihrem Ende: Hinab liegt der Boden in Fahrtrichtung, und _frei zählt Material auf Höhe
+    der Spitze als frei. Bis 3cb90b23 fuhr so das Eintauchen mit F10000 bis 0,00 mm auf den
+    geräumten Boden (Gegenprüfung 2026-11-28: 45 Stellen in 20 Jobs, Testteil 3-Achs Räumen
+    G1 F10000 Z22 auf den Boden derselben Lage) – vorher endete der Eilgang LINK_LUFT darüber.
+    Jetzt endet das Schnelle hinab mindestens VORLAUF über dem Material (dazu bleiben davor die
+    VORLAUF mm von schneller() langsam: etwa 4 mm im Eintauchvorschub, Sicherheit vor Zeit)."""
+    w = _weite(quader, a, b, form, weite)
+    if b[2] < a[2] - GLEICH:
+        a = (a[0], a[1], a[2] - VORLAUF)
+        b = (b[0], b[1], b[2] - VORLAUF)
+    return _frei(quader, a, b, w)
 
 
 def _weite(quader, a, b, form, weite):

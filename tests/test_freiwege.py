@@ -511,6 +511,31 @@ pruefe(
 )
 print(f"Eintauchen neben dem Rohteil: {weg_d:.1f} mm schnell")
 
+# Eintauchen auf einen geräumten Boden (Gegenprüfung 2026-11-28: am Testteil 3-Achs das Räumen
+# G0 Z24, dann G1 F10000 Z22 bis 0,00 mm auf den Boden derselben Lage; 45 Stellen in 20 Jobs):
+# Im Quader ist ein Feld x 10 … 30 bis z 4 geräumt, Ø 10 taucht in seiner Mitte von z 30 auf
+# z 4 ein und fährt auf dem Boden weiter. Das Schnelle hinab muss mindestens VORLAUF über dem
+# Boden enden, der Rest im Eintauchvorschub.
+q_b = quader()
+q_b.h[(q_b.x[:, None] >= 10) & (q_b.x[:, None] <= 30) & (q_b.y[None, :] >= 10)
+      & (q_b.y[None, :] <= 30)] = 4.0  # fmt: skip
+boden = [P(True, 20, 20, 30), P(False, 20, 20, 4, True), P(False, 24, 20, 4)]
+neu_b, _weg_b = fw.schneller(boden, form, q_b, VF)
+folge_b = [(p.eilgang, round(p.z, 2), p.eintauchen, round(p.anteil, 2)) for p in neu_b]
+schnell_b = [p for p in neu_b if not p.eilgang and p.anteil > 1.0 + 1e-9]
+pruefe(schnell_b, f"auf den Boden gar nicht schnell hinab: {folge_b}")
+pruefe(
+    all(p.z >= 4.0 + fw.VORLAUF - 1e-6 for p in schnell_b),
+    f"schnell hinab bis auf den Boden: {folge_b}",
+)
+pruefe(
+    neu_b[-2].eintauchen
+    and neu_b[-2].z <= 4.0 + 1e-6
+    or any(p.eintauchen and abs(p.z - 4.0) < 1e-6 for p in neu_b),
+    f"Rest nicht eingetaucht: {folge_b}",
+)
+print(f"Eintauchen auf den Boden: {folge_b}")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()
