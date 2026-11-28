@@ -1486,8 +1486,19 @@ def starterkiste():
     dieselben vier wie testkiste() – aber eine eigene Liste. Die Testkiste ist die feste
     Vergleichsbasis der Prüfungen und Bahnvergleiche (Manuel, 2026-11-11: „definierte werkzeuge …
     damit wir keine äpfel mit birnen vergleichen ... darum wurden die damals so festgelgt“) und
-    ändert sich nicht, wenn hier einmal andere Werkzeuge oder Werte stehen."""
-    return testkiste()
+    ändert sich nicht, wenn hier einmal andere Werkzeuge oder Werte stehen.
+
+    Die Werte der Testkiste gelten für alle Werkstoffe; hier kommen je Werkstoffklasse die
+    Richtwerte dazu (werkzeugkiste.richtwerte_eintragen, wie bei jedem neu angelegten Werkzeug) –
+    Stahl bis 750 N/mm² behält die Werte für alle. Bis 0.398.0 fräste T1 Alu, S235, 1.4301 und
+    Bronze mit S 2255 / F 902, nur die per Knopf angelegten Bohrer passten sich an (Alltagsteile
+    Runde 2, 2026-11-28)."""
+    from . import werkzeugkiste as wk
+
+    kiste = testkiste()
+    for werkzeug in kiste:
+        wk.richtwerte_eintragen(werkzeug)
+    return kiste
 
 
 def zeile(werkzeug):

@@ -327,6 +327,17 @@ groesse = os.path.getsize(pfad)
 print(f"Werkzeugkiste: {gesamt} Werkzeuge, Datei {groesse // 1024} KB")
 pruefe(groesse < 2_000_000, f"Datei zu groß: {groesse}")
 
+# Die Starterkiste hat je Werkstoffklasse Richtwerte (Alu schneller, Edelstahl langsamer als
+# Stahl); die Testkiste bleibt bei den Werten für alle Werkstoffe (2026-11-28).
+start = {w.nummer: w for w in wz.starterkiste()}
+test = {w.nummer: w for w in wz.testkiste()}
+vc = {k: start[1].einsaetze(k)[0].vc for k in ("1.0038", "1.4301", "3.2315")}
+pruefe(vc["1.4301"] < vc["1.0038"] < vc["3.2315"], f"Starterkiste T1 vc je Werkstoff: {vc}")
+pruefe(
+    all(list(w.schnittwerte) == [wz.ALLE] for w in test.values()),
+    "Testkiste nicht mehr nur „alle Werkstoffe“",
+)
+
 sprache.setze_sprache(vorher)
 if fehler:
     raise AssertionError("\n".join(fehler))
