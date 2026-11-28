@@ -801,18 +801,35 @@ def _hoeher_weiter(punkte, i, quader, weite):
         return
     a, b, p = punkte[i], punkte[j], punkte[j + 1]
     oben = max(punkte[k].z for k in range(i + 1, j + 1))
-    if p.z > oben - 1.0:
+    hoehe = p.z
+    if p.eintauchen and p.z < b.z < oben - 1.0:
+        # Taucht die Bahn dort ein, beginnt bei p ihr Material: hinüber auf der Höhe, bis zu der
+        # sie selbst im Eilgang hinab ging (ihr Sicherheitsabstand), nicht auf p. Sonst fuhr der
+        # Fräser mit der Stirn auf der geplanten Oberfläche im Freivorschub von Bohrung zu Bohrung
+        # („Bohrung fräsen“ am Flansch, Bahn-Durchsicht 2026-11-28).
+        hoehe = b.z
+    if hoehe > oben - 1.0:
         return  # kaum tiefer als das Abheben: nichts zu holen
-    von, nach = (a.x, a.y, p.z), (b.x, b.y, p.z)
+    von, nach = (a.x, a.y, hoehe), (b.x, b.y, hoehe)
     if _frei(quader, von, nach, weite, fertig_zaehlt=True, enden_gelten=True):
         weg = [(b.x, b.y)]
     else:
-        ueber = 2.0 * (oben - p.z) + math.hypot(b.x - a.x, b.y - a.y)
+        ueber = 2.0 * (oben - hoehe) + math.hypot(b.x - a.x, b.y - a.y)
         weg = _aussen_herum(quader, von, nach, weite, UMWEG_HOECHSTENS * ueber)
         if weg is None:
+            # Nur so hoch, wie das Material im Umkreis es verlangt (wie _unten_bleiben). Bis
+            # 0.404.0 bis zur Sicherheitshöhe: „Bohrung fräsen“ am Flansch je Bohrung bis z 24
+            # statt 22 über das Rohteil (z 20).
+            link = max(_hoechstes(quader, von, nach, weite) + LINK_LUFT, hoehe)
+            if link >= oben - GLEICH:
+                return
+            ersatz = [bn.Punkt(True, a.x, a.y, link), bn.Punkt(True, b.x, b.y, link)]
+            if b.z < link - GLEICH:
+                ersatz.append(b)
+            punkte[i + 1 : j + 1] = ersatz
             return
-    punkte[i + 1 : j + 1] = [bn.Punkt(True, a.x, a.y, p.z)] + [
-        bn.Punkt(False, x, y, p.z) for x, y in weg
+    punkte[i + 1 : j + 1] = [bn.Punkt(True, a.x, a.y, hoehe)] + [
+        bn.Punkt(False, x, y, hoehe) for x, y in weg
     ]
 
 

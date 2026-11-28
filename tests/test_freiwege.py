@@ -14,6 +14,7 @@ ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ADDON)
 
 import FreeCAD
+import numpy as np
 import Part
 
 from camaddon import bahn as bn
@@ -130,6 +131,44 @@ pruefe(
     [(p.eilgang, round(p.z, 3)) for p in tiefer[:4]]
     == [(True, 30.0), (True, 12.0), (True, 5.0 + fw.LINK_LUFT), (False, 4.0)],
     f"tiefer im Eilgang: {[(p.eilgang, round(p.z, 3)) for p in tiefer]}",
+)
+# Höher weiter mit Eintauchen („Bohrung fräsen“ von einer durchgehenden Bohrung zur nächsten,
+# die oben am Rohteil z 10 beginnt): hinüber auf der Höhe, bis zu der die Bahn selbst im Eilgang
+# hinab ging (z 12), nicht mit der Stirn auf dem Rohteil (z 10); dann taucht sie 2 mm ein. Bis
+# 0.404.0 fuhr der Freivorschub am Flansch genau auf der geplanten Oberfläche.
+hoeher = [
+    P(True, 10, 20, 20),
+    P(True, 10, 20, -1),
+    P(False, 12, 20, -1),
+    P(True, 12, 20, 20),
+    P(True, 30, 20, 20),
+    P(True, 30, 20, 12),
+    P(False, 30, 20, 10, True),
+    P(False, 32, 20, 10),
+]
+gelocht = quader()
+gelocht.h[np.hypot(gelocht.x[:, None] - 11, gelocht.y[None, :] - 20) < 8] = -np.inf
+weiter, _w = fw.schneller(hoeher, form, gelocht, VF)
+quer = [
+    round(p.z, 3)
+    for p in weiter
+    if not p.eilgang and not p.eintauchen and 12 < p.x <= 30 + 1e-6 and p.z < 19
+]
+pruefe(
+    quer and min(quer) >= 12.0 - 1e-6 and not any(p.z == 20 and p.x == 30 for p in weiter),
+    f"höher weiter mit Eintauchen: {[(p.eilgang, round(p.x, 1), round(p.z, 2)) for p in weiter]}",
+)
+# Steht rundum noch Material bis z 16 (nur um die zweite Bohrung bis 10 geräumt): nur 2 mm darüber
+# (LINK_LUFT), nicht bis z 20 – gerade nicht frei, außen herum auch nicht.
+gelocht = quader()
+gelocht.h[:] = 16.0
+gelocht.h[np.hypot(gelocht.x[:, None] - 30, gelocht.y[None, :] - 20) < 8] = 10.0
+gelocht.h[np.hypot(gelocht.x[:, None] - 11, gelocht.y[None, :] - 20) < 8] = -np.inf
+weiter, _w = fw.schneller(hoeher, form, gelocht, VF)
+ueber = sorted({round(p.z, 3) for p in weiter if p.eilgang and 12 <= p.x <= 30 and p.z > 12.5})
+pruefe(
+    ueber == [16.0 + fw.LINK_LUFT] and not any(p.z == 20 and p.x == 30 for p in weiter),
+    f"höher weiter über die Rippe: {[(p.eilgang, round(p.x, 1), round(p.z, 2)) for p in weiter]}",
 )
 ganz_flach = quader()
 ganz_flach.h[:] = 5.0
@@ -279,7 +318,6 @@ pruefe(len(fw._ohne_rueckweg(wandfahrt)) == 4, "die Wandfahrt ist weg")
 # --- Das Fertigteil: kein Material für den Freivorschub, aber ein Hindernis --------------------
 # Mit `quader.soll` (so ruft fuer_operation) zählt eine fertige Wand nicht als Material, vor dem
 # langsam gefahren wird. Zwei Folgen davon, in der Gegenprüfung am 2026-11-13 gefunden:
-import numpy as np  # noqa: E402
 
 
 def mit_fertigteil(steht, fertig, oben):
