@@ -146,6 +146,7 @@ class _Lage3D(rb._Lage):
     # Eine Zwischenlage von unten (_ringe_streifen): Wo ein Ring fährt, ist schon an der genauen
     # Grenze entschieden – der Streifen ist oft schmaler als eine Zelle, das Raster sähe ihn nicht.
     streifen = False
+    runde_durch_luft = True  # die Runde ums Teil hängt an das Stück davor an
 
     def _schneidet(self, x, y, streng=False):
         if self.streifen:

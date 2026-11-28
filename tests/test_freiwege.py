@@ -294,8 +294,45 @@ durch = [
     (round(a.x, 1), round(b.x, 1), round(min(a.z, b.z), 1))
     for a, b in zip(neu_r, neu_r[1:], strict=False)
     if min(a.x, b.x) < 58.0 and max(a.x, b.x) > 42.0 and min(a.z, b.z) < 4.0 - 1e-6
+    # Im Rohteil (y 0 … 100, der Fräser R 6): Außen um das Rohteil herum steht keine Rippe.
+    and max(a.y, b.y) > -6.0 and min(a.y, b.y) < 106.0
 ]
 pruefe(not durch, f"quer durch die fertige Rippe: {durch}")
+# Seit 0.398.1 außen um das Rohteil herum statt abheben (_aussen_herum; Manuel, 2026-11-28: „so
+# wie das da oben ausschaut fährt der fräser sehr oft weg und wieder hin das ist unnötig“): auf
+# z 2 hinaus neben das Rohteil (R + RAND + 1 = 8 mm daneben), an ihm entlang, wieder hinein.
+herum = [(round(p_.x, 1), round(p_.y, 1), round(p_.z, 1)) for p_ in neu_r]
+pruefe(max(z_ for _x, _y, z_ in herum) < 4.0, f"außen herum: hebt doch ab {herum}")
+pruefe((20.0, -8.0, 2.0) in herum and (80.0, -8.0, 2.0) in herum, f"außen herum: {herum}")
+# Ist der Weg außen herum viel länger als das Abheben, bleibt das Abheben.
+kurz_hoch = [
+    P(False, 10.0, 50.0, 2.0),
+    P(False, 44.0, 50.0, 2.0 + 0.0),
+    P(True, 44.0, 50.0, 6.0),
+    P(True, 56.0, 50.0, 6.0),
+    P(False, 56.0, 50.0, 2.0, True),
+    P(False, 90.0, 50.0, 2.0),
+]
+rippe2 = mit_fertigteil(
+    lambda x: (x >= 49.5) & (x <= 50.5), lambda x: (x >= 49.5) & (x <= 50.5), 4.0
+)
+neu_k, _weg = fw.schneller(kurz_hoch, ff.scheibe(1.0), rippe2, 1000.0)
+pruefe(max(p_.z for p_ in neu_k) > 4.0, "kurzer Sprung über die Rippe: fährt außen herum")
+# Im Nebenrechner sieht der Quader nur einen Ausschnitt: Was neben ihm noch im Rohteil liegt,
+# kennt er nicht – ein Weg hinaus, den er nicht ganz sieht, gilt nicht als frei.
+aus = rm.Quader(0.0, 30.0, 40.0, 60.0, -20.0, 4.0, 0.5)
+aus.h = np.zeros_like(aus.h)
+aus.soll = np.zeros_like(aus.h)
+aus.kasten = (0.0, 100.0, 0.0, 100.0)
+pruefe(
+    fw._aussen_herum(aus, (20.0, 50.0, 2.0), (25.0, 50.0, 2.0), 7.0, 1e9)
+    in (None, [(-8.0, 50.0), (25.0, 50.0)])
+    or all(
+        abs(y_ - 50.0) < 1e-6
+        for _x, y_ in fw._aussen_herum(aus, (20.0, 50.0, 2.0), (25.0, 50.0, 2.0), 7.0, 1e9)
+    ),
+    "Ausschnitt: Weg durch nicht Gesehenes",
+)
 pruefe(
     max(p.z for p in neu_r) <= 4.0 + fw.LINK_LUFT + 1e-6,
     f"über die Rippe nur so hoch wie nötig: {max(p.z for p in neu_r)}",

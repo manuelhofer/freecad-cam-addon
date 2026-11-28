@@ -58,12 +58,14 @@ VERTEILT_AB = 2000
 STUECKE_JE_ARBEITER = 2  # wer früher fertig ist, nimmt das nächste
 
 
-def _frei(q, a, b, weite, fertig_zaehlt=False):
+def _frei(q, a, b, weite, fertig_zaehlt=False, enden_gelten=False):
     """Steht im Umkreis `weite` (Radius + RAND) um den Weg a → b (die Spitze) nichts über der
     Spitze? Für die Frage „Freivorschub?“ zählt das Fertigteil (`q.soll`) nicht als Material –
     außer dort, wo der Fräser bis auf eine Zelle an eine fertige Wand herankommt. Mit
     `fertig_zaehlt` zählt es ganz: für einen neuen Weg, der nirgends anstoßen darf
-    (_unten_bleiben)."""
+    (_unten_bleiben). Mit `enden_gelten` zählt nicht, was hinter dem Anfang oder hinter dem Ende
+    liegt (am nächsten zu a oder zu b selbst): Dort steht der Fräser in der Bahn ohnehin – die
+    Wand, an der er eben noch schnitt, sperrt den Weg von ihr weg nicht."""
     z = min(a[2], b[2])
     x0, x1 = min(a[0], b[0]) - weite, max(a[0], b[0]) + weite
     y0, y1 = min(a[1], b[1]) - weite, max(a[1], b[1]) + weite
@@ -92,6 +94,8 @@ def _frei(q, a, b, weite, fertig_zaehlt=False):
     else:
         t = np.zeros_like(gx)
     abstand = np.hypot(gx - (a[0] + t * dx), gy - (a[1] + t * dy))
+    if enden_gelten:
+        hoch = hoch & (t > 0.0) & (t < 1.0)
     if bool((hoch & (abstand <= weite)).any()):
         return False
     if fertig is not None and fertig.any():
@@ -348,10 +352,11 @@ def abtrag_stueck(x, y, h, z, schritt, punkte, form):
     return q.h
 
 
-def abfahren_stueck(x, y, h, z, schritt, punkte, form, weite, soll=None):
+def abfahren_stueck(x, y, h, z, schritt, punkte, form, weite, soll=None, kasten=None):
     """Auf einem Nebenrechner: _abfahren für ein Stück der Bahn, vom Materialstand (x, y, h) vor
     ihm aus – (seine Punkte, verändert, und seine Sätze)."""
     q = _ausschnitt(x, y, h, z, schritt, soll)
+    q.kasten = kasten  # das ganze Rohteil – für den Weg außen herum (_aussen_herum)
     punkte = list(punkte)
     saetze = _abfahren(punkte, form, q, weite, im_stueck=True)
     return punkte, saetze
@@ -422,6 +427,12 @@ def _abfahren_verteilt(punkte, form, quader, weite):
                     form,
                     weite,
                     soll_von(f),
+                    (
+                        float(quader.x[0]),
+                        float(quader.x[-1]),
+                        float(quader.y[0]),
+                        float(quader.y[-1]),
+                    ),
                 )
                 for stand, teil, f in zip(staende, teile, fenster, strict=True)
             ],
@@ -632,7 +643,7 @@ def _tiefste_spitze(q, stelle, form):
     return float(np.max(q.h[i0:i1, j0:j1][nah] - form.hoehe(rho)))
 
 
-def _abheben(punkte, i):
+def _abheben(punkte, i, hoeher=False):
     """Hebt die Bahn nach dem Punkt i (im Vorschub) im Eilgang ab, fährt hinüber und hinab und
     taucht senkrecht auf derselben Höhe oder tiefer wieder ein? Dann der Index des letzten
     Eilgangs, sonst None."""
@@ -648,11 +659,138 @@ def _abheben(punkte, i):
     if j + 1 >= len(punkte):
         return None  # das Ende der Bahn: hinauf bleibt
     b, p = punkte[j], punkte[j + 1]
-    if p.bogen is not None or math.hypot(p.x - b.x, p.y - b.y) > GLEICH or p.z > a.z + GLEICH:
+    if p.bogen is not None or math.hypot(p.x - b.x, p.y - b.y) > GLEICH:
+        return None
+    if (p.z > a.z + GLEICH) != hoeher:  # `hoeher`: nur, wenn es danach höher weitergeht
         return None
     if any(punkte[k].z < a.z - GLEICH for k in range(i + 1, j)):
         return None
     return j
+
+
+UMWEG_HOECHSTENS = 2.5  # so viel länger als hinauf, hinüber, hinab darf der Weg außen herum sein
+UMWEG_RAND = 1.0  # mm – so weit über `weite` hinaus neben dem Rohteil
+
+
+def _aussen_herum(q, von, nach, weite, hoechstens):
+    """Ein Weg auf der Höhe von `von` um das Rohteil herum nach `nach` ([(x, y)] ohne den Anfang,
+    mit dem Ende) – oder None: von `von` gerade hinaus neben das Rohteil, dort am Rohteil entlang
+    (Abstand `weite` + UMWEG_RAND – neben dem Rohteil steht nichts), gegenüber von `nach` wieder
+    hinein. Jedes Stück muss frei sein (_frei, das Fertigteil zählt), der ganze Weg höchstens
+    `hoechstens` lang. Von den beiden Richtungen um das Rohteil die kürzere, die geht."""
+    m = weite + UMWEG_RAND
+    ganz = getattr(q, "kasten", None)  # im Nebenrechner ist q nur ein Ausschnitt
+    if ganz is None:
+        ganz = (float(q.x[0]), float(q.x[-1]), float(q.y[0]), float(q.y[-1]))
+    x0, x1, y0, y1 = ganz[0] - m, ganz[1] + m, ganz[2] - m, ganz[3] + m
+    eine = float(q.x[1] - q.x[0])
+
+    def gedeckt(p, r):
+        """Sieht q alles, was um den Weg p → r im Rohteil liegt? (Ein Ausschnitt sieht nur sich:
+        Was neben ihm noch im Rohteil liegt, hielte _frei für Luft.)"""
+        ax = max(min(p[0], r[0]) - weite, ganz[0]), min(max(p[0], r[0]) + weite, ganz[1])
+        ay = max(min(p[1], r[1]) - weite, ganz[2]), min(max(p[1], r[1]) + weite, ganz[3])
+        if ax[0] > ax[1] or ay[0] > ay[1]:
+            return True  # ganz neben dem Rohteil
+        return (
+            ax[0] >= float(q.x[0]) - eine
+            and ax[1] <= float(q.x[-1]) + eine
+            and ay[0] >= float(q.y[0]) - eine
+            and ay[1] <= float(q.y[-1]) + eine
+        )
+
+    z = von[2]
+
+    def hinaus(p):
+        """Die vier Punkte auf dem Rahmen gerade neben p, der nächste zuerst."""
+        wahl = [(x0, p[1]), (x1, p[1]), (p[0], y0), (p[0], y1)]
+        return sorted(wahl, key=lambda r: math.hypot(r[0] - p[0], r[1] - p[1]))
+
+    ecken = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+    def lage(r):
+        """Wo der Punkt r auf dem Rahmen liegt: Weg ab der Ecke (x0, y0) gegen den Uhrzeigersinn."""
+        b, h = x1 - x0, y1 - y0
+        if abs(r[1] - y0) < 1e-9:
+            return r[0] - x0
+        if abs(r[0] - x1) < 1e-9:
+            return b + r[1] - y0
+        if abs(r[1] - y1) < 1e-9:
+            return b + h + x1 - r[0]
+        return 2 * b + h + y1 - r[1]
+
+    umfang = 2 * ((x1 - x0) + (y1 - y0))
+    eck_lagen = [lage(e) for e in ecken]
+    beste, beste_laenge = None, hoechstens
+    for ra in hinaus(von)[:2]:
+        for rb in hinaus(nach)[:2]:
+            la, lb = lage(ra), lage(rb)
+            for richtung in (1, -1):
+                strecke = (lb - la) * richtung % umfang
+                # Die Ecken, die auf dem Weg von ra nach rb liegen, in Fahrtrichtung.
+                unterwegs = sorted(
+                    (((le - la) * richtung % umfang), e)
+                    for le, e in zip(eck_lagen, ecken, strict=True)
+                    if 1e-9 < (le - la) * richtung % umfang < strecke - 1e-9
+                )
+                weg = [ra, *[e for _l, e in unterwegs], rb, (nach[0], nach[1])]
+                laenge, p = 0.0, (von[0], von[1])
+                for r in weg:
+                    laenge += math.hypot(r[0] - p[0], r[1] - p[1])
+                    p = r
+                if laenge >= beste_laenge:
+                    continue
+                p, frei = (von[0], von[1]), True
+                for r in weg:
+                    if math.hypot(r[0] - p[0], r[1] - p[1]) > 1e-9 and not (
+                        gedeckt(p, r)
+                        and _frei(
+                            q,
+                            (p[0], p[1], z),
+                            (r[0], r[1], z),
+                            weite,
+                            fertig_zaehlt=True,
+                            enden_gelten=True,
+                        )
+                    ):
+                        frei = False
+                        break
+                    p = r
+                if frei:
+                    beste, beste_laenge = weg, laenge
+    if beste is None:
+        return None
+    # Doppelte Punkte heraus (von liegt schon auf dem Rahmen).
+    sauber, p = [], (von[0], von[1])
+    for r in beste:
+        if math.hypot(r[0] - p[0], r[1] - p[1]) > 1e-9:
+            sauber.append(r)
+            p = r
+    return sauber or None
+
+
+def _hoeher_weiter(punkte, i, quader, weite):
+    """Wie _unten_bleiben, wenn die Bahn nach dem Abheben höher weitergeht (die Zwischenlagen des
+    3D-Schruppens von unten nach oben): nur bis auf die neue Höhe hinauf und dort hinüber –
+    gerade oder außen um das Rohteil herum (_aussen_herum), wenn das frei ist."""
+    j = _abheben(punkte, i, hoeher=True)
+    if j is None:
+        return
+    a, b, p = punkte[i], punkte[j], punkte[j + 1]
+    oben = max(punkte[k].z for k in range(i + 1, j + 1))
+    if p.z > oben - 1.0:
+        return  # kaum tiefer als das Abheben: nichts zu holen
+    von, nach = (a.x, a.y, p.z), (b.x, b.y, p.z)
+    if _frei(quader, von, nach, weite, fertig_zaehlt=True, enden_gelten=True):
+        weg = [(b.x, b.y)]
+    else:
+        ueber = 2.0 * (oben - p.z) + math.hypot(b.x - a.x, b.y - a.y)
+        weg = _aussen_herum(quader, von, nach, weite, UMWEG_HOECHSTENS * ueber)
+        if weg is None:
+            return
+    punkte[i + 1 : j + 1] = [bn.Punkt(True, a.x, a.y, p.z)] + [
+        bn.Punkt(False, x, y, p.z) for x, y in weg
+    ]
 
 
 def _unten_bleiben(punkte, i, quader, weite):
@@ -666,20 +804,34 @@ def _unten_bleiben(punkte, i, quader, weite):
     aus der Tiefe bis über das Rohteil ab und wieder hinab (45 m), meist für ein paar Zentimeter."""
     j = _abheben(punkte, i)
     if j is None:
+        _hoeher_weiter(punkte, i, quader, weite)
         return
     a, b = punkte[i], punkte[j]
     von, nach = (a.x, a.y, a.z), (b.x, b.y, a.z)
     # Mit dem Fertigteil als Hindernis: Bis 0.366.1 zählte eine fertige Rippe hier nicht (die
     # Frage war die des Freivorschubs) – der Weg ging in der Tiefe quer durch sie hindurch
     # (Gegenprüfung, nachgestellt am 2026-11-13; so seit 0.348.2).
-    if _frei(quader, von, nach, weite, fertig_zaehlt=True):
+    if _frei(quader, von, nach, weite, fertig_zaehlt=True, enden_gelten=True):
         ersatz = [bn.Punkt(False, b.x, b.y, a.z)]
         if b.z < a.z - GLEICH:
             ersatz.append(b)  # tiefer war Luft: im Eilgang dorthin, wie die Strategie es wollte
         punkte[i + 1 : j + 1] = ersatz
         return
-    # Nicht frei: nur so hoch, wie das Material im Umkreis es verlangt.
+    # Nicht frei – aber vielleicht außen herum: Neben dem Rohteil ist Luft. Manuel, 2026-11-28, an
+    # seiner Leiste mit Schrägen (zwei Streifen je Lage, einer vorn, einer hinten): „man fährt
+    # einfach nur von der einen seite an … das ist sozusagen immer eine kreisfahrt … so wie das da
+    # oben ausschaut fährt der fräser sehr oft weg und wieder hin das ist unnötig“ – dort hob das
+    # 3D-Schruppen 46-mal 21 mm ab, um auf die andere Seite des Teils zu kommen.
     oben = max(punkte[k].z for k in range(i + 1, j + 1))
+    ueber = 2.0 * (oben - a.z) + math.hypot(b.x - a.x, b.y - a.y)
+    umweg = _aussen_herum(quader, von, nach, weite, UMWEG_HOECHSTENS * ueber)
+    if umweg is not None:
+        ersatz = [bn.Punkt(False, x, y, a.z) for x, y in umweg]
+        if b.z < a.z - GLEICH:
+            ersatz.append(b)
+        punkte[i + 1 : j + 1] = ersatz
+        return
+    # Nicht frei: nur so hoch, wie das Material im Umkreis es verlangt.
     link = max(_hoechstes(quader, von, nach, weite), a.z) + LINK_LUFT
     if link >= oben - GLEICH:
         return

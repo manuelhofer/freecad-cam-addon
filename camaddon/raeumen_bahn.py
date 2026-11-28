@@ -1030,6 +1030,8 @@ class _Lage:
         # st.eintauchen: Dort gehört das Vorbohrloch hin.
         self.eintauch_ort = None
 
+    runde_durch_luft = False  # 3D-Schruppen: _runde_durch_die_luft
+
     def hinab_im_freien(self, p):
         """Senkrecht hinab an `p`, wo unter der Stirn nichts mehr steht (ein Vorbohrloch): der
         Anfang einer Lage ohne Helix und ohne Rampe – wie der Zweig „nichts unter der Stirn“ in
@@ -1151,6 +1153,8 @@ class _Lage:
                 # Raster stehen ließ (an der Kuppel quer hinein 2,2 statt 1,7 ae).
                 start = self._schwenke_ein(ring, start)
             laeufe.append((np.arange(start, start + n + 1) % n, False))
+        elif ring.geschlossen and (rund := self._runde_durch_die_luft(ring, drin, nur)) is not None:
+            laeufe.append((np.arange(rund, rund + n + 1) % n, False))
         elif ring.geschlossen:
             luecke = int(np.flatnonzero(~drin)[0])
             for von, bis in vb._stuecke(np.roll(drin, -luecke)):
@@ -1185,6 +1189,33 @@ class _Lage:
             self._lauf(ring, stellen, hinten, ring.geschlossen and len(stellen) == n + 1)
         self.st.ringe += 1
         return 1
+
+    def _runde_durch_die_luft(self, ring, drin, nur):
+        """Ein geschlossener Ring, der nur ein kurzes Stück durch die Luft führt (neben dem
+        Rohteil, schon Geräumtes), während die Spitze unten gleich daneben steht: die Stelle, an
+        der er als ganze Runde beginnt – sonst None (dann in Läufen, jeder von der Lücke aus).
+        Manuel, 2026-11-28, an der Leiste mit Schrägen: „man fährt einfach nur von der einen
+        seite an … das ist sozusagen immer eine kreisfahrt … so wie das da oben ausschaut fährt
+        der fräser sehr oft weg und wieder hin das ist unnötig“ – das Vorstück am einen Ende
+        endete 3 mm neben der Runde, die Runde begann 100 mm weiter an ihrer Lücke am anderen."""
+        if not self.runde_durch_luft or not self.unten or self.ort is None:
+            return None
+        x, y = ring.proben.x, ring.proben.y
+        luft = ~drin
+        darf = self.feld.im_raster(x, y)
+        darf &= self.feld.bei(self.erlaubt, x, y)
+        if nur is not None:
+            darf &= nur
+        if not darf[luft].all():
+            return None  # die Lücke ist gesperrt, nicht leer
+        stuecke = np.hypot(np.diff(np.append(x, x[0])), np.diff(np.append(y, y[0])))
+        if float(stuecke[luft].sum()) > RUNDE_LUFT * float(stuecke.sum()):
+            return None
+        start = int(np.argmin(np.where(drin, np.hypot(x - self.ort[0], y - self.ort[1]), np.inf)))
+        weg = math.hypot(x[start] - self.ort[0], y[start] - self.ort[1])
+        if weg > 2.0 * self.w.zeilenabstand + self.schritt:
+            return None  # nicht daneben: _lauf hinge sie nicht an
+        return start
 
     def _schneidet(self, x, y, streng=False):
         """Trifft die Stirn an den Stellen (x, y) irgendwo noch Rohteil, das auf dieser Lage weg
@@ -3254,6 +3285,7 @@ def _naechster_zuerst(ablauf, ringe, eng, kennung, nur=None, luft=False):
         )
 
 
+RUNDE_LUFT = 0.25  # so viel einer Runde darf durch die Luft führen (_runde_durch_die_luft)
 GEODAETISCH_UMLAEUFE = 16  # höchstens so oft hin und zurück über das Raster
 _GROSS = 1e7  # trennt die Abschnitte einer Zeile beim gleitenden Minimum
 _UNERREICHT = 1e6
