@@ -2974,6 +2974,7 @@
     "s3.eigenschaft.grenzwinkel": "Steil/Flach: Wo es steiler ist (Grad), fährt er Höhenlinien, wo es flacher ist, Zeilen; 0: nur Zeilen.",
     "s3.eigenschaft.winkel": "Zeilen im Winkel: so viele Grad zu X laufen die Zeilen, wenn die Richtung „winkel“ ist (0: längs X, 90: längs Y). Mit Steil/Flach wie sonst Höhenlinien an den steilen Stellen.",
     "s3.eigenschaft.einseitig": "Einseitig: Die Zeilen laufen alle in dieselbe Richtung (zurück im Eilgang knapp über dem Teil) statt im Zickzack – in jeder Zeile gleiche Schnittbedingungen; dauert länger. Gilt für Zeilen (längs X, längs Y, im Winkel).",
+    "s3.eigenschaft.stufen": "Zustellung je Stufe (mm): Die Bahnen fahren vor dem fertigen Maß mehrmals mit je so viel mehr Aufmaß – parallel zur Fläche, von oben nach unten (entlang einer Schräge statt in Höhenlagen). 0: nur das fertige Maß.",
     "s3.eigenschaft.bodenrunde": "Zum Schluss eine Runde auf dem Teilboden: Die Kugel fährt am Ende einmal um die Unterkante der gewählten Flächen, die Spitze genau auf dem Teilboden (nie darunter) – der Rest an der Unterkante wird so klein, wie es mit dieser Kugel geht.",
     "s3.eigenschaft.hoehenlinien": "Höhen mit Höhenlinien (Ergebnis).",
     "s3.eigenschaft.umlaeufe": "Umläufe der Spirale (Ergebnis).",

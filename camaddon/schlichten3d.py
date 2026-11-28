@@ -149,6 +149,7 @@ class Schlichten3D(PathOp.ObjectOp):
             ("App::PropertyAngle", "Winkel", tr("s3.eigenschaft.winkel")),
             ("App::PropertyBool", "Einseitig", tr("s3.eigenschaft.einseitig")),
             ("App::PropertyBool", "Bodenrunde", tr("s3.eigenschaft.bodenrunde")),
+            ("App::PropertyLength", "Stufen", tr("s3.eigenschaft.stufen")),
             ("App::PropertyBool", "Randgang", tr("s5p.eigenschaft.randgang")),
             ("App::PropertyLength", "BahnGrathoehe", tr("s5p.eigenschaft.bahngrat")),
             ("App::PropertyLength", "Sicherheitsabstand", tr("pf.eigenschaft.sicherheit")),
@@ -378,6 +379,7 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         eintauchen=eintauchen,
         davor=form_davor(obj),
         gleichlauf=sp.fuer_m3(True, obj.ToolController),
+        stufen=float(getattr(obj, "Stufen", 0.0) or 0.0),
         **weiter,
         **(
             dict(
@@ -507,6 +509,7 @@ def bahn_fuer(
     vorschlichten_bis=None,
     vorschlichten_aufmass=VORSCHLICHTEN_AUFMASS,
     nur_vorschlichten=False,
+    stufen=0.0,
 ):
     """Die Bahn „3D-Schlichten“ über die Flächen `flaechen` des Modells – mit `davor` (Form des
     Fräsers davor) nur der Rest; `gleichlauf` False: die Höhenlinien mit dem Material links (M4).
@@ -566,9 +569,24 @@ def bahn_fuer(
                 return fertig
             return hb.hintereinander(vor, fertig)
         richtung = "auto"
+    umlauf, kasten = False, None
+    if richtung == "auto" and davor is None:
+        # Alles Gewählte läuft gerade in einer Richtung durch: gerade Zeilen dort entlang, als
+        # Umlauf im Gleichlauf – auch wo es steil ist (keine Höhenlinien quer dazu).
+        laengs = sb.laengsrichtung(form_teil, list(flaechen))
+        if laengs is not None:
+            umlauf, grenzwinkel = True, 0.0
+            if min(laengs, 180.0 - laengs) < 0.5:
+                richtung, kasten = "x", tuple(_rohteil)
+            elif abs(laengs - 90.0) < 0.5:
+                richtung, kasten = "y", tuple(_rohteil)
+            else:
+                richtung, winkel = sb.WINKEL, laengs
     werte = sb.Schlichtwerte(
         form=form,
         oben=oben,
+        umlauf=umlauf,
+        rohteil=kasten,
         sicher=sicher,
         grathoehe=grathoehe,
         aufmass=aufmass,
@@ -585,7 +603,13 @@ def bahn_fuer(
         davor=davor,
         gleichlauf=gleichlauf,
     )
-    return sb.planen(form_teil, list(flaechen), werte, toleranz)
+    fertig = sb.planen(form_teil, list(flaechen), werte, toleranz)
+    if stufen and stufen > 0:
+        # In Zustellungen parallel zur Fläche (sb.in_stufen) – entlang der Schräge statt Lagen.
+        return sb.in_stufen(
+            lambda w_: sb.planen(form_teil, list(flaechen), w_, toleranz), werte, fertig, stufen
+        )
+    return fertig
 
 
 def vorschau(job, modell, form, grathoehe, flaechen, **weiter):

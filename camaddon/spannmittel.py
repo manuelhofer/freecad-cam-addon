@@ -690,7 +690,6 @@ def _teile(sm, auf, box, z):
 def koerper_im_job(job):
     """Das Spannmittel des Jobs in Koordinaten des Grundjobs, die Backen am Rohteil – None ohne
     Aufspannung oder Rohteil."""
-    import FreeCAD
 
     from . import reichweite as rw
 
@@ -699,7 +698,21 @@ def koerper_im_job(job):
     rohteil = getattr(stock, "Shape", None)
     if auf is None or rohteil is None or rohteil.isNull():
         return None
-    box = rohteil.BoundBox
+    return _um_den_kasten(auf, rohteil.BoundBox)
+
+
+def koerper_am_kasten(auf, kasten):
+    """Das Spannmittel der Aufspannung `auf` um den Kasten (xmin, ymin, zmin, xmax, ymax, zmax),
+    die Backen an ihm – wie koerper_im_job, bevor es einen Job gibt (Schritt 1 des Assistenten
+    zeigt so, worin das Teil gleich steckt)."""
+    import FreeCAD
+
+    return _um_den_kasten(auf, FreeCAD.BoundBox(*[float(wert) for wert in kasten]))
+
+
+def _um_den_kasten(auf, box):
+    import FreeCAD
+
     form = koerper(auf, box)
     mx, my, mz = rohteil_mitte(auf, box)
     platz = FreeCAD.Placement()

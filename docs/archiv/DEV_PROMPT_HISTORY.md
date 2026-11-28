@@ -12,6 +12,43 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-04 schraegen-entlang-fahren-schritt1
+
+### EINGELESEN
+- Manuel, 2026-11-28, zum Bild des 3D-Schruppens an „testteil schräge“: „die werkzeugwege da oben auf dem
+  bild sehen sehr wirr aus .. das ist nicht nötig … so wie das da oben ausschaut fährt der fräser sehr oft
+  weg und wieder hin das ist unnötig“; „eine 3 achs fräse kann auch drei achsen fahten es sind IMMER gerade
+  fahrwege“; „es gibt keinerlei grund die werkzeugbahn so aufzubauen … einfach entlang der schräge fahren“;
+  „generell bei schrägen das geht meistens mit einem radien fräser indem man entlang fährt“; „warum fährst
+  du das nicht sozuusagen in einem U ??? im gleichlauf ??“; zum 3D-Schlichten: „warum is das so zickzack ???“
+- Zum Schritt 1: „warum ist das obere weiter ausgegraut und unten nicht ??“; „ich hab jetzt mal den schunk
+  ausgewält ... bekommen wir das hin das der angezeigt wird ??? und das das bauteil dann a auch drinnen
+  eingerspannt ist“. Zum Schritt Flächen: „was für ne tasche ???“
+
+### GEÄNDERT
+- freiwege: statt abzuheben außen um das Rohteil herum (_aussen_herum), auch auf eine höhere Lage
+  (_hoeher_weiter); Anfang und Ende eines Wegs gelten als frei (dort steht der Fräser ohnehin). Im
+  Nebenrechner kennt der Ausschnitt den Kasten des ganzen Rohteils. Am Testteil: Eilgang 2928 → 171 mm.
+- raeumen_bahn/schruppen3d_bahn: Eine Runde, die nur ein kurzes Stück durch die Luft führt, hängt an das
+  Stück davor an (_runde_durch_die_luft; nur 3D-Schruppen).
+- schlichten3d_bahn: laengsrichtung() – läuft alles Gewählte gerade in einer Richtung durch, nimmt „auto“
+  gerade Zeilen dort entlang, als Umlauf im Gleichlauf (_im_umlauf, _ums_ende), ohne Höhenlinien.
+  in_stufen()/Eigenschaft „Stufen“: dieselben Bahnen in Zustellungen parallel zur Fläche (grob), dann fein;
+  noch von keinem Vorschlag benutzt.
+- Schritt 1: „Weiter“ oben geht, wann „Weiter“ unten geht; das gewählte Spannmittel steht schon ohne Job um
+  das Teil (spannmittel.koerper_am_kasten), die Spanntiefe im Feld.
+- taschen_wahl: hinter einer nach außen gewölbten Rundung liegt keine Tasche.
+- Neu: beispiele/testteil schräge.FCStd (Manuels Teil), szenario_testteil_schraege,
+  szenario_schritt1_spannmittel.
+
+### GEPRÜFT
+test_freiwege, test_schruppen3d, test_testteil, test_goldene_bahnen, test_pruefstand, test_schlichten3d,
+test_taschen_wahl, test_spannmittel; szenario_testteil_schraege, szenario_schritt1_spannmittel,
+szenario_beta_schritte – grün (Wochen-Build 26.11.).
+
+### OFFEN
+- Vorschlag für schräge Flächen auf „entlang fahren in Stufen mit dem Radienfräser“ umstellen (nach dem
+  Workflow „vorgehen“); „anderen Fräser wählen“ in der Fräser-Liste; Kehlnut.
 ## P-2026-11-28-03 antwort-kehlnut-und-testteil-schraege
 
 ### EINGELESEN

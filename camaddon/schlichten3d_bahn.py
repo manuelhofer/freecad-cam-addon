@@ -150,6 +150,10 @@ class Schlichtwerte:
     boden: float = -math.inf
     # Zum Schluss eine Runde mit der Spitze auf dem Teilboden (_bodenrunde) – nur auf Wahl.
     bodenrunde: bool = False
+    # Die Zeilen als Umlauf im Gleichlauf (_im_umlauf): eine Seite hin, um das Ende, die andere
+    # zurück – mit `rohteil` (x_von, x_bis, y_von, y_bis) ohne Abheben (_ums_ende).
+    umlauf: bool = False
+    rohteil: tuple = None
 
 
 @dataclass
@@ -176,6 +180,7 @@ class Schlichtbahn:
     # Runde auf dem Boden etwas wegnehmen, auch wenn das grobe Raster der Vorschau keinen Rest an
     # der Unterkante sieht (Rippe mit 80° Schräge: in der Vorschau keiner, fertig 0,22 mm).
     boden_erreicht: bool = False
+    stufen: int = 0  # Zustellungen vor der fertigen Bahn (in_stufen)
 
 
 @dataclass
@@ -461,6 +466,148 @@ def _ueber_dem_boden(alle, w):
     with np.errstate(invalid="ignore"):
         darunter = np.isfinite(alle) & (alle < grenze - BODEN_GLEICH)
     return np.where(darunter, grenze, alle), darunter
+
+
+def laengsrichtung(form_teil, namen):
+    """Laufen alle Flächen `namen` gerade in einer Richtung durch – Ebenen und Rundungen längs
+    einer Leiste, eine einzelne Schräge längs ihres Gefälles –, die Richtung im Grundriss in Grad
+    zu X (0 … 180), sonst None. Dann fährt das Schlichten gerade Zeilen in dieser Richtung
+    (Manuel, 2026-11-28: „generell bei schrägen das geht meistens mit einem radien fräser indem
+    man entlang fährt“; an der Leiste wählte „auto“ Kurven entlang der Fläche: „warum is das so
+    zickzack ???“)."""
+    import FreeCAD
+
+    achsen, normalen = [], []
+    for name in namen:
+        try:
+            flaeche = form_teil.getElement(name).Surface
+        except Exception:  # noqa: BLE001 – ein Netz (STL), ein fremder Name
+            return None
+        art = type(flaeche).__name__
+        if art == "Plane":
+            normalen.append(FreeCAD.Vector(flaeche.Axis))
+        elif art == "Cylinder":
+            achsen.append(FreeCAD.Vector(flaeche.Axis))
+        elif art == "SurfaceOfExtrusion":
+            achsen.append(FreeCAD.Vector(flaeche.Direction))
+        else:
+            return None
+    d = None
+    if achsen:
+        d = achsen[0]
+        if any(a.cross(d).Length > 1e-3 for a in achsen[1:]):
+            return None
+    else:
+        for i, n1 in enumerate(normalen):
+            for n2 in normalen[i + 1 :]:
+                if n1.cross(n2).Length > 1e-3:
+                    d = n1.cross(n2)
+                    break
+            if d is not None:
+                break
+        if d is None and normalen:
+            n = normalen[0]
+            d = FreeCAD.Vector(n.x, n.y, 0.0)  # eine Schräge allein: längs ihres Gefälles
+    if d is None or d.Length < 1e-9:
+        return None
+    d.normalize()
+    if any(abs(n.dot(d)) > 1e-3 for n in normalen) and (achsen or len(normalen) > 1):
+        return None
+    if math.hypot(d.x, d.y) < 0.2:
+        return None  # fast senkrecht: keine Zeilen
+    return math.degrees(math.atan2(d.y, d.x)) % 180.0
+
+
+STUFEN_GRAT = 0.3  # mm Grathöhe der Zustellungen vor der fertigen Bahn (grob)
+STUFEN_AUFMASS = 0.3  # mm über dem fertigen Maß endet die letzte Zustellung
+STUFEN_HOECHSTENS = 30  # so viele Zustellungen über der fertigen Fläche höchstens
+
+
+def in_stufen(planen_mit, werte, fertig, stufe):
+    """Die Bahn `fertig` (Schlichtbahn mit `werte`) mit Zustellungen davor: dieselben Bahnen mit
+    je `stufe` mm mehr Aufmaß, von oben nach unten – parallel zur Fläche, so viele, wie zwischen
+    der Oberkante des Rohteils (`werte.oben`) und der tiefsten Stelle der Bahn Platz haben. Was
+    davon über dem Rohteil läge, fällt weg (_ohne_luft). `planen_mit(werte)` rechnet eine Bahn.
+    Manuel, 2026-11-28, an der Leiste mit 6° Schräge (am tiefen Ende 10 mm Material): „es gibt
+    keinerlei grund die werkzeugbahn so aufzubauen [3D-Schruppen in Höhenlagen] einfach entlang
+    der schräge fahren“ – gerade Bahnen, X und Z zugleich, in Zustellungen statt Lagen."""
+    w = werte
+    if stufe <= 0:
+        return fertig
+    anzahl = int(math.ceil((w.oben - fertig.z_min) / stufe - 1e-6)) - 1
+    anzahl = min(max(anzahl, 0), STUFEN_HOECHSTENS)
+    hoch = w.oben + w.sicherheit
+    punkte, gefahren = [], 0
+    # Die Zustellungen grob (Zeilenabstand für STUFEN_GRAT), zuletzt eine mit STUFEN_AUFMASS über
+    # dem fertigen Maß: Die feine Bahn nimmt dann überall gleich wenig.
+    mehr = [k * stufe for k in range(anzahl, 0, -1)]
+    if stufe > STUFEN_AUFMASS + 1e-6:
+        mehr.append(STUFEN_AUFMASS)
+    grob = max(w.grathoehe, STUFEN_GRAT)
+    for zugabe in mehr:
+        try:
+            vor = planen_mit(
+                replace(w, aufmass=w.aufmass + zugabe, grathoehe=grob, bodenrunde=False)
+            )
+        except ValueError:
+            continue
+        teil = _ohne_luft(vor.punkte, w.oben, hoch)
+        if not any(not p.eilgang and p.z < w.oben - 1e-6 for p in teil):
+            continue  # ganz über dem Rohteil
+        punkte.extend(teil)
+        gefahren += 1
+    if not gefahren:
+        return fertig
+    punkte.extend(_ohne_luft(fertig.punkte, w.oben, hoch))
+    laenge = bn.laenge(punkte)
+    zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
+    return replace(fertig, punkte=punkte, laenge=laenge, zeit=zeit, stufen=gefahren)
+
+
+def _ohne_luft(punkte, oben, hoch):
+    """Die Bahn ohne die Stücke im Vorschub, auf denen die Spitze nicht unter `oben` (Oberkante
+    des Rohteils) kommt: dort im Eilgang auf `hoch` hinüber und im Eintauchvorschub hinab bis
+    `oben`, wo die Bahn ins Rohteil kommt. Bögen bleiben, wie sie sind."""
+    grenze = oben - 1e-6
+
+    def sprung(neu, ziel):
+        letzter = neu[-1]
+        if math.dist((letzter.x, letzter.y, letzter.z), (ziel.x, ziel.y, ziel.z)) < 1e-6:
+            return
+        z = max(hoch, letzter.z, ziel.z)
+        if abs(letzter.z - z) > 1e-9:
+            neu.append(bn.Punkt(True, letzter.x, letzter.y, z))
+        neu.append(bn.Punkt(True, ziel.x, ziel.y, z))
+        if ziel.z < z - 1e-9:
+            neu.append(bn.Punkt(False, ziel.x, ziel.y, ziel.z, True))
+
+    neu = [punkte[0]]
+    vor = punkte[0]
+    in_luft = False
+    for p in punkte[1:]:
+        gerade = not p.eilgang and p.bogen is None
+        if gerade and vor.z >= grenze and p.z >= grenze:
+            in_luft = True
+            vor = p
+            continue
+        if in_luft:
+            sprung(neu, vor)
+            in_luft = False
+        if gerade and (vor.z >= grenze) != (p.z >= grenze) and abs(p.z - vor.z) > 1e-9:
+            t = (oben - vor.z) / (p.z - vor.z)
+            q = replace(p, x=vor.x + t * (p.x - vor.x), y=vor.y + t * (p.y - vor.y), z=oben)
+            if vor.z >= grenze:  # von oben herein: bis q Luft
+                sprung(neu, q)
+                neu.append(p)
+            else:  # hinaus: ab q Luft
+                neu.append(q)
+                in_luft = True
+        else:
+            neu.append(p)
+        vor = p
+    if in_luft and neu[-1].z < hoch:
+        neu.append(bn.Punkt(True, neu[-1].x, neu[-1].y, hoch))
+    return neu
 
 
 def _nie_unter_dem_boden(bahn, w):
@@ -1145,11 +1292,16 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     zeilen = 0
     vorher = None  # (Zeile, Index am Ende) des vorigen Laufs
     rueckwaerts = False
-    for k in range(anzahl_v):
+    folge = [(k, None) for k in range(anzahl_v)]
+    if w.umlauf and not w.einseitig:
+        folge = _im_umlauf(maske, z, schritt, laengs_x, w.gleichlauf) or folge
+    for k, vorwaerts in folge:
         laeufe = _laeufe(maske[k], z[k], schritt)
         if not laeufe:
             continue
         zeilen += 1
+        if vorwaerts is not None:
+            rueckwaerts = not vorwaerts
         if rueckwaerts:
             laeufe = [(bis, von) for von, bis in reversed(laeufe)]
         for anfang, ende in laeufe:
@@ -1162,6 +1314,12 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
                 laenge += _verbinden(punkte, x0, y0, z0, w, raster)
             elif w.einseitig and vorher[0] != k:
                 laenge += _zurueck(punkte, vorher, (k, behalten[0]), z, u_werte, v_werte, w, xy)
+            elif vorwaerts is not None and vorher[0] != k:
+                ziel = (k, behalten[0])
+                aussen = _ums_ende(punkte, vorher, ziel, z, u_werte, v_werte, w, xy, laengs_x)
+                if aussen is None:
+                    aussen = _zurueck(punkte, vorher, ziel, z, u_werte, v_werte, w, xy)
+                laenge += aussen
             else:
                 laenge += _hinueber(punkte, vorher, (k, behalten[0]), z, u_werte, v_werte, w, xy)
             for i in behalten[1:]:
@@ -1171,13 +1329,97 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
                 punkte.append(punkt)
             z_min = min(z_min, float(np.min(z[k, idx])))
             vorher = (k, behalten[-1])
-        rueckwaerts = not rueckwaerts and not w.einseitig
+        if vorwaerts is None:
+            rueckwaerts = not rueckwaerts and not w.einseitig
     if not punkte:
         return None
     letzter = punkte[-1]
     punkte.append(bn.Punkt(True, letzter.x, letzter.y, w.sicher))
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
     return Schlichtbahn(punkte, zeilen, laengs_x, abstand, z_min, laenge, zeit, hoehen)
+
+
+def _im_umlauf(maske, z, schritt, laengs_x, gleichlauf):
+    """Die Zeilen als Umlauf: [(Zeile, vorwärts)] – jede Zeile so herum, dass sie im Gleichlauf
+    schneidet (das Material, die höhere Nachbarzeile, rechts vom Vorschub; mit `gleichlauf`
+    False links), abwechselnd eine hin und eine zurück, von außen nach innen: an einem Dach die
+    eine Seite hin, um das Ende, die andere zurück. None, wenn nicht beide Richtungen vorkommen
+    (eine einzige Schräge quer zu den Zeilen: dann im Zickzack wie sonst). Manuel, 2026-11-28:
+    „warum fährst du das nicht sozusagen in einem U ??? im gleichlauf ??“"""
+    hin, her, eben = [], [], []
+    n = len(maske)
+    for k in range(n):
+        if not _laeufe(maske[k], z[k], schritt):
+            continue
+        a, b = z[max(k - 1, 0)], z[min(k + 1, n - 1)]
+        beide = np.isfinite(a) & np.isfinite(b) & maske[k]
+        gefaelle = float(np.mean(b[beide] - a[beide])) if beide.any() else 0.0
+        if abs(gefaelle) < 1e-3:
+            eben.append(k)
+            continue
+        # Längs x: Vorschub +x, rechts liegt −y (die Zeile davor) – längs y: rechts liegt +x.
+        vor = (gefaelle < 0) if laengs_x else (gefaelle > 0)
+        (hin if vor == bool(gleichlauf) else her).append(k)
+    if not hin or not her:
+        return None
+    # Von außen nach innen: die Gruppe mit den höheren Zeilen von oben herab, die andere hinauf.
+    if sum(hin) / len(hin) > sum(her) / len(her):
+        hin.reverse()
+    else:
+        her.reverse()
+    folge = []
+    for i in range(max(len(hin), len(her))):
+        if i < len(hin):
+            folge.append((hin[i], True))
+        if i < len(her):
+            folge.append((her[i], False))
+    vor = not folge[-1][1]
+    for k in eben:  # der First, der Grund: zum Schluss, hin und her
+        folge.append((k, vor))
+        vor = not vor
+    return folge
+
+
+UMS_ENDE_STEIGT = 0.05  # mm darf die Hüllfläche hinter dem Ende einer Zeile noch steigen
+UMS_ENDE_LUFT = 1.0  # mm neben dem Rohteil läuft die Verbindung um das Ende einer Zeile
+
+
+def _ums_ende(punkte, von, nach, z, u_werte, v_werte, w, xy, laengs_x):
+    """Im Umlauf vom Ende (Zeile, Index) `von` zum Anfang `nach` der nächsten Zeile, ohne
+    abzuheben: in Zeilenrichtung hinaus neben das Rohteil (`w.rohteil`), dort quer hinüber, wieder
+    herein – das U. Gibt die Länge im Vorschub zurück; None, wenn das nicht frei ist (kein
+    Rohteil bekannt, das Teil geht hinter den Zeilen weiter, auf dem Weg hinaus steht etwas)."""
+    if w.rohteil is None:
+        return None
+    k0, i0 = von
+    k1, i1 = nach
+    R = w.form.radius
+    u_a, u_b = float(u_werte[i0]), float(u_werte[i1])
+    mitte = 0.5 * (float(u_werte[0]) + float(u_werte[-1]))
+    if (u_a > mitte) != (u_b > mitte):
+        return None  # nicht am selben Ende
+    r_von, r_bis = (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
+    if u_a > mitte:
+        u_aus = max(u_a, u_b, r_bis + R + UMS_ENDE_LUFT)
+        gitter = float(u_werte[-1])
+    else:
+        u_aus = min(u_a, u_b, r_von - R - UMS_ENDE_LUFT)
+        gitter = float(u_werte[0])
+    if abs(u_aus - gitter) > UMS_ENDE_LUFT + 1.0 or max(abs(u_aus - u_a), abs(u_aus - u_b)) > 4 * R:
+        return None  # hinter den Zeilen geht das Rohteil (und vielleicht das Teil) weiter
+    z0, z1 = float(z[k0, i0]), float(z[k1, i1])
+    for k, i, hoehe in ((k0, i0, z0), (k1, i1, z1)):
+        stueck = z[k, i:] if u_a > mitte else z[k, : i + 1]
+        if np.any(stueck[np.isfinite(stueck)] > hoehe + UMS_ENDE_STEIGT):
+            return None  # auf dem Weg hinaus steigt die Hüllfläche: dort steht etwas
+    laenge = 0.0
+    for u, k, hoehe in ((u_aus, k0, z0), (u_aus, k1, z1), (u_b, k1, z1)):
+        x, y = xy(u, float(v_werte[k]))
+        punkt = bn.Punkt(False, x, y, hoehe)
+        if bn.weg(punkte[-1], punkt) > 1e-9:
+            laenge += bn.weg(punkte[-1], punkt)
+            punkte.append(punkt)
+    return laenge
 
 
 def _bilinear(raster, x, y, stufe=None):

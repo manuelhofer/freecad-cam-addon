@@ -802,6 +802,17 @@ class BetaPanel(BearbeitungPanel):
                 self.felder_spannung["gespannt"].setText(dezimal(f"{auf.tiefe:g}"))
                 self._fuellt = False
                 self._rohteil_kurz_zeigen()
+        elif (
+            self.job is None
+            and auf is not None
+            and auf.spannmittel.art in sm.MIT_BACKEN
+            and not self.felder_spannung["gespannt"].text().strip()
+        ):
+            # Noch ohne Job: Die übliche Spanntiefe steht schon im Feld – so tief steckt das Teil
+            # im Bild in den Backen.
+            self._fuellt = True
+            self.felder_spannung["gespannt"].setText(dezimal(f"{auf.tiefe:g}"))
+            self._fuellt = False
         self._spannmittel_anbieten()
         self._tisch_zeigen()  # das Spannmittel steht im 3D um das Rohteil
 
@@ -1002,11 +1013,19 @@ class BetaPanel(BearbeitungPanel):
         # Mit gewähltem Spannmittel steht das Rohteil darin (sm.koerper_im_job, wie die Kollision
         # es nimmt) – sonst liegt es auf der Platte.
         auf = sm.aufspannung(self.job) if self.job is not None else None
-        if auf is None:
-            self._tisch.zeigen(box)
-        else:
+        gewaehlt = getattr(self, "_beta_aufspannung", None)
+        if auf is not None:
             job = self.job
             self._tisch.zeigen(box, repr(auf.als_dict()), lambda: sm.koerper_im_job(job))
+        elif gewaehlt is not None and gewaehlt.spannmittel is not None:
+            # Gewählt, bevor es den Job gibt: schon jetzt um das Teil, wie es liegt (Manuel,
+            # 2026-11-28: „ich hab jetzt mal den schunk ausgewählt … bekommen wir das hin das der
+            # angezeigt wird ??? und das das bauteil dann auch drinnen eingespannt ist“).
+            self._tisch.zeigen(
+                box, repr(gewaehlt.als_dict()), lambda: sm.koerper_am_kasten(gewaehlt, box)
+            )
+        else:
+            self._tisch.zeigen(box)
 
     def _tisch_kasten(self):
         """(xmin, ymin, zmin, xmax, ymax, zmax) dessen, was auf dem Tisch liegt: das Rohteil des
@@ -1093,6 +1112,13 @@ class BetaPanel(BearbeitungPanel):
 
     def _knoepfe_beschriften(self):
         super()._knoepfe_beschriften()
+        # „Weiter“ oben geht, wann „Weiter“ unten geht (Manuel, 2026-11-28: „warum ist das obere
+        # weiter ausgegraut und unten nicht ??“ – oben wartete es noch auf einen Job, den erst
+        # „Weiter“ anlegt).
+        oben = self.knopf_anlegen()
+        if oben is not None and self.zu_aendern is None and self._vor_anlegen():
+            geht, warum = self._weiter_geht()
+            oben.setEnabled(geht or bool(warum))
         if hasattr(self, "anlegen_text"):
             self._zeitbalken_setzen()
             self._anlegen_zeigen()

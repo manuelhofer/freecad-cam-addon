@@ -142,9 +142,14 @@ def vertiefung(form, gewaehlt, nachbar=None):
             if j in gesehen or art == AUSSEN:
                 continue
             if art == GLATT:
-                if j not in gewoelbte:
-                    gewoelbte[j] = gewoelbt(flaechen[j])
-                if gewoelbte[j]:
+                for m in (i, j):
+                    if m not in gewoelbte:
+                        gewoelbte[m] = gewoelbt(flaechen[m])
+                # Auch von einer nach außen gewölbten Fläche aus nicht weiter: Hinter einer
+                # Rundung an der Außenkante liegt die Außenwand des Teils, keine Tasche (Manuel,
+                # 2026-11-28, an der Leiste mit Schrägen und Rundungen: „was für ne tasche ???“ –
+                # die beiden Seitenflächen galten als ihre fehlenden Wände).
+                if gewoelbte[j] or gewoelbte[i]:
                     continue
             gesehen.add(j)
             offen.append(j)
