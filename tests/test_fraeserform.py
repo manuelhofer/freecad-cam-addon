@@ -264,6 +264,45 @@ print(ascii(f"Kugel auf der Welle mit Nocken: {r.size} Punkte in {dauer:.1f} s")
 pruefe(dauer < 60.0, f"zu langsam: {dauer:.1f} s")
 pruefe(36 - TOL <= float(np.max(r)) <= 36, f"höchste Stelle: {np.max(r)}")
 
+# --- Fasenfräser mit Plateau und Eckenradius der Platte (Manuel, 2026-11-28) -------------------
+# Verstellbarer Fasenfräser, hier 60° je Seite gegen die Achse (Spitzenwinkel 120°), Plateau Ø 6,
+# Platte R 0,4, Ø 30: Der Bogen liegt tangential an Plateau und Kegel, der Kegel bleibt, wo er
+# ohne Bogen läge.
+_m = math
+
+_beta = _m.radians(30.0)  # Kegel gegen die Waagerechte
+_hoehe = (15.0 - 3.0) * _m.tan(_beta)
+_spitz = ff.kegel(3.0, 15.0, _hoehe)
+_rund = ff.kegel(3.0, 15.0, _hoehe, 0.4)
+_arten = [st.art for st in _rund.stuecke]
+if _arten != [ff.EBEN, ff.BOGEN, ff.GERADE]:
+    fehler.append(f"Fasenfräser mit Eckenradius: Stücke {_arten}")
+_ende = _rund.stuecke[1].rho_bis
+for _rho in (0.0, 2.0, _ende + 0.01, 8.0, 15.0):
+    _a, _b = float(_spitz.hoehe(_rho)), float(_rund.hoehe(_rho))
+    if abs(_a - _b) > 1e-3:
+        fehler.append(f"Fasenfräser mit Eckenradius: bei ρ {_rho} {_b:.4f} statt {_a:.4f}")
+# Im Bogen liegt die Schneide höher als die scharfe Ecke (dort fehlt sie), nie tiefer.
+_mitte = 0.5 * (_rund.stuecke[1].rho_von + _ende)
+if not float(_rund.hoehe(_mitte)) > float(_spitz.hoehe(_mitte)) + 1e-4:
+    fehler.append("Fasenfräser mit Eckenradius: der Bogen rundet nicht")
+if abs(float(_rund.hoehe(_ende)) - 0.4 * (1 - _m.cos(_beta))) > 1e-6:
+    fehler.append(f"Fasenfräser mit Eckenradius: Ende des Bogens bei z {float(_rund.hoehe(_ende))}")
+# Ohne Plateau sitzt der Bogen auf der Achse; ein Radius, größer als der Kegel, zählt nicht.
+if [st.art for st in ff.kegel(0.0, 6.0, 6.0, 0.4).stuecke] != [ff.BOGEN, ff.GERADE]:
+    fehler.append("Fasenfräser spitz mit Eckenradius: Stücke")
+if [st.art for st in ff.kegel(0.0, 2.0, 2.0, 50.0).stuecke] != [ff.GERADE]:
+    fehler.append("Fasenfräser: zu großer Eckenradius nicht verworfen")
+# Aus der Werkzeugverwaltung: das Feld gibt es am Fasenfräser, und es kommt in der Form an.
+_w = wz.Werkzeug(
+    nummer=1, name="verstellbar", art=wz.FASENFRAESER, durchmesser=30.0, spitzenwinkel=120.0,
+    spitzen_d=6.0, eckradius=0.4, schneiden=1, schneidenlaenge=8.0,
+)  # fmt: skip
+if not wz.hat_feld(_w, "eckradius") or ff.BOGEN not in [
+    st.art for st in ff.von_werkzeug(_w).stuecke
+]:
+    fehler.append("Fasenfräser aus der Werkzeugverwaltung: ohne Eckenradius")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # FreeCADCmd 1.1.3 schreibt Fortschritt ohne Zeilenende davor

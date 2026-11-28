@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-09 fasenfraeser-plateau-eckenradius
+
+### EINGELESEN
+- Manuel, 2026-11-28, zum HOLEX-Vorwärtssenker 216635 (Wendeplatte, 0° – 90° stufenlos einstellbar): „es
+  gibt aber auch sowas ... das läst sich das einstellen die fase .. also für die werkzeuglsite ... würde ich
+  die möglichkeit einrichten einen fasenfräser zu erstellen der winkel technisch frei ist .. und auch unten
+  einen radius hat da die platte dieses fräsers unten ja denke ich einen 0.4rer radius hat .. und halt auch
+  ein platou unten haben kann ... auch dessen grösse muss erfast werden können“.
+
+### GEÄNDERT
+- werkzeuge: Der Fasenfräser hat jetzt drei Maße an der Schneide – „Spitzenwinkel (2 × Fasenwinkel)“ (frei,
+  wie bisher), „Plateau-Ø unten“ (bisher „Spitzen-Ø“) und neu „Eckenradius der Platte“.
+- fraeserform.kegel(…, eckradius): Plateau, Bogen tangential an Plateau und Kegel, Kegel – die Kegellinie
+  bleibt, wo sie ohne Bogen läge. Hüllfläche, Kollision und Restmaterial rechnen mit dieser Form.
+- entgrat_bahn: Die Fase liegt ganz auf der geraden Schneide über dem Bogen (die Spitze mindestens so viel
+  tiefer).
+
+### GEPRÜFT
+test_fraeserform (neue Fälle), test_werkzeuge, test_werkzeugform, test_entgraten, test_fase, test_sprache;
+szenario_werkzeugverwaltung – grün.
+
+### OFFEN
+- Das Bild des Werkzeugs in der Werkzeugverwaltung zeichnet die Ecke noch scharf.
+- Der Weg „Schnell – Fasenfräser“ nimmt einen verstellbaren Fräser schon, wenn sein eingetragener Winkel
+  zur Schräge passt; dass man ihn auf den Winkel der Schräge einstellen KÖNNTE, weiß das Addon noch nicht.
 ## P-2026-11-28-08 antwort-fasenfraeser-bei-47-grad
 
 ### EINGELESEN

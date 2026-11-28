@@ -280,6 +280,9 @@ def feld_text(feld, art):
         (EINSTECHWERKZEUG, "eckradius"): tr("wv.eckradius.drehen"),
         (EINSTECHWERKZEUG, "schneidenbreite"): tr("wv.schneidenbreite.stechen"),
         (NUTENFRAESER, "eckradius"): tr("wv.eckradius.scheibe"),
+        (FASENFRAESER, "eckradius"): tr("wv.eckradius.fase"),
+        (FASENFRAESER, "spitzen_d"): tr("wv.spitzen_d.plateau"),
+        (FASENFRAESER, "spitzenwinkel"): tr("wv.spitzenwinkel.fase"),
     }
     if (art, feld) in eigen:
         return eigen[(art, feld)]
@@ -546,7 +549,7 @@ class Werkzeug:
     durchmesser: float = 0.0  # mm
     schneiden: int = 3  # Schneidenzahl z
     schneidenlaenge: float = 0.0  # nutzbare Schneidenlänge in mm – das größte ap
-    eckradius: float = 0.0  # mm, nur beim Torusfräser
+    eckradius: float = 0.0  # mm – Torusfräser; beim Fasenfräser die Ecke der Platte unten
     # Nur für CAM (Simulation, Kollision); 0 = geschätzt, siehe laenge_fuer_cam().
     gesamtlaenge: float = 0.0  # mm
     # Von der Spindelnase (bzw. der Aufnahme im Revolver) bis zur Spitze, mit Halter –
@@ -1048,7 +1051,11 @@ ARTDATEN = {
     ),
     FASENFRAESER: Artdaten(
         GRUPPE_FRAESEN,
-        _GRUNDFELDER + _SCHNEIDSTOFF + ("spitzenwinkel", "spitzen_d"),
+        # Winkel frei (verstellbare Fasenfräser mit Wendeplatte, 0 … 90° je Seite), unten ein
+        # Plateau (spitzen_d) und der Eckenradius der Platte (Manuel, 2026-11-28, am HOLEX
+        # 216635: „einen fasenfräser … der winkel technisch frei ist .. und auch unten einen
+        # radius hat … und halt auch ein platou unten haben kann“).
+        _GRUNDFELDER + _SCHNEIDSTOFF + ("spitzenwinkel", "spitzen_d", "eckradius"),
         {"durchmesser": 12.0, "schneiden": 2, "schneidenlaenge": 6.0},
         _zoll(durchmesser=1 / 2, schneiden=2, schneidenlaenge=1 / 4),
         ueblich={"spitzenwinkel": 90.0},

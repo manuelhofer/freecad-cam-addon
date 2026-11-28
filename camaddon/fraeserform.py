@@ -345,13 +345,33 @@ def konik(radius, kegelwinkel, schneidenlaenge, radius_oben):
     )
 
 
-def kegel(radius_spitze, radius, hoehe):
+def kegel(radius_spitze, radius, hoehe, eckradius=0.0):
     """Fasenfräser: eben bis `radius_spitze` (0 = spitz), dann der Kegel bis `radius` in der
-    Höhe `hoehe`."""
+    Höhe `hoehe`. Mit `eckradius` ist die Ecke zwischen Plateau und Kegel gerundet (die
+    Wendeplatte, etwa R 0,4): Der Bogen liegt tangential an beiden, die Kegellinie bleibt, wo
+    sie ohne ihn läge – nur das Stück unter dem Ende des Bogens fehlt der Schneide. Ohne Plateau
+    (oder mit einem schmaleren als der Bogen braucht) sitzt der Bogen auf der Achse."""
+    breite = radius - radius_spitze
+    e = max(float(eckradius), 0.0)
+    if e <= _GENAU or breite <= _GENAU or hoehe <= _GENAU:
+        stuecke = []
+        if radius_spitze > _GENAU:
+            stuecke.append(Stueck(EBEN, 0.0, radius_spitze))
+        stuecke.append(Stueck(GERADE, radius_spitze, radius, z_von=0.0, z_bis=hoehe))
+        return Form(tuple(stuecke))
+    beta = math.atan2(hoehe, breite)  # der Kegel gegen die Waagerechte
+    mitte = max(radius_spitze - e * math.tan(beta / 2), 0.0)
+    ende = mitte + e * math.sin(beta)
+    if ende >= radius - _GENAU:  # der Bogen wäre größer als der Kegel: ohne ihn
+        return kegel(radius_spitze, radius, hoehe)
+    z_ende = e * (1.0 - math.cos(beta))
     stuecke = []
-    if radius_spitze > _GENAU:
-        stuecke.append(Stueck(EBEN, 0.0, radius_spitze))
-    stuecke.append(Stueck(GERADE, radius_spitze, radius, z_von=0.0, z_bis=hoehe))
+    if mitte > _GENAU:
+        stuecke.append(Stueck(EBEN, 0.0, mitte))
+    stuecke.append(Stueck(BOGEN, mitte, ende, mitte=(mitte, e), radius=e))
+    stuecke.append(
+        Stueck(GERADE, ende, radius, z_von=z_ende, z_bis=z_ende + (radius - ende) * math.tan(beta))
+    )
     return Form(tuple(stuecke))
 
 
@@ -398,7 +418,8 @@ def von_werkzeug(werkzeug):
         return konik(r, winkel, schneidenlaenge, oben)
     if w.art == wz.FASENFRAESER:
         spitze, hoehe, _winkel = wf.kegel(w)
-        return kegel(spitze / 2, r, hoehe)
+        ecke = float(w.eckradius or 0.0) if wz.hat_feld(w, "eckradius") else 0.0
+        return kegel(spitze / 2, r, hoehe, ecke)
     if w.art == wz.RADIENFRAESER:
         profil, spitze, _hoehe = wf.radienprofil(w)
         return radien(spitze / 2, profil, r)
