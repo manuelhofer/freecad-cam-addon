@@ -4784,6 +4784,8 @@ class _Schlichten3D(_Strategie):
             weiter["bodenrunde"] = True
         if self.entlang_moeglich and werte.get("entlang", True) and not self._ohne_stufen(werte):
             weiter["stufen"] = self.stufe(werkzeug)
+        if werte.get("rinne_rest"):  # vorgefräst bis so weit über dem Grund der Kehlnut
+            weiter["rinne_rest"] = float(werte["rinne_rest"])
         return (form, werte["grathoehe"], list(flaechen)), weiter
 
     # „Mit dem Radius der Rinne durchfahren“ (BearbeitungPanel._rinne_verteilen): einmal durch,
@@ -4944,6 +4946,13 @@ class _Schlichten3D(_Strategie):
         self._stufen_setzen(op, tc, werte)
         return op
 
+    @staticmethod
+    def _rinne_rest_setzen(op, werte):
+        """Die Kugel mit dem Radius der Kehlnut fährt nur unter dem Vorgefrästen (RinneRest). Ohne
+        Angabe (beim „Ändern“) bleibt, was die Operation hat."""
+        if "RinneRest" in op.PropertiesList and "rinne_rest" in werte:
+            op.RinneRest = float(werte.get("rinne_rest", 0.0) or 0.0)
+
     def _stufen_setzen(self, op, tc, werte):
         if "Stufen" not in op.PropertiesList:
             return
@@ -4953,6 +4962,7 @@ class _Schlichten3D(_Strategie):
         ecke = float(getattr(werkzeug, "CornerRadius", 0.0) or 0.0)
         stufe = ecke if 0.0 < ecke < d / 2 - 1e-6 else d / 4
         op.Stufen = stufe if an and d > 0 else 0.0
+        self._rinne_rest_setzen(op, werte)
 
     def aendere(self, op, tc, werte, flaechen):
         s3op.aendere(op, tc, werte["grathoehe"], werte["aufmass"], flaechen=flaechen)
@@ -10376,7 +10386,7 @@ class BearbeitungPanel:
             return None
         kugeln = self._rinne_kugeln()
         if weg == "durch":
-            gleich = [w for w, r in kugeln if abs(r - rinne_.radius) <= s3b.RINNE_GLEICH]
+            gleich = [w for w, r in kugeln if s3b.gleicher_radius(r, rinne_.radius)]
             return gleich[0] if gleich else None
         kleiner = [
             (r, i) for i, (_w, r) in enumerate(kugeln) if r < rinne_.radius - s3b.RINNE_GLEICH
@@ -10439,6 +10449,31 @@ class BearbeitungPanel:
         vollnut = self._rinne_vollnut(kugel)
         return vollnut is not None and float(vollnut.ap or 0.0) < self._rinne_tiefe(rinne_) - 1e-6
 
+    def _rinne_vorfraeser(self, rinne_):
+        """Der Schaftfräser fürs Vorfräsen unter „durch“: der größte, der schmaler ist als die
+        Rinne (RINNE_VOR_ANTEIL) – None ohne."""
+        breit = rinne_.breite * RINNE_VOR_ANTEIL
+        schmal = [
+            w
+            for w in self.schruppen3d._fraeser
+            if w.art == wz.SCHAFTFRAESER and 0 < w.durchmesser <= breit + 1e-6
+        ]
+        return max(schmal, key=lambda w: w.durchmesser) if schmal else None
+
+    def _rinne_rest(self, rinne_, schaft=None, aufmass=None):
+        """mm über dem Grund, bis wohin der Schaftfräser die Rinne vorfräst
+        (schlichten3d_bahn.vorfraesen_rest) – darunter fährt die Kugel mit ihrem Radius in
+        Schritten (durchfahren mit `rest`). Ohne Schaftfräser 0."""
+        r3 = self.schruppen3d
+        schaft = schaft if schaft is not None else r3.fraeser()
+        if schaft is None or not float(getattr(schaft, "durchmesser", 0.0) or 0.0) > 0:
+            return 0.0
+        if aufmass is None:
+            aufmass = r3.werte().get("aufmass")
+            if not aufmass:
+                aufmass = r3.s.vorschlag("aufmass", schaft, None) or 0.0
+        return s3b.vorfraesen_rest(rinne_, 0.5 * float(schaft.durchmesser), float(aufmass))
+
     def _rinne_verteilen(self, form):
         """Wer die Kehlnut bekommt: „oben“ das 3D-Schlichten mit der kleineren Kugel in Stufen
         (wie „Entlang fahren“, _entlang_verteilen); „durch“ das 3D-Schlichten mit der Kugel mit
@@ -10451,10 +10486,13 @@ class BearbeitungPanel:
         durch = weg == "durch"
         kugel = self._rinne_kugel(rinne_, "durch") if durch else None
         vollnut = durch and self._rinne_vollnut(kugel) is not None
-        self.schlichten3d.s.ohne_stufen = durch and not (
-            vollnut and self._rinne_durch_stufen(rinne_, kugel)
+        # Ohne Schaftfräser fürs Vorfräsen geht die Kugel selbst in Stufen hinab – nie die ganze
+        # Tiefe in einem Zug.
+        vorfraesen = durch and not vollnut and self._rinne_vorfraeser(rinne_) is not None
+        self.schlichten3d.s.ohne_stufen = vorfraesen or (
+            vollnut and not self._rinne_durch_stufen(rinne_, kugel)
         )
-        vor = frozenset(rinne_.flaechen) if durch and not vollnut else frozenset()
+        vor = frozenset(rinne_.flaechen) if vorfraesen else frozenset()
         r3.rinne_vor = vor
         if vor:
             r3.entlang = frozenset(r3.entlang) - vor
@@ -10480,13 +10518,9 @@ class BearbeitungPanel:
                 and not r3.fraeser_von_hand
                 and (jetzt is None or jetzt.durchmesser > breit + 1e-6)
             ):
-                schmal = [
-                    w
-                    for w in r3._fraeser
-                    if w.art == wz.SCHAFTFRAESER and 0 < w.durchmesser <= breit + 1e-6
-                ]
-                if schmal:
-                    r3.fraeser_setzen_selbst(max(schmal, key=lambda w: w.durchmesser))
+                schmal = self._rinne_vorfraeser(rinne_)
+                if schmal is not None:
+                    r3.fraeser_setzen_selbst(schmal)
         if vollnut != block.s.vollnut:
             block.s.vollnut = vollnut
             block.einsatz_fuellen(self.werkstoff())
@@ -10555,7 +10589,8 @@ class BearbeitungPanel:
             return
         weg = self._rinne_weg(form)
         frage.waehlen(weg)
-        r = groesse_zeigen(rinne_.radius, einheiten.LAENGE, 1) or "0"
+        # Überall der Ø wie im Knopf und in der Werkzeugliste – nicht R und Ø gemischt.
+        d = groesse_zeigen(2.0 * rinne_.radius, einheiten.LAENGE, 1) or "0"
         oben = self._rinne_kugel(rinne_, "oben")
         durch = self._rinne_kugel(rinne_, "durch")
         frage.knoepfe["durch"].setEnabled(durch is not None)
@@ -10564,12 +10599,12 @@ class BearbeitungPanel:
             kurz = tr("ba.frage.rinne.oben.kurz", werkzeug=wz.nummer_text(oben))
         else:
             kurz = tr("ba.frage.rinne.oben.kurz_ohne")
-            texte.append(tr("ba.frage.rinne.oben.fehlt", r=r))
+            texte.append(tr("ba.frage.rinne.oben.fehlt", d=d))
             self._rinne_knopf("oben", rinne_)
         frage.satz_setzen("oben", tr("ba.frage.rinne.oben.satz"), kurz)
         if durch is None:
-            kurz = tr("ba.frage.rinne.durch.kurz_ohne", r=r)
-            texte.append(tr("ba.frage.rinne.durch.fehlt", r=r))
+            kurz = tr("ba.frage.rinne.durch.kurz_ohne", d=d)
+            texte.append(tr("ba.frage.rinne.durch.fehlt", d=d))
             self._rinne_knopf("durch", rinne_)
         elif self._rinne_vollnut(durch) is not None:
             kurz = tr("ba.frage.rinne.durch.vollnut", werkzeug=wz.nummer_text(durch))
@@ -10638,20 +10673,16 @@ class BearbeitungPanel:
             stufen = self._rinne_durch_stufen(rinne_, kugel)
             reihe = [(self.schlichten3d, kugel, {"ohne_stufen": not stufen}, (wz.VOLLNUT,))]
         else:
-            breit = rinne_.breite * RINNE_VOR_ANTEIL
-            schmal = [
-                w
-                for w in self.schruppen3d._fraeser
-                if w.art == wz.SCHAFTFRAESER and 0 < w.durchmesser <= breit + 1e-6
-            ]
-            if not schmal:
-                return None
-            schaft = max(schmal, key=lambda w: w.durchmesser)
-            reihe = [
-                (self.schruppen3d, schaft, {"rinne_vor": True}, ()),
-                (self.schlichten3d, kugel, {"ohne_stufen": True}, ()),
-            ]
+            schaft = self._rinne_vorfraeser(rinne_)
+            if schaft is None:
+                reihe = [(self.schlichten3d, kugel, {"ohne_stufen": False}, ())]
+            else:
+                reihe = [
+                    (self.schruppen3d, schaft, {"rinne_vor": True}, ()),
+                    (self.schlichten3d, kugel, {"ohne_stufen": True}, ()),
+                ]
         bahnen, zeit = [], 0.0
+        vor_aufmass = None  # das Aufmaß des Vorfräsens (der erste Block der Reihe)
         for block, werkzeug, dazu, zuerst in reihe:
             einsaetze = block._passende_einsaetze(werkzeug, self.werkstoff()) if werkzeug else []
             if not einsaetze:
@@ -10664,6 +10695,9 @@ class BearbeitungPanel:
                 for feld in ("zustellung", "aufmass"):
                     if not werte.get(feld):
                         werte[feld] = block.s.vorschlag(feld, werkzeug, einsatz)
+                vor_aufmass = werte["aufmass"]
+            elif dazu.get("ohne_stufen") and weg == "durch" and len(reihe) > 1:
+                werte["rinne_rest"] = self._rinne_rest(rinne_, reihe[0][1], vor_aufmass)
             auftrag = block._im_hintergrund(
                 self.job, werkzeug, werte, flaechen, vorschub, senkrecht
             )
@@ -13494,7 +13528,12 @@ class BearbeitungPanel:
         if block is self.schruppen3d and block.s.rinne_vor:
             return dict(zusatz or {}, rinne_vor=True)
         if block is self.schlichten3d and block.s.ohne_stufen:
-            return dict(zusatz or {}, ohne_stufen=True)
+            dazu = {"ohne_stufen": True}
+            if self.schruppen3d.s.rinne_vor:
+                rinne_ = self._rinne(form)
+                if rinne_ is not None:
+                    dazu["rinne_rest"] = self._rinne_rest(rinne_)
+            return dict(zusatz or {}, **dazu)
         return zusatz
 
     def _zusatz_ohne_rinne(self, block, form, flanke=None):

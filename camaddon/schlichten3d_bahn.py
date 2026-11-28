@@ -166,6 +166,13 @@ class Schlichtwerte:
     # die sie am Ende hatte, statt neben dem Teil über die Kante hinabzurollen (dort steht noch
     # Rohteil: an der Rinne R 10 mit Kugel R 4 4,2 mm tief, die Stufe war 2).
     gerade_enden: bool = False
+    # In einer Rinne (auch der fertige Durchgang nach den Zustellungen in Lagen): Eine Zeile, die
+    # am Rand des Rohteils beginnt, fährt von der Seite hinein (_von_aussen), nicht senkrecht.
+    seitlich: bool = False
+    # Eine Zustellung in der Rinne (_von_innen): die mittlere Zeile vorwärts (True) oder rückwärts
+    # (False) – sie beginnt, wo die Zustellung davor endete (Schlichtbahn.ende_vorwaerts). None:
+    # wie es sich ergibt.
+    anfang_vorwaerts: object = None
 
 
 @dataclass
@@ -193,6 +200,8 @@ class Schlichtbahn:
     # der Unterkante sieht (Rippe mit 80° Schräge: in der Vorschau keiner, fertig 0,22 mm).
     boden_erreicht: bool = False
     stufen: int = 0  # Zustellungen vor der fertigen Bahn (in_stufen)
+    # Die letzte Zeile lief vorwärts (True: zu größerem u) oder rückwärts – None: unbekannt.
+    ende_vorwaerts: object = None
 
 
 @dataclass
@@ -552,12 +561,119 @@ class Rinne:
     stirn: str = None  # eine ebene Fläche des Teils, durch die die Rinne hinausläuft (quer zu ihr)
 
 
+def _hohler_zylinder(flaeche):
+    """(Achse, Punkt auf der Achse, Radius) der Fläche, wenn sie ein hohler Zylinder mit
+    waagrechter Achse ist (die Normale zeigt zur Achse hin: der Grund einer Rinne, keine
+    gewölbte Rundung an einer Kante) – sonst None. Achse und Punkt als FreeCAD.Vector, die
+    Achse mit z = 0 und Länge 1."""
+    import FreeCAD
+
+    z = flaeche.Surface
+    if type(z).__name__ != "Cylinder":
+        return None
+    achse = FreeCAD.Vector(z.Axis)
+    if abs(achse.z) > 1e-6:
+        return None
+    achse = FreeCAD.Vector(achse.x, achse.y, 0.0)
+    achse.normalize()
+    mitte = FreeCAD.Vector(z.Center)
+    try:
+        u0, u1, v0, v1 = flaeche.ParameterRange
+        u, v = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+        p, n = flaeche.valueAt(u, v), flaeche.normalAt(u, v)
+    except Exception:  # noqa: BLE001
+        return None
+    hin = mitte - p
+    hin = hin - achse * hin.dot(achse)
+    if hin.Length < 1e-9 or n.dot(hin) <= 0:
+        return None  # gewölbt (eine Rundung an einer Kante), nicht hohl
+    return achse, mitte, float(z.Radius)
+
+
+def _punkte(flaeche):
+    """Punkte auf der Fläche (Ecken und ein Netz, RINNE_NETZ fein) – für die Ausdehnung
+    gekrümmter Flächen: Ihre BoundBox ist nicht knapp (an der Rinne R 10 im Job lag ZMin
+    0,07 mm unter dem Grund), und Ecken allein sagen nicht, wo eine Fläche quer zur Achse
+    reicht, wenn eine kreuzende Nut sie anschneidet."""
+    punkte = [v.Point for v in flaeche.Vertexes]
+    try:
+        punkte += list(flaeche.tessellate(RINNE_NETZ)[0])
+    except Exception:  # noqa: BLE001 – dann nur die Ecken
+        return punkte
+    return punkte
+
+
+# mm – so fein wird eine Zylinderfläche für ihre Ausdehnung vernetzt (_punkte).
+RINNE_NETZ = 0.05
+# mm – so viel kleiner als die Rinne ist der Körper, der frei sein muss (_rinne_frei): Die Fläche
+# der Rinne selbst berührt ihn dann nicht.
+RINNE_SPIEL = 0.01
+# mm³ – mehr Teil darf im Körper der Rinne nicht stecken (_rinne_frei); Splitter an berührenden
+# Flächen sind kleiner.
+RINNE_IM_TEIL = 0.01
+
+
+def _symmetrisch(punkte, achse, mitte, radius):
+    """Reicht die Rundung (punkte) auf beiden Seiten der Achse gleich weit – eine Rinne, nicht
+    eine Kehle am Fuß einer Wand (ein Viertelkreis, nur eine Seite: Der Zweifler fand dort die
+    Frage „Wie soll die Rinne werden?“ an einer Rundung R 8, 2026-11-28)?"""
+    import FreeCAD
+
+    quer = FreeCAD.Vector(-achse.y, achse.x, 0.0)
+    q = [(p - mitte).dot(quer) for p in punkte]
+    if not q:
+        return False
+    links, rechts = -min(q), max(q)
+    grenze = max(0.02 * radius, 1e-3)
+    return links > grenze and rechts > grenze and abs(links - rechts) <= grenze
+
+
+def _rinne_frei(form_teil, achse, mitte, radius):
+    """Ist der Körper der Rinne frei – der Zylinder mit ihrem Radius (RINNE_SPIEL kleiner) und
+    darüber so breit wie er bis über das Teil, über die ganze Länge des Teils entlang der Achse
+    und darüber hinaus? Dann läuft sie gerade durch, und nichts steht darin: kein Steg zwischen
+    zwei Stücken der Rinne (der Zweifler fand: zwei Zylinderflächen auf einer Achse galten als
+    eine Rinne, die Kugel R 10 fuhr 10 mm durch den Steg), kein geschlossenes Ende, kein
+    Überhang. Darin bewegt sich alles, was „durchfahren“ und „vorfräsen“ fahren (die Kugel mit
+    dem Radius der Rinne, der Schaftfräser darüber) – so prüfen beide das Teil mit. Anders als
+    die Ecken der BoundBox geht das auch für eine schräge Rinne."""
+    import FreeCAD
+    import Part
+
+    bb = form_teil.BoundBox
+    ecken = [FreeCAD.Vector(x, y, 0.0) for x in (bb.XMin, bb.XMax) for y in (bb.YMin, bb.YMax)]
+    von = min((e - mitte).dot(achse) for e in ecken) - 1.0
+    bis = max((e - mitte).dot(achse) for e in ecken) + 1.0
+    r = radius - RINNE_SPIEL
+    quer = FreeCAD.Vector(-achse.y, achse.x, 0.0)
+    hoch = max(bb.ZMax + 1.0 - mitte.z, 1.0)
+    a = mitte + achse * von
+    unten = a - FreeCAD.Vector(0, 0, r)
+    links_oben, rechts_oben = a - quer * r, a + quer * r
+    bogen = Part.Arc(links_oben, unten, rechts_oben).toShape()
+    oben = FreeCAD.Vector(0, 0, hoch)
+    draht = Part.Wire(
+        [
+            bogen,
+            Part.makeLine(rechts_oben, rechts_oben + oben),
+            Part.makeLine(rechts_oben + oben, links_oben + oben),
+            Part.makeLine(links_oben + oben, links_oben),
+        ]
+    )
+    koerper = Part.Face(draht).extrude(achse * (bis - von))
+    try:
+        return form_teil.common(koerper).Volume <= RINNE_IM_TEIL
+    except Exception:  # noqa: BLE001 – lieber keine Rinne
+        return False
+
+
 def rinne(form_teil, namen):
     """Die Rinne (Rinne), wenn die Freiformflächen unter `namen` alle zu einer Kehlnut gehören:
     hohle Zylinder mit derselben waagrechten Achse und demselben Radius, nach oben offen (die
-    Rundung reicht höchstens bis zur Achse), so lang wie das Teil in ihrer Richtung – sonst
-    None. Manuel, 2026-11-28: „wenn das eine rundung mit einem 10er radius ist .. würde ich das
-    mit einerm runden fräser der nen radius von 4 hat abzeilen wollen“."""
+    Rundung reicht höchstens bis zur Achse), auf beiden Seiten der Achse gleich (_symmetrisch),
+    alle Flächen des Teils auf diesem Zylinder gewählt, und ihr Körper frei durch das ganze Teil
+    (_rinne_frei) – sonst None. Manuel, 2026-11-28: „wenn das eine rundung mit einem 10er radius
+    ist .. würde ich das mit einerm runden fräser der nen radius von 4 hat abzeilen wollen“."""
     import FreeCAD
     import Part
 
@@ -575,57 +691,55 @@ def rinne(form_teil, namen):
         zylinder.append((name, flaeche))
     if not zylinder:
         return None
-    erste = zylinder[0][1].Surface
-    achse = FreeCAD.Vector(erste.Axis)
-    if abs(achse.z) > 1e-6:
+    erste = _hohler_zylinder(zylinder[0][1])
+    if erste is None:
         return None
-    achse = FreeCAD.Vector(achse.x, achse.y, 0.0)
-    achse.normalize()
-    mitte = FreeCAD.Vector(erste.Center)
-    radius = float(erste.Radius)
-    unten, oben = math.inf, -math.inf
-    for _name, flaeche in zylinder:
+    achse, mitte, radius = erste
+
+    def auf_ihr(flaeche):
+        """Liegt die Fläche auf dem Zylinder der Rinne (dieselbe Achse, derselbe Radius)?"""
         z = flaeche.Surface
-        a = FreeCAD.Vector(z.Axis)
+        if type(z).__name__ != "Cylinder":
+            return False
         quer = FreeCAD.Vector(z.Center) - mitte
         quer = quer - achse * quer.dot(achse)
-        if a.cross(achse).Length > 1e-6 or quer.Length > 1e-4 or abs(z.Radius - radius) > 1e-4:
-            return None  # eine andere Achse, ein anderer Radius
+        return (
+            FreeCAD.Vector(z.Axis).cross(achse).Length <= 1e-6
+            and quer.Length <= 1e-4
+            and abs(z.Radius - radius) <= 1e-4
+        )
+
+    punkte = []
+    unten, oben = math.inf, -math.inf
+    for _name, flaeche in zylinder:
+        if not auf_ihr(flaeche) or _hohler_zylinder(flaeche) is None:
+            return None  # eine andere Achse, ein anderer Radius, gewölbt
+        stueck = _punkte(flaeche)
+        punkte += stueck
+        oben = max(oben, max(p.z for p in stueck))
+        # Der Grund: die unterste Linie des Zylinders, über die Länge der Fläche – nicht nur an
+        # ihrem ersten Ende (eine schräge Rinne beginnt dort an der Kante des Teils, höher).
+        laengs = [(p - mitte).dot(achse) for p in stueck]
+        tief = FreeCAD.Vector(0, 0, radius)
+        linie = Part.makeLine(
+            mitte + achse * min(laengs) - tief, mitte + achse * max(laengs) - tief
+        )
         try:
-            u0, u1, v0, v1 = flaeche.ParameterRange
-            u, v = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
-            p, n = flaeche.valueAt(u, v), flaeche.normalAt(u, v)
-        except Exception:  # noqa: BLE001
-            return None
-        hin = FreeCAD.Vector(mitte.x - p.x, mitte.y - p.y, mitte.z - p.z)
-        hin = hin - achse * hin.dot(achse)
-        if hin.Length < 1e-9 or n.dot(hin) <= 0:
-            return None  # gewölbt (eine Rundung an einer Kante), nicht hohl
-        # Höhen aus den Ecken und dem Grund, nicht aus BoundBox: Die ist bei gekrümmten Flächen
-        # nicht knapp (an der Rinne R 10 im Job lag ZMin 0,07 mm unter dem Grund).
-        oben = max(oben, max(v.Point.z for v in flaeche.Vertexes))
-        anfang = min((v.Point - mitte).dot(achse) for v in flaeche.Vertexes)
-        grund = mitte + achse * anfang - FreeCAD.Vector(0, 0, radius)
-        try:
-            if flaeche.distToShape(Part.Vertex(grund))[0] < 1e-3:
+            if flaeche.distToShape(linie)[0] < 1e-3:
                 unten = mitte.z - radius
         except Exception:  # noqa: BLE001
             pass
     if oben > mitte.z + 1e-4 or abs(unten - (mitte.z - radius)) > 1e-3:
         return None  # oben enger als unten (ein Hinterschnitt) – oder der Grund fehlt
-    # Gerade durch: so lang wie das Teil in ihrer Richtung.
-    bb_teil = form_teil.BoundBox
-    ecken = [
-        FreeCAD.Vector(x, y, 0.0)
-        for x in (bb_teil.XMin, bb_teil.XMax)
-        for y in (bb_teil.YMin, bb_teil.YMax)
-    ]
-    teil_von = min(e.dot(achse) for e in ecken)
-    teil_bis = max(e.dot(achse) for e in ecken)
-    von = min(v.Point.dot(achse) for _n, f in zylinder for v in f.Vertexes)
-    bis = max(v.Point.dot(achse) for _n, f in zylinder for v in f.Vertexes)
-    if von > teil_von + 1e-3 or bis < teil_bis - 1e-3:
+    if not _symmetrisch(punkte, achse, mitte, radius):
         return None
+    namen_gewaehlt = {n for n, _f in zylinder}
+    for i, f in enumerate(form_teil.Faces, 1):
+        if f"Face{i}" not in namen_gewaehlt and auf_ihr(f):
+            return None  # ein Stück der Rinne ist nicht gewählt: Die Bahn führe auch dort
+    if not _rinne_frei(form_teil, achse, mitte, radius):
+        return None
+    von = min((p - mitte).dot(achse) for p in punkte)
     hoehe = oben - (mitte.z - radius)
     breite = 2.0 * math.sqrt(max(radius**2 - (radius - hoehe) ** 2, 0.0))
     stirn = None
@@ -633,7 +747,10 @@ def rinne(form_teil, namen):
         if type(f.Surface).__name__ != "Plane":
             continue
         n = f.normalAt(0, 0)
-        if abs(abs(n.dot(achse)) - 1.0) < 1e-6 and abs(f.CenterOfMass.dot(achse) - von) < 1e-3:
+        if (
+            abs(abs(n.dot(achse)) - 1.0) < 1e-6
+            and abs((f.CenterOfMass - mitte).dot(achse) - von) < 1e-3
+        ):
             stirn = f"Face{i}"
             break
     return Rinne(
@@ -648,24 +765,87 @@ def rinne(form_teil, namen):
     )
 
 
-# mm – so genau muss der Radius der Kugel dem der Rinne gleichen, damit sie einmal durchfährt.
+def rinnen_lagen(form_teil, namen):
+    """Gehören die Freiformflächen unter `namen` alle zu Rinnen – hohle Zylinder mit waagrechter
+    Achse, je Achse auf beiden Seiten gleich (_symmetrisch) –, auch wenn keine gerade durchläuft
+    (rinne: ein geschlossenes Ende, zwei Rinnen nebeneinander, eine schräg im Grundriss)? Dann
+    gehen die Zustellungen in Lagen (_in_lagen): Parallel zur Fläche passte der dickere Fräser
+    nicht hinein und schnitt tief ins Volle (der Zweifler maß an einer Rinne R 10 mit einem
+    geschlossenen Ende, Kugel R 4, Stufe 2: 7,5 mm). Eine Kehle am Fuß einer Wand hat nur eine
+    Seite – dort gehen die Zustellungen parallel zur Fläche wie bisher."""
+    import FreeCAD
+
+    gruppen = []  # [(Achse, Punkt, Radius, [Punkte])]
+    for name in namen:
+        if not str(name).startswith("Face"):
+            continue
+        try:
+            flaeche = form_teil.getElement(name)
+        except Exception:  # noqa: BLE001
+            return False
+        if not ist_freiform(form_teil, name):
+            continue
+        zyl = _hohler_zylinder(flaeche)
+        if zyl is None:
+            return False
+        achse, mitte, radius = zyl
+        for g in gruppen:
+            quer = mitte - g[1]
+            quer = quer - g[0] * quer.dot(g[0])
+            if (
+                g[0].cross(achse).Length <= 1e-6
+                and quer.Length <= 1e-4
+                and abs(g[2] - radius) <= 1e-4
+            ):
+                g[3].extend(_punkte(flaeche))
+                break
+        else:
+            gruppen.append((achse, mitte, radius, list(_punkte(flaeche))))
+    if not gruppen:
+        return False
+    for achse, mitte, radius, punkte in gruppen:
+        if max(p.z for p in punkte) > mitte.z + 1e-4:
+            return False
+        if not _symmetrisch(punkte, FreeCAD.Vector(achse), mitte, radius):
+            return False
+    return True
+
+
+# mm – so viel kleiner als die Rinne darf die Kugel sein, die einmal durchfährt (sie lässt an den
+# Seiten höchstens so viel stehen). Größer nie: Eine Kugel R 10,04 in einer U-Nut R 10 schnitt
+# 0,04 mm in die Wände (der Zweifler, 2026-11-28) – RINNE_GROESSER ist nur Rechenrauschen.
 RINNE_GLEICH = 0.05
+RINNE_GROESSER = 1e-3
+
+
+def gleicher_radius(r, rinne_radius):
+    """Gilt eine Kugel mit dem Radius `r` als „mit dem Radius der Rinne“ (RINNE_GLEICH nach
+    unten, RINNE_GROESSER nach oben)?"""
+    return rinne_radius - RINNE_GLEICH <= r <= rinne_radius + RINNE_GROESSER
 
 
 def passt_in_die_rinne(form, rinne_):
     """Macht der Fräser `form` (fraeserform.Form) die Rinne in einem Zug – eine Kugel mit ihrem
-    Radius (RINNE_GLEICH)?"""
+    Radius (gleicher_radius)?"""
     return (
         rinne_ is not None
         and bool(getattr(form, "nur_kugel", False))
-        and abs(float(form.radius) - rinne_.radius) <= RINNE_GLEICH
+        and gleicher_radius(float(form.radius), rinne_.radius)
     )
 
 
-def durchfahren(rinne_, w, stufe=0.0):
+# mm – so viel nimmt die Kugel mit dem Radius der Rinne nach dem Vorfräsen je Durchgang höchstens
+# (senkrecht): Unter der tiefsten Lage des Schaftfräsers blieben in der Rinne R 10 mit Ø 12 noch
+# 2,6 mm stehen, die die Kugel mit Schlichtwerten in einem Zug nahm (der Zweifler, 2026-11-28).
+RINNE_SPAN = 1.0
+
+
+def durchfahren(rinne_, w, stufe=0.0, rest=0.0):
     """Die Bahn der Kugel mit dem Radius der Rinne `rinne_` (passt_in_die_rinne): einmal längs
     durch, die Spitze auf dem Grund (plus Aufmaß), von neben dem Rohteil bis neben das andere Ende
-    – mit `stufe` > 0 davor je Stufe eine Lage tiefer auf derselben Linie. Die Hüllfläche fand
+    – mit `stufe` > 0 davor je Stufe eine Lage tiefer auf derselben Linie; mit `rest` > 0 (mm über
+    dem Grund, so weit hat ein Schaftfräser vorgefräst) statt der Stufen nur darunter, je
+    Durchgang höchstens RINNE_SPAN. Die Hüllfläche fand
     für diese Kugel nichts (sie liegt in der Rinne an jeder Stelle an, die Netze mit und ohne die
     Rinne sind dort gleich hoch: an der Rinne R 10 mit Kugel R 10 fuhr das 3D-Schlichten nur vor
     dem Teil auf z 10 – 15 mm unter der Oberkante neben dem Rohteil). Manuel, 2026-11-28: „wenn
@@ -682,7 +862,13 @@ def durchfahren(rinne_, w, stufe=0.0):
     bis = max(ecken) + R + UMS_ENDE_LUFT
     unten = rinne_.unten + max(w.aufmass, 0.0)
     hoehen = []
-    if stufe > 0:
+    if rest > 0:
+        # Vorgefräst bis `rest` über dem Grund (vorfraesen: die Stirn des Schaftfräsers passt
+        # nicht tiefer): nur darunter, in gleichen Schritten von höchstens RINNE_SPAN.
+        anzahl = int(math.ceil(rest / RINNE_SPAN - 1e-9))
+        hoehen = [rinne_.unten + rest * k / anzahl for k in range(anzahl - 1, 0, -1)]
+        hoehen = [z for z in hoehen if z > unten + LAGE_SCHNEIDET]
+    elif stufe > 0:
         lage = w.oben - stufe
         while lage > unten + LAGE_SCHNEIDET and len(hoehen) < STUFEN_HOECHSTENS:
             hoehen.append(lage)
@@ -718,6 +904,16 @@ def durchfahren(rinne_, w, stufe=0.0):
         zeit,
         stufen=len(hoehen) - 1,
     )
+
+
+def vorfraesen_rest(rinne_, radius, aufmass):
+    """mm über dem Grund der Rinne `rinne_`, bis wohin vorfraesen mit einem Fräser vom Radius
+    `radius` und `aufmass` hinabkommt – tiefer passt seine ebene Stirn nicht in den Kreis. Den
+    Rest nimmt die Kugel mit dem Radius der Rinne (durchfahren mit `rest`)."""
+    R = rinne_.radius - max(aufmass, 0.0)
+    if radius >= R:
+        return rinne_.radius
+    return rinne_.radius - math.sqrt(R * R - radius * radius)
 
 
 def vorfraesen(rinne_, w, stufe):
@@ -891,9 +1087,11 @@ def _in_lagen(planen_mit, w, fertig, stufe):
     lagen.append(-math.inf)  # zuletzt ohne Lage: überall STUFEN_AUFMASS über dem fertigen Maß
     davor = [w.oben] + lagen[:-1]
     punkte, gefahren = [], 0
+    ende = None  # wo die Zustellung davor endete (Schlichtbahn.ende_vorwaerts)
     for lage, ueber in zip(lagen, davor, strict=True):
+        anfang = None if ende is None else not ende
         try:
-            vor = planen_mit(replace(vor_w, lage=lage, lage_davor=ueber))
+            vor = planen_mit(replace(vor_w, lage=lage, lage_davor=ueber, anfang_vorwaerts=anfang))
         except ValueError:
             continue
         teil = _ohne_luft(vor.punkte, w.oben, hoch)
@@ -901,6 +1099,7 @@ def _in_lagen(planen_mit, w, fertig, stufe):
             continue
         punkte.extend(teil)
         gefahren += 1
+        ende = vor.ende_vorwaerts
     if not gefahren:
         return fertig
     punkte.extend(_ohne_luft(fertig.punkte, w.oben, hoch))
@@ -1627,6 +1826,7 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     if w.gerade_enden:
         _enden_gerade(z, maske, u_werte, u_von, u_bis)
     lagen = math.isfinite(w.lage) or math.isfinite(w.lage_davor)
+    seitlich = lagen or w.seitlich
     if math.isfinite(w.lage):
         z = np.maximum(z, w.lage)  # eine Zustellung in der Rinne: nicht tiefer als ihre Lage
     if math.isfinite(w.lage_davor):
@@ -1664,7 +1864,7 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     rueckwaerts = False
     folge = [(k, None) for k in range(anzahl_v)]
     if w.umlauf and not w.einseitig and lagen:
-        folge = _von_innen(maske, z, schritt, laengs_x, w.gleichlauf) or folge
+        folge = _von_innen(maske, z, schritt, laengs_x, w.gleichlauf, w.anfang_vorwaerts) or folge
     elif w.umlauf and not w.einseitig:
         folge = _im_umlauf(maske, z, schritt, laengs_x, w.gleichlauf) or folge
     for k, vorwaerts in folge:
@@ -1683,7 +1883,7 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
             x0, y0 = xy(float(u_werte[behalten[0]]), float(v_werte[k]))
             z0 = float(z[k, behalten[0]])
             if vorher is None:
-                aussen = _von_aussen(z[k], behalten[0], u_werte, w, laengs_x) if lagen else None
+                aussen = _von_aussen(z[k], behalten[0], u_werte, w, laengs_x) if seitlich else None
                 if aussen is not None:
                     # In der Rinne von der Seite hinein, auf der Lage – nicht senkrecht
                     # an der Kante des Rohteils (dort tauchte die Kugel zur Hälfte ins Volle).
@@ -1699,7 +1899,19 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
             elif vorwaerts is not None and vorher[0] != k:
                 ziel = (k, behalten[0])
                 aussen = _ums_ende(punkte, vorher, ziel, z, u_werte, v_werte, w, xy, laengs_x)
-                if aussen is None:
+                seite = _von_aussen(z[k], behalten[0], u_werte, w, laengs_x) if seitlich else None
+                if aussen is None and seite is not None:
+                    # Eine Rinne mit geschlossenem Ende: Dort geht es nicht um das Ende herum –
+                    # über allem zurück und wieder von der Seite hinein, auf der Lage. Senkrecht
+                    # am Rand des Teils tauchte die Kugel R 4 sonst 2,7 mm ins Volle (Rinne R 10,
+                    # ein Ende zu, Stufe 2).
+                    aussen = _zurueck_aussen(
+                        punkte, vorher, ziel, seite, z, u_werte, v_werte, w, xy
+                    )
+                    punkt = bn.Punkt(False, x0, y0, z0)
+                    aussen += bn.weg(punkte[-1], punkt)
+                    punkte.append(punkt)
+                elif aussen is None:
                     aussen = _zurueck(punkte, vorher, ziel, z, u_werte, v_werte, w, xy)
                 laenge += aussen
             else:
@@ -1711,6 +1923,7 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
                 punkte.append(punkt)
             z_min = min(z_min, float(np.min(z[k, idx])))
             vorher = (k, behalten[-1])
+        ende_vorwaerts = not rueckwaerts
         if vorwaerts is None:
             rueckwaerts = not rueckwaerts and not w.einseitig
     if not punkte:
@@ -1718,7 +1931,17 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     letzter = punkte[-1]
     punkte.append(bn.Punkt(True, letzter.x, letzter.y, w.sicher))
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
-    return Schlichtbahn(punkte, zeilen, laengs_x, abstand, z_min, laenge, zeit, hoehen)
+    return Schlichtbahn(
+        punkte,
+        zeilen,
+        laengs_x,
+        abstand,
+        z_min,
+        laenge,
+        zeit,
+        hoehen,
+        ende_vorwaerts=ende_vorwaerts,
+    )
 
 
 def _im_umlauf(maske, z, schritt, laengs_x, gleichlauf):
@@ -1780,7 +2003,7 @@ def _enden_gerade(z, maske, u_werte, u_von, u_bis):
         maske[:, hinten] = maske[:, i : i + 1]
 
 
-def _von_innen(maske, z, schritt, laengs_x, gleichlauf):
+def _von_innen(maske, z, schritt, laengs_x, gleichlauf, anfang=None):
     """Die Zeilen einer Zustellung in der Rinne (Schlichtwerte.lage) als Umlauf von innen nach
     außen: [(Zeile, vorwärts)] – zuerst die mittlere (ein flacher Schlitz, so tief wie die
     Stufe), dann abwechselnd die nächste links und rechts davon, jede im Gleichlauf: Das
@@ -1791,24 +2014,47 @@ def _von_innen(maske, z, schritt, laengs_x, gleichlauf):
     zeilen = [k for k in range(len(maske)) if _laeufe(maske[k], z[k], schritt)]
     if not zeilen:
         return None
-    mitte = 0.5 * (zeilen[0] + zeilen[-1])
-    innen = min(zeilen, key=lambda k: (abs(k - mitte), k))
-    links = sorted((k for k in zeilen if k < innen), reverse=True)
-    rechts = sorted(k for k in zeilen if k > innen)
+    # Je Rinne für sich (Zeilen ohne Lücke): Bei zwei Rinnen nebeneinander lag die Mitte sonst
+    # zwischen beiden – jede Lage begann am Rand einer Rinne, die Hälfte im Gegenlauf (der
+    # Zweifler: zwei parallele Rinnen R 10).
+    gruppen = [[zeilen[0]]]
+    for k in zeilen[1:]:
+        if k - gruppen[-1][-1] > 1:
+            gruppen.append([])
+        gruppen[-1].append(k)
+    ergebnis = []
+    for gruppe in gruppen:
+        if ergebnis:
+            anfang = not ergebnis[-1][1]  # die nächste Rinne beginnt, wo die davor endete
+        mitte = 0.5 * (gruppe[0] + gruppe[-1])
+        innen = min(gruppe, key=lambda k: (abs(k - mitte), k))
+        links = sorted((k for k in gruppe if k < innen), reverse=True)
+        rechts = sorted(k for k in gruppe if k > innen)
 
-    def vorwaerts(k):
-        # Das Material liegt bei kleinerem k (links) – wie ein Gefälle < 0 in _im_umlauf.
-        vor = laengs_x if k < innen else not laengs_x
-        return vor == bool(gleichlauf)
+        def vorwaerts(k, innen=innen):
+            # Das Material liegt bei kleinerem k (links) – wie ein Gefälle < 0 in _im_umlauf.
+            vor = laengs_x if k < innen else not laengs_x
+            return vor == bool(gleichlauf)
 
-    folge = []
-    for i in range(max(len(links), len(rechts))):
-        for seite in (links, rechts):
-            if i < len(seite):
-                folge.append((seite[i], vorwaerts(seite[i])))
-    # Die mittlere so herum, dass sie dort endet, wo die nächste anfängt.
-    erste = not folge[0][1] if folge else vorwaerts(innen)
-    return [(innen, erste)] + folge
+        # Die mittlere (ein Schlitz, beide Seiten im Material) darf in beide Richtungen: von dem
+        # Ende, an dem die Zustellung davor aufhörte (`anfang`) – dann zuerst die Seite, die dort
+        # beginnt, wo die mittlere endet. Sonst begann jede Zustellung am selben Ende, und es ging
+        # 64 mm schräg über die Rinne zurück, je Zustellung, im Freivorschub (Rinne R 10, Kugel
+        # R 4: 0,65 m, gut 2 min Luft).
+        seiten = (links, rechts)
+        if anfang is not None:
+            erste_seite = links if links else rechts
+            if erste_seite and vorwaerts(erste_seite[0]) == bool(anfang):
+                seiten = (rechts, links)
+        folge = []
+        for i in range(max(len(links), len(rechts))):
+            for seite in seiten:
+                if i < len(seite):
+                    folge.append((seite[i], vorwaerts(seite[i])))
+        # Die mittlere so herum, dass sie dort endet, wo die nächste anfängt.
+        erste = not folge[0][1] if folge else (vorwaerts(innen) if anfang is None else anfang)
+        ergebnis += [(innen, erste)] + folge
+    return ergebnis
 
 
 ROHTEIL_BERUEHRT = 0.05  # mm – so weit muss der Fräser einer Zeile ins Rohteil reichen
@@ -2566,6 +2812,29 @@ def _zurueck(punkte, von, nach, z, u_werte, v_werte, w, xy):
     if hoch > z1 + w.sicherheit:
         punkte.append(bn.Punkt(True, x1, y1, z1 + w.sicherheit))
     punkte.append(bn.Punkt(False, x1, y1, z1, True))
+    return bn.weg(punkte[-2], punkte[-1])
+
+
+def _zurueck_aussen(punkte, von, nach, u_aussen, z, u_werte, v_werte, w, xy):
+    """Wie _zurueck, aber zum Punkt neben dem Rohteil vor dem Anfang `nach` (u `u_aussen`,
+    _von_aussen), auf dessen Höhe – von dort fährt die Zeile von der Seite hinein. Über allem
+    zwischen beiden Zeilen bis zum Rand, mindestens über das Rohteil (`w.oben`). Gibt die Länge
+    im Vorschub zurück."""
+    k0, i0 = von
+    k1, i1 = nach
+    x0, y0 = xy(float(u_werte[i0]), float(v_werte[k0]))
+    xa, ya = xy(float(u_aussen), float(v_werte[k1]))
+    z1 = float(z[k1, i1])
+    rand = 0 if u_aussen < u_werte[i1] else len(u_werte) - 1
+    a, b = min(i0, i1, rand), max(i0, i1, rand)
+    zwischen = z[min(k0, k1) : max(k0, k1) + 1, a : b + 1]
+    hoechstes = float(np.max(zwischen[np.isfinite(zwischen)])) if np.isfinite(zwischen).any() else 0
+    hoch = min(w.sicher, max(hoechstes, w.oben, punkte[-1].z, z1) + w.sicherheit)
+    punkte.append(bn.Punkt(True, x0, y0, hoch))
+    punkte.append(bn.Punkt(True, xa, ya, hoch))
+    if hoch > z1 + w.sicherheit:
+        punkte.append(bn.Punkt(True, xa, ya, z1 + w.sicherheit))
+    punkte.append(bn.Punkt(False, xa, ya, z1, True))
     return bn.weg(punkte[-2], punkte[-1])
 
 

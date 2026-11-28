@@ -238,16 +238,18 @@ its own. Per way the time here and “Preview”; the answer holds for this assi
 <li>If a <b>cove groove</b> is selected – a groove with a round bottom, open from above, running
 straight through the part –, on a 3-axis mill the assistant asks <b>How should the groove be
 made?</b> <b>Line it from above</b> (default when a ball mill smaller than the groove is there –
-say groove R 10, ball R 4): the ball mill pre-cuts in steps, one level deeper per step (a quarter of
+say groove Ø 20, ball Ø 8): the ball mill pre-cuts in steps, one level deeper per step (a quarter of
 its Ø), straight passes along the groove from the inside out in climb milling, across at the ends
 in a U; then it lines the round along the groove. If it is missing, “Create ball mill Ø …” creates
 one. <b>Run through with the groove's radius</b> (selectable with a ball mill of exactly its radius,
 otherwise the button creates it): an end mill narrower than the groove pre-cuts in steps along it in
-3D roughing (“Pre-cut groove”), then the ball mill runs through once. If the ball mill has the
-application “full slot” in the tool management, it runs without pre-cutting – in steps on the same
+3D roughing (“Pre-cut groove”), then the ball mill runs through – what the flat end left in the
+bottom it takes in passes of at most 1 mm. If the ball mill has the application “full slot” in the
+tool management (under “+ Use case”), it runs without pre-cutting – in steps on the same
 line if its ap does not reach the bottom. <b>Lay it on its side</b>: like “clamp tilted” – the
 groove is cut in a setup of its own, its end face up, where an end mill cuts the round as a
-contour; the default when there is no ball mill and the groove is larger than R 25. Per way the
+contour; the default when there is no ball mill and the groove is larger than Ø 50. Grooves with one closed end, several side by side or oblique ones
+are also cut level by level when running along. Per way the
 time and “Preview”; the answer holds for this assistant.</li>
 <li>The <b>ticks</b> of the blocks follow the selection: face milling and
 clearing as long as no face or a flat one is selected – face milling only for the top (the flat

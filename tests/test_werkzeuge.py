@@ -125,6 +125,20 @@ pruefe(
 pruefe(wz.einsatzarten(wz.GEWINDEBOHRER_LINKS) == (wz.GEWINDEBOHREN, wz.EIGEN), "Gewindebohrer")
 pruefe(wz.einsatzarten(wz.DREHWERKZEUG) is None, "Drehwerkzeug mit Einsätzen")
 pruefe(wz.einsatzarten(wz.TASTER) is None, "Taster mit Einsätzen")
+# Die Vollnut einer Kugel nur von Hand (Kehlnut „durchfahren“ ohne Vorfräsen): „+ Einsatz“ bietet
+# sie an, die Richtwerte schätzen sie nicht.
+pruefe(wz.VOLLNUT in wz.einsatzarten(wz.KUGELFRAESER), "Kugel: keine Vollnut zur Wahl")
+_kugel = wz.Werkzeug(art=wz.KUGELFRAESER, durchmesser=20, schneidenlaenge=30)
+pruefe(
+    (wz.vorlage(_kugel, wz.VOLLNUT).ae, wz.vorlage(_kugel, wz.VOLLNUT).ap) == (20, 5),
+    f"Kugel Vollnut vorbelegt: {wz.vorlage(_kugel, wz.VOLLNUT)}",
+)
+from camaddon import werkzeugkiste as _wk  # noqa: E402
+
+pruefe(
+    all(e.art != wz.VOLLNUT for e in _wk.einsaetze(_kugel, ws.KLASSEN[0])),
+    "Kugel: Vollnut geschätzt",
+)
 pruefe(wz.bohrend(wz.REIBAHLE) and not wz.bohrend(wz.PLANFRAESER), "bohrend")
 plan = wz.vorlage(wz.Werkzeug(art=wz.PLANFRAESER, durchmesser=50, schneidenlaenge=6), wz.PLANEN)
 pruefe((plan.ae, plan.ap) == (37.5, 2), f"Planen vorbelegt: {plan}")

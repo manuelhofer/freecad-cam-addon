@@ -11,6 +11,7 @@
 # 2. quer, „durchfahren“ angelegt: „Rinne vorfräsen T…“ und 3D-Schlichten T… einmal durch.
 # 3. längs, die Kugel R 10 darf die Vollnut: „ohne Vorfräsen“, kein 3D-Schruppen der Rinne.
 # 4. quer, „seite“ angelegt: die nächste Aufspannung öffnet, die Rinne gewählt.
+# 5. eine Kehle R 8 am Fuß einer Wand (ein Viertelkreis) ist keine Rinne: keine Frage.
 # Bilder je Teil: <n>_frage (Schritt Schruppen), <n>_angelegt; Durchsicht in durchsicht_<n>/.
 # ZEITLIMIT: 1500
 import os
@@ -32,6 +33,17 @@ def _leiste(laengs):
     return leiste.cut(rinne).removeSplitter()
 
 
+def _kehle():
+    absatz = Part.makeBox(150, 60, 30).cut(Part.makeBox(80, 60, 15, V(0, 0, 15)))
+    kanten = [
+        e
+        for e in absatz.Edges
+        if abs(e.BoundBox.XMin - 80) < 1e-6 and abs(e.BoundBox.XMax - 80) < 1e-6
+        and abs(e.BoundBox.ZMin - 15) < 1e-6 and abs(e.BoundBox.ZMax - 15) < 1e-6
+    ]  # fmt: skip
+    return absatz.makeFillet(8, kanten)
+
+
 def _bibliothek(vollnut):
     from camaddon import werkzeuge as wz
     from camaddon import werkzeugkiste as wk
@@ -44,6 +56,9 @@ def _bibliothek(vollnut):
         )  # fmt: skip
         wk.richtwerte_eintragen(kugel)
         if vollnut and d == 20.0:
+            # Wie „+ Einsatz → Vollnut“ in der Werkzeugverwaltung (werkzeuge.EINSAETZE_VON_HAND).
+            h_arten = wz.einsatzarten(wz.KUGELFRAESER)
+            assert wz.VOLLNUT in h_arten, h_arten
             for liste in kugel.schnittwerte.values():
                 vorlage = next((e for e in liste if e.vc > 0 and e.fz > 0), None)
                 if vorlage is not None:
@@ -72,11 +87,11 @@ def schritte(h):
     aus = os.environ["CAMADDON_AUSGABE"]
     Gui.activateWorkbench("CAMWorkbench")
 
-    def oeffnen(name, laengs):
+    def oeffnen(name, laengs, form=None):
         doc = FreeCAD.newDocument(name)
         doc.UndoMode = 1
         teil = doc.addObject("Part::Feature", "Leiste")
-        teil.Shape = _leiste(laengs)
+        teil.Shape = form if form is not None else _leiste(laengs)
         doc.recompute()
         Gui.Selection.clearSelection()
         Gui.Selection.addSelection(doc.Name, teil.Name)
@@ -223,6 +238,21 @@ def schritte(h):
     h.pruefe(len(vor) == 1, f"2: kein „Rinne vorfräsen“: {[o.Label for o in neu]}")
     s3 = [o for o in neu if s3op.ist_schlichten3d(o) and o not in vor]
     h.pruefe(len(s3) == 1 and float(s3[0].Stufen) == 0, "2: Kugel R 10 nicht einmal durch")
+    # Unter dem Vorgefrästen (Ø ≤ 15, Aufmaß des 3D-Schruppens) bleibt ein Rest im Grund: Die Kugel
+    # nimmt ihn in Schritten (RinneRest), nicht in einem Zug.
+    h.pruefe(
+        len(s3) == 1 and float(getattr(s3[0], "RinneRest", 0.0)) > 0.5,
+        f"2: Rest im Grund nicht gemerkt ({s3 and getattr(s3[0], 'RinneRest', None)})",
+    )
+    if len(s3) == 1:
+        hoehen = sorted(
+            {
+                round(c.Parameters["Z"], 3)
+                for c in s3[0].Path.Commands
+                if c.Name in ("G1", "G01") and "Z" in c.Parameters
+            }
+        )
+        print("KN   durch Höhen", hoehen, "Rest", float(s3[0].RinneRest), flush=True)
     yield from ansehen(doc, 2)
     FreeCAD.closeDocument(doc.Name)
     yield 500
@@ -286,5 +316,23 @@ def schritte(h):
             neu.reject()
             yield 1000
     yield from ansehen(doc, 4)
+    FreeCAD.closeDocument(doc.Name)
+    yield 500
+
+    # --- 5: eine Kehle am Fuß einer Wand – keine Rinne, keine Frage ------------------------------
+    doc, teil = oeffnen("Kehle", False, form=_kehle())
+    yield 500
+    panel = yield from starten(doc)
+    if panel is None:
+        return
+    h.pruefe(panel._rinne(panel._form_im_job()) is None, "5: die Kehle gilt als Rinne")
+    h.pruefe(
+        panel.frage_rinne.widget.isHidden(), "5: Frage „Wie soll die Rinne werden?“ an der Kehle"
+    )
+    panel.seite_zeigen(beta.ERSTER_ABSCHNITT + beta.SCHRUPPEN)
+    yield 1500
+    h.bild("5_kehle", panel.form)
+    panel.reject()
+    yield 1000
     FreeCAD.closeDocument(doc.Name)
     yield 300

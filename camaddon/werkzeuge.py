@@ -516,6 +516,10 @@ def vorlage(werkzeug, art):
         # Planfräser: drei Viertel der Breite, ein Drittel der Schneide.
         PLANEN: (d * 0.75, lang / 3),
     }.get(art, (0.0, 0.0))
+    if art == VOLLNUT and werkzeug.art == KUGELFRAESER:
+        # Die Kugel in der Vollnut: so breit wie sie, ein Viertel des Ø tief – in der Mitte
+        # schneidet sie kaum (vc dort 0).
+        ap = d / 4
     if art == PLANEN and werkzeug.art != PLANFRAESER:
         # Der Schaftfräser plant mit großem ae bei kleinem ap (Manuel, 2026-10-02: „der Ø 12
         # darf bei kleinem ap ein größeres ae fahren“): 70 % des Ø, ein Zehntel des Ø tief.
@@ -1335,6 +1339,12 @@ EINSAETZE_JE_ART = {
     GEWINDEDREHWERKZEUG: None,
     TASTER: None,
 }
+# Einsätze, die „+ Einsatz“ zusätzlich anbietet, für die es aber keine Richtwerte gibt (die
+# Werkzeugkiste schätzt sie nicht, werkzeugkiste.einsaetze): Die Vollnut einer Kugel – dann fährt
+# sie unter „Mit dem Radius der Rinne durchfahren“ ohne Vorfräsen (Manuel, 2026-11-28: „auser die
+# werte des fräsers erlauben eine vollnut“). Ohne Eintrag ließ sich das nie einstellen (der
+# Zweifler); geschätzt bekäme jede Kugel ihn und führe stets ohne Vorfräsen.
+EINSAETZE_VON_HAND = {KUGELFRAESER: (VOLLNUT,)}
 # Seit P-2026-09-26-55: Maße neben denen, die es vorher schon gab.
 NEUE_FELDER = (
     "spitzen_d",
@@ -1371,7 +1381,7 @@ def arten_der_gruppe(gruppe):
 def einsatzarten(art):
     """Die Einsätze, die zur Art passen, und „eigen“ – oder None: keine Schnittwerte."""
     passend = EINSAETZE_JE_ART[art]
-    return None if passend is None else passend + (EIGEN,)
+    return None if passend is None else passend + EINSAETZE_VON_HAND.get(art, ()) + (EIGEN,)
 
 
 def bohrend(art):

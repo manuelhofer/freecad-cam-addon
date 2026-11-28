@@ -1081,7 +1081,9 @@ def einsaetze(werkzeug, klasse, katalog=None):
     """Die Einsätze des Werkzeugs für eine Werkstoffklasse – je Art, was sie anbietet; mit
     `katalog` ({Klasse: {Art: (vc, fz, ap, ae)}}, katalogwerte) die Werte des Herstellers, wo er
     sie nennt."""
-    arten = wz.einsatzarten(werkzeug.art) or ()
+    # Nur die geschätzten Einsätze der Art – nicht die, die man nur von Hand anlegt
+    # (werkzeuge.EINSAETZE_VON_HAND: die Vollnut einer Kugel).
+    arten = wz.EINSAETZE_JE_ART.get(werkzeug.art) or ()
     werte = (katalog or {}).get(klasse) or {}
     return [e for e in (_einsatz(werkzeug, art, klasse, werte) for art in arten) if e is not None]
 

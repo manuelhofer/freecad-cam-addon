@@ -150,6 +150,7 @@ class Schlichten3D(PathOp.ObjectOp):
             ("App::PropertyBool", "Einseitig", tr("s3.eigenschaft.einseitig")),
             ("App::PropertyBool", "Bodenrunde", tr("s3.eigenschaft.bodenrunde")),
             ("App::PropertyLength", "Stufen", tr("s3.eigenschaft.stufen")),
+            ("App::PropertyLength", "RinneRest", tr("s3.eigenschaft.rinne_rest")),
             ("App::PropertyBool", "Randgang", tr("s5p.eigenschaft.randgang")),
             ("App::PropertyLength", "BahnGrathoehe", tr("s5p.eigenschaft.bahngrat")),
             ("App::PropertyLength", "Sicherheitsabstand", tr("pf.eigenschaft.sicherheit")),
@@ -380,6 +381,7 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         davor=form_davor(obj),
         gleichlauf=sp.fuer_m3(True, obj.ToolController),
         stufen=float(getattr(obj, "Stufen", 0.0) or 0.0),
+        rinne_rest=float(getattr(obj, "RinneRest", 0.0) or 0.0),
         **weiter,
         **(
             dict(
@@ -510,6 +512,7 @@ def bahn_fuer(
     vorschlichten_aufmass=VORSCHLICHTEN_AUFMASS,
     nur_vorschlichten=False,
     stufen=0.0,
+    rinne_rest=0.0,
 ):
     """Die Bahn „3D-Schlichten“ über die Flächen `flaechen` des Modells – mit `davor` (Form des
     Fräsers davor) nur der Rest; `gleichlauf` False: die Höhenlinien mit dem Material links (M4).
@@ -520,7 +523,9 @@ def bahn_fuer(
     `vorschlichten_bis` (z): unter dem Rand bis dort hinauf erst mit `vorschlichten_aufmass` mehr
     vorschlichten (VORSCHLICHTEN_AB), dann fertig (hinterschnitt_bahn.hintereinander);
     `nur_vorschlichten`: nur dieses (für einen eigenen Nebenrechner); `bodenrunde`: zum Schluss
-    je Insel eine Runde mit der Spitze auf dem Teilboden (schlichten3d_bahn._bodenrunde).
+    je Insel eine Runde mit der Spitze auf dem Teilboden (schlichten3d_bahn._bodenrunde);
+    `rinne_rest` (mm): In einer Kehlnut hat ein Schaftfräser bis so weit über dem Grund
+    vorgefräst – die Kugel mit ihrem Radius fährt nur darunter (schlichten3d_bahn.durchfahren).
     ValueError mit einem Satz, wenn es nicht geht."""
     form_teil = vs._teil(modell)
     *_rohteil, z_oben = pf.rohteil_von_oben(job)
@@ -608,24 +613,34 @@ def bahn_fuer(
         # Eine Kugel mit dem Radius der Kehlnut: einmal längs durch (sb.durchfahren).
         if sb.passt_in_die_rinne(form, rinne_):
             return sb.durchfahren(
-                rinne_, replace(werte, rohteil=tuple(_rohteil)), float(stufen or 0.0)
+                rinne_,
+                replace(werte, rohteil=tuple(_rohteil)),
+                float(stufen or 0.0),
+                rest=float(rinne_rest or 0.0),
             )
         if not form.nur_kugel and stufen and stufen > 0:
             # Ein Schaft- oder Torusfräser fräst die Rinne vor (sb.vorfraesen) – für die Kugel
             # mit ihrem Radius, die danach einmal durchfährt.
             return sb.vorfraesen(rinne_, replace(werte, rohteil=tuple(_rohteil)), float(stufen))
         werte = replace(werte, gerade_enden=True)
+    # In einer Kehlnut je Stufe eine Lage tiefer (sb._in_lagen): parallel zur Fläche passte der
+    # dickere Fräser nicht hinein – auch in Rinnen, die nicht gerade durchlaufen
+    # (sb.rinnen_lagen: ein geschlossenes Ende, zwei nebeneinander, schräg im Grundriss). Dann
+    # fährt auch der fertige Durchgang von der Seite hinein (Schlichtwerte.seitlich).
+    lagen = bool(stufen and stufen > 0) and (
+        rinne_ is not None or (umlauf and sb.rinnen_lagen(form_teil, list(flaechen)))
+    )
+    if lagen:
+        werte = replace(werte, seitlich=True)
     fertig = sb.planen(form_teil, list(flaechen), werte, toleranz)
     if stufen and stufen > 0:
         # In Zustellungen parallel zur Fläche (sb.in_stufen) – entlang der Schräge statt Lagen.
-        # In einer Kehlnut je Stufe eine Lage tiefer (sb._in_lagen): parallel zur Fläche passte
-        # der dickere Fräser nicht hinein.
         return sb.in_stufen(
             lambda w_: sb.planen(form_teil, list(flaechen), w_, toleranz),
             werte,
             fertig,
             stufen,
-            lagen=rinne_ is not None,
+            lagen=lagen,
         )
     return fertig
 
