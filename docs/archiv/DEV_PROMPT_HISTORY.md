@@ -12,6 +12,30 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-21 querbohrung-innen-rueckwaerts-fasen
+
+### EINGELESEN
+- Manuel, 2026-11-28, zum Satz „innen geht nur die Kugel“: „Aber wenn es eine 45 Grad Fase ist muss das auch
+  mit einem ebtgrater Fräser gehen...“
+
+### GEÄNDERT
+- „Rundum entgraten“, innerer Rand einer Querbohrung: auch mit einem Fräser, der rückwärts schneidet – unten
+  am breitesten, nach oben schmaler (in der Werkzeugverwaltung der Schwalbenschwanzfräser; Flanke 45° gibt
+  eine 45°-Fase). Er geht in der Achse durch die Bohrung, rückt unter der Wand zur Seite und fast von unten:
+  die Fasenbreite auf der Innenbohrung, Breite ÷ Schräge an der Wand hinauf (vierachs_entgratbahn.rand_laeufe
+  Art „rueck“, Entgratwerte.rueck; vierachs_entgraten.hals_des_werkzeugs liefert Radius, Schräge, Schneide).
+- Sätze, wenn es nicht passt: geht nicht durch die Bohrung, Hals steht an der Wand an, Fase zu groß für die
+  Schneide; außen wird er abgelehnt (dort der Fasenfräser). Der Satz „innen nur Kugel“ nennt ihn jetzt.
+
+### GEPRÜFT
+test_vierachs_entgraten (neu: Kegel berührt Innenbohrung 0,5 neben und Wand 0,5 über dem Rand; außen und zu
+groß abgelehnt), test_sprache – grün. Am Forum-Teil als Operation im Job: Rückwärtsfräser Ø 5 / 45° fährt die
+sechs inneren Ränder, Programme geschrieben.
+
+### OFFEN
+- Einen eigenen Werkzeugtyp „Vor- und Rückwärtsentgrater“ (Doppelkegel: außen und innen mit einem Werkzeug)
+  gibt es nicht – außen und innen sind zwei Operationen mit zwei Werkzeugen.
+- Kein Durchlauf im Fenster für diesen Fall.
 ## P-2026-11-28-20 forum-teil-querbohrung-modellierte-fase
 
 ### EINGELESEN

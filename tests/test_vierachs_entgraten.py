@@ -615,6 +615,45 @@ for p_ in bahn_g.punkte:
     tief_g = max(tief_g, 2.0 + abstand_ if gefast.isInside(ort_, 1e-6, True) else 2.0 - abstand_)
 pruefe(tief_g < 0.02, f"Kugel im Fertigteil mit modellierter Fase: {tief_g:.3f} mm")
 
+# Rückwärts fasen am inneren Rand (Manuel, 2026-11-28: „wenn es eine 45 Grad Fase ist muss das auch
+# mit einem Entgrater-Fräser gehen“): ein Fräser, der unten am breitesten ist und nach oben schmaler
+# wird (Schwalbenschwanzfräser, Flanke 45°) – Ø 8, Schneide 3 hoch, Hals Ø 3. Am Randpunkt längs
+# berührt sein Kegel die Innenbohrung 0,5 neben der Bohrung und die Wand 0,5 über dem inneren Rand.
+schwalbe = wz.Werkzeug(
+    nummer=7, art=wz.SCHWALBENSCHWANZFRAESER, durchmesser=8, schneiden=4, schneidenlaenge=3,
+    flankenwinkel=45, hals_d=3, hals_laenge=14,
+)  # fmt: skip
+rueck_w = vent.hals_des_werkzeugs(schwalbe)
+pruefe(
+    rueck_w["rueck"][0] == 4.0 and abs(rueck_w["rueck"][1] - 1.0) < 1e-9 and rueck_w["hals"] == 1.5,
+    f"Rückwärtsfräser aus dem Werkzeug: {rueck_w}",
+)
+pruefe(vent.kann_entgraten(schwalbe), "Schwalbenschwanzfräser kann nicht entgraten")
+werte_s = replace(werte_rand(ff.scheibe(4.0)), **rueck_w)
+((sa, sq, sr),) = ve.rand_laeufe(innen_x, werte_s)
+neben_s = sa[0] - innen_x.a
+unten_s, schmaler_s, _hoch_s = rueck_w["rueck"]
+# Der Kegel in der Höhe h über der Unterkante: Radius unten − h. An der Innenbohrung (Radius 20,
+# längs gerade): 0,5 neben der Bohrung – an der Wand: 0,5 darüber.
+h_mantel = 20.0 - sr[0]
+pruefe(abs((unten_s - schmaler_s * h_mantel) - (5.5 - neben_s)) < 1e-6, "rückwärts: Innenbohrung")
+pruefe(abs((unten_s - schmaler_s * (h_mantel + 0.5)) - (5.0 - neben_s)) < 1e-6, "rückwärts: Wand")
+pruefe(neben_s + 1.5 <= 5.0 - 0.2 + 1e-9, f"rückwärts: Hals an der Wand ({neben_s:.2f} + 1,5)")
+try:
+    ve.rand_laeufe(aussen_x, werte_s)
+    pruefe(False, "Rückwärtsfräser außen nicht abgelehnt")
+except ValueError as grund:
+    pruefe("Fasenfr" in str(grund), f"rückwärts außen: {grund}")
+try:  # Ø 12 geht nicht durch die Bohrung Ø 10
+    ve.rand_laeufe(innen_x, replace(werte_s, rueck=(6.0, 1.0, 3.0)))
+    pruefe(False, "Rückwärtsfräser Ø 12 in Ø 10 nicht abgelehnt")
+except ValueError as grund:
+    pruefe("passt nicht" in str(grund), f"rückwärts zu groß: {grund}")
+rueck_bahn = ve.entgraten(
+    netz_rohr, LAENGS, RADIAL, replace(werte_s, raender=tuple(raender)), rest_rohr
+)
+pruefe(rueck_bahn.raender >= 2 and rueck_bahn.ausgelassen >= 3, f"rückwärts: {rueck_bahn.raender}")
+
 # Als Operation im Job: mit Querachse fährt sie die Ränder (Y im Programm), ohne wie bisher.
 lollipop = wz.Werkzeug(
     nummer=4, art=wz.LOLLIPOPFRAESER, durchmesser=6, schneiden=2, hals_d=3, hals_laenge=15

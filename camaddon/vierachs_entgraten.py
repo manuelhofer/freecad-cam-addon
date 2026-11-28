@@ -19,6 +19,8 @@ durchgehen (restmaterial). Kein Qt hier; die Anzeige ist die von „Rundum schru
 Läuft ohne Oberfläche.
 """
 
+import math
+
 import FreeCAD
 import Path
 import Path.Op.Base as PathOp
@@ -39,7 +41,13 @@ BREITE = ve.BREITE  # mm – die Fasenbreite, wenn nichts anderes gesagt ist
 # Die Arten aus der Werkzeugverwaltung, mit denen der Assistent entgratet: der Fasenfräser,
 # oder eine Kugel, die die Kante rund bricht.
 # Der Radienfräser nur an den Rändern von Querbohrungen (vierachs_entgratbahn.rand_laeufe).
-ARTEN = (wz.FASENFRAESER, wz.KUGELFRAESER, wz.LOLLIPOPFRAESER, wz.RADIENFRAESER)
+ARTEN = (
+    wz.FASENFRAESER,
+    wz.KUGELFRAESER,
+    wz.LOLLIPOPFRAESER,
+    wz.RADIENFRAESER,
+    wz.SCHWALBENSCHWANZFRAESER,  # rückwärts: der innere Rand einer Querbohrung
+)
 
 
 class RundumEntgraten(PathOp.ObjectOp):
@@ -175,7 +183,17 @@ def hals_des_werkzeugs(werkzeug):
     if hals <= 0:
         hals = min(float(werkzeug.schaft or d), d) if d > 0 else 0.0
         lang = 0.0
-    return {"hals": hals / 2 if hals > 0 else None, "hals_laenge": lang}
+    ergebnis = {"hals": hals / 2 if hals > 0 else None, "hals_laenge": lang}
+    if werkzeug.art == wz.SCHWALBENSCHWANZFRAESER and d > 0:
+        # Unten am breitesten, die Flanke unter `flankenwinkel` zur Stirn: je mm Höhe um
+        # 1 ÷ tan(Flankenwinkel) schmaler – mit 45° ein Rückwärts-Fasenfräser.
+        flanke = min(max(float(wz.wert(werkzeug, "flankenwinkel")), 1.0), 89.0)
+        ergebnis["rueck"] = (
+            d / 2,
+            1.0 / math.tan(math.radians(flanke)),
+            float(wz.mass(werkzeug, "schneidenlaenge")),
+        )
+    return ergebnis
 
 
 def bahn_fuer(
@@ -195,6 +213,7 @@ def bahn_fuer(
     hals=None,
     hals_laenge=0.0,
     kantenradius=0.0,
+    rueck=None,
 ):
     """Die Bahn „Rundum entgraten“ für Modell und Stange des Jobs. Mit `querachse` (die Maschine
     hat ein Y) und einem Kugelfräser fährt sie die Ränder von Querbohrungen bei stehender
@@ -211,9 +230,9 @@ def bahn_fuer(
     if not kanten:
         raise ValueError(tr("ve.fehler.keine_kanten"))
     raender = []
-    if querachse and ve.rand_art(form) is not None:
+    if querachse and (rueck or ve.rand_art(form) is not None):
         raender, kanten = ve.bohrungsraender(form_teil, laengs, radial, kanten)
-        if ve.rand_art(form) == "radien":
+        if rueck or ve.rand_art(form) == "radien":
             kanten = []  # der Radienfräser fährt nur die Ränder der Bohrungen
     ueberlauf, abstand_futter, sicherheit = abstaende
     werte = ve.Entgratwerte(
@@ -221,6 +240,7 @@ def bahn_fuer(
         hals=hals,
         hals_laenge=hals_laenge,
         radius=kantenradius,
+        rueck=rueck,
         form=form,
         stange_radius=radius,
         breite=breite,
