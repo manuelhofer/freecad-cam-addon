@@ -246,6 +246,21 @@ def bogen_punkte(op):
     return ergebnis
 
 
+def ring_radien(op):
+    """Die Radien der Bögen um die Achse der Bohrung (Ringe, die Wand) – ohne die Halbkreise hinein
+    und heraus, auch wenn freiwege sie im Freien in Teilbögen teilt (seit „Bohrung fräsen“ es
+    nutzt, Bahn-Durchsicht 2026-11-28)."""
+    ergebnis, x, y = [], None, None
+    for b in op.Path.Commands:
+        p = b.Parameters
+        if b.Name in ("G2", "G02", "G3", "G03") and x is not None:
+            mitte = (x + p.get("I", 0.0), y + p.get("J", 0.0))
+            if math.hypot(mitte[0] - MX, mitte[1] - MY) < 1e-3:
+                ergebnis.append(math.hypot(p["X"] - MX, p["Y"] - MY))
+        x, y = p.get("X", x), p.get("Y", y)
+    return ergebnis
+
+
 def durchmesser(op):
     """Der Ø, den die Bahn in der Bohrung fräst: der weiteste Bogen und der Fräser."""
     punkte = bogen_punkte(op)
@@ -345,7 +360,7 @@ if len(folge.fertig) == 2 and len(folge.leer_vor) == 2 and len(folge.leer_fertig
     ):  # fmt: skip
         punkte = bogen_punkte(op)
         pruefe(punkte and not any(dz for _a, _z, dz in punkte), f"{name}: Helix in {punkte[:4]}")
-        ringe = [a for a, _z, _dz in punkte if a > 0.01 and abs(a - (r_f - rest)) > 0.01]
+        ringe = [a for a in ring_radien(op) if a > 0.01 and abs(a - (r_f - rest)) > 0.01]
         pruefe(not ringe, f"{name}: Ringe bei {ringe[:4]}")
     weg_zug = vorschubweg(fertig_b)
     print(f"Vorschub: ganze Bohrung {weg_ganz:.0f} mm, zweiter Schnitt {weg_zug:.0f} mm, "

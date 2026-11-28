@@ -22,6 +22,7 @@ import Path.Op.Base as PathOp
 from . import bahn as bn
 from . import bohrung_bahn as bb
 from . import einheiten, namen, uhren
+from . import freiwege as fw
 from . import kontur as ko
 from . import materialstand as mst
 from . import planfraesen as pf
@@ -126,8 +127,12 @@ class BohrungFraesen(PathOp.ObjectOp):
         if satz:  # nicht still: im Bericht und als Kommentar im Programm
             FreeCAD.Console.PrintWarning(f"{obj.Label}: {satz}\n")
             self.commandlist.append(Path.Command(f"({vo._ascii(satz)})"))
+        # Im Freien mit dem Freivorschub, zwischen zwei Bohrungen nur so hoch wie nötig (freiwege,
+        # wie die anderen Strategien). Bis 0.404.0 hob „Bohrung fräsen“ nach jeder Bohrung bis
+        # über das Rohteil ab – am Flansch 12-mal, auch zwischen Senkung und Bohrung darunter.
+        punkte, _schnell = fw.fuer_operation(self.job, obj, ergebnis.punkte, self.horizFeed * 60.0)
         self.commandlist.extend(
-            bn.befehle(ergebnis.punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
+            bn.befehle(punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
         )
 
 

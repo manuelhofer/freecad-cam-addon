@@ -641,6 +641,67 @@ pruefe(z is not None and z - 4.8 >= 9.0 + 0.2 - 1e-9, f"Vorbohren Sack: Spitze b
 flach = bb.Bohrung("Face1", (0.0, 0.0), 9.0, 20.0, 17.0, False)
 pruefe(bb.vorbohr_tiefe(flach, 16.0, 4.8) is None, "Vorbohren flacher Sack: lohnt nicht")
 
+
+# Was die Operation selbst schon gefräst hat (Bahn-Durchsicht 2026-11-28, Flansch und Lagersitz):
+# Senkung Ø 30 (21 bis 11) über der Bohrung Ø 22 (11 bis 0, durch) – die Senkung zuerst, auch wenn
+# die Bohrung vorn in der Liste steht, und die Helix der Bohrung beginnt am Grund der Senkung statt
+# am Rohteil (mit und ohne Materialstand). Bis 0.404.0: Helix ab 21 durch die eben gefräste
+# Senkung.
+def helix_anfaenge(bahn_):
+    """[(x, y, z)] – wo nach einem Eilgang hinab die Bahn im Vorschub weitergeht."""
+    return [
+        (round(p.x, 3), round(p.y, 3), round(p.z, 3))
+        for vor, p in zip(bahn_.punkte, bahn_.punkte[1:], strict=False)
+        if vor.eilgang and not p.eilgang
+    ]
+
+
+unten_ = bb.Bohrung("Face2", (50.0, 30.0), 11.0, 11.0, 0.0, True)
+oben_ = bb.Bohrung("Face1", (50.0, 30.0), 15.0, 21.0, 11.0, False)
+for stand_ in (None, stand_mit(lambda q_, gx_, gy_: None)):
+    paar = bb.planen(werte_fuer(), [unten_, oben_], stand_)
+    anfaenge = helix_anfaenge(paar)
+    zs = [z_ for _x, _y, z_ in anfaenge]
+    pruefe(
+        len(zs) == 2 and abs(zs[0] - 21.0) < 1e-6 and abs(zs[1] - 11.0) < 1e-6,
+        f"Senkung über Bohrung ({'mit' if stand_ else 'ohne'} Stand): Helix ab {anfaenge}",
+    )
+    # Die Bahn bleibt in der Senkung und der Bohrung: nichts außerhalb von R 15 unter 21.
+    aussen = [
+        p
+        for p in paar.punkte
+        if p.z < 21.0 - 1e-6 and math.hypot(p.x - 50, p.y - 30) > 15.0 - R + 1e-6
+    ]
+    pruefe(not aussen, f"Senkung über Bohrung: außerhalb {aussen[:2]}")
+
+# Gleich weite Bohrung darüber (Lagersitz: Ø 20 bis 21,5, eine Nut, dann wieder Ø 20): Im
+# Materialstand steht gleich neben der Helix die Wand – die untere beginnt trotzdem am Grund der
+# oberen, die die Operation eben gefräst hat (genau gerechnet, nicht aus dem Raster).
+obere = bb.Bohrung("Face1", (50.0, 30.0), 10.0, 21.0, 12.0, True)
+untere = bb.Bohrung("Face2", (50.0, 30.0), 10.0, 9.0, 0.0, True)
+gleich_weit = bb.planen(werte_fuer(), [obere, untere], stand_mit(lambda q_, gx_, gy_: None))
+zs = [z_ for _x, _y, z_ in helix_anfaenge(gleich_weit)]
+pruefe(
+    len(zs) == 2 and abs(zs[1] - (12.0 - bb.TIEFER)) < 1e-6,
+    f"gleich weite Bohrung darüber: Helix ab {zs}",
+)
+
+
+# Schon geräumt bis auf das Wandaufmaß (Testteil: Ø 25, 0,5 tief, in der Insel): die Helix nicht
+# durch die Luft, nur gerade hinab bis zum Grund – der Eilgang endet trotzdem über dem Aufmaß.
+def bis_auf_wand(q_, gx_, gy_):
+    q_.h[np.hypot(gx_ - 70.0, gy_ - 30.0) < 12.3 - 0.3] = 10.0
+
+
+# Ø 24,6: Helix 5,4 + R 6 = 11,4, das Aufmaß ab 12 – im Rand von zwei Zellen, nicht in einer halben.
+flach_ = bb.Bohrung("Face1", (70.0, 30.0), 12.3, 21.0, 10.0, False)
+ohne_helix = bb.planen(werte_fuer(), [flach_], stand_mit(bis_auf_wand))
+knapp, anfang = erster_vorschub(ohne_helix)
+pruefe(
+    knapp >= 21.0 - 1e-6 and abs(anfang - 10.0) < 1e-6,
+    f"bis auf die Wand geräumt: Eilgang bis {knapp}, Vorschub ab {anfang}",
+)
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()
