@@ -222,6 +222,8 @@ class Entgratwerte:
     # (0: unbekannt): Am inneren Rand steht der Hals in der Bohrung.
     hals: float = None
     hals_laenge: float = 0.0
+    # > 0: An den Rändern von Querbohrungen zeilt die Kugel diesen Radius ab (rand_laeufe).
+    radius: float = 0.0
 
 
 @dataclass
@@ -348,57 +350,147 @@ def _rand_abstand(kugel, breite, cos_halb, sin_halb):
     return 0.5 * (unten + oben)
 
 
-def rand_punkte(rand, w, schritt=RAND_SCHRITT):
-    """(a, q, r) der Spitze rund um den Rand – im Rahmen der Bohrung: längs, quer (längs ×
-    Richtung der Öffnung) und die Höhe längs der Werkzeugachse –, der erste Punkt am Ende noch
-    einmal; im Gleichlauf für M3 gegen den Uhrzeigersinn, von außen auf die Bohrung gesehen
-    (das Material liegt außen um den Rand). ValueError mit einem Satz, wenn es nicht geht."""
-    kugel = float(w.form.kugel)
-    if kugel <= 0:
-        raise ValueError(tr("ve.rand.kugel"))
+RAND_TIEFER = 0.5  # mm – so viel tiefer als die Fase steht die Spitze des Fasenfräsers
+RAND_NEBEN = 0.2  # mm – so weit steht die Achse des Fasenfräsers mindestens neben der der Bohrung
+RAND_GRAT = 0.01  # mm – Grathöhe zwischen den Runden, wenn die Kugel einen Radius abzeilt
+
+
+def rand_art(form):
+    """Womit der Rand gefahren wird: „radien“ (Radienfräser: die Hohlkehle fräst den Radius),
+    „fase“ (Fasenfräser: ein Kegel), „kugel“ – oder None (ebene Stirn: geht nicht)."""
+    arten = [st.art for st in form.stuecke]
+    if "hohl" in arten:
+        return "radien"
+    if form.nur_kugel:
+        return "kugel"
+    if any(st.art == "gerade" and st.z_bis > st.z_von + 1e-9 for st in form.stuecke):
+        return "fase"
+    return "kugel" if form.kugel > 0 else None
+
+
+def _rand_kante(rand, theta):
+    """(Kante, Normale der Bohrungswand, Normale des Mantels) rund um den Rand – im Rahmen (längs,
+    quer, Werkzeugachse), die Normalen in die Luft."""
     rl, rm = rand.radius, rand.mantel
-    if rand.innen:
-        hals = kugel if w.hals is None else float(w.hals)
-        if kugel > rl - RAND_LUFT:
-            raise ValueError(tr("ve.rand.passt_nicht", d=f"{2 * kugel:g}", loch=f"{2 * rl:g}"))
-        if rm < 2 * kugel + 1.0:
-            raise ValueError(tr("ve.rand.innen_eng", d=f"{2 * kugel:g}", innen=f"{2 * rm:g}"))
-    anzahl = max(24, int(math.ceil(2 * math.pi * rl / schritt)))
-    theta = np.linspace(0.0, 2 * math.pi, anzahl + 1)
-    if w.gleichlauf:
-        theta = -theta  # von längs nach quer läuft es im Uhrzeigersinn (von außen gesehen)
     cos, sin = np.cos(theta), np.sin(theta)
     hoch = np.sqrt(rm * rm - (rl * sin) ** 2)  # der Rand: so hoch über der Stangenachse
-    # Im Rahmen (längs, quer, Werkzeugachse): die Kante, die Normalen beider Flächen in die Luft.
     kante = np.stack([rl * cos, rl * sin, hoch], axis=1)
     n_loch = np.stack([-cos, -sin, np.zeros_like(cos)], axis=1)  # zur Achse der Bohrung
     n_mantel = np.stack([np.zeros_like(cos), rl * sin / rm, hoch / rm], axis=1)
     if rand.innen:
         n_mantel = -n_mantel
+    return kante, n_loch, n_mantel
+
+
+def rand_laeufe(rand, w, schritt=RAND_SCHRITT):
+    """[(a, q, r)] – die Runden der Spitze um den Rand, jede endet, wo sie begann; im Rahmen der
+    Bohrung: längs, quer (längs × Richtung der Öffnung) und die Höhe längs der Werkzeugachse. Im
+    Gleichlauf für M3 gegen den Uhrzeigersinn, von außen auf die Bohrung gesehen (das Material
+    liegt außen um den Rand). Je nach Fräser (rand_art):
+
+    - Kugel, ohne `w.radius`: eine Runde, der Kantenbruch `w.breite` breit.
+    - Kugel mit `w.radius`: der Radius abgezeilt – Runden vom Mantel bis zur Wand der Bohrung,
+      so dicht, dass RAND_GRAT stehen bleibt.
+    - Fasenfräser (nur außen): eine Runde in der Bohrung, die Fase `w.breite` breit auf dem
+      Mantel und breite ÷ tan(halber Spitzenwinkel) an der Wand hinab; die Spitze RAND_TIEFER
+      tiefer (weniger, wenn die Bohrung dafür zu eng ist).
+    - Radienfräser (nur außen): eine Runde, sein Profilradius an der Kante – die Führung an der
+      Wand der Bohrung.
+
+    ValueError mit einem Satz, wenn es nicht geht."""
+    art = rand_art(w.form)
+    if art is None:
+        raise ValueError(tr("ve.rand.kugel"))
+    rl, rm = rand.radius, rand.mantel
+    anzahl = max(24, int(math.ceil(2 * math.pi * rl / schritt)))
+    theta = np.linspace(0.0, 2 * math.pi, anzahl + 1)
+    if w.gleichlauf:
+        theta = -theta  # von längs nach quer läuft es im Uhrzeigersinn (von außen gesehen)
+    kante, n_loch, n_mantel = _rand_kante(rand, theta)
+    cos, sin = np.cos(theta), np.sin(theta)
+
+    def runde(neben, hoehe):
+        """Die Achse `neben` (mm) neben der der Bohrung, in Richtung des Randpunkts."""
+        return neben * cos + rand.a, neben * sin, hoehe
+
+    if art == "radien":
+        if rand.innen:
+            raise ValueError(tr("ve.rand.innen_nur_kugel"))
+        hohl = next(st for st in w.form.stuecke if st.art == "hohl")
+        profil, spitze = float(hohl.radius), float(hohl.rho_von)
+        if spitze >= rl - RAND_NEBEN:
+            raise ValueError(tr("ve.rand.fuehrung", d=f"{2 * spitze:g}", loch=f"{2 * rl:g}"))
+        # Die Mitte der Hohlkehle auf der Mitte des Radius: Profilradius neben der Wand und unter
+        # dem Mantel – die Führung läuft an der Wand der Bohrung.
+        return [runde(rl - spitze, kante[:, 2] - profil)]
+    if art == "fase":
+        if rand.innen:
+            raise ValueError(tr("ve.rand.innen_nur_kugel"))
+        gerade = next(st for st in w.form.stuecke if st.art == "gerade")
+        steigung = (gerade.rho_bis - gerade.rho_von) / (gerade.z_bis - gerade.z_von)  # tan α
+        spitze = gerade.rho_von - gerade.z_von * steigung  # der Kegel bis zur Spitze verlängert
+        an_der_wand = w.breite / steigung  # so weit reicht die Fase an der Wand hinab
+        # Die Spitze so viel tiefer, dass die Achse noch neben der der Bohrung steht – mindestens
+        # so viel, dass die Fase über der Rundung der Platte liegt (fraeserform.kegel).
+        tiefer = min(RAND_TIEFER, (rl - RAND_NEBEN - spitze) / steigung)
+        if tiefer < gerade.z_von - 1e-9 or spitze + tiefer * steigung > rl:
+            raise ValueError(
+                tr("ve.rand.fase_spitze", d=f"{2 * max(spitze, 0.0):g}", loch=f"{2 * rl:g}")
+            )
+        oben = spitze + (tiefer + an_der_wand) * steigung  # so breit ist der Kegel oben an der Fase
+        if oben > float(w.form.radius) + 1e-6:
+            raise ValueError(
+                tr("ve.rand.fase_gross", breite=f"{w.breite:g}", d=f"{2 * float(w.form.radius):g}")
+            )
+        neben = rl - spitze - tiefer * steigung
+        return [runde(neben, kante[:, 2] - an_der_wand - tiefer)]
+    kugel = float(w.form.kugel)
+    hals = kugel if w.hals is None else float(w.hals)
+    if rand.innen:
+        if kugel > rl - RAND_LUFT:
+            raise ValueError(tr("ve.rand.passt_nicht", d=f"{2 * kugel:g}", loch=f"{2 * rl:g}"))
+        if rm < 2 * kugel + 1.0:
+            raise ValueError(tr("ve.rand.innen_eng", d=f"{2 * kugel:g}", innen=f"{2 * rm:g}"))
     summe = n_loch + n_mantel
-    laenge = np.linalg.norm(summe, axis=1)
-    halb = summe / laenge[:, None]
+    halb = summe / np.linalg.norm(summe, axis=1)[:, None]
     cos_halb = np.einsum("ij,ij->i", halb, n_loch)
     sin_halb = np.sqrt(np.maximum(1.0 - cos_halb**2, 0.0))
-    mitte = kante + halb * _rand_abstand(kugel, w.breite, cos_halb, sin_halb)[:, None]
+    if w.radius > 0:
+        # Der Radius an der Kante: seine Mitte im Material, `radius` von beiden Flächen; die Kugel
+        # rollt außen darüber – von der Seite des Mantels bis zur Wand der Bohrung.
+        mitte_rund = kante - halb * (w.radius / np.maximum(cos_halb, 1e-9))[:, None]
+        wirksam = kugel * w.radius / (kugel + w.radius)
+        bogen = float(np.max(2 * np.arccos(np.clip(cos_halb, -1.0, 1.0)))) * w.radius
+        runden = max(3, int(math.ceil(bogen / (2 * math.sqrt(2 * wirksam * RAND_GRAT)))) + 1)
+        mitten = []
+        for anteil in np.linspace(0.0, 1.0, runden):
+            richtung = (1.0 - anteil) * n_mantel + anteil * n_loch
+            richtung /= np.linalg.norm(richtung, axis=1)[:, None]
+            mitten.append(mitte_rund + richtung * (w.radius + kugel))
+    else:
+        mitten = [kante + halb * _rand_abstand(kugel, w.breite, cos_halb, sin_halb)[:, None]]
     if rand.innen:
-        neben = np.hypot(mitte[:, 0], mitte[:, 1])  # so weit steht die Kugel neben der Achse
-        if float(neben.max()) + hals > rl - RAND_LUFT:
-            frei = 2 * (rl - RAND_LUFT - float(neben.max()))
+        neben = max(float(np.hypot(m[:, 0], m[:, 1]).max()) for m in mitten)
+        if neben + hals > rl - RAND_LUFT:
+            if w.radius > 0:
+                raise ValueError(tr("ve.rand.innen_radius"))
+            frei = 2 * (rl - RAND_LUFT - neben)
             raise ValueError(tr("ve.rand.hals", hals=f"{2 * hals:g}", frei=f"{max(frei, 0.0):.1f}"))
-        tief = rand.aussen - float((mitte[:, 2]).min())  # von der Mitte der Kugel bis hinaus
+        tief = rand.aussen - min(float(m[:, 2].min()) for m in mitten)
         if w.hals_laenge > 0 and w.hals_laenge < tief - math.sqrt(max(kugel**2 - hals**2, 0.0)):
             raise ValueError(
                 tr("ve.rand.hals_kurz", lang=f"{w.hals_laenge:g}", noetig=f"{tief:.1f}")
             )
-    return mitte[:, 0] + rand.a, mitte[:, 1], mitte[:, 2] - kugel
+    return [(m[:, 0] + rand.a, m[:, 1], m[:, 2] - kugel) for m in mitten]
 
 
 def _rand_fahren(punkte, rand, w, sicher):
     """Hängt die Fahrt um den Rand an `punkte`; gibt die Länge im Vorschub am Rand zurück (mm).
-    Außen: über dem ersten Punkt hinab und rundum. Innen: in der Achse der Bohrung hinab (die
-    Kugel passt hindurch), unten quer an die Kante, rundum, zurück in die Achse und hinauf."""
-    a, q, r = rand_punkte(rand, w)
+    Außen: über dem ersten Punkt hinab, rundum (mehrere Runden nacheinander, ohne abzuheben).
+    Innen: in der Achse der Bohrung hinab (die Kugel passt hindurch), unten quer an die Kante,
+    rundum, zurück in die Achse und hinauf."""
+    laeufe = rand_laeufe(rand, w)
+    a, q, r = laeufe[0]
     phi = rand.phi + 360.0 * round((punkte[-1].phi - rand.phi) / 360.0)
     oben = rand.aussen + w.sicherheit
     vb._eilgang(punkte, rand.a, sicher, phi)
@@ -408,14 +500,15 @@ def _rand_fahren(punkte, rand, w, sicher):
         punkte.append(vb.Punkt(False, float(a[0]), float(r[0]), phi, q=float(q[0])))
     else:
         punkte.append(vb.Punkt(True, float(a[0]), sicher, phi, q=float(q[0])))
-        knapp = min(sicher, float(r[0]) + w.sicherheit + float(w.form.kugel))
+        knapp = min(sicher, max(oben, float(r[0]) + w.sicherheit))
         punkte.append(vb.Punkt(True, float(a[0]), knapp, phi, q=float(q[0])))
         punkte.append(vb.Punkt(False, float(a[0]), float(r[0]), phi, True, q=float(q[0])))
     laenge = 0.0
-    for i in range(1, len(a)):
-        punkt = vb.Punkt(False, float(a[i]), float(r[i]), phi, q=float(q[i]))
-        laenge += vb._weg(punkte[-1], punkt)
-        punkte.append(punkt)
+    for nummer, (a, q, r) in enumerate(laeufe):
+        for i in range(0 if nummer else 1, len(a)):
+            punkt = vb.Punkt(False, float(a[i]), float(r[i]), phi, q=float(q[i]))
+            laenge += vb._weg(punkte[-1], punkt)
+            punkte.append(punkt)
     if rand.innen:
         punkte.append(vb.Punkt(False, rand.a, float(r[-1]), phi))
         punkte.append(vb.Punkt(False, rand.a, oben, phi, frei=True))
@@ -458,6 +551,8 @@ def entgraten(netz, laengs, radial, werte, kanten_):
     if a_ende >= teil_vorne + radius:
         raise ValueError(vb._kein_platz(radius, w))
     hinten_frei = max(0.0, a_ende - radius - teil_hinten)
+    if kanten_ and rand_art(form) == "radien":
+        raise ValueError(tr("ve.rand.radien_nur_bohrung"))
     tiefe = eindringtiefe(form, w.breite)
     geformt = form.mit_aufmass(netz.toleranz)
     sicher = vb.sicher_radius(w)
@@ -502,7 +597,7 @@ def entgraten(netz, laengs, radial, werte, kanten_):
     rand_gut, rand_aus = [], []
     for rand in w.raender:
         try:
-            rand_punkte(rand, w)
+            rand_laeufe(rand, w)
         except ValueError as grund:
             rand_aus.append((rand.kanten, str(grund)))
             continue

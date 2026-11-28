@@ -38,7 +38,8 @@ from .sprache import tr
 BREITE = ve.BREITE  # mm – die Fasenbreite, wenn nichts anderes gesagt ist
 # Die Arten aus der Werkzeugverwaltung, mit denen der Assistent entgratet: der Fasenfräser,
 # oder eine Kugel, die die Kante rund bricht.
-ARTEN = (wz.FASENFRAESER, wz.KUGELFRAESER, wz.LOLLIPOPFRAESER)
+# Der Radienfräser nur an den Rändern von Querbohrungen (vierachs_entgratbahn.rand_laeufe).
+ARTEN = (wz.FASENFRAESER, wz.KUGELFRAESER, wz.LOLLIPOPFRAESER, wz.RADIENFRAESER)
 
 
 class RundumEntgraten(PathOp.ObjectOp):
@@ -78,6 +79,7 @@ class RundumEntgraten(PathOp.ObjectOp):
             + vo.flaechen_eigenschaften()
             + (
                 ("App::PropertyBool", "Querachse", tr("ve.eigenschaft.querachse")),
+                ("App::PropertyLength", "Kantenradius", tr("ve.eigenschaft.kantenradius")),
                 ("App::PropertyInteger", "Kanten", tr("ve.eigenschaft.kanten")),
                 ("App::PropertyInteger", "Ausgelassen", tr("ve.eigenschaft.ausgelassen")),
             ),
@@ -145,6 +147,7 @@ def rechne(obj, job, modell):
         schritt=au.wert(obj, ve.SCHRITT),
         gleichlauf=sp.fuer_m3(True, obj.ToolController),
         querachse=bool(getattr(obj, "Querachse", False)),
+        kantenradius=float(getattr(obj, "Kantenradius", 0.0) or 0.0),
         **hals_des_controllers(obj.ToolController),
     )
 
@@ -191,6 +194,7 @@ def bahn_fuer(
     querachse=False,
     hals=None,
     hals_laenge=0.0,
+    kantenradius=0.0,
 ):
     """Die Bahn „Rundum entgraten“ für Modell und Stange des Jobs. Mit `querachse` (die Maschine
     hat ein Y) und einem Kugelfräser fährt sie die Ränder von Querbohrungen bei stehender
@@ -207,13 +211,16 @@ def bahn_fuer(
     if not kanten:
         raise ValueError(tr("ve.fehler.keine_kanten"))
     raender = []
-    if querachse and form.kugel > 0:
+    if querachse and ve.rand_art(form) is not None:
         raender, kanten = ve.bohrungsraender(form_teil, laengs, radial, kanten)
+        if ve.rand_art(form) == "radien":
+            kanten = []  # der Radienfräser fährt nur die Ränder der Bohrungen
     ueberlauf, abstand_futter, sicherheit = abstaende
     werte = ve.Entgratwerte(
         raender=tuple(raender),
         hals=hals,
         hals_laenge=hals_laenge,
+        radius=kantenradius,
         form=form,
         stange_radius=radius,
         breite=breite,
@@ -266,6 +273,7 @@ def lege_an(
     flaechen=(),
     raster=0.0,
     querachse=False,
+    kantenradius=0.0,
 ):
     """Legt „Rundum entgraten“ im Job an – ohne eigene Transaktion, die hält der Aufrufer (der
     Assistent). `achse`: vierachs_achsen.Stangenachse; `abstaende`: (Überlauf, Abstand zum
@@ -295,7 +303,8 @@ def lege_an(
     )
     obj.HalterZumFutter = halter
     obj.Flaechen = list(flaechen)
-    obj.Querachse = bool(querachse)  # mit Y: die Ränder von Querbohrungen rundum (Kugelfräser)
+    obj.Querachse = bool(querachse)  # mit Y: die Ränder von Querbohrungen rundum
+    obj.Kantenradius = float(kantenradius or 0.0)
     au.setze(obj, raster)
     obj.Label = namen.eindeutig(
         obj.Document, name or tr("ve.name", werkzeug=f"T{tc.ToolNumber}"), obj
@@ -308,7 +317,15 @@ def lege_an(
 
 
 def aendere(
-    obj, tc, breite, abstaende=None, halter=None, flaechen=None, raster=None, querachse=None
+    obj,
+    tc,
+    breite,
+    abstaende=None,
+    halter=None,
+    flaechen=None,
+    raster=None,
+    querachse=None,
+    kantenradius=None,
 ):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und eine neue Fasenbreite – ohne
     eigene Transaktion; `abstaende`, `halter`, `flaechen` und `raster` wie bei lege_an, ohne
@@ -328,6 +345,8 @@ def aendere(
         au.setze(obj, raster)
     if querachse is not None and "Querachse" in obj.PropertiesList:
         obj.Querachse = bool(querachse)
+    if kantenradius is not None and "Kantenradius" in obj.PropertiesList:
+        obj.Kantenradius = float(kantenradius)
 
 
 def _vorgeschlagener_name(name):

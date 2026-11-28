@@ -12,6 +12,35 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-19 querbohrung-fase-radius
+
+### EINGELESEN
+- Manuel, 2026-11-28: „Das entgraten von Bohrungen am Mantel soll natürlich auch mit fassen Fräsern gehen!!
+  Es muss auch möglich sein anzugehen was für eine fase dran soll... Und vll auch mit einem Radien Fräser
+  (also keine Kugel sondern das negativ davon)!! Das ein Radius dran gefräst wird... Und einen Radius den man
+  mit einem radienfraeser abzeilt (Kugel)“.
+
+### GEÄNDERT
+- „Rundum entgraten“, Ränder von Querbohrungen (mit Y, die Rundachse steht) – vierachs_entgratbahn.rand_laeufe:
+  - **Fasenfräser** (außen): eine Runde in der Bohrung, die Fase so breit wie das Feld „Fasenbreite“ auf dem
+    Mantel und Breite ÷ tan(halber Spitzenwinkel) an der Wand hinab; die Höhe folgt dem Sattel.
+  - **Radienfräser** (außen): eine Runde, sein Profilradius an der Kante, die Führung an der Wand der Bohrung.
+    Er ist jetzt als Entgratwerkzeug wählbar; andere Kanten fährt er nicht (ein Satz sagt es).
+  - **Kugel mit Radius**: neues Feld „Radius an Querbohrungen“ (Eigenschaft „Kantenradius“) – die Kugel zeilt
+    den Radius in mehreren Runden vom Mantel bis zur Wand ab (Grathöhe 0,01). Leer: Kantenbruch wie bisher.
+  - Innen geht weiter nur die Kugel (Lollipop) mit Kantenbruch; Fasen- und Radienfräser und der abgezeilte
+    Radius innen werden mit einem Satz abgelehnt.
+- Sätze, wenn es nicht passt: Spitze/Führung passt nicht in die Bohrung, Fase zu breit für den Fräser.
+
+### GEPRÜFT
+test_vierachs_entgraten (neu: Kegel liegt an der Wand 0,5 unter dem Rand und auf dem Mantel 0,5 neben der
+Bohrung; Radienfräser R 2 berührt Wand und Mantel je 2 von der Kante; Radius 1 abgezeilt: Kugel 0,41 … 0,55
+im Teil, nie tiefer), test_sprache; szenario_vierachs_entgraten, szenario_rundum_drehmaschine – grün; Bild
+des Fensters mit dem neuen Feld angesehen.
+
+### OFFEN
+- Fase innen (Rückwärts-Fasenfräser) gibt es nicht. Kein Szenario mit Oberfläche genau für die Querbohrung;
+  das Programm der Drehmaschine dafür nicht Satz für Satz gelesen.
 ## P-2026-11-28-18 querbohrung-entgraten-kugel
 
 ### EINGELESEN

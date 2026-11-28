@@ -1085,6 +1085,10 @@ class VierachsPanel:
             self.plan_stirnseite.setChecked(bool(getattr(op, "Stirnseite", False)))
         elif self._art == ENTGRATEN:
             paare = [("breite", op.Breite)]
+            radius_op = float(getattr(op, "Kantenradius", 0.0) or 0.0)
+            self.felder_entgraten["kantenradius"].setText(
+                groesse_zeigen(radius_op, einheiten.LAENGE) if radius_op > 0 else ""
+            )
         else:
             paare = [
                 ("zustellung", op.Zustellung),
@@ -2041,6 +2045,15 @@ class VierachsPanel:
         self.felder_entgraten = {}
         zahlenfeld(
             self.felder_entgraten, "breite", tr("va.breite"), tr("va.breite.tooltip"), entgraten
+        )
+        # An Querbohrungen: statt des Kantenbruchs ein Radius, den die Kugel abzeilt (Manuel,
+        # 2026-11-28: „einen Radius den man mit einem radienfraeser abzeilt (Kugel)“) – leer: keiner.
+        zahlenfeld(
+            self.felder_entgraten,
+            "kantenradius",
+            tr("va.kantenradius"),
+            tr("va.kantenradius.tooltip"),
+            entgraten,
         )
         zahlenfeld(  # die Auflösung (T-009): der Schritt auf der Kante, leer der Vorschlag
             self.felder_entgraten,
@@ -4735,7 +4748,11 @@ class VierachsPanel:
         Kugelfräser fährt „Rundum entgraten“ sie dann bei stehender Rundachse rundum, außen und
         (mit einem Lollipop) innen."""
         werkzeug = werkzeug if werkzeug is not None else self.entgratfraeser()
-        return {"querachse": self.y_weg() > 0, **vent.hals_des_werkzeugs(werkzeug)}
+        return {
+            "querachse": self.y_weg() > 0,
+            "kantenradius": self._wert("kantenradius"),
+            **vent.hals_des_werkzeugs(werkzeug),
+        }
 
     def _entgrat_text(self, bahn):
         """„→ 4 Kanten, etwa 1 min“ – mit den Kanten, die der Fräser nicht erreicht, und was
@@ -4806,6 +4823,8 @@ class VierachsPanel:
             return 0.0
         if feld == "breite":
             return vent.BREITE
+        if feld == "kantenradius":
+            return 0.0  # leer: kein Radius, der Kantenbruch
         if feld == "aufmass_schlichten":
             return vs.AUFMASS
         if feld == "aufmass":
@@ -6667,6 +6686,7 @@ class VierachsPanel:
                             halter=self._halter_fuer(self.entgratfraeser()),
                             flaechen=flaechen,
                             querachse=self._entgrat_rand()["querachse"],
+                            kantenradius=self._entgrat_rand()["kantenradius"],
                             raster=self._aufloesung("aufloesung_entgraten"),
                         )
                     )
@@ -6794,6 +6814,7 @@ class VierachsPanel:
                         flaechen,
                         raster=self._aufloesung("aufloesung_entgraten"),
                         querachse=self._entgrat_rand()["querachse"],
+                        kantenradius=self._entgrat_rand()["kantenradius"],
                     )
                 else:
                     tc = js.controller_fuer(
@@ -6903,6 +6924,7 @@ class VierachsPanel:
                         halter=self._halter_fuer(self.entgratfraeser()),
                         flaechen=flaechen,
                         querachse=self._entgrat_rand()["querachse"],
+                        kantenradius=self._entgrat_rand()["kantenradius"],
                         raster=self._aufloesung("aufloesung_entgraten"),
                     )
                 self._maschine_merken()

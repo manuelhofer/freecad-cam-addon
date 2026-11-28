@@ -472,6 +472,83 @@ pruefe(dick.raender == 3 and dick.ausgelassen == 3, f"Kugel Ø 6: {dick.raender}
 pruefe(dick.rand_aus and "Lollipop" in dick.rand_aus[0][1], f"Grund innen: {dick.rand_aus[:1]}")
 kurz_hals = rohr_bahn(1.5, 6.0)  # die Wand ist 10 mm dick
 pruefe(kurz_hals.raender == 3 and "lang" in kurz_hals.rand_aus[0][1], "Hals zu kurz nicht bemerkt")
+# Auch mit dem Fasenfräser, mit dem Radienfräser und mit einem Radius, den die Kugel abzeilt
+# (Manuel, 2026-11-28: „Das entgraten von Bohrungen am Mantel soll natürlich auch mit fassen
+# Fräsern gehen!! Es muss auch möglich sein anzugehen was für eine fase dran soll... Und vll auch
+# mit einem Radien Fräser (also keine Kugel sondern das negativ davon)!! … Und einen Radius den
+# man mit einem radienfraeser abzeilt (Kugel)“).
+aussen_x = next(r_ for r_ in raender if not r_.innen and round(r_.phi) % 360 == 0)  # Ø 10 bei a 30
+
+
+def werte_rand(form, **mehr):
+    return ve.Entgratwerte(
+        form=form, stange_radius=30.0, breite=0.5, a_stange_vorne=80.0, a_futter=-20.0, **mehr
+    )
+
+
+# Fasenfräser 90°, Spitze Ø 1, Ø 8, Fase 0,5: Am Randpunkt längs (dort ist der Mantel gerade) liegt
+# der Kegel an der Wand 0,5 unter dem Rand und auf dem Mantel 0,5 neben der Bohrung.
+kegel = ff.kegel(0.5, 4.0, 3.5)
+pruefe(ve.rand_art(kegel) == "fase", f"Art des Kegels: {ve.rand_art(kegel)}")
+((fa, fq, fr),) = ve.rand_laeufe(aussen_x, werte_rand(kegel))
+neben_f = fa[0] - aussen_x.a  # der erste Punkt liegt längs neben der Achse der Bohrung
+pruefe(abs(fq[0]) < 1e-9 and 0.2 <= neben_f < 5.0, f"Fase: Achse {neben_f:.3f} neben der Bohrung")
+wand_f = fr[0] + float(kegel.hoehe(5.0 - neben_f))
+oben_f = fr[0] + float(kegel.hoehe(5.5 - neben_f))
+pruefe(abs(wand_f - (30.0 - 0.5)) < 1e-6, f"Fase an der Wand: {wand_f:.4f} statt 29,5")
+pruefe(abs(oben_f - 30.0) < 1e-6, f"Fase auf dem Mantel: {oben_f:.4f} statt 30")
+# Die Höhe folgt dem Sattel: quer zur Stange liegt der Rand tiefer (√(30² − 5²) = 29,58).
+sattel = 30.0 - math.sqrt(900.0 - 25.0)  # zwischen den Stützstellen: auf 0,001 genau
+pruefe(abs((fr.max() - fr.min()) - sattel) < 1e-3, f"Fase: Sattel {fr.max() - fr.min():.4f}")
+# Fasenbreite 1,5 mit demselben Fräser: geht noch (Kegel bis Ø 8); 4 mm nicht – ein Satz sagt es.
+((ga, _gq, _gr),) = ve.rand_laeufe(aussen_x, replace(werte_rand(kegel), breite=1.5))
+pruefe(abs((ga[0] - aussen_x.a) - neben_f) < 1e-9, "Fase 1,5: die Achse steht anders")
+try:
+    ve.rand_laeufe(aussen_x, replace(werte_rand(kegel), breite=4.0))
+    pruefe(False, "Fase 4 mm mit Ø 8 nicht abgelehnt")
+except ValueError as grund:
+    pruefe("zu breit" in str(grund), f"Fase zu breit: {grund}")
+innen_x = next(r_ for r_ in raender if r_.innen and round(r_.phi) % 360 == 0)
+try:
+    ve.rand_laeufe(innen_x, werte_rand(kegel))
+    pruefe(False, "Fasenfräser innen nicht abgelehnt")
+except ValueError as grund:
+    pruefe("Kugelfr" in str(grund), f"Fase innen: {grund}")
+# Radienfräser R 2, Führung Ø 4, Ø 10: Die Hohlkehle berührt die Wand 2 unter dem Rand (dort
+# senkrecht) und den Mantel 2 neben der Bohrung (dort waagrecht).
+radienfr = ff.radien(2.0, 2.0, 5.0)
+pruefe(ve.rand_art(radienfr) == "radien", f"Art des Radienfräsers: {ve.rand_art(radienfr)}")
+((ra_, rq_, rr_),) = ve.rand_laeufe(aussen_x, werte_rand(radienfr))
+neben_r = ra_[0] - aussen_x.a
+pruefe(abs(neben_r - 3.0) < 1e-9, f"Radienfräser: Achse {neben_r} neben der Bohrung, soll 3")
+pruefe(abs(rr_[0] + float(radienfr.hoehe(5.0 - neben_r)) - 28.0) < 1e-6, "Radius an der Wand")
+pruefe(abs(rr_[0] + float(radienfr.hoehe(7.0 - neben_r)) - 30.0) < 1e-6, "Radius auf dem Mantel")
+# Ein Radius 1, den die Kugel Ø 6 abzeilt: mehrere Runden; die Kugel ist nie tiefer im Teil, als
+# die Rundung es verlangt – längs 0,414 (rechte Kante), quer zur Stange 0,55: Dort treffen sich
+# Mantel und Wand unter 80,4° (cos = 5 ÷ 30), die Rundung nimmt mehr von der spitzeren Kante.
+laeufe_k = ve.rand_laeufe(aussen_x, replace(werte_rand(ff.kugel(3.0)), radius=1.0))
+pruefe(len(laeufe_k) >= 5, f"Radius abzeilen: {len(laeufe_k)} Runden")
+tief_k = 0.0
+for ka, kq, kr in laeufe_k:
+    for i_ in range(0, len(ka), 7):
+        ort_ = V(float(kr[i_]) + 3.0, float(kq[i_]), float(ka[i_]))  # φ 0: Werkzeugachse = X
+        ab_ = rohr_form.distToShape(Part.Vertex(ort_))[0]
+        tief_k = max(tief_k, 3.0 + ab_ if rohr_form.isInside(ort_, 1e-6, True) else 3.0 - ab_)
+pruefe(0.40 < tief_k < 0.56, f"Radius 1 abgezeilt: Kugel {tief_k:.3f} im Teil (0,41 … 0,55)")
+try:
+    ve.rand_laeufe(innen_x, replace(werte_rand(ff.kugel(3.0)), radius=1.0, hals=1.5))
+    pruefe(False, "Radius innen nicht abgelehnt")
+except ValueError as grund:
+    pruefe("Kantenbruch" in str(grund), f"Radius innen: {grund}")
+# Als Bahn: der Fasenfräser fährt die drei äußeren Ränder, die inneren bleiben aus (mit Grund).
+fase_bahn = ve.entgraten(
+    netz_rohr, LAENGS, RADIAL, replace(werte_rand(kegel), raender=tuple(raender)), rest_rohr
+)
+pruefe(fase_bahn.raender == 3 and fase_bahn.ausgelassen == 3, f"Fase: {fase_bahn.raender} Ränder")
+pruefe(
+    vent.kann_entgraten(wz.Werkzeug(nummer=9, art=wz.RADIENFRAESER, durchmesser=10)), "Radienfr."
+)
+
 # Als Operation im Job: mit Querachse fährt sie die Ränder (Y im Programm), ohne wie bisher.
 lollipop = wz.Werkzeug(
     nummer=4, art=wz.LOLLIPOPFRAESER, durchmesser=6, schneiden=2, hals_d=3, hals_laenge=15
