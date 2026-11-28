@@ -257,6 +257,103 @@ def fuer(job, vor=None, dazu=()):
     return rw_.zu_ende(fuer_schritte(job, vor, dazu))
 
 
+RAND_REST = 0.2  # mm – so viel Rohteil über dem Teilboden neben einer Wand bleibt nicht stehen
+
+
+def rest_neben_waenden(job, namen, abstand=0.5):
+    """Die Wände unter `namen` (Flächen des Teils), neben denen nach allen Operationen des Jobs
+    noch Rohteil über dem Teilboden steht (mehr als RAND_REST) – außerhalb des Umrisses des
+    Teils von oben. Das nimmt nach dem Umspannen kein Planfräsen weg (es geht nur bis an die
+    neue Oberseite, den alten Teilboden), und keine Fläche der nächsten Aufspannung führt dorthin:
+    Die Wand gehört in die nächste Aufspannung. An der Platte 120 × 80 × 25 mit Fase 1 unten
+    ringsum endete die Kontur der ersten Aufspannung an der Oberkante der Fase (Z 1); die zweite
+    strich die Außenwände, weil sie in der ersten gewählt waren, und ringsum blieb ein Bund
+    1 × 1 mm stehen (Prüfen 2: rot; Alltagsteile Runde 2, 2026-11-28). Innerhalb des Umrisses
+    (eine Bohrung, unter der von unten eine Senkung kommt) nimmt es die Fläche dort. Leer, wenn
+    es keinen Materialstand gibt."""
+    try:
+        stand = fuer(job)
+        form = vr_modell_form(job)
+    except Exception:  # noqa: BLE001 – ohne Stand bleibt es bei der Auswahl davor
+        return set()
+    if stand is None or form is None or form.isNull() or not namen:
+        return set()
+    boden = form.BoundBox.ZMin
+    q = stand.quader
+    with np.errstate(invalid="ignore"):
+        ueber = np.isfinite(q.h) & (q.h > boden + RAND_REST)
+    if not ueber.any():
+        return set()
+    draussen_maske = None
+    rest = set()
+    for name in namen:
+        nummer = int(name[4:]) - 1 if name.startswith("Face") and name[4:].isdigit() else -1
+        if not 0 <= nummer < len(form.Faces):
+            continue
+        flaeche = form.Faces[nummer]
+        u0, u1, v0, v1 = flaeche.ParameterRange
+        for i in range(4):
+            for j in range(4):
+                u, v = u0 + (u1 - u0) * (i + 0.5) / 4, v0 + (v1 - v0) * (j + 0.5) / 4
+                try:
+                    normale = flaeche.normalAt(u, v)
+                except Exception:  # noqa: BLE001 – eine entartete Stelle
+                    continue
+                if abs(normale.z) > 0.7:
+                    continue  # keine Wand: Böden und Decken nimmt das Planfräsen
+                punkt = flaeche.valueAt(u, v)
+                stelle = punkt + normale * abstand
+                zi = int(round((stelle.x - q.x[0]) / (q.x[1] - q.x[0])))
+                zj = int(round((stelle.y - q.y[0]) / (q.y[1] - q.y[0])))
+                if not (0 <= zi < len(q.x) and 0 <= zj < len(q.y)) or not ueber[zi, zj]:
+                    continue
+                if draussen_maske is None:
+                    draussen_maske = _ausserhalb_des_umrisses(form, q)
+                if not draussen_maske[zi, zj]:
+                    continue
+                if not flaeche.isInside(punkt, 1e-6, True):
+                    continue
+                if form.isInside(stelle, 1e-6, True):
+                    continue  # die Normale zeigt ins Teil (eine verkehrt orientierte Fläche)
+                rest.add(name)
+                break
+            if name in rest:
+                break
+    return rest
+
+
+def _ausserhalb_des_umrisses(form, quader):
+    """Je Zelle des Quaders: Liegt sie außerhalb des Umrisses des Teils von oben – frei (kein
+    Teil darüber oder darunter) und vom Rand des Rasters aus über freie Zellen erreichbar? Eine
+    Bohrung ist frei, aber eingeschlossen: nicht außerhalb."""
+    netz = hf.netz_ohne(form, ())
+    frei = ~np.isfinite(hf.hoehen(netz, quader.x, quader.y))
+    aussen = np.zeros_like(frei)
+    aussen[0, :], aussen[-1, :], aussen[:, 0], aussen[:, -1] = (
+        frei[0, :],
+        frei[-1, :],
+        frei[:, 0],
+        frei[:, -1],
+    )
+    while True:
+        neu = aussen.copy()
+        neu[1:, :] |= aussen[:-1, :]
+        neu[:-1, :] |= aussen[1:, :]
+        neu[:, 1:] |= aussen[:, :-1]
+        neu[:, :-1] |= aussen[:, 1:]
+        neu &= frei
+        if (neu == aussen).all():
+            return aussen
+        aussen = neu
+
+
+def vr_modell_form(job):
+    """Die Form des Teils im Job (der Klon im Modell, in der Lage des Jobs)."""
+    from . import vierachs_rohteil as vr
+
+    return vr.modell(job).Shape
+
+
 def fuer_schritte(job, vor=None, dazu=()):
     """fuer() als Generator (das Ergebnis ist sein Rückgabewert): beim Abfahren der Bahnen
     zwischendurch ein `yield` – für den Lauf des Assistenten „Bearbeitung“ aus der

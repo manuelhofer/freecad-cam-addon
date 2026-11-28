@@ -1860,7 +1860,11 @@ class BetaPanel(BearbeitungPanel):
     def _in_aufspannungen_davor(self):
         """Die Flächen, die in den Aufspannungen vor dieser (der Job hängt am ersten:
         _an_grundjob_haengen) gewählt und angelegt wurden – ohne die, die dort nicht gingen und
-        deshalb hierher vorgewählt sind. Leer für jeden anderen Job."""
+        deshalb hierher vorgewählt sind, und ohne die Wände, vor denen nach ihr noch Rohteil
+        steht (materialstand.rest_neben_waenden): An der Platte mit Fase 1 unten ringsum endete
+        die Kontur der ersten Aufspannung an der Fase, und ohne die Außenwände blieb in der
+        zweiten ringsum ein Bund 1 × 1 mm stehen. Leer für jeden anderen Job."""
+        from . import materialstand as mst
         from . import n_eck as ne
         from . import schwenken as sw
 
@@ -1868,7 +1872,8 @@ class BetaPanel(BearbeitungPanel):
             return set()
         schon = set()
         for davor in sw.folge_vor(self.job):
-            schon |= set(getattr(davor, EIGENSCHAFT_FLAECHEN, None) or ())
+            dort = set(getattr(davor, EIGENSCHAFT_FLAECHEN, None) or ())
+            schon |= dort - mst.rest_neben_waenden(davor, sorted(dort))
         return schon - set(getattr(self, "_beta_rest_davor", None) or ())
 
     def _warum_ziele(self):
