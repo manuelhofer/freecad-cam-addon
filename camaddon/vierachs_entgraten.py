@@ -47,6 +47,7 @@ ARTEN = (
     wz.LOLLIPOPFRAESER,
     wz.RADIENFRAESER,
     wz.SCHWALBENSCHWANZFRAESER,  # rückwärts: der innere Rand einer Querbohrung
+    wz.ENTGRATER,  # Vor- und Rückwärtsentgrater: außen wie ein Fasenfräser, innen rückwärts
 )
 
 
@@ -161,12 +162,20 @@ def rechne(obj, job, modell):
 
 
 def hals_des_controllers(controller):
-    """{"hals": Radius, "hals_laenge": mm} des Werkzeugs im Controller – für den inneren Rand einer
-    Querbohrung (vierachs_entgratbahn.rand_punkte): beim Lollipop sein Hals, sonst der Schaft."""
+    """{"hals": Radius, "hals_laenge": mm, "rueck": …} des Werkzeugs im Controller – für die Ränder
+    von Querbohrungen (vierachs_entgratbahn.rand_laeufe). Aus der Werkzeugverwaltung, wenn es dort
+    steht (nur sie kennt Hals und den Kegel nach oben), sonst aus dem ToolBit."""
     try:
+        from . import job_schnittwerte as js
+        from . import werkzeuge as wz
         from .werkzeuge_aus_cam import vom_controller
 
-        return hals_des_werkzeugs(vom_controller(controller))
+        werkzeug = None
+        try:
+            werkzeug = js.werkzeug_von(controller, wz.Bibliothek.laden())
+        except Exception:  # noqa: BLE001 – ohne Werkzeugverwaltung aus dem ToolBit
+            werkzeug = None
+        return hals_des_werkzeugs(werkzeug if werkzeug is not None else vom_controller(controller))
     except Exception:  # noqa: BLE001 – kein lesbares Werkzeug: ein Schaft wie die Kugel
         return {}
 
@@ -192,7 +201,14 @@ def hals_des_werkzeugs(werkzeug):
             d / 2,
             1.0 / math.tan(math.radians(flanke)),
             float(wz.mass(werkzeug, "schneidenlaenge")),
+            0.0,
         )
+    elif werkzeug.art == wz.ENTGRATER and d > 0:
+        # Der Doppelkegel: der Kegel nach oben beginnt über dem unteren (so hoch ist der).
+        from . import werkzeugform as wf
+
+        _spitze, unten, oben, _hals, schraege = wf.entgrater(werkzeug)
+        ergebnis["rueck"] = (d / 2, schraege, oben, unten)
     return ergebnis
 
 
@@ -232,7 +248,7 @@ def bahn_fuer(
     raender = []
     if querachse and (rueck or ve.rand_art(form) is not None):
         raender, kanten = ve.bohrungsraender(form_teil, laengs, radial, kanten)
-        if rueck or ve.rand_art(form) == "radien":
+        if ve.rand_art(form) == "radien" or (rueck and ve.rand_art(form) != "fase"):
             kanten = []  # der Radienfräser fährt nur die Ränder der Bohrungen
     ueberlauf, abstand_futter, sicherheit = abstaende
     werte = ve.Entgratwerte(

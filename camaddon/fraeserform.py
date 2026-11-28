@@ -396,6 +396,7 @@ ARTEN = (
     wz.SCHWALBENSCHWANZFRAESER,
     wz.LOLLIPOPFRAESER,
     wz.FASENFRAESER,
+    wz.ENTGRATER,
     wz.RADIENFRAESER,
     wz.PLANFRAESER,
     wz.NUTENFRAESER,
@@ -416,6 +417,11 @@ def von_werkzeug(werkzeug):
     if w.art == wz.KONIKFRAESER:
         schneidenlaenge, winkel, oben = wf.konus(w)
         return konik(r, winkel, schneidenlaenge, oben)
+    if w.art == wz.ENTGRATER:
+        # Von unten gesehen der Kegel des Fasenfräsers – der Kegel darüber liegt in seinem
+        # Schatten (hinterschneidend, umriss()).
+        spitze, hoehe, _oben, _hals, _schraege = wf.entgrater(w)
+        return kegel(spitze / 2, r, hoehe)
     if w.art == wz.FASENFRAESER:
         spitze, hoehe, _winkel = wf.kegel(w)
         ecke = float(w.eckradius or 0.0) if wz.hat_feld(w, "eckradius") else 0.0
@@ -454,7 +460,12 @@ SCHNEIDE, HALS, SCHAFT, HALTER = "schneide", "hals", "schaft", "halter"
 UMRISS_SCHRITT = 0.02  # mm – so fein wird eine gerundete Schneide in der Höhe unterteilt
 # Arten, deren Schneide über Hals und Schaft vorstehen kann. Formfräser fehlen: Ihr Profil
 # kennt das Addon nicht (sein Bild deutet es nur an).
-HINTERSCHNEIDEND = (wz.NUTENFRAESER, wz.LOLLIPOPFRAESER, wz.SCHWALBENSCHWANZFRAESER)
+HINTERSCHNEIDEND = (
+    wz.NUTENFRAESER,
+    wz.LOLLIPOPFRAESER,
+    wz.SCHWALBENSCHWANZFRAESER,
+    wz.ENTGRATER,
+)
 
 
 @dataclass(frozen=True)
@@ -625,6 +636,15 @@ def _schneide_umriss(w):
         return teile + _gerundet(b - e, b, rand), b
     if w.art == wz.LOLLIPOPFRAESER:
         return _gerundet(0.0, 2 * r, lambda h: math.sqrt(max(r * r - (h - r) ** 2, 0.0))), r
+    if w.art == wz.ENTGRATER:
+        spitze, unten, oben, hals, _schraege = wf.entgrater(w)
+
+        def doppelkegel(x):
+            if x <= unten:
+                return spitze / 2 + (r - spitze / 2) * (x / unten if unten > 0 else 1.0)
+            return r + (hals - r) * ((x - unten) / oben if oben > 0 else 1.0)
+
+        return _gerundet(0.0, unten + oben, doppelkegel), unten + oben
     if w.art == wz.SCHWALBENSCHWANZFRAESER:
         h = float(wz.mass(w, "schneidenlaenge"))
         oben = max(r - h / math.tan(math.radians(min(max(wz.wert(w, "flankenwinkel"), 1.0), 89.0))),

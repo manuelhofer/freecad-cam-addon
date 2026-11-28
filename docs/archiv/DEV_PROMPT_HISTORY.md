@@ -12,6 +12,34 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-22 vor-und-rueckwaertsentgrater
+
+### EINGELESEN
+- Manuel, 2026-11-28, auf den Vorschlag eines eigenen Werkzeugtyps „Vor- und Rückwärtsentgrater“ (Doppelkegel,
+  außen und innen mit einem Werkzeug): „Bau ihn“.
+
+### GEÄNDERT
+- Neue Werkzeugart **Vor- und Rückwärtsentgrater** (werkzeuge.ENTGRATER, die 28. Art): Durchmesser, Schneiden,
+  Spitzenwinkel (2 × Fasenwinkel) und Plateau-Ø unten, „Winkel nach oben (rückwärts)“, Hals-Ø, Halslänge,
+  Gesamtlänge, Schaft, Schneidstoff; üblich 90° unten und 45° oben. Einsatz „Fasen“.
+- Zeichnung in der Werkzeugverwaltung (werkzeugform._entgrater), Stirn von unten wie ein Fasenfräser
+  (fraeserform.von_werkzeug), der ganze Doppelkegel im Umriss für Kollision und Lage (fraeserform.umriss,
+  HINTERSCHNEIDEND); an FreeCAD CAM geht er als „chamfer“.
+- „Rundum entgraten“ an Querbohrungen: außen fast er mit dem Kegel unten, innen mit dem Kegel oben rückwärts –
+  beide Ränder in einer Operation mit einem Werkzeug. Die Form kommt dafür aus der Werkzeugverwaltung
+  (hals_des_controllers über job_schnittwerte.werkzeug_von; das ToolBit kennt den Kegel nach oben nicht).
+- Text: „Der Fräser Ø … passt nicht durch die Bohrung …“ (vorher „die Kugel“).
+
+### GEPRÜFT
+test_vierachs_entgraten (neu: außen Wand/Mantel je 0,5, innen Innenbohrung/Wand je 0,5; Bohrung Ø 8 innen für
+Ø 8 zu eng – ein Satz; Umriss), test_werkzeuge (28 Arten), test_werkzeugform, test_fraeserform,
+test_uebergabe_werkzeuge, test_sprache; szenario_werkzeugverwaltung, szenario_entgrater (neu, Bild angesehen) –
+grün. Am Forum-Teil: ein Entgrater Ø 5 fährt alle zwölf Ränder in einer Operation, Programme geschrieben.
+
+### OFFEN
+- Im Assistenten „Bearbeitung“ (3-Achs: Fase, Entgraten, Entgraten 3D) ist der Entgrater noch nicht als
+  Fasenfräser wählbar – nur „Rundum entgraten“ nimmt ihn.
+- Kein Katalogwerkzeug dieser Art in der Werkzeugkiste.
 ## P-2026-11-28-21 querbohrung-innen-rueckwaerts-fasen
 
 ### EINGELESEN

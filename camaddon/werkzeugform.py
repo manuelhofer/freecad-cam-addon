@@ -241,6 +241,32 @@ def _fasenfraeser(w, unsicher, schaft_unsicher):
     return [_schaft(w, oben, s, schaft_unsicher), Teil(SCHNEIDE, _symmetrisch(rechts), unsicher)]
 
 
+def entgrater(werkzeug):
+    """(Spitzen-Ø, Höhe des Kegels unten, Höhe des Kegels oben, halber Hals-Ø, Schräge oben) des
+    Vor- und Rückwärtsentgraters: unten der Kegel wie beim Fasenfräser bis zum Durchmesser,
+    darüber wird er je mm um `Schräge` (1 ÷ tan Flankenwinkel) schmaler, bis zum Hals."""
+    w = werkzeug
+    spitze, unten, _winkel = kegel(w)
+    r = w.durchmesser / 2
+    hals = min(wz.mass(w, "hals_d") / 2, r)
+    schraege = 1.0 / _tan(min(max(wz.wert(w, "flankenwinkel"), 1.0), 89.0))
+    return spitze, unten, (r - hals) / schraege, hals, schraege
+
+
+def _entgrater(w, unsicher, schaft_unsicher):
+    """Doppelkegel: unten der Kegel mit dem Spitzenwinkel, oben wieder schmaler bis zum Hals."""
+    r = w.durchmesser / 2
+    s = wz.mass(w, "schaft") / 2
+    spitze, unten, oben, hals, _schraege = entgrater(w)
+    hals_oben = unten + oben + wz.mass(w, "hals_laenge")
+    rechts = [(hals, unten + oben), (r, unten), (spitze / 2, 0), (0, 0)]
+    return [
+        _schaft(w, hals_oben, s, schaft_unsicher),
+        Teil(SCHAFT, _rechteck(-hals, unten + oben, hals, hals_oben), unsicher),
+        Teil(SCHNEIDE, _symmetrisch(rechts), unsicher),
+    ]
+
+
 def _radienfraeser(w, unsicher, schaft_unsicher):
     """Hohlkehle: Die äußere untere Ecke fehlt als Bogen mit dem Profilradius."""
     r, lc, s = _masse(w)
@@ -513,6 +539,7 @@ _ZEICHNER = {
     wz.SCHWALBENSCHWANZFRAESER: _schwalbenschwanz,
     wz.LOLLIPOPFRAESER: _lollipop,
     wz.FASENFRAESER: _fasenfraeser,
+    wz.ENTGRATER: _entgrater,
     wz.RADIENFRAESER: _radienfraeser,
     wz.PLANFRAESER: _planfraeser,
     wz.NUTENFRAESER: _nutenfraeser,

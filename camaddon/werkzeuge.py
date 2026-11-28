@@ -39,6 +39,7 @@ KONIKFRAESER = "konikfraeser"
 SCHWALBENSCHWANZFRAESER = "schwalbenschwanzfraeser"
 LOLLIPOPFRAESER = "lollipopfraeser"
 FASENFRAESER = "fasenfraeser"
+ENTGRATER = "entgrater"  # Vor- und Rückwärtsentgrater: Kegel nach unten und nach oben
 RADIENFRAESER = "radienfraeser"
 PLANFRAESER = "planfraeser"
 NUTENFRAESER = "nutenfraeser"
@@ -223,6 +224,7 @@ def art_text(art):
         SCHWALBENSCHWANZFRAESER: tr("wv.art.schwalbenschwanzfraeser"),
         LOLLIPOPFRAESER: tr("wv.art.lollipopfraeser"),
         FASENFRAESER: tr("wv.art.fasenfraeser"),
+        ENTGRATER: tr("wv.art.entgrater"),
         RADIENFRAESER: tr("wv.art.radienfraeser"),
         PLANFRAESER: tr("wv.art.planfraeser"),
         NUTENFRAESER: tr("wv.art.nutenfraeser"),
@@ -283,6 +285,9 @@ def feld_text(feld, art):
         (FASENFRAESER, "eckradius"): tr("wv.eckradius.fase"),
         (FASENFRAESER, "spitzen_d"): tr("wv.spitzen_d.plateau"),
         (FASENFRAESER, "spitzenwinkel"): tr("wv.spitzenwinkel.fase"),
+        (ENTGRATER, "spitzenwinkel"): tr("wv.spitzenwinkel.fase"),
+        (ENTGRATER, "spitzen_d"): tr("wv.spitzen_d.plateau"),
+        (ENTGRATER, "flankenwinkel"): tr("wv.flankenwinkel.rueck"),
     }
     if (art, feld) in eigen:
         return eigen[(art, feld)]
@@ -854,6 +859,8 @@ ANTEIL_VON_D = {
     (SCHWALBENSCHWANZFRAESER, "schneidenlaenge"): 0.25,
     (SCHWALBENSCHWANZFRAESER, "hals_d"): 0.4,
     (SCHWALBENSCHWANZFRAESER, "hals_laenge"): 0.3,
+    (ENTGRATER, "hals_d"): 0.5,
+    (ENTGRATER, "hals_laenge"): 2.5,
     (LOLLIPOPFRAESER, "hals_d"): 0.6,
     (LOLLIPOPFRAESER, "hals_laenge"): 2.0,
     (RADIENFRAESER, "profilradius"): 0.2,
@@ -1063,6 +1070,19 @@ ARTDATEN = {
         {"durchmesser": 12.0, "schneiden": 2, "schneidenlaenge": 6.0},
         _zoll(durchmesser=1 / 2, schneiden=2, schneidenlaenge=1 / 4),
         ueblich={"spitzenwinkel": 90.0},
+    ),
+    # Vor- und Rückwärtsentgrater (Manuel, 2026-11-28: „Bau ihn“): ein Doppelkegel – unten ein
+    # Kegel wie beim Fasenfräser (Spitzenwinkel, Plateau), darüber wird er wieder schmaler bis
+    # zum Hals (Flankenwinkel zur Waagerechten; 45° fast rückwärts 45°). Außen fast er von oben,
+    # durch eine Bohrung gesteckt den inneren Rand von unten (vierachs_entgratbahn).
+    ENTGRATER: Artdaten(
+        GRUPPE_FRAESEN,
+        ("durchmesser", "schneiden", "spitzenwinkel", "spitzen_d", "flankenwinkel")
+        + ("hals_d", "hals_laenge", "gesamtlaenge", "schaft")
+        + _SCHNEIDSTOFF,
+        {"durchmesser": 6.0, "schneiden": 3, "hals_d": 3.0, "hals_laenge": 15.0, "schaft": 6.0},
+        _zoll(durchmesser=1 / 4, schneiden=3, hals_d=1 / 8, hals_laenge=5 / 8, schaft=1 / 4),
+        ueblich={"spitzenwinkel": 90.0, "flankenwinkel": 45.0},
     ),
     RADIENFRAESER: Artdaten(
         GRUPPE_FRAESEN,
@@ -1316,6 +1336,7 @@ EINSAETZE_JE_ART = {
     SCHWALBENSCHWANZFRAESER: (VOLLNUT,),
     LOLLIPOPFRAESER: (SCHLICHTEN,),
     FASENFRAESER: (FASEN,),
+    ENTGRATER: (FASEN,),
     RADIENFRAESER: (VERRUNDEN,),
     PLANFRAESER: (PLANEN,),
     # Schlichten: die Wand einer schrägen Bohrung mit dem Rand der Scheibe (schraege_bohrung) – ein

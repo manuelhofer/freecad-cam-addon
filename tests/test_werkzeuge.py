@@ -95,12 +95,12 @@ pruefe(
 pruefe(set(wz.BEISPIELE_ZOLL) == set(wz.ARTEN), "nicht jede Art hat Beispiele in Zoll")
 einheiten.setze_masssystem(vorher_mass)
 
-# Die 27 Arten (Spezifikation Werkzeugarten; seit 2026-11-15 mit dem Stoßwerkzeug für das Hobeln
-# einer Dichtnut): jede in einer Gruppe, Beispiele,
+# Die 28 Arten (Spezifikation Werkzeugarten; seit 2026-11-15 mit dem Stoßwerkzeug für das Hobeln
+# einer Dichtnut, seit 2026-11-28 mit dem Vor- und Rückwärtsentgrater): jede in einer Gruppe, Beispiele,
 # Pflichtfelder und übliche Winkel nur für Felder, die die Art hat.
-pruefe(len(wz.ARTEN) == 27, f"{len(wz.ARTEN)} Arten statt 27")
+pruefe(len(wz.ARTEN) == 28, f"{len(wz.ARTEN)} Arten statt 28")
 pruefe(
-    sum(len(wz.arten_der_gruppe(g)) for g in wz.GRUPPEN) == 27, "Arten ohne oder in zwei Gruppen"
+    sum(len(wz.arten_der_gruppe(g)) for g in wz.GRUPPEN) == 28, "Arten ohne oder in zwei Gruppen"
 )
 for art, daten in wz.ARTDATEN.items():
     for beispiele in (daten.beispiel, daten.beispiel_zoll):

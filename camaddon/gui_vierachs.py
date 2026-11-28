@@ -4690,7 +4690,7 @@ class VierachsPanel:
             geht, vorschlag, grund = False, False, tr("va.entgraten.stl")
         elif not kanten:
             geht, vorschlag, grund = False, False, tr("va.entgraten.keine_kanten")
-        elif werkzeug.art == wz.FASENFRAESER:
+        elif werkzeug.art in (wz.FASENFRAESER, wz.ENTGRATER):
             geht, vorschlag = True, True
             grund = tr(
                 "va.entgraten.vorschlag",

@@ -224,9 +224,10 @@ class Entgratwerte:
     hals_laenge: float = 0.0
     # > 0: An den Rändern von Querbohrungen zeilt die Kugel diesen Radius ab (rand_laeufe).
     radius: float = 0.0
-    # Ein Fräser, der rückwärts schneidet (Schwalbenschwanz, Rückwärtsentgrater): (Radius unten,
-    # so viel wird er je mm Höhe schmaler, Höhe der Schneide) – er fast den INNEREN Rand einer
-    # Querbohrung von unten. None: keiner.
+    # Ein Fräser, der rückwärts schneidet (Schwalbenschwanz, Vor- und Rückwärtsentgrater):
+    # (größter Radius, so viel wird er darüber je mm Höhe schmaler, Höhe dieses Kegels, so hoch
+    # liegt seine breiteste Stelle über der Spitze) – er fast den INNEREN Rand einer Querbohrung
+    # von unten. None: keiner.
     rueck: tuple = None
 
 
@@ -454,7 +455,9 @@ def rand_laeufe(rand, w, schritt=RAND_SCHRITT):
       Wand der Bohrung.
 
     ValueError mit einem Satz, wenn es nicht geht."""
-    art = "rueck" if w.rueck else rand_art(w.form)
+    art = rand_art(w.form)
+    if w.rueck and (rand.innen or art != "fase"):
+        art = "rueck"  # der Doppelkegel fast außen mit seinem Kegel unten wie ein Fasenfräser
     if art is None:
         raise ValueError(tr("ve.rand.kugel"))
     if rand.fase > 0:
@@ -480,7 +483,7 @@ def rand_laeufe(rand, w, schritt=RAND_SCHRITT):
         # breite ÷ Schräge an der Wand hinauf; die Fase beginnt RUECK_UEBER über seiner Unterkante.
         if not rand.innen:
             raise ValueError(tr("ve.rand.rueck_aussen"))
-        unten, schmaler, schneide = (float(x) for x in w.rueck)
+        unten, schmaler, schneide, ab = (float(x) for x in (*w.rueck, 0.0)[:4])
         hals = unten if w.hals is None else float(w.hals)
         if unten > rl - RAND_LUFT:
             raise ValueError(tr("ve.rand.passt_nicht", d=f"{2 * unten:g}", loch=f"{2 * rl:g}"))
@@ -493,14 +496,16 @@ def rand_laeufe(rand, w, schritt=RAND_SCHRITT):
         if neben + hals > rl - RAND_LUFT:
             frei = 2 * (rl - RAND_LUFT - neben)
             raise ValueError(tr("ve.rand.hals", hals=f"{2 * hals:g}", frei=f"{max(frei, 0.0):.1f}"))
-        if rm < unten + neben + 1.0:
+        if rm < unten + neben + 1.0 or 2 * rm < ab + RUECK_UEBER + 1.0:
             raise ValueError(tr("ve.rand.innen_eng", d=f"{2 * unten:g}", innen=f"{2 * rm:g}"))
         tief = rand.aussen - float(kante[:, 2].min())
         if w.hals_laenge > 0 and w.hals_laenge + schneide < tief + RUECK_UEBER:
             raise ValueError(
                 tr("ve.rand.hals_kurz", lang=f"{w.hals_laenge:g}", noetig=f"{tief:.1f}")
             )
-        return [runde(neben, kante[:, 2] - RUECK_UEBER)]
+        # Die Spitze: RUECK_UEBER unter der Innenbohrung die breiteste Stelle, die Spitze `ab`
+        # darunter (beim Doppelkegel sein Kegel nach unten).
+        return [runde(neben, kante[:, 2] - RUECK_UEBER - ab)]
     if art == "radien":
         if rand.innen:
             raise ValueError(tr("ve.rand.innen_nur_kugel"))
@@ -639,7 +644,7 @@ def entgraten(netz, laengs, radial, werte, kanten_):
     if a_ende >= teil_vorne + radius:
         raise ValueError(vb._kein_platz(radius, w))
     hinten_frei = max(0.0, a_ende - radius - teil_hinten)
-    if kanten_ and (w.rueck or rand_art(form) == "radien"):
+    if kanten_ and (rand_art(form) == "radien" or (w.rueck and rand_art(form) != "fase")):
         raise ValueError(tr("ve.rand.radien_nur_bohrung"))
     tiefe = eindringtiefe(form, w.breite)
     geformt = form.mit_aufmass(netz.toleranz)

@@ -632,7 +632,7 @@ pruefe(vent.kann_entgraten(schwalbe), "Schwalbenschwanzfräser kann nicht entgra
 werte_s = replace(werte_rand(ff.scheibe(4.0)), **rueck_w)
 ((sa, sq, sr),) = ve.rand_laeufe(innen_x, werte_s)
 neben_s = sa[0] - innen_x.a
-unten_s, schmaler_s, _hoch_s = rueck_w["rueck"]
+unten_s, schmaler_s, _hoch_s, _ab_s = rueck_w["rueck"]
 # Der Kegel in der Höhe h über der Unterkante: Radius unten − h. An der Innenbohrung (Radius 20,
 # längs gerade): 0,5 neben der Bohrung – an der Wand: 0,5 darüber.
 h_mantel = 20.0 - sr[0]
@@ -645,7 +645,7 @@ try:
 except ValueError as grund:
     pruefe("Fasenfr" in str(grund), f"rückwärts außen: {grund}")
 try:  # Ø 12 geht nicht durch die Bohrung Ø 10
-    ve.rand_laeufe(innen_x, replace(werte_s, rueck=(6.0, 1.0, 3.0)))
+    ve.rand_laeufe(innen_x, replace(werte_s, rueck=(6.0, 1.0, 3.0, 0.0)))
     pruefe(False, "Rückwärtsfräser Ø 12 in Ø 10 nicht abgelehnt")
 except ValueError as grund:
     pruefe("passt nicht" in str(grund), f"rückwärts zu groß: {grund}")
@@ -653,6 +653,60 @@ rueck_bahn = ve.entgraten(
     netz_rohr, LAENGS, RADIAL, replace(werte_s, raender=tuple(raender)), rest_rohr
 )
 pruefe(rueck_bahn.raender >= 2 and rueck_bahn.ausgelassen >= 3, f"rückwärts: {rueck_bahn.raender}")
+
+# Der Vor- und Rückwärtsentgrater (Manuel, 2026-11-28: „Bau ihn“): ein Doppelkegel Ø 8, unten 90°
+# mit Plateau Ø 1, oben 45° bis zum Hals Ø 3. Außen fast er mit dem Kegel unten wie ein
+# Fasenfräser, innen mit dem Kegel oben rückwärts – beide Ränder mit einem Werkzeug.
+doppel = wz.Werkzeug(
+    nummer=8, art=wz.ENTGRATER, durchmesser=8, schneiden=3, spitzenwinkel=90, spitzen_d=1,
+    flankenwinkel=45, hals_d=3, hals_laenge=14,
+)  # fmt: skip
+pruefe(vent.kann_entgraten(doppel), "Entgrater kann nicht entgraten")
+form_d = ff.von_werkzeug(doppel)
+pruefe(ve.rand_art(form_d) == "fase", f"Entgrater von unten: {ve.rand_art(form_d)}")
+hals_d = vent.hals_des_werkzeugs(doppel)
+pruefe(
+    hals_d["rueck"][0] == 4.0
+    and abs(hals_d["rueck"][1] - 1.0) < 1e-9
+    and abs(hals_d["rueck"][2] - 2.5) < 1e-9  # von R 4 auf den Hals R 1,5
+    and abs(hals_d["rueck"][3] - 3.5) < 1e-9,  # der Kegel unten: (4 − 0,5) hoch
+    f"Entgrater: {hals_d}",
+)
+werte_d = replace(werte_rand(form_d), **hals_d)
+((da, _dq, dr),) = ve.rand_laeufe(aussen_x, werte_d)  # außen: wie der Fasenfräser
+neben_d = da[0] - aussen_x.a
+pruefe(abs(dr[0] + float(form_d.hoehe(5.0 - neben_d)) - 29.5) < 1e-6, "Entgrater außen: Wand")
+pruefe(abs(dr[0] + float(form_d.hoehe(5.5 - neben_d)) - 30.0) < 1e-6, "Entgrater außen: Mantel")
+((ia, _iq, ir),) = ve.rand_laeufe(innen_x, werte_d)  # innen: rückwärts
+neben_i = ia[0] - innen_x.a
+h_innen = 20.0 - ir[0] - 3.5  # so hoch über der breitesten Stelle liegt die Innenbohrung
+pruefe(abs((4.0 - h_innen) - (5.5 - neben_i)) < 1e-6, "Entgrater innen: Innenbohrung")
+pruefe(abs((4.0 - (h_innen + 0.5)) - (5.0 - neben_i)) < 1e-6, "Entgrater innen: Wand")
+doppel_bahn = ve.entgraten(
+    netz_rohr, LAENGS, RADIAL, replace(werte_d, raender=tuple(raender)), rest_rohr
+)
+# Die Bohrung Ø 8 ist innen für Ø 8 zu eng (er geht nicht hindurch; außen fast sein Kegel sie),
+# die Ø 10 geht außen und innen auf beiden Seiten: fünf Ränder, einer bleibt aus.
+pruefe(
+    doppel_bahn.raender == 5 and doppel_bahn.ausgelassen == 1,
+    f"Entgrater: {doppel_bahn.raender} Ränder, {doppel_bahn.ausgelassen} aus {doppel_bahn.rand_aus}",
+)
+pruefe("passt nicht" in doppel_bahn.rand_aus[0][1], f"Grund: {doppel_bahn.rand_aus}")
+# Sein Umriss (für die Kollision): unten der Kegel, an der breitesten Stelle Ø 8, oben der Hals.
+umriss_d = ff.umriss(doppel)
+
+
+def radius_bei(hoehe_):
+    """Der größte Radius des Umrisses in dieser Höhe über der Spitze."""
+    return max(
+        (r_ for von_, bis_, r_ in zip(umriss_d.h_von, umriss_d.h_bis, umriss_d.radius, strict=True)
+         if von_ - 1e-9 <= hoehe_ <= bis_ + 1e-9),
+        default=0.0,
+    )  # fmt: skip
+
+
+pruefe(abs(radius_bei(3.5) - 4.0) < 0.1, f"Umriss breiteste Stelle: {radius_bei(3.5)}")
+pruefe(1.4 < radius_bei(7.0) < 2.0, f"Umriss am Hals: {radius_bei(7.0)}")
 
 # Als Operation im Job: mit Querachse fährt sie die Ränder (Y im Programm), ohne wie bisher.
 lollipop = wz.Werkzeug(

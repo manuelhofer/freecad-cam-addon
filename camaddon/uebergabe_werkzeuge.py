@@ -48,6 +48,9 @@ FORMEN = {
     wz.KONIKFRAESER: ("taperedballnose", "TaperedBallNose"),
     wz.SCHWALBENSCHWANZFRAESER: ("dovetail", "Dovetail"),
     wz.FASENFRAESER: ("chamfer", "Chamfer"),
+    # CAM kennt den Doppelkegel nicht: dort der Kegel unten (die Simulation zeigt ihn als
+    # Fasenfräser); die ganze Form kennt die Werkzeugverwaltung (job_schnittwerte.werkzeug_von).
+    wz.ENTGRATER: ("chamfer", "Chamfer"),
     wz.RADIENFRAESER: ("radius", "Radius"),
     wz.NUTENFRAESER: ("slittingsaw", "SlittingSaw"),
     wz.GEWINDEFRAESER: ("thread-mill", "ThreadMill"),
