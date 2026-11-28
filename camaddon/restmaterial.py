@@ -82,6 +82,9 @@ ZELLEN_JE_BLOCK = 200000  # so viele Zellen rechnet es auf einmal
 
 # Vergleich mit dem fertigen Teil
 GRUEN_BIS = 0.1  # mm über dem Aufmaß
+# mm – so viel zu hoch kann der Anfang einer umgespannten Aufspannung stehen (_anfang_umgespannt:
+# materialstand sucht in ihr von oben in Stufen EBENE_SCHRITT 0,25 mm, eine Stufe Reserve dazu)
+ANFANG_VORBEHALT = 0.5
 ROT_AB = 1.0  # mm über dem Aufmaß
 BLAU_AB = 0.05  # mm im Teil
 FASE_SPIEL = 0.05  # mm – so viel tiefer als die Fase darf „Entgraten“ gehen (Raster)
@@ -1299,16 +1302,20 @@ def teilhoehen_kanten(netz, quader):
     return teil, erlaubt
 
 
-def vergleiche_quader(quader, teil, aufmass, nur=None, erlaubt=None):
+def vergleiche_quader(quader, teil, aufmass, nur=None, erlaubt=None, vorbehalt=None):
     """Das Restmaterial im Quader gegen das fertige Teil (`teil`: teilhoehen()), je Zelle
     eingefärbt – wie vergleiche(), von oben: der Rest ist h − Teil. `nur`: (n_x, n_y) die
     Zellen der gewählten Flächen; `erlaubt`: (n_x, n_y) mm, so tief darf es je Zelle ins
-    Teil, ohne blau zu werden."""
+    Teil, ohne blau zu werden; `vorbehalt`: (n_x, n_y) mm, so viel Rest je Zelle zählt nicht
+    (der vorsichtig gerechnete Anfang einer umgespannten Aufspannung)."""
     da = np.isfinite(teil)
     tief = np.where(da, quader.h - teil, np.nan)
     if nur is not None:
         da = da & nur
     rest = np.where(da, quader.h - teil, np.nan)
+    if vorbehalt is not None:
+        with np.errstate(invalid="ignore"):
+            rest = np.where(rest > 0.0, np.maximum(rest - vorbehalt, 0.0), rest)
     farbe = np.full(quader.h.shape, OHNE_TEIL, dtype=np.int8)
     farbe[da & (rest <= aufmass + GRUEN_BIS)] = GRUEN
     farbe[da & (rest > aufmass + GRUEN_BIS)] = GELB
@@ -1451,7 +1458,21 @@ class QuaderAbtrag:
         erlaubt = self._erlaubt
         if self.fasen or self.ringe:
             erlaubt = np.maximum(erlaubt, self._fasen_erlaubt)
-        return vergleiche_quader(self.quader, self._teil, self.aufmass, self._nur, erlaubt=erlaubt)
+        vorbehalt = None
+        anfang = getattr(self.quader, "anfang_umgespannt", None)
+        if anfang is not None and anfang.shape == self.quader.h.shape:
+            # Umgespannt: Wo diese Aufspannung nichts genommen hat, steht der Stand nach den
+            # Aufspannungen davor – um bis zu ANFANG_VORBEHALT zu hoch gerechnet (eine Stufe
+            # EBENE_SCHRITT Reserve, die Nachbarzelle, das Raster zwischen den Lagen). Das ist
+            # kein Rest: An der umgespannten Platte war sonst die ganze in Aufspannung 1 fertige
+            # Außenwand gelb bis orange („0,00 … 0,50 mm“, 1589 Zellen gelb), und der echte
+            # Bund unten fiel darin nicht auf (Alltagsteile Runde 2, 2026-11-28).
+            with np.errstate(invalid="ignore"):
+                unberuehrt = self.quader.h >= anfang - 1e-6
+            vorbehalt = np.where(unberuehrt, ANFANG_VORBEHALT, 0.0)
+        return vergleiche_quader(
+            self.quader, self._teil, self.aufmass, self._nur, erlaubt=erlaubt, vorbehalt=vorbehalt
+        )
 
 
 def _werkzeug_von_oben(abfahrt, nummer, letzte=False):
@@ -1618,6 +1639,7 @@ def fuer_quader(abfahrt, job, am_werkstueck):
     if anfang is not None:
         quader.anfang = anfang if quader.anfang is None else np.minimum(quader.anfang, anfang)
         quader.zuruecksetzen()
+        quader.anfang_umgespannt = quader.anfang.copy()
     from . import entgraten3d as e3op
     from .entgraten import eindringtiefe, ist_entgraten
     from .gewindefraesen import ist_gewindefraesen

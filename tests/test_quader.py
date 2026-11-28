@@ -132,6 +132,19 @@ pruefe(not (v.farbe == rm.BLAU).any() and abs(v.groesster) < 1e-9,
 q.h[ix[10.5], :] = 25.0  # eine Zelle weiter stehen 5 mm: Das ist ein Rest
 v = rm.vergleiche_quader(q, teil_knapp, 0.0, erlaubt=erlaubt_knapp)
 pruefe(abs(v.groesster - 5.0) < 1e-9, f"eine Zelle weiter: {v.groesster} mm")
+# Umgespannt: Der Anfang aus den Aufspannungen davor steht um bis zu ANFANG_VORBEHALT zu hoch –
+# das ist kein Rest (am Winkel war sonst Prüfen 2 auf 14950 von 18983 Zellen gelb). Mehr bleibt
+# ein Rest: die 5 mm von eben noch 4,5 mm.
+q.h[ix[10.5], :] = 20.0 + rm.ANFANG_VORBEHALT - 0.1
+v = rm.vergleiche_quader(q, teil_knapp, 0.0, erlaubt=erlaubt_knapp)
+pruefe((v.farbe == rm.GELB).any(), "ohne Vorbehalt kein Gelb?")
+vorbehalt = np.full(q.h.shape, rm.ANFANG_VORBEHALT)
+v = rm.vergleiche_quader(q, teil_knapp, 0.0, erlaubt=erlaubt_knapp, vorbehalt=vorbehalt)
+pruefe(not (v.farbe == rm.GELB).any() and abs(v.groesster) < 1e-9,
+       f"mit Vorbehalt: gelb {(v.farbe == rm.GELB).sum()}, Rest {v.groesster}")  # fmt: skip
+q.h[ix[10.5], :] = 25.0
+v = rm.vergleiche_quader(q, teil_knapp, 0.0, erlaubt=erlaubt_knapp, vorbehalt=vorbehalt)
+pruefe(abs(v.groesster - 5.0 + rm.ANFANG_VORBEHALT) < 1e-9, f"mit Vorbehalt: {v.groesster} mm")
 q.zuruecksetzen()
 
 # --- Planfräsen auf der Beispiel-Fräse ---------------------------------------------------------
