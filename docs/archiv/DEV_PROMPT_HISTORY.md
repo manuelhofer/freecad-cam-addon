@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-20 forum-teil-querbohrung-modellierte-fase
+
+### EINGELESEN
+- Manuel, 2026-11-28: „Forum-Datei fasen_bohrg.FCStd kannst du das machen“. Die Datei aus dem Forum (nur
+  lokal, nicht im Repo): Rohr Ø 40 / Ø 26 × 100, sechs Querbohrungen Ø 6, an beiden Rändern jeder Bohrung eine
+  Fase 0,1 schon modelliert (PartDesign: Pad, Pocket, PolarPattern, Chamfer).
+
+### GEÄNDERT
+- vierachs_entgratbahn.bohrungsraender: Liegt zwischen Bohrung und Mantel eine schmale Fläche (die
+  modellierte Fase oder Rundung), ist das ein Rand mit ihrer Größe (Bohrungsrand.fase, _fase_im_modell); ihre
+  beiden Kanten gehören zu ihm – egal, ob die Wände der Bohrungen oder die Fasenflächen gewählt sind. Gefast
+  wird dann so breit wie im Modell, nicht wie im Feld „Fasenbreite“ – nie tiefer als das Fertigteil.
+- Am Forum-Teil: 12 Ränder erkannt (6 außen, 6 innen), Fase 0,1. Lollipop Ø 4 (Hals Ø 2): alle 12, die Kugel
+  weicht vom Fertigteil 0,002 mm ab. Fasenfräser 90°: die 6 äußeren, innen ein Satz. Als Job an der
+  Drehmaschine mit C und Y angelegt, Programme für Fanuc, Siemens und LinuxCNC geschrieben; den Anfang des
+  Fanuc-Programms und einen inneren Rand Satz für Satz gelesen (C steht je Bohrung, X/Y/Z fahren den Rand,
+  innen in der Achse der Bohrung hinab und wieder hinauf).
+
+### GEPRÜFT
+test_vierachs_entgraten (neu: eigenes Rohr mit Bohrung und Fasen 0,2 – vier Ränder aus Wänden wie aus
+Fasenflächen, Größe 0,2, Kugel höchstens 0,02 im Fertigteil) – grün.
+
+### OFFEN
+- Kein Durchlauf im Fenster mit diesem Teil (nur ohne Oberfläche als Job angelegt).
+- Eine modellierte RUNDUNG am Rand wird wie eine Fase gleicher Größe gebrochen, nicht als Radius gefahren.
 ## P-2026-11-28-19 querbohrung-fase-radius
 
 ### EINGELESEN

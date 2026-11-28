@@ -549,6 +549,72 @@ pruefe(
     vent.kann_entgraten(wz.Werkzeug(nummer=9, art=wz.RADIENFRAESER, durchmesser=10)), "Radienfr."
 )
 
+# Ist die Fase am Rand schon modelliert (das Teil aus dem Forum: Rohr Ø 40 / Ø 26, 6 × Ø 6, Fase
+# 0,1 an beiden Rändern), liegt zwischen Bohrung und Mantel eine schmale Fläche: Der Rand gilt mit
+# ihrer Größe, und gefast wird so breit wie im Modell – nie tiefer als das Fertigteil. Hier ein
+# eigenes Rohr Ø 40 / Ø 26 mit einer Bohrung Ø 6 quer durch und Fasen 0,2.
+scharf = (
+    Part.makeCylinder(20, 60)
+    .cut(Part.makeCylinder(13, 60))
+    .cut(Part.makeCylinder(3, 60, V(-30, 0, 25), V(1, 0, 0)))
+)
+rand_kanten = [
+    e_
+    for e_ in scharf.Edges
+    if e_.Length > 1.0
+    and abs(e_.BoundBox.ZMin - 22.0) < 0.05
+    and abs(e_.BoundBox.ZMax - 28.0) < 0.05
+]
+gefast = scharf.makeChamfer(0.2, rand_kanten)
+pruefe(
+    gefast.isValid() and len(gefast.Faces) > len(scharf.Faces), "Probeteil mit Fase nicht gebaut"
+)
+waende = [
+    f"Face{i + 1}"
+    for i, f in enumerate(gefast.Faces)
+    if type(f.Surface).__name__ == "Cylinder" and abs(f.Surface.Radius - 3.0) < 1e-6
+]
+schmal = [
+    f"Face{i + 1}"
+    for i, f in enumerate(gefast.Faces)
+    if type(f.Surface).__name__ not in ("Cylinder", "Plane")
+]
+for wahl_, namen_ in (("Wände", waende), ("Fasenflächen", schmal)):
+    kanten_g = ve.kanten_rechnen(gefast, LAENGS, RADIAL, namen_)
+    raender_g, rest_g = ve.bohrungsraender(gefast, LAENGS, RADIAL, kanten_g)
+    pruefe(
+        len(raender_g) == 4 and not rest_g and sum(r_.innen for r_ in raender_g) == 2,
+        f"modellierte Fase, {wahl_} gewählt: {len(raender_g)} Ränder, Rest {len(rest_g)}",
+    )
+    pruefe(
+        all(abs(r_.fase - 0.2) < 0.02 for r_ in raender_g),
+        f"Größe der modellierten Fase: {[round(r_.fase, 3) for r_ in raender_g]}",
+    )
+netz_g = vh.vernetze(gefast, 0.02)
+werte_g = ve.Entgratwerte(
+    form=ff.kugel(2.0),
+    stange_radius=20.0,
+    breite=0.5,  # im Feld steht mehr – es gilt die Fase des Modells
+    a_stange_vorne=60.0,
+    a_futter=-20.0,
+    raender=tuple(raender_g),
+    hals=1.0,
+    hals_laenge=12.0,
+)
+bahn_g = ve.entgraten(netz_g, LAENGS, RADIAL, werte_g, rest_g)
+pruefe(bahn_g.raender == 4 and bahn_g.ausgelassen == 0, f"modellierte Fase: {bahn_g.raender}")
+tief_g = 0.0
+for p_ in bahn_g.punkte:
+    if p_.eilgang:
+        continue
+    c_, s_ = math.cos(math.radians(p_.phi)), math.sin(math.radians(p_.phi))
+    d_ = u_ * c_ + v_ * s_
+    mitte_ = l_ * p_.a + d_ * (p_.r + 2.0) + np.cross(l_, d_) * p_.q
+    ort_ = V(*[float(x_) for x_ in mitte_])
+    abstand_ = gefast.distToShape(Part.Vertex(ort_))[0]
+    tief_g = max(tief_g, 2.0 + abstand_ if gefast.isInside(ort_, 1e-6, True) else 2.0 - abstand_)
+pruefe(tief_g < 0.02, f"Kugel im Fertigteil mit modellierter Fase: {tief_g:.3f} mm")
+
 # Als Operation im Job: mit Querachse fährt sie die Ränder (Y im Programm), ohne wie bisher.
 lollipop = wz.Werkzeug(
     nummer=4, art=wz.LOLLIPOPFRAESER, durchmesser=6, schneiden=2, hals_d=3, hals_laenge=15

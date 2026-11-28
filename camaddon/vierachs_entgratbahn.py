@@ -37,7 +37,7 @@ Gerechnet in (a, r, φ) wie vierachs_bahn.Punkt, ohne Versatz quer. Läuft ohne 
 
 import math
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -265,21 +265,36 @@ class Bohrungsrand:
     mantel: float  # mm – Radius des Zylinders um die Stangenachse, den sie schneidet
     innen: bool  # der Rand an der Innenbohrung (die Kugel kommt durch die Bohrung von außen)
     aussen: float  # mm – so weit außen (Radius) beginnt die Bohrung auf dieser Seite
+    # mm – eine im Modell schon gezeichnete Fase (ihre Größe an der Wand der Bohrung); 0: scharf.
+    # Dann wird so breit gefast wie im Modell – nie tiefer als das Fertigteil.
+    fase: float = 0.0
 
 
 def bohrungsraender(form, laengs, radial, kanten_):
     """([Bohrungsrand], [Kante]): aus den Kanten `kanten_` (kanten()) die Ränder von
     Querbohrungen – eine Zylinderfläche, deren Achse die Stangenachse rechtwinklig schneidet,
     trifft einen Zylinder um die Stangenachse (Mantel oder Innenbohrung) – und die übrigen
-    Kanten. Die beiden Hälften an der Naht eines Zylinders sind ein Rand."""
+    Kanten. Die beiden Hälften an der Naht eines Zylinders sind ein Rand. Ist die Fase (oder
+    Rundung) am Rand schon modelliert – eine schmale Fläche zwischen Bohrung und Mantel, wie im
+    Teil aus dem Forum (6 × Ø 6 im Rohr Ø 40 / Ø 26, Fase 0,1) –, gilt der Rand mit ihrer Größe
+    (Bohrungsrand.fase), und ihre beiden Kanten gehören zu ihm."""
     from . import vierachs_flaechen as vf
 
     l_, u_, v_ = vh.rahmen(laengs, radial)
     flaechen = form.Faces
+    nachbarn = {}  # Fläche -> Nachbarflächen (über eine gemeinsame Kante)
+    an_kante = {}
+    for nummer, flaeche in enumerate(flaechen):
+        for kante in flaeche.Edges:
+            an_kante.setdefault(kante.hashCode(), set()).add(nummer)
+    for nummern in an_kante.values():
+        for a in nummern:
+            nachbarn.setdefault(a, set()).update(n for n in nummern if n != a)
     gefunden = OrderedDict()
     rest = []
+    uebergang = {}  # Fläche der modellierten Fase -> Schlüssel ihres Rands
     for kante in kanten_:
-        rand = None
+        rand = schluessel = None
         nummern = vf.nummern(kante.flaechen)
         if len(nummern) == 2:
             for loch, anderer in (nummern, nummern[::-1]):
@@ -287,16 +302,52 @@ def bohrungsraender(form, laengs, radial, kanten_):
                 if rand is not None:
                     schluessel = (loch, anderer, round(rand[1], 3))
                     break
+                # Eine modellierte Fase dazwischen: `anderer` grenzt an einen Zylinder um die
+                # Stangenachse, der mit der Bohrung einen Rand ergäbe.
+                for mantel in sorted(nachbarn.get(anderer, ())):
+                    if mantel == loch:
+                        continue
+                    rand = _rand_von(flaechen[loch], flaechen[mantel], kante, l_, u_, v_)
+                    if rand is not None:
+                        schluessel = (loch, mantel, round(rand[1], 3))
+                        uebergang[anderer] = schluessel
+                        rand = (*rand, _fase_im_modell(kante, rand, l_, u_, v_))
+                        break
+                if rand is not None:
+                    break
         if rand is None:
             rest.append(kante)
             continue
         eintrag = gefunden.setdefault(schluessel, [[], rand])
         eintrag[0].append(kante.name)
+        if len(rand) > 6 and len(eintrag[1]) > 6:
+            eintrag[1] = (*eintrag[1][:6], max(eintrag[1][6], rand[6]))
+    # Die andere Kante einer modellierten Fase (zum Mantel hin) gehört zum selben Rand.
+    uebrig = []
+    for kante in rest:
+        nummern = vf.nummern(kante.flaechen)
+        schluessel = next((uebergang[n] for n in nummern if n in uebergang), None)
+        if schluessel is not None and schluessel in gefunden:
+            gefunden[schluessel][0].append(kante.name)
+        else:
+            uebrig.append(kante)
     raender = [
-        Bohrungsrand(tuple(namen), a, phi, radius, mantel, innen, aussen)
-        for namen, (a, phi, radius, mantel, innen, aussen) in gefunden.values()
+        Bohrungsrand(tuple(namen), *werte[:6], fase=werte[6] if len(werte) > 6 else 0.0)
+        for namen, werte in gefunden.values()
     ]
-    return raender, rest
+    return raender, uebrig
+
+
+def _fase_im_modell(kante, rand, l_, u_, v_):
+    """So weit (mm) liegt die Kante zwischen Bohrung und modellierter Fase unter (innen: über) dem
+    Rand, den Bohrung und Mantel ohne Fase hätten – die Größe der Fase an der Wand der Bohrung."""
+    a0, phi, _radius, mantel, innen, _aussen = rand
+    c, s_ = math.cos(math.radians(phi)), math.sin(math.radians(phi))
+    d = u_ * c + v_ * s_
+    quer = kante.punkte @ np.cross(l_, d)
+    hoch = np.sqrt(np.maximum(mantel * mantel - quer * quer, 0.0))
+    unterschied = (kante.punkte @ d) - hoch if innen else hoch - (kante.punkte @ d)
+    return max(float(np.median(unterschied)), 0.0)
 
 
 def _rand_von(loch, anderer, kante, l_, u_, v_):
@@ -401,6 +452,9 @@ def rand_laeufe(rand, w, schritt=RAND_SCHRITT):
     art = rand_art(w.form)
     if art is None:
         raise ValueError(tr("ve.rand.kugel"))
+    if rand.fase > 0:
+        # Im Modell gezeichnet: so breit wie dort, kein Radius darüber hinaus.
+        w = replace(w, breite=rand.fase, radius=0.0)
     rl, rm = rand.radius, rand.mantel
     anzahl = max(24, int(math.ceil(2 * math.pi * rl / schritt)))
     theta = np.linspace(0.0, 2 * math.pi, anzahl + 1)
