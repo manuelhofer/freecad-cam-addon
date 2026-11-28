@@ -154,6 +154,9 @@ class Schlichtwerte:
     # zurück – mit `rohteil` (x_von, x_bis, y_von, y_bis) ohne Abheben (_ums_ende).
     umlauf: bool = False
     rohteil: tuple = None
+    # Was an der Unterkante stehen bleibt (_unterkante), mitrechnen – nicht für die Zustellungen
+    # vor der fertigen Bahn (in_stufen): Dafür rechnete planen() je Stufe das ganze Raster.
+    unterkante: bool = True
 
 
 @dataclass
@@ -546,8 +549,16 @@ def in_stufen(planen_mit, werte, fertig, stufe):
     grob = max(w.grathoehe, STUFEN_GRAT)
     for zugabe in mehr:
         try:
+            # Ohne Unterkante: Sie gilt nur der fertigen Bahn – je Stufe kostete sie das ganze
+            # Raster (an der Leiste mit Stufe 3: 70 von 81 s).
             vor = planen_mit(
-                replace(w, aufmass=w.aufmass + zugabe, grathoehe=grob, bodenrunde=False)
+                replace(
+                    w,
+                    aufmass=w.aufmass + zugabe,
+                    grathoehe=grob,
+                    bodenrunde=False,
+                    unterkante=False,
+                )
             )
         except ValueError:
             continue
@@ -2202,7 +2213,7 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         # verdeckt).
         raise mst.SchonWeg(tr("s3.fehler.nichts"))
     # Was an der Unterkante stehen bleibt, sagt der Assistent – gezeigt im Teil (B-033).
-    if raster is None and math.isfinite(w.boden):
+    if raster is None and math.isfinite(w.boden) and w.unterkante:
         raster = _raster(netz_alle, netz_rest, geformt, box, w, netz_gewaehlt)
     # Auf Wahl zum Schluss je Insel eine Runde mit der Spitze auf dem Teilboden; ohne sie bleibt
     # die Bahn Satz für Satz, wie sie war.
