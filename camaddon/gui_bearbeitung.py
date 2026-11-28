@@ -1762,6 +1762,10 @@ class _Planfraesen(_Strategie):
     aufloesung = pf.pb.SCHRITT
     gemerkt = GEMERKT_FRAESER
     tief = False  # mit „Schruppen“ schneller als mit „Planen“ (Panel, _planeinsatz_waehlen)
+    # Ein Planfräser (Messerkopf) zuerst, wenn einer da ist – der Schaftfräser bleibt wählbar
+    # (Manuel, 2026-11-28: „es muss beides auswöhlbar sein .. aber ja planfräser ist erstmal
+    # sinnvoller“; am Gehäuse 140 × 100 plante sonst der VHM Ø 12 in 110 Zeilen, 11,6 m).
+    bevorzugt = wz.PLANFRAESER
 
     @property
     def einsatz_reihenfolge(self):

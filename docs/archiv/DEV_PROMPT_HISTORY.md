@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-11 planfraesen-nimmt-den-planfraeser
+
+### EINGELESEN
+- Fund der Bahn-Durchsicht: Am Gehäuse 140 × 100 plante der VHM Ø 12 (11,6 m Weg, jede zweite Zeile im
+  Gegenlauf), obwohl ein Messerkopf Ø 50 in der Kiste ist.
+- Manuel, 2026-11-28: „es muss beides auswöhlbar sein .. aber ja planfräser ist erstmal sinnvoller ne“.
+- Die Frage „Zickzack oder nur Gleichlauf“ war schon am 2026-11-13 entschieden (Zeilen von beiden Seiten
+  im Gleichlauf, wo es schneller ist – mit dem Messerkopf; „hin und her“ bleibt wählbar) – ich habe sie
+  heute überflüssig noch einmal gestellt und zurückgenommen.
+
+### GEÄNDERT
+- gui_bearbeitung._Planfraesen.bevorzugt = PLANFRAESER (bisher galt die Vorgabe „Schaftfräser“ aller
+  Strategien). Der Schaftfräser bleibt in der Liste wählbar; ein von Hand gewählter oder zuletzt benutzter
+  Fräser gilt weiter vor.
+
+### GEPRÜFT
+szenario_planfraeser_zuerst (neu: Klotz 140 × 100 × 40, Starterkiste → „Plan 50“), szenario_schritte_alles –
+grün.
+
+### OFFEN
+- —
 ## P-2026-11-28-10 freivorschub-im-material-raeumen
 
 ### EINGELESEN
