@@ -479,11 +479,13 @@ clearing did not touch), “Pre-mill walls T…” first mills down to the allow
 pass takes only the allowance, evenly – the measuring stop then sits in between. Unticked, the
 finishing pass takes it all at once. “Create” adds operations of their own:
 “Measuring stop”, “Finish floor T1” (a clearing) and “Finish walls T1” (a contour with width =
-allowance) – each one is changed on its own afterwards. Coolant off (M9), on again after the start; door open and close when the control's fields “Measuring stop: door open/close” in “Write program” are filled. The tick <b>Spring pass before measuring</b> (ticked, works with “Measuring stop
+allowance) – each one is changed on its own afterwards. Coolant off (M9), on again after the start; door open and close when the control's fields “Measuring stop: door open/close” in “Write program” are filled.
+The tick <b>Spring pass before measuring</b> (ticked, works with “Measuring stop
 before”): before the measuring stop, “Spring pass T…” runs once at full flute depth exactly along
 the allowance (if the wall is taller than the flute, in as few steps as possible, never deeper than
 the wall), without a new step-over – it takes what the depth steps and the deflection left; exactly
-this size is measured. With “Fit – pre-mill first” the pre-milling already ends with this pass.</li>
+this size is measured.
+Also after “Fit – pre-mill first”: it takes the steps of the pre-milling levels.</li>
 </ul>
 
 <h3>Time decides</h3>

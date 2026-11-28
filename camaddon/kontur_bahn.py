@@ -1613,7 +1613,8 @@ def _kontur(
                 huelle, mit_stand,
             )  # fmt: skip
     # Hat keine Schruppbahn geräumt und steht noch das ganze Rohteil (kein Materialstand, der
-    # etwas anderes sagt), schneidet der Schlichtzug in voller Breite: in Lagen (Konturwerte.voll_ap).
+    # etwas anderes sagt), schneidet der Schlichtzug in voller Breite: in Lagen
+    # (Konturwerte.voll_ap).
     voll = w.voll_ap > 0 and not geschruppt and mit_stand is None
     for zug in ([schlicht] if schlicht is not None else []) + schlichte_weitere:
         # Ohne Schruppen davor (nichts mehr zu schruppen) bleibt das Band, wie es war.

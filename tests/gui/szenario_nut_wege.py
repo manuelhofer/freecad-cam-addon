@@ -16,6 +16,9 @@
 #    nennt die Breite 11,4.
 # 4. Ohne kleineren Fräser (nur Ø 12 und Planfräser): „klein“ grau, darunter der Satz und
 #    „Fräser Ø 8 anlegen“ – angeklickt gilt „klein“ mit dem neuen Fräser.
+# 5. Außenwand mit Passung: Platte 80 × 60 × 30 mit Tasche, „Schlichten danach“ mit „Passung – erst
+#    vorfräsen“ und Messstopp: Wände vorfräsen → Leergang → Messstopp; der Leergang an der
+#    Außenwand x 0 genau beim Aufmaß (Mitte bei −6,3), nicht tiefer als die Wand.
 # Bilder: 1_frage, 1_passend, 2_angelegt, 3_angelegt, 4_fehlt, 4_angelegt_fraeser; Durchsicht in
 # durchsicht_<n>/.
 # ZEITLIMIT: 1500
@@ -77,11 +80,11 @@ def schritte(h):
     aus = os.environ["CAMADDON_AUSGABE"]
     Gui.activateWorkbench("CAMWorkbench")
 
-    def oeffnen(name):
+    def oeffnen(name, form=None):
         doc = FreeCAD.newDocument(name)
         doc.UndoMode = 1
         teil = doc.addObject("Part::Feature", "Leiste")
-        teil.Shape = _leiste()
+        teil.Shape = form if form is not None else _leiste()
         doc.recompute()
         Gui.Selection.clearSelection()
         Gui.Selection.addSelection(doc.Name, teil.Name)
@@ -328,5 +331,53 @@ def schritte(h):
     h.bild("4_angelegt_fraeser", panel.form)
     panel.reject()
     yield 1000
+    FreeCAD.closeDocument(doc.Name)
+    yield 300
+
+    # --- 5: Außenwand mit Passung – vorfräsen, Leergang, messen ---------------------------------
+    _bibliothek()
+    platte = Part.makeBox(80, 60, 30).cut(Part.makeBox(40, 30, 10, V(20, 15, 20)))
+    doc, teil = oeffnen("Passung", platte)
+    yield 500
+    panel = yield from starten(doc)
+    if panel is None:
+        return
+    danach = panel.schlichten_danach
+    if not danach.aktiv():
+        danach.haken.setChecked(True)
+    for haken in ("passung", "messstopp", "leergang"):
+        danach.haken_felder[haken].setChecked(True)
+    yield 1500
+    yield from h.warte_auf(lambda: gerechnet(panel), 600000)
+    yield 3000
+    print("NW 5", repr(danach.ergebnis.text()), flush=True)
+    neu = yield from anlegen(panel, doc, 5)
+    namen = [o.Label for o in neu]
+    i_vor = next((i for i, o in enumerate(neu) if o.Label.startswith("Wände vorfräsen")), None)
+    i_leer = next((i for i, o in enumerate(neu) if o.Label.startswith("Leergang")), None)
+    i_stopp = next((i for i, o in enumerate(neu) if ms.ist_messstopp(o)), None)
+    h.pruefe(
+        None not in (i_vor, i_leer, i_stopp) and i_vor < i_leer < i_stopp,
+        f"5: Reihenfolge vorfräsen → Leergang → Messstopp: {namen}",
+    )
+    if i_leer is not None:
+        leer = neu[i_leer]
+        r = float(leer.ToolController.Tool.Diameter) / 2
+        xs, z_min = [], 99.0
+        stelle = {"X": 0.0, "Y": 0.0, "Z": 99.0}
+        for c in leer.Path.Commands:
+            vorher = dict(stelle)
+            stelle.update({k: v for k, v in c.Parameters.items() if k in stelle})
+            x, y, z = stelle["X"], stelle["Y"], stelle["Z"]
+            quer = abs(vorher["X"] - x) < 1e-6 and min(vorher["Y"], y) < 30 < max(vorher["Y"], y)
+            if c.Name in ("G1", "G01") and quer and x < 10:
+                xs.append(round(x, 3))
+                z_min = min(z_min, z)
+        soll = round(-(r + nu.AUFMASS), 3)  # das Aufmaß des Räumens (0,3)
+        print("NW   Leergang Außenwand x", sorted(set(xs)), "soll", soll, "z_min", z_min,
+              flush=True)  # fmt: skip
+        h.pruefe(xs and max(abs(x - soll) for x in xs) <= 0.011, f"5: Leergang x {sorted(set(xs))}")
+        h.pruefe(z_min >= -0.01, f"5: Leergang tiefer als die Wand: {z_min}")
+    yield from ansehen(doc, 5)
     FreeCAD.closeDocument(doc.Name)
     yield 300

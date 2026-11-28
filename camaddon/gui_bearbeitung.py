@@ -2648,18 +2648,21 @@ class _SchlichtenDanach(_Strategie):
             and werte["waende"]
             and waende
             and aufmass_wand > 0
-            and vor is None
         ):
             # Der Leergang vor dem Messstopp: ein Schlichtzug der Kontur genau beim Aufmaß (Rest =
             # Aufmaß, keine Schruppbahn: Breite = Aufmaß) – in einem Zug über die ganze Höhe,
             # höchstens die Schneidenlänge je Zug, nie tiefer als die Wand. Er nimmt nur, was
-            # Stufen und Wegdrücken stehen ließen; gemessen wird danach genau dieses Maß. Mit
-            # „Passung – erst vorfräsen“ endet das Vorfräsen schon mit diesem Zug (kontur_bahn:
-            # „einmal beim Aufmaß an der Wand ab, über die ganze Höhe“) – dann keiner mehr.
+            # Stufen und Wegdrücken stehen ließen; gemessen wird danach genau dieses Maß. Auch
+            # nach „Passung – erst vorfräsen“: An der Außenwand, an der das Räumen nichts nahm,
+            # fährt dessen Kontur nur ihre Lagen (ihr Zug über die ganze Höhe kommt erst mit
+            # einem Materialstand, der dort schon etwas fehlen sieht, kontur_bahn._mit_stand).
+            # Nur, wo gemessen wird: die Nut, wenn „Schlichten danach“ auch anderes fertig macht
+            # (_schlichten_danach_zusatz); sonst alle Wände.
+            leer_waende = [w for w in werte.get("leergang_waende") or () if w in waende] or waende
             try:
                 leer = ko.vorschau(
                     job, job.Model.Group, form, werte["zustellung"], aufmass_wand, aufmass_wand,
-                    True, waende, breite=aufmass_wand, schneidenlaenge=schneide, stand=stand,
+                    True, leer_waende, breite=aufmass_wand, schneidenlaenge=schneide, stand=stand,
                     rest=aufmass_wand,
                 )  # fmt: skip
             except ValueError:  # mst.SchonWeg: an den Wänden steht nichts mehr
@@ -2724,6 +2727,7 @@ class _SchlichtenDanach(_Strategie):
             bahn.punkte = list(vor.punkte) + bahn.punkte
         if leer is not None and wand is not None:
             bahn.leergang = leer
+            bahn.leergang_waende = leer_waende
             bahn.punkte = list(leer.punkte) + bahn.punkte
         for da, schluessel in ((ring, "nut_ring_waende"), (eng, "nut_eng_waende")):
             if da is not None:
@@ -13693,12 +13697,16 @@ class BearbeitungPanel:
         # Nicht die Wände, vor denen kein Rohteil steht (der Mantel im Rundmaterial, W-034).
         waende = [w for w in dict.fromkeys(waende) if not self._ohne_rohteil(form, w)]
         waende = [w for w in waende if w not in ring_waende and w not in enge_waende]
+        # Der Leergang nur an der Nut – gemessen wird sie (_messmerkmal); an der Leiste mit T-Nut
+        # fuhr er sonst auch die Außenwände, 1711 mm mehr (Durchsicht 2026-11-28).
+        leergang = [w for w in nut_waende if w in waende]
         return {
             "boden_flaechen": boeden,
             "wand_flaechen": waende,
             "aufmass_wand": max(float(werte["aufmass"]), nut_aufmass),
             "aufmass_boden": float(werte["aufmass_boden"]),
             "gleichlauf": bool(werte["gleichlauf"]),
+            **({"leergang_waende": leergang} if leergang else {}),
             **ring_zusatz,
         }
 
@@ -17098,7 +17106,8 @@ class BearbeitungPanel:
                 ko.lege_an(
                     self.job, tc, werte["zustellung"], aufmass, aufmass, True, aufmass,
                     tr("ba.schlichten_danach.leergang_name", werkzeug=werkzeug),
-                    flaechen=bahn.kontur_waende, rest=aufmass,
+                    flaechen=getattr(bahn, "leergang_waende", None) or bahn.kontur_waende,
+                    rest=aufmass,
                 )  # fmt: skip
             )
             self.doc.recompute()
@@ -17108,7 +17117,8 @@ class BearbeitungPanel:
             # hier fertig werden (an der Leiste mit T-Nut: „Alles vorschlagen“ wählt das ganze
             # Teil, gemessen wird der Hals).
             merkmal = self._messmerkmal(
-                werte.get("aufmass_wand", 0.0), getattr(bahn, "kontur_waende", None)
+                werte.get("aufmass_wand", 0.0),
+                werte.get("leergang_waende") or getattr(bahn, "kontur_waende", None),
             )
             # Nach dem Leergang hält die Maschine mit dessen Fräser an.
             davor = tc if getattr(bahn, "leergang", None) is not None else tc_davor
