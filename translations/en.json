@@ -2194,6 +2194,7 @@
     "ba.schritt.was": "What comes off?",
     "ba.schritt.einstellungen": "Settings",
     "ba.einstellungen.leer": "No strategy is ticked in step 2.",
+    "ba.fraeser.anderer": "Another cutter … (tool manager)",
     "ba.weiter": "Next →",
     "ba.weiter.tooltip": "To the next step. Creating happens in the last one, “Settings”.",
     "ba.zurueck": "← Back",

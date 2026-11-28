@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-05 anderer-fraeser-in-der-liste
+
+### EINGELESEN
+- Manuel, 2026-11-28: „ich hab jetzt hier nur die möglichkeit die fräser die schon in der werkzeugliste
+  sind auszuwählen ... aber ich hätte auch gern die möglichkeit auf "anderen fräser auswählen" oder sowas so
+  das ich eben das richtige werkzeug einstellen kann“.
+
+### GEÄNDERT
+- gui_bearbeitung/gui_bearbeitung_beta: letzter Eintrag jeder Fräser-Liste „Anderer Fräser …
+  (Werkzeugverwaltung)“ – öffnet die Werkzeugverwaltung, die Liste bleibt beim Fräser davor; nach dem
+  Speichern steht der neue in der Liste (wie bisher über „Werkzeugverwaltung …“).
+
+### GEPRÜFT
+szenario_beta_schritte (mit neuem Prüfschritt) – grün.
+
+### OFFEN
+- Durchsicht aller Bahnen mit dem Blick des Fräsers (Manuel: „muss ich das nun bei jedem teil … nachschauen????“).
 ## P-2026-11-28-04 schraegen-entlang-fahren-schritt1
 
 ### EINGELESEN

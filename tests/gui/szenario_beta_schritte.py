@@ -317,6 +317,23 @@ def schritte(h):
         zeile.isVisibleTo(panel.form) and fraeser.count() == raeumen.wahl_fraeser.count() >= 2,
         f"Fräser in der Zeile: {fraeser.count()} / {raeumen.wahl_fraeser.count()}",
     )
+    # Zuletzt in der Liste: der Weg zu einem Fräser, der noch nicht darin steht (0.400.0).
+    letzter = fraeser.itemText(fraeser.count() - 1)
+    h.pruefe(letzter.startswith("Anderer Fr"), f"letzter Eintrag der Fräser: {letzter!r}")
+    vorher_index = raeumen.wahl_fraeser.currentIndex()
+    from camaddon import gui_werkzeuge
+
+    raeumen.wahl_fraeser.setCurrentIndex(raeumen.wahl_fraeser.count() - 1)
+    yield 800
+    dialog = gui_werkzeuge.WerkzeugDialog.offen
+    h.pruefe(dialog is not None and dialog.isVisible(), "„Anderer Fräser …“ öffnet nichts")
+    h.pruefe(
+        raeumen.wahl_fraeser.currentIndex() == vorher_index and raeumen.fraeser() is not None,
+        "die Liste blieb auf „Anderer Fräser …“ stehen",
+    )
+    if dialog is not None:
+        dialog.close()
+    yield 500
     anderer = 1 - raeumen.wahl_fraeser.currentIndex()
     fraeser.activated.emit(anderer)
     yield 500

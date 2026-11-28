@@ -2194,6 +2194,7 @@
     "ba.schritt.was": "Was soll weg?",
     "ba.schritt.einstellungen": "Einstellungen",
     "ba.einstellungen.leer": "In Schritt 2 ist keine Strategie angehakt.",
+    "ba.fraeser.anderer": "Anderer Fräser … (Werkzeugverwaltung)",
     "ba.weiter": "Weiter →",
     "ba.weiter.tooltip": "Zum nächsten Schritt. Angelegt wird im letzten, „Einstellungen“.",
     "ba.zurueck": "← Zurück",

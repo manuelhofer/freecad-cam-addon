@@ -361,6 +361,13 @@ class BetaPanel(BearbeitungPanel):
             fraeser.setToolTip(block.wahl_fraeser.toolTip())
             fraeser.setCurrentIndex(block.wahl_fraeser.currentIndex())
             fraeser.activated.connect(lambda i, b=block: b.wahl_fraeser.setCurrentIndex(i))
+            # „Anderer Fräser …“: Die Liste des Blocks springt zurück – diese hier mit.
+            fraeser.activated.connect(
+                lambda i, b=block, f=fraeser: (
+                    b.anderer_fraeser(i) if not b._fraeser else None,
+                    f.setCurrentIndex(b.wahl_fraeser.currentIndex()),
+                )
+            )
             block.wahl_fraeser.currentIndexChanged.connect(
                 lambda i, f=fraeser: f.setCurrentIndex(i) if f.currentIndex() != i else None
             )

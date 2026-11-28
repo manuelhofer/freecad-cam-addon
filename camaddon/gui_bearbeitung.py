@@ -5457,6 +5457,10 @@ class _Block:
         self.reihen = _Reihen()
         self.wahl_fraeser = QtGui.QComboBox()
         self.wahl_fraeser.currentIndexChanged.connect(lambda _i: self._fraeser_gewaehlt())
+        # Steht nur „Anderer Fräser …“ in der Liste, ändert der Klick den Index nicht.
+        self.wahl_fraeser.activated.connect(
+            lambda i: self.anderer_fraeser(i) if not self._fraeser else None
+        )
         self.reihen.reihe(tr("va.fraeser"), strategie.fraeser_tooltip(), self.wahl_fraeser)
         self.wahl_einsatz = QtGui.QComboBox()
         self.wahl_einsatz.currentIndexChanged.connect(lambda _i: self._einsatz_gewaehlt())
@@ -5917,14 +5921,39 @@ class _Block:
             self.wahl_fraeser.clear()
             for werkzeug in self._fraeser:
                 self.wahl_fraeser.addItem(dezimal(mg.zeile(werkzeug, magazin)))
+            # Zuletzt der Weg zu einem, der nicht in der Liste steht (Manuel, 2026-11-28: „ich hab
+            # jetzt hier nur die möglichkeit die fräser die schon in der werkzeugliste sind
+            # auszuwählen ... aber ich hätte auch gern die möglichkeit auf "anderen fräser
+            # auswählen"“) – die Werkzeugverwaltung; nach dem Speichern steht er in der Liste.
+            self.wahl_fraeser.addItem(tr("ba.fraeser.anderer"))
             if self._fraeser:
                 self.wahl_fraeser.setCurrentIndex(wahl)
+            self._fraeser_stand = self.wahl_fraeser.currentIndex()
         finally:
             self.panel._fuellt = False
         self.magazin_pruefen()
         self.einsatz_fuellen(werkstoff)
 
+    def anderer_fraeser(self, index):
+        """„Anderer Fräser …“ (der letzte Eintrag der Liste) gewählt: die Liste bleibt beim Fräser
+        davor, die Werkzeugverwaltung geht auf. Gibt zurück, ob es dieser Eintrag war."""
+        if self.panel._fuellt or index != len(self._fraeser):
+            return False
+        if self._fraeser:
+            self.panel._fuellt = True
+            try:
+                stand = getattr(self, "_fraeser_stand", 0)
+                self.wahl_fraeser.setCurrentIndex(stand if 0 <= stand < len(self._fraeser) else 0)
+            finally:
+                self.panel._fuellt = False
+        self.panel.werkzeugverwaltung()
+        return True
+
     def _fraeser_gewaehlt(self):
+        if self.anderer_fraeser(self.wahl_fraeser.currentIndex()):
+            return
+        if not self.panel._fuellt:
+            self._fraeser_stand = self.wahl_fraeser.currentIndex()
         self.haken_pruefen()
         if not self.panel._fuellt:
             if not self._setzt_selbst:
