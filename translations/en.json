@@ -3612,6 +3612,8 @@
     "beta.tasche.ganz.tooltip": "Adds all faces of the pocket – walls, transitions and floor.",
     "beta.tasche.nur_diese": "Only these faces – the rest is already clear",
     "beta.tasche.nur_diese.tooltip": "The pocket is already roughed (or is milled otherwise): machine only the chosen faces.",
+    "beta.unten.hinlegen": "Lay flat",
+    "beta.unten.hinlegen.tooltip": "The part stands on edge – at least as tall as it is long and wide. Laid on {name}, its largest side face, the walls are lower, the tools shorter, and it sits securely in the vise.",
     "beta.unten.modell": "Lies as modelled",
     "beta.unten.modell.tooltip": "The part lies on the table as it is modelled – bottom is bottom.",
     "beta.weiter.kein_job": "First click a job created step by step with “Machining”.",

@@ -3612,6 +3612,8 @@
     "beta.tasche.ganz.tooltip": "Nimmt alle Flächen der Tasche dazu – Wände, Übergänge und Boden.",
     "beta.tasche.nur_diese": "Nur diese Flächen – der Rest ist schon frei",
     "beta.tasche.nur_diese.tooltip": "Die Tasche ist schon geschruppt (oder wird anders gefräst): nur die gewählten Flächen bearbeiten.",
+    "beta.unten.hinlegen": "Hinlegen",
+    "beta.unten.hinlegen.tooltip": "Das Teil steht hochkant – mindestens so hoch wie lang und breit. Hingelegt auf {name}, seine größte Seitenfläche, sind die Wände niedriger, die Werkzeuge kürzer, und es liegt sicher im Spannmittel.",
     "beta.unten.modell": "Liegt wie im Modell",
     "beta.unten.modell.tooltip": "Das Teil liegt so auf dem Tisch, wie es modelliert ist – unten ist unten.",
     "beta.weiter.kein_job": "Erst einen Job anklicken, der mit „Bearbeitung“ in Schritten angelegt wurde.",

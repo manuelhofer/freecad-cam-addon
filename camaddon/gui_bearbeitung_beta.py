@@ -433,6 +433,10 @@ class BetaPanel(BearbeitungPanel):
         )
         self.knopf_unten_waehlen.parentWidget().layout().addWidget(self.knopf_wie_modell)
         self.knopf_unten_modell.hide()  # „Wie modelliert“ – das macht jetzt „Liegt wie im Modell“
+        # Steht das Teil hochkant (im STEP oft so), der Vorschlag, es hinzulegen (_hinlege_flaeche).
+        self.knopf_hinlegen = knopf(tr("beta.unten.hinlegen"), "", self.hinlegen)
+        self.knopf_hinlegen.hide()
+        self.knopf_unten_waehlen.parentWidget().layout().addWidget(self.knopf_hinlegen)
         # Die Ebene einer Kette: über jedem Schritt, welche Ebene das ist (_bei_der_ebene_beginnen).
         self.folge_text = QtGui.QLabel()
         self.folge_text.setWordWrap(True)
@@ -983,6 +987,7 @@ class BetaPanel(BearbeitungPanel):
                 self.knopf_unten_waehlen.setChecked(True)
         elif self.knopf_unten_waehlen.isChecked():
             self.knopf_unten_waehlen.setChecked(False)
+        self._hinlegen_zeigen()
         if self._seite == ERSTER_ABSCHNITT + SCHRUPPEN:
             self._werkzeuge_zeigen()
         if self._seite == 0 and self.job is None:
@@ -1075,6 +1080,7 @@ class BetaPanel(BearbeitungPanel):
         return " › ".join(teile)
 
     def _beta_knoepfe(self):
+        self._hinlegen_zeigen()
         geht, warum = self._weiter_geht()
         self.flaechen_liste.setToolTip(self.flaechen_text.text())
         self.schrittleiste.setToolTip(self.rohteil_kurz.text())
@@ -1998,6 +2004,63 @@ class BetaPanel(BearbeitungPanel):
                 job.purgeTouched()
         except Exception as fehler:  # noqa: BLE001 – dann ein freier Job wie bisher
             FreeCAD.Console.PrintWarning(f"Beta: Aufspannung nicht verbunden: {fehler}\n")
+
+    def _hinlege_flaeche(self):
+        """Die Fläche, auf die man das Teil legt, wenn es hochkant steht: Ist es (wie modelliert)
+        mindestens so hoch wie lang und breit und dabei schmal, die größte ebene Fläche mit waagerechter Normale – None sonst.
+        Am hochkant im STEP liegenden Halter (250 hoch) rechnete „Alles vorschlagen“ über 10 min
+        ohne Ergebnis, ein stehender Ring Ø 300 bekam nichts angehakt, ein stehendes Teil
+        Planfräsen in 63 Lagen (Alltagsteile Runde 1 und 2, 2026-11-28)."""
+        teil = getattr(self, "teil", None)
+        form = getattr(teil, "Shape", None)
+        if form is None or form.isNull() or not form.Solids:
+            return None
+        merk = getattr(self, "_hinlege_merk", None)
+        if merk is not None and merk[0] is form:
+            return merk[1]
+        bb = form.BoundBox
+        ergebnis = None
+        # Hochkant: mindestens so hoch wie lang und breit, und schmal (der Ring Ø 300 × 20 mit der
+        # Achse längs Y; ein Würfel liegt so gut wie anders).
+        if (
+            bb.ZLength >= max(bb.XLength, bb.YLength) - 1e-6
+            and min(bb.XLength, bb.YLength) < 0.5 * bb.ZLength
+        ):
+            beste = 0.0
+            for i, flaeche in enumerate(form.Faces):
+                if not vr.ist_eben(flaeche):
+                    continue
+                normale = vr.aussennormale(flaeche)
+                if normale is None or abs(normale.z) > 1e-6 or flaeche.Area <= beste:
+                    continue
+                beste, ergebnis = flaeche.Area, f"Face{i + 1}"
+        self._hinlege_merk = (form, ergebnis)
+        return ergebnis
+
+    def _hinlegen_zeigen(self):
+        """Der Knopf „Hinlegen“ in Schritt 1 (welche Fläche unten liegt, sagt sein Tooltip) – nur, solange die Lage offen ist."""
+        knopf_ = getattr(self, "knopf_hinlegen", None)
+        if knopf_ is None:
+            return
+        name = None
+        if (
+            getattr(self, "_seite", 0) == 0
+            and self.job is not None
+            and not self._aufspannung_fest()
+            and self._unten is None
+            and not self._beta_unten_klar
+        ):
+            name = self._hinlege_flaeche()
+        if name:
+            knopf_.setToolTip(tr("beta.unten.hinlegen.tooltip", name=name))
+        knopf_.setVisible(bool(name))
+
+    def hinlegen(self):
+        """Das Teil auf die Fläche legen, die _hinlege_flaeche vorschlägt."""
+        name = self._hinlege_flaeche()
+        if name and self.job is not None:
+            self.unten_waehlen(name)
+            self._hinlegen_zeigen()
 
     def _einziges_teil(self):
         """Das Teil des Dokuments, wenn es nur eines gibt: ein Körper mit Volumen, der zu nichts
