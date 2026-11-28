@@ -251,7 +251,22 @@ groove is cut in a setup of its own, its end face up, where an end mill cuts the
 contour; the default when there is no ball mill and the groove is larger than Ø 50. Grooves with one closed end, several side by side or oblique ones
 are also cut level by level when running along. Per way the
 time and “Preview”; the answer holds for this assistant.</li>
-<li>The <b>ticks</b> of the blocks follow the selection: face milling and
+<li>The
+<li>If a <b>slot</b> is selected that is as wide as a cutter in the magazine or only a little
+wider (say the neck of a T-slot, 12 wide, 14 deep, with the Ø 12), the assistant asks <b>How should
+the slot be made?</b> <b>Matching cutter, in depth steps</b>: it cuts the full width, back
+and forth along it, in several passes – each pass at most as deep as it may cut its full width (the
+ap of its “full slot” use in the tool management, otherwise half the cutter width: 6 mm with the
+Ø 12, so 14 mm in 3 passes); the slot comes out as wide as the cutter. <b>Smaller cutter,
+with allowance</b> (the default when there is one): the smaller cutter clears the slot in
+arcs, the allowance stays on the walls; then “Finish afterwards” – the <b>spring pass</b> at full
+flute depth exactly along the allowance, the measuring stop (it names the width to measure), then
+the walls to size. If a smaller cutter is missing, it says so, with the button “Create cutter
+Ø …”. A slot without a floor of its own – the neck of a T-slot that opens into the wider head
+below, a slot through the part – is a slot, not a contour. Per way the time and “Preview”; the
+answer holds for this assistant. Wherever a path would otherwise cut its full width (the contour in
+a slot narrower than two cutter widths, clearing an open recess that narrow), it never goes deeper
+than this ap per level.</li> <b>ticks</b> of the blocks follow the selection: face milling and
 clearing as long as no face or a flat one is selected – face milling only for the top (the flat
 faces at the very top of the part); floors of pockets, slots and steps are cleared by clearing – and of the two only
 the faster (see “Time decides” below); contour as soon as a wall is among
@@ -464,7 +479,11 @@ clearing did not touch), “Pre-mill walls T…” first mills down to the allow
 pass takes only the allowance, evenly – the measuring stop then sits in between. Unticked, the
 finishing pass takes it all at once. “Create” adds operations of their own:
 “Measuring stop”, “Finish floor T1” (a clearing) and “Finish walls T1” (a contour with width =
-allowance) – each one is changed on its own afterwards. Coolant off (M9), on again after the start; door open and close when the control's fields “Measuring stop: door open/close” in “Write program” are filled.</li>
+allowance) – each one is changed on its own afterwards. Coolant off (M9), on again after the start; door open and close when the control's fields “Measuring stop: door open/close” in “Write program” are filled. The tick <b>Spring pass before measuring</b> (ticked, works with “Measuring stop
+before”): before the measuring stop, “Spring pass T…” runs once at full flute depth exactly along
+the allowance (if the wall is taller than the flute, in as few steps as possible, never deeper than
+the wall), without a new step-over – it takes what the depth steps and the deflection left; exactly
+this size is measured. With “Fit – pre-mill first” the pre-milling already ends with this pass.</li>
 </ul>
 
 <h3>Time decides</h3>

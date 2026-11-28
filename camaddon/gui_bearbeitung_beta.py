@@ -307,6 +307,7 @@ class BetaPanel(BearbeitungPanel):
         _umsetzen(self.frage_eintauchen.widget, schruppen, alt)
         _umsetzen(self.frage_schraege.widget, schruppen, alt)  # „Wie soll die Schräge werden?“
         _umsetzen(self.frage_rinne.widget, schruppen, alt)  # „Wie soll die Rinne werden?“
+        _umsetzen(self.frage_nut.widget, schruppen, alt)  # „Wie soll die Nut werden?“
         # Kommt Gewähltes in einer Ebene dran (schräg, oder von oben an der waagerechten Spindel),
         # sagt es der Schritt – sonst fiele das Schruppen hier still weg (Manuels Teil „tief“ an
         # der G550: der Boden wird in der Ebene „von oben“ geräumt).
@@ -877,6 +878,8 @@ class BetaPanel(BearbeitungPanel):
             return True  # der Satz, dass es in der Ebene drankommt
         if a == SCHRUPPEN and self.job is not None and self._rinne(vr.modell(self.job).Shape):
             return True  # die Frage „Wie soll die Rinne werden?“ – auch wenn nichts schruppt
+        if a == SCHRUPPEN and self.job is not None and self._nut_breit(vr.modell(self.job).Shape):
+            return True  # die Frage „Wie soll die Nut werden?“
         return any(b.moeglich and abschnitt(b) == a for b in self.bloecke)
 
     def _aktueller_abschnitt(self):

@@ -101,6 +101,7 @@ class Raeumen(PathOp.ObjectOp):
             ("App::PropertyLength", "NurEngVon", tr("ra.eigenschaft.nur_eng")),
             ("App::PropertyStringList", "RestFlaechen", tr("ra.eigenschaft.rest_flaechen")),
             ("App::PropertyLength", "RestBoden", tr("ra.eigenschaft.rest_boden")),
+            ("App::PropertyLength", "VollnutAp", tr("ko.eigenschaft.vollnut_ap")),
             ("App::PropertyLength", "Einfahrradius", tr("ko.eigenschaft.einfahrradius")),
             ("App::PropertyLength", "Sicherheitsabstand", tr("pf.eigenschaft.sicherheit")),
             ("App::PropertyAngle", "Eintauchwinkel", tr("vo.eigenschaft.eintauchwinkel")),
@@ -227,6 +228,7 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         eng_lassen=bool(getattr(obj, "EngLassen", False)),
         nur_eng=float(getattr(obj, "NurEngVon", 0.0)),
         boden_rest=boden_rest_von(obj),
+        voll_ap=float(getattr(obj, "VollnutAp", 0.0) or 0.0),
     )
 
 
@@ -265,6 +267,7 @@ def bahn_fuer(
     eng_lassen=False,
     nur_eng=0.0,
     boden_rest=(),
+    voll_ap=0.0,
 ):
     """Die Bahn „Räumen“ für Modell und Rohteil des Jobs. `flaechen`: die gewählten Flächen
     („Face6“ …) – geräumt werden die ebenen nach oben darunter; leer: die Oberseite des Teils.
@@ -273,7 +276,8 @@ def bahn_fuer(
     für die Zeit, nach der die Variante fällt; `stand`: der Materialstand davor (materialstand)
     – was die Operationen davor weggenommen haben, fräst es nicht noch einmal. ValueError mit
     einem Satz, wenn es nicht geht. `boden_rest`: ((Fläche, mm) …) – dort bleibt dieser Rest am
-    Boden statt `aufmass_boden` (der Grund einer Dichtnut fürs Hobeln danach)."""
+    Boden statt `aufmass_boden` (der Grund einer Dichtnut fürs Hobeln danach). `voll_ap`: so tief
+    darf der Fräser in voller Breite schneiden (nut_bahn.voll_ap; 0: VOLLNUT_AP · D)."""
     schnell_frei = variante == ADAPTIV_FREI
     if schnell_frei and (not math.isfinite(freivorschub) or freivorschub <= 0):
         raise ValueError(tr("ra.fehler.freivorschub"))
@@ -287,8 +291,21 @@ def bahn_fuer(
     ebenen = hf.ebenen_oben(form_teil, namen)
     # Wände, die durch das Teil gehen: gedachte Böden an seiner Unterkante (Frage 4).
     gebiete = durch_gebiete(
-        form_teil, [n for n in namen if durchgehend(form_teil, n)], (x_von, x_bis, y_von, y_bis)
+        form_teil,
+        [n for n in namen if durchgehend(form_teil, n)],
+        (x_von, x_bis, y_von, y_bis),
+        markiert=True,
     )
+    d = 2.0 * float(form.radius)
+    if any(g[4] and schmaler_als(g[3], 2.0 * d) for g in gebiete):
+        # Eine offene Tasche, schmaler als zwei Fräserbreiten (die Kehlnut R 10, auf der Seite
+        # liegend, mit Ø 12): Der erste Zug schneidet dort in voller Breite – in einer Lage von
+        # 20,3 mm 72 mm voll (Bahn-Durchsicht 2026-11-28). Je Lage nie tiefer, als der Fräser als
+        # Vollnut darf.
+        from . import nut_bahn as nb
+
+        zustellung = min(float(zustellung), nb.voll_ap(d, voll_ap, schneidenlaenge))
+    gebiete = [g[:3] for g in gebiete]
     durch = [g[0] for g in gebiete]
     durch_umrisse = {g[0].name: g[1] for g in gebiete}
     durch_waende = {g[0].name: list(g[2]) for g in gebiete}
@@ -391,7 +408,17 @@ def durch_ebenen(form_teil, namen, rohteil):
     return [g[0] for g in gebiete], {g[0].name: g[1] for g in gebiete}
 
 
-def durch_gebiete(form_teil, namen, rohteil, offen=True, nur_offen=False):
+def schmaler_als(gebiet, breite):
+    """Passt in die ebene Fläche `gebiet` kein Kreis mit dem Durchmesser `breite` – ist sie
+    überall schmaler? (Nach innen um die halbe Breite versetzt bleibt nichts.)"""
+    try:
+        innen = gebiet.makeOffset2D(-0.5 * float(breite))
+        return innen.isNull() or innen.Area < 1e-6
+    except Exception:  # noqa: BLE001 – OCC: der Versatz verschwindet ganz
+        return True
+
+
+def durch_gebiete(form_teil, namen, rohteil, offen=True, nur_offen=False, markiert=False):
     """[(hoehenfeld.Ebene, Umriss-Schleifen, [Wände])] – die gedachten Böden unter den Wänden
     `namen`, die durch das Teil gehen (Manuel, 2026-10-17, Frage 4: „Ja, Räumen tritt an“ – an
     durchgehenden Wänden gegen die Kontur, am C-Ring 4,2 statt 7,1 min). Je Gebiet neben dem
@@ -406,7 +433,8 @@ def durch_gebiete(form_teil, namen, rohteil, offen=True, nur_offen=False):
     (_offene_taschen). So räumt es die Kehlnut, die auf der Seite liegend drankommt: ein halber
     Zylinder R 10 durch das Teil, offen zur Seite (Manuel, 2026-11-28: „man legt es auf die seite
     und färt mit nem normalen schaftfräser die runde nut da rein“; bis 0.406 schruppte dort nur
-    die Kontur, 36 % Luft im Vorschub). `nur_offen`: nur diese."""
+    die Kontur, 36 % Luft im Vorschub). `nur_offen`: nur diese. `markiert`: je Gebiet dazu die
+    ebene Fläche und ob es eine offene Tasche ist (5 Einträge statt 3)."""
     import Part
 
     if not namen:
@@ -453,11 +481,16 @@ def durch_gebiete(form_teil, namen, rohteil, offen=True, nur_offen=False):
         innen = [wand_an(p) for p in mitten if not am_rand(p)]
         if innen and None not in innen:
             if not nur_offen:
-                stuecke.append((gebiet, innen))
+                stuecke.append((gebiet, innen, False))
             continue
         if offen and innen:
-            stuecke.extend(_offene_taschen(form_teil, gewaehlt, hoehe, gebiet, am_rand, wand_an))
-    for gebiet, innen in stuecke:
+            stuecke.extend(
+                (teil, waende_, True)
+                for teil, waende_ in _offene_taschen(
+                    form_teil, gewaehlt, hoehe, gebiet, am_rand, wand_an
+                )
+            )
+    for gebiet, innen, ist_offen in stuecke:
         name = f"{DURCH}{len(ergebnis) + 1}"
         punkt = _punkt_im_gebiet(gebiet)
         if punkt is None:
@@ -470,7 +503,11 @@ def durch_gebiete(form_teil, namen, rohteil, offen=True, nur_offen=False):
         # die Fläche in einer Tasche liegt – die Mitte des ganzen Gebiets um das Teil läge in
         # einer Bohrung in der Mitte (ein Flansch), und es räumte die Bohrung statt außen herum.
         ebene = hf.Ebene(name, float(z), punkt[0], punkt[0], punkt[1], punkt[1])
-        ergebnis.append((ebene, schleifen, sorted(set(innen), key=lambda n: int(n[4:]))))
+        waende_ = sorted(set(innen), key=lambda n: int(n[4:]))
+        if markiert:
+            ergebnis.append((ebene, schleifen, waende_, gebiet, ist_offen))
+        else:
+            ergebnis.append((ebene, schleifen, waende_))
     return ergebnis
 
 
@@ -673,6 +710,7 @@ def vorschau(
     eng_lassen=False,
     nur_eng=0.0,
     boden_rest=(),
+    voll_ap=0.0,
 ):
     """Die Bahn grob – für Lagen, Ringe, Zeit und ob es geht, im Assistenten: gröber vernetzt,
     gröberes Raster. ValueError wie bahn_fuer()."""
@@ -697,6 +735,7 @@ def vorschau(
         eng_lassen=eng_lassen,
         nur_eng=nur_eng,
         boden_rest=boden_rest,
+        voll_ap=voll_ap,
     )
 
 
@@ -846,6 +885,7 @@ def lege_an(
     eng_lassen=False,
     nur_eng=0.0,
     boden_rest=(),
+    voll_ap=0.0,
 ):
     """Legt „Räumen“ im Job an – ohne eigene Transaktion, die hält der Aufrufer. Tiefen und
     Höhen wie FreeCADs Operationen (planfraesen._hoehen); die Endtiefe ist die tiefste Fläche
@@ -872,6 +912,7 @@ def lege_an(
     obj.Freivorschub = freivorschub / 60.0
     obj.EngLassen = bool(eng_lassen)
     obj.NurEngVon = float(nur_eng or 0.0)
+    obj.VollnutAp = float(voll_ap or 0.0)
     _rest_setzen(obj, boden_rest)
     obj.Flaechen = list(flaechen)
     _endtiefe(obj, job)
@@ -917,6 +958,7 @@ def aendere(
     eng_lassen=None,
     nur_eng=None,
     boden_rest=None,
+    voll_ap=None,
 ):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und neue Werte – ohne eigene
     Transaktion; `flaechen` und `boden_rest` ohne bleiben. Der Name folgt dem Werkzeug, solange
@@ -940,6 +982,10 @@ def aendere(
         obj.NurEngVon = float(nur_eng)
     if boden_rest is not None:
         _rest_setzen(obj, boden_rest)
+    if voll_ap is not None:
+        if "VollnutAp" not in obj.PropertiesList:
+            Raeumen._eigenschaften(obj)
+        obj.VollnutAp = float(voll_ap)
     if flaechen is not None and list(flaechen) != list(obj.Flaechen):
         obj.Flaechen = list(flaechen)
     job = getattr(obj.Proxy, "job", None)

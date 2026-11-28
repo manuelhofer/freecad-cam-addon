@@ -435,10 +435,11 @@ def _frei_bis(form, ende, t, r, z_unten):
     return float(stueck.distToShape(ebene)[0])
 
 
-def _offene_nut(form, konturen):
+def _offene_nut(form, konturen, durch_erlaubt=False):
     """Die offene Nut aus den Konturen ihrer Wände – None, wenn es keine ist: eine Kontur aus
     einem Halbkreis und zwei Geraden, die am Rand enden (an einem Ende offen), oder zwei
-    gerade Wände, parallel, die freien Seiten zueinander (an beiden Enden offen)."""
+    gerade Wände, parallel, die freien Seiten zueinander (an beiden Enden offen). Ohne
+    `durch_erlaubt` keine, unter deren Grund Luft ist (die findet _hals)."""
     import Part
 
     if not konturen or any(k.geschlossen for k in konturen):
@@ -477,12 +478,13 @@ def _offene_nut(form, konturen):
             and _frei_hinter(form, b, u, v, r, z_unten, z_oben)
         ):
             return None
-        if _durch(form, a, b, r, z_unten):
+        durch = _durch(form, a, b, r, z_unten)
+        if durch and not durch_erlaubt:
             return None
         frei_a = _frei_bis(form, a, (-u[0], -u[1]), r, z_unten)
         frei_b = _frei_bis(form, b, u, r, z_unten)
         return Nut(
-            waende, a, b, r, z_oben, z_unten, False, True, True, frei_a=frei_a, frei_b=frei_b
+            waende, a, b, r, z_oben, z_unten, durch, True, True, frei_a=frei_a, frei_b=frei_b
         )
     if len(konturen) != 1:
         return None
@@ -546,7 +548,8 @@ def _offene_nut(form, konturen):
         <= 0
     ):
         return None  # die freie Seite liegt außen: ein Zapfen, keine Nut
-    if _durch(form, mitte, b, r, z_unten):
+    durch = _durch(form, mitte, b, r, z_unten)
+    if durch and not durch_erlaubt:
         return None
     return Nut(
         waende,
@@ -555,11 +558,99 @@ def _offene_nut(form, konturen):
         r,
         z_oben,
         z_unten,
-        False,
+        durch,
         False,
         True,
         frei_b=_frei_bis(form, b, u, r, z_unten),
     )
+
+
+# So viele Flächen hat ein Teil höchstens, an dem _hals die gegenüberliegende Wand sucht (je Wand
+# ohne Grund einmal über alle ebenen Wände) – ein Teil aus einem STL hat Tausende.
+HALS_HOECHSTENS = 2000
+HALS_PARALLEL = 1e-4  # so weit dürfen die Normalen zweier Wände des Halses voneinander abweichen
+
+
+def _ebene_normale(flaeche):
+    """(nx, ny) der ebenen senkrechten Fläche, vom Material weg – None, wenn sie nicht eben ist."""
+    if flaeche.Surface.__class__.__name__ != "Plane":
+        return None
+    try:
+        u0, u1, v0, v1 = flaeche.ParameterRange
+        n = flaeche.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
+    except Exception:  # noqa: BLE001 – OCC: entartete Fläche
+        return None
+    laenge = math.hypot(n.x, n.y)
+    return (n.x / laenge, n.y / laenge) if laenge > 0.5 else None
+
+
+def _hals(form, nummer, index):
+    """Eine Nut ohne eigenen Grund – None, wenn die Wand `nummer` zu keiner gehört: unter ihrer
+    Unterkante ist auf der freien Seite Luft (der Hals einer T-Nut geht unten in den breiteren
+    Kopf über, ein Schlitz durch das Teil), und mit den Wänden an ihr (ein U, ein Ende rund) oder
+    mit der gegenüberliegenden ebenen Wand gleicher Unterkante bildet sie eine offene Nut, die
+    freien Seiten zueinander (_offene_nut). Ohne Grund fand die Erkennung sie nicht – sie hängt
+    die Wände über ihren Grund zusammen –, und „Alles vorschlagen“ gab den Hals der T-Nut
+    (12 breit, 14 tief, Ø 12) der Kontur: eine Rampe 14 mm hinab in voller Breite (Bahn-Durchsicht
+    2026-11-28). Bohrungen und Taschen (geschlossene Konturen) und Außenwände (die freien Seiten
+    zeigen voneinander weg) werden keine Nut."""
+    import FreeCAD
+
+    flaechen = form.Faces
+    start = flaechen[nummer]
+    if len(flaechen) > HALS_HOECHSTENS or not kb.ist_wand(start):
+        return None
+    eigene = _waende_der_nut(form, nummer, index)
+    if not eigene:
+        return None
+
+    def konturen_von(nummern):
+        try:
+            return kb.konturen(form, [f"Face{i + 1}" for i in sorted(set(nummern))])
+        except ValueError:
+            return []
+
+    erste = konturen_von(eigene)
+    if len(erste) != 1 or erste[0].geschlossen:
+        return None
+    k = erste[0]
+    # Unter der Unterkante, eine Spur zur freien Seite hin: Luft? Sonst hat sie einen Grund (oder
+    # einen Absatz) – das sind die anderen Wege.
+    frei = FreeCAD.Vector(
+        k.stelle[0] + k.normale[0] * OFFEN_PRUEFEN,
+        k.stelle[1] + k.normale[1] * OFFEN_PRUEFEN,
+        float(k.z_unten) - DURCH_PRUEFEN,
+    )
+    if form.isInside(frei, 1e-6, True):
+        return None
+    nut = _offene_nut(form, erste, durch_erlaubt=True)
+    if nut is not None:
+        return nut  # ein U: an einem Ende rund
+    n = _ebene_normale(start)
+    if n is None:
+        return None
+    z = float(k.z_unten)
+    gefunden = []
+    for j, flaeche in enumerate(flaechen):
+        if j in eigene or abs(flaeche.BoundBox.ZMin - z) > kb.NAH:
+            continue
+        m = _ebene_normale(flaeche)
+        # Gegenüber: die Normale entgegen, die Wand vor der freien Seite.
+        if m is None or abs(m[0] + n[0]) + abs(m[1] + n[1]) > HALS_PARALLEL:
+            continue
+        p = flaeche.Vertexes[0].Point
+        if (p.x - k.stelle[0]) * n[0] + (p.y - k.stelle[1]) * n[1] <= GLEICH:
+            continue
+        if not kb.ist_wand(flaeche):
+            continue
+        andere = _waende_der_nut(form, j, index)
+        konturen = konturen_von(tuple(eigene) + tuple(andere))
+        if len(konturen) != 2:
+            continue
+        nut = _offene_nut(form, konturen, durch_erlaubt=True)
+        if nut is not None:
+            gefunden.append(nut)
+    return min(gefunden, key=lambda nut: nut.radius) if gefunden else None
 
 
 def _kreis_der_kontur(kontur):
@@ -875,6 +966,8 @@ def _nut_der_flaeche(form, name, schluessel, index):
         except ValueError:
             konturen = []
         gefunden = _offene_nut(form, konturen)
+    if gefunden is None and nummern and nummern[0] < ft.anzahl(form):
+        gefunden = _hals(form, nummern[0], index)
     if len(_GEMERKT) >= _GEMERKT_HOECHSTENS:
         _GEMERKT.clear()
     _GEMERKT[eintrag] = gefunden
@@ -1062,6 +1155,30 @@ def _lagen_bei(punkte, nut, w, r_l, oben, z_ende, uhr, bei):
             ende = ziel
         z_vorher = z
     return weg, anzahl, boegen, ende
+
+
+def voll_ap(durchmesser, vollnut_ap=0.0, schneidenlaenge=0.0):
+    """So tief darf ein Fräser in voller Breite schneiden (mm): das ap seines Einsatzes „Vollnut“
+    (werkzeuge.VOLLNUT), ohne ihn VOLLNUT_AP · D wie die Nut (_vollnut_ap), höchstens die
+    Schneide. Für Kontur und Räumen, wo eine Bahn in voller Breite schneidet (ein Schlitz, so
+    breit wie der Fräser; Manuel, 2026-11-28, zum Hals der T-Nut 12 × 14 mit Ø 12: „14 tief auf
+    einmal wird er nicht packen“)."""
+    ap = float(vollnut_ap) if vollnut_ap and vollnut_ap > 0 else VOLLNUT_AP * float(durchmesser)
+    if schneidenlaenge and schneidenlaenge > 0:
+        ap = min(ap, float(schneidenlaenge))
+    return ap
+
+
+def schmal(form, namen, durchmesser):
+    """Bilden die Wände `namen` eine Nut, die schmaler ist als zwei Fräserbreiten (nuten())? Dort
+    schneidet der erste Zug einer Kontur in voller Breite – sie fährt höchstens voll_ap tief je
+    Lage."""
+    if not namen or durchmesser <= 0:
+        return False
+    try:
+        return any(2.0 * n.radius < 2.0 * durchmesser for n in nuten(form, list(namen)))
+    except Exception:  # noqa: BLE001 – OCC: dann wie bisher
+        return False
 
 
 def _vollnut_ap(w):

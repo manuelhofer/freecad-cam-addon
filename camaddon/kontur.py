@@ -27,6 +27,7 @@ from . import hoehenfeld as hf
 from . import kontur_bahn as kb
 from . import materialstand as mst
 from . import namen, uhren
+from . import nut_bahn as nb
 from . import planfraesen as pf
 from . import spindel as sp
 from . import vierachs_bahn as vb
@@ -92,6 +93,7 @@ class Kontur(PathOp.ObjectOp):
             ("App::PropertyAngle", "Eintauchwinkel", tr("vo.eigenschaft.eintauchwinkel")),
             ("App::PropertyPercent", "VorschubAustritt", tr("ko.eigenschaft.austritt")),
             ("App::PropertyLength", "RadiusDavor", tr("ko.eigenschaft.radius_davor")),
+            ("App::PropertyLength", "VollnutAp", tr("ko.eigenschaft.vollnut_ap")),
             ("App::PropertyInteger", "Konturen", tr("ko.eigenschaft.konturen")),
             ("App::PropertyInteger", "Lagen", tr("ko.eigenschaft.lagen")),
             ("App::PropertyInteger", "Bahnen", tr("ko.eigenschaft.bahnen")),
@@ -181,6 +183,7 @@ def rechne(obj, job, modell):
         korrektur=bool(getattr(obj, "Radiuskorrektur", False)),
         rest=float(getattr(obj, "Schlichtrest", 0.0) or 0.0),
         waende_rest=waende_rest_von(obj),
+        voll_ap=float(getattr(obj, "VollnutAp", 0.0) or 0.0),
     )
 
 
@@ -227,6 +230,7 @@ def bahn_fuer(
     korrektur=False,
     rest=0.0,
     waende_rest=(),
+    voll_ap=0.0,
 ):
     """Die Bahn „Kontur“ für Modell und Rohteil des Jobs an den Wänden `flaechen` („Face6“ …).
     `oben`: z, wo die Lagen beginnen (None: die Oberkante des Rohteils); `sicher`: z für den
@@ -235,7 +239,8 @@ def bahn_fuer(
     Materialstand davor (materialstand, W-012) – nur, was die Operationen davor übrig ließen.
     `korrektur`: der Schlichtkreis trägt die Kontur für G41/G42 (Konturwerte.korrektur). `rest`:
     so viel bleibt nach dem Schlichtzug stehen (Konturwerte.rest). `waende_rest`: ((Wand, mm) …)
-    – dort endet die Kontur so viel über der Unterkante (Konturwerte.waende_rest).
+    – dort endet die Kontur so viel über der Unterkante (Konturwerte.waende_rest). `voll_ap`: so
+    tief darf der Fräser in voller Breite schneiden (nut_bahn.voll_ap; 0: VOLLNUT_AP · D).
     ValueError mit einem Satz, wenn es nicht geht."""
     form_teil = vs._teil(modell)
     x_von, x_bis, y_von, y_bis, z_oben = pf.rohteil_von_oben(job)
@@ -256,6 +261,18 @@ def bahn_fuer(
         nur_wo = kb.nur_wo_der_grosse_nicht_hinkam(
             radius_davor, float(form.radius), toleranz, schritt
         )
+    if radius_davor <= 0 and (breite <= 0 or breite > aufmass + kb.GLEICH):
+        # In einer Nut, schmaler als zwei Fräserbreiten, schneidet der erste Zug in voller Breite
+        # (der Hals der T-Nut 12 × 14 mit Ø 12: eine Rampe 14 mm hinab, 449 mm voll, Bahn-
+        # Durchsicht 2026-11-28) – je Lage nie tiefer, als der Fräser als Vollnut darf.
+        d = 2.0 * float(form.radius)
+        if nb.schmal(form_teil, list(flaechen), d):
+            voll_ap = nb.voll_ap(d, voll_ap, schneidenlaenge)
+            zustellung = min(float(zustellung), voll_ap)
+        else:
+            voll_ap = 0.0
+    else:
+        voll_ap = 0.0
     werte = kb.Konturwerte(
         form=form,
         zustellung=zustellung,
@@ -277,6 +294,7 @@ def bahn_fuer(
         korrektur=korrektur,
         rest=rest,
         waende_rest=tuple((str(n), float(r)) for n, r in waende_rest or ()),
+        voll_ap=voll_ap,
     )
     waende = kb.waende(form_teil, list(flaechen))
     netz_nah, netz_fern = hf.netze_ohne(
@@ -303,6 +321,7 @@ def vorschau(
     stand=None,
     rest=0.0,
     waende_rest=(),
+    voll_ap=0.0,
 ):
     """Die Bahn grob – für Lagen, Bahnen, Zeit und ob es geht, im Assistenten: gröber vernetzt,
     weiter abgetastet. ValueError wie bahn_fuer()."""
@@ -323,6 +342,7 @@ def vorschau(
         stand=stand,
         rest=rest,
         waende_rest=waende_rest,
+        voll_ap=voll_ap,
     )
 
 
@@ -340,6 +360,7 @@ def lege_an(
     korrektur=False,
     rest=0.0,
     waende_rest=(),
+    voll_ap=0.0,
 ):
     """Legt „Kontur“ im Job an – mit `radius_davor` > 0 als „Restmaterial“ – ohne eigene
     Transaktion, die hält der Aufrufer. Tiefen und Höhen wie FreeCADs Operationen
@@ -366,6 +387,7 @@ def lege_an(
     obj.RadiusDavor = radius_davor
     obj.Radiuskorrektur = bool(korrektur)
     obj.Schlichtrest = float(rest)
+    obj.VollnutAp = float(voll_ap or 0.0)
     _rest_setzen(obj, waende_rest)
     obj.Flaechen = list(flaechen)
     _endtiefe(obj, job)
@@ -408,6 +430,7 @@ def aendere(
     flaechen=None,
     radius_davor=None,
     korrektur=None,
+    voll_ap=None,
 ):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und neue Werte – ohne eigene
     Transaktion; `flaechen`, `radius_davor` und `korrektur` ohne bleiben. Der Name folgt dem Werkzeug,
@@ -425,6 +448,10 @@ def aendere(
     obj.Breite = breite
     if korrektur is not None:
         obj.Radiuskorrektur = bool(korrektur)
+    if voll_ap is not None:
+        if "VollnutAp" not in obj.PropertiesList:
+            Kontur._eigenschaften(obj)
+        obj.VollnutAp = float(voll_ap)
     if flaechen is not None and list(flaechen) != list(obj.Flaechen):
         obj.Flaechen = list(flaechen)
     job = getattr(obj.Proxy, "job", None)

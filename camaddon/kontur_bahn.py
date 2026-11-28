@@ -109,6 +109,12 @@ class Konturwerte:
     # nähme sonst den Rest am Grund mit (Ø 3 an beiden Wänden der 3,6 breiten Nut: den ganzen
     # Grund). Leer: bis auf die Unterkante.
     waende_rest: tuple = ()
+    # So tief darf der Fräser in voller Breite schneiden (nut_bahn.voll_ap; 0: ohne Grenze). In
+    # einer Nut, so breit wie der Fräser, fährt keine Schruppbahn – der Schlichtzug schnitte sie
+    # sonst in einem Zug über die ganze Höhe aus (der Hals der T-Nut 12 × 14 mit Ø 12: eine Rampe
+    # 14 mm hinab, 449 mm voll, Bahn-Durchsicht 2026-11-28). Dann geht er in Lagen von höchstens
+    # so viel hinab (_ein_zug).
+    voll_ap: float = 0.0
 
 
 @dataclass
@@ -1606,6 +1612,9 @@ def _kontur(
                 st, k, w, r, r_ein, gerade, schritt, schleife[0], schleife, oben_schlichten, ziel,
                 huelle, mit_stand,
             )  # fmt: skip
+    # Hat keine Schruppbahn geräumt und steht noch das ganze Rohteil (kein Materialstand, der
+    # etwas anderes sagt), schneidet der Schlichtzug in voller Breite: in Lagen (Konturwerte.voll_ap).
+    voll = w.voll_ap > 0 and not geschruppt and mit_stand is None
     for zug in ([schlicht] if schlicht is not None else []) + schlichte_weitere:
         # Ohne Schruppen davor (nichts mehr zu schruppen) bleibt das Band, wie es war.
         if len(lagen):
@@ -1615,16 +1624,19 @@ def _kontur(
             band = _schleife_zu(zug, schrupp, weitere)
         _ein_zug(
             st, k, w, r, r_ein, gerade, schritt, zug, band, oben_schlichten, ziel, huelle, mit_stand,
+            w.voll_ap if voll else 0.0,
         )  # fmt: skip
         st.nur_gefahren = None
     if mit_stand is not None and st.bahnen == bahnen_vorher:
         st.konturen -= 1  # hier war nichts mehr zu tun
 
 
-def _ein_zug(st, k, w, r, r_ein, gerade, schritt, bahn, schrupp, oben, ziel, huelle, mit_stand):
+def _ein_zug(
+    st, k, w, r, r_ein, gerade, schritt, bahn, schrupp, oben, ziel, huelle, mit_stand, voll=0.0
+):
     """Ein Versatz (`bahn`: d, Segmente, Proben) in einem Zug über die ganze Höhe, höchstens die
     Schneidenlänge je Zug – das Schlichten bei Radius, mit Materialstand vorher der beim
-    Aufmaß."""
+    Aufmaß. `voll` > 0: Er schneidet in voller Breite – je Zug höchstens so tief."""
     d, segmente, proben = bahn
     hoehe = oben - ziel
     if hoehe <= GLEICH:
@@ -1632,6 +1644,8 @@ def _ein_zug(st, k, w, r, r_ein, gerade, schritt, bahn, schrupp, oben, ziel, hue
     anzahl = 1
     if 0 < w.schneidenlaenge < hoehe - GLEICH:
         anzahl = max(1, int(math.ceil((hoehe - hf.LAGEN_SPIEL) / w.schneidenlaenge)))
+    if 0 < voll < hoehe - GLEICH:
+        anzahl = max(anzahl, int(math.ceil((hoehe - hf.LAGEN_SPIEL) / voll)))
     geraeumt = (schrupp[0][0] - r, schrupp[-1][0] + r) if schrupp else (math.inf, 0.0)
     for lage in oben - hoehe * np.arange(1, anzahl + 1) / anzahl:
         if _bahnen(

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Frage „Wie soll die Nut werden?“, Weg „mit dem passenden Fräser in Zustellungen“: der Fräser
+     so breit wie die Nut, die Tiefe in mehreren Durchgängen (gestrichelt). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48" viewBox="0 0 64 48">
+  <path d="M2 12 H22 V44 H42 V12 H62 V46 H2 Z" fill="#edd400" stroke="#8f5902"
+        stroke-width="1.5"/>
+  <path d="M22 23 H42 M22 34 H42" fill="none" stroke="#8f5902" stroke-width="1"
+        stroke-dasharray="2 1.5"/>
+  <rect x="23" y="0" width="18" height="23" fill="#729fcf" stroke="#204a87" stroke-width="1.2"/>
+  <path d="M26 6 l12 3 M26 12 l12 3 M26 18 l12 3" fill="none" stroke="#204a87" stroke-width="0.8"/>
+  <path d="M46 16 V42 M44 18 l2 -3 l2 3 M44 40 l2 3 l2 -3" fill="none" stroke="#cc0000"
+        stroke-width="1.2"/>
+</svg>

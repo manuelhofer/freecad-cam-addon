@@ -555,6 +555,55 @@ pruefe(
     f"Nut: tiefer als der Grund ({min(p.z for p in mit_v.punkte):.3f})",
 )
 
+# --- Nut ohne eigenen Grund (_hals): der Hals einer T-Nut, ein U-Schlitz durchs Teil ------------
+# Leiste 150 × 50 × 40: Hals 12 breit z 26 … 40 längs X, darunter der Kopf 21 breit z 18 … 26
+# (Bahn-Durchsicht 2026-11-28: „Alles vorschlagen“ gab den Hals der Kontur, 14 mm in einer Rampe
+# in voller Breite mit Ø 12). Bohrungen, Außenwände und der Kopf (mit Grund) bleiben, was sie
+# waren.
+leiste = Part.makeBox(150, 50, 40)
+leiste = leiste.cut(Part.makeBox(152, 12, 15, V(-1, 19, 26)))
+leiste = leiste.cut(Part.makeBox(152, 21, 8, V(-1, 14.5, 18)))
+leiste = leiste.cut(Part.makeCylinder(3.3, 42, V(20, 6, -1))).removeSplitter()
+
+
+def flaeche(form, bedingung):
+    return [f"Face{i + 1}" for i, f in enumerate(form.Faces) if bedingung(f.BoundBox, f)]
+
+
+hals = flaeche(
+    leiste,
+    lambda b, f: isinstance(f.Surface, Part.Plane) and b.YLength < 1e-6 and abs(b.ZMin - 26) < 1e-6
+    and abs(b.ZMax - 40) < 1e-6,
+)  # fmt: skip
+pruefe(len(hals) == 2, f"Hals: Wände {hals}")
+hals_nuten = nb.nuten(leiste, hals[:1])
+pruefe(
+    len(hals_nuten) == 1
+    and hals_nuten[0].durch
+    and hals_nuten[0].offen_a
+    and hals_nuten[0].offen_b
+    and abs(hals_nuten[0].radius - 6.0) < 1e-9
+    and set(hals_nuten[0].waende) == set(hals),
+    f"Hals keine Nut: {hals_nuten}",
+)
+pruefe(nb.schmal(leiste, hals, 12.0) and not nb.schmal(leiste, hals, 5.0), "schmal falsch")
+pruefe(abs(nb.voll_ap(12.0) - 6.0) < 1e-9 and nb.voll_ap(12.0, 13.2, 10.0) == 10.0, "voll_ap")
+bohrung_l = flaeche(leiste, lambda b, f: isinstance(f.Surface, Part.Cylinder))
+aussen = flaeche(leiste, lambda b, f: abs(b.ZMin) < 1e-6 and abs(b.ZMax - 40) < 1e-6)
+pruefe(not nb.nuten(leiste, bohrung_l), "Bohrung als Nut erkannt")
+pruefe(not any(nb.nuten(leiste, [n]) for n in aussen), "Außenwand als Nut erkannt")
+# Mit dem Ø 12 in voller Breite: je Lage höchstens VOLLNUT_AP · D = 6 tief, unten 0,5 in den Kopf.
+w_hals = werte(oben=41.0, sicher=46.0, aufmass=0.0, schlichten=False)
+bahn_hals = nb.planen(w_hals, hals_nuten)
+lagen_z = sorted({round(p.z, 3) for p in bahn_hals.punkte if not p.eilgang and p.z < 40.9})
+stufen_hals = [b - a for a, b in zip(lagen_z, lagen_z[1:] + [41.0], strict=False)]
+print(ascii(f"Hals: Vollnut {bahn_hals.vollnut}, Lagen z {lagen_z}"))
+pruefe(bahn_hals.vollnut == 1 and abs(bahn_hals.z_min - 25.5) < 1e-6, f"Hals: {bahn_hals}")
+pruefe(
+    len(lagen_z) == 3 and max(stufen_hals) <= 6.0 + 1e-6,
+    f"Hals: tiefer als 6 je Lage: {lagen_z}",
+)
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

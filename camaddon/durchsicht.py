@@ -296,6 +296,10 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
         "rundachse": False,
         "ap_max_mm": 0.0,  # die größte Schnitttiefe (Material über der Fräserform) im Vorschub
         "ap_max_bei": None,
+        # Die größte Schnitttiefe, wo der Fräser in voller Breite schneidet (links und rechts
+        # Material, „voll“) – je Lage höchstens das ap der Vollnut (nut_bahn.voll_ap; Manuel,
+        # 2026-11-28, Hals der T-Nut 14 tief mit Ø 12: „14 tief auf einmal wird er nicht packen“).
+        "ap_voll_mm": 0.0,
         "ueber_rohteil_mm": 0.0,  # Arbeitsvorschub ganz über der Oberkante des Rohteils
         "luft_bogen_mm": 0.0,  # Luft im Vorschub, davon auf Bögen (G2/G3)
     }
@@ -401,6 +405,7 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
                         z["gegenlauf_mm"] += laenge
                     else:
                         z["voll_mm"] += laenge
+                        z["ap_voll_mm"] = max(z["ap_voll_mm"], ap_stueck)
                 if tiefe > 0.5 and not bohrzyklen and not form.kugel:
                     z["eintauchen_voll"] += 1
                     z["eintauchen_tiefe_mm"] += tiefe
@@ -737,7 +742,7 @@ def _zeile(name, z, auf):
         f"{z['doppelt_mm']:.0f} mm; eintauchen ins Volle {z['eintauchen_voll']} "
         f"({z['eintauchen_tiefe_mm']:.1f} mm); Sätze {z['saetze_vorschub']}, kürzer 1 mm "
         f"{z['saetze_kurz']}; Luft auf Bögen {z['luft_bogen_mm']:.0f} mm; tiefster Schnitt "
-        f"{z['ap_max_mm']:.1f} mm; über dem Rohteil "
+        f"{z['ap_max_mm']:.1f} mm (voll {z['ap_voll_mm']:.1f} mm); über dem Rohteil "
         f"{z['ueber_rohteil_mm']:.0f} mm"
         + (" [Rundachse: kein Materialstand]" if z["rundachse"] else "")
         + (("  AUFFÄLLIG: " + "; ".join(auf)) if auf else "")

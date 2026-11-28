@@ -653,6 +653,49 @@ pruefe(
     f"Gravur zugänglich: {sorted(kb.unzugaengliche_waende(gravur, gravur_waende, R))}",
 )
 
+# --- In einer Nut so breit wie der Fräser nie tiefer als die Vollnut darf ------------------------
+# Der Hals einer T-Nut 12 × 14 mit dem Ø 12 (Bahn-Durchsicht 2026-11-28): Keine Schruppbahn passt,
+# bis 0.407 schnitt der Schlichtzug ihn in einem Zug aus (eine Rampe 14 mm hinab, voll). Jetzt in
+# Zügen von höchstens VOLLNUT_AP · D = 6 (ohne Einsatz „Vollnut“), mit seinem ap (12) in zweien.
+tnut = Part.makeBox(150, 50, 40)
+tnut = tnut.cut(Part.makeBox(152, 12, 15, V(-1, 19, 26)))
+tnut = tnut.cut(Part.makeBox(152, 21, 8, V(-1, 14.5, 18))).removeSplitter()
+objekt_t = doc.addObject("Part::Feature", "TNut")
+objekt_t.Shape = tnut
+doc.recompute()
+job_t = PathJob.Create("JobTNut", [objekt_t])
+doc.recompute()
+hals_t = [
+    f"Face{i + 1}"
+    for i, f in enumerate(job_t.Model.Group[0].Shape.Faces)
+    if f.BoundBox.YLength < 1e-6 and abs(f.BoundBox.ZMin - 26) < 1e-6
+]
+for voll_ap, hoechstens in ((0.0, 6.0), (12.0, 12.0)):
+    bahn_t = ko.vorschau(
+        job_t, job_t.Model.Group, ff.von_werkzeug(schaft), ap, ae, 0.3, True, hals_t,
+        schneidenlaenge=26.0, voll_ap=voll_ap,
+    )  # fmt: skip
+    # Die ebenen Züge (Lagen) in der Mitte des Halses (y 25) – die Rampe hinab liegt zwischen
+    # ihnen; je Lage höchstens so tief unter der vorigen (von der Oberkante 41).
+    lagen_t = sorted(
+        {
+            round(q.z, 3)
+            for p, q in zip(bahn_t.punkte, bahn_t.punkte[1:], strict=False)
+            if not q.eilgang and abs(p.z - q.z) < 1e-6 and abs(q.y - 25) < 0.05
+            and math.hypot(q.x - p.x, q.y - p.y) > 1.0
+        }
+    )  # fmt: skip
+    print(ascii(f"T-Nut-Hals voll_ap {voll_ap}: Lagen z {lagen_t}"))
+    pruefe(
+        len(hals_t) == 2 and lagen_t and min(lagen_t) >= 26.0 - 1e-6,
+        f"T-Nut-Hals: {hals_t}, z {lagen_t}",
+    )
+    stufen_t = [b - a for a, b in zip(lagen_t, lagen_t[1:] + [41.0], strict=False)]
+    pruefe(
+        lagen_t and max(stufen_t) <= hoechstens + 1e-6,
+        f"T-Nut-Hals voll_ap {voll_ap}: tiefer als {hoechstens} je Lage ({lagen_t})",
+    )
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

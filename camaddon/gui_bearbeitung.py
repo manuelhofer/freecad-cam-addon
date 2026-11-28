@@ -1031,6 +1031,10 @@ RINNE_SEITE_AB = 25.0
 # So breit wie die Rinne oben darf der Schaftfräser fürs Vorfräsen höchstens sein (× Breite) –
 # er soll Platz haben und nicht die ganze Breite auf einmal nehmen (an der Rinne R 10: Ø 12).
 RINNE_VOR_ANTEIL = 0.75
+# Ø (mm) der Schaftfräser, die „Fräser Ø … anlegen“ unter „Kleinerer Fräser, mit Aufmaß“
+# anbietet: der größte, der die Nut mit dem Aufmaß in Bögen fräst (nut_bahn.verfahren) – am Hals
+# der T-Nut 12 breit der Ø 8 (Manuel, 2026-11-28: „mit kleinem Fräser und hin und herfahren“).
+NUT_KLEIN_REIHE = (20.0, 16.0, 12.0, 10.0, 8.0, 6.0, 5.0, 4.0, 3.0, 2.0)
 
 
 def _treffen_sich_unten(form, namen):
@@ -2087,6 +2091,8 @@ class _Raeumen(_Strategie):
             "eng_lassen": bool(werte.get("eng_lassen", False)),
             "nur_eng": float(werte.get("nur_eng", 0.0)),
         }
+        if werte.get("voll_ap"):  # das ap der Vollnut (nut_bahn.voll_ap)
+            weiter["voll_ap"] = float(werte["voll_ap"])
         if werte.get("boden_rest"):  # der Grund der Dichtnut fürs Hobeln (BearbeitungPanel._zusatz)
             weiter["boden_rest"] = tuple(werte["boden_rest"])
         if werte.get("vorbohren") and werte.get("vorbohrer"):
@@ -2185,6 +2191,7 @@ class _Raeumen(_Strategie):
             eng_lassen=bool(werte.get("eng_lassen", False)),
             nur_eng=float(werte.get("nur_eng", 0.0)),
             boden_rest=tuple(werte.get("boden_rest") or ()),
+            voll_ap=float(werte.get("voll_ap", 0.0) or 0.0),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -2201,6 +2208,7 @@ class _Raeumen(_Strategie):
             freivorschub=werte.get("freivorschub"),
             eng_lassen=werte.get("eng_lassen"),
             nur_eng=werte.get("nur_eng"),
+            voll_ap=float(werte.get("voll_ap", 0.0) or 0.0),
         )
 
     def ist(self, op):
@@ -2570,6 +2578,14 @@ class _SchlichtenDanach(_Strategie):
             ("boden", tr("ba.schlichten_danach.boden_haken"), tr("ba.schlichten_danach.boden_haken.tooltip"), True),
             ("waende", tr("ba.schlichten_danach.waende_haken"), tr("ba.schlichten_danach.waende_haken.tooltip"), True),
             ("messstopp", tr("ba.schlichten_danach.messstopp"), tr("ba.schlichten_danach.messstopp.tooltip"), False),
+            # Manuel, 2026-11-28: „Wichtig bei sowas ist finde ich immer das man einen auf maximal
+            # schneiden tiefe eine Leergang fahren kann bei dem Mass was man messen will“ – vor
+            # dem Messstopp einmal auf voller Schneidentiefe am Aufmaß entlang (die Wand hat nach
+            # den Zustellungen Stufen, der Fräser drückt weg). Neu als Haken, angehakt.
+            (
+                "leergang", tr("ba.schlichten_danach.leergang"),
+                tr("ba.schlichten_danach.leergang.tooltip"), True,
+            ),
             ("korrektur", tr("ba.kontur.korrektur"), tr("ba.kontur.korrektur.tooltip"), False),
             # Manuel, 2026-11-28, zur Außenwand, an der das Räumen nichts nahm und der Schlichtzug
             # das ganze Rohteil-Aufmaß in einem nahm: „wenn es eine passung ist nicht in ordnung
@@ -2625,6 +2641,31 @@ class _SchlichtenDanach(_Strategie):
                 vor = None
             if vor is not None and stand is not None:
                 stand = mst.mit_bahn(stand, self.titel(), vor.punkte, form)
+        leer = None
+        if (
+            werte.get("leergang")
+            and werte.get("messstopp")
+            and werte["waende"]
+            and waende
+            and aufmass_wand > 0
+            and vor is None
+        ):
+            # Der Leergang vor dem Messstopp: ein Schlichtzug der Kontur genau beim Aufmaß (Rest =
+            # Aufmaß, keine Schruppbahn: Breite = Aufmaß) – in einem Zug über die ganze Höhe,
+            # höchstens die Schneidenlänge je Zug, nie tiefer als die Wand. Er nimmt nur, was
+            # Stufen und Wegdrücken stehen ließen; gemessen wird danach genau dieses Maß. Mit
+            # „Passung – erst vorfräsen“ endet das Vorfräsen schon mit diesem Zug (kontur_bahn:
+            # „einmal beim Aufmaß an der Wand ab, über die ganze Höhe“) – dann keiner mehr.
+            try:
+                leer = ko.vorschau(
+                    job, job.Model.Group, form, werte["zustellung"], aufmass_wand, aufmass_wand,
+                    True, waende, breite=aufmass_wand, schneidenlaenge=schneide, stand=stand,
+                    rest=aufmass_wand,
+                )  # fmt: skip
+            except ValueError:  # mst.SchonWeg: an den Wänden steht nichts mehr
+                leer = None
+            if leer is not None and stand is not None:
+                stand = mst.mit_bahn(stand, self.titel(), leer.punkte, form)
         if werte["boden"] and boeden and aufmass_boden > 0:
             try:
                 boden = ra.vorschau(
@@ -2681,6 +2722,9 @@ class _SchlichtenDanach(_Strategie):
             bahn.vor = vor
             bahn.vor_breite = breite
             bahn.punkte = list(vor.punkte) + bahn.punkte
+        if leer is not None and wand is not None:
+            bahn.leergang = leer
+            bahn.punkte = list(leer.punkte) + bahn.punkte
         for da, schluessel in ((ring, "nut_ring_waende"), (eng, "nut_eng_waende")):
             if da is not None:
                 dazu = list(werte.get(schluessel) or [])
@@ -2709,12 +2753,22 @@ class _SchlichtenDanach(_Strategie):
         text = tr("ba.schlichten_danach.ergebnis", was=was, zeit=zeit)
         if getattr(bahn, "vor", None) is not None:
             text = tr("ba.schlichten_danach.vorgefraest", text=text)
+        if getattr(bahn, "leergang", None) is not None:
+            text = tr("ba.schlichten_danach.mit_leergang", text=text)
         if bahn.messstopp:
             text = tr("ba.schlichten_danach.stopp", text=text)
         return text
 
     def ist(self, op):
         return False  # es legt ein Räumen und eine Kontur an – die ändert man je für sich
+
+
+def _ohne_grund(form, name):
+    """Gehört die Wand `name` zu einer offenen Nut ohne eigenen Grund (nut_bahn._hals)?"""
+    try:
+        return any(n.durch and n.offen and not n.ring for n in nb.nuten(form, [name]))
+    except Exception:  # noqa: BLE001 – OCC: dann keine
+        return False
 
 
 class _Nut(_Strategie):
@@ -2724,6 +2778,10 @@ class _Nut(_Strategie):
     kennung = "nut"
     gemerkt = GEMERKT_NUTFRAESER
     vollnut = False  # der gewählte Fräser fräst die gewählten Nuten in voller Breite (Panel)
+    # „Wie soll die Nut werden?“ – „Passender Fräser, in Zustellungen“
+    # (BearbeitungPanel._nut_werkzeuge): Er fräst die Nut auf ihre Breite, kein Aufmaß bleibt
+    # (ein Aufmaß nähme die volle Breite ohnehin mit; Schlichten danach hätte nichts zu tun).
+    passend = False
 
     @property
     def einsatz_reihenfolge(self):
@@ -2799,7 +2857,13 @@ class _Nut(_Strategie):
         if not gewaehlte:
             return False
         if not all(self.passt(form, n) for n in gewaehlte):
-            return any(self.passt(form, n) and nb.ist_grund(form, n) for n in gewaehlte)
+            # Ebenso die Wand einer Nut ohne eigenen Grund (der Hals einer T-Nut, nut_bahn._hals):
+            # Ihre Wände fuhr sonst die Kontur, 14 mm in einer Rampe in voller Breite (Bahn-
+            # Durchsicht 2026-11-28). Andere Wände bleiben bei der Kontur, wie gewählt.
+            return any(
+                self.passt(form, n) and (nb.ist_grund(form, n) or _ohne_grund(form, n))
+                for n in gewaehlte
+            )
         gruende = [n for n in gewaehlte if nb.ist_grund(form, n)]
         return not gruende or len(gruende) == len(gewaehlte)
 
@@ -2815,7 +2879,7 @@ class _Nut(_Strategie):
             r = werkzeug.durchmesser / 2
             ae = einsatz.ae if einsatz is not None and einsatz.ae > 0 else r / 4
             return min(ae, r)
-        return nu.AUFMASS
+        return 0.0 if self.passend else nu.AUFMASS
 
     def vorschau(self, job, werkzeug, werte, flaechen):
         form = ff.von_werkzeug(werkzeug)
@@ -2992,6 +3056,7 @@ class _Kontur(_Strategie):
         ), {
             "schneidenlaenge": float(werkzeug.schneidenlaenge or 0.0),
             "stand": werte.get("materialstand"),
+            "voll_ap": float(werte.get("voll_ap", 0.0) or 0.0),
         }
 
     def vorschau(self, job, werkzeug, werte, flaechen):
@@ -3023,6 +3088,7 @@ class _Kontur(_Strategie):
             werte["breite"],
             flaechen=flaechen,
             korrektur=bool(werte.get("korrektur")),
+            voll_ap=float(werte.get("voll_ap", 0.0) or 0.0),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -3036,6 +3102,7 @@ class _Kontur(_Strategie):
             werte["breite"],
             flaechen=flaechen,
             korrektur=bool(werte.get("korrektur")),
+            voll_ap=float(werte.get("voll_ap", 0.0) or 0.0),
         )
 
     def ist(self, op):
@@ -6153,6 +6220,8 @@ class _Block:
             if self.panel.job is not None:
                 liste = self.panel._schraege_bohrungen_der_wahl(vr.modell(self.panel.job).Shape)
                 werte["ueberstand"] = self.panel._schraeg_ueberstand(liste)
+        if self.s.kennung in ("kontur", "raeumen"):
+            werte["voll_ap"] = self.vollnut_ap()
         if self.s.kennung == "nut":
             werte["eintauchen_bei"] = dict(self.eintauchen)
         elif self.s.kennung == "raeumen":
@@ -6325,6 +6394,17 @@ class _Block:
     def _passende_einsaetze(werkzeug, werkstoff):
         """Die Einsätze mit Drehzahl und Vorschub – nur mit ihnen gibt es einen Controller."""
         return [e for e in werkzeug.einsaetze(werkstoff) if js.werte(werkzeug, e)[1] > 0]
+
+    def vollnut_ap(self):
+        """Das ap des Einsatzes „Vollnut“ des gewählten Fräsers (mm) – so tief darf er in voller
+        Breite schneiden (nut_bahn.voll_ap); 0 ohne ihn (dann VOLLNUT_AP · D)."""
+        werkzeug = self.fraeser()
+        if werkzeug is None:
+            return 0.0
+        for e in werkzeug.einsaetze(self.panel.werkstoff()):
+            if e.art == wz.VOLLNUT and e.ap > 0:
+                return float(e.ap)
+        return 0.0
 
     def fraeser_setzen_selbst(self, werkzeug):
         """Wie fraeser_setzen – aber als Wahl des Assistenten, nicht von Hand."""
@@ -8253,6 +8333,31 @@ class BearbeitungPanel:
             self.frage_rinne.widget.layout().addWidget(zeigen, 0, QtCore.Qt.AlignLeft)
             self.rinne_knoepfe[weg] = zeigen
         self.frage_rinne.widget.hide()
+        # Eine Nut so breit wie ein Fräser im Magazin (Manuel, 2026-11-28, Hals der T-Nut 12 × 14
+        # mit Ø 12): „Aber gibt dem User doch die Entscheidung an die Hand“ – mehrere Durchgänge
+        # mit dem passenden, oder ein kleinerer mit Aufmaß, Leergang, messen, Fertigmaß.
+        # Vorbelegt rechnet _nut_vorbelegt.
+        self._weg["nut"] = None  # None: wie vorbelegt; sonst die Wahl
+        self.frage_nut = _Frage(
+            tr("ba.frage.nut"),
+            [
+                ("passend", tr("ba.frage.nut.passend"), tr("ba.frage.nut.passend.satz")),
+                ("klein", tr("ba.frage.nut.klein"), tr("ba.frage.nut.klein.satz")),
+            ],
+            "klein",
+            self._nut_waehlen,
+            lambda weg: self._weg_zeigen("nut", weg),
+            bilder={"passend": "weg_nut_passend.svg", "klein": "weg_nut_klein.svg"},
+        )
+        # Was dem Weg „mit Aufmaß“ fehlt – mit dem Knopf, der den Fräser anlegt.
+        self.nut_hinweis = _grau()
+        self.nut_hinweis.setWordWrap(True)
+        self.nut_hinweis.hide()
+        self.frage_nut.widget.layout().addWidget(self.nut_hinweis)
+        self.nut_knopf = knopf("", tr("ba.frage.nut.anlegen.tooltip"), self._nut_fraeser_anlegen)
+        self.nut_knopf.hide()
+        self.frage_nut.widget.layout().addWidget(self.nut_knopf, 0, QtCore.Qt.AlignLeft)
+        self.frage_nut.widget.hide()
         # Wo der Fräser ins Volle eintaucht: vorbohren oder schraubend? (Manuel, 2026-10-25: „hey
         # wie willst du vorgehen sollen wir erst vorborhren … oder sollen wir alles rausschruppen
         # und dann schlichten“) – dieselben Haken wie bei Räumen und Nut („Vorbohren“).
@@ -8307,6 +8412,7 @@ class BearbeitungPanel:
         ziel[0].addWidget(self.frage_waende.widget)
         ziel[0].addWidget(self.frage_schraege.widget)
         ziel[0].addWidget(self.frage_rinne.widget)
+        ziel[0].addWidget(self.frage_nut.widget)
         # Je Strategie ein Haken mit ihrem Ergebnis – was zur Wahl passt oben, darunter
         # eingeklappt, was (noch) nicht passt (_bloecke_ordnen).
         strategien = QtGui.QWidget()
@@ -10750,6 +10856,298 @@ class BearbeitungPanel:
                 zeit += block.s.zeit(bahn, vorschub, senkrecht)
         return zeit, bahnen
 
+    # --- Eine Nut so breit wie ein Fräser: „Wie soll die Nut werden?“ --------------------------
+    # Manuel, 2026-11-28, zum Hals der T-Nut (12 breit, 14 tief, Ø 12 im Magazin): „14 tief auf
+    # einmal wird er nicht packen... Aber gibt dem User doch die Entscheidung an die Hand denken
+    # mehrere Durchgänge sind sinnvoll aber ich denke auch mit kleinem Fräser und hin und
+    # herfahren ist sinnvoll vor allem wenn's passen muss kann man das mit Aufmaß erstmal fahren
+    # dann messen dann aufnfetig mass fahren...“
+
+    def _nut_fraeserliste(self):
+        """Die Fräser, die der Block Nut nehmen kann – im Magazin, mit Schnittwerten."""
+        block = self.nut
+        magazin = self.magazin()
+        liste = []
+        for w in block._fraeser:
+            if magazin is not None and mg.rang(w, magazin) == mg.NICHT_IM_MAGAZIN:
+                continue
+            if block._passende_einsaetze(w, self.werkstoff()):
+                liste.append(w)
+        return liste
+
+    def _nut_breit(self, form):
+        """(Nut, passender Fräser, kleinerer Fräser oder None) – die schmalste gewählte Nut, für
+        die ein Fräser im Magazin so breit ist wie sie oder nur wenig schmaler (nut_bahn.verfahren
+        ohne Aufmaß: „vollnut“); der kleinere fräst sie mit dem Aufmaß in Bögen. None ohne solche
+        Nut, beim Ändern, an einem STL, ohne angehakte Nut."""
+        if self.job is None or self.zu_aendern is not None or not self.gewaehlte:
+            return None
+        if getattr(self, "nut", None) is None or not self.nut.aktiv() or self._ist_stl():
+            return None
+        liste = self._nut_fraeserliste()
+        schluessel = (
+            id(self.job),
+            tuple(self.gewaehlte),
+            _lage_von(form),
+            tuple(w.kennung for w in liste),
+        )
+        merk = getattr(self, "_nut_breit_merk", None)
+        if merk is not None and merk[0] == schluessel:
+            return merk[1]
+        try:
+            namen = self.nut.s.flaechen_fuer(form, self.gewaehlte)
+            nuten = nb.nuten(form, namen) if namen else []
+        except Exception as fehler:  # noqa: BLE001 – dann keine Frage
+            FreeCAD.Console.PrintLog(f"CAM-Addon: Nut so breit wie der Fräser: {fehler}\n")
+            nuten = []
+        beste = None
+        for n in nuten:
+            if n.ring:
+                continue
+            passend = [w for w in liste if nb.verfahren(n, w.durchmesser / 2, 0.0) == "vollnut"]
+            if not passend:
+                continue
+            p = max(passend, key=lambda w: w.durchmesser)
+            klein = [
+                w
+                for w in liste
+                if w.durchmesser < p.durchmesser - 1e-6
+                and nb.verfahren(n, w.durchmesser / 2, nu.AUFMASS) == "boegen"
+            ]
+            k = max(klein, key=lambda w: w.durchmesser) if klein else None
+            if beste is None or n.radius < beste[0].radius:
+                beste = (n, p, k)
+        self._nut_breit_merk = (schluessel, beste)
+        return beste
+
+    @staticmethod
+    def _nut_vorbelegt(breit):
+        """Der Weg ohne Wahl: „mit Aufmaß“, wenn ein kleinerer Fräser da ist – so fräst das Addon
+        eine Nut ohnehin (Aufmaß an der Wand, „Schlichten danach“ mit Messstopp; Manuel,
+        2026-10-17: „schruppen, messen, schlichten … ist meist der Ablauf“); sonst der passende
+        in Zustellungen."""
+        return "klein" if breit[2] is not None else "passend"
+
+    def _nut_weg(self, form):
+        """Der Weg der Frage, der gilt – None ohne Nut so breit wie ein Fräser. „Klein“ nur mit
+        einem kleineren Fräser, sonst „passend“."""
+        breit = self._nut_breit(form)
+        if breit is None:
+            return None
+        weg = self._weg.get("nut") or self._nut_vorbelegt(breit)
+        if weg == "klein" and breit[2] is None:
+            weg = "passend"
+        return weg
+
+    def _nut_werkzeuge(self, form):
+        """Die Werkzeuge des Wegs im Block Nut: „passend“ der Fräser so breit wie die Nut, in
+        voller Breite (Einsatz „Vollnut“ zuerst), ohne Aufmaß (_Nut.passend) – in Lagen von
+        höchstens nut_bahn._vollnut_ap; „klein“ der kleinere mit dem Aufmaß, danach „Schlichten
+        danach“ mit Leergang und Messstopp. Was man von Hand gewählt hat, bleibt."""
+        block = self.nut
+        breit = self._nut_breit(form)
+        passend = False
+        if breit is not None:
+            weg = self._nut_weg(form)
+            ziel = breit[1] if weg == "passend" else breit[2]
+            if ziel is not None and not block.fraeser_von_hand:
+                block.fraeser_setzen_selbst(ziel)
+            passend = weg == "passend"
+        jetzt = block.fraeser()
+        vollnut = block.s.vollnut
+        if breit is not None and jetzt is not None:
+            aufmass = 0.0 if passend else nu.AUFMASS
+            vollnut = nb.verfahren(breit[0], jetzt.durchmesser / 2, aufmass) == "vollnut"
+        if passend != block.s.passend or vollnut != block.s.vollnut:
+            block.s.passend = passend
+            block.s.vollnut = vollnut
+            block.einsatz_fuellen(self.werkstoff())
+        self._nut_frage_zeigen(form)
+
+    def _nut_waehlen(self, weg):
+        """Ein Weg der Frage gewählt: Fräser, Aufmaß und „Schlichten danach“ neu."""
+        if self._weg.get("nut") == weg:
+            return
+        self._weg["nut"] = weg
+        if self.job is not None:
+            form = vr.modell(self.job).Shape
+            self._nut_werkzeuge(form)
+        self.vorschau_starten()
+
+    def _nut_tiefe(self, nut):
+        """mm von der Oberkante des Rohteils bis zum Grund der Nut."""
+        try:
+            oben = float(self.job.Stock.Shape.BoundBox.ZMax)
+        except Exception:  # noqa: BLE001 – kein Rohteil
+            oben = nut.z_oben
+        return max(oben - nut.z_unten, 0.0)
+
+    def _nut_lagen(self, nut, werkzeug):
+        """So viele Durchgänge fährt der passende Fräser in voller Breite (nut_bahn._vollnut_ap:
+        das ap seines Einsatzes, höchstens VOLLNUT_AP · D und die Schneide)."""
+        einsaetze = self.nut._passende_einsaetze(werkzeug, self.werkstoff())
+        einsatz = next(
+            (e for a in (wz.VOLLNUT, wz.SCHRUPPEN, wz.DYNAMISCH) for e in einsaetze if e.art == a),
+            None,
+        )
+        d = float(werkzeug.durchmesser)
+        ap = float(einsatz.ap) if einsatz is not None and einsatz.ap > 0 else d
+        ap = min(ap, nb.VOLLNUT_AP * d)
+        if werkzeug.schneidenlaenge:
+            ap = min(ap, float(werkzeug.schneidenlaenge))
+        return max(1, math.ceil(self._nut_tiefe(nut) / max(ap, 1e-3) - 1e-9))
+
+    @staticmethod
+    def _nut_klein_d(nut):
+        """Der Ø, den „Fräser Ø … anlegen“ anlegt: der größte aus NUT_KLEIN_REIHE, der die Nut mit
+        dem Aufmaß in Bögen fräst."""
+        for d in NUT_KLEIN_REIHE:
+            if nb.verfahren(nut, d / 2, nu.AUFMASS) == "boegen":
+                return d
+        return NUT_KLEIN_REIHE[-1]
+
+    def _nut_frage_zeigen(self, form):
+        """Die Frage „Wie soll die Nut werden?“ – sichtbar mit einer Nut so breit wie ein Fräser;
+        je Weg ein kurzer Satz mit dem Werkzeug; „klein“ nur wählbar mit einem kleineren Fräser,
+        sonst steht darunter, was fehlt, mit dem Knopf, der ihn anlegt."""
+        frage = self.frage_nut
+        breit = self._nut_breit(form)
+        self._frage_passt("nut", frage, breit is not None)
+        self.nut_hinweis.hide()
+        self.nut_knopf.hide()
+        if breit is None:
+            return
+        n, p, k = breit
+        frage.waehlen(self._nut_weg(form))
+        kurz = tr("ba.frage.nut.passend.kurz", werkzeug=wz.nummer_text(p), n=self._nut_lagen(n, p))
+        frage.satz_setzen("passend", tr("ba.frage.nut.passend.satz"), kurz)
+        frage.knoepfe["klein"].setEnabled(k is not None)
+        aufmass = groesse_zeigen(nu.AUFMASS, einheiten.LAENGE, 2) or "0"
+        if k is not None:
+            kurz = tr("ba.frage.nut.klein.kurz", werkzeug=wz.nummer_text(k), aufmass=aufmass)
+        else:
+            kurz = tr("ba.frage.nut.klein.kurz_ohne")
+            d = groesse_zeigen(self._nut_klein_d(n), einheiten.LAENGE, 1) or "0"
+            breite = groesse_zeigen(2 * n.radius, einheiten.LAENGE, 1) or "0"
+            self.nut_hinweis.setText(tr("ba.frage.nut.klein.fehlt", breite=breite))
+            self.nut_hinweis.show()
+            self.nut_knopf.setText(tr("ba.frage.nut.anlegen", d=d))
+            self.nut_knopf.show()
+        frage.satz_setzen("klein", tr("ba.frage.nut.klein.satz"), kurz)
+
+    def _nut_fraeser_anlegen(self):
+        """Der Knopf unter „mit Aufmaß“: ein Schaftfräser kleiner als die Nut mit Richtwerten in
+        die Werkzeugverwaltung (und ins Magazin); der Weg gilt, die Nut nimmt ihn."""
+        if self.bibliothek is None or self.job is None:
+            return
+        form = vr.modell(self.job).Shape
+        breit = self._nut_breit(form)
+        if breit is None:
+            return
+        n = breit[0]
+        d = self._nut_klein_d(n)
+        werkzeug = wz.Werkzeug(
+            nummer=self.bibliothek.naechste_nummer(),
+            name=tr("ba.frage.nut.fraeser.name", d=f"{d:g}"),
+            art=wz.SCHAFTFRAESER,
+            durchmesser=d,
+            schneiden=4 if d >= 6 else 3,
+            schneidenlaenge=max(2.0 * d, self._nut_tiefe(n) + 2.0),
+            schaft=d,
+            schneidstoff=wz.VHM,
+        )
+        self._weg["nut"] = "klein"
+        self._werkzeug_anlegen(werkzeug)
+        block = self.nut
+        block.fraeser_fuellen(self.bibliothek, self.werkstoff())
+        self._nut_breit_merk = None
+        if block.fraeser_setzen(werkzeug):
+            block.fraeser_von_hand = False
+        self._nut_werkzeuge(form)
+        self.vorschau_starten()
+
+    def _nut_schritte(self, form):
+        """Nach dem Rechnen: je Weg die Zeit an der Nut und seine Wege für „Vorschau“ – beide
+        gleich gerechnet (_nut_weg_rechnen: die Nut, beim kleineren Fräser die Wände dazu), nicht
+        aus den Blöcken: „Schlichten danach“ macht oft mehr Wände fertig (die Außenwände neben dem
+        Räumen bis durch) – der gewählte Weg sah sonst um sie langsamer aus (Szenario nut_wege:
+        4 statt 2 min)."""
+        self._nut_frage_zeigen(form)
+        breit = self._nut_breit(form)
+        if breit is None:
+            return
+        n, p, k = breit
+        frage = self.frage_nut
+        haken = {f: v for f, v in self.nut.werte().items() if isinstance(v, bool)}
+        woraus = repr(
+            (
+                n.waende,
+                p.kennung,
+                getattr(k, "kennung", None),
+                repr(sorted(haken.items())),
+                bool(self.schlichten_danach.werte().get("leergang", True)),
+                self.werkstoff(),
+            )
+        )
+        for weg in ("passend", "klein"):
+            eintrag = self._wege.get(("nut", weg))
+            if eintrag is None or eintrag[2] != woraus:
+                werkzeug = p if weg == "passend" else k
+                if werkzeug is None:
+                    self._wege[("nut", weg)] = (False, [], woraus)
+                else:
+                    gerechnet = yield from self._nut_weg_rechnen(weg, werkzeug, n)
+                    self._wege[("nut", weg)] = (*(gerechnet or (False, [])), woraus)
+            frage.zeit_setzen(weg, self._wege[("nut", weg)][0])
+        self._gezeigten_weg_erneuern("nut", woraus)
+
+    def _nut_weg_rechnen(self, weg, werkzeug, nut):
+        """(Minuten, [Vorschau]) des Wegs `weg` nur an der Nut – None, wenn es nicht geht. „Klein“
+        mit dem Schlichtzug an den Wänden (eine Kontur mit Breite = Aufmaß), mit Leergang davor
+        zweimal – wie „Schlichten danach“ es fährt."""
+        block = self.nut
+        flaechen = list(nut.waende)
+        einsaetze = block._passende_einsaetze(werkzeug, self.werkstoff())
+        if not einsaetze:
+            return None
+        if weg == "passend":
+            arten = (wz.VOLLNUT, wz.SCHRUPPEN, wz.DYNAMISCH)
+        else:
+            arten = (wz.DYNAMISCH, wz.SCHRUPPEN, wz.VOLLNUT)
+        einsatz = next((e for a in arten for e in einsaetze if e.art == a), einsaetze[0])
+        _n, vorschub, senkrecht = js.werte_im_job(werkzeug, einsatz, self.job)
+        aufmass = 0.0 if weg == "passend" else nu.AUFMASS
+        werte = dict(block.werte(), vorschub=vorschub, eintauchen=senkrecht, vorbohren=False)
+        werte["zustellung"] = block.s.vorschlag("zustellung", werkzeug, einsatz)
+        werte["zeilenabstand"] = block.s.vorschlag("zeilenabstand", werkzeug, einsatz)
+        werte["aufmass"] = aufmass
+        werte["schlichten"] = False
+        try:
+            bahn = block.s.vorschau(self.job, werkzeug, werte, flaechen)
+        except (ValueError, RuntimeError):
+            return None
+        yield
+        bahnen = [bahn]
+        zeit = block.s.zeit(bahn, vorschub, senkrecht) if vorschub > 0 else 0.0
+        if weg == "klein":
+            schlicht = next((e for e in einsaetze if e.art == wz.SCHLICHTEN), einsatz)
+            _n, vf, vs_ = js.werte_im_job(werkzeug, schlicht, self.job)
+            schneide = float(werkzeug.schneidenlaenge or 0.0)
+            try:
+                wand = ko.vorschau(
+                    self.job, self.job.Model.Group, ff.von_werkzeug(werkzeug),
+                    schneide or self._nut_tiefe(nut), aufmass, aufmass, True, flaechen,
+                    breite=aufmass, schneidenlaenge=schneide,
+                )  # fmt: skip
+            except ValueError:
+                wand = None
+            yield
+            if wand is not None:
+                bahnen.append(wand)
+                mal = 2 if self.schlichten_danach.werte().get("leergang", True) else 1
+                zeit += mal * self.kontur.s.zeit(wand, vf, vs_) if vf > 0 else 0.0
+        return zeit, bahnen
+
     def _geschwenkt(self, form):
         """Die gewählten Flächen, die nach „Anlegen“ woanders drankommen (_schraege_gruppen) – an
         der 3-Achs-Fräse nur mit „Bahnen dafür anlegen und im Einrichtblatt notieren“."""
@@ -11528,6 +11926,7 @@ class BearbeitungPanel:
         self._fase_fraeser_waehlen(form)
         self._schraege_werkzeuge(form)
         self._rinne_werkzeuge(form)
+        self._nut_werkzeuge(form)
         self._bohrfraeser_waehlen(form)
         self._ringnutfraeser_waehlen(form)
         self._schraeg_werkzeuge_waehlen(form)
@@ -11947,6 +12346,7 @@ class BearbeitungPanel:
             ("eintauchen", self.frage_eintauchen),
             ("schraege", self.frage_schraege),
             ("rinne", self.frage_rinne),
+            ("nut", self.frage_nut),
         ):
             widget.gezeigt(gezeigt[1] if gezeigt and gezeigt[0] == frage else None)
 
@@ -12007,6 +12407,7 @@ class BearbeitungPanel:
         yield from self._waende_schritte(form)
         yield from self._schraege_schritte(form)
         yield from self._rinne_schritte(form)
+        yield from self._nut_schritte(form)
         self._reihenfolge_zeigen(form)
 
     # Die Zeit eines Wegs: alles, was angehakt ist, und die Werkzeugwechsel seiner Folge (W-040).
@@ -13102,6 +13503,12 @@ class BearbeitungPanel:
         # (sonst blieb der Ø 12 des Räumens, der nicht in die Ringnut passt).
         raeumt = self.raeumen.aktiv() and not getattr(self, "_raeumen_bei_nut", False)
         gross = self.raeumen if raeumt else self.nut
+        if raeumt and self._nut_eng_fuer(self.raeumen.fraeser(), form):
+            # Die Nut, die die angehakte Nut mit Aufmaß lässt, ist für den Fräser des Räumens zu
+            # schmal (der Hals der T-Nut 12 breit nach dem Ø 8, das Räumen mit Ø 12): Er schnitte
+            # dort in voller Breite, der Leergang läge nicht beim Aufmaß (Szenario nut_wege) – dann
+            # der Fräser der Nut; er ist kleiner, passt also auch, wo das Räumen räumte.
+            gross = self.nut
         moeglich = self.zu_aendern is None and (raeumt or self._nut_laesst_aufmass())
         geaendert = moeglich != block.moeglich
         self._fuellt = self._ruhig = True
@@ -13122,17 +13529,47 @@ class BearbeitungPanel:
                 nut = self._nut_laesst_aufmass()
                 if (durch or nut) and not block.haken.isChecked():
                     block.haken.setChecked(True)
-                    if nut:
+                    self._danach_wegen_nut = nut and not durch
+                    geaendert = True
+                stopp = block.haken_felder["messstopp"]
+                if nut and block.haken.isChecked() and not stopp.isChecked():
+                    if not getattr(self, "_stopp_wegen_nut", False):
                         # Nach der Nut von sich aus mit Messstopp: Schruppen, messen, schlichten
                         # (Manuel, 2026-10-17) – auch neben dem Räumen bis durch (sonst blieben
-                        # die Nutwände mit Aufmaß stehen, Gegenleser zu P-41; W-034).
-                        block.haken_felder["messstopp"].setChecked(True)
+                        # die Nutwände mit Aufmaß stehen, Gegenleser zu P-41; W-034). Einmal je
+                        # Nut mit Aufmaß: Wer ihn abhakt, bleibt dabei.
+                        stopp.setChecked(True)
+                        self._stopp_wegen_nut = True
+                elif not nut and getattr(self, "_stopp_wegen_nut", False):
+                    # „Wie soll die Nut werden?“ → „passend“: Die Nut lässt kein Aufmaß mehr. Was
+                    # nur sie angehakt hatte, geht wieder weg – sonst blieben Leergang und
+                    # Messstopp an den Außenwänden, die das Räumen bis durch räumt (Szenario
+                    # nut_wege), und ohne sie fuhr „Wände schlichten“ 929 mm am Teil entlang.
+                    stopp.setChecked(False)
+                    self._stopp_wegen_nut = False
+                    if getattr(self, "_danach_wegen_nut", False) and not durch:
+                        block.haken.setChecked(False)
+                    self._danach_wegen_nut = False
                     geaendert = True
             block.zustand_zeigen()
         finally:
             self._fuellt = self._ruhig = False
         if geaendert:
             self._bloecke_ordnen()
+
+    def _nut_eng_fuer(self, werkzeug, form):
+        """Lässt die angehakte Nut Aufmaß an einer Nut, in der `werkzeug` nicht an einer Wand
+        entlang schlichten kann, ohne die andere zu nehmen (nut_bahn.verfahren: „zu_schmal“ oder
+        „vollnut“ mit dem Aufmaß der Nut)?"""
+        if werkzeug is None or not self._nut_laesst_aufmass():
+            return False
+        aufmass = float(self.nut.werte().get("aufmass") or 0.0)
+        r = float(werkzeug.durchmesser) / 2
+        try:
+            nuten = nb.nuten(form, self._flaechen(self.nut, form))
+        except Exception:  # noqa: BLE001 – OCC: dann wie bisher
+            return False
+        return any(nb.verfahren(n, r, aufmass) in ("zu_schmal", "vollnut") for n in nuten)
 
     def _durch_waende(self, form):
         """Die Wände, unter denen das Räumen bis durch räumt (raeumen.durch_ebenen) – leer, wenn
@@ -16546,15 +16983,27 @@ class BearbeitungPanel:
             self.bibliothek.speichern()
         self._werkzeuge_gespeichert()
 
-    def _messmerkmal(self, aufmass):
+    def _messmerkmal(self, aufmass, waende=None):
         """Das Messmerkmal der gewählten Flächen (messen.merkmal) nach einem Gang mit `aufmass` –
-        None, wenn sie keins ergeben (dann hält der Messstopp wie bisher)."""
+        ergeben sie keins, das der Wände `waende` (eine Nut); None, wenn auch die keins ergeben
+        (dann hält der Messstopp wie bisher)."""
         from . import messen
 
-        try:
-            m = messen.merkmal(vr.modell(self.job).Shape, list(self.gewaehlte))
-        except Exception:  # Part.OCCError: ein Name passt nicht mehr zum Modell
-            return None
+        form = vr.modell(self.job).Shape
+        m = None
+        # Zuerst die Nut der Wände, die hier fertig werden – „Alles vorschlagen“ wählt das ganze
+        # Teil, daraus läse merkmal() höchstens ein Rechteck aus Außenwänden.
+        versuche = ((messen.nut_merkmal, waende), (messen.merkmal, self.gewaehlte))
+        versuche += ((messen.merkmal, waende),)
+        for lesen, namen in versuche:
+            if not namen:
+                continue
+            try:
+                m = lesen(form, list(namen))
+            except Exception:  # Part.OCCError: ein Name passt nicht mehr zum Modell
+                m = None
+            if m is not None:
+                break
         return messen.soll(m, float(aufmass or 0.0)) if m is not None else None
 
     def _tauch_vorbohrer(self, fraeser):
@@ -16641,11 +17090,29 @@ class BearbeitungPanel:
                 )  # fmt: skip
             )
             self.doc.recompute()  # Boden und Wände rechnen mit dem, was es lässt
+        if getattr(bahn, "leergang", None) is not None and getattr(bahn, "kontur_waende", None):
+            # Der Leergang (_SchlichtenDanach.vorschau): eine Kontur mit Breite = Rest = Aufmaß –
+            # nur ihr Schlichtzug, genau beim Maß, das der Messstopp danach misst.
+            aufmass = werte["aufmass_wand"]
+            ops.append(
+                ko.lege_an(
+                    self.job, tc, werte["zustellung"], aufmass, aufmass, True, aufmass,
+                    tr("ba.schlichten_danach.leergang_name", werkzeug=werkzeug),
+                    flaechen=bahn.kontur_waende, rest=aufmass,
+                )  # fmt: skip
+            )
+            self.doc.recompute()
         if werte.get("messstopp"):
             # Mit dem, was ein Taster dort messen würde (Plan C3b): die gewählte Tasche, Bohrung
-            # oder der Zapfen, um das Aufmaß des Räumens an der Wand.
-            merkmal = self._messmerkmal(werte.get("aufmass_wand", 0.0))
-            ops.append(ms.lege_an(self.job, tc_davor, tc, merkmal))
+            # oder der Zapfen, um das Aufmaß des Räumens an der Wand – sonst die Nut, deren Wände
+            # hier fertig werden (an der Leiste mit T-Nut: „Alles vorschlagen“ wählt das ganze
+            # Teil, gemessen wird der Hals).
+            merkmal = self._messmerkmal(
+                werte.get("aufmass_wand", 0.0), getattr(bahn, "kontur_waende", None)
+            )
+            # Nach dem Leergang hält die Maschine mit dessen Fräser an.
+            davor = tc if getattr(bahn, "leergang", None) is not None else tc_davor
+            ops.append(ms.lege_an(self.job, davor, tc, merkmal))
         if getattr(bahn, "boden", None) is not None:
             ops.append(
                 ra.lege_an(
