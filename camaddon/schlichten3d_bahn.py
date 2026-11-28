@@ -595,15 +595,22 @@ def _ohne_luft(punkte, oben, hoch):
     neu = [punkte[0]]
     vor = punkte[0]
     in_luft = False
+    luft_hoch = hoch  # das Höchste, was in der Luft ausgelassen ist (ein Eilgang auf sicher)
     for p in punkte[1:]:
         gerade = not p.eilgang and p.bogen is None
-        if gerade and vor.z >= grenze and p.z >= grenze:
+        # Ist die Bahn schon in der Luft, gehört auch ein Eilgang über der Oberkante dazu (ein
+        # Abheben auf sicher, wo das U um das Ende nicht ging): Der Sprung geht dann geradewegs
+        # dorthin, wo die Bahn wieder ins Rohteil kommt. An der Leiste (Stufe 3) fuhr er sonst
+        # im Eilgang die ausgelassene Bahn ab – 47 mm hin, 17 mm quer, 47 mm zurück – statt 17
+        # mm quer (Durchsicht 2026-11-28: das eine unnötige Abheben).
+        if (gerade or (in_luft and p.eilgang)) and vor.z >= grenze and p.z >= grenze:
             in_luft = True
+            luft_hoch = max(luft_hoch, p.z)
             vor = p
             continue
         if in_luft:
             sprung(neu, vor)
-            in_luft = False
+            in_luft, luft_hoch = False, hoch
         if gerade and (vor.z >= grenze) != (p.z >= grenze) and abs(p.z - vor.z) > 1e-9:
             t = (oben - vor.z) / (p.z - vor.z)
             q = replace(p, x=vor.x + t * (p.x - vor.x), y=vor.y + t * (p.y - vor.y), z=oben)
@@ -616,8 +623,8 @@ def _ohne_luft(punkte, oben, hoch):
         else:
             neu.append(p)
         vor = p
-    if in_luft and neu[-1].z < hoch:
-        neu.append(bn.Punkt(True, neu[-1].x, neu[-1].y, hoch))
+    if in_luft and neu[-1].z < luft_hoch:
+        neu.append(bn.Punkt(True, neu[-1].x, neu[-1].y, luft_hoch))
     return neu
 
 

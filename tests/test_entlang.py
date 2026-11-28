@@ -105,6 +105,16 @@ for a, b in quer:
     abstand = min(abs(a.x - 0.0), abs(a.x - 100.0))
     pruefe(abstand > R + fw.RAND + 0.25, f"U quer zu nah am Rohteil: {abstand:.2f} mm")
 
+# _ohne_luft: Über dem Rohteil geradewegs dorthin, wo die Bahn wieder hineinkommt – nicht die
+# ausgelassene Bahn im Eilgang ab (an der Leiste 47 + 17 + 47 mm statt 17).
+eil_xy = sum(
+    math.hypot(b.x - a.x, b.y - a.y)
+    for a, b in zip(bahn.punkte, bahn.punkte[1:], strict=False)
+    if b.eilgang
+)
+print(f"Eilgang quer: {eil_xy:.1f} mm")
+pruefe(eil_xy < 80.0, f"Eilgang quer {eil_xy:.1f} mm (bis 0.401.0: 155,8; jetzt 40,7)")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print(f"Stufen {bahn.stufen}, {len(bahn.punkte)} Punkte, {bahn.zeit:.2f} min, {len(quer)} U quer")
