@@ -12,6 +12,38 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-06 alltagsteile-runde-2
+
+### EINGELESEN
+- Zweite Runde Alltagsteile (17 neutrale Teile und 6 echte, nur lokal gelesen) im Assistenten bis zum
+  Programm durchgespielt, mit zweiter Aufspannung, Kollision, Einrichtblatt (Workflow über Nacht; Manuel,
+  2026-11-27: „such nach sachen die noch nicht passen !“).
+
+### GEÄNDERT
+- B01 Stirnseitige Ringnut ist keine Bohrung: „Bohrung fräsen“ fräst die Insel nicht mehr ab
+- B02 Kontur fährt keine Wände, an die ihr Fräser nirgends herankommt (Gravur)
+- B03 Fenster „Angelegt“ zählt Werkzeugwechsel wie das Prüfen (ohne das erste Einwechseln)
+- B04 Starterkiste mit Richtwerten je Werkstoffklasse (Alu, Edelstahl … nicht mehr wie Stahl)
+- B05 wand_ohne_rohteil ohne isInside am Teil (Fenster stand an der Gravurplatte bis 28,7 s)
+- B06 „Anlegen und Teil umspannen …“: die zweite Aufspannung hängt am ersten Job
+- B07 Passfedernut nur einmal: kein „Rest räumen“ und kein Restmaterial für Nuten, die „Nut“ macht
+- B08 „Bohrung fräsen … zu eng“: der passende kleinere Fräser als Klick, auch unter „Nicht dabei“
+- B09 Nur ein Kernloch gewählt: die Bohrspitze gehört zur Bohrung, keine Taschenfrage
+- B10 _ohne_rohteil rechnet das Volumen des Teils nicht je Wand neu
+- B11 Hochkant liegendes Teil: Knopf „Hinlegen“ in Schritt 1
+- B12 Einrichtblatt: umgespannte Aufspannung „umgespannt: Face5 liegt unten“
+- B13 Umspannen: Wände, neben denen nach Aufspannung 1 noch Rohteil steht, bleiben gewählt
+- B14 Einrichtblatt: umgespannte Aufspannung im eigenen Rohteil und mit eigener Spanntiefe
+- B15 Programmkopf der umgespannten Aufspannung ohne doppeltes „umgespannt“
+- B16 Prüfen nach dem Umspannen: der vorsichtige Anfang ist kein Rest
+
+### GEPRÜFT
+test_bohrung, test_einrichtblatt, test_kontur, test_quader, test_umspannen_rest, test_wand_ohne_rohteil,
+test_werkzeugkiste – grün; je Korrektur vom Bauer und vom Zweifler am Teil nachgestellt.
+
+### OFFEN
+- Aus dem Bericht der Runde: Flachsenkungen bleiben ungefräst (Leiste mit Passbohrungen), T-Nut-Fuß ohne
+  T-Nutenfräser, Gravur ohne Gravierwerkzeug, liegendes Rundmaterial als Rohteil, Schlüsselfläche als „Nut“.
 ## P-2026-11-28-05 anderer-fraeser-in-der-liste
 
 ### EINGELESEN
