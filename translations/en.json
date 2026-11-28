@@ -2388,6 +2388,7 @@
     "ba.flaeche.gekippt": "{name}  milled clamped tilted {winkel}° (see below)",
     "ba.flaeche.absatz": "{name}  step, height {z} – clearing",
     "ba.flaeche.boden": "{name}  floor of a pocket, height {z} – clearing",
+    "eb.spannung.umgespannt": "{text} – re-clamped: {flaeche} down",
     "eb.spannung.gekippt": "{text} – the part tilted {winkel}°{achse}, {flaeche} up (angle plate, sine or swivel vise)",
     "ba.flaeche.schraeg": "{name}  inclined {winkel}° – cannot be milled from above, but swivelled (see below)",
     "ba.flaeche.fehlt": "{name}  no longer exists in the part",

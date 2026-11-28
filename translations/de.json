@@ -2388,6 +2388,7 @@
     "ba.flaeche.gekippt": "{name}  kommt um {winkel}° gekippt gespannt dran (siehe unten)",
     "ba.flaeche.absatz": "{name}  Absatz, Höhe {z} – Räumen",
     "ba.flaeche.boden": "{name}  Boden einer Tasche, Höhe {z} – Räumen",
+    "eb.spannung.umgespannt": "{text} – umgespannt: {flaeche} liegt unten",
     "eb.spannung.gekippt": "{text} – das Teil {winkel}° gekippt{achse}, {flaeche} nach oben (Winkelstück, Sinus- oder Schwenkschraubstock)",
     "ba.flaeche.schraeg": "{name}  {winkel}° schräg – von oben nicht zu fräsen, geschwenkt schon (siehe unten)",
     "ba.flaeche.fehlt": "{name}  gibt es im Teil nicht mehr",

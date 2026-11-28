@@ -62,6 +62,8 @@ ERSTER_ABSCHNITT = 2  # die Seite des Schruppens; davor Aufspannung und Flächen
 UEBERSICHT = ERSTER_ABSCHNITT + len(ABSCHNITTE)  # die Seite nach den Schritten (alles_vorschlagen)
 # Was am Job steht, damit „Weiter bearbeiten“ dort weitermacht.
 EIGENSCHAFT_FLAECHEN = "CamAddonBetaFlaechen"
+# Am Job einer umgespannten Aufspannung (_an_grundjob_haengen): die Fläche, die unten liegt.
+EIGENSCHAFT_UNTEN = "CamAddonUmgespanntUnten"
 EIGENSCHAFT_ABSCHNITT = "CamAddonBetaAbschnitt"
 GRUPPE = "CAM-Addon Beta"
 AUFMASS_STUFE = 1.0  # mm: so viel weniger Aufmaß schlägt „Weiter bearbeiten“ je Gang vor
@@ -1998,7 +2000,13 @@ class BetaPanel(BearbeitungPanel):
             job.Grundjob = grund
             # Ein Punkt im Job, in den Grundjob abgebildet (schwenken.lage_im_grundjob).
             job.Ebene = lage_grund.multiply(lage.inverse())
-            job.Flaeche = self._unten or ""
+            # Welche Fläche jetzt unten liegt – fürs Einrichtblatt („umgespannt, Face5 unten“);
+            # „Flaeche“ meint bei den gekippt gespannten die Fläche oben.
+            job.Flaeche = ""
+            if EIGENSCHAFT_UNTEN not in job.PropertiesList:
+                job.addProperty("App::PropertyString", EIGENSCHAFT_UNTEN, GRUPPE, "")
+                job.setEditorMode(EIGENSCHAFT_UNTEN, 2)
+            setattr(job, EIGENSCHAFT_UNTEN, self._unten or "")
             sw.umspannen_setzen(job)
             if sauber:
                 job.purgeTouched()

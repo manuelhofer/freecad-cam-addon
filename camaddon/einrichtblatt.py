@@ -590,6 +590,13 @@ def spannung_text(job, tr):
         # Gekippt gespannt an der 3-Achs-Fräse (gui_bearbeitung._gekippt_anlegen).
         import FreeCAD
 
+        unten = getattr(job, "CamAddonUmgespanntUnten", None)
+        if unten is not None:
+            # Von Hand umgespannt („Anlegen und Teil umspannen …“): welche Fläche jetzt unten liegt
+            # – nicht „gekippt … nach oben (Winkelstück …)“ wie bei einer schrägen Fläche.
+            return tr(
+                "eb.spannung.umgespannt", text=spannung_text(job.Grundjob, tr), flaeche=unten or "–"
+            )
         neigung, achse = sw.kippung(sw.normale_der(FreeCAD.Placement(job.Ebene)))
         return tr(
             "eb.spannung.gekippt",
