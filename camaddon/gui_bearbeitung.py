@@ -13170,10 +13170,17 @@ class BearbeitungPanel:
                 return [f for f in self._raeumen_boeden if f not in weg]
             return [f for f in flaechen if f not in weg]
         if block is self.restraeumen:
-            # Nur die Taschen, die das Räumen ausließ (Raeumbahn.ausgelassen).
+            # Nur die Taschen, die das Räumen ausließ (Raeumbahn.ausgelassen) – ohne die Gründe der
+            # Nuten, die die angehakte Nut fräst (wie beim Räumen). Bis 0.398.0 räumte „Rest
+            # räumen“ die Passfedernut 10 × 55 mit T3 (sein Satz: „Bruchgefahr“), danach fuhr die
+            # Nut mit T3 723 mm ganz in der Luft (Alltagsteile Runde 2, 2026-11-28).
             if not self.raeumen.aktiv():
                 return []
-            return list(getattr(self.raeumen.vorschau, "ausgelassen", None) or [])
+            ausgelassen = list(getattr(self.raeumen.vorschau, "ausgelassen", None) or [])
+            if ausgelassen and self.nut.aktiv():
+                nut = {f for f in self._eigene(self.nut, form) if nb.ist_grund(form, f)}
+                ausgelassen = [f for f in ausgelassen if f not in nut]
+            return ausgelassen
         if block is self.schlichten_danach:
             # Die Böden, die das Räumen räumt (die Wände um sie: _schlichten_danach_zusatz).
             return sorted(self._raeumt(form)) if self.raeumen.aktiv() else []
@@ -13213,7 +13220,9 @@ class BearbeitungPanel:
             # es nach „Bohrer Ø 7 anlegen“ zu 100 % durch die Luft (52 mm, Alltagsteile
             # 2026-11-27). Wie bei der Kontur – außer einer wetteifert um genau dieselben Flächen.
             weg = set()
-            for anderer in (self.bohren, self.bohrung, self.reiben, self.gewinde):
+            # Ebenso die Wände der Nut, die die angehakte Nut mit ihrem Schlichten fertig macht (an
+            # der Passfedernut lief das Restmaterial danach 114 mm ganz in der Luft).
+            for anderer in (self.bohren, self.bohrung, self.reiben, self.gewinde, self.nut):
                 if anderer.aktiv() and not self._gleiche_flaechen(block, form, anderer):
                     weg |= set(self._eigene(anderer, form))
             return [f for f in flaechen if f not in weg] if weg else flaechen
