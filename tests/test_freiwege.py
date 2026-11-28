@@ -417,6 +417,17 @@ pruefe(
 )
 print(f"Ecke tangiert ok: {schnell_weg:.1f} mm schnell, {schnell_abtrag:.4f} mm³")
 
+# Der Ausschnitt für die Nebenrechner (_fenster) umfasst den ganzen Kreis eines Bogens, nicht nur
+# seine Enden: Am Lagersitz (Durchsicht 2026-11-28) lag der untere Teil des letzten Rings außerhalb,
+# galt im Nebenrechner als frei und fuhr mit F 10000 durch 1,5 mm Rest bei 20 mm Tiefe.
+gross = rm.Quader(0.0, 90.0, 0.0, 90.0, 0.0, 30.0, 0.5)
+bogen = [P(False, 10.9, 29.57, 10.0), P(False, 59.7, 35.0, 10.0, bogen=(35.0, 35.0, False))]
+i0, i1, j0, j1 = fw._fenster(gross, bogen, 7.0)
+pruefe(
+    gross.y[j0] <= 35.0 - 24.7 - 7.0 and gross.y[j1 - 1] >= 35.0 + 24.7 + 7.0,
+    f"Ausschnitt um den Bogen: y {gross.y[j0]:.1f} … {gross.y[j1 - 1]:.1f}",
+)
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

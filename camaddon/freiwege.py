@@ -312,9 +312,21 @@ def _grenzen(punkte, stuecke):
 
 
 def _fenster(quader, teil, rand):
-    """(i0, i1, j0, j1): der Ausschnitt des Rasters um die Punkte `teil`, `rand` mm weiter."""
+    """(i0, i1, j0, j1): der Ausschnitt des Rasters um die Punkte `teil`, `rand` mm weiter – ein
+    Bogen mit seinem ganzen Kreis. Nur die Enden reichten nicht: Was außerhalb des Ausschnitts
+    liegt, hält _frei im Nebenrechner für „neben dem Rohteil“, also frei. Am Lagersitz (Räumen
+    T1, Ø 62, Fräser Ø 12) lag der letzte Ring als Dreiviertelbogen von (10,9 | 29,6) nach
+    (59,7 | 35) – sein unterer Teil (y bis 4,3) außerhalb –, und zwei Teilbögen fuhren mit
+    F 10000 durch 1,5–1,8 mm Rest bei 20 mm Tiefe (Durchsicht 2026-11-28; der Lauf auf einem
+    Kern sah das Material)."""
     xs = [p.x for p in teil]
     ys = [p.y for p in teil]
+    for p in teil[1:]:
+        if p.bogen is not None:
+            mx, my = float(p.bogen[0]), float(p.bogen[1])
+            r = math.hypot(p.x - mx, p.y - my)
+            xs += [mx - r, mx + r]
+            ys += [my - r, my + r]
     i0 = max(0, int(np.searchsorted(quader.x, min(xs) - rand)) - 1)
     i1 = min(len(quader.x), int(np.searchsorted(quader.x, max(xs) + rand, side="right")) + 1)
     j0 = max(0, int(np.searchsorted(quader.y, min(ys) - rand)) - 1)
