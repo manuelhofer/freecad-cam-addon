@@ -12,6 +12,38 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-12 bahnen-durchsicht
+
+### EINGELESEN
+- Manuel, 2026-11-28: „jetzt mal ehrlich ... muss ich das nun bei jedem teil bei jedem szenario bei jedem
+  generierten werkzeugweg den du schon durchgearbeitet hast nachschauen???? … du weist doch das das
+  werkzeugwege sind die unnötig sind ?? warum sind sie dann noch vorhanden gewesen ??“
+- Workflow „bahnen-durchsicht“ (Erkunder, Bauer, Zweifler mit eigener Hüllenrechnung an 17 Jobs, Nacharbeit;
+  Urteil „übernehmen“): 37 Teile und alle Richtungen des 3D-Schlichtens durchgesehen, 10 Funde.
+
+### GEÄNDERT
+- Neu: camaddon/durchsicht.py, scripts/durchsicht.py, tests/test_durchsicht.py, tests/gui/szenario_durchsicht.py
+  – Kennzahlen und Bild je Operation; Aufruf in docs/arbeitsregeln.md (Abschnitt 5).
+- 3D-Schlichten entlang/in Stufen: Zustellungen ohne Unterkante gerechnet (81 → 15 s); keine Zeilen neben
+  dem Rohteil; das U fährt quer waagrecht 1,5 mm neben dem Rohteil und damit im Freivorschub; freiwege fährt
+  auch schräge Geraden im Freien schnell; über dem Rohteil geradewegs hinüber. Leiste, Torus, Stufe 3:
+  11,1 → 9,55 min, Luft im Vorschub 1177 → 202 mm, Eilgang 268 → 56 mm, 0× unnötig abgehoben, 100 % Gleichlauf.
+  Kugel „auto“: 6,6 → 4,6 min, keine Zappler mehr.
+- Restmaterial: eine geschlossene Kontur ohne Platz für Helix oder Wendel fällt weg, statt 10 mm senkrecht ins
+  Volle zu tauchen (kontur_bahn._lauf, _wendel_senkrecht; die Bohrung gehört dem Bohren).
+- (Sicherheitsfund Freivorschub im Material: schon in 0.403.1.)
+- „Alles vorschlagen“ an „testteil schräge“: 3D-Schlichten T5 Torus Ø 12 R 3, 55 Zeilen längs X, 10,1 min,
+  Eilgang 0,05 m (Bild der Bahn angesehen).
+
+### GEPRÜFT
+test_freiwege, test_schlichten3d, test_entlang, test_durchsicht, test_rest, test_kontur, test_testteil,
+test_goldene_bahnen, test_pruefstand, test_sprache; szenario_testteil_schraege – grün.
+
+### OFFEN
+- „Bohrung fräsen“ kennt das Geräumte nicht (Flansch: 3,9 m Luft, 12× unnötig abgehoben).
+- Richtung „Kurven entlang der Fläche“ von Hand gewählt bleibt Zickzack. ring_4achs-Beispiel: alle
+  Operationen gelten dem Maschinenzugang im frischen Profil als unerreichbar – nachsehen.
+- In Stufen: bis zu 3 Zustellungen über dem Rohteil umsonst gerechnet (nur Rechenzeit).
 ## P-2026-11-28-11 planfraesen-nimmt-den-planfraeser
 
 ### EINGELESEN

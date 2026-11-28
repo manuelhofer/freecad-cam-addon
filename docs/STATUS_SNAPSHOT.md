@@ -532,16 +532,8 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
-**Stand 2026-11-28 vormittags (0.401.0) – laufende Workflows (Skripte unter ~/freecad_cam/wip/strategien/<thema>/):**
-- `vorgehen` (Zweig vorgehen, Basis 48408e6c): Bohrungen (bohren, wofür ein Bohrer da ist; je Größe ein
-  Fräser; Passung mit Vorbohren), schräge Flächen an der 3-Achs als Frage (schön / schnell / gekippt),
-  Außenwand „Passung – erst vorfräsen“. Beim Übernehmen: „schön“ muss **entlang der Schräge** fahren
-  (schlichten3d: laengsrichtung, Umlauf, „Stufen“) statt 3D-Schruppen in Höhenlagen – Manuel, 2026-11-28:
-  „einfach entlang der schräge fahren“, „meistens mit einem radien fräser“.
-- `bahnen-durchsicht` (Zweig bahnen, Basis 7cd3cff8): Durchsicht aller Werkzeugwege mit dem Blick des
-  Fräsers (Abheben, Hin-und-her, Wackeln, Luft, Gegenlauf) über alle Teile und Strategien, Ursachen beheben
-  (Manuel: „muss ich das nun bei jedem teil … nachschauen????“). Bilder: ~/freecad_cam/wip/bilder/durchsicht/.
-- `av-teile2`: übernommen in 0.401.0.
+**Stand 2026-11-28 (0.404.0):** Workflows `vorgehen`, `av-teile2`, `bahnen-durchsicht` übernommen; kein
+Workflow läuft. Als Nächstes: „Bohrung fräsen“ kennt das Geräumte nicht (Luft, Abheben), dann Kehlnut.
 - **Später, 5-Achs** (Manuel, 2026-11-28): Eine Schräge mit Rundung am Fuß (Pratze, 47,5°) so anstellen,
   dass ein Fräser mit Radius Schräge und Rundung in einem Zug macht – nicht den Fasenfräser anstellen.
 - **Danach zu bauen – Kehlnut** (P-2026-11-28-03): von oben mit einer Kugel kleiner als der Rinnenradius in

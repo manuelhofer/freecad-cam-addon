@@ -251,6 +251,17 @@ ein ASCII-Entwurf des Dialogs reicht.
 - Auf **Meldungsfreiheit** achten: keine Fehler oder Warnungen im
   Report-Fenster bzw. der Python-Konsole von FreeCAD beim Laden des Addons.
 
+
+**Jede Bahn ansehen wie ein Fräser (seit 0.404.0).** Zahlen wie Rest, Kollision und Zeit reichen nicht
+(Manuel, 2026-11-28: „muss ich das nun bei jedem teil … bei jedem generierten werkzeugweg … nachschauen????
+… sowas habe ich gehofft das du direkt erkennst und behebst“). Bei jedem durchgespielten Teil läuft die
+Durchsicht mit: `from camaddon import durchsicht; durchsicht.dokument_ansehen(doc, ordner)` im Szenario,
+oder ohne Oberfläche `DS_JOB=<job.FCStd> DS_AUS=<ordner> freecadcmd scripts/durchsicht.py`, oder das
+allgemeine `tests/gui/szenario_durchsicht.py` (TEIL=…). Sie schreibt je Operation Kennzahlen (unnötiges
+Abheben, Luft im Vorschub, Eilgang oder Freivorschub im Material, Kehren, Gegenlauf, senkrecht ins Volle)
+und ein Bild von oben, vorn und der Seite; „AUFFÄLLIG“ steht, wo eine Schwelle (`durchsicht.SCHWELLEN`)
+überschritten ist. Die Bilder selbst ansehen – und was unnötig ist, gleich beheben, nicht zeigen und warten.
+
 ## 6. Zwei Dateien, zwei Aufgaben
 
 Bei **jedem** Patch werden beide gepflegt, im selben Commit:
