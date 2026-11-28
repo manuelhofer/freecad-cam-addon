@@ -2292,7 +2292,9 @@ class BetaPanel(BearbeitungPanel):
         """Im Schruppen: je Weg das größte passende eigene Werkzeug; mit „Was gäbe es im
         Katalog?“ dazu größere aus dem Katalog der Hersteller."""
         masse = self._tasche_masse()
-        if masse is None or masse.frei <= 0:
+        # Ohne Tiefe keine Tasche: An der Leiste mit Rinne stand nach „Alles vorschlagen“
+        # „Werkzeuge für diese Tasche (bis 0,0 mm tief, freier Kreis Ø 58)“.
+        if masse is None or masse.frei <= 0 or masse.tiefe < TASCHE_REST:
             self.werkzeuge_box.hide()
             return
         from . import magazin as mg

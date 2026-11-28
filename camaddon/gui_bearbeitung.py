@@ -278,6 +278,15 @@ class _Satz(QtGui.QLabel):
     def text(self):
         return self._roh
 
+    def farbe_setzen(self, farbe):
+        """Eine andere Farbe für den Satz (und seinen Spiegel)."""
+        if farbe == self._farbe:
+            return
+        self._farbe = farbe
+        for etikett in (self, self.spiegel):
+            etikett.setStyleSheet(f"color: {farbe};")
+        self.setText(self._roh)
+
     def _ueber_verweis(self, ziel):
         if self.zeige is not None:
             ziel = str(ziel or "")
@@ -6016,6 +6025,9 @@ class _Block:
         self.ergebnis.erlauben(self.moeglich)
         self.material.erlauben(self.moeglich)
         self.hinweis.erlauben(self.moeglich)
+        # „Hier ist nichts zu tun“ an einem Block ohne Haken ist kein Fehler: grau, nicht rot
+        # (an der Leiste mit Rinne stand unter „Kontur“ rot „die Wände räumt „Räumen“ bis durch“).
+        self.hinweis.farbe_setzen(GRAU_TEXT if self.schon_weg and not self.aktiv() else ROT)
         self.angebot.erlauben(self.moeglich)
         self.kurz.setVisible(not self.moeglich)
         self.einstellungen.setVisible(self.aktiv())
