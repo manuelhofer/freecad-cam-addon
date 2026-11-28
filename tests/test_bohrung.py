@@ -612,6 +612,14 @@ pruefe(
     f"Boden der Senkung: {wand}",
 )
 
+# Eine stirnseitige Ringnut (O-Ring-Nut Da 40 / Di 32, 2,5 tief) ist keine Bohrung: In ihrer
+# Außenwand steht bis zum Grund die Insel – die Helix hätte sie 2,5 mm abgefräst (2026-11-28).
+deckel = Part.makeBox(100, 80, 15).cut(
+    Part.makeCylinder(20, 3.5, V(50, 40, 12.5)).cut(Part.makeCylinder(16, 3.5, V(50, 40, 12.5)))
+)
+pruefe(not bb.bohrungen(deckel), f"Ringnut als Bohrung: {bb.bohrungen(deckel)}")
+pruefe(not bb.bohrungen(mit_zapfen) and bb.bohrungen(senkung), "Tasche mit Zapfen / Senkung")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

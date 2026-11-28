@@ -157,7 +157,13 @@ def bohrungen(form, namen=None):
             # käme kein Werkzeug hin; die Helix hätte den Rand darüber bis auf ihren Ø aufgefräst
             # (am Lagersitz Ø 62 mit der Sicherungsringnut Ø 65 bis 0.371.2 so geplant).
             continue
-        durch, spitze = _unter_gemerkt(form, name, flaeche, mitte, bb)
+        durch, spitze, kern = _unter_gemerkt(form, name, flaeche, mitte, bb)
+        if kern:
+            # In der Wand steht bis zum Grund Fertigteil: eine stirnseitige Ringnut (O-Ring-Nut
+            # Da 40 / Di 32, 2,5 tief), keine Bohrung. Die Helix hätte die Insel in der Mitte
+            # 2,5 mm abgefräst (Alltagsteile Runde 2, 2026-11-28: je 0,04 mm Fräser 4,5 mm³
+            # Fertigteil weg, Prüfen bis 2,50 mm blau); die Nut bleibt „Dichtnut hobeln“.
+            continue
         z_unten = float(bb.ZMin)
         boden = _grund_unter(form, mitte, float(flaeche_.Radius), z_unten)
         if boden is not None:
@@ -291,8 +297,9 @@ def _grund_unter(form, mitte, radius, z_unten):
 
 
 def _unter_gemerkt(form, name, flaeche, mitte, bb):
-    """(durch, Spitze) der Bohrung `flaeche` – _boden_unter und _spitze_unter, gemerkt je Form und
-    Fläche (mit ihrer Lage, falls zwei Formen dieselbe Fläche anders nennen)."""
+    """(durch, Spitze, Kern) der Bohrung `flaeche` – _boden_unter, _spitze_unter und _kern_steht,
+    gemerkt je Form und Fläche (mit ihrer Lage, falls zwei Formen dieselbe Fläche anders
+    nennen)."""
     radius = float(flaeche.Surface.Radius)
     try:
         kennung = form.hashCode()
@@ -310,7 +317,11 @@ def _unter_gemerkt(form, name, flaeche, mitte, bb):
     if eintrag is not None and schluessel in eintrag[1]:
         return eintrag[1][schluessel]
     durch = not _boden_unter(form, mitte, radius, bb.ZMin)
-    ergebnis = (bool(durch), 0.0 if durch else _spitze_unter(form, flaeche, mitte, bb.ZMin))
+    ergebnis = (
+        bool(durch),
+        0.0 if durch else _spitze_unter(form, flaeche, mitte, bb.ZMin),
+        _kern_steht(form, mitte, radius, bb.ZMin, bb.ZMax),
+    )
     if eintrag is not None:
         eintrag[1][schluessel] = ergebnis
     return ergebnis
@@ -354,6 +365,26 @@ def _boden_unter(form, mitte, radius, z_unten):
         if form.isInside(punkt, 1e-6, True):
             return True
     return False
+
+
+def _kern_steht(form, mitte, radius, z_unten, z_oben):
+    """Steht innerhalb der Wand knapp über ihrem Grund Material – auf der Achse oder auf einem
+    Kreis bei halbem Radius? Dann ist die Wand die Außenseite einer Ringnut (in der Mitte ein
+    stehender Kern), keine Bohrung. Eine Senkung über dem Durchgangsloch, eine Sackbohrung mit
+    Spitze, ein Freistich: dort ist über dem Grund überall Luft."""
+    import FreeCAD
+
+    z = z_unten + min(0.05, 0.25 * (z_oben - z_unten))
+    punkte = [(mitte.x, mitte.y)]
+    for i in range(8):
+        winkel = i * math.pi / 4
+        punkte.append(
+            (mitte.x + 0.5 * radius * math.cos(winkel), mitte.y + 0.5 * radius * math.sin(winkel))
+        )
+    try:
+        return any(form.isInside(FreeCAD.Vector(x, y, z), 1e-6, True) for x, y in punkte)
+    except Exception:  # noqa: BLE001 – keine Form, die sich so fragen lässt
+        return False
 
 
 def ist_bohrung(form, name):
