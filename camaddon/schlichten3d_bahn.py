@@ -154,6 +154,11 @@ class Schlichtwerte:
     # zurück – mit `rohteil` (x_von, x_bis, y_von, y_bis) ohne Abheben (_ums_ende).
     umlauf: bool = False
     rohteil: tuple = None
+    # Im Winkel (_im_winkel): das gedrehte Rechteck des Rohteils ((x, y) …) – je Zeile, wo sie
+    # das Rohteil verlässt (_rohteil_bei); und wie weit die Zeilen längs reichen (u_von, u_bis),
+    # damit das U hinter dem Rohteil noch im Raster liegt. None: der Kasten `rohteil`.
+    rohteil_ecken: tuple = None
+    u_bereich: tuple = None
     # Was an der Unterkante stehen bleibt (_unterkante), mitrechnen – nicht für die Zustellungen
     # vor der fertigen Bahn (in_stufen): Dafür rechnete planen() je Stufe das ganze Raster.
     unterkante: bool = True
@@ -1815,6 +1820,8 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     anzahl_v = max(2, int(math.ceil((v1 - v0) / abstand - 1e-9)) + 1)
     v_werte = np.linspace(v0, v1, anzahl_v)
     u0, u1 = u_von - R, u_bis + R
+    if w.u_bereich is not None and laengs_x:
+        u0, u1 = min(u0, w.u_bereich[0] - R), max(u1, w.u_bereich[1] + R)
     anzahl_u = max(2, int(math.ceil((u1 - u0) / w.schritt - 1e-9)) + 1)
     u_werte = np.linspace(u0, u1, anzahl_u)
     schritt = float(u_werte[1] - u_werte[0])
@@ -1886,7 +1893,11 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
             x0, y0 = xy(float(u_werte[behalten[0]]), float(v_werte[k]))
             z0 = float(z[k, behalten[0]])
             if vorher is None:
-                aussen = _von_aussen(z[k], behalten[0], u_werte, w, laengs_x) if seitlich else None
+                aussen = (
+                    _von_aussen(z[k], behalten[0], u_werte, w, laengs_x, float(v_werte[k]))
+                    if seitlich
+                    else None
+                )
                 if aussen is not None:
                     # In der Rinne von der Seite hinein, auf der Lage – nicht senkrecht
                     # an der Kante des Rohteils (dort tauchte die Kugel zur Hälfte ins Volle).
@@ -1902,7 +1913,11 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
             elif vorwaerts is not None and vorher[0] != k:
                 ziel = (k, behalten[0])
                 aussen = _ums_ende(punkte, vorher, ziel, z, u_werte, v_werte, w, xy, laengs_x)
-                seite = _von_aussen(z[k], behalten[0], u_werte, w, laengs_x) if seitlich else None
+                seite = (
+                    _von_aussen(z[k], behalten[0], u_werte, w, laengs_x, float(v_werte[k]))
+                    if seitlich
+                    else None
+                )
                 if aussen is None and seite is not None:
                     # Eine Rinne mit geschlossenem Ende: Dort geht es nicht um das Ende herum –
                     # über allem zurück und wieder von der Seite hinein, auf der Lage. Senkrecht
@@ -2068,15 +2083,36 @@ UMS_ENDE_STEIGT = 0.05  # mm darf die Hüllfläche hinter dem Ende einer Zeile n
 UMS_ENDE_LUFT = 1.5
 
 
-def _von_aussen(zeile, i, u_werte, w, laengs_x):
+def _rohteil_bei(w, v, laengs_x):
+    """(von, bis): wo die Zeile bei `v` im Rohteil liegt – im Winkel (rohteil_ecken) der Schnitt
+    der Geraden mit dem gedrehten Rechteck, sonst der Kasten `rohteil`. None ohne Rohteil."""
+    if w.rohteil is None:
+        return None
+    if w.rohteil_ecken is not None and laengs_x:
+        ecken = w.rohteil_ecken
+        schnitte = []
+        for k, a in enumerate(ecken):
+            b = ecken[(k + 1) % len(ecken)]
+            if (a[1] - v) * (b[1] - v) <= 0 and abs(b[1] - a[1]) > 1e-12:
+                schnitte.append(a[0] + (v - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
+        if schnitte:
+            return min(schnitte), max(schnitte)
+    return (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
+
+
+def _von_aussen(zeile, i, u_werte, w, laengs_x, v=None):
     """Wo die erste Zeile einer Zustellung in der Rinne beginnt, wenn sie von der Seite hinein
     soll: u neben dem Rohteil (wie das U, _ums_ende) – None, wenn die Zeile nicht am Rand des
-    Rohteils beginnt oder davor die Hüllfläche steigt (dort steht etwas)."""
+    Rohteils beginnt oder davor die Hüllfläche steigt (dort steht etwas). `v`: wo die Zeile
+    quer liegt (im Winkel: der Rand des gedrehten Rohteils dort)."""
     if w.rohteil is None:
         return None
     R = w.form.radius
     u = float(u_werte[i])
-    r_von, r_bis = (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
+    if v is not None:
+        r_von, r_bis = _rohteil_bei(w, v, laengs_x)
+    else:
+        r_von, r_bis = (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
     hoehe = float(zeile[i])
     if u <= r_von + R:
         stueck, ziel = zeile[:i], r_von - R - UMS_ENDE_LUFT
@@ -2103,14 +2139,23 @@ def _ums_ende(punkte, von, nach, z, u_werte, v_werte, w, xy, laengs_x):
     mitte = 0.5 * (float(u_werte[0]) + float(u_werte[-1]))
     if (u_a > mitte) != (u_b > mitte):
         return None  # nicht am selben Ende
-    r_von, r_bis = (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
+    # Im Winkel liegt der Rand des gedrehten Rohteils je Zeile anders: der weitere der beiden.
+    a_von, a_bis = _rohteil_bei(w, float(v_werte[k0]), laengs_x)
+    b_von, b_bis = _rohteil_bei(w, float(v_werte[k1]), laengs_x)
+    r_von, r_bis = min(a_von, b_von), max(a_bis, b_bis)
     if u_a > mitte:
         u_aus = max(u_a, u_b, r_bis + R + UMS_ENDE_LUFT)
         gitter = float(u_werte[-1])
     else:
         u_aus = min(u_a, u_b, r_von - R - UMS_ENDE_LUFT)
         gitter = float(u_werte[0])
-    if abs(u_aus - gitter) > UMS_ENDE_LUFT + 1.0 or max(abs(u_aus - u_a), abs(u_aus - u_b)) > 4 * R:
+    if w.rohteil_ecken is not None and laengs_x:
+        # Das Raster reicht bis hinter das gedrehte Rohteil (u_bereich): Was auf dem Weg hinaus
+        # steht, sieht die Hüllfläche unten (stueck) – nur muss u_aus noch im Raster liegen.
+        weit = u_aus < float(u_werte[0]) - 1e-6 or u_aus > float(u_werte[-1]) + 1e-6
+    else:
+        weit = abs(u_aus - gitter) > UMS_ENDE_LUFT + 1.0
+    if weit or max(abs(u_aus - u_a), abs(u_aus - u_b)) > 4 * R:
         return None  # hinter den Zeilen geht das Rohteil (und vielleicht das Teil) weiter
     z0, z1 = float(z[k0, i0]), float(z[k1, i1])
     for k, i, hoehe in ((k0, i0, z0), (k1, i1, z1)):
@@ -3027,6 +3072,52 @@ def _richtungen_verteilt(
     }
 
 
+def _rohteil_gedreht(gedreht, namen, rohteil, c, s, radius):
+    """(Kasten, Ecken, Bereich längs) des Rohteils für die Zeilen längs x im gedrehten Teil
+    (_im_winkel; Schlichtwerte.rohteil, rohteil_ecken, u_bereich): Das Rohteil dreht mit (`c`,
+    `s`: cos und sin des Winkels). Quer (y): der Kasten um sein gedrehtes
+    Rechteck – was außerhalb liegt, liegt sicher daneben. Längs (x): wie weit das gedrehte
+    Rechteck im Streifen der Zeilen reicht (die gewählten Flächen ± Radius) – so endet eine Zeile
+    knapp hinter dem Rohteil und kehrt dort im U um (_ums_ende), statt erst hinter dem Kasten um
+    das ganze gedrehte Rohteil. Bis 0.406 rechnete die gedrehte Bahn mit dem ungedrehten Kasten:
+    An der schrägen Rinne tauchte jede Lage am Rand senkrecht ein, an den Enden kein U
+    (Bahn-Durchsicht 2026-11-28)."""
+    from . import vierachs_flaechen as vf
+
+    x0, x1, y0, y1 = rohteil
+    ecken = [(c * x + s * y, -s * x + c * y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+    quer = (min(e[1] for e in ecken), max(e[1] for e in ecken))
+    try:
+        kaesten = [ft.flaeche(gedreht, n).BoundBox for n in vf.nummern(namen)]
+    except Exception:  # noqa: BLE001 – ohne Flächen: der Kasten um das Ganze
+        kaesten = []
+    if not kaesten:
+        return (min(e[0] for e in ecken), max(e[0] for e in ecken), *quer), None, None
+    v0 = min(b.YMin for b in kaesten) - radius
+    v1 = max(b.YMax for b in kaesten) + radius
+
+    def schneiden(punkte, innen, grenze):
+        """Das Vieleck `punkte`, beschnitten an y = grenze (innen: y ≥ grenze bzw. ≤)."""
+        neu = []
+        for k, a in enumerate(punkte):
+            b = punkte[(k + 1) % len(punkte)]
+            a_in, b_in = innen(a[1]), innen(b[1])
+            if a_in:
+                neu.append(a)
+            if a_in != b_in and abs(b[1] - a[1]) > 1e-12:
+                t = (grenze - a[1]) / (b[1] - a[1])
+                neu.append((a[0] + t * (b[0] - a[0]), grenze))
+        return neu
+
+    streifen = schneiden(ecken, lambda y: y >= v0, v0)
+    streifen = schneiden(streifen, lambda y: y <= v1, v1) if streifen else []
+    if not streifen:
+        return (min(e[0] for e in ecken), max(e[0] for e in ecken), *quer), None, None
+    von, bis = min(p[0] for p in streifen), max(p[0] for p in streifen)
+    luft = UMS_ENDE_LUFT + 0.5  # das U hinter dem Rohteil liegt noch im Raster
+    return (von, bis, *quer), tuple(ecken), (von - luft, bis + luft)
+
+
 def _im_winkel(form_teil, namen, w, toleranz):
     """Zeilen im Winkel `w.winkel` zu X: das Teil um −Winkel um Z gedreht, längs X gerechnet –
     mit Höhenlinien, Maske und Rest wie sonst –, die Bahn zurückgedreht. 0° ist längs X, 90°
@@ -3040,8 +3131,14 @@ def _im_winkel(form_teil, namen, w, toleranz):
         return replace(planen(form_teil, namen, replace(w, richtung="y"), toleranz), winkel=90.0)
     gedreht = form_teil.copy()
     gedreht.rotate(FreeCAD.Vector(), FreeCAD.Vector(0, 0, 1), -winkel)
-    bahn = planen(gedreht, namen, replace(w, richtung="x"), toleranz)
     c, s = math.cos(math.radians(winkel)), math.sin(math.radians(winkel))
+    rohteil, ecken, bereich = w.rohteil, None, None
+    if rohteil is not None:
+        rohteil, ecken, bereich = _rohteil_gedreht(
+            gedreht, namen, rohteil, c, s, float(w.form.radius)
+        )
+    gedreht_w = replace(w, richtung="x", rohteil=rohteil, rohteil_ecken=ecken, u_bereich=bereich)
+    bahn = planen(gedreht, namen, gedreht_w, toleranz)
 
     def zurueck(x, y):
         return c * x - s * y, s * x + c * y

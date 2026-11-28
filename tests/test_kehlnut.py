@@ -299,6 +299,30 @@ schnitt, rein, b_30 = nachfahren(schraeg, [(p30, (math.sin(a30), math.cos(a30)),
 print(f"schräg: tiefster Schnitt {schnitt:.2f}, ins Fertigteil {rein:.3f}")
 pruefe(schnitt <= 2.0 + 0.35, f"schräg: {schnitt:.2f} mm ins Volle")
 pruefe(rein < 0.02, f"schräg: {rein:.3f} mm ins Fertigteil")
+# Schräg mit dem Rohteil-Kasten: _im_winkel dreht das Rohteil mit (der Kasten um sein gedrehtes
+# Rechteck). Bis 0.406 kannte die gedrehte Bahn es nicht – jede Lage tauchte am Rand senkrecht ein,
+# an den Enden kein U (Bahn-Durchsicht 2026-11-28). Jetzt: von der Seite hinein, um die Enden.
+w30k = replace(werte(R, **fein), richtung=sb.WINKEL, winkel=60.0)
+schnitt, rein, b_30k = nachfahren(
+    schraeg, [(p30, (math.sin(a30), math.cos(a30)), 0, 300)], w30k, 2.0
+)
+senkrecht = sum(
+    1
+    for a, b in zip(b_30k.punkte, b_30k.punkte[1:], strict=False)
+    if not b.eilgang
+    and b.z < a.z - 0.3
+    and math.hypot(b.x - a.x, b.y - a.y) < 0.05
+    and 0.0 <= b.x <= 150.0
+    and 0.0 <= b.y <= 60.0
+)
+abheben = sum(
+    1 for a, b in zip(b_30k.punkte, b_30k.punkte[1:], strict=False) if b.eilgang and b.z > a.z
+)
+print(f"schräg mit Rohteil: {schnitt:.2f}, ins Fertigteil {rein:.3f}, senkrecht {senkrecht}, "
+      f"abheben {abheben}")  # fmt: skip
+pruefe(schnitt <= 2.0 + 0.35, f"schräg mit Rohteil: {schnitt:.2f} mm ins Volle")
+pruefe(rein < 0.02, f"schräg mit Rohteil: {rein:.3f} mm ins Fertigteil")
+pruefe(senkrecht == 0, f"schräg mit Rohteil: {senkrecht}× senkrecht über dem Teil eingetaucht")
 
 if fehler:
     raise AssertionError("\n".join(fehler))
