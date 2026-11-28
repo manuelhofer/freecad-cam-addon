@@ -12,6 +12,34 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-24 entgrater-als-fasenfraeser-und-pruefwache
+
+### EINGELESEN
+- Manuel, 2026-11-28: „Aber wenn es eine 45 Grad Fase ist muss das auch mit einem ebtgrater Fräser gehen...“
+- Manuel, 2026-11-28, nach dem fünften Sitzungsabbruch: „bevor du nun weiter machst schaust du was das war und
+  sorgst dafür das es nie wieder passiert !“
+
+### GEÄNDERT
+- **Der Vor- und Rückwärtsentgrater gilt überall als Fasenfräser:** werkzeuge.FASEND = (Fasenfräser, Entgrater);
+  Assistent „Bearbeitung“ (Fasen dabei, Fräser-Listen), Entgraten, Fase, 3D-Entgraten und 4-Achs-Assistent fragen
+  nicht mehr die eine Art ab, sondern FASEND. Beim 3D-Entgraten zählt als Schneide die Höhe seines Kegels.
+- **Sitzungsabbrüche – Ursache und Abhilfe (docs/arbeitsregeln.md, Abschnitt 5):** `journalctl` zeigt, dass
+  systemd-oomd (14:17, 18:08, 19:52) und der Kernel (06:46) die ganze Claude-App beendeten; in der Kernel-Tabelle
+  stehen 1419 freecadcmd-Prozesse (30,7 GB) – ein Agent hatte rund 57 Prüfläufe zugleich gestartet, jeder mit 24
+  Nebenrechnern. Der Deckel je Lauf schützt die Summe nicht. Auf Manuels Rechner erzwingt das jetzt eine Wache
+  (außerhalb des Repos: pruefhelfer/wache.sh, in die Starter des Wochen-Builds eingebaut): höchstens drei Läufe
+  auf dem ganzen Rechner, weitere warten; alle zusammen in einer Gruppe mit 18 GB ohne Auslagerung. Der Satz
+  „gleichzeitig starten“ ist aus der Vorlage für Agenten-Aufträge gestrichen.
+
+### GEPRÜFT
+test_entgraten (neuer Fall „Entgrater als Fasenfräser“), test_fase, test_entgraten3d, test_fase_bahn,
+test_vierachs_entgraten, test_werkzeuge; szenario_entgrater, szenario_fasen_dabei – grün. Wache: sieben Läufe
+zugleich gestartet → immer nur drei liefen, die anderen warteten (9 s, 18 s); sechs Prüfdateien auf einmal
+angestoßen → Gruppe bei 1,4 GB.
+
+### OFFEN
+- Nicht von der Wache gedeckt: FreeCAD 1.1.4 in /usr/bin und der selbst gebaute – dort `sh wache.sh` davorstellen.
+- Im Fenster ausprobieren (Manuel): im Assistenten „Bearbeitung“ bei „Fasen dabei“ einen Entgrater wählen.
 ## P-2026-11-28-23 nut-wege-leergang
 
 ### EINGELESEN

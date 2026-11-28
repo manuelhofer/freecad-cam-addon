@@ -121,7 +121,7 @@ def schneide_des_werkzeugs(werkzeug):
         if profil <= 0 or hoehe < profil - 0.01:
             raise ValueError(tr("eg.fehler.viertel"))
         return ff.von_werkzeug(werkzeug), 0.0, float(spitze), float(profil)
-    if werkzeug is None or werkzeug.art != wz.FASENFRAESER:
+    if werkzeug is None or werkzeug.art not in wz.FASEND:
         raise ValueError(tr("eg.fehler.form"))
     spitze, _hoehe, winkel = wf.kegel(werkzeug)
     return ff.von_werkzeug(werkzeug), float(winkel), float(spitze), 0.0

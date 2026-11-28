@@ -40,6 +40,8 @@ SCHWALBENSCHWANZFRAESER = "schwalbenschwanzfraeser"
 LOLLIPOPFRAESER = "lollipopfraeser"
 FASENFRAESER = "fasenfraeser"
 ENTGRATER = "entgrater"  # Vor- und Rückwärtsentgrater: Kegel nach unten und nach oben
+# Was mit einem Kegel nach unten fast – überall, wo ein Fasenfräser gefragt ist.
+FASEND = (FASENFRAESER, ENTGRATER)
 RADIENFRAESER = "radienfraeser"
 PLANFRAESER = "planfraeser"
 NUTENFRAESER = "nutenfraeser"

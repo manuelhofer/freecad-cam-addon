@@ -172,8 +172,10 @@ def fraeser_von(werkzeug):
     if werkzeug is None:
         raise ValueError(tr("e3.fehler.fraeser"))
     schneide = float(getattr(werkzeug, "schneidenlaenge", 0.0) or 0.0)
-    if werkzeug.art == wz.FASENFRAESER:
+    if werkzeug.art in wz.FASEND:
         spitze, _hoehe, winkel = wf.kegel(werkzeug)
+        if werkzeug.art == wz.ENTGRATER:
+            schneide = float(_hoehe)  # der Kegel nach unten – darüber wird er wieder schmaler
         form = ff.von_werkzeug(werkzeug)
         if form is None or not 0 < winkel < 180:
             raise ValueError(tr("e3.fehler.fraeser"))

@@ -4027,7 +4027,7 @@ class _Entgraten(_Strategie):
         )
 
     def werkzeug_passt(self, werkzeug):
-        return werkzeug.art in (wz.FASENFRAESER, wz.RADIENFRAESER)
+        return werkzeug.art in (*wz.FASEND, wz.RADIENFRAESER)
 
     def passt(self, form, name):
         return eb.hat_oberkanten(form, name) or eb.hat_fasen(form, name)
@@ -4130,7 +4130,7 @@ class _Entgraten3D(_Strategie):
         return feld == "fuenf" and not block.panel._fuenfachs()
 
     def werkzeug_passt(self, werkzeug):
-        return werkzeug.art == wz.FASENFRAESER or werkzeug.art in e3op.FLACH
+        return werkzeug.art in wz.FASEND or werkzeug.art in e3op.FLACH
 
     def passt(self, form, name):
         return e3op.passt(form, name)
@@ -5443,7 +5443,7 @@ class _Senken(_Strategie):
 
     def werkzeug_passt(self, werkzeug):
         return werkzeug.art == wz.KEGELSENKER or (
-            self.mit_fasenfraeser and werkzeug.art == wz.FASENFRAESER
+            self.mit_fasenfraeser and werkzeug.art in wz.FASEND
         )
 
     def passt(self, form, name):
@@ -10241,7 +10241,7 @@ class BearbeitungPanel:
         passende = [
             w
             for w in getattr(self.bibliothek, "werkzeuge", ()) or ()
-            if w.art == wz.FASENFRAESER
+            if w.art in wz.FASEND
             and all(fb.kegel_passt(f, wf.kegel(w)[2]) for f in fasen)
             and (magazin is None or mg.rang(w, magazin) != mg.NICHT_IM_MAGAZIN)
             and self.fase._passende_einsaetze(w, self.werkstoff())
@@ -14239,7 +14239,7 @@ class BearbeitungPanel:
         return [
             w
             for w in block._fraeser
-            if w.art == wz.FASENFRAESER and all(fb.kegel_passt(f, wf.kegel(w)[2]) for f in fasen)
+            if w.art in wz.FASEND and all(fb.kegel_passt(f, wf.kegel(w)[2]) for f in fasen)
         ]
 
     def _fase_fraeser_waehlen(self, form):
@@ -14277,7 +14277,7 @@ class BearbeitungPanel:
         wenn keiner passt (dann bleibt der vorgewählte, und der Satz bietet den kleineren an)."""
         block = self.fase
         fasen = fb.fasen(form, block.s.flaechen_fuer(form, self._wahl(block)), block.s.gross)
-        schaft = [w for w in block._fraeser if w.art != wz.FASENFRAESER]
+        schaft = [w for w in block._fraeser if w.art not in wz.FASEND]
         if not fasen or not schaft:
             return None
         kennungen = {w.kennung for w in schaft}
@@ -14294,7 +14294,7 @@ class BearbeitungPanel:
 
         jetzt = block.fraeser()
         reihe = sorted(im_job.values(), key=lambda w: -w.durchmesser)
-        if jetzt is not None and jetzt.art != wz.FASENFRAESER:
+        if jetzt is not None and jetzt.art not in wz.FASEND:
             reihe.append(jetzt)
         reihe += sorted(schaft, key=lambda w: -w.durchmesser)
         return next((w for w in reihe if passt(w)), None)
@@ -14318,11 +14318,11 @@ class BearbeitungPanel:
             and not block.schon_weg
             and bool(block.hinweis.text())
         )
-        if gescheitert and jetzt is not None and jetzt.art != wz.FASENFRAESER:
+        if gescheitert and jetzt is not None and jetzt.art not in wz.FASEND:
             kleinere = [
                 w
                 for w in block._fraeser
-                if w.art != wz.FASENFRAESER and w.durchmesser < jetzt.durchmesser - 1e-6
+                if w.art not in wz.FASEND and w.durchmesser < jetzt.durchmesser - 1e-6
             ]
             if kleinere:
                 kleiner = max(kleinere, key=lambda w: w.durchmesser)
@@ -14339,7 +14339,7 @@ class BearbeitungPanel:
                         lambda: self._fase_fraeser_nehmen(kleiner),
                     )
                 )
-        if passende and (jetzt is None or jetzt.art != wz.FASENFRAESER):
+        if passende and (jetzt is None or jetzt.art not in wz.FASEND):
             werkzeug = passende[0]
             winkel = f"{round(wf.kegel(werkzeug)[2], 1):g}"
             saetze.append(tr("ba.fase.angebot", werkzeug=_ziel_werkzeug(werkzeug), winkel=winkel))
@@ -14350,7 +14350,7 @@ class BearbeitungPanel:
                 )
             )
         neu = None
-        if not passende and block.aktiv() and (jetzt is None or jetzt.art != wz.FASENFRAESER):
+        if not passende and block.aktiv() and (jetzt is None or jetzt.art not in wz.FASEND):
             neu = self._fasenfraeser_vorschlag()
         if neu is not None:
             # Kein Fasenfräser mit ihrem Winkel da: Der Schaftfräser macht die Fase in Stufen – an
@@ -14393,7 +14393,7 @@ class BearbeitungPanel:
         if not all(fb.kegel_passt(f, spitzenwinkel) for f in fasen):
             return None
         if any(
-            w.art == wz.FASENFRAESER and fb.kegel_passt(fasen[0], wf.kegel(w)[2])
+            w.art in wz.FASEND and fb.kegel_passt(fasen[0], wf.kegel(w)[2])
             for w in self.bibliothek.werkzeuge
         ):
             return None
@@ -15739,7 +15739,7 @@ class BearbeitungPanel:
                 if abs(profil - f.radius) > eb.RADIUS_GLEICH:
                     return False
             else:
-                if werkzeug.art != wz.FASENFRAESER:
+                if werkzeug.art not in wz.FASEND:
                     return False
                 _spitze, _hoehe, winkel = wf.kegel(werkzeug)
                 if abs(winkel / 2 - f.winkel) > eb.FASE_WINKEL:
@@ -15785,7 +15785,7 @@ class BearbeitungPanel:
         passende = [
             w
             for w in mg.sortiert(self.bibliothek.werkzeuge, self.magazin(), self.bibliothek)
-            if w.art == wz.FASENFRAESER
+            if w.art in wz.FASEND
             and self._senker_passt(w, liste)
             and block._passende_einsaetze(w, werkstoff)
         ]

@@ -196,6 +196,17 @@ ein ASCII-Entwurf des Dialogs reicht.
     2026-10-02 ein Versuchsskript 32 GB RAM und 25 GB Swap, und `systemd-oomd`
     beendete die ganze Claude-Sitzung samt FreeCAD. Ein Lauf am Testteil
     braucht 222 MB, der Deckel bremst nichts.
+  - **Nie viele Läufe zugleich – der Deckel je Lauf schützt die Summe nicht.** Am 2026-11-28
+    startete ein Agent rund 57 Prüfläufe gleichzeitig (jeder mit 24 Nebenrechnern, 1419
+    FreeCAD-Prozesse); jeder blieb unter seinem Deckel, zusammen liefen RAM und Auslagerung
+    voll, und `systemd-oomd` beendete fünfmal die ganze Sitzung. Auf Manuels Rechner erzwingt
+    das seitdem eine Wache (`~/freecad_cam/wip/pruefhelfer/wache.sh`, in die Starter des
+    Wochen-Builds eingebaut): höchstens drei Läufe auf dem ganzen Rechner, weitere warten;
+    alle zusammen in einer Gruppe mit 18 GB und ohne Auslagerung. Wer FreeCAD anders startet
+    (Release in `/usr/bin`, selbst gebaut), stellt `sh …/wache.sh` davor. „Alle Kerne nutzen“
+    heißt Nebenrechner je Lauf, nicht viele Läufe: in keinem Auftrag an Agenten
+    „gleichzeitig starten“ fordern, sondern „höchstens zwei eigene Läufe zugleich, keine
+    Schleife mit `&`“.
   - **Werkzeugwege mit Manuels Standardfräser** (Manuel, 2026-10-01: „generell
     sollte dann jede Strategie und Szenario mit diesem Fräser und den Werten
     gerechnet und geprüft werden, wenn es um Werkzeugwege geht“): Jede

@@ -532,14 +532,15 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
-**Stand 2026-11-28 abends (0.412.0):** Wochen-Update gepostet (Discussion 8, Archiv im Zweig forum).
-Zwei Workflows laufen (Skripte unter ~/freecad_cam/wip/strategien/<thema>/); wird die Sitzung beendet,
+**Stand 2026-11-28 abends (0.414.0):** Wochen-Update gepostet (Discussion 8, Archiv im Zweig forum).
+Die fünf Sitzungsabbrüche des Tages kamen von ~57 gleichzeitig gestarteten Prüfläufen (Speicher voll); seitdem lässt
+eine Wache höchstens drei FreeCAD-Läufe zugleich zu (arbeitsregeln.md, Abschnitt 5). Workflows (Skripte unter ~/freecad_cam/wip/strategien/<thema>/); wird die Sitzung beendet,
 mit `Workflow({scriptPath, resumeFromRunId})` fortsetzen:
 - `nut-wege`: übernommen in 0.413.0.
-- `pp-fehlerfrei` (Basis e775bf36, Lauf wf_cf68cb1a-e48; Manuel: „Postprozessoren müssen fehlerfrei sein!!“):
+- `pp-fehlerfrei` (Basis e775bf36, abgebrochen, neu zu starten; Manuel: „Postprozessoren müssen fehlerfrei sein!!“):
   je Steuerungsfamilie ein Prüfer (höchstens zwei zugleich) mit Handbuch und eigenem Nachrechner, dann Bauer
   (Zweig pp-fehlerfrei), Zweifler, Nacharbeit. Regeln/Nachrechner/Programme: pp_fehlerfrei/<familie>/.
-Offen danach: geschlossene Tasche in Fräserbreite (Kontur voll auf Fertigmaß vor dem Messen); Entgrater im Assistenten „Bearbeitung“ als Fasenfräser freischalten; Kehlnut auf der Seite
+Offen danach: geschlossene Tasche in Fräserbreite (Kontur voll auf Fertigmaß vor dem Messen); Kehlnut auf der Seite
 räumt 20 mm in einer Lage (hängt an nut-wege); 3+2-Kontur am Schwenkteil.
 - **Später, 5-Achs** (Manuel, 2026-11-28): Eine Schräge mit Rundung am Fuß (Pratze, 47,5°) so anstellen,
   dass ein Fräser mit Radius Schräge und Rundung in einem Zug macht – nicht den Fasenfräser anstellen.

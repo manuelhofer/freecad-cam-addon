@@ -120,7 +120,7 @@ def schneide_des_werkzeugs(werkzeug):
     """(Form, Spitzenwinkel, Ø der Spitze) des Werkzeugs aus der Werkzeugverwaltung: ein
     Fasenfräser (sein ganzer Winkel), oder ein Fräser mit ganz ebener Stirn (0, 0) – ValueError
     mit einem Satz bei einem anderen."""
-    if werkzeug is not None and werkzeug.art == wz.FASENFRAESER:
+    if werkzeug is not None and werkzeug.art in wz.FASEND:
         spitze, _hoehe, winkel = wf.kegel(werkzeug)
         return ff.von_werkzeug(werkzeug), float(winkel), float(spitze)
     form = ff.von_werkzeug(werkzeug) if werkzeug is not None else None

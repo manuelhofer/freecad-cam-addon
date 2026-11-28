@@ -242,6 +242,19 @@ pruefe(
 pruefe(abs(eg.eindringtiefe(op) - 1.0) < 1e-9, f"Eindringtiefe {eg.eindringtiefe(op)}")
 print(ascii(f"Operation: {len(op.Path.Commands)} Befehle"))
 
+# Der Vor- und Rückwärtsentgrater (0.412.0) fast mit seinem Kegel nach unten wie ein Fasenfräser –
+# überall, wo ein Fasenfräser gefragt ist (werkzeuge.FASEND).
+_doppel = wz.Werkzeug(
+    nummer=9, art=wz.ENTGRATER, durchmesser=8, schneiden=3, spitzenwinkel=90, spitzen_d=1,
+    flankenwinkel=45, hals_d=3, hals_laenge=14,
+)  # fmt: skip
+_fase = wz.Werkzeug(
+    nummer=3, art=wz.FASENFRAESER, durchmesser=8, schneiden=2, spitzenwinkel=90, spitzen_d=1
+)
+_a, _b = eg.schneide_des_werkzeugs(_doppel), eg.schneide_des_werkzeugs(_fase)
+if _a[1:] != _b[1:] or abs(_a[0].radius - _b[0].radius) > 1e-9:
+    fehler.append(f"Entgrater als Fasenfräser: {_a[1:]} statt {_b[1:]}")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

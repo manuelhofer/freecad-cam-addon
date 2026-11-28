@@ -4560,7 +4560,7 @@ class VierachsPanel:
             wahl = min(
                 range(len(self._entgratfraeser)),
                 key=lambda i: (
-                    self._entgratfraeser[i].art != wz.FASENFRAESER,
+                    self._entgratfraeser[i].art not in wz.FASEND,
                     not self._hat_einsatz(self._entgratfraeser[i], werkstoff, wz.FASEN),
                     i,
                 ),
@@ -4690,7 +4690,7 @@ class VierachsPanel:
             geht, vorschlag, grund = False, False, tr("va.entgraten.stl")
         elif not kanten:
             geht, vorschlag, grund = False, False, tr("va.entgraten.keine_kanten")
-        elif werkzeug.art in (wz.FASENFRAESER, wz.ENTGRATER):
+        elif werkzeug.art in wz.FASEND:
             geht, vorschlag = True, True
             grund = tr(
                 "va.entgraten.vorschlag",
