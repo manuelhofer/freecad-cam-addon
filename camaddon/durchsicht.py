@@ -56,6 +56,7 @@ KEHR_LANG = 2.0  # mm – nur so lange Stücke zählen für die Hauptrichtung (K
 EINWEG_MIN = 20.0  # mm – so lang muss der Weg zurück mindestens sein
 SEHNE = 0.5  # mm – Bögen in so langen Sehnen; lange Schrägen in so langen Stücken abtragen
 LUECKE = 2.5  # mm – so kurz darf Luft zwischen zwei Schnitten sein und zählt doch als Schnitt
+DOPPELT_ANTEIL = 0.8  # so viel eines Satzes muss schon einmal gefahren sein: „doppelt“
 
 # Ab hier ist eine Operation „auffällig“ (Schwellen gegen das, was Manuel stört).
 SCHWELLEN = {
@@ -302,6 +303,7 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
     marken = []  # (art, (x, y, z)): 'unnoetig', 'aussen', 'eintauchen', 'eil_material'
     gesehen = set()
     satz_laenge = {}
+    doppelt_je_satz = {}  # Satz -> [Länge im Vorschub, davon schon einmal gefahren]
     letzte_s = None  # das letzte Schnittstück (a, b)
     link = []  # Stücke seit dem letzten Schnitt
     knick = []  # Vorzeichen der letzten Knicke (XY) in einer Folge kurzer Sätze
@@ -383,8 +385,9 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
                 sorted((tuple(round(v / 0.05) for v in a), tuple(round(v / 0.05) for v in b)))
             )
             if laenge > 0.2:
+                doppelt_je_satz.setdefault(s.satz, [0.0, 0.0])[0] += laenge
                 if schl in gesehen:
-                    z["doppelt_mm"] += laenge
+                    doppelt_je_satz[s.satz][1] += laenge
                 else:
                     gesehen.add(schl)
             if material:
@@ -494,6 +497,13 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
                 vor_dir = haupt_dir = None
                 knick, knick_z = [], []
     _luft_zaehlen(z, stuecke, zeichnung, oben_rohteil)
+    # Doppelt: nur Sätze, die zum größten Teil (DOPPELT_ANTEIL) schon einmal gefahren waren – eine
+    # Bahn zweimal programmiert. Zwei Bögen, die sich berühren (der Halbkreis von Ring zu Ring
+    # in „Bohrung fräsen“ liegt an seinen Enden auf 7 mm innerhalb 0,05 mm am Ring), sind es nicht:
+    # am Flansch zählte das 330 mm „doppelt gefahren“ (Bahn-Durchsicht 2026-11-28).
+    z["doppelt_mm"] = sum(
+        d for alle_, d in doppelt_je_satz.values() if alle_ > 0 and d >= DOPPELT_ANTEIL * alle_
+    )
     z["saetze_vorschub"] = len(satz_laenge)
     z["saetze_kurz"] = sum(1 for v in satz_laenge.values() if v < KURZ)
     return z, (zeichnung, marken)

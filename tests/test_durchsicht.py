@@ -138,6 +138,13 @@ pruefe(z["einweg_rueck"] == 2, f"Einweg-Rückfahrt: {z}")
 # 8) Doppelt: dieselbe Zeile zweimal im Vorschub.
 z = lauf([g0(-10, 25, 20), g0(-10, 25, 5), g1(110, 25, 5), g1(-10, 25, 5)])
 pruefe(z["doppelt_mm"] > 100, f"doppelt: {z}")
+# … aber nicht zwei Bögen, die sich nur berühren: ein Ring R 10, dann der Halbkreis zum nächsten
+# Ring (R 10,3 um die um 0,3 versetzte Mitte) – wie „Bohrung fräsen“ (Flansch: 330 mm „doppelt“).
+z = lauf([g0(60, 25, 20), g0(60, 25, 5),
+          ("G3", {"X": 40, "Y": 25, "Z": 5, "I": -10, "J": 0, "F": F}),
+          ("G3", {"X": 60, "Y": 25, "Z": 5, "I": 10, "J": 0, "F": F}),
+          ("G3", {"X": 39.4, "Y": 25, "Z": 5, "I": -10.3, "J": 0, "F": F})])  # fmt: skip
+pruefe(z["doppelt_mm"] < 0.01, f"berührende Bögen doppelt: {z['doppelt_mm']:.1f} mm")
 
 # 9) Senkrecht ins Volle mit dem Schaftfräser: gezählt; mit der Kugel nicht.
 z = lauf([g0(50, 25, 20), g0(50, 25, 11), g1(50, 25, 5)])
