@@ -1342,7 +1342,8 @@ def wand_ohne_rohteil(form, name, rohteil, abstand=0.5):
     """Steht vor der Wand `name` von `form` kein Rohteil – `abstand` mm vor 16 Punkten auf ihr,
     in Richtung aus dem Teil heraus, liegt keiner in `rohteil` (einer Form)? Dann ist die Wand
     schon fertig, „Schlichten danach“ fährt sie nicht ab: am C-Ring aus Rundmaterial Ø 60 der
-    Mantel (Manuel, 2026-10-18, W-034: „wenn rt welle d60 ist muss man ausen nix machen“)."""
+    Mantel (Manuel, 2026-10-18, W-034: „wenn rt welle d60 ist muss man ausen nix machen“).
+    `form` gibt nur die Fläche – das Teil liegt im Rohteil."""
     nummer = int(name[4:]) - 1 if name.startswith("Face") and name[4:].isdigit() else -1
     if rohteil is None or rohteil.isNull() or not 0 <= nummer < len(form.Faces):
         return False
@@ -1356,10 +1357,16 @@ def wand_ohne_rohteil(form, name, rohteil, abstand=0.5):
             if not flaeche.isInside(punkt, 1e-6, True):
                 continue
             normale = flaeche.normalAt(u, v)
-            if form.isInside(punkt + normale * 0.3, 1e-6, False):
-                normale = normale * -1  # ins Teil hinein gezeigt: umdrehen
+            # Beide Seiten im Rohteil: Die Seite des Teils liegt immer darin (das Rohteil umfasst
+            # das Teil), also auch die freie – dann steht vor der Wand Rohteil. Liegt nur eine
+            # darin, ist es die des Teils. So braucht es kein isInside am Teil, um zu wissen,
+            # wohin die Wand zeigt: An der Gravurplatte (132 Flächen, Schrift aus B-Splines)
+            # stand das Fenster bei „Alles vorschlagen“ dafür bis 28,7 s am Stück (je Probe
+            # isInside am Teil; Alltagsteile Runde 2, 2026-11-28).
             proben += 1
-            if rohteil.isInside(punkt + normale * abstand, 1e-6, True):
+            if rohteil.isInside(punkt + normale * abstand, 1e-6, True) and rohteil.isInside(
+                punkt - normale * abstand, 1e-6, True
+            ):
                 return False
     return proben > 0
 
