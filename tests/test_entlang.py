@@ -1,12 +1,13 @@
 # Prüft „entlang fahren, in Zustellungen“ (schlichten3d_bahn: laengsrichtung, _im_umlauf, _ums_ende,
-# in_stufen) an einer ausgedachten Leiste 100 × 15 × 40 mit Dach (First längs X, Traufe 35, First 40)
-# und dem Torus Ø 12 R 3 – Manuel, 2026-11-28: „einfach entlang der schräge fahren“, „in einem U …
-# im gleichlauf“. Festgehalten (Durchsicht 2026-11-28 an seiner Leiste):
+# in_stufen) an einer ausgedachten Leiste 100 × 15 × 40 mit Dach (First längs X, Traufe 35,
+# First 40) und dem Torus Ø 12 R 3 – Manuel, 2026-11-28: „einfach entlang der schräge fahren“,
+# „in einem U … im gleichlauf“. Festgehalten (Durchsicht 2026-11-28 an seiner Leiste):
 # - Die Zeilen laufen längs X; keine Zeile, deren Fräser das Rohteil nicht einmal erreicht (die
 #   Zeilen auf y ±13,5 fuhren je Stufe 110–125 mm Luft im Arbeitsvorschub).
 # - Das U um das Ende: quer waagrecht, neben dem Rohteil mehr als freiwege.RAND weit weg – sonst
 #   fährt freiwege es im Arbeitsvorschub.
-# - in_stufen rechnet die Unterkante nur für die fertige Bahn (je Stufe das ganze Raster: 81 → 15 s).
+# - in_stufen rechnet die Unterkante nur für die fertige Bahn (je Stufe das ganze Raster:
+#   81 → 15 s).
 # - Kein Vorschub über dem Rohteil, alle Zustellungen unter der Oberkante.
 import math
 import os
