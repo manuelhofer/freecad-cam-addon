@@ -532,15 +532,20 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
-**Stand 2026-11-28 früh – laufende Workflows (Skripte unter ~/freecad_cam/wip/strategien/<thema>/):**
-- `vorgehen` (Zweig vorgehen): Bohrungen (bohren, wofür ein Bohrer da ist; je Größe ein Fräser; Passung mit
-  Vorbohren), schräge Flächen an der 3-Achs als Frage (schön = vorfräsen + abzeilen, auch Torus; schnell =
-  Fasenfräser; gekippt), Außenwand „Passung – erst vorfräsen“. Danach an Manuels „testteil schräge“ prüfen
-  (tests/gui/szenario_testteil_schraege.py liegt uneingecheckt in wt_f52, Teil in beispiele/): Torus Ø 12 R 3
-  muss die Schrägen abzeilen, 8 mm gespannt.
-- `av-teile2` (Zweig av-teile2): zweite Runde Alltagsteile.
+**Stand 2026-11-28 vormittags (0.401.0) – laufende Workflows (Skripte unter ~/freecad_cam/wip/strategien/<thema>/):**
+- `vorgehen` (Zweig vorgehen, Basis 48408e6c): Bohrungen (bohren, wofür ein Bohrer da ist; je Größe ein
+  Fräser; Passung mit Vorbohren), schräge Flächen an der 3-Achs als Frage (schön / schnell / gekippt),
+  Außenwand „Passung – erst vorfräsen“. Beim Übernehmen: „schön“ muss **entlang der Schräge** fahren
+  (schlichten3d: laengsrichtung, Umlauf, „Stufen“) statt 3D-Schruppen in Höhenlagen – Manuel, 2026-11-28:
+  „einfach entlang der schräge fahren“, „meistens mit einem radien fräser“.
+- `bahnen-durchsicht` (Zweig bahnen, Basis 7cd3cff8): Durchsicht aller Werkzeugwege mit dem Blick des
+  Fräsers (Abheben, Hin-und-her, Wackeln, Luft, Gegenlauf) über alle Teile und Strategien, Ursachen beheben
+  (Manuel: „muss ich das nun bei jedem teil … nachschauen????“). Bilder: ~/freecad_cam/wip/bilder/durchsicht/.
+- `av-teile2`: übernommen in 0.401.0.
 - **Danach zu bauen – Kehlnut** (P-2026-11-28-03): von oben mit einer Kugel kleiner als der Rinnenradius in
-  Stufen vorfräsen und längs abzeilen; Knopf, wenn die Kugel fehlt.
+  Stufen vorfräsen und längs abzeilen; Knopf, wenn die Kugel fehlt. Nachtrag Manuel, 2026-11-28: Mit einem
+  Radienfräser im Rinnenradius auch „vorfräsen mit etwas anderem, dann einmal durchfahren“ – ohne Vorfräsen
+  nur, wenn seine Werte eine Vollnut erlauben.
 
 **In Arbeit seit 2026-11-27 (zwei Workflows, Skripte in ~/freecad_cam/wip/strategien/<thema>/):**
 - Schräge Bohrung an der 5-Achs-Maschine: **erledigt in 0.397.1** (Ebene längs der Bohrungsachse).
