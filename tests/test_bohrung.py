@@ -740,12 +740,31 @@ for stand_ in (None, stand_mit(lambda q_, gx_, gy_: None)):
         (p.z for p in bahn_t.punkte if p.eilgang and math.hypot(p.x - 50, p.y - 30) < 11.0),
         default=math.inf,
     )
+    # Seit 2026-11-28 fährt die Bahn ohne Schlichtzug vom letzten Ring im Vorschub zur Mitte (dann
+    # hinauf, nicht an der fertigen Wand entlang) – der Torus nimmt dabei den Zapfen: Mit dem
+    # Materialstand weiß die Bohrung darunter das und fährt im Eilgang tiefer; im Material ist
+    # trotzdem kein Eilgang (im_material, abgefahren mit der Form).
+    zapfen_weg = stand_ is not None and any(
+        not p.eilgang and math.hypot(p.x - 50, p.y - 30) < 1e-3 and abs(p.z - 11.0) < 1e-6
+        for p in bahn_t.punkte
+    )
     pruefe(
-        not im_material and tiefste >= zapfen_ - 1e-6,
+        not im_material and (tiefste >= zapfen_ - 1e-6 or zapfen_weg),
         f"Torus in Senkung über Bohrung ({'mit' if stand_ else 'ohne'} Stand): Eilgang im "
         f"Material {im_material[:2]}, tiefster Eilgang {tiefste} unter dem Zapfen {zapfen_:.2f}",
     )
 
+
+# Ohne Schlichtzug (Aufmaß 0): Der letzte Ring liegt an der fertigen Wand – die Bahn fährt im
+# Vorschub zur Mitte, erst dort im Eilgang hinauf (Bahn-Durchsicht 2026-11-28; bis 0.406.0 strich
+# der Eilgang hinauf an der Wand entlang).
+bahn_o = bb.planen(werte_fuer(schlichten=False, aufmass=0.0), [bohrung_t])
+for vor, p in zip(bahn_o.punkte, bahn_o.punkte[1:], strict=False):
+    if p.eilgang and p.z > vor.z + 1e-6 and not vor.eilgang:
+        pruefe(
+            math.hypot(vor.x - 50.0, vor.y - 30.0) < 1e-6,
+            f"ohne Schlichtzug: hinauf bei ({vor.x:.2f}, {vor.y:.2f}), nicht in der Mitte",
+        )
 
 # Schlichtzüge nach dem Schruppen (Schneidenlänge 6: vier Züge in der durchgehenden Bohrung): Der
 # Eilgang hinauf zum ersten Zug geht aus der Mitte, nicht vom letzten Ring, an dem die Flanke ohne

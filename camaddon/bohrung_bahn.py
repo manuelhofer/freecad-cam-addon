@@ -723,6 +723,14 @@ def _bohrung(punkte, b, w, r, stand=None, geraeumt=(), kreise=None):
         kreise.append(_radius_schlichten(b, w, r))
         z_min = min(z_min, z_grund)
     letzter = punkte[-1]
+    if not letzter.eilgang and math.hypot(letzter.x - b.mitte[0], letzter.y - b.mitte[1]) > GLEICH:
+        # Ohne Schlichtzug endet die Bahn am letzten Ring – an der fertigen Wand (Aufmaß 0): erst
+        # im Vorschub zur Mitte, dann hinauf, wie nach dem Schlichtzug. Bis 0.406.0 strich der
+        # Eilgang hinauf an der Wand entlang (Bahn-Durchsicht 2026-11-28).
+        mitte = bn.Punkt(False, b.mitte[0], b.mitte[1], letzter.z)
+        laenge += bn.weg(letzter, mitte)
+        punkte.append(mitte)
+        letzter = mitte
     punkte.append(bn.Punkt(True, letzter.x, letzter.y, w.sicher))
     return laenge, len(lagen), umlaeufe, z_min
 
