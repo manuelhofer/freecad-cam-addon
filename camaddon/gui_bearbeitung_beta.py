@@ -1833,6 +1833,13 @@ class BetaPanel(BearbeitungPanel):
         nehmen“: Der Assistent schlägt für sie Flanke oder 3D-Schlichten vor). Gibt zurück, ob
         etwas gewählt ist."""
         self.aus_der_aufspannung()
+        davor = self._in_aufspannungen_davor()
+        if davor:
+            # Umgespannt: nicht noch einmal, was eine Aufspannung davor schon bearbeitet hat (am
+            # Winkel bis 0.398.0 alles noch einmal: Räumen 16 min, die zwei Ø 9 doppelt).
+            self.gewaehlte = [n for n in self.gewaehlte if n not in davor]
+            self._flaechen_zeigen()
+            self.vorschau_starten()
         if not self.gewaehlte:
             return False
         if self._fuenfachs():
@@ -1841,6 +1848,20 @@ class BetaPanel(BearbeitungPanel):
                 self.ganze_tasche()
         self._beta_tasche_ok.add(frozenset(self.gewaehlte))
         return True
+
+    def _in_aufspannungen_davor(self):
+        """Die Flächen, die in den Aufspannungen vor dieser (der Job hängt am ersten:
+        _an_grundjob_haengen) gewählt und angelegt wurden – ohne die, die dort nicht gingen und
+        deshalb hierher vorgewählt sind. Leer für jeden anderen Job."""
+        from . import n_eck as ne
+        from . import schwenken as sw
+
+        if self.job is None or not sw.ist_umspannen(self.job) or ne.ist_n_eck(self.job):
+            return set()
+        schon = set()
+        for davor in sw.folge_vor(self.job):
+            schon |= set(getattr(davor, EIGENSCHAFT_FLAECHEN, None) or ())
+        return schon - set(getattr(self, "_beta_rest_davor", None) or ())
 
     def _warum_ziele(self):
         """Womit es in diesem Schritt weitergeht – die Knöpfe oder die Liste, die noch fehlen."""
@@ -1941,6 +1962,42 @@ class BetaPanel(BearbeitungPanel):
             self.knopf_unten_waehlen.setChecked(False)  # der nächste Klick wählt wieder Flächen
         if hasattr(self, "_beta_seiten"):
             self._beta_knoepfe()
+
+    def _nullpunkt_setzen(self, job):
+        super()._nullpunkt_setzen(job)
+        self._an_grundjob_haengen(job)
+
+    def _an_grundjob_haengen(self, job):
+        """„Anlegen und Teil umspannen …“ / „Neue Aufspannung“: Der neue Job ist eine Aufspannung
+        des ersten (schwenken.ist_umspannen – Grundjob und Lage darin, wie die gekippt gespannten),
+        nach jeder Änderung der Lage neu. So beginnt sein Materialstand mit dem, was die
+        Aufspannungen davor übrig ließen, und das Einrichtblatt des ersten führt ihn mit. Bis
+        0.398.0 war es ein freier Job mit dem rohen Block: Am Winkel 80 × 60 × 60 räumte
+        Aufspannung 2 alles noch einmal (Räumen 16 min, Prüfen rechnerisch 14 min, das Material
+        war in Aufspannung 1 schon weg; Alltagsteile Runde 2, 2026-11-28)."""
+        grund = getattr(self, "_beta_grundjob", None)
+        if not self._beta_umspannen or grund is None or job is None or job is grund:
+            return
+        try:
+            if grund.Document.getObject(grund.Name) is None:
+                return
+            from . import schwenken as sw
+
+            # Die Verbindung ändert keine Bahn: Der Job soll danach nicht als „geändert“ dastehen
+            # (wie _am_job_merken) – sonst wartete alles, was auf ein sauberes Dokument wartet.
+            sauber = "Touched" not in job.State
+            sw._eigenschaften(job)
+            lage_grund = vr.modell(grund).Placement
+            lage = vr.modell(job).Placement
+            job.Grundjob = grund
+            # Ein Punkt im Job, in den Grundjob abgebildet (schwenken.lage_im_grundjob).
+            job.Ebene = lage_grund.multiply(lage.inverse())
+            job.Flaeche = self._unten or ""
+            sw.umspannen_setzen(job)
+            if sauber:
+                job.purgeTouched()
+        except Exception as fehler:  # noqa: BLE001 – dann ein freier Job wie bisher
+            FreeCAD.Console.PrintWarning(f"Beta: Aufspannung nicht verbunden: {fehler}\n")
 
     def _einziges_teil(self):
         """Das Teil des Dokuments, wenn es nur eines gibt: ein Körper mit Volumen, der zu nichts
@@ -2465,7 +2522,10 @@ class BetaPanel(BearbeitungPanel):
         sinnvoll … sollten wir austesten“): legt an wie „Anlegen“ und öffnet danach – wenn auch
         die Ebenen der Kette fertig sind – dasselbe Teil in einer neuen Aufspannung, vorgewählt die
         Flächen, die in dieser nicht zu erreichen sind."""
-        job = rw.grundjob_von(self.job)
+        from . import schwenken as sw
+
+        # Die dritte Aufspannung hängt wie die zweite am ersten Job (_an_grundjob_haengen).
+        job = self.job.Grundjob if sw.ist_umspannen(self.job) else rw.grundjob_von(self.job)
         rest = self._nicht_erreichbar()
         _UMSPANNEN.update({"job": job, "flaechen": rest})
         if self.accept() is False:
@@ -3695,6 +3755,12 @@ def neue_aufspannung(job, vorwahl=None):
     teil = vr.original(vr.modell(job))
     panel = BetaPanel(job.Document, (teil, None), neu=True, umspannen=True)
     panel._beta_vorwahl = list(vorwahl or [])
+    panel._beta_rest_davor = list(vorwahl or [])
+    from . import schwenken as sw
+
+    panel._beta_grundjob = job.Grundjob if sw.ist_umspannen(job) else rw.grundjob_von(job)
+    if panel.job is not None:
+        panel._an_grundjob_haengen(panel.job)
     FreeCADGui.Control.showDialog(panel)
     return panel
 

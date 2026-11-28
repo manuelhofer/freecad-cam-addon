@@ -169,6 +169,14 @@ def schritte(h):
     h.pruefe(unten in vorwahl and oben not in vorwahl and wand not in vorwahl, f"{vorwahl}")
     neu.unten_waehlen(oben)
     yield 1500
+    # Die neue Aufspannung hängt am ersten Job (Grundjob, Lage darin): Ihr Materialstand beginnt
+    # mit dem, was die erste übrig ließ, das Einrichtblatt führt beide (2026-11-28).
+    from camaddon import schwenken as sw
+
+    h.pruefe(
+        sw.ist_umspannen(neu.job) and neu.job.Grundjob == panel.job,
+        f"nicht an den ersten Job gehängt: {getattr(neu.job, 'Grundjob', None)!r}",
+    )
     neu.knopf_weiter.click()
     yield 2000
     h.pruefe(neu.seite() == 1, f"Seite {neu.seite()}")

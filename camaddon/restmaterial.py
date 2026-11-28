@@ -1484,6 +1484,41 @@ def _werkzeug_von_oben(abfahrt, nummer, letzte=False):
     return richtung[2] < -1.0 + 1e-6
 
 
+def _anfang_umgespannt(job, quader):
+    """Die Höhen am Anfang (je Zelle des Quaders) für einen umgespannten Job
+    (schwenken.ist_umspannen): was die Aufspannungen davor übrig ließen – der Materialstand vor
+    seiner ersten Operation, in seiner Lage. None für jeden anderen Job. Bis 0.398.0 begann das
+    Prüfen jeder Aufspannung beim vollen Block: Am Winkel stand nach der zweiten „0,00 … 49,00 mm
+    rot“, obwohl die erste das Material schon geräumt hatte (Alltagsteile Runde 2, 2026-11-28)."""
+    from . import schwenken as sw
+
+    if not sw.ist_umspannen(job):
+        return None
+    try:
+        from . import materialstand as mst
+
+        ops = mst.operationen_vor(job)
+        stand = mst.fuer(job, vor=ops[0]) if ops else None
+    except Exception:  # noqa: BLE001 – ohne Stand wie bisher: der volle Block
+        return None
+    if stand is None:
+        return None
+    q = stand.quader
+    if len(q.x) < 2 or len(q.y) < 2:
+        return None
+    i = np.clip(np.rint((quader.x - q.x[0]) / (q.x[1] - q.x[0])).astype(int), 0, len(q.x) - 1)
+    j = np.clip(np.rint((quader.y - q.y[0]) / (q.y[1] - q.y[0])).astype(int), 0, len(q.y) - 1)
+    h = q.h[np.ix_(i, j)]
+    aussen = (
+        (quader.x[:, None] < q.x[0] - 1e-6)
+        | (quader.x[:, None] > q.x[-1] + 1e-6)
+        | (quader.y[None, :] < q.y[0] - 1e-6)
+        | (quader.y[None, :] > q.y[-1] + 1e-6)
+    )
+    h = np.where(aussen | ~np.isfinite(h), quader.z_von, h)
+    return np.clip(h, quader.z_von, quader.z_bis)
+
+
 def fuer_quader(abfahrt, job, am_werkstueck):
     """Der Abtrag im Quader für diesen Job – oder None, wenn das Rohteil kein Kasten ist (aus
     dem Modell oder mit Maßen), eine Rundachse fährt, oder ein Werkzeug nicht senkrecht von
@@ -1578,6 +1613,10 @@ def fuer_quader(abfahrt, job, am_werkstueck):
         netz = vf.vernetze(form, hf.VORSCHAU_TOLERANZ).netz
         oben = hf.hoehen(netz, quader.x, quader.y)
         quader.anfang = np.where(np.isfinite(oben), oben, quader.z_von)
+        quader.zuruecksetzen()
+    anfang = _anfang_umgespannt(job, quader)
+    if anfang is not None:
+        quader.anfang = anfang if quader.anfang is None else np.minimum(quader.anfang, anfang)
         quader.zuruecksetzen()
     from . import entgraten3d as e3op
     from .entgraten import eindringtiefe, ist_entgraten

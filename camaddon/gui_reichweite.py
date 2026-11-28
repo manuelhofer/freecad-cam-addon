@@ -473,7 +473,11 @@ def gewaehlter_job(jobs):
     offenen Dokument – oder None. Ist ein Teil angeklickt, das in mehreren Jobs steckt (zwei
     Aufspannungen), der davon, an dem zuletzt gearbeitet wurde."""
     for objekt in FreeCADGui.Selection.getSelection("*"):
-        treffer = [job for job in jobs if objekt is job or job in objekt.InListRecursive]
+        if any(objekt is job for job in jobs):
+            # Der Job selbst: er, nicht eine Aufspannung, die über „Grundjob“ an ihm hängt (sie
+            # steht in seiner InListRecursive – geprüft wurde sonst die zweite statt der ersten).
+            return objekt
+        treffer = [job for job in jobs if job in objekt.InListRecursive]
         if treffer:
             return _zuletzt(treffer) or treffer[0]
     return None
