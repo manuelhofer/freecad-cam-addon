@@ -653,6 +653,78 @@ def _hals(form, nummer, index):
     return min(gefunden, key=lambda nut: nut.radius) if gefunden else None
 
 
+GABEL_WAENDE = 200  # so viele Wände hat der Umriss höchstens, in dem _gabel ein Paar sucht
+
+
+def _gabel(form, nummer, index):
+    """Ein Schlitz durch das Teil (eine Gabel) – None, wenn die Wand `nummer` zu keinem gehört:
+    Seine Wände reichen bis zur Unterkante des Teils und hängen dort mit den Außenwänden zu EINER
+    geschlossenen Kontur zusammen, deshalb fand ihn weder _offene_nut noch _hals (Zweifler zu den
+    Nut-Wegen, 2026-11-28: Block 80 × 40 × 20, Schlitz 12 breit, runder Grund R 6 – es wurde gar
+    nichts gefräst). Gesucht: zwei ebene Wände des Umrisses, parallel, die freien Seiten
+    zueinander, am geschlossenen Ende ein Halbkreis mit dem halben Abstand (oder an beiden Enden
+    offen) – _offene_nut prüft, dass hinter dem offenen Ende Luft ist. Ein eckiges Ende (Wand quer)
+    bleibt Kontur wie bisher: Ein runder Fräser fährt es nicht aus. Eine Ausklinkung, kürzer als
+    breit, auch."""
+    import Part
+
+    flaechen = form.Faces
+    if len(flaechen) > HALS_HOECHSTENS:
+        return None
+    start = flaechen[nummer]
+    if not kb.ist_wand(start) or abs(start.BoundBox.ZMin - form.BoundBox.ZMin) > kb.NAH:
+        return None
+    eigene = _waende_der_nut(form, nummer, index)
+    if not eigene or len(eigene) > GABEL_WAENDE or nummer not in eigene:
+        return None
+    normalen = {i: _ebene_normale(flaechen[i]) for i in eigene}
+
+    def nachbarn(i):
+        ergebnis = set()
+        for kante in flaechen[i].Edges:
+            for nachbar in form.ancestorsOfType(kante, Part.Face):
+                j = index.get(nachbar.hashCode())
+                if j is not None and j != i and j in normalen:
+                    ergebnis.add(j)
+        return ergebnis
+
+    # Die Wände, an denen der Schlitz hängen kann: die angeklickte, ist sie rund, ihre Nachbarn.
+    kandidaten = [nummer] if normalen[nummer] is not None else sorted(nachbarn(nummer))
+    for i in kandidaten:
+        n = normalen.get(i)
+        if n is None:
+            continue
+        p = flaechen[i].Vertexes[0].Point
+        for j in eigene:
+            m = normalen[j]
+            if j == i or m is None or abs(m[0] + n[0]) + abs(m[1] + n[1]) > HALS_PARALLEL:
+                continue
+            q = flaechen[j].Vertexes[0].Point
+            abstand = (q.x - p.x) * n[0] + (q.y - p.y) * n[1]
+            if abstand <= GLEICH:
+                continue  # die Wand liegt nicht vor der freien Seite: außen, kein Schlitz
+            # Am geschlossenen Ende: der Halbkreis, der beide verbindet.
+            rund = [
+                k
+                for k in nachbarn(i) & nachbarn(j)
+                if normalen[k] is None
+                and flaechen[k].Surface.__class__.__name__ == "Cylinder"
+                and abs(float(flaechen[k].Surface.Radius) - abstand / 2) <= 1e-3
+            ]
+            try:
+                konturen = kb.konturen(form, [f"Face{k + 1}" for k in sorted({i, j, *rund})])
+            except ValueError:
+                continue
+            nut = _offene_nut(form, konturen, durch_erlaubt=True)
+            if (
+                nut is not None
+                and nut.gesamtlaenge >= 2.0 * nut.radius - GLEICH
+                and f"Face{nummer + 1}" in nut.waende
+            ):
+                return nut
+    return None
+
+
 def _kreis_der_kontur(kontur):
     """((mx, my), Radius, Winkel von, Winkel bis) – wenn alle Unterkanten der Kontur auf einem
     Kreis liegen (auch in Stücken); bis > von, der Bogen dazwischen gegen den Uhrzeigersinn.
@@ -968,6 +1040,8 @@ def _nut_der_flaeche(form, name, schluessel, index):
         gefunden = _offene_nut(form, konturen)
     if gefunden is None and nummern and nummern[0] < ft.anzahl(form):
         gefunden = _hals(form, nummern[0], index)
+    if gefunden is None and nummern and nummern[0] < ft.anzahl(form):
+        gefunden = _gabel(form, nummern[0], index)
     if len(_GEMERKT) >= _GEMERKT_HOECHSTENS:
         _GEMERKT.clear()
     _GEMERKT[eintrag] = gefunden
@@ -1159,11 +1233,15 @@ def _lagen_bei(punkte, nut, w, r_l, oben, z_ende, uhr, bei):
 
 def voll_ap(durchmesser, vollnut_ap=0.0, schneidenlaenge=0.0):
     """So tief darf ein Fräser in voller Breite schneiden (mm): das ap seines Einsatzes „Vollnut“
-    (werkzeuge.VOLLNUT), ohne ihn VOLLNUT_AP · D wie die Nut (_vollnut_ap), höchstens die
-    Schneide. Für Kontur und Räumen, wo eine Bahn in voller Breite schneidet (ein Schlitz, so
-    breit wie der Fräser; Manuel, 2026-11-28, zum Hals der T-Nut 12 × 14 mit Ø 12: „14 tief auf
-    einmal wird er nicht packen“)."""
-    ap = float(vollnut_ap) if vollnut_ap and vollnut_ap > 0 else VOLLNUT_AP * float(durchmesser)
+    (werkzeuge.VOLLNUT), höchstens VOLLNUT_AP · D und die Schneide – genau wie die Nut selbst
+    (_vollnut_ap) und die Lagenzahl der Frage (BearbeitungPanel._nut_lagen). Bis zum Zweifler
+    (2026-11-28) nahm die Kontur ein Katalog-ap 1 · D ungekürzt: am Hals 12 × 14 mit Ø 12 Lagen
+    von 7,5 mm voll, die Nut 6. Für Kontur und Räumen, wo eine Bahn in voller Breite schneidet
+    (ein Schlitz, so breit wie der Fräser; Manuel, 2026-11-28, zum Hals der T-Nut 12 × 14 mit
+    Ø 12: „14 tief auf einmal wird er nicht packen“)."""
+    ap = VOLLNUT_AP * float(durchmesser)
+    if vollnut_ap and vollnut_ap > 0:
+        ap = min(ap, float(vollnut_ap))
     if schneidenlaenge and schneidenlaenge > 0:
         ap = min(ap, float(schneidenlaenge))
     return ap

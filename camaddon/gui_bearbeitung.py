@@ -2596,6 +2596,15 @@ class _SchlichtenDanach(_Strategie):
             ),
         )  # fmt: skip
 
+    def haken_umgeschaltet(self, block, feld, an):
+        """„Passung“ an/aus: Ohne eigene Wahl richtet sich „Wie soll die Nut werden?“ danach
+        (BearbeitungPanel._nut_vorbelegt) – Fräser und Aufmaß der Nut neu."""
+        panel = block.panel
+        if feld != "passung" or panel.job is None or panel._fuellt:
+            return
+        if panel._weg.get("nut") is None:
+            panel._nut_werkzeuge(vr.modell(panel.job).Shape)
+
     def vorgeschlagen(self, form, gewaehlte):
         return False  # von Hand, wenn das Räumen Aufmaß lässt
 
@@ -7363,11 +7372,14 @@ class _Block:
             d = math.floor(bis * 10.0 + 1e-9) / 10.0
         *_rohteil, oben = pf.rohteil_von_oben(self.panel.job)
         tiefe = max(oben - e[2] for e in (bahn.eintauchen or [(0, 0, oben)]))
-        text = tr(
-            "ba.nut.vorbohren.fehlt",
-            von=groesse_zeigen(von, einheiten.LAENGE, 1) or "0",
-            bis=groesse_zeigen(bis, einheiten.LAENGE, 1) or "0",
-        )
+        von_t = groesse_zeigen(von, einheiten.LAENGE, 1) or "0"
+        bis_t = groesse_zeigen(bis, einheiten.LAENGE, 1) or "0"
+        if von_t == bis_t:
+            # Ein Maß (die Vollnut ohne Aufmaß: der Bohrer so groß wie der Fräser) – nicht
+            # „Ø 12 bis 12“ (Zweifler, Szenario nut_wege, 2026-11-28).
+            text = tr("ba.nut.vorbohren.fehlt_ein", d=bis_t)
+        else:
+            text = tr("ba.nut.vorbohren.fehlt", von=von_t, bis=bis_t)
         knopf_ = tr("ba.raeumen.vorbohren.anlegen", d=groesse_zeigen(d, einheiten.LAENGE, 1) or "0")
         self.angebot.zeigen(text, [(knopf_, lambda: self.panel._vorbohrer_anlegen(d, tiefe))])
 
@@ -10924,13 +10936,20 @@ class BearbeitungPanel:
         self._nut_breit_merk = (schluessel, beste)
         return beste
 
-    @staticmethod
-    def _nut_vorbelegt(breit):
-        """Der Weg ohne Wahl: „mit Aufmaß“, wenn ein kleinerer Fräser da ist – so fräst das Addon
-        eine Nut ohnehin (Aufmaß an der Wand, „Schlichten danach“ mit Messstopp; Manuel,
-        2026-10-17: „schruppen, messen, schlichten … ist meist der Ablauf“); sonst der passende
-        in Zustellungen."""
-        return "klein" if breit[2] is not None else "passend"
+    def _nut_passung(self):
+        """Soll es passen – ist bei „Schlichten danach“ „Passung – erst vorfräsen“ angehakt?"""
+        haken = self.schlichten_danach.haken_felder.get("passung")
+        return bool(haken is not None and haken.isChecked())
+
+    def _nut_vorbelegt(self, breit):
+        """Der Weg ohne Wahl: der passende Fräser in Zustellungen – so fräste das Addon eine Nut
+        in Fräserbreite bis 0.407 (der Ø 12 in der Nut 12,1 in voller Breite). „Mit Aufmaß“ nur,
+        wenn ein kleinerer Fräser da ist UND es passen soll (Manuel, 2026-11-28: „vor allem
+        wenn's passen muss kann man das mit Aufmaß erstmal fahren dann messen dann aufnfetig
+        mass fahren“). Bis zum Zweifler galt „klein“, sobald ein kleinerer im Magazin war: An
+        drei Nuten 12,1/13/15 × 14 wurden aus 10 min 32, an der Leiste mit T-Nut aus knapp 3
+        etwa 11 – still, ohne dass jemand Passung wollte."""
+        return "klein" if breit[2] is not None and self._nut_passung() else "passend"
 
     def _nut_weg(self, form):
         """Der Weg der Frage, der gilt – None ohne Nut so breit wie ein Fräser. „Klein“ nur mit

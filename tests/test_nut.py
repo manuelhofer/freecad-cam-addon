@@ -587,11 +587,54 @@ pruefe(
     f"Hals keine Nut: {hals_nuten}",
 )
 pruefe(nb.schmal(leiste, hals, 12.0) and not nb.schmal(leiste, hals, 5.0), "schmal falsch")
-pruefe(abs(nb.voll_ap(12.0) - 6.0) < 1e-9 and nb.voll_ap(12.0, 13.2, 10.0) == 10.0, "voll_ap")
+# voll_ap rechnet wie _vollnut_ap: das ap des Einsatzes, höchstens VOLLNUT_AP · D und die Schneide
+# (Zweifler 2026-11-28: ein Katalog-ap 13,2 galt in der Kontur ungekürzt).
+pruefe(
+    abs(nb.voll_ap(12.0) - 6.0) < 1e-9
+    and abs(nb.voll_ap(12.0, 13.2, 10.0) - 6.0) < 1e-9
+    and abs(nb.voll_ap(12.0, 4.0, 10.0) - 4.0) < 1e-9
+    and abs(nb.voll_ap(12.0, 0.0, 5.0) - 5.0) < 1e-9,
+    f"voll_ap {nb.voll_ap(12.0, 13.2, 10.0)}",
+)
 bohrung_l = flaeche(leiste, lambda b, f: isinstance(f.Surface, Part.Cylinder))
 aussen = flaeche(leiste, lambda b, f: abs(b.ZMin) < 1e-6 and abs(b.ZMax - 40) < 1e-6)
 pruefe(not nb.nuten(leiste, bohrung_l), "Bohrung als Nut erkannt")
 pruefe(not any(nb.nuten(leiste, [n]) for n in aussen), "Außenwand als Nut erkannt")
+# Ein Schlitz durch das Teil (Gabel): Seine Wände gehen unten in die Außenwände über – eine
+# geschlossene Kontur, die weder _offene_nut noch _hals fand (Zweifler 2026-11-28: am Block
+# 80 × 40 × 20 mit Schlitz 12 breit, rundem Grund R 6 wurde gar nichts gefräst). Mit rundem Ende
+# eine offene Nut (durch), von jeder ihrer Wände aus; ein eckiges Ende, eine Ausklinkung kürzer als
+# breit und die Außenwände bleiben keine Nut.
+gabel = Part.makeBox(80, 40, 20).cut(Part.makeBox(40, 12, 22, V(46, 14, -1)))
+gabel = gabel.cut(Part.makeCylinder(6, 22, V(46, 20, -1))).removeSplitter()
+schlitz = flaeche(gabel, lambda b, f: b.YMin >= 14 - 1e-6 and b.YMax <= 26 + 1e-6 and b.ZLength > 1)
+pruefe(len(schlitz) == 3, f"Gabel: Wände {schlitz}")
+for name in schlitz:
+    gefunden = nb.nuten(gabel, [name])
+    pruefe(
+        len(gefunden) == 1
+        and gefunden[0].durch
+        and gefunden[0].offen_b
+        and not gefunden[0].offen_a
+        and abs(gefunden[0].radius - 6.0) < 1e-6
+        and abs(gefunden[0].a[0] - 46.0) < 1e-6
+        and abs(gefunden[0].b[0] - 80.0) < 1e-6
+        and set(gefunden[0].waende) == set(schlitz),
+        f"Gabel {name}: {gefunden}",
+    )
+aussen_g = flaeche(gabel, lambda b, f: b.YMax < 14 or b.YMin > 26 or b.XMax < 40)
+pruefe(aussen_g and not any(nb.nuten(gabel, [n]) for n in aussen_g), "Gabel: Außenwand als Nut")
+eckig = Part.makeBox(80, 40, 20).cut(Part.makeBox(41, 12, 22, V(40, 14, -1))).removeSplitter()
+pruefe(
+    not any(nb.nuten(eckig, [f"Face{i + 1}"]) for i in range(len(eckig.Faces))),
+    "Gabel mit eckigem Ende als Nut erkannt",
+)
+kerbe = Part.makeBox(80, 60, 20).cut(Part.makeBox(20, 30, 22, V(70, 15, -1)))
+kerbe = kerbe.cut(Part.makeCylinder(15, 22, V(70, 30, -1))).removeSplitter()
+pruefe(
+    not any(nb.nuten(kerbe, [f"Face{i + 1}"]) for i in range(len(kerbe.Faces))),
+    "Ausklinkung (kürzer als breit) als Nut erkannt",
+)
 # Mit dem Ø 12 in voller Breite: je Lage höchstens VOLLNUT_AP · D = 6 tief, unten 0,5 in den Kopf.
 w_hals = werte(oben=41.0, sicher=46.0, aufmass=0.0, schlichten=False)
 bahn_hals = nb.planen(w_hals, hals_nuten)

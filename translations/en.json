@@ -2840,6 +2840,7 @@
     "ba.nut.vorbohren.kein_bohrer": "with a drill from Ø {d} in the magazine",
     "ba.nut.vorbohren.senkrecht": "– the slot plunges straight in there.",
     "ba.nut.vorbohren.fehlt": "For pre-drilling there is no drill Ø {von} to {bis} in the magazine.",
+    "ba.nut.vorbohren.fehlt_ein": "For pre-drilling there is no drill Ø {d} in the magazine.",
     "nt.eigenschaft.wellen": "Every second arc cuts back, conventional, instead of returning across at fast feed",
     "nt.eigenschaft.nur_schlichten": "Only the walls to size – the groove is already cleared (finishing afterwards in a ring groove)",
     "nt.eigenschaft.schlichtrest": "This much stays on the walls after the finishing pass – the first of two equal finishing cuts with measuring in between (0: to size).",

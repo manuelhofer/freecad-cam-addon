@@ -670,7 +670,9 @@ hals_t = [
     for i, f in enumerate(job_t.Model.Group[0].Shape.Faces)
     if f.BoundBox.YLength < 1e-6 and abs(f.BoundBox.ZMin - 26) < 1e-6
 ]
-for voll_ap, hoechstens in ((0.0, 6.0), (12.0, 12.0)):
+# Ein Katalog-ap 1 · D (12) gilt höchstens mit VOLLNUT_AP · D (6) wie in der Nut; ein kleineres
+# (4) gilt, wie es ist.
+for voll_ap, hoechstens in ((0.0, 6.0), (12.0, 6.0), (4.0, 4.0)):
     bahn_t = ko.vorschau(
         job_t, job_t.Model.Group, ff.von_werkzeug(schaft), ap, ae, 0.3, True, hals_t,
         schneidenlaenge=26.0, voll_ap=voll_ap,

@@ -2840,6 +2840,7 @@
     "ba.nut.vorbohren.kein_bohrer": "mit einem Bohrer ab Ø {d} im Magazin",
     "ba.nut.vorbohren.senkrecht": "– dort taucht die Nut senkrecht ein.",
     "ba.nut.vorbohren.fehlt": "Zum Vorbohren fehlt ein Bohrer Ø {von} bis {bis} im Magazin.",
+    "ba.nut.vorbohren.fehlt_ein": "Zum Vorbohren fehlt ein Bohrer Ø {d} im Magazin.",
     "nt.eigenschaft.wellen": "Jeder zweite Bogen schneidet zurück, im Gegenlauf, statt quer im Schnellvorschub zurückzufahren",
     "nt.eigenschaft.nur_schlichten": "Nur die Wände auf Maß – die Nut ist schon geräumt (Schlichten danach an der Ringnut)",
     "nt.eigenschaft.schlichtrest": "So viel lässt der Schlichtgang an den Wänden stehen – der erste von zwei gleichen Schlichtschnitten mit Messen dazwischen (0: auf Maß).",

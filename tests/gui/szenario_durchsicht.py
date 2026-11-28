@@ -203,6 +203,11 @@ def schritte(h):
     Gui.SendMsgToActiveView("ViewFit")
     yield 800
     h.bild("3_vorschau")
+    # Erst fertig rechnen lassen: Solange die Zeiten noch kommen, ist „Anlegen“ grau (an der Gabel
+    # z_gabel stand es nach 18 s noch auf „Rechnet noch“).
+    yield from h.warte_auf(
+        lambda: gerechnet(panel) and "Rechnet noch" not in panel.uebersicht_text.text(), 120000
+    )
     if not panel.knopf_fertig.isEnabled():
         log("ANLEGEN GRAU:", _klar(panel.anlegen_text.text()))
         h.pruefe(False, "Anlegen grau")

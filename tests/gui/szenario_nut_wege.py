@@ -6,12 +6,14 @@
 # schneiden tiefe eine Leergang fahren kann bei dem Mass was man messen will“).
 # Leiste 150 × 50 × 40: T-Nut längs (Hals 12 breit, 14 tief, z 26 … 40; Kopf 21 breit darunter)
 # und eine Passfedernut 12 × 50, 6 tief daneben. Starterkiste und ein VHM Ø 8.
-# 1. „Alles vorschlagen“: Der Hals ist eine Nut (keine Kontur), die Frage steht da, „mit einem
-#    kleineren Fräser, mit Aufmaß“ vorgewählt (Ø 8), „Schlichten danach“ mit Messstopp und
-#    Leergang. „Passend“ gewählt: Nut mit dem Ø 12 ohne Aufmaß, kein „Schlichten danach“.
+# 1. „Alles vorschlagen“: Der Hals ist eine Nut (keine Kontur), die Frage steht da, ohne Passung
+#    „Passend“ vorgewählt (Ø 12). „Mit einem kleineren Fräser, mit Aufmaß“ gewählt: Ø 8,
+#    „Schlichten danach“ mit Messstopp und Leergang. Wieder „Passend“: Nut mit dem Ø 12 ohne
+#    Aufmaß, kein Messstopp.
 # 2. „Passend“ angelegt: In der Durchsicht schneidet die Nut nirgends tiefer als 6 mm in voller
 #    Breite (VOLLNUT_AP · D), nichts ins Fertigteil.
-# 3. „Klein“ angelegt: Nut T… (Ø 8) → Leergang → Messstopp → Wände auf Maß; der Leergang liegt am
+# 3. Mit „Passung – erst vorfräsen“ ist „klein“ vorgewählt; angelegt: Nut T… (Ø 8) → Leergang →
+#    Messstopp → Wände auf Maß; der Leergang liegt am
 #    Hals genau beim Aufmaß (Mitte 4,3 neben der Wand), nicht tiefer als die Wand; der Messstopp
 #    nennt die Breite 11,4.
 # 4. Ohne kleineren Fräser (nur Ø 12 und Planfräser): „klein“ grau, darunter der Satz und
@@ -196,10 +198,17 @@ def schritte(h):
         "die Kontur fährt den Hals der T-Nut (in voller Breite)",
     )
     frage = panel.frage_nut
-    zustand = zeigen(panel, "1 klein")
+    # Ohne „Passung“ vorbelegt wie bis 0.407: der passende Ø 12 in Zustellungen (Zweifler
+    # 2026-11-28 – „klein“ machte aus knapp 3 min an der Leiste still etwa 11).
+    zustand = zeigen(panel, "1 vorbelegt")
     h.pruefe(not frage.widget.isHidden(), "keine Frage „Wie soll die Nut werden?“")
-    h.pruefe(zustand["klein"][1], "„Mit einem kleineren Fräser“ nicht vorgewählt")
-    h.pruefe(zustand["passend"][0], "„Passend“ nicht wählbar")
+    h.pruefe(zustand["passend"][1], "ohne Passung „Passend“ nicht vorgewählt")
+    h.pruefe(zustand["klein"][0], "„Mit einem kleineren Fräser“ nicht wählbar")
+    fraeser = panel.nut.fraeser()
+    h.pruefe(fraeser is not None and fraeser.durchmesser == 12.0, f"vorbelegt: Nut mit {fraeser}")
+    yield from waehlen(panel, "klein")
+    zustand = zeigen(panel, "1 klein")
+    h.pruefe(zustand["klein"][1], "„Mit einem kleineren Fräser“ nicht gewählt")
     fraeser = panel.nut.fraeser()
     h.pruefe(fraeser is not None and fraeser.durchmesser == 8.0, f"Nut mit {fraeser}")
     danach = panel.schlichten_danach
@@ -257,7 +266,13 @@ def schritte(h):
     if panel is None:
         return
     hals = hals_waende(panel)
-    zeigen(panel, "3 klein")
+    # Mit „Passung – erst vorfräsen“ ist „klein“ vorbelegt (_nut_vorbelegt).
+    panel.schlichten_danach.haken_felder["passung"].setChecked(True)
+    yield 1500
+    yield from h.warte_auf(lambda: gerechnet(panel), 600000)
+    yield 3000
+    zustand = zeigen(panel, "3 klein")
+    h.pruefe(zustand["klein"][1], "3: mit Passung „klein“ nicht vorgewählt")
     neu = yield from anlegen(panel, doc, 3)
     namen = [o.Label for o in neu]
     i_nut = next((i for i, o in enumerate(neu) if nu.ist_nut(o)), None)
