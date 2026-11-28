@@ -215,6 +215,13 @@ class Entgratwerte:
     halter: float = 0.0  # wie bei vierachs_bahn.Schruppwerte
     gleichlauf: bool = True  # im Gleichlauf für M3 (spindel.fuer_m3); False: andersherum
     netz_hoehe: float = 0.0  # wie bei vierachs_bahn.Schruppwerte (vierachs_bahn.mit_netz_hoehe)
+    # Die Ränder von Querbohrungen, die der Kugelfräser bei stehender Rundachse mit der Querachse
+    # umfährt ([Bohrungsrand], bohrungsraender()) – außen von oben, innen durch die Bohrung.
+    raender: tuple = ()
+    # Hals über der Kugel (mm Radius; None: so dick wie die Kugel – kein Lollipop) und seine Länge
+    # (0: unbekannt): Am inneren Rand steht der Hals in der Bohrung.
+    hals: float = None
+    hals_laenge: float = 0.0
 
 
 @dataclass
@@ -226,6 +233,197 @@ class Entgratbahn:
     ausgelassen: int  # so viele Kanten erreicht der Fräser nirgends
     laenge: float  # mm im Vorschub an den Kanten
     hinten_frei: float = 0.0  # wie bei vierachs_bahn.Bahn
+    raender: int = 0  # so viele Ränder von Querbohrungen fährt sie (bohrungsraender)
+    # Warum ein Rand ausblieb: [(Kanten, Satz)] – der Satz sagt, was fehlt (rand_punkte).
+    rand_aus: tuple = ()
+
+
+# --- Ränder von Querbohrungen: mit dem Kugelfräser rundum, die Rundachse steht -----------------
+# Forum (FreeCAD, deutsch, 2026-11-23, „mit CAM Workbench Bohrungen entgraten an Drehteil“): „an
+# einem Drehteil radiale Bohrungen mittels Kugelfräser am Innen- und AussenØ zu entgraten …
+# natürlich mit C-Y Achse“ – Manuel, 2026-11-28: „diese Aufgabenstellung bitte möglich machen …
+# mit einem runden Fräser“. Mit drehender Rundachse (wie die anderen Kanten) bricht die Kugel den
+# äußeren Rand; den inneren erreicht sie so nie (er liegt im Schatten). Hier steht die Rundachse
+# auf der Bohrung, das Werkzeug in ihrer Achse, und Längs- und Querachse fahren mit der Höhe den
+# Rand ab (eine Sattelkurve): außen von oben, innen mit einem Lollipop durch die Bohrung hindurch
+# von unten gegen die Kante.
+
+RAND_LUFT = 0.2  # mm – so viel Luft brauchen Kugel und Hals zur Wand der Bohrung
+RAND_SCHRITT = 0.5  # mm – höchstens so weit liegen die Punkte auf dem Rand auseinander
+
+
+@dataclass(frozen=True)
+class Bohrungsrand:
+    """Der Rand einer Querbohrung am Mantel oder an der Innenbohrung des Drehteils."""
+
+    kanten: tuple  # („Edge7“, …) – die Kanten des Modells, aus denen er besteht (Naht: zwei)
+    a: float  # mm – wo die Achse der Bohrung längs liegt
+    phi: float  # Grad – dorthin stellt die Rundachse die Öffnung dem Werkzeug zu
+    radius: float  # mm – der Bohrung
+    mantel: float  # mm – Radius des Zylinders um die Stangenachse, den sie schneidet
+    innen: bool  # der Rand an der Innenbohrung (die Kugel kommt durch die Bohrung von außen)
+    aussen: float  # mm – so weit außen (Radius) beginnt die Bohrung auf dieser Seite
+
+
+def bohrungsraender(form, laengs, radial, kanten_):
+    """([Bohrungsrand], [Kante]): aus den Kanten `kanten_` (kanten()) die Ränder von
+    Querbohrungen – eine Zylinderfläche, deren Achse die Stangenachse rechtwinklig schneidet,
+    trifft einen Zylinder um die Stangenachse (Mantel oder Innenbohrung) – und die übrigen
+    Kanten. Die beiden Hälften an der Naht eines Zylinders sind ein Rand."""
+    from . import vierachs_flaechen as vf
+
+    l_, u_, v_ = vh.rahmen(laengs, radial)
+    flaechen = form.Faces
+    gefunden = OrderedDict()
+    rest = []
+    for kante in kanten_:
+        rand = None
+        nummern = vf.nummern(kante.flaechen)
+        if len(nummern) == 2:
+            for loch, anderer in (nummern, nummern[::-1]):
+                rand = _rand_von(flaechen[loch], flaechen[anderer], kante, l_, u_, v_)
+                if rand is not None:
+                    schluessel = (loch, anderer, round(rand[1], 3))
+                    break
+        if rand is None:
+            rest.append(kante)
+            continue
+        eintrag = gefunden.setdefault(schluessel, [[], rand])
+        eintrag[0].append(kante.name)
+    raender = [
+        Bohrungsrand(tuple(namen), a, phi, radius, mantel, innen, aussen)
+        for namen, (a, phi, radius, mantel, innen, aussen) in gefunden.values()
+    ]
+    return raender, rest
+
+
+def _rand_von(loch, anderer, kante, l_, u_, v_):
+    """(a, φ, Radius, Mantelradius, innen, außen) – wenn `loch` eine Querbohrung ist und `anderer`
+    ein Zylinder um die Stangenachse; sonst None."""
+    f_loch, f_and = loch.Surface, anderer.Surface
+    if type(f_loch).__name__ != "Cylinder" or type(f_and).__name__ != "Cylinder":
+        return None
+    h = np.array([f_loch.Axis.x, f_loch.Axis.y, f_loch.Axis.z], dtype=float)
+    c = np.array([f_loch.Center.x, f_loch.Center.y, f_loch.Center.z], dtype=float)
+    if abs(float(h @ l_)) > 1e-6:
+        return None  # nicht rechtwinklig zur Stange
+    if abs(float(c @ np.cross(l_, h))) > 1e-4:
+        return None  # geht an der Stangenachse vorbei
+    g = np.array([f_and.Axis.x, f_and.Axis.y, f_and.Axis.z], dtype=float)
+    m = np.array([f_and.Center.x, f_and.Center.y, f_and.Center.z], dtype=float)
+    if abs(abs(float(g @ l_)) - 1.0) > 1e-6 or np.linalg.norm(m - l_ * float(m @ l_)) > 1e-4:
+        return None  # kein Zylinder um die Stangenachse
+    mantel, radius = float(f_and.Radius), float(f_loch.Radius)
+    if radius >= mantel - 1e-6:
+        return None
+    seite = float(np.mean(kante.punkte @ h))
+    if abs(seite) < 1e-6:
+        return None
+    d = h if seite > 0 else -h
+    # Innen: die Außennormale des anderen Zylinders zeigt an der Kante zur Stangenachse.
+    p = kante.punkte[len(kante.punkte) // 2]
+    import FreeCAD
+
+    ort = FreeCAD.Vector(*[float(x) for x in p])
+    normale = anderer.normalAt(*f_and.parameter(ort))
+    quer = p - l_ * float(p @ l_)
+    innen = float(np.array([normale.x, normale.y, normale.z]) @ quer) < 0
+    ecken = np.array([[e.X, e.Y, e.Z] for e in loch.Vertexes], dtype=float)
+    aussen = float((ecken @ d).max()) if len(ecken) else mantel
+    phi = math.degrees(math.atan2(float(d @ v_), float(d @ u_)))
+    return float(c @ l_), phi, radius, mantel, innen, max(aussen, mantel)
+
+
+def _rand_abstand(kugel, breite, cos_halb, sin_halb):
+    """So weit (mm) steht die Mitte der Kugel auf der Winkelhalbierenden vor der Kante, damit der
+    Kantenbruch auf beiden Flächen `breite` breit wird: breite = √(R² − d² cos²) − d sin (der
+    Schnittkreis in der Fläche, weniger so weit, wie sein Fußpunkt vor der Kante liegt)."""
+    unten = np.zeros_like(cos_halb)
+    oben = kugel / np.maximum(cos_halb, 1e-9)
+    for _ in range(50):
+        mitte = 0.5 * (unten + oben)
+        b = np.sqrt(np.maximum(kugel**2 - (mitte * cos_halb) ** 2, 0.0)) - mitte * sin_halb
+        unten = np.where(b > breite, mitte, unten)
+        oben = np.where(b > breite, oben, mitte)
+    return 0.5 * (unten + oben)
+
+
+def rand_punkte(rand, w, schritt=RAND_SCHRITT):
+    """(a, q, r) der Spitze rund um den Rand – im Rahmen der Bohrung: längs, quer (längs ×
+    Richtung der Öffnung) und die Höhe längs der Werkzeugachse –, der erste Punkt am Ende noch
+    einmal; im Gleichlauf für M3 gegen den Uhrzeigersinn, von außen auf die Bohrung gesehen
+    (das Material liegt außen um den Rand). ValueError mit einem Satz, wenn es nicht geht."""
+    kugel = float(w.form.kugel)
+    if kugel <= 0:
+        raise ValueError(tr("ve.rand.kugel"))
+    rl, rm = rand.radius, rand.mantel
+    if rand.innen:
+        hals = kugel if w.hals is None else float(w.hals)
+        if kugel > rl - RAND_LUFT:
+            raise ValueError(tr("ve.rand.passt_nicht", d=f"{2 * kugel:g}", loch=f"{2 * rl:g}"))
+        if rm < 2 * kugel + 1.0:
+            raise ValueError(tr("ve.rand.innen_eng", d=f"{2 * kugel:g}", innen=f"{2 * rm:g}"))
+    anzahl = max(24, int(math.ceil(2 * math.pi * rl / schritt)))
+    theta = np.linspace(0.0, 2 * math.pi, anzahl + 1)
+    if w.gleichlauf:
+        theta = -theta  # von längs nach quer läuft es im Uhrzeigersinn (von außen gesehen)
+    cos, sin = np.cos(theta), np.sin(theta)
+    hoch = np.sqrt(rm * rm - (rl * sin) ** 2)  # der Rand: so hoch über der Stangenachse
+    # Im Rahmen (längs, quer, Werkzeugachse): die Kante, die Normalen beider Flächen in die Luft.
+    kante = np.stack([rl * cos, rl * sin, hoch], axis=1)
+    n_loch = np.stack([-cos, -sin, np.zeros_like(cos)], axis=1)  # zur Achse der Bohrung
+    n_mantel = np.stack([np.zeros_like(cos), rl * sin / rm, hoch / rm], axis=1)
+    if rand.innen:
+        n_mantel = -n_mantel
+    summe = n_loch + n_mantel
+    laenge = np.linalg.norm(summe, axis=1)
+    halb = summe / laenge[:, None]
+    cos_halb = np.einsum("ij,ij->i", halb, n_loch)
+    sin_halb = np.sqrt(np.maximum(1.0 - cos_halb**2, 0.0))
+    mitte = kante + halb * _rand_abstand(kugel, w.breite, cos_halb, sin_halb)[:, None]
+    if rand.innen:
+        neben = np.hypot(mitte[:, 0], mitte[:, 1])  # so weit steht die Kugel neben der Achse
+        if float(neben.max()) + hals > rl - RAND_LUFT:
+            frei = 2 * (rl - RAND_LUFT - float(neben.max()))
+            raise ValueError(tr("ve.rand.hals", hals=f"{2 * hals:g}", frei=f"{max(frei, 0.0):.1f}"))
+        tief = rand.aussen - float((mitte[:, 2]).min())  # von der Mitte der Kugel bis hinaus
+        if w.hals_laenge > 0 and w.hals_laenge < tief - math.sqrt(max(kugel**2 - hals**2, 0.0)):
+            raise ValueError(
+                tr("ve.rand.hals_kurz", lang=f"{w.hals_laenge:g}", noetig=f"{tief:.1f}")
+            )
+    return mitte[:, 0] + rand.a, mitte[:, 1], mitte[:, 2] - kugel
+
+
+def _rand_fahren(punkte, rand, w, sicher):
+    """Hängt die Fahrt um den Rand an `punkte`; gibt die Länge im Vorschub am Rand zurück (mm).
+    Außen: über dem ersten Punkt hinab und rundum. Innen: in der Achse der Bohrung hinab (die
+    Kugel passt hindurch), unten quer an die Kante, rundum, zurück in die Achse und hinauf."""
+    a, q, r = rand_punkte(rand, w)
+    phi = rand.phi + 360.0 * round((punkte[-1].phi - rand.phi) / 360.0)
+    oben = rand.aussen + w.sicherheit
+    vb._eilgang(punkte, rand.a, sicher, phi)
+    if rand.innen:
+        punkte.append(vb.Punkt(True, rand.a, oben, phi))
+        punkte.append(vb.Punkt(False, rand.a, float(r[0]), phi, True))
+        punkte.append(vb.Punkt(False, float(a[0]), float(r[0]), phi, q=float(q[0])))
+    else:
+        punkte.append(vb.Punkt(True, float(a[0]), sicher, phi, q=float(q[0])))
+        knapp = min(sicher, float(r[0]) + w.sicherheit + float(w.form.kugel))
+        punkte.append(vb.Punkt(True, float(a[0]), knapp, phi, q=float(q[0])))
+        punkte.append(vb.Punkt(False, float(a[0]), float(r[0]), phi, True, q=float(q[0])))
+    laenge = 0.0
+    for i in range(1, len(a)):
+        punkt = vb.Punkt(False, float(a[i]), float(r[i]), phi, q=float(q[i]))
+        laenge += vb._weg(punkte[-1], punkt)
+        punkte.append(punkt)
+    if rand.innen:
+        punkte.append(vb.Punkt(False, rand.a, float(r[-1]), phi))
+        punkte.append(vb.Punkt(False, rand.a, oben, phi, frei=True))
+        punkte.append(vb.Punkt(True, rand.a, sicher, phi))
+    else:
+        punkte.append(vb.Punkt(True, float(a[-1]), sicher, phi, q=float(q[-1])))
+        punkte.append(vb.Punkt(True, rand.a, sicher, phi))
+    return laenge
 
 
 def eindringtiefe(form, breite):
@@ -249,7 +447,7 @@ def entgraten(netz, laengs, radial, werte, kanten_):
     radius = form.radius
     if w.breite <= 0:
         raise ValueError(tr("ve.fehler.breite"))
-    if not kanten_:
+    if not kanten_ and not w.raender:
         raise ValueError(tr("ve.fehler.keine_kanten"))
     l_, u_, v_ = vh.rahmen(laengs, radial)
     a_teil = netz.punkte @ l_
@@ -264,7 +462,7 @@ def entgraten(netz, laengs, radial, werte, kanten_):
     geformt = form.mit_aufmass(netz.toleranz)
     sicher = vb.sicher_radius(w)
     # Alle Punkte aller Kanten auf einmal: wo berührt der Fräser dort das Teil?
-    alle = np.concatenate([k.punkte for k in kanten_])
+    alle = np.concatenate([k.punkte for k in kanten_]) if kanten_ else np.zeros((0, 3))
     a = alle @ l_
     x = alle @ u_
     y = alle @ v_
@@ -300,17 +498,49 @@ def entgraten(netz, laengs, radial, werte, kanten_):
             stuecke += eigene
         else:
             ausgelassen += 1
-    if gefahren == 0:
-        raise ValueError(tr("ve.fehler.nichts"))
+    # Die Ränder der Querbohrungen (bohrungsraender): je Rand, ob die Kugel ihn fahren kann.
+    rand_gut, rand_aus = [], []
+    for rand in w.raender:
+        try:
+            rand_punkte(rand, w)
+        except ValueError as grund:
+            rand_aus.append((rand.kanten, str(grund)))
+            continue
+        if a_ende - vb.GLEICH <= rand.a <= a_anfang + vb.GLEICH:
+            rand_gut.append(rand)
+        else:
+            rand_aus.append((rand.kanten, tr("ve.rand.futter")))
+    if gefahren == 0 and not rand_gut:
+        raise ValueError(rand_aus[0][1] if rand_aus else tr("ve.fehler.nichts"))
     # Im Eilgang hinab bis den Sicherheitsabstand über die Berührung – bis 0.379 über die Spitze
     # in der Kante (um die Fasenbreite tiefer); die allgemeine Prüfung danach auch seitlich: An
     # der Abflachung auf der Welle Ø 36 kam die Flanke des Fasenfräsers dem Teil 0,24 mm zu nah,
     # wo eine Mantelnut die Abflachung kreuzt, 0,92 mm (eigene Messung, eilgang4).
-    laenge = _fahrten(punkte, stuecke, sicher, w.sicherheit + tiefe)
+    laenge = _fahrten(punkte, stuecke, sicher, w.sicherheit + tiefe) if stuecke else 0.0
+    punkte, _geaendert = vb.eilgaenge_am_teil(punkte, netz, laengs, radial, form, w.sicherheit)
+    # Danach die Ränder, der nächste zuerst – ihre Wege in und über der Bohrung sind hier
+    # gerechnet (rand_punkte: Kugel und Hals passen), die Eilgänge enden über dem Teil.
+    offen = list(rand_gut)
+    while offen:
+        vorher = punkte[-1]
+        naechster = min(
+            offen,
+            key=lambda r_: abs(r_.a - vorher.a)
+            + abs((r_.phi - vorher.phi + 180.0) % 360.0 - 180.0) / 360.0,
+        )
+        offen.remove(naechster)
+        laenge += _rand_fahren(punkte, naechster, w, sicher)
     letzter = punkte[-1]
     vb._eilgang(punkte, a_anfang, sicher, letzter.phi)
-    punkte, _geaendert = vb.eilgaenge_am_teil(punkte, netz, laengs, radial, form, w.sicherheit)
-    return Entgratbahn(punkte, gefahren, ausgelassen, laenge, hinten_frei)
+    return Entgratbahn(
+        punkte,
+        gefahren + len(rand_gut),
+        ausgelassen + len(rand_aus),
+        laenge,
+        hinten_frei,
+        raender=len(rand_gut),
+        rand_aus=tuple(rand_aus),
+    )
 
 
 def _richtung(kante, gleichlauf):

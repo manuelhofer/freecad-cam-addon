@@ -1457,8 +1457,8 @@ class Abschnitt:
     # die Befehle stehen schon im Programm ohne TCPM, mit den festen Rundachsen davor. Danach
     # schwenkt das Programm zurück, wenn es ohne sie weitergeht.
     fest: object = None
-    # Eine 4-Achs-Operation des Addons (vierachs_operation.ist_rundum) ohne Schwenken: Nach dem
-    # Wechselpunkt kommt sie von oben an ihren ersten Punkt (_erst_ueber_den_punkt).
+    # Eine Operation ohne Schwenken (3 Achsen, oder die 4. Achse rundum): Nach dem Wechselpunkt
+    # oben kommt sie von oben an ihren ersten Punkt – erst X/Y, dann Z (_erst_ueber_den_punkt).
     von_oben: bool = False
     # In einem Job mit Stange quer zu Z (an der 4. Achse): der Radius der Stange
     # (vierachs_rohteil.mantel_oben) – an einer Fräse mit 4. Achse (vierte_achse) zählt Z im
@@ -3625,6 +3625,17 @@ def _erst_ueber_den_punkt(befehle):
         return befehle
     if "Z" not in werte_i or not set(werte_i) <= {"Z", "F"}:
         return befehle
+    if "Z" not in werte_j and set(werte_j) & {"X", "Y"}:
+        # Die Bahnen der Fräse (bahn.befehle): „G0 Z“ und dann „G0 X Y“ auf dieser Höhe – nach dem
+        # Wechselpunkt oben andersherum: erst hinüber, dann hinab (GitHub-Issue 6: mit Z auf 3 mm
+        # über dem Teil ging es sonst quer über Spannmittel und Messeinrichtung).
+        return [
+            *befehle[:i],
+            (name_j, dict(werte_j)),
+            *befehle[i + 1 : j],
+            (name_i, dict(werte_i)),
+            *befehle[j + 1 :],
+        ]
     if "Z" not in werte_j or not set(werte_j) & {"X", "Y"}:
         return befehle
     ueber = {b: w for b, w in werte_j.items() if b not in ("Z", "F")}
@@ -3896,7 +3907,15 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
                 masse=einspannung[2],
                 nullpunkte=nullpunkte,
                 fest=fest,
-                von_oben=bool(vo.ist_rundum(op) and not vo.schwenk(op) and schwenkung is None),
+                # Auch jede gewöhnliche Fräsoperation (GitHub-Issue 6, 2026-11-17: nach dem Wechsel
+                # ging Z auf 3 mm über das Teil, dann erst X/Y – quer über Spannmittel und
+                # Messeinrichtung); nicht in einer geschwenkten Ebene, die stellt sich erst ein.
+                von_oben=bool(
+                    schwenkung is None
+                    and fest is None
+                    and not stirn
+                    and (not vo.ist_rundum(op) or not vo.schwenk(op))
+                ),
                 mantel=mantel,
                 lage_zyklus=(
                     None if lage_zyklus is None else (lage_zyklus[0], lage_zyklus[1], nullpunkte)

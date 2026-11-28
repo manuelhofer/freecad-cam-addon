@@ -12,6 +12,35 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-17 issue-6-nach-dem-wechsel-erst-xy
+
+### EINGELESEN
+- GitHub-Issue 6 (2026-11-17, 11 Tage unbeantwortet): „Werkzeug führt eine Bewegung in Z aus und danach in
+  der X-Y-Ebene – hier besteht die Gefahr, das dass in Z zugestellte Werkzeug mit Messeinrichtungen oder
+  Aufspannungsteilen kollidiert … Günstiger wäre es, nach dem Werkzeugwechsel zuerst die Zustellung in X-Y und
+  danach die in Z“. Im Bild: „G53 G0 Z380 / T1 M6 / M3 S10504 / G0 G43 H1 Z3.000 / G0 X28.204 Y-30.856“.
+- Manuel, 2026-11-28: „Postprozessoren müssen fehlerfrei sein!!“ – „Ich habe dich die Post Prozessoren drei
+  Mal durchschauen lassen???“ Die Durchsichten prüften Wörter, Zyklen und die Bahn gegen den Job, nicht die
+  Reihenfolge der Achsen beim Anfahren.
+
+### GEÄNDERT
+- postprozessor: Nach dem Wechselpunkt oben (Z in Maschinenkoordinaten oder ein Befehl, der den Punkt kennt)
+  fährt JEDE Operation ohne Schwenken erst X/Y an ihren ersten Punkt und dann Z hinab – bisher nur die
+  4. Achse rundum (von_oben, _erst_ueber_den_punkt: jetzt auch das Muster der Fräsbahnen „G0 Z“, „G0 X Y“).
+  Die Werkzeuglänge (G43 H) steht weiter im ersten Satz mit Z. Ohne Wechselpunkt mit Z weiß das Programm
+  nicht, wo Z steht – dort bleibt es, wie die Bahn es sagt.
+- In Arbeit, noch ohne Schalter im Fenster: „Rundum entgraten“ fährt mit Kugelfräser und Querachse die Ränder
+  von Querbohrungen bei stehender Rundachse, außen und innen (vierachs_entgratbahn.bohrungsraender,
+  rand_punkte – Forum, 2026-11-23; Manuel: „diese Aufgabenstellung bitte möglich machen“).
+
+### GEPRÜFT
+test_postprozessor (neuer Fall: Fanuc, LinuxCNC, Haas, Mach, Siemens, Mazak), test_postprozessor_nachfahren,
+test_postprozessor_zufall, test_postprozessor_grbl, test_programmkopf, test_programm_pruefen,
+test_vierachs_vierte_achse, test_vierachs_entgraten, test_sprache – grün.
+
+### OFFEN
+- Workflows „pp-fehlerfrei“ und „nut-wege“ sind angehalten (die Sitzung wurde dreimal beendet).
+- Querbohrung entgraten: Schalter im Fenster, Szenario, Programm an der Drehmaschine.
 ## P-2026-11-28-16 antwort-tnut-hals-leergang
 
 ### EINGELESEN

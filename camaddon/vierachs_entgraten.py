@@ -143,7 +143,35 @@ def rechne(obj, job, modell):
         vo.flaechen(obj),
         schritt=au.wert(obj, ve.SCHRITT),
         gleichlauf=sp.fuer_m3(True, obj.ToolController),
+        querachse=bool(getattr(obj, "Querachse", False)),
+        **hals_des_controllers(obj.ToolController),
     )
+
+
+def hals_des_controllers(controller):
+    """{"hals": Radius, "hals_laenge": mm} des Werkzeugs im Controller – für den inneren Rand einer
+    Querbohrung (vierachs_entgratbahn.rand_punkte): beim Lollipop sein Hals, sonst der Schaft."""
+    try:
+        from .werkzeuge_aus_cam import vom_controller
+
+        return hals_des_werkzeugs(vom_controller(controller))
+    except Exception:  # noqa: BLE001 – kein lesbares Werkzeug: ein Schaft wie die Kugel
+        return {}
+
+
+def hals_des_werkzeugs(werkzeug):
+    """Wie hals_des_controllers, aus einem Werkzeug der Werkzeugverwaltung."""
+    from . import werkzeuge as wz
+
+    if werkzeug is None:
+        return {}
+    d = float(werkzeug.durchmesser or 0.0)
+    hals = float(werkzeug.hals_d or 0.0) if wz.hat_feld(werkzeug, "hals_d") else 0.0
+    lang = float(werkzeug.hals_laenge or 0.0) if wz.hat_feld(werkzeug, "hals_laenge") else 0.0
+    if hals <= 0:
+        hals = min(float(werkzeug.schaft or d), d) if d > 0 else 0.0
+        lang = 0.0
+    return {"hals": hals / 2 if hals > 0 else None, "hals_laenge": lang}
 
 
 def bahn_fuer(
@@ -159,8 +187,14 @@ def bahn_fuer(
     toleranz=ve.TOLERANZ,
     schritt=ve.SCHRITT,
     gleichlauf=True,
+    querachse=False,
+    hals=None,
+    hals_laenge=0.0,
 ):
-    """Die Bahn „Rundum entgraten“ für Modell und Stange des Jobs. `abstaende`: (Überlauf,
+    """Die Bahn „Rundum entgraten“ für Modell und Stange des Jobs. Mit `querachse` (die Maschine
+    hat ein Y) und einem Kugelfräser fährt sie die Ränder von Querbohrungen bei stehender
+    Rundachse rundum – außen und, mit `hals` (Radius) und `hals_laenge` eines Lollipops, innen
+    durch die Bohrung (vierachs_entgratbahn.bohrungsraender). `abstaende`: (Überlauf,
     Abstand zum Futter, Sicherheitsabstand); `halter`: so weit reicht der Halter seitlich über
     die Werkzeugachse (halter.seitlich); `flaechen`: die gewählten Flächen („Face3“ …; leer:
     alle) – entgratet werden ihre Außenkanten; `toleranz`: so fein wird das Teil vernetzt;
@@ -171,8 +205,14 @@ def bahn_fuer(
     kanten = ve.kanten(form_teil, laengs, radial, flaechen, schritt)
     if not kanten:
         raise ValueError(tr("ve.fehler.keine_kanten"))
+    raender = []
+    if querachse and form.kugel > 0:
+        raender, kanten = ve.bohrungsraender(form_teil, laengs, radial, kanten)
     ueberlauf, abstand_futter, sicherheit = abstaende
     werte = ve.Entgratwerte(
+        raender=tuple(raender),
+        hals=hals,
+        hals_laenge=hals_laenge,
         form=form,
         stange_radius=radius,
         breite=breite,

@@ -68,6 +68,44 @@ pruefe("G1 Z-2.000 F300.000" in z, f"F mal 60: {[x for x in z if x.startswith('G
 pruefe("G2 X20.000 Y5.000 I5.000 J0.000 F600.000" in z, "Bogen")
 pruefe(z[-4:] == ["M5", "M9", "M30", "%"], f"Ende: {z[-4:]}")
 pruefe(prog.saetze == 3 and not prog.hinweise, f"Sätze {prog.saetze}, Hinweise {prog.hinweise}")
+# Nach dem Werkzeugwechsel oben erst X/Y, dann Z (GitHub-Issue 6, 2026-11-17: „Werkzeug führt eine
+# Bewegung in Z aus und danach in der X-Y-Ebene … Gefahr, dass das in Z zugestellte Werkzeug mit
+# Messeinrichtungen oder Aufspannungsteilen kollidiert“ – im Programm stand „G53 G0 Z380 / T1 M6 /
+# G0 G43 H1 Z3 / G0 X28.204 Y-30.856“). Die Bahnen des Addons beginnen mit „G0 Z“ und dann
+# „G0 X Y“ (bahn.befehle); steht die Maschine nach dem Wechselpunkt mit Z ganz oben, kommt X/Y zuerst.
+wie_bahn = pp.Abschnitt(
+    "Kontur",
+    1,
+    10504.0,
+    False,
+    "None",
+    [
+        C("(Kontur)"),
+        C("G0", {"Z": 3.0}),
+        C("G0", {"X": 28.204, "Y": -30.856}),
+        C("G0", {"X": 28.204, "Y": -30.856, "Z": 1.0}),
+        C("G1", {"X": 24.278, "Y": -28.147, "Z": -1.0, "F": 44.0}),
+    ],
+    "VHM 12",
+    von_oben=True,
+)
+hoch = pp.Maschineninfo("Fräse", wechselpunkt={"Z": 380.0})
+for kennung in ("fanuc", "linuxcnc", "haas", "mach", "siemens", "mazak"):
+    z6 = pp.programm([wie_bahn], pp.steuerung(kennung), hoch, "I6").zeilen
+    fahrt = [x for x in z6 if x.startswith("G0 ") and "G53" not in x and "SUPA" not in x]
+    pruefe(
+        len(fahrt) >= 2
+        and "X28.204" in fahrt[0]
+        and "Y-30.856" in fahrt[0]
+        and " Z" not in fahrt[0]
+        and "Z3.000" in fahrt[1]
+        and " X" not in fahrt[1],
+        f"{kennung}: nach dem Wechsel erst X/Y, dann Z: {fahrt[:3]}",
+    )
+# Ohne Wechselpunkt mit Z in MKS weiß niemand, wo Z steht: dort bleibt es, wie die Bahn es sagt.
+z6 = pp.programm([wie_bahn], pp.steuerung("fanuc"), pp.Maschineninfo("Fräse"), "I6").zeilen
+fahrt = [x for x in z6 if x.startswith("G0 ")]
+pruefe("Z3.000" in fahrt[0] and " X" not in fahrt[0], f"ohne Wechselpunkt: {fahrt[:2]}")
 ohne = pp.programm([tasche], pp.steuerung("linuxcnc"), None, "Platte")
 pruefe(ohne.hinweise and "Ohne Maschine" in ohne.hinweise[0], f"ohne Maschine: {ohne.hinweise}")
 # Die Werkzeuglänge (P-2026-10-04-51): Der Kopf hebt sie mit G49 auf – nach dem Wechsel schaltet
