@@ -1371,6 +1371,21 @@ def wand_ohne_rohteil(form, name, rohteil, abstand=0.5):
     return proben > 0
 
 
+_VOLUMEN = []  # [(Form, Volumen)] – die zuletzt gefragten (_volumen)
+
+
+def _volumen(form):
+    """form.Volume, je Form (isSame) gemerkt: _ohne_rohteil fragt es je Wand für den Schlüssel –
+    an der Gravurplatte (Schrift aus B-Splines) kostete das bei „Alles vorschlagen“ zusammen
+    über 30 s im Fenster (Alltagsteile Runde 2, 2026-11-28)."""
+    for gemerkt, wert in _VOLUMEN:
+        if gemerkt.isSame(form):
+            return wert
+    wert = float(form.Volume)
+    _VOLUMEN[:] = [(form, wert), *_VOLUMEN[:3]]
+    return wert
+
+
 def von_vorn_moeglich(job, bibliothek, werkzeug):
     """Kann `werkzeug` im Job von vorn fräsen? An der Stange der Drehmaschine (W-025) nur im
     geraden (axialen) Halter – im gewinkelten (radialen) zeigt es auf die Achse der Stange, nicht
@@ -13308,9 +13323,9 @@ class BearbeitungPanel:
         bb = rohteil.BoundBox
         schluessel = (
             name,
-            round(rohteil.Volume, 3),
+            round(_volumen(rohteil), 3),
             tuple(round(w, 3) for w in (bb.XMin, bb.XMax, bb.YMin, bb.YMax, bb.ZMin, bb.ZMax)),
-            round(form.Volume, 3),
+            round(_volumen(form), 3),
         )
         merk = self.__dict__.setdefault("_ohne_rohteil_merk", {})
         if schluessel not in merk:
