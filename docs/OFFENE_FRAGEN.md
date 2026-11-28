@@ -8,33 +8,11 @@ durch Prüfläufe ersetzt: Was Manuel entscheiden muss, wird hier gefragt, nicht
 
 Je Frage: **die Frage** – *Warum nur Manuel* – *Was die Antwort ändert* – seit wann.
 
-Fünf Fragen zum Vorgehen aus dem Durchspielen von Alltagsteilen (2026-11-28) – je Frage steht, was das
-Addon heute tut; es bleibt so, bis du etwas anderes sagst.
+Die Fragen 1, 2, 3 und 5 vom 28.11. hat Manuel am selben Tag beantwortet (Verlauf P-2026-11-28-02).
 
-## 1. Schräge Fläche an der 3-Achs-Fräse (V-Nut im Prisma, 10 × 45° an der Spannpratze)
+## 1. Kehlnut R 5 quer über eine Leiste (Stahl) – wie machst du die? (seit 2026-11-28)
 
-**Die Frage:** Wie machst du die? Heute bietet das Addon „Teil 45° gekippt spannen“ an (eigene
-Aufspannung). Oder lieber ohne Umspannen: mit einem 90°-Fasenfräser bzw. mit der Kugel von oben abzeilen?
-*Was die Antwort ändert:* was der Assistent als Erstes vorschlägt.
-
-## 2. Mehrere Bohrungsgrößen fräsen (Flansch: Ø 50 in der Mitte, 6 × Ø 18, 6 × Ø 11)
-
-**Die Frage:** Heute fräst EIN Fräser alle – der kleinste, der nötig ist (Ø 6 auch für die Ø 50: 16 von
-26 min). Lieber die großen mit dem Ø 12 und nur die kleinen mit dem Ø 6 – oder die großen gleich wie eine
-Tasche räumen?
-*Was die Antwort ändert:* bei so einem Flansch etwa die halbe Zeit.
-
-## 3. Bohrungen gemischt (4 × Ø 8,5, 2 × Kernloch Ø 6,8, 1 × Ø 10; Fräser Ø 6 und Bohrer da)
-
-**Die Frage:** Heute gehen ALLE zum Bohrer, sobald eine dabei ist, in die der Fräser nicht passt. Lieber:
-bohren, wofür ein Bohrer da ist, und nur den Rest fräsen?
-
-## 4. Kehlnut R 5 quer über eine Leiste (Stahl)
-
-**Die Frage:** Wie machst du die – Kugelfräser Ø 10 in Stufen und dann schlichten, ein Radienfräser, oder
-anders? Heute bleibt sie orange stehen, und das Addon sagt, dass ein Werkzeug fehlt.
-
-## 5. Außenwand ohne Schruppen davor (Deckel, 1 mm Aufmaß ringsum, 12 mm hoch, Ø 12)
-
-**Die Frage:** Heute nimmt „Schlichten danach“ den ganzen Millimeter in einem Zug auf voller Höhe. In
-Ordnung, oder erst auf 0,3 vorfräsen und dann schlichten?
+**Die Frage:** Eine runde Rinne quer über das Teil (Halbkreis R 5: 10 breit, 5 tief; Bild am 28.11.
+geschickt). Kugelfräser Ø 10 in Stufen und dann schlichten, ein Radienfräser, oder anders?
+*Warum nur Manuel:* Was das Addon dafür vorschlägt, ist eine Strategiewahl.
+*Was die Antwort ändert:* Heute bleibt die Rinne orange stehen, und das Addon sagt, dass ein Werkzeug fehlt.

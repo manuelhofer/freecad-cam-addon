@@ -12,6 +12,37 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-02 antworten-zum-vorgehen-schraegen-bohrungen-aussenwand
+
+### EINGELESEN
+- Manuel, 2026-11-28, zu den fünf Fragen aus P-2026-11-28-01:
+  „1. das kommt drauf an ... darum ist ja beides gebaut worden .. ich für meinen teil würde es mit dem 12er
+  fräser vorfräsen wollen und dann mit der kugel wegen der oberfläche abzeilen dmit des richtig schön wird !
+  ... oder mit einem 12 er fräser der einen 3er radius dran hat .. fürs schlichten ... aber wenn das ganze
+  quick and dirty sein darf .. würde ich denke ich einen fasen fräser nehmen ... ich bau da mal ein beispiel
+  teil gleich noch wollte ich eh schon ewig machen ...
+  2. naja ... wenn man realistisch ist .. durchmesser 11 wird gebohrt ... und ja wenns es passungen sein
+  müssen ... würde ich wahrscheinlich die 11er und die 18er vorbohren und mit nem 8er oder 10er fräser
+  machen und die grosse mit nem 16 fräser vll ...
+  3. ja auf jeden fall ...
+  4. kannst du ein beispiel teil zueigen kanns mir nicht vorstellen was du meinst ..
+  5. also wenn es eine passung ist nicht in ordnung wenn es keine passung ist ist das ok so ... muss
+  auswählbar sein ...“
+
+### DATEIEN
+- `docs/OFFENE_FRAGEN.md`, `docs/STATUS_SNAPSHOT.md`.
+
+### ERGEBNIS
+- Zu bauen (Workflow „vorgehen-bohrungen-schraegen“):
+  1. Schräge Fläche an der 3-Achs-Fräse: der Assistent FRAGT, mit drei Wegen – „schön“ (mit dem
+     Schaftfräser vorfräsen, mit der Kugel abzeilen; oder mit einem Torusfräser, z. B. Ø 12 R 3,
+     schlichten), „schnell“ (Fasenfräser, wenn der Winkel passt), „gekippt spannen“. Vorbelegt „schön“.
+     Manuel baut ein Beispielteil.
+  2./3. Bohrungen: gebohrt wird, wofür ein Bohrer da ist („durchmesser 11 wird gebohrt“); der Rest wird
+     gefräst, je Bohrungsgröße mit einem passenden Fräser (nicht einer für alle). Passung: vorbohren, dann
+     mit einem kleineren Fräser fräsen (seine Zahlen: Ø 11/Ø 18 mit Ø 8 oder Ø 10, Ø 50 mit Ø 16).
+  5. Außenwand: ohne Passung in einem Zug wie heute; als Passung erst vorfräsen – auswählbar.
+- Frage 4 (Kehlnut): Bild des Beispielteils geschickt, Antwort steht aus.
 ## P-2026-11-28-01 alltagsteile-durchgespielt-19-korrekturen
 
 ### EINGELESEN
