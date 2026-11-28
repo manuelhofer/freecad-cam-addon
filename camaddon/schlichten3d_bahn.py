@@ -1867,6 +1867,9 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
         folge = _von_innen(maske, z, schritt, laengs_x, w.gleichlauf, w.anfang_vorwaerts) or folge
     elif w.umlauf and not w.einseitig:
         folge = _im_umlauf(maske, z, schritt, laengs_x, w.gleichlauf) or folge
+    # Ohne eine einzige Zeile (nur Höhenlinien vorweg, alles steiler als der Grenzwinkel) bleibt es
+    # None – sonst war die Variable nicht gesetzt (test_schlichten3d, Halbkugel, 2026-11-28).
+    ende_vorwaerts = None
     for k, vorwaerts in folge:
         laeufe = _laeufe(maske[k], z[k], schritt)
         if not laeufe:

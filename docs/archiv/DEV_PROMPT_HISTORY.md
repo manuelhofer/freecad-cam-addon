@@ -12,6 +12,45 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-13 kehlnut
+
+### EINGELESEN
+- Manuel, 2026-11-28, zur Kehlnut: „… ich persönlich würde wenn ich eine kugel habe es schätzungsweise von
+  oben fräsen in stufen vll mit versatz .. so das wenn das eine rundung mit einem 10er radius ist .. würde
+  ich das mit einerm runden fräser der nen radius von 4 hat abzeilen wollen“ – „oder eben man legt es auf die
+  seite und färt mit nem normalen schaftfräser die runde nut da rein“ – Nachtrag: „und wenn ich ne runden
+  fröser mit r10 habe .. muss auch das auf einmal durchfräsen angeboten werden .. also erst vorfräsen mit was
+  anderem und dann druchfräsen auser die werte des fräsers erlauben eine vollnut“.
+- Workflow „kehlnut“ (Bauer, Zweifler mit 7 Funden, Nacharbeit).
+
+### GEÄNDERT
+- Frage „Wie soll die Rinne werden?“ im Schritt Schruppen (3-Achs), je Weg Bild, Satz, Zeit, „Vorschau“:
+  „Von oben abzeilen“ (Kugel kleiner als die Rinne: in Stufen Lage für Lage längs, dann längs abzeilen;
+  fehlt sie, Knopf „Kugel Ø … anlegen“), „Mit dem Radius der Rinne durchfahren“ (Kugel genau im Rinnenradius;
+  Schaftfräser fräst längs vor – Operation „Rinne vorfräsen“ –, der Rest im Grund in Durchgängen von
+  höchstens 1 mm; ohne Vorfräsen nur mit Einsatz „Vollnut“), „Auf die Seite legen“ (eigene Aufspannung).
+- schlichten3d_bahn: rinne() (nur eine freie, beidseitige Rinne – kein Steg, kein geschlossenes Ende, keine
+  Kehle am Wandfuß), rinnen_lagen(), durchfahren(), vorfraesen(), vorfraesen_rest(); Zustellungen in der
+  Rinne als Lagen statt parallel zur Fläche (tiefster Schnitt ins Volle 9,3 → 2,0 mm); jede Zustellung
+  beginnt, wo die davor endete.
+- werkzeuge: Einsatz „Vollnut“ von Hand anlegbar (auch für Kugelfräser).
+- Der Haken „Entlang fahren“ wurde nach „Alles vorschlagen“ von haken_pruefen abgehakt, solange er verborgen
+  war – behoben (betraf auch die Schräge).
+- Beim Übernehmen behoben: ende_vorwaerts war ohne eine einzige Zeile nicht gesetzt (test_schlichten3d rot).
+
+### GEPRÜFT
+test_kehlnut (neu), test_schlichten3d, test_entlang, test_freiwege, test_werkzeuge, test_testteil,
+test_goldene_bahnen, test_sprache; szenario_kehlnut (neu, 5 Teile), szenario_testteil_schraege (unverändert:
+eine Operation, T5 längs X, 10,1 min) – grün. Bild der Frage angesehen.
+
+### OFFEN
+- „Auf die Seite legen“: In der zweiten Aufspannung schlägt der Assistent nur die Kontur vor (Lagen 20 mm,
+  35 % Luft, etwa 5 cm³ bleiben stehen) – dort gehört Räumen der offenen Aussparung her.
+- Schräge Rinne: jede Lage taucht am Rand senkrecht ein (höchstens die Stufe). Am geschlossenen Ende nimmt
+  die fertige Bahn 0,3 mm an der Wand bis 2,7 mm hoch. Zwei Rinnen verschiedener Richtung: keine Frage.
+- Im Kehlnut-Szenario steht im Schritt Schruppen „Werkzeuge für diese Tasche (bis 0,0 mm tief …)“ – ansehen.
+- Die Nacharbeit zum Sicherheitsfund (Steg in der Rinne) hat kein zweiter Zweifler gegengerechnet; die
+  Prüfung dazu steht in test_kehlnut.
 ## P-2026-11-28-12 bahnen-durchsicht
 
 ### EINGELESEN
