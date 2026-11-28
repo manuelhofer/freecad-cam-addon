@@ -2119,6 +2119,7 @@ class BetaPanel(BearbeitungPanel):
                     f
                     for f in self._beta_fehlende
                     if bb.bohrung_ueber_boden(form, f) not in gewaehlt
+                    and not _spitze_einer_bohrung(form, f, gewaehlt)
                 ]
             if self._beta_fehlende:
                 self._beta_voll, wer = self._tasche_voll(form, self.gewaehlte + self._beta_fehlende)
@@ -3763,6 +3764,33 @@ def neue_aufspannung(job, vorwahl=None):
         panel._an_grundjob_haengen(panel.job)
     FreeCADGui.Control.showDialog(panel)
     return panel
+
+
+def _spitze_einer_bohrung(form, name, gewaehlt):
+    """Ist die Fläche `name` die Bohrspitze (ein Kegel, senkrecht, die Spitze auf der Achse unter
+    dem Grund) einer der gewählten Bohrungen? Sie gehört zur Bohrung, wie der Grund einer
+    Senkung: Bohren und „Bohrung fräsen“ machen sie mit. Bis 0.398.0 fragte der Schritt
+    „Flächen“ nach einer „Tasche, in der noch Material steht“, wenn nur die Wand eines
+    Kernlochs Ø 6,8 angeklickt war, und „Weiter“ ging nicht (Alltagsteile Runde 2, 2026-11-28)."""
+    import Part
+
+    from . import bohrung_bahn as bb
+
+    try:
+        flaeche = form.getElement(name)
+        kegel = flaeche.Surface
+        if not isinstance(kegel, Part.Cone) or abs(abs(kegel.Axis.z) - 1.0) > 1e-6:
+            return False
+        spitze = kegel.Apex
+        for b in bb.bohrungen(form, [n for n in gewaehlt if n.startswith("Face")]):
+            if b.spitze <= 0:
+                continue
+            auf_achse = abs(spitze.x - b.mitte[0]) < 1e-4 and abs(spitze.y - b.mitte[1]) < 1e-4
+            if auf_achse and abs(flaeche.BoundBox.ZMax - b.z_unten) < 1e-4:
+                return True
+    except Exception:  # noqa: BLE001 – keine Fläche, die sich so fragen lässt
+        return False
+    return False
 
 
 _UMSPANNEN = {}  # „Anlegen und Teil umspannen“: der Job und die Flächen für die neue Aufspannung
