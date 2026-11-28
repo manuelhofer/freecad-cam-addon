@@ -268,6 +268,11 @@ if zweite:
         "T3 bis Z 5 (5 mm unter der Oberkante)" in zweite[0].neben,
         f"umgespannt, neben dem Rohteil: {zweite[0].neben!r}",
     )
+pruefe(
+    n_eck.einrichten_text(um)
+    == "Umgespannt: Face1 liegt unten; Spannmittel: Schraubstock, 8 mm von unten gespannt.",
+    f"umgespannt, Kopf des Programms: {n_eck.einrichten_text(um)!r}",
+)
 doc.removeObject(op.Name)
 doc.removeObject(um.Name)
 doc.recompute()

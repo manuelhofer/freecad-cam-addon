@@ -282,6 +282,16 @@ def einrichten_text(job):
         if sw.ist_umspannen(job) and getattr(job, "Grundjob", None) is not None:
             from . import einrichtblatt as eb
 
+            unten = getattr(job, "CamAddonUmgespanntUnten", None)
+            if unten is not None:
+                # „Anlegen und Teil umspannen …“: Der Satz des Einrichtblatts sagt schon
+                # „umgespannt“ – davor noch einmal „Von Hand umgespannt:“ stand es doppelt im
+                # Programm (Alltagsteile Runde 2, 2026-11-28).
+                return tr(
+                    "ne.einrichten_umgespannt",
+                    flaeche=unten or "–",
+                    spannung=eb.spannmittel_text(job, job, tr),
+                )
             return tr("ne.einrichten_gekippt", spannung=eb.spannung_text(job, tr))
         return ""
     n = int(getattr(job, EIGENSCHAFT_N))

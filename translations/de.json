@@ -3495,6 +3495,7 @@
     "ne.stange": "{n}-Eck-Stange SW {sw}",
     "ne.job": "{job} – Aufspannung {k} von {n}",
     "ne.einrichten_gekippt": "Von Hand umgespannt: {spannung}.",
+    "ne.einrichten_umgespannt": "Umgespannt: {flaeche} liegt unten; Spannmittel: {spannung}.",
     "ne.einrichten": "Aufspannung {k} von {n}: Stange um {winkel}° gegen die erste gedreht, die Flächen {a} und {b} an den Backen. Nullpunkt: X an der Stirn, Y und Z in der Mitte der Stange.",
     "ne.eigenschaft.neck": "So viele Flächen hat die N-Eck-Stange (W-018).",
     "ne.eigenschaft.aufspannung": "Die wievielte Aufspannung der N-Eck-Stange dieser Job ist.",
