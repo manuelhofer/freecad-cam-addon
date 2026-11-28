@@ -103,6 +103,7 @@ def schritte(h):
     kugel_da = panel.schlichten3d.fraeser()
     h.pruefe(kugel_da is not None and kugel_da.art == wz.KUGELFRAESER, "nicht mit der Kugel")
     h.pruefe("Ø 25" in panel.schraege_knopf.text(), f"Knopf: {panel.schraege_knopf.text()!r}")
+    h.pruefe(panel.schraege_kugel_knopf.isHidden(), "Knopf „Kugel anlegen“, obwohl sie da ist")
     panel.seite_zeigen(beta.ERSTER_ABSCHNITT + beta.SCHRUPPEN)
     yield 1500
     h.bild("1_schoen", panel.form)

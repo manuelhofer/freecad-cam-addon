@@ -993,6 +993,11 @@ SCHRAEG_FASE_LUFT = 1.0
 # Ø (mm) der Fasenfräser, die „Fasenfräser … anlegen“ unter „Schnell“ anbietet: die üblichen und
 # die großen mit Wendeplatten – der kleinste, dessen Kegel reicht.
 SCHRAEG_FASENFRAESER_REIHE = (6.0, 10.0, 12.0, 16.0, 20.0, 25.0, 32.0, 40.0, 50.0, 63.0)
+# Ø (mm) der Kugeln, die „Kugel Ø … anlegen“ unter „Schön“ anbietet: die größte, die nicht größer
+# ist als der Schaftfräser, der vorfräst (Manuel, 2026-11-28: „mit dem 12er fräser vorfräsen …
+# und dann mit der kugel … abzeilen“) – ohne ihn Ø 10. Eine große Kugel zeilt eine ebene Schräge
+# bei derselben Grathöhe mit weniger Bahnen ab; was sie nicht erreicht, misst das 3D-Schlichten.
+SCHRAEG_KUGEL_REIHE = (12.0, 10.0, 8.0, 6.0)
 
 
 def _treffen_sich_unten(form, namen):
@@ -8030,6 +8035,14 @@ class BearbeitungPanel:
         )
         self.schraege_knopf.hide()
         self.frage_schraege.widget.layout().addWidget(self.schraege_knopf, 0, QtCore.Qt.AlignLeft)
+        # Fehlt für „schön“ die Kugel: der Knopf, der eine anlegt (der nächste Schritt als Knopf).
+        self.schraege_kugel_knopf = knopf(
+            "", tr("ba.frage.schraege.kugel.tooltip"), self._schraeg_kugel_anlegen
+        )
+        self.schraege_kugel_knopf.hide()
+        self.frage_schraege.widget.layout().addWidget(
+            self.schraege_kugel_knopf, 0, QtCore.Qt.AlignLeft
+        )
         self.frage_schraege.widget.hide()
         # Wo der Fräser ins Volle eintaucht: vorbohren oder schraubend? (Manuel, 2026-10-25: „hey
         # wie willst du vorgehen sollen wir erst vorborhren … oder sollen wir alles rausschruppen
@@ -9915,6 +9928,40 @@ class BearbeitungPanel:
                 beste, leistung = w, jetzt
         return beste
 
+    def _schraeg_kugel_d(self):
+        """Der Ø der Kugel, die „Kugel Ø … anlegen“ anlegt (SCHRAEG_KUGEL_REIHE)."""
+        vor = self.schruppen3d.fraeser()
+        bis = float(vor.durchmesser) if vor is not None and vor.durchmesser > 0 else 10.0
+        return next((d for d in SCHRAEG_KUGEL_REIHE if d <= bis + 1e-9), SCHRAEG_KUGEL_REIHE[-1])
+
+    def _schraeg_kugel_anlegen(self):
+        """Der Knopf unter „Schön“: eine VHM-Kugel mit Richtwerten in die Werkzeugverwaltung (und
+        ins Magazin), das 3D-Schlichten nimmt sie, dann gilt der Weg „schön“."""
+        if self.bibliothek is None:
+            return
+        d = self._schraeg_kugel_d()
+        werkzeug = wz.Werkzeug(
+            nummer=self.bibliothek.naechste_nummer(),
+            name=tr("ba.frage.schraege.kugel.name", d=f"{d:g}"),
+            art=wz.KUGELFRAESER,
+            durchmesser=d,
+            schneiden=2,
+            schneidenlaenge=2.0 * d,
+            schaft=d,
+            schneidstoff=wz.VHM,
+        )
+        self._werkzeug_anlegen(werkzeug)
+        block = self.schlichten3d
+        block.fraeser_fuellen(self.bibliothek, self.werkstoff())
+        if block.fraeser_setzen(werkzeug):
+            block.fraeser_von_hand = True
+        self._weg["schraege"] = "schoen"
+        if self.job is not None:
+            form = vr.modell(self.job).Shape
+            self._schraege_verteilen(form)
+            self._haken_vorschlagen(form)
+        self.vorschau_starten()
+
     def _schraege_werkzeuge(self, form):
         """Die Werkzeuge des gewählten Wegs: „schön“ – das 3D-Schlichten mit der Kugel (oder dem
         schnelleren Torusfräser, _schraeg_kugel); „schnell“ – der Fasenfräser im Block „Fase“.
@@ -9960,8 +10007,16 @@ class BearbeitungPanel:
         texte = []
         if werkzeug is None and satz:
             texte.append(satz)
-        if self._schraeg_kugel() is None:
+        ohne_kugel = self._schraeg_kugel() is None
+        if ohne_kugel:
             texte.append(tr("ba.frage.schraege.schoen.ohne_kugel"))
+            self.schraege_kugel_knopf.setText(
+                tr(
+                    "ba.frage.schraege.kugel.anlegen",
+                    d=groesse_zeigen(self._schraeg_kugel_d(), einheiten.LAENGE, 1) or "0",
+                )
+            )
+        self.schraege_kugel_knopf.setVisible(ohne_kugel)
         self.schraege_hinweis.setText(" ".join(texte))
         self.schraege_hinweis.setVisible(bool(texte))
         self._schraege_knopf_aktion = knopf_[1] if knopf_ else None
@@ -14198,10 +14253,40 @@ class BearbeitungPanel:
 
     def _passung_bohrungen(self, form):
         """Die Bohrungen, die bei „Passung“ „Bohrung fräsen“ macht (vorbohren, dann fräsen) – ohne
-        Passung keine: Dann bohrt „Bohren“, wofür ein Bohrer da ist."""
+        Passung keine: Dann bohrt „Bohren“, wofür ein Bohrer da ist. Nur die, die ein Fräser
+        wirklich fräsen kann (_fraeser_kann): Bis 0.401 nahm „Passung“ dem Bohren alle weg, auch
+        eine Ø 3, in die kein Fräser der Starterkiste passt – sie blieb ganz ohne Bearbeitung
+        („Bohren“ abgehakt, „kleiner als der Fräser, für den Bohrer: Face9, Face11“)."""
         if not self._passung():
             return set()
-        return set(self.bohrung.s.flaechen_fuer(form, self.gewaehlte))
+        namen = list(self.bohrung.s.flaechen_fuer(form, self.gewaehlte))
+        if not namen:
+            return set()
+        ergebnis = set()
+        for b in bb.bohrungen(form, namen):
+            if self._fraeser_kann(b):
+                ergebnis |= {n for n in (b.name, *b.teile) if n in namen} or {b.name}
+        return ergebnis
+
+    def _fraeser_kann(self, b):
+        """Ob „Bohrung fräsen“ die Bohrung `b` fräsen kann: mit dem Fräser von Hand, sonst mit
+        einem Fräser im Magazin (ohne Magazin: irgendeinem; bohrung_bahn.fraeser_fuer)."""
+        aufmass = self._bohrfraeser_aufmass()
+        block = self.bohrung
+        if block.fraeser_von_hand and block.fraeser() is not None:
+            return bb.passt(b, float(block.fraeser().durchmesser) / 2.0, aufmass)
+        wahl = getattr(self, "wahl_maschine", None)
+        schluessel = (
+            tuple(w.kennung for w in block._fraeser),
+            (wahl.currentData() or "") if wahl is not None else "",
+            self._magazin_kennung(),
+            repr(self.werkstoff()),
+        )
+        merk = self.__dict__.setdefault("_fraeser_kann_merk", {})
+        if merk.get("schluessel") != schluessel:
+            merk["kandidaten"] = [float(w.durchmesser) for w in self._bohrfraeser_kandidaten()]
+            merk["schluessel"] = schluessel
+        return bb.fraeser_fuer(b, merk["kandidaten"], aufmass) is not None
 
     def _nebenbohrer(self, form, haupt=None):
         """{Fläche: Bohrer} – gewählte Bohrungen, die der Bohrer von „Bohren“ nicht bohrt, in die
@@ -14224,6 +14309,8 @@ class BearbeitungPanel:
             aufmass,
             tuple(w.kennung for w in self.bohren._fraeser),
             self._passung(),
+            self._magazin_kennung(),
+            bool(self.bohrung.fraeser_von_hand),
         )
         merk = self.__dict__.setdefault("_nebenbohrer_merk", {})
         if schluessel in merk:
@@ -14232,6 +14319,7 @@ class BearbeitungPanel:
         eigene = set(self._bohrbare(form, haupt, gerieben=self._gerieben(form)))
         andere = [w for w in self.bohren._fraeser if w.kennung != haupt.kennung]
         passung = self._passung_bohrungen(form)
+        magazin = self.magazin()
         for name in self.gewaehlte if eigene and andere else ():
             if name in eigene or name in passung or not bb.ist_bohrung(form, name):
                 continue
@@ -14250,6 +14338,15 @@ class BearbeitungPanel:
                     for b in liste
                 )
             ]
+            # „Gibt es im Magazin einen Bohrer“ (Auftrag A1): Einer, der nur in der
+            # Werkzeugverwaltung steht, bohrt nur, was kein Fräser aus dem Magazin fräsen kann –
+            # wie bis 0.398 (Federhalter: die Ø 6,5 mit T21 aus der Werkzeugverwaltung).
+            if magazin is not None:
+                drin = [w for w in passende if mg.rang(w, magazin) != mg.NICHT_IM_MAGAZIN]
+                if drin:
+                    passende = drin
+                elif any(self._fraeser_kann(b) for b in liste):
+                    passende = []
             if passende:
                 d = 2.0 * liste[0].radius
                 ergebnis[name] = min(passende, key=lambda w, d=d: abs(w.durchmesser - d))
@@ -14664,8 +14761,25 @@ class BearbeitungPanel:
         anzahl = [bohrt(w) for w in self.bohren._fraeser]
         if not anzahl or max(anzahl) == 0:
             return
+        # Bohrt ein Bohrer im Magazin etwas, wetteifern nur die im Magazin (Auftrag A1: „Gibt es
+        # im Magazin einen Bohrer …“) – einer nur aus der Werkzeugverwaltung kommt dann nicht
+        # an die erste Stelle, nur weil er mehr Bohrungen hat.
+        magazin = self.magazin()
+        if magazin is not None:
+            drin = [
+                i
+                for i, w in enumerate(self.bohren._fraeser)
+                if anzahl[i] > 0 and mg.rang(w, magazin) != mg.NICHT_IM_MAGAZIN
+            ]
+            if drin:
+                anzahl = [n if i in drin else 0 for i, n in enumerate(anzahl)]
         jetzt = self.bohren.fraeser()
-        if jetzt is not None and bohrt(jetzt) == max(anzahl):
+        kennungen = [w.kennung for w in self.bohren._fraeser]
+        if (
+            jetzt is not None
+            and jetzt.kennung in kennungen
+            and anzahl[kennungen.index(jetzt.kennung)] == max(anzahl)
+        ):
             return
         passend = [i for i, n in enumerate(anzahl) if n == max(anzahl)]
         wahl = max(passend, key=lambda i: self.bohren._fraeser[i].durchmesser)
@@ -15819,10 +15933,13 @@ class BearbeitungPanel:
         if getattr(bahn, "vor", None) is not None and getattr(bahn, "kontur_waende", None):
             # „Passung – erst vorfräsen“: die Wände auf das Aufmaß, vor dem Messstopp – gemessen
             # wird, was der Schlichtzug danach gleichmäßig nimmt.
+            # Ohne Zeilenabstand der Fräserradius wie in der Vorschau (form.radius): Mit dem
+            # Aufmaß rechnete die Operation an 1,3 mm Breite 5 Versätze, die Vorschau 1 (Zweifler).
             aufmass = werte["aufmass_wand"]
             ops.append(
                 ko.lege_an(
-                    self.job, tc, werte["zustellung"], werte["zeilenabstand"] or aufmass,
+                    self.job, tc, werte["zustellung"],
+                    werte["zeilenabstand"] or float(tc.Tool.Diameter) / 2,
                     aufmass, False, bahn.vor_breite,
                     tr("ba.schlichten_danach.vor_name", werkzeug=werkzeug),
                     flaechen=bahn.kontur_waende,

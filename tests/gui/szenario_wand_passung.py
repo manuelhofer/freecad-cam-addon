@@ -79,6 +79,9 @@ def schritte(h):
 
     passung.setChecked(True)
     block.haken_felder["messstopp"].setChecked(True)
+    # Zeilenabstand 0: Vorschau und Operation nehmen beide den Fräserradius (bis 0.401 nahm die
+    # Operation das Aufmaß – 5 Versätze statt 1, Zweifler).
+    block.felder["zeilenabstand"].setText("0")
     yield 1500
     yield from h.warte_auf(fertig_gerechnet, 300000)
     yield 2000
@@ -110,6 +113,9 @@ def schritte(h):
             f"nicht vorfräsen – messen – schlichten: {namen}",
         )
         h.pruefe(ko.ist_kontur(vor[0]) and len(vor[0].Path.Commands) > 5, "Vorfräsen ohne Bahn")
+        abstand = getattr(vor[0].Zeilenabstand, "Value", vor[0].Zeilenabstand)
+        radius = float(vor[0].ToolController.Tool.Diameter) / 2
+        h.pruefe(abs(float(abstand) - radius) < 1e-6, f"Zeilenabstand {abstand} statt {radius}")
     Gui.Selection.clearSelection()
     Gui.SendMsgToActiveView("ViewFit")
     yield 1000

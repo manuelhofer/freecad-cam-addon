@@ -231,7 +231,7 @@ inclined face. More under <a href="schwenken.html">Swivel plane</a>.</li>
 on a 3-axis mill the assistant asks <b>How should the slope be done?</b> – <b>Nice</b>
 (default): the end mill pre-mills in steps (3D roughing), the ball mill finishes in rows (3D
 finishing); a bull nose cutter in the magazine that is faster at the same cusp height is taken
-instead. <b>Quick</b>: pre-milled as with “nice”, then a chamfer mill of its angle in one pass – selectable when its cone reaches
+instead; if both are missing, the button “Create ball mill Ø …” creates one. <b>Quick</b>: pre-milled as with “nice”, then a chamfer mill of its angle in one pass – selectable when its cone reaches
 over the whole slope; otherwise it says what is missing, with the button that creates it. Not on
 a V groove (the cone would cut into the other flank). <b>Clamp tilted</b>: as above, in a setup of
 its own. Per way the time here and “Preview”; the answer holds for this assistant.</li>
@@ -575,7 +575,8 @@ with Ø 6). One operation “Bohrung fräsen T…” per cutter, first the cutte
 before, then the large holes before the small ones; the line says what each does: “T4 1× 2 min ·
 T1 6× 2 min”. A cutter chosen by hand mills all.</li>
 <li><b>Fit – pre-drill, then mill</b> (unticked by default; ticked with “two cuts with measuring” in
-“Continue machining”): this block mills all selected holes, first the largest drill in the
+“Continue machining”): this block mills all selected holes a cutter from the magazine fits
+into (the smaller ones stay with “Drilling”), first the largest drill in the
 magazine that stays below their Ø minus the allowance pre-drills them – only where it touches the
 part nowhere and the hole is still closed. Without a drill the helix mills from solid.</li>
 <li><b>Hole milling against contour</b>: with only holes selected, the window
