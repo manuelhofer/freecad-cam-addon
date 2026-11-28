@@ -1102,15 +1102,77 @@ def _in_lagen(planen_mit, w, fertig, stufe):
         teil = _ohne_luft(vor.punkte, w.oben, hoch)
         if not any(not p.eilgang and p.z < w.oben - 1e-6 for p in teil):
             continue
+        _lage_daneben(punkte, teil, w)
         punkte.extend(teil)
         gefahren += 1
         ende = vor.ende_vorwaerts
     if not gefahren:
         return fertig
-    punkte.extend(_ohne_luft(fertig.punkte, w.oben, hoch))
+    teil = _ohne_luft(fertig.punkte, w.oben, hoch)
+    _lage_daneben(punkte, teil, w)  # auch zum fertigen Durchgang unten hinüber
+    punkte.extend(teil)
     laenge = bn.laenge(punkte)
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
     return replace(fertig, punkte=punkte, laenge=laenge, zeit=zeit, stufen=gefahren)
+
+
+def _neben_rohteil(w, a, b, abstand):
+    """Bleibt der Weg a → b (je (x, y)) überall mindestens `abstand` neben dem Rohteil-Kasten
+    `w.rohteil`? Abgetastet je halben Millimeter."""
+    x0, x1, y0, y1 = w.rohteil
+    n = max(1, int(math.ceil(math.dist(a, b) / 0.5)))
+    for k in range(n + 1):
+        x = a[0] + (b[0] - a[0]) * k / n
+        y = a[1] + (b[1] - a[1]) * k / n
+        dx = max(x0 - x, 0.0, x - x1)
+        dy = max(y0 - y, 0.0, y - y1)
+        if math.hypot(dx, dy) < abstand:
+            return False
+    return True
+
+
+def _lage_daneben(punkte, teil, w):
+    """Endet die Zustellung davor (`punkte`) neben dem Rohteil und beginnt die nächste (`teil`)
+    dort ebenso: unten hinüber und hinab statt im Eilgang hinauf, hinüber, hinab – neben dem
+    Rohteil steht nichts. Seit die Zeilen bis neben das Rohteil hinaus laufen (_hinaus), endeten
+    die Zustellungen an der Kehlnut dort und hoben je 2 mm ab (Durchsicht 2026-11-28: 6×
+    „unnötig abgehoben“). `teil` wird geändert."""
+    if w.rohteil is None or not punkte or not teil:
+        return
+    k = len(punkte) - 1
+    while k > 0 and punkte[k].eilgang:
+        k -= 1
+    f = next((i for i, p in enumerate(teil) if not p.eilgang), None)
+    if f is None or punkte[k].eilgang or teil[f].bogen is not None:
+        return
+    if any(not p.eilgang for p in punkte[k + 1 :]) or any(not p.eilgang for p in teil[:f]):
+        return
+    # Das Hinab am Anfang geht oft in zwei Sätzen (bis zur Oberkante des Rohteils, _ohne_luft,
+    # dann weiter): bis zu seinem Ende.
+    while (
+        f + 1 < len(teil)
+        and not teil[f + 1].eilgang
+        and teil[f + 1].bogen is None
+        and math.hypot(teil[f + 1].x - teil[f].x, teil[f + 1].y - teil[f].y) < 1e-9
+        and teil[f + 1].z < teil[f].z
+    ):
+        f += 1
+    a, q = punkte[k], teil[f]
+    if math.hypot(q.x - a.x, q.y - a.y) > 4 * w.form.radius + 1e-9:
+        return  # weit weg: das bleibt dem Eilgang
+    # Die Zeilen enden genau R + UMS_ENDE_LUFT daneben (_frei_ab): ein Hauch Spiel fürs Runden.
+    abstand = w.form.radius + UMS_ENDE_LUFT - 0.05
+    if not _neben_rohteil(w, (a.x, a.y), (q.x, q.y), abstand):
+        return
+    hoehe = max(a.z, q.z)
+    weg = []
+    if hoehe > a.z + 1e-9:
+        weg.append(bn.Punkt(False, a.x, a.y, hoehe))
+    weg.append(bn.Punkt(False, q.x, q.y, hoehe))
+    if q.z < hoehe - 1e-9:
+        weg.append(bn.Punkt(False, q.x, q.y, q.z))
+    del punkte[k + 1 :]
+    teil[: f + 1] = weg
 
 
 def _ohne_luft(punkte, oben, hoch):
