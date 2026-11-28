@@ -2317,7 +2317,16 @@ def _ums_ende(punkte, von, nach, z, u_werte, v_werte, w, xy, laengs_x):
         weit = u_aus < float(u_werte[0]) - 1e-6 or u_aus > float(u_werte[-1]) + 1e-6
     else:
         weit = abs(u_aus - gitter) > UMS_ENDE_LUFT + 1.0
-    if weit or max(abs(u_aus - u_a), abs(u_aus - u_b)) > 4 * R:
+    # Enden beide Zeilen schon ganz neben dem Rohteil (_hinaus), liegt der ganze Weg daneben – dann
+    # auch weiter als 4 R: An der Rinne unter 60° (Aufmaß 2) lagen die Enden zweier Zeilen links
+    # und rechts der Mitte bis 20 mm auseinander; statt des U hob es dort 8× ab (2026-11-28).
+    fa = _frei_ab(w, float(v_werte[k0]), laengs_x, R + UMS_ENDE_LUFT)
+    fb = _frei_ab(w, float(v_werte[k1]), laengs_x, R + UMS_ENDE_LUFT)
+    if u_a > mitte:
+        daneben = (fa is None or u_a >= fa[1] - 0.05) and (fb is None or u_b >= fb[1] - 0.05)
+    else:
+        daneben = (fa is None or u_a <= fa[0] + 0.05) and (fb is None or u_b <= fb[0] + 0.05)
+    if weit or (not daneben and max(abs(u_aus - u_a), abs(u_aus - u_b)) > 4 * R):
         return None  # hinter den Zeilen geht das Rohteil (und vielleicht das Teil) weiter
     z0, z1 = float(z[k0, i0]), float(z[k1, i1])
     for k, i, hoehe in ((k0, i0, z0), (k1, i1, z1)):
