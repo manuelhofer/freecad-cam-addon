@@ -403,6 +403,124 @@ pruefe(
 pruefe(op.getEditorMode("Ausgelassen") == ["ReadOnly"], "Ausgelassen nach dem Laden")
 print(ascii(f"Operation: {anzahl} Befehle"))
 
+# --- Querbohrungen an einem Drehteil: der Kugelfräser fährt den Rand rundum (mit Y) -----------
+# FreeCAD-Forum, 2026-11-23: „an einem Drehteil radiale Bohrungen mittels Kugelfräser am Innen- und
+# AussenØ zu entgraten … natürlich mit C-Y Achse“ (Manuel, 2026-11-28: „diese Aufgabenstellung
+# bitte möglich machen … mit einem runden Fräser“). Rohr Ø 60 / Ø 40, eine Bohrung Ø 10 quer durch
+# (zwei Öffnungen) und eine Ø 8 nur auf einer Seite: sechs Ränder, drei außen, drei innen.
+rohr_form = (
+    Part.makeCylinder(30, 80)
+    .cut(Part.makeCylinder(20, 80))
+    .cut(Part.makeCylinder(5, 80, V(-40, 0, 30), V(1, 0, 0)))
+    .cut(Part.makeCylinder(4, 40, V(0, 0, 55), V(0, 1, 0)))
+)
+loecher = [
+    f"Face{i + 1}"
+    for i, f in enumerate(rohr_form.Faces)
+    if type(f.Surface).__name__ == "Cylinder" and abs(f.Surface.Axis.z) < 0.5
+]
+kanten_rohr = ve.kanten_rechnen(rohr_form, LAENGS, RADIAL, loecher)
+raender, rest_rohr = ve.bohrungsraender(rohr_form, LAENGS, RADIAL, kanten_rohr)
+pruefe(len(raender) == 6 and not rest_rohr, f"Ränder: {len(raender)}, Rest {len(rest_rohr)}")
+pruefe(sum(r_.innen for r_ in raender) == 3, f"innen: {[r_.innen for r_ in raender]}")
+pruefe(
+    sorted({round(r_.phi) % 360 for r_ in raender}) == [0, 90, 180],
+    f"Winkel der Öffnungen: {sorted({round(r_.phi) % 360 for r_ in raender})}",
+)
+netz_rohr = vh.vernetze(rohr_form, 0.05)
+
+
+def rohr_bahn(hals, hals_laenge=0.0, breite=0.3):
+    werte_r = ve.Entgratwerte(
+        form=ff.kugel(3.0),
+        stange_radius=30.0,
+        breite=breite,
+        a_stange_vorne=80.0,
+        a_futter=-20.0,
+        raender=tuple(raender),
+        hals=hals,
+        hals_laenge=hals_laenge,
+    )
+    return ve.entgraten(netz_rohr, LAENGS, RADIAL, werte_r, rest_rohr)
+
+
+lolli = rohr_bahn(1.5, 15.0)
+pruefe(lolli.raender == 6 and lolli.ausgelassen == 0, f"Lollipop: {lolli.raender} Ränder")
+# Die Rundachse steht je Rand (nur a, q und r fahren), und die Kugel bricht die Kante: Ihre Mitte
+# kommt dem Teil überall näher als der Kugelradius, aber höchstens 0,3 mm (Kantenbruch 0,3 breit).
+l_, u_, v_ = vh.rahmen(LAENGS, RADIAL)
+tiefstes, mit_q = 0.0, 0
+for vor, p_ in zip(lolli.punkte, lolli.punkte[1:], strict=False):
+    if p_.eilgang:
+        continue
+    if abs(p_.q) > 1e-9 or abs(vor.q) > 1e-9:
+        mit_q += 1
+        pruefe(abs(p_.phi - vor.phi) < 1e-9, f"die Rundachse dreht am Rand: {vor.phi} → {p_.phi}")
+    c_, s_ = math.cos(math.radians(p_.phi)), math.sin(math.radians(p_.phi))
+    d_ = u_ * c_ + v_ * s_
+    mitte_ = l_ * p_.a + d_ * (p_.r + 3.0) + np.cross(l_, d_) * p_.q
+    ort_ = V(*[float(x_) for x_ in mitte_])
+    abstand_ = rohr_form.distToShape(Part.Vertex(ort_))[0]
+    drin_ = rohr_form.isInside(ort_, 1e-6, True)
+    tiefstes = max(tiefstes, 3.0 + abstand_ if drin_ else 3.0 - abstand_)
+pruefe(mit_q > 100, f"Sätze mit Querachse: {mit_q}")
+pruefe(0.15 < tiefstes < 0.3, f"Kugel im Teil: {tiefstes:.3f} mm (Kantenbruch 0,3)")
+# Ein gewöhnlicher Kugelfräser (Hals so dick wie die Kugel) fährt nur außen; der Satz sagt, was
+# innen fehlt. Eine Kugel, die nicht durch die Bohrung passt, ebenso.
+dick = rohr_bahn(3.0)
+pruefe(dick.raender == 3 and dick.ausgelassen == 3, f"Kugel Ø 6: {dick.raender}/{dick.ausgelassen}")
+pruefe(dick.rand_aus and "Lollipop" in dick.rand_aus[0][1], f"Grund innen: {dick.rand_aus[:1]}")
+kurz_hals = rohr_bahn(1.5, 6.0)  # die Wand ist 10 mm dick
+pruefe(kurz_hals.raender == 3 and "lang" in kurz_hals.rand_aus[0][1], "Hals zu kurz nicht bemerkt")
+# Als Operation im Job: mit Querachse fährt sie die Ränder (Y im Programm), ohne wie bisher.
+lollipop = wz.Werkzeug(
+    nummer=4, art=wz.LOLLIPOPFRAESER, durchmesser=6, schneiden=2, hals_d=3, hals_laenge=15
+)
+lollipop.schnittwerte[wz.ALLE] = [wz.Einsatz(art=wz.SCHLICHTEN, ae=0.3, ap=3, vc=120, fz=0.03)]
+pruefe(vent.kann_entgraten(lollipop), "Lollipop kann nicht entgraten")
+pruefe(
+    vent.hals_des_werkzeugs(lollipop) == {"hals": 1.5, "hals_laenge": 15.0}, "Hals des Lollipops"
+)
+ue.uebergeben(wz.Bibliothek([fasenfraeser, kugelfraeser, lollipop]))
+doc_r = FreeCAD.newDocument("Querbohrung")
+doc_r.UndoMode = 1
+rohr = doc_r.addObject("Part::Feature", "Rohr")
+rohr.Shape = rohr_form
+doc_r.recompute()
+stirn_r = next(
+    f
+    for f in rohr.Shape.Faces
+    if vr.ist_eben(f) and (vr.aussennormale(f) - V(0, 0, 1)).Length < 1e-9
+)
+lage_r = vr.berechne(rohr.Shape, stirn_r, achse, durchmesser=62)
+job_r = vr.richte_ein(
+    doc_r, rohr, lage_r, vr.Stange(62.0, frei_hinten=20.0), achse, beschriftung="R"
+)
+tc4 = js.controller_ohne_transaktion(doc_r, job_r, lollipop, lollipop.einsaetze(wz.ALLE)[0])
+doc_r.recompute()
+form_job = vr.modell(job_r).Shape
+loecher_job = [
+    f"Face{i + 1}"
+    for i, f in enumerate(form_job.Faces)
+    if type(f.Surface).__name__ == "Cylinder" and abs(V(f.Surface.Axis).dot(V(*achse.laengs))) < 0.5
+]
+op_r = vent.lege_an(job_r, tc4, achse, breite=0.3, flaechen=loecher_job, querachse=True)
+doc_r.recompute()
+namen_r = [c_.Name for c_ in op_r.Path.Commands]
+mit_y = [c_ for c_ in op_r.Path.Commands if "Y" in c_.Parameters and abs(c_.Parameters["Y"]) > 1e-6]
+pruefe(op_r.Kanten == 6 and op_r.Ausgelassen == 0, f"Operation: {op_r.Kanten}/{op_r.Ausgelassen}")
+pruefe(len(mit_y) > 100, f"Sätze mit Y in der Operation: {len(mit_y)} von {len(namen_r)}")
+print(
+    ascii(f"Querbohrung: {op_r.Kanten} Raender, {len(mit_y)} Saetze mit Y, {len(namen_r)} Saetze")
+)
+op_r.Querachse = False
+doc_r.recompute()
+pruefe(
+    not any("Y" in c_.Parameters and abs(c_.Parameters["Y"]) > 1e-6 for c_ in op_r.Path.Commands),
+    "ohne Querachse steht Y im Programm",
+)
+FreeCAD.closeDocument(doc_r.Name)
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

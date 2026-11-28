@@ -77,6 +77,7 @@ class RundumEntgraten(PathOp.ObjectOp):
             + vo.abstand_eigenschaften()
             + vo.flaechen_eigenschaften()
             + (
+                ("App::PropertyBool", "Querachse", tr("ve.eigenschaft.querachse")),
                 ("App::PropertyInteger", "Kanten", tr("ve.eigenschaft.kanten")),
                 ("App::PropertyInteger", "Ausgelassen", tr("ve.eigenschaft.ausgelassen")),
             ),
@@ -228,7 +229,7 @@ def bahn_fuer(
     return ve.entgraten(netz, laengs, radial, werte, kanten)
 
 
-def vorschau(job, modell, laengs, radial, form, breite, abstaende, halter=0.0, flaechen=()):
+def vorschau(job, modell, laengs, radial, form, breite, abstaende, halter=0.0, flaechen=(), **rand):
     """Die Bahn grob – für Kanten, Zeit und ob es geht, im Assistenten, bevor es die Operation
     gibt: gröber vernetzt, weniger Punkte je Kante. ValueError wie bahn_fuer()."""
     return bahn_fuer(
@@ -243,6 +244,7 @@ def vorschau(job, modell, laengs, radial, form, breite, abstaende, halter=0.0, f
         flaechen,
         ve.VORSCHAU_TOLERANZ,
         ve.VORSCHAU_SCHRITT,
+        **rand,  # querachse, hals, hals_laenge: die Ränder von Querbohrungen
     )
 
 
@@ -263,6 +265,7 @@ def lege_an(
     halter=0.0,
     flaechen=(),
     raster=0.0,
+    querachse=False,
 ):
     """Legt „Rundum entgraten“ im Job an – ohne eigene Transaktion, die hält der Aufrufer (der
     Assistent). `achse`: vierachs_achsen.Stangenachse; `abstaende`: (Überlauf, Abstand zum
@@ -292,6 +295,7 @@ def lege_an(
     )
     obj.HalterZumFutter = halter
     obj.Flaechen = list(flaechen)
+    obj.Querachse = bool(querachse)  # mit Y: die Ränder von Querbohrungen rundum (Kugelfräser)
     au.setze(obj, raster)
     obj.Label = namen.eindeutig(
         obj.Document, name or tr("ve.name", werkzeug=f"T{tc.ToolNumber}"), obj
@@ -303,7 +307,9 @@ def lege_an(
     return obj
 
 
-def aendere(obj, tc, breite, abstaende=None, halter=None, flaechen=None, raster=None):
+def aendere(
+    obj, tc, breite, abstaende=None, halter=None, flaechen=None, raster=None, querachse=None
+):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und eine neue Fasenbreite – ohne
     eigene Transaktion; `abstaende`, `halter`, `flaechen` und `raster` wie bei lege_an, ohne
     bleiben sie. Der Name folgt dem Werkzeug, solange es der vorgeschlagene ist."""
@@ -320,6 +326,8 @@ def aendere(obj, tc, breite, abstaende=None, halter=None, flaechen=None, raster=
         obj.Flaechen = list(flaechen)
     if raster is not None:
         au.setze(obj, raster)
+    if querachse is not None and "Querachse" in obj.PropertiesList:
+        obj.Querachse = bool(querachse)
 
 
 def _vorgeschlagener_name(name):

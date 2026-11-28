@@ -2119,6 +2119,7 @@
     "vp.fehler.keine_ebene": "Nothing among the selected faces can be milled by “Indexed facing”. It mills: a flat face along the bar, the floor of a slot, a cross hole or a slot on the outside of the bar.",
     "vp.fehler.nichts": "Nothing is left above the selected faces – there is nothing to mill.",
     "ve.name": "All-round deburring {werkzeug}",
+    "ve.eigenschaft.querachse": "With the cross axis (Y): the ball cutter runs around the rims of cross holes with the rotary axis standing still – outside from above, inside with a lollipop cutter through the hole.",
     "ve.eigenschaft.breite": "Chamfer width: how deep the tip sinks below the point where the cutter just touches the edge. With a 90° chamfer mill at a right-angled edge that is the width of the chamfer (with a flat tip, more by its radius on the flat side); with a ball mill the width of the edge break.",
     "ve.eigenschaft.kanten": "How many edges the operation runs (calculated).",
     "ve.eigenschaft.ausgelassen": "How many edges the cutter cannot reach anywhere – in the shadow of a step, in a narrow slot, too close to the chuck (calculated).",

@@ -12,6 +12,39 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-18 querbohrung-entgraten-kugel
+
+### EINGELESEN
+- FreeCAD-Forum (deutsch), 2026-11-23, „mit CAM Workbench Bohrungen entgraten an Drehteil“: „an einem Drehteil
+  radiale Bohrungen mittels Kugelfräser am Innen- und AussenØ zu entgraten … natürlich mit C-Y Achse,
+  DIN-ISO Code Postprozessor“ – die Antwort dort: in FreeCAD gehe das nicht einfach; ein anderer Nutzer
+  verweist auf dieses Addon. Manuel, 2026-11-28: „diese Aufgabenstellung bitte möglich machen … und einem
+  runden fräser … so wie ich das verstanden hab“.
+
+### GEÄNDERT
+- „Rundum entgraten“ (4-Achs-Assistent, Drehmaschine mit C und Y oder Fräse mit 4. Achse): Mit einem
+  Kugelfräser und einer Querachse (Y) fährt es die Ränder von Querbohrungen bei STEHENDER Rundachse rundum –
+  Längs- und Querachse mit der Höhe längs der Werkzeugachse (eine Sattelkurve), im Gleichlauf. Außen von oben;
+  innen (an der Innenbohrung des Drehteils) mit einem Lollipop durch die Bohrung hindurch von unten gegen die
+  Kante: in der Achse der Bohrung hinab, unten quer an die Kante, rundum, zurück, hinauf.
+  (vierachs_entgratbahn: Bohrungsrand, bohrungsraender, rand_punkte, _rand_fahren; Entgratwerte.raender/hals/
+  hals_laenge; Operation: Eigenschaft „Querachse“; Fenster: _entgrat_rand – Y aus der Maschine, Hals aus dem
+  Werkzeug.)
+- Was nicht geht, sagt ein Satz im Ergebnis: Kugel passt nicht durch die Bohrung; Hals steht an der Wand an
+  („es braucht einen Lollipop-Fräser … Hals höchstens Ø …“); Hals zu kurz für die Wand; Innenbohrung zu eng.
+- Ohne Querachse oder mit dem Fasenfräser bleibt alles wie bisher (die Rundachse dreht mit; der innere Rand
+  bleibt aus).
+
+### GEPRÜFT
+test_vierachs_entgraten (neu: Rohr Ø 60/Ø 40 mit drei Querbohrungen – sechs Ränder, die Kugel kommt dem Teil
+überall 0,15 … 0,3 mm nah und nirgends tiefer, die Rundachse steht; Kugel ohne Lollipop nur außen; als
+Operation im Job 348 Sätze mit Y), test_sprache; szenario_rundum_drehmaschine – grün.
+
+### OFFEN
+- Kein Szenario mit Oberfläche für genau diesen Fall, und das Programm der Drehmaschine dafür habe ich nicht
+  Satz für Satz gelesen (die Bahn nutzt denselben Weg wie „Plan indexiert“ mit Y).
+- Schaft und Halter über dem Hals sind nicht gegen das Teil gerechnet (nur Kugel und Hals in der Bohrung).
+- Die Datei aus dem Forum (fasen_bohrg.FCStd) nicht geladen – dafür braucht es Manuels Ja.
 ## P-2026-11-28-17 issue-6-nach-dem-wechsel-erst-xy
 
 ### EINGELESEN

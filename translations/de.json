@@ -2119,6 +2119,7 @@
     "vp.fehler.keine_ebene": "Unter den gewählten Flächen ist nichts, was „Plan indexiert“ fräsen kann. Es fräst: eine ebene Fläche längs der Stange (Abflachung), den Boden einer Nut, eine Querbohrung oder eine Nut auf dem Mantel.",
     "vp.fehler.nichts": "Über den gewählten Flächen steht nichts mehr – es gibt nichts zu fräsen.",
     "ve.name": "Rundum entgraten {werkzeug}",
+    "ve.eigenschaft.querachse": "Mit der Querachse (Y): Die Ränder von Querbohrungen fährt der Kugelfräser bei stehender Rundachse rundum – außen von oben, innen mit einem Lollipop durch die Bohrung.",
     "ve.eigenschaft.breite": "Fasenbreite: so tief sinkt die Spitze unter den Punkt, an dem der Fräser die Kante gerade berührt. Mit dem 90°-Fasenfräser an einer rechtwinkligen Kante ist das die Breite der Fase (mit ebener Spitze auf der flachen Seite um deren Radius mehr); beim Kugelfräser die Breite des Kantenbruchs.",
     "ve.eigenschaft.kanten": "So viele Kanten fährt die Operation (gerechnet).",
     "ve.eigenschaft.ausgelassen": "So viele Kanten erreicht der Fräser nirgends – im Schatten eines Absatzes, in einer engen Nut, zu nah am Futter (gerechnet).",

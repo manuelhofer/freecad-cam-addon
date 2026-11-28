@@ -4727,7 +4727,15 @@ class VierachsPanel:
             ),
             self._halter_fuer(werkzeug),
             self.flaechen(),
-        ), {}
+        ), self._entgrat_rand(werkzeug)
+
+    def _entgrat_rand(self, werkzeug=None):
+        """Für die Ränder von Querbohrungen (vierachs_entgratbahn.bohrungsraender): ob die
+        Maschine eine Querachse hat (Y; ohne Maschine: ja) und der Hals des Werkzeugs – mit dem
+        Kugelfräser fährt „Rundum entgraten“ sie dann bei stehender Rundachse rundum, außen und
+        (mit einem Lollipop) innen."""
+        werkzeug = werkzeug if werkzeug is not None else self.entgratfraeser()
+        return {"querachse": self.y_weg() > 0, **vent.hals_des_werkzeugs(werkzeug)}
 
     def _entgrat_text(self, bahn):
         """„→ 4 Kanten, etwa 1 min“ – mit den Kanten, die der Fräser nicht erreicht, und was
@@ -4760,6 +4768,8 @@ class VierachsPanel:
             text = tr("va.entgraten.ergebnis", kanten=bahn.kanten, zeit=zeit)
         if bahn.hinten_frei > 0:
             text += " " + tr("vb.hinten_frei", laenge=weg_text(bahn.hinten_frei))
+        if getattr(bahn, "rand_aus", ()):
+            text += " " + bahn.rand_aus[0][1]  # warum ein Rand einer Querbohrung ausbleibt
         return text
 
     def _vorschlag(self, feld):
@@ -6656,6 +6666,7 @@ class VierachsPanel:
                             abstaende=entgrat_abstaende,
                             halter=self._halter_fuer(self.entgratfraeser()),
                             flaechen=flaechen,
+                            querachse=self._entgrat_rand()["querachse"],
                             raster=self._aufloesung("aufloesung_entgraten"),
                         )
                     )
@@ -6782,6 +6793,7 @@ class VierachsPanel:
                         self._halter_fuer(self.entgratfraeser()),
                         flaechen,
                         raster=self._aufloesung("aufloesung_entgraten"),
+                        querachse=self._entgrat_rand()["querachse"],
                     )
                 else:
                     tc = js.controller_fuer(
@@ -6890,6 +6902,7 @@ class VierachsPanel:
                         abstaende=entgrat_abstaende,
                         halter=self._halter_fuer(self.entgratfraeser()),
                         flaechen=flaechen,
+                        querachse=self._entgrat_rand()["querachse"],
                         raster=self._aufloesung("aufloesung_entgraten"),
                     )
                 self._maschine_merken()
