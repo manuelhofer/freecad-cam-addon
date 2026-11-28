@@ -1950,6 +1950,20 @@ def _lauf(
         # Sonst nähme der nächste mehr als ae.
         st.ausgelassen += 1
         return
+    if (
+        material
+        and geschlossen
+        and helix is None
+        and w.nur_wo is not None
+        and _wendel_senkrecht(proben, stellen)
+    ):
+        # Restmaterial in einer geschlossenen Kontur, die kaum größer ist als der Fräser (eine
+        # Bohrung, die der große nicht erreichte): Für die Helix ist kein Platz, die Wendel ginge
+        # senkrecht hinab (_wendel) – an platte_langloecher tauchte der Ø 6 in einer Bohrung Ø 6,6
+        # 10 mm senkrecht ins Volle (Durchsicht 2026-11-28). Wie offen am Engpass: Der Lauf fällt
+        # weg, die Bohrung ist Sache des Bohrens; was stehen bleibt, zeigt das Abfahren.
+        st.ausgelassen += 1
+        return
     st.gefahren.append((np.asarray(x, dtype=float), np.asarray(y, dtype=float)))
     hinab = neben if neben is not None else start
     punkte = st.punkte
@@ -2315,6 +2329,16 @@ def _helix_hinab(punkte, mitte, radius, knapp, oben, lage, w):
 WENDEL_MIN_RADIUS = 0.5  # mm
 
 
+def _wendel_senkrecht(proben, stellen):
+    """Ginge die Wendel (_wendel) über den Lauf `stellen` senkrecht hinab – ist die Kontur
+    kürzer als ein Kreis mit WENDEL_MIN_RADIUS?"""
+    idx = [int(i) for i in stellen]
+    if len(idx) < 3:
+        return True
+    umfang = float(np.sum(np.hypot(np.diff(proben.x[idx]), np.diff(proben.y[idx]))))
+    return umfang < WENDEL_MIN_RADIUS * 2.0 * math.pi
+
+
 def _wendel(punkte, segmente, proben, stellen, lage, vorige, w, r):
     """Hinab längs der geschlossenen Kontur (der Lauf `stellen`; die letzte Stelle ist die erste)
     in ihrer Fahrtrichtung, mit dem Eintauchwinkel, rundum, bis die Lage erreicht ist – dann auf
@@ -2327,7 +2351,7 @@ def _wendel(punkte, segmente, proben, stellen, lage, vorige, w, r):
     m = len(idx) - 1
     stuecke = np.hypot(np.diff(x[idx]), np.diff(y[idx]))
     laenge = 0.0
-    if m < 2 or float(stuecke.sum()) < WENDEL_MIN_RADIUS * 2.0 * math.pi:
+    if m < 2 or _wendel_senkrecht(proben, stellen):
         punkt = bn.Punkt(False, float(x[idx[0]]), float(y[idx[0]]), lage, True)  # senkrecht
         laenge += bn.weg(punkte[-1], punkt)
         punkte.append(punkt)

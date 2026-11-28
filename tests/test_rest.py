@@ -164,6 +164,44 @@ except ValueError as grund:
 else:
     pruefe(False, "außen: keine Fehlermeldung (Ecken außen lassen nichts stehen)")
 
+# --- Eine Bohrung kaum größer als der kleine (Durchsicht 2026-11-28, platte_langloecher: Ø 6 in
+# Ø 6,6 senkrecht 10 mm ins Volle): Ø 4,6 neben der Tasche, der große kam nie hinein. Keine Helix
+# passt, die Wendel ginge senkrecht – der Lauf fällt weg, die Ecken der Tasche bleiben.
+mit_loch = teil.cut(Part.makeCylinder(2.3, 10, V(52, 20, 10))).removeSplitter()
+objekt.Shape = mit_loch
+doc.recompute()
+loch = [
+    f"Face{i + 1}"
+    for i, f in enumerate(mit_loch.Faces)
+    if f.Surface.__class__.__name__ == "Cylinder" and abs(f.Surface.Radius - 2.3) < 1e-6
+]
+pruefe(len(loch) == 1, f"Wand der Bohrung: {loch}")
+bahn_loch = ko.bahn_fuer(
+    job,
+    job.Model.Group,
+    form_klein,
+    5.0,
+    2.0,
+    0.0,
+    False,
+    waende + loch,
+    breite=0.01,
+    radius_davor=6.0,
+)
+senkrecht_hinab = [
+    (round(b.x, 2), round(b.y, 2), round(a.z, 2), round(b.z, 2))
+    for a, b in zip(bahn_loch.punkte, bahn_loch.punkte[1:], strict=False)
+    if not b.eilgang
+    and math.hypot(b.x - 52, b.y - 20) < 2.3
+    and math.hypot(b.x - a.x, b.y - a.y) < 1e-3
+    and a.z - b.z > 0.5
+    and b.z < 20.0 - 1e-6
+]
+pruefe(not senkrecht_hinab, f"senkrecht ins Volle in der Bohrung: {senkrecht_hinab}")
+pruefe(bahn_loch.bahnen == 8, f"mit Bohrung: {bahn_loch.bahnen} Läufe (die Ecken: 8)")
+objekt.Shape = teil
+doc.recompute()
+
 # --- Die Operation im Job -----------------------------------------------------------------------
 tc = js.controller_ohne_transaktion(doc, job, klein, klein.schnittwerte[wz.ALLE][0])
 doc.recompute()
