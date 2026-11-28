@@ -236,6 +236,42 @@ doc.removeObject(op.Name)
 doc.removeObject(ebene.Name)
 doc.recompute()
 
+# Von Hand umgespannt („Anlegen und Teil umspannen …“): Die zweite Aufspannung hängt am ersten Job,
+# liegt aber in ihrem eigenen Rohteil (hier 10 mm über dem Teil) mit ihrer eigenen Spanntiefe.
+# „Neben dem Rohteil“ und das Spannmittel kommen aus ihr, nicht aus dem ersten Job – bis zum Fund
+# des Zweiflers stand an der umgespannten Platte „26 mm unter der Oberkante … bis an die
+# Unterkante“, obwohl T1 dort 1 mm unter der Oberkante plante; oben im Programm stand
+# „Von Hand umgespannt: … – umgespannt: …“ (Alltagsteile Runde 2, 2026-11-28).
+um = PathJob.Create("Umgespannt", [teil])
+um.Stock.ExtZpos = 10.0
+sw._eigenschaften(um)
+um.Grundjob = job
+um.Flaeche = "Face1"
+sw.umspannen_setzen(um)
+um.addProperty("App::PropertyString", "CamAddonUmgespanntUnten", "CAM-Addon")
+um.CamAddonUmgespanntUnten = "Face1"
+spannung.setze(um, 8.0)
+op = PathCustom.Create("Plan unten", parentJob=um)
+op.Gcode = ["G0 X-40 Y0 Z15", "G1 Z5 F10", "G1 X-35 F10", "G0 Z15"]
+op.ToolController = tc
+doc.recompute()
+b = eb.blatt(job, "2026-10-16", "0.0.0", bibliothek)
+zweite = [a for a in b.aufspannungen if a.job is um]
+pruefe(len(zweite) == 1, f"umgespannt: {[a.titel for a in b.aufspannungen]}")
+if zweite:
+    pruefe(
+        zweite[0].spannung
+        == "Schraubstock, 8 mm von unten gespannt – umgespannt: Face1 liegt unten",
+        f"umgespannt, Spannung: {zweite[0].spannung!r}",
+    )
+    pruefe(
+        "T3 bis Z 5 (5 mm unter der Oberkante)" in zweite[0].neben,
+        f"umgespannt, neben dem Rohteil: {zweite[0].neben!r}",
+    )
+doc.removeObject(op.Name)
+doc.removeObject(um.Name)
+doc.recompute()
+
 # Ohne Werkzeugverwaltung: das Werkzeug heißt wie in CAM (ohne „T3 “ vorn); kein Halter.
 ohne = eb.blatt(job, "2026-10-16", "0.0.0", wz.Bibliothek([]))
 pruefe(

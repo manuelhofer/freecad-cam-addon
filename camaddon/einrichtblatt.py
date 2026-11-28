@@ -191,7 +191,14 @@ def neben_text(job, werkzeuge, tr):
         return "", ""
     if not neben:
         return "", ""
-    box = grundjob(job).Stock.Shape.BoundBox
+    from . import reichweite as rw
+
+    # Im Rohteil des Jobs selbst, wie spannung.neben_dem_rohteil: Eine umgespannte Aufspannung
+    # hängt am ersten Job (grundjob), liegt aber in ihrem eigenen Rohteil – mit dem des ersten
+    # stand an der umgespannten Platte „T1 bis Z 0 (26 mm unter der Oberkante) – bis an die
+    # Unterkante“, obwohl T1 dort nur 1 mm unter der Oberkante plant (Alltagsteile Runde 2,
+    # 2026-11-28).
+    box = rw.grundjob_von(job).Stock.Shape.BoundBox
     je_werkzeug = {}
     for op, z in neben:
         tc = getattr(op, "ToolController", None)
@@ -209,7 +216,7 @@ def neben_text(job, werkzeuge, tr):
     else:
         satz = tr("eb.neben.ganz", liste=liste)
     hinweis = ""
-    gespannt = spannung.gespannt(grundjob(job))
+    gespannt = spannung.gespannt(job)
     if gespannt > 0 and gespannt > max(hoehe, 0.0) + 1e-6:
         hinweis = tr(
             "eb.neben.zu_hoch", gespannt=_zahl(gespannt), hoehe=_zahl(max(hoehe, 0.0)), mm=_mm()
@@ -579,8 +586,7 @@ def rohteil_text(job, tr):
 def spannung_text(job, tr):
     """Das Spannmittel des Jobs: Schraubstock am Ende der N-Kant-Stange, Futter der Rundachse,
     Dreibackenfutter oder Schraubstock – mit der Spanntiefe; „nicht eingetragen“ ohne."""
-    from . import n_eck, spannung
-    from . import vierachs_rohteil as vr
+    from . import n_eck
 
     if n_eck.ist_n_eck(job):
         return tr("eb.spannung.n_eck", mm=_mm(), tiefe=_zahl(n_eck.spannlaenge(job)))
@@ -594,8 +600,9 @@ def spannung_text(job, tr):
         if unten is not None:
             # Von Hand umgespannt („Anlegen und Teil umspannen …“): welche Fläche jetzt unten liegt
             # – nicht „gekippt … nach oben (Winkelstück …)“ wie bei einer schrägen Fläche.
+            # Das Spannmittel dieser Aufspannung (ihre Spanntiefe), nicht das der ersten.
             return tr(
-                "eb.spannung.umgespannt", text=spannung_text(job.Grundjob, tr), flaeche=unten or "–"
+                "eb.spannung.umgespannt", text=spannmittel_text(job, job, tr), flaeche=unten or "–"
             )
         neigung, achse = sw.kippung(sw.normale_der(FreeCAD.Placement(job.Ebene)))
         return tr(
@@ -605,9 +612,19 @@ def spannung_text(job, tr):
             achse=tr("ba.gekippt.um", achse=achse) if achse else "",
             flaeche=getattr(job, "Flaeche", "") or "–",
         )
-    rohteil = getattr(grundjob(job), "Stock", None)
+    return spannmittel_text(job, grundjob(job), tr)
+
+
+def spannmittel_text(job, grund, tr):
+    """Das Spannmittel des Jobs mit der Spanntiefe, aus dem Rohteil und den Einträgen von `grund`
+    (dem Grundjob, für eine von Hand umgespannte Aufspannung: dem Job selbst) – „nicht
+    eingetragen“ ohne."""
+    from . import spannung
+    from . import vierachs_rohteil as vr
+
+    rohteil = getattr(grund, "Stock", None)
     kreis = spannung.rund(rohteil)
-    if kreis is not None and vr.im_tischfutter(grundjob(job)):
+    if kreis is not None and vr.im_tischfutter(grund):
         # Geschwenkt („C, A auf 90°“): Das Rohr steht im Dreibackenfutter mitten auf dem Rundtisch.
         d, hoehe = spannung.futter_masse(kreis[2])
         return tr(
@@ -615,16 +632,16 @@ def spannung_text(job, tr):
             mm=_mm(),
             d=_zahl(d),
             hoehe=_zahl(hoehe),
-            tiefe=_zahl(vr.spannlaenge(grundjob(job))),
+            tiefe=_zahl(vr.spannlaenge(grund)),
         )
-    if vr.ist_stange(job, rohteil) and vr.mit_reitstock(grundjob(job)):
+    if vr.ist_stange(job, rohteil) and vr.mit_reitstock(grund):
         # Vorn stützt der Reitstock: Die Stange braucht dort eine Zentrierbohrung.
         # Der Zapfen, wie die Stange ihn hat (Stange.vorn): mit Planaufmaß 15 15 mm, nicht 10.
         return tr(
             "eb.spannung.reitstock",
             mm=_mm(),
             tiefe=_zahl(vr.spannlaenge(job)),
-            zapfen=_zahl(vr.vorn_laenge(grundjob(job))),
+            zapfen=_zahl(vr.vorn_laenge(grund)),
         )
     if vr.ist_stange(job, rohteil):
         return tr("eb.spannung.stange", mm=_mm(), tiefe=_zahl(vr.spannlaenge(job)))
@@ -633,7 +650,7 @@ def spannung_text(job, tr):
     auf = sm.aufspannung(job)
     if auf is not None:  # aus der Sammlung, auf dem Tisch eingerichtet (W-042)
         return sm.beschreibung(auf, tr)
-    tiefe = spannung.gespannt(grundjob(job))
+    tiefe = spannung.gespannt(grund)
     if tiefe <= 0:
         return tr("eb.spannung.keine")
     kreis = spannung.rund(rohteil)
