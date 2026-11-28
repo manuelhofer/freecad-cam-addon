@@ -16117,8 +16117,10 @@ class BearbeitungPanel:
             mit = [b for b in mit if b not in voll]
         # Schließen die Wände eine offene Tasche ein (die Kehlnut auf der Seite liegend), fährt die
         # Kontur sie in Ringen von innen her: der erste schneidet in voller Breite (Rinne R 10,
-        # Ø 12: 17 mm voll bei 20 mm Tiefe, 36 % Luft, 57 mm doppelt) – nur scheinbar schneller.
-        # Das Räumen hält die Last; es tritt allein an.
+        # Ø 12: 17 mm voll bei 20 mm Tiefe, 36 % Luft, 57 mm doppelt), und die Gegenprüfung
+        # (2026-11-28) fand 0,6 mm im Freivorschub durch 20 mm Material – nur scheinbar schneller.
+        # Das Räumen schneidet dort auch voll (72 mm), aber mit dem Vorschub für den Vollschnitt
+        # und ohne Luft und Doppeltes; es tritt allein an. Der Satz sagt nur, was die Kontur tun müsste.
         if (
             self.kontur in mit
             and self.raeumen in mit

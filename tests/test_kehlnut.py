@@ -324,6 +324,82 @@ pruefe(schnitt <= 2.0 + 0.35, f"schräg mit Rohteil: {schnitt:.2f} mm ins Volle"
 pruefe(rein < 0.02, f"schräg mit Rohteil: {rein:.3f} mm ins Fertigteil")
 pruefe(senkrecht == 0, f"schräg mit Rohteil: {senkrecht}× senkrecht über dem Teil eingetaucht")
 
+
+def mit_aufmass(grad, aufm, zeilen):
+    """Leiste 150 × 60 × 30, Rinne R 10 unter `grad` zu Y, Kugel R 4, Stufe 2, Rohteil-Kasten
+    mit `aufm` ringsum bis z 31, Zeilen im Winkel `zeilen`: (senkrecht hinab, wo im Kreis R
+    darunter noch Material steht; Eilgang durch Material in mm; tiefster Schnitt; ins Fertigteil).
+    Alle Sätze nachgefahren, auch Eilgang, auch im Aufmaß."""
+    a = math.radians(grad)
+    p = (75 - 150 * math.sin(a), 30 - 150 * math.cos(a))
+    t = teil_mit((p, (math.sin(a), math.cos(a)), 300))
+    fl = [n for n in namen(t) if sb.ist_freiform(t, n)]
+    k = (-aufm, 150 + aufm, -aufm, 60 + aufm)
+    w_ = replace(werte(R, **fein), rohteil=k, richtung=sb.WINKEL, winkel=zeilen, seitlich=True)
+    fertig_ = sb.planen(t, fl, w_, toleranz=0.01)
+    b_ = sb.in_stufen(lambda v_: sb.planen(t, fl, v_, toleranz=0.01), w_, fertig_, 2.0, True)
+    S = 0.25
+    xs_ = np.arange(-aufm - 15, 150 + aufm + 15, S)
+    ys_ = np.arange(-aufm - 15, 60 + aufm + 15, S)
+    gx_, gy_ = np.meshgrid(xs_, ys_, indexing="ij")
+    roh_ = (gx_ >= k[0]) & (gx_ <= k[1]) & (gy_ >= k[2]) & (gy_ <= k[3])
+    stand = np.where(roh_, oben, -np.inf)
+    soll = np.where((gx_ >= 0) & (gx_ <= 150) & (gy_ >= 0) & (gy_ <= 60), 30.0, -np.inf)
+    q = -(gx_ - p[0]) * math.cos(a) + (gy_ - p[1]) * math.sin(a)
+    drin = (np.abs(q) < 10) & np.isfinite(soll)
+    soll = np.where(drin, np.minimum(soll, 30 - np.sqrt(np.maximum(100 - q * q, 0))), soll)
+    senkrecht, eil, schnitt, rein = 0, 0.0, 0.0, 0.0
+    for va, vb in zip(b_.punkte, b_.punkte[1:], strict=False):
+        i0, i1 = np.searchsorted(xs_, vb.x - R), np.searchsorted(xs_, vb.x + R, side="right")
+        j0, j1 = np.searchsorted(ys_, vb.y - R), np.searchsorted(ys_, vb.y + R, side="right")
+        im = (gx_[i0:i1, j0:j1] - vb.x) ** 2 + (gy_[i0:i1, j0:j1] - vb.y) ** 2 <= R * R
+        if (
+            not vb.eilgang
+            and vb.z < va.z - 0.3
+            and math.hypot(vb.x - va.x, vb.y - va.y) < 0.05
+            and bool((stand[i0:i1, j0:j1][im] > vb.z + 0.05).any())
+        ):
+            senkrecht += 1
+        lang = math.dist((va.x, va.y, va.z), (vb.x, vb.y, vb.z))
+        n = max(1, int(math.ceil(lang / (S / 2))))
+        for m in range(1, n + 1):
+            f = m / n
+            x, y = va.x + f * (vb.x - va.x), va.y + f * (vb.y - va.y)
+            z = va.z + f * (vb.z - va.z)
+            i0, i1 = np.searchsorted(xs_, x - R), np.searchsorted(xs_, x + R, side="right")
+            j0, j1 = np.searchsorted(ys_, y - R), np.searchsorted(ys_, y + R, side="right")
+            d2 = (gx_[i0:i1, j0:j1] - x) ** 2 + (gy_[i0:i1, j0:j1] - y) ** 2
+            im = d2 <= R * R
+            unter = z + R - np.sqrt(np.maximum(R * R - d2, 0.0))
+            ober = z + R + np.sqrt(np.maximum(R * R - d2, 0.0))
+            feld = stand[i0:i1, j0:j1]
+            tief = np.where(im, np.minimum(feld, ober) - unter, 0.0)
+            t_ = float(tief.max()) if tief.size else 0.0
+            if vb.eilgang and t_ > 0.03:
+                eil += lang / n
+            elif not vb.eilgang:
+                schnitt = max(schnitt, t_)
+            d = np.where(im, soll[i0:i1, j0:j1] - unter, 0.0)
+            rein = max(rein, float(d.max()) if d.size else 0.0)
+            feld[im] = np.minimum(feld[im], unter[im])
+    return senkrecht, eil, schnitt, rein
+
+
+# Rinne mit Aufmaß über R am Rohteil (Gegenprüfung 2026-11-28, ~/…/durchsicht2/gegen/schraeg.py):
+# Bis 3cb90b23 endete jede Zeile am Rand der Fläche – im Winkel (45°/Aufmaß 3: 32×, 60°/Aufmaß 2:
+# 40×) und achsparallel mit Aufmaß 5 (45×) tauchte jede Lage senkrecht ins Aufmaß ein und hob ab;
+# zwischen zwei Zeilen streifte der Eilgang 2 mm über der Lage das Aufmaß (bis 0,39 mm tief).
+# Jetzt laufen die Zeilen auf ihrer Lage hinaus bis neben das Rohteil (_hinaus, _frei_ab).
+for grad, aufm, zeilen in ((45.0, 3.0, 45.0), (60.0, 2.0, 30.0), (0.0, 5.0, 90.0)):
+    senkrecht, eil, schnitt, rein = mit_aufmass(grad, aufm, zeilen)
+    fall = f"Rinne {grad:.0f}°, Aufmaß {aufm:.0f}"
+    print(f"{fall}: senkrecht {senkrecht}, Eilgang im Material {eil:.1f} mm, tiefster Schnitt "
+          f"{schnitt:.2f}, ins Fertigteil {rein:.3f}")  # fmt: skip
+    pruefe(senkrecht == 0, f"{fall}: {senkrecht}× senkrecht ins Aufmaß")
+    pruefe(eil < 0.5, f"{fall}: Eilgang {eil:.1f} mm durchs Material")
+    pruefe(schnitt <= 2.0 + 0.35, f"{fall}: {schnitt:.2f} mm ins Volle")
+    pruefe(rein < 0.02, f"{fall}: {rein:.3f} mm ins Fertigteil")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print(f"Stufen {bahn.stufen}, {len(punkte)} Punkte, {bahn.zeit:.2f} min, tiefster {tiefste:.2f}")

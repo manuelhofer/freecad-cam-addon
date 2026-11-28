@@ -1820,8 +1820,18 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     anzahl_v = max(2, int(math.ceil((v1 - v0) / abstand - 1e-9)) + 1)
     v_werte = np.linspace(v0, v1, anzahl_v)
     u0, u1 = u_von - R, u_bis + R
+    lagen = math.isfinite(w.lage) or math.isfinite(w.lage_davor)
+    seitlich = lagen or w.seitlich
     if w.u_bereich is not None and laengs_x:
         u0, u1 = min(u0, w.u_bereich[0] - R), max(u1, w.u_bereich[1] + R)
+    elif w.rohteil is not None and seitlich:
+        # Achsparallel ebenso bis hinter das Rohteil (wie _rohteil_gedreht im Winkel): Bei einem
+        # Aufmaß über R endete das Raster vor dem Rand des Rohteils – jede Lage der Rinne tauchte
+        # dort senkrecht ein und hob ab (Gegenprüfung 2026-11-28, Rinne R 10, Kugel R 4, Aufmaß 5:
+        # 45× senkrecht, 45× abgehoben).
+        r0, r1 = (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
+        luft = UMS_ENDE_LUFT + 0.5
+        u0, u1 = min(u0, r0 - luft - R), max(u1, r1 + luft + R)
     anzahl_u = max(2, int(math.ceil((u1 - u0) / w.schritt - 1e-9)) + 1)
     u_werte = np.linspace(u0, u1, anzahl_u)
     schritt = float(u_werte[1] - u_werte[0])
@@ -1829,11 +1839,10 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     alle, darunter = _ueber_dem_boden(alle, w)
     rest = hf.je_zeile(netz_rest, geformt, v_werte, u0, schritt, anzahl_u, laengs_x).T
     z = alle + max(w.aufmass, 0.0)
+    huelle = z.copy()  # die Hüllfläche des ganzen Teils, ohne Lage (_hinaus)
     maske = np.isfinite(alle) & (alle > rest + MASKE) & ~darunter
     if w.gerade_enden:
         _enden_gerade(z, maske, u_werte, u_von, u_bis)
-    lagen = math.isfinite(w.lage) or math.isfinite(w.lage_davor)
-    seitlich = lagen or w.seitlich
     if math.isfinite(w.lage):
         z = np.maximum(z, w.lage)  # eine Zustellung in der Rinne: nicht tiefer als ihre Lage
     if math.isfinite(w.lage_davor):
@@ -1861,6 +1870,9 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
         maske[
             (v_werte <= r_von - R + ROHTEIL_BERUEHRT) | (v_werte >= r_bis + R - ROHTEIL_BERUEHRT)
         ] = False
+
+    if seitlich and w.rohteil is not None:
+        _hinaus(z, huelle, maske, schritt, u_werte, v_werte, w, laengs_x)
 
     def xy(u, v):
         return (u, v) if laengs_x else (v, u)
@@ -1904,8 +1916,9 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
                     xa, ya = xy(aussen, float(v_werte[k]))
                     laenge += _verbinden(punkte, xa, ya, z0, w, raster)
                     punkt = bn.Punkt(False, x0, y0, z0)
-                    laenge += bn.weg(punkte[-1], punkt)
-                    punkte.append(punkt)
+                    if bn.weg(punkte[-1], punkt) > 1e-9:
+                        laenge += bn.weg(punkte[-1], punkt)
+                        punkte.append(punkt)
                 else:
                     laenge += _verbinden(punkte, x0, y0, z0, w, raster)
             elif w.einseitig and vorher[0] != k:
@@ -1927,8 +1940,9 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
                         punkte, vorher, ziel, seite, z, u_werte, v_werte, w, xy
                     )
                     punkt = bn.Punkt(False, x0, y0, z0)
-                    aussen += bn.weg(punkte[-1], punkt)
-                    punkte.append(punkt)
+                    if bn.weg(punkte[-1], punkt) > 1e-9:
+                        aussen += bn.weg(punkte[-1], punkt)
+                        punkte.append(punkt)
                 elif aussen is None:
                     aussen = _zurueck(punkte, vorher, ziel, z, u_werte, v_werte, w, xy)
                 laenge += aussen
@@ -2100,6 +2114,83 @@ def _rohteil_bei(w, v, laengs_x):
     return (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
 
 
+def _hinaus(z, huelle, maske, schritt, u_werte, v_werte, w, laengs_x):
+    """In einer Rinne von der Seite (Schlichtwerte.seitlich, mit Rohteil): Jede Zeile läuft an
+    ihren Enden auf ihrer Höhe gerade weiter bis an den Rand des Rasters (hinter das Rohteil),
+    wenn die Hüllfläche `huelle` des ganzen Teils dort nirgends über diese Höhe steigt (nichts
+    vom Teil im Weg – das Teil endet dort). So räumt jede Lage auch das Aufmaß des Rohteils vor
+    dem Ende der Rinne ab (nie tiefer als ihre Lage, wie in der Rinne), und das U um das Ende
+    (_ums_ende) und das Hinein von der Seite (_von_aussen) gehen auch, wo das Rohteil weiter als
+    R über das Teil reicht. Bis 0.406 endete die Zeile am Rand der Fläche: Im Winkel (45°, Aufmaß
+    3; 60°, Aufmaß 2) und achsparallel mit Aufmaß 5 tauchte jede Lage senkrecht ein (32, 40, 45
+    Mal) und hob ab (Gegenprüfung 2026-11-28). Hinaus nur bis R und UMS_ENDE_LUFT hinter den
+    Rand des Rohteils in dieser Zeile (_rohteil_bei; im Winkel liegt er je Zeile anders) – weiter
+    wäre Luft. `z`, `maske` (Zeilen, Stellen) werden geändert."""
+    R = w.form.radius
+    for k in range(len(maske)):
+        if not _laeufe(maske[k], z[k], schritt):
+            continue
+        frei = _frei_ab(w, float(v_werte[k]), laengs_x, R + UMS_ENDE_LUFT)
+        if frei is None:
+            continue  # die Zeile liegt ganz neben dem Rohteil
+        bis_vorn = int(np.searchsorted(u_werte, frei[0] - 1e-6))
+        bis_hinten = int(np.searchsorted(u_werte, frei[1] + 1e-6, side="right"))
+        stellen = np.flatnonzero(maske[k])
+        erste, letzte = int(stellen[0]), int(stellen[-1])
+        for ende, weg in ((erste, slice(min(bis_vorn, erste), erste)),
+                          (letzte, slice(letzte + 1, max(bis_hinten, letzte + 1)))):  # fmt: skip
+            hoehe = float(z[k, ende])
+            davor = huelle[k, weg]
+            if not math.isfinite(hoehe) or not davor.size:
+                continue
+            with np.errstate(invalid="ignore"):
+                steigt = np.isfinite(davor) & (davor > hoehe + UMS_ENDE_STEIGT)
+            if steigt.any():
+                continue  # dort steht das Teil (ein geschlossenes Ende): nicht hinaus
+            z[k, weg] = hoehe
+            maske[k, weg] = True
+
+
+def _frei_ab(w, v, laengs_x, abstand):
+    """(von, bis): wo auf der Zeile bei `v` ein Kreis mit `abstand` um die Spitze das Rohteil
+    (gedreht: rohteil_ecken, sonst der Kasten) berührt – davor bzw. dahinter ist der Fräser ganz
+    daneben. None, wenn die Zeile ihm nirgends so nahe kommt. Längs der Zeile gemessen reichte
+    am schrägen Rand nicht: Liegt die Kante im Winkel θ zur Zeile, ist R + UMS_ENDE_LUFT längs nur
+    (R + UMS_ENDE_LUFT)·sin θ quer – an der Rinne unter 60° (Zeilen 30°) tauchte die Kugel R 4
+    dort 1,25 mm ins Aufmaß des Rohteils (Gegenprüfung 2026-11-28)."""
+    if w.rohteil is None:
+        return None
+    if w.rohteil_ecken is not None and laengs_x:
+        ecken = list(w.rohteil_ecken)
+    else:
+        x0, x1, y0, y1 = w.rohteil
+        ecken = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        if not laengs_x:
+            ecken = [(b, a) for a, b in ecken]
+    werte = []
+    for k, a in enumerate(ecken):
+        b = ecken[(k + 1) % len(ecken)]
+        # die Kreise um die Ecken
+        if abs(v - a[1]) <= abstand:
+            h = math.sqrt(abstand * abstand - (v - a[1]) ** 2)
+            werte += [a[0] - h, a[0] + h]
+        # das Band um die Kante: das Rechteck a ± n·abstand, b ± n·abstand
+        du, dv = b[0] - a[0], b[1] - a[1]
+        lang = math.hypot(du, dv)
+        if lang < 1e-12:
+            continue
+        nu, nv = -dv / lang * abstand, du / lang * abstand
+        band = [(a[0] + nu, a[1] + nv), (b[0] + nu, b[1] + nv), (b[0] - nu, b[1] - nv),
+                (a[0] - nu, a[1] - nv)]  # fmt: skip
+        for m, p in enumerate(band):
+            q = band[(m + 1) % 4]
+            if (p[1] - v) * (q[1] - v) <= 0 and abs(q[1] - p[1]) > 1e-12:
+                werte.append(p[0] + (v - p[1]) / (q[1] - p[1]) * (q[0] - p[0]))
+    if not werte:
+        return None
+    return min(werte), max(werte)
+
+
 def _von_aussen(zeile, i, u_werte, w, laengs_x, v=None):
     """Wo die erste Zeile einer Zustellung in der Rinne beginnt, wenn sie von der Seite hinein
     soll: u neben dem Rohteil (wie das U, _ums_ende) – None, wenn die Zeile nicht am Rand des
@@ -2114,10 +2205,14 @@ def _von_aussen(zeile, i, u_werte, w, laengs_x, v=None):
     else:
         r_von, r_bis = (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
     hoehe = float(zeile[i])
+    # Beginnt die Zeile schon hinter dem Rohteil (_hinaus), dort: kein Weg erst hinein und zurück.
+    frei = _frei_ab(w, float(v), laengs_x, R + UMS_ENDE_LUFT) if v is not None else None
+    if frei is None:
+        frei = (r_von - R - UMS_ENDE_LUFT, r_bis + R + UMS_ENDE_LUFT)
     if u <= r_von + R:
-        stueck, ziel = zeile[:i], r_von - R - UMS_ENDE_LUFT
+        stueck, ziel = zeile[:i], min(frei[0], u)
     elif u >= r_bis - R:
-        stueck, ziel = zeile[i + 1 :], r_bis + R + UMS_ENDE_LUFT
+        stueck, ziel = zeile[i + 1 :], max(frei[1], u)
     else:
         return None
     if np.any(stueck[np.isfinite(stueck)] > hoehe + UMS_ENDE_STEIGT):
@@ -2143,11 +2238,16 @@ def _ums_ende(punkte, von, nach, z, u_werte, v_werte, w, xy, laengs_x):
     a_von, a_bis = _rohteil_bei(w, float(v_werte[k0]), laengs_x)
     b_von, b_bis = _rohteil_bei(w, float(v_werte[k1]), laengs_x)
     r_von, r_bis = min(a_von, b_von), max(a_bis, b_bis)
+    # Quer hinüber ganz neben dem Rohteil: je Zeile dazwischen, wo der Kreis R + UMS_ENDE_LUFT
+    # es nicht mehr berührt (_frei_ab; am schrägen Rand weiter als längs R + UMS_ENDE_LUFT).
+    frei = [_frei_ab(w, float(v_werte[k]), laengs_x, R + UMS_ENDE_LUFT)
+            for k in range(min(k0, k1), max(k0, k1) + 1)]  # fmt: skip
+    frei = [f for f in frei if f is not None]
     if u_a > mitte:
-        u_aus = max(u_a, u_b, r_bis + R + UMS_ENDE_LUFT)
+        u_aus = max([u_a, u_b, r_bis + R + UMS_ENDE_LUFT] + [f[1] for f in frei])
         gitter = float(u_werte[-1])
     else:
-        u_aus = min(u_a, u_b, r_von - R - UMS_ENDE_LUFT)
+        u_aus = min([u_a, u_b, r_von - R - UMS_ENDE_LUFT] + [f[0] for f in frei])
         gitter = float(u_werte[0])
     if w.rohteil_ecken is not None and laengs_x:
         # Das Raster reicht bis hinter das gedrehte Rohteil (u_bereich): Was auf dem Weg hinaus
@@ -2854,6 +2954,12 @@ def _zurueck(punkte, von, nach, z, u_werte, v_werte, w, xy):
     hoechstes = (
         float(np.max(zwischen[np.isfinite(zwischen)])) if np.isfinite(zwischen).any() else w.oben
     )
+    if w.rohteil is not None and (math.isfinite(w.lage) or w.seitlich):
+        # In der Rinne in Lagen über das Rohteil: Die Hüllfläche kennt nur das Teil – neben dem
+        # Ende der Rinne steht das Aufmaß des Rohteils noch bis oben. Auf der Lage + sicherheit
+        # streifte der Eilgang es dort (Gegenprüfung 2026-11-28: achsparallel, Aufmaß 5: 49 mm
+        # bis 0,39 mm tief; Rinne unter 60°: 151 mm bis 0,09 mm).
+        hoechstes = max(hoechstes, w.oben)
     hoch = min(w.sicher, max(hoechstes, punkte[-1].z, z1) + w.sicherheit)
     punkte.append(bn.Punkt(True, x0, y0, hoch))
     punkte.append(bn.Punkt(True, x1, y1, hoch))

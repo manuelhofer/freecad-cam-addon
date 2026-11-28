@@ -2819,7 +2819,7 @@
     "ba.wettbewerb.schnellste_knapp": "{text} – die schnellste; {andere} wäre weniger als 1 % langsamer",
     "ba.wettbewerb.langsamer_knapp": "{text} – weniger als 1 % langsamer als {andere}",
     "ba.wettbewerb.erreicht_nicht": "{text} – erreicht von {flaeche} nur {anteil} %, tritt nicht an",
-    "ba.wettbewerb.kontur_tasche": "{text} – in der offenen Tasche schnitte sie in voller Breite und tritt deshalb nicht an; „Räumen“ räumt sie in Lagen",
+    "ba.wettbewerb.kontur_tasche": "{text} – in der offenen Tasche müsste sie in Ringen von innen ausräumen; das macht „Räumen“",
     "ba.wettbewerb.vollschnitt": "{text} – auf dem Grund der Nut schnitte es zuerst in voller Breite (mehr als ae) und tritt deshalb nicht an; die Nut fräst „Nut“ in Bögen",
     "ba.kontur.nach_planen": "{text} – nur der Rest an den Wänden: den Boden davor fräst das Planfräsen",
     "ba.kontur.nach_raeumen": "{text} – nur das Aufmaß an den Wänden: die Tasche räumt das Räumen",
