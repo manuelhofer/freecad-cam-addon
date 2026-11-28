@@ -1295,6 +1295,16 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
             maske &= raster.bei(raster.innen, xx, yy)  # nicht über Kanten rollen
         if w.davor is not None:
             maske &= raster.bei(raster.gewaehlt, xx, yy)  # nur der Rest
+    if w.rohteil is not None:
+        # Eine Zeile, deren Fräser das Rohteil nicht einmal erreicht, fährt nur Luft: weg damit.
+        # Mit Aufmaß (in_stufen) reicht der dickere Fräser über die Ecke des Rohteils bis an die
+        # gewählte Fläche – an der Leiste (Rohteil ±7,5, Torus R 6) liefen so die Zeilen auf
+        # y ±13,5 je Stufe 110–125 mm im Arbeitsvorschub neben dem Rohteil (Durchsicht
+        # 2026-11-28). Das Teil liegt im Rohteil: Was das Rohteil nicht trifft, trifft es nicht.
+        r_von, r_bis = (w.rohteil[2], w.rohteil[3]) if laengs_x else (w.rohteil[0], w.rohteil[1])
+        maske[
+            (v_werte <= r_von - R + ROHTEIL_BERUEHRT) | (v_werte >= r_bis + R - ROHTEIL_BERUEHRT)
+        ] = False
 
     def xy(u, v):
         return (u, v) if laengs_x else (v, u)
@@ -1391,8 +1401,12 @@ def _im_umlauf(maske, z, schritt, laengs_x, gleichlauf):
     return folge
 
 
+ROHTEIL_BERUEHRT = 0.05  # mm – so weit muss der Fräser einer Zeile ins Rohteil reichen
 UMS_ENDE_STEIGT = 0.05  # mm darf die Hüllfläche hinter dem Ende einer Zeile noch steigen
-UMS_ENDE_LUFT = 1.0  # mm neben dem Rohteil läuft die Verbindung um das Ende einer Zeile
+# mm neben dem Rohteil läuft die Verbindung um das Ende einer Zeile – mehr als freiwege.RAND
+# (1 mm) und eine halbe Zelle des Materialstands: Mit 1,0 sah freiwege das Rohteil genau am Rand
+# seines Umkreises und fuhr das Quer-Stück im Arbeitsvorschub (an der Leiste je U bis 17 mm).
+UMS_ENDE_LUFT = 1.5
 
 
 def _ums_ende(punkte, von, nach, z, u_werte, v_werte, w, xy, laengs_x):
@@ -1424,7 +1438,12 @@ def _ums_ende(punkte, von, nach, z, u_werte, v_werte, w, xy, laengs_x):
         if np.any(stueck[np.isfinite(stueck)] > hoehe + UMS_ENDE_STEIGT):
             return None  # auf dem Weg hinaus steigt die Hüllfläche: dort steht etwas
     laenge = 0.0
-    for u, k, hoehe in ((u_aus, k0, z0), (u_aus, k1, z1), (u_b, k1, z1)):
+    # Quer hinüber waagrecht auf der höheren der beiden Höhen, davor bzw. danach senkrecht: So
+    # fährt freiwege das Quer-Stück im Freivorschub (nur waagrechte Sätze). Schräg von z0 nach z1
+    # blieb es im Arbeitsvorschub neben dem Rohteil (an der Leiste mit Stufen je U bis 27 mm).
+    oben = max(z0, z1)
+    weg = [(u_aus, k0, z0), (u_aus, k0, oben), (u_aus, k1, oben), (u_aus, k1, z1), (u_b, k1, z1)]
+    for u, k, hoehe in weg:
         x, y = xy(u, float(v_werte[k]))
         punkt = bn.Punkt(False, x, y, hoehe)
         if bn.weg(punkte[-1], punkt) > 1e-9:

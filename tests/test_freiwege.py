@@ -59,6 +59,20 @@ im_material = [p for p in neu if not p.eilgang and 0 < p.x <= 40]
 pruefe(all(p.anteil <= 1.0 for p in im_material), f"im Material schnell: {saetze}")
 pruefe(any(p.x > 46 and math.isclose(p.anteil, SCHNELL) for p in neu), f"dahinter: {saetze}")
 
+# Schräg durch die Luft (seit der Durchsicht 2026-11-28 auch nicht waagrecht): von x −40, z 25
+# hinab bis x 0, z 5 – draußen schnell, die letzten 2 mm vor dem Material langsam; jeder Punkt
+# dazwischen liegt auf der Geraden.
+schraeg = [P(True, -40, 20, 30), P(True, -40, 20, 25), P(False, 0, 20, 5), P(True, 0, 20, 30)]
+neu_s, weg_s = fw.schneller(schraeg, form, quader(), VF)
+schnell_s = [p for p in neu_s if not p.eilgang and math.isclose(p.anteil, SCHNELL)]
+pruefe(schnell_s and weg_s > 20.0, f"schräg nicht schnell: {weg_s:.1f} mm")
+for p in neu_s[2:-1]:
+    pruefe(abs(p.z - (25.0 - 0.5 * (p.x + 40.0))) < 0.05, f"schräg nicht auf der Geraden: {p}")
+pruefe(
+    all(p.x <= -8.0 + 1.01 for p in schnell_s),
+    f"schräg zu nah am Material schnell: {[(round(p.x, 1), p.anteil) for p in neu_s]}",
+)
+
 
 # Unten bleiben (P-2026-10-04-59): In einer schon auf z 5 geräumten Tasche (x, y 5 … 35) hebt die
 # Bahn bei x 15 ab, fährt nach x 25 und taucht auf z 4 ein – sie bleibt unten (der Weg auf z 5 ist

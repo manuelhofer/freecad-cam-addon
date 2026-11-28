@@ -179,7 +179,8 @@ def schneller(punkte, form, quader, vorschub, freivorschub=FREIVORSCHUB):
     neu = [punkte[0]]
     schnell_weg = 0.0
     k = 0
-    for (frage, eintraege), nach in zip(saetze, punkte[1:], strict=True):
+    for (frage, eintraege), von_p, nach in zip(saetze, punkte, punkte[1:], strict=False):
+        von_z = von_p.z
         flags = schnell_flags[k : k + len(eintraege)]
         k += len(eintraege)
         if not frage or not any(flags):
@@ -214,7 +215,9 @@ def schneller(punkte, form, quader, vorschub, freivorschub=FREIVORSCHUB):
             anteil = max(anteil_frei, float(nach.anteil)) if flags[i] else float(nach.anteil)
             # Die Notiz (Kontur mit Radiuskorrektur) gilt dem Ende des Satzes: am letzten Stück.
             notiz = nach.notiz if letzte else None
-            neu.append(bn.Punkt(False, b[0], b[1], nach.z, False, None, anteil, notiz))
+            # Waagrecht wie bisher auf der Höhe des Endes, schräg auf der Höhe der Sehne.
+            z = nach.z if letzte or abs(nach.z - von_z) <= GLEICH else b[2]
+            neu.append(bn.Punkt(False, b[0], b[1], z, False, None, anteil, notiz))
         schnell_weg += sum(e[2] for e, f in zip(eintraege, flags, strict=True) if f)
     return _ohne_rueckweg(_ohne_ausflug(neu)), schnell_weg
 
@@ -234,7 +237,15 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
         von, nach = punkte[i], punkte[i + 1]
         i += 1
         sehnen = _sehnen(von, nach)
-        frage = not nach.eilgang and not nach.eintauchen and abs(nach.z - von.z) <= GLEICH
+        # Auch eine Gerade, die steigt oder fällt (nicht ein Bogen): Geprüft wird gegen die tiefere
+        # ihrer Spitzen (_frei) – vorsichtiger als waagrecht. Bis 0.401.0 nur waagrecht: Am
+        # 3D-Schlichten der Leiste in Stufen liefen die äußeren Zeilen schräg ganz neben dem
+        # Rohteil im Arbeitsvorschub (bis 127 mm je Zeile, zusammen 1,2 m; Durchsicht 2026-11-28).
+        frage = (
+            not nach.eilgang
+            and not nach.eintauchen
+            and (abs(nach.z - von.z) <= GLEICH or nach.bogen is None)
+        )
         # Schon schneller als der Vorschub (ein Rückweg durchs Freie, den die Strategie geprüft
         # hat – raeumen_bahn, nut_bahn: RUECKWEG): frei.
         schon = frage and float(nach.anteil) > 1.0 + 1e-9
