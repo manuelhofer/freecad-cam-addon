@@ -12,6 +12,38 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-14 bohrung-fraesen-ohne-luft
+
+### EINGELESEN
+- Fund 3 der Bahn-Durchsicht: „Bohrung fräsen“ fährt Senkungen und Bohrungen ein zweites Mal durch die Luft
+  und hebt in der offenen Bohrung ab (Flansch 12× unnötig abgehoben).
+- Workflow „bohrung-luft“ (Bauer; Zweifler mit eigener Hüllenrechnung, Raster 0,1 mm, an 13 Jobs; Nacharbeit).
+
+### GEÄNDERT
+- bohrung_bahn/bohrung: auf einer Achse kommt die obere Fläche zuerst (Senkung vor Bohrung); die eigene Bahn
+  der Operation wird im Materialstand mitgeführt; geräumte Zylinder genau – die Helix beginnt am Grund der
+  Senkung; die Operation nutzt freiwege (Freivorschub im Freien, zwischen den Bohrungen nur so hoch wie
+  nötig); Schlichtzug: erst zur Mitte, dann im Eilgang hinauf.
+- Fund des Zweiflers (Sicherheit, neu durch den Umbau, vor dem Übernehmen behoben): Ein Torusfräser lässt in
+  der Senkung einen Zapfen – der Eilgang fuhr bis 1,9 mm hinein. planen kennt jetzt die Stirn des Fräsers
+  (Bohrwerte.form, _zapfen); beim Schaftfräser unverändert.
+- freiwege._hoeher_weiter: vor einem Eintauchen auf dem Sicherheitsabstand der Strategie hinüber; im Eilgang,
+  wenn das ganze Rechteck dazwischen frei ist; sonst nur LINK_LUFT über das Material.
+- durchsicht: eine Lücke bis 2,5 mm zwischen zwei Schnitten ist Schnitt; „doppelt“ erst ab 80 % schon gefahren.
+- Zahlen (Luft im Vorschub / unnötig abgehoben / Zeit): Flansch 2581 mm / 12 / 15,7 min → 1257 / 0 / 14,0;
+  Klemmplatte 672 / 7 / 3,0 → 26 / 0 / 2,2; Lagersitz 289 / 4 / 3,2 → 132 / 0 / 2,8. Eilgang und Freivorschub
+  im Material überall 0, Rest unverändert.
+
+### GEPRÜFT
+test_bohrung, test_freiwege, test_durchsicht, test_gangfolge, test_testteil, test_goldene_bahnen,
+test_pruefstand, test_kehlnut, test_schlichten3d, test_schruppen3d, test_entlang, test_schraege_bohrung;
+szenario_testteil_schraege (unverändert), szenario_kehlnut – grün.
+
+### OFFEN
+- Räumen fährt neben dem Rohteil zwischen den Lagen eine Eintauch-Schräge im Eintauchvorschub (Sechskant
+  3 × 25 mm) – freiwege wertet Eintauchen im Freien nicht.
+- Ohne Schlichtzug fährt der Fräser vom letzten Ring an der fertigen Wand im Eilgang hinauf.
+- 3+2-Kontur am Schwenkteil: 32 % Luft, 1,7 mm senkrecht ins Volle. Torusfräser nur an erdachten Teilen geprüft.
 ## P-2026-11-28-13 kehlnut
 
 ### EINGELESEN

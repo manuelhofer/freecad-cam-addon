@@ -532,8 +532,11 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
-**Stand 2026-11-28 (0.404.0):** Workflows `vorgehen`, `av-teile2`, `bahnen-durchsicht` übernommen; kein
-Workflow läuft. Als Nächstes: „Bohrung fräsen“ kennt das Geräumte nicht (Luft, Abheben), dann Kehlnut.
+**Stand 2026-11-28 (0.406.0):** Workflows `vorgehen`, `av-teile2`, `bahnen-durchsicht`, `kehlnut`,
+`bohrung-luft` übernommen; kein Workflow läuft. Als Nächstes aus der Durchsicht: Kehlnut „auf die Seite
+legen“ (zweite Aufspannung nur Kontur, viel Luft – Räumen der offenen Aussparung), Räumen: Eintauch-Schräge
+neben dem Rohteil im Eintauchvorschub, 3+2-Kontur am Schwenkteil, Satz „Werkzeuge für diese Tasche (0,0 mm)“
+an einem Teil nur mit Rinne.
 - **Später, 5-Achs** (Manuel, 2026-11-28): Eine Schräge mit Rundung am Fuß (Pratze, 47,5°) so anstellen,
   dass ein Fräser mit Radius Schräge und Rundung in einem Zug macht – nicht den Fasenfräser anstellen.
 - **Danach zu bauen – Kehlnut** (P-2026-11-28-03): von oben mit einer Kugel kleiner als der Rinnenradius in
