@@ -532,7 +532,7 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
-**Stand 2026-11-28 (0.406.0):** Workflows `vorgehen`, `av-teile2`, `bahnen-durchsicht`, `kehlnut`,
+**Stand 2026-11-28 (0.407.0, dazu `durchsicht-runde-2` übernommen):** Workflows `vorgehen`, `av-teile2`, `bahnen-durchsicht`, `kehlnut`,
 `bohrung-luft` übernommen; kein Workflow läuft. Als Nächstes aus der Durchsicht: Kehlnut „auf die Seite
 legen“ (zweite Aufspannung nur Kontur, viel Luft – Räumen der offenen Aussparung), Räumen: Eintauch-Schräge
 neben dem Rohteil im Eintauchvorschub, 3+2-Kontur am Schwenkteil, Satz „Werkzeuge für diese Tasche (0,0 mm)“

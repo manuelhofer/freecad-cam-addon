@@ -12,6 +12,40 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-15 durchsicht-runde-2
+
+### EINGELESEN
+- Offene Funde der Bahn-Durchsicht (P-2026-11-28-12 … -14). Workflow „durchsicht-runde-2“ (Bauer; Zweifler mit
+  eigener Hüllenrechnung, Raster 0,2 mm, über 46 Jobs und 8 Fälle zur schrägen Rinne; Nacharbeit).
+
+### GEÄNDERT
+- Kehlnut „Auf die Seite legen“: in der zweiten Aufspannung Räumen der offenen Aussparung (raeumen.durch_gebiete
+  kennt offene Taschen) und „Schlichten danach“ an der Rundung, statt einer Kontur in voller Breite.
+- freiwege: Eintauchen auf einer Geraden läuft im Freien mit dem Freivorschub und endet mindestens VORLAUF
+  (2 mm) über dem Material (Fund des Zweiflers: zuerst endete es ohne Abstand – vor dem Übernehmen behoben);
+  Wege zählen im Raum; _daneben_hinab rückt ein Eintauchen knapp neben dem Material ab. Räumen Sechskant
+  3,24 → 3,05 min, Winkel 11,60 → 11,28 min.
+- Schritt Schruppen: „Werkzeuge für diese Tasche“ nur noch bei einer Tasche ab 1 mm Tiefe; „Hier ist nichts zu
+  tun“ an einem abgehakten Block grau statt rot.
+- „Bohrung fräsen“ ohne Schlichtzug: vom letzten Ring zur Mitte, dann hinauf.
+- Rinne: schräg im Grundriss dreht das Rohteil mit (von der Seite hinein, U an den Enden – 45°/60°, Aufmaß bis
+  8 mm: 0× senkrecht ins Material, vorher 24–52×); Zeilen laufen bis neben das Rohteil, kein Eilgang im
+  Aufmaß; zwischen den Zustellungen unten neben dem Rohteil hinüber (Kehlnut von oben: 6× → 0× abgehoben).
+- Planfräsen „von beiden Seiten“: jede Zeile dorthin, wo ihr Material liegt (T-Nut-Leiste: Gegenlauf 88 → 12 %).
+
+### GEPRÜFT
+test_freiwege, test_bohrung, test_kehlnut, test_planfraesen, test_raeumen, test_testteil, test_goldene_bahnen,
+test_pruefstand, test_schlichten3d, test_schruppen3d, test_entlang, test_sprache, test_simultan_planung,
+test_simultan_folge; szenario_kehlnut, szenario_testteil_schraege (unverändert: eine Operation T5, 10,1 min) –
+grün. Kein Golden neu geschrieben.
+
+### OFFEN
+- Frage 1 an Manuel (T-Nut-Hals, OFFENE_FRAGEN mit Bild).
+- Kehlnut auf der Seite: Räumen in einer Lage von 20 mm, davon 72 mm voll mit Ø 12 (hängt an derselben Frage).
+- 3+2-Kontur am Schwenkteil (30 % Luft, 1,7 mm senkrecht ins Volle); Sechskant Räumen 22 % Luft am Rand des
+  Rohteils; Durchsicht sieht Rundachs-Jobs nur von oben.
+- Die Nacharbeit zu den Sicherheitsfunden hat der Nacharbeiter mit der Rechnung des Zweiflers nachgerechnet
+  (0 statt 45), kein zweiter Zweifler.
 ## P-2026-11-28-14 bohrung-fraesen-ohne-luft
 
 ### EINGELESEN
