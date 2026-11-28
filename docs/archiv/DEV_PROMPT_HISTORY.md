@@ -12,6 +12,24 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-08 antwort-fasenfraeser-bei-47-grad
+
+### EINGELESEN
+- Manuel, 2026-11-28, zur Frage „Schräge 47,5° mit Rundung – Fasenfräser trotzdem anbieten?“: „also ein
+  fasen fräser kann das ja nicht auser auf einer 5 achs maschine wo man das teil dann noch den winkel richtig
+  anstellt .. allerdings sollte man da dann eher so anstellen das der radius von einem fräser mit raduis
+  driekt mit gemacht werden kann .. also das ist schon richtig das es nicht angeboten wird !!“
+
+### GEÄNDERT
+- Nichts am Code: „Schnell – Fasenfräser“ bleibt bei abweichendem Winkel nicht wählbar. Frage aus
+  OFFENE_FRAGEN heraus. Für später notiert (STATUS_SNAPSHOT): an der 5-Achs-Maschine so anstellen, dass ein
+  Fräser mit Radius Schräge und Rundung in einem Zug macht.
+
+### GEPRÜFT
+Nur Doku.
+
+### OFFEN
+- —
 ## P-2026-11-28-07 vorgehen-und-entlang-fahren
 
 ### EINGELESEN

@@ -542,6 +542,8 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
   Fräsers (Abheben, Hin-und-her, Wackeln, Luft, Gegenlauf) über alle Teile und Strategien, Ursachen beheben
   (Manuel: „muss ich das nun bei jedem teil … nachschauen????“). Bilder: ~/freecad_cam/wip/bilder/durchsicht/.
 - `av-teile2`: übernommen in 0.401.0.
+- **Später, 5-Achs** (Manuel, 2026-11-28): Eine Schräge mit Rundung am Fuß (Pratze, 47,5°) so anstellen,
+  dass ein Fräser mit Radius Schräge und Rundung in einem Zug macht – nicht den Fasenfräser anstellen.
 - **Danach zu bauen – Kehlnut** (P-2026-11-28-03): von oben mit einer Kugel kleiner als der Rinnenradius in
   Stufen vorfräsen und längs abzeilen; Knopf, wenn die Kugel fehlt. Nachtrag Manuel, 2026-11-28: Mit einem
   Radienfräser im Rinnenradius auch „vorfräsen mit etwas anderem, dann einmal durchfahren“ – ohne Vorfräsen
