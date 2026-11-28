@@ -12,6 +12,40 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-07 vorgehen-und-entlang-fahren
+
+### EINGELESEN
+- Manuels Antworten 1–5 vom 2026-11-28 (Bohrungen: bohren, wofür ein Bohrer da ist, sonst je Größe ein
+  Fräser, Passung mit Vorbohren; schräge Flächen: „mit dem 12er fräser vorfräsen … und dann mit der kugel …
+  oder mit einem 12 er fräser der einen 3er radius dran hat … quick and dirty … fasen fräser“; Außenwand:
+  „wenn es eine passung ist nicht in ordnung … muss auswählbar sein“).
+- Manuel, 2026-11-28, am Bild des 3D-Schruppens: „es gibt keinerlei grund die werkzeugbahn so aufzubauen wie
+  auf den bild einfach entlang der schräge fahren“.
+
+### GEÄNDERT
+- Workflow „vorgehen“ (Bauer, Zweifler, Nacharbeit; Commits P-2026-11-28-03/-04 im Zweig): Bohrungen je
+  Bohrung entschieden (Bohrer im Magazin bohrt; „Bohrung fräsen“ je Größe mit eigenem Fräser, je Fräser
+  eine Operation; Haken „Passung – vorbohren, dann fräsen“); Frage „Wie soll die Schräge werden?“ (schön /
+  schnell mit Fasenfräser / gekippt spannen, je Bild und Zeit, Knöpfe „Fasenfräser … anlegen“, „Kugel …
+  anlegen“; Torusfräser statt Kugel, wenn er schneller ist); Haken „Passung – erst vorfräsen“ an der
+  Außenwand (Operation „Wände vorfräsen“). Zahlen: Flansch „Bohrung fräsen“ 16:24 → 6:10 min.
+- Haken „Entlang fahren, in Zustellungen – statt in Höhenlagen vorzuschruppen“ am 3D-Schlichten (vorbelegt
+  an, nur zu sehen, wo alles Gewählte gerade in einer Richtung durchläuft): Das 3D-Schlichten fährt die
+  Zeilen erst grob in Zustellungen parallel zur Fläche (Radienfräser: sein Eckenradius, sonst Ø/4), dann
+  fein; das 3D-Schruppen lässt diese Flächen aus (_entlang_verteilen, _Schruppen3D.entlang, Eigenschaft
+  „Stufen“). Der passt-Merker kennt die Verteilung.
+- An „testteil schräge“ legt „Alles vorschlagen“ jetzt eine Operation an: 3D-Schlichten T5 Torus Ø 12 R 3,
+  55 Zeilen längs X, 11 min, 0,18 m Eilgang (vorher 3D-Schruppen in 19 Höhen + Schlichten mit Schaftfräser).
+
+### GEPRÜFT
+test_bohrung, test_fase, test_sprache, test_testteil, test_schlichten3d; szenario_schraege_wie,
+szenario_schraege_kugel, szenario_testteil_schraege (Bild der Bahn angesehen) – grün.
+
+### OFFEN
+- Zeilen neben dem Teil (y ±13,5) fahren beim Entlangfahren im Vorschub durch die Luft; die Verbindung ums
+  Ende läuft im Vorschub – beides im Workflow „bahnen-durchsicht“.
+- Aus „vorgehen“: große Fasen an einer Kante kommen doppelt dran (Entgraten und gekippt); Frage an Manuel
+  zur Pratze (47,5°: Fasenfräser trotz Winkelabweichung anbieten?).
 ## P-2026-11-28-06 alltagsteile-runde-2
 
 ### EINGELESEN

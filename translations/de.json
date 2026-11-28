@@ -3564,6 +3564,8 @@
     "ba.s3.unter.tooltip": "Liegen gewählte Flächen unter einem überhängenden Rand, fährt die Kugel sie in Höhenlinien von oben nach unten ab, die Achse so weit gekippt, dass der Schaft vom Rand wegsteht. Flächen ohne Überhang werden wie sonst geschlichtet.",
     "ba.s3.spirale": "Unter dem Rand als Spirale hinab",
     "ba.s3.spirale.tooltip": "Geht die Kugel unter dem Rand in jeder Höhe rundum, fährt sie nicht Linie für Linie, sondern als Spirale hinab: einmal rundum oben, dann je Umdrehung eine Linie tiefer, einmal rundum unten – ohne Absatz von Linie zu Linie. Wo es nicht rundum geht, bleibt es bei den Linien.",
+    "ba.s3.entlang": "Entlang fahren, in Zustellungen – statt in Höhenlagen vorzuschruppen",
+    "ba.s3.entlang.tooltip": "Die Flächen laufen gerade in einer Richtung durch: Der Fräser fährt gerade Bahnen dort entlang, im Gleichlauf, erst grob in Zustellungen parallel zur Fläche, dann fein. Das 3D-Schruppen lässt diese Flächen aus. Abgehakt: wie bisher erst 3D-Schruppen in Höhenlagen, dann schlichten.",
     "ba.s3.bodenrunde": "Zum Schluss eine Runde auf dem Teilboden",
     "ba.s3.bodenrunde.laenger": "{text} – dauert {minuten} min länger",
     "zahl.komma": ",",

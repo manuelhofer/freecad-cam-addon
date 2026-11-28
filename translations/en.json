@@ -3564,6 +3564,8 @@
     "ba.s3.unter.tooltip": "If selected faces lie under an overhanging rim, the ball runs them in contours from top to bottom, the axis tilted far enough that the shank stays clear of the rim. Faces without overhang are finished as usual.",
     "ba.s3.spirale": "Under the rim as a spiral downwards",
     "ba.s3.spirale.tooltip": "If the ball goes all the way round under the rim at every height, it does not run contour by contour but spirals down: once round at the top, then one contour lower per turn, once round at the bottom – no step from contour to contour. Where it does not go all the way round, it stays with contours.",
+    "ba.s3.entlang": "Cut along, in depth steps – instead of roughing in Z levels",
+    "ba.s3.entlang.tooltip": "The faces run straight in one direction: the cutter makes straight passes along them, climb milling, first coarse in depth steps parallel to the surface, then fine. 3D roughing leaves these faces out. Unticked: as before, 3D roughing in Z levels first, then finishing.",
     "ba.s3.bodenrunde": "Finish with one pass on the part floor",
     "ba.s3.bodenrunde.laenger": "{text} – takes {minuten} min longer",
     "zahl.komma": ".",

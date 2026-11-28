@@ -1583,6 +1583,7 @@ def _gemerkt_passt(passt):
                 name,
                 getattr(self, "gross", None),
                 getattr(self, "ohne", None),
+                getattr(self, "entlang", None),
             )
         except Exception:  # noqa: BLE001 – keine Form: ungemerkt
             return passt(self, form, name)
@@ -4266,9 +4267,12 @@ class _Schruppen3D(_Strategie):
     # Die großen Schrägen, die „Schnell – Fasenfräser“ dem Block „Fase“ gibt – hier nicht
     # (BearbeitungPanel._schraege_verteilen).
     ohne = frozenset()
+    # Was das 3D-Schlichten entlang fährt, in Zustellungen (BearbeitungPanel._entlang_verteilen):
+    # dort braucht es kein Schruppen in Höhenlagen.
+    entlang = frozenset()
 
     def passt(self, form, name):
-        return name not in self.ohne and s3b.ist_freiform(form, name)
+        return name not in self.ohne and name not in self.entlang and s3b.ist_freiform(form, name)
 
     def vorgeschlagen(self, form, gewaehlte):
         # Sobald eine Freiformfläche gewählt ist – auch neben Oberseite und Bohrungen (eine
@@ -4601,9 +4605,33 @@ class _Schlichten3D(_Strategie):
             # _bodenrunde) – verborgen, bis die Vorschau zeigt, dass sie etwas wegnimmt; dann
             # von selbst an, mit der Mehrzeit am Haken (_haken_nach_vorschau; Manuel, 2026-11-21).
             ("bodenrunde", tr("ba.s3.bodenrunde"), tr("ba.s3.bodenrunde.tooltip"), False),
+            # Entlang fahren, in Zustellungen, statt in Höhenlagen vorzuschruppen – nur zu sehen,
+            # wo alles Gewählte gerade in einer Richtung durchläuft (Manuel, 2026-11-28: „es gibt
+            # keinerlei grund die werkzeugbahn so aufzubauen … einfach entlang der schräge
+            # fahren“). Vorbelegt an.
+            ("entlang", tr("ba.s3.entlang"), tr("ba.s3.entlang.tooltip"), True),
         )
 
+    # Geht „entlang fahren“ mit der jetzigen Wahl (BearbeitungPanel._entlang_verteilen)?
+    entlang_moeglich = False
+
+    def haken_umgeschaltet(self, block, feld, an):
+        """Entlang fahren an/aus: Das 3D-Schruppen gibt die Flächen ab oder bekommt sie wieder."""
+        panel = block.panel
+        if feld == "entlang" and panel.job is not None and not panel._fuellt:
+            panel._haken_vorschlagen(vr.modell(panel.job).Shape)
+
+    @staticmethod
+    def stufe(werkzeug):
+        """Die Zustellung je Stufe beim Entlangfahren (mm): beim Radienfräser sein Eckenradius,
+        sonst ein Viertel des Durchmessers."""
+        d = float(werkzeug.durchmesser)
+        ecke = float(getattr(werkzeug, "eckradius", 0.0) or 0.0)
+        return ecke if 0.0 < ecke < d / 2 - 1e-6 else d / 4
+
     def haken_verborgen(self, feld, block):
+        if feld == "entlang":
+            return not self.entlang_moeglich
         # Anstellen, Wegkippen und unter dem Rand nur an einer 5-Achs-Maschine – sonst wären sie
         # nur Rauschen; Vorschlichten nur nach „Flanke grob, Spirale fertig“ (Frage „Wände“).
         if feld == "vorschlichten" and getattr(block.panel, "_weg", {}).get("waende") != "spirale":
@@ -4677,6 +4705,8 @@ class _Schlichten3D(_Strategie):
         weiter.update(self._unter_dem_rand(werkzeug, werte, form))
         if werte.get("bodenrunde"):  # ohne Haken die Bahn wie vorher, ohne neues Argument
             weiter["bodenrunde"] = True
+        if self.entlang_moeglich and werte.get("entlang", True):
+            weiter["stufen"] = self.stufe(werkzeug)
         return (form, werte["grathoehe"], list(flaechen)), weiter
 
     @staticmethod
@@ -4827,7 +4857,18 @@ class _Schlichten3D(_Strategie):
         s3op.unter_dem_rand(op, werte.get("hinterschnitt", False), werte.get("spirale", True))
         s3op.vorschlichten(op, _vorschlichten_bis(werte))
         s3op.bodenrunde(op, werte.get("bodenrunde", False))
+        self._stufen_setzen(op, tc, werte)
         return op
+
+    def _stufen_setzen(self, op, tc, werte):
+        if "Stufen" not in op.PropertiesList:
+            return
+        an = self.entlang_moeglich and werte.get("entlang", True)
+        werkzeug = getattr(tc, "Tool", None)
+        d = float(getattr(werkzeug, "Diameter", 0.0) or 0.0)
+        ecke = float(getattr(werkzeug, "CornerRadius", 0.0) or 0.0)
+        stufe = ecke if 0.0 < ecke < d / 2 - 1e-6 else d / 4
+        op.Stufen = stufe if an and d > 0 else 0.0
 
     def aendere(self, op, tc, werte, flaechen):
         s3op.aendere(op, tc, werte["grathoehe"], werte["aufmass"], flaechen=flaechen)
@@ -4836,6 +4877,7 @@ class _Schlichten3D(_Strategie):
         s3op.unter_dem_rand(op, werte.get("hinterschnitt", False), werte.get("spirale", True))
         s3op.vorschlichten(op, _vorschlichten_bis(werte))
         s3op.bodenrunde(op, werte.get("bodenrunde", False))
+        self._stufen_setzen(op, tc, werte)
 
     def ist(self, op):
         return s3op.ist_schlichten3d(op) and not s3op.ist_restschlichten(op)
@@ -4849,6 +4891,7 @@ class _Schlichten3D(_Strategie):
             "hinterschnitt": str(getattr(op, "Richtung", "")) == s3op.hb.HINTERSCHNITT,
             "spirale": bool(getattr(op, "UnterRandSpirale", False)),
             "bodenrunde": bool(getattr(op, "Bodenrunde", False)),
+            "entlang": float(getattr(op, "Stufen", 0.0) or 0.0) > 0,
         }
 
 
@@ -5919,6 +5962,9 @@ class _Block:
     def _haken_nach_vorschau(self):
         """Haken, die erst die Vorschau sichtbar macht („Zum Schluss eine Runde auf dem Teilboden“
         erst bei einem Rest an der Unterkante): nur sichtbar oder nicht (haken_verborgen)."""
+        entlang = getattr(self, "haken_felder", {}).get("entlang")
+        if entlang is not None:
+            entlang.setVisible(not self.s.haken_verborgen("entlang", self))
         kasten = getattr(self, "haken_felder", {}).get("bodenrunde")
         if kasten is not None:
             sichtbar = not self.s.haken_verborgen("bodenrunde", self)
@@ -9822,6 +9868,33 @@ class BearbeitungPanel:
         schnell = bool(offen) and self._schraeg_weg(form) == "schnell"
         self.fase.s.gross = offen if schnell else frozenset()
         self.schlichten3d.s.ohne = offen if schnell else frozenset()
+        self._entlang_verteilen(form)
+
+    def _entlang_verteilen(self, form):
+        """Läuft alles, was das 3D-Schlichten bekommt, gerade in einer Richtung durch (eine Leiste
+        mit Schrägen und Rundungen, eine einzelne Schräge – schlichten3d_bahn.laengsrichtung),
+        fährt es dort entlang, in Zustellungen parallel zur Fläche, und das 3D-Schruppen lässt
+        diese Flächen aus: keine Höhenlagen mit Runden ums Teil. Nur an der 3-Achs-Fräse, nicht an
+        einem STL, mit dem Haken „Entlang fahren“ (vorbelegt an). Manuel, 2026-11-28: „es gibt
+        keinerlei grund die werkzeugbahn so aufzubauen wie auf den bild einfach entlang der schräge
+        fahren“ – „generell bei schrägen das geht meistens mit einem radien fräser indem man
+        entlang fährt“."""
+        strategie = self.schlichten3d.s
+        namen = []
+        if (
+            self.job is not None
+            and self.zu_aendern is None
+            and not self._fuenfachs()
+            and not self._ist_stl()
+        ):
+            namen = [n for n in self.gewaehlte if strategie.passt(form, n)]
+        moeglich = bool(namen) and s3b.laengsrichtung(form, namen) is not None
+        strategie.entlang_moeglich = moeglich
+        kasten = self.schlichten3d.haken_felder.get("entlang")
+        an = moeglich and (kasten is None or kasten.isChecked())
+        self.schruppen3d.s.entlang = frozenset(namen) if an else frozenset()
+        if kasten is not None:
+            kasten.setVisible(moeglich)
 
     def _schraeg_schnell(self, form):
         """(Fasenfräser, Satz, Knopf) für „Schnell – Fasenfräser“: der Fasenfräser im Magazin mit
