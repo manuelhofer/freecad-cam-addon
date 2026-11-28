@@ -6242,6 +6242,19 @@ class _Block:
         empfehlung = daten.get("empfehlung") if isinstance(daten, dict) else None
         text = self._ausspannen_oder_empfehlung(satz, ausspannen, empfehlung) or satz
         if self.s.kennung == "bohrung":
+            # Passt ein kleinerer eigener Fräser (_bohrungsfraeser_anbieten), ist er der nächste
+            # Schritt – als Verweis, auch unter „Nicht dabei“ in der Übersicht. Bis 0.398.0 stand
+            # dort nur „zu eng für den Fräser“: an der Leiste mit den Flachsenkungen Ø 11 und dem
+            # T3 Ø 6 im Magazin blieben sie ungefräst (Prüfen 6,5 mm rot; Alltagsteile Runde 2).
+            passend = getattr(self.panel, "_getauscht", {}).get(self)
+            if passend is not None and passend[1] is not None:
+                knopf_ = html.escape(
+                    tr("ba.passt.knopf", werkzeug=_ziel_werkzeug(passend[1])), quote=False
+                )
+                text = (
+                    f"{text if text is not satz else html.escape(satz, quote=False)}"
+                    f' <a href="passend:">{knopf_}</a>'
+                )
             dazu = self.panel._bohrfraeser_aus_katalog(self)
             if dazu:
                 text = f"{text if text is not satz else html.escape(satz, quote=False)}<br>{dazu}"
@@ -6836,6 +6849,12 @@ class _Block:
             return
         if ziel.startswith("unterkante_rest:"):  # Restschlichten an der Unterkante
             self._unterkante_rest(ziel.split(":", 1)[1])
+            return
+        if ziel.startswith("passend:"):  # der kleinere eigene Fräser, der hineinpasst
+            passend = getattr(self.panel, "_getauscht", {}).get(self)
+            if passend is not None and passend[1] is not None and self.fraeser_setzen(passend[1]):
+                self.panel._getauscht.pop(self, None)
+                self.panel.vorschau_starten()
             return
         if ziel.startswith("anhaken:"):  # eine andere Strategie anhaken (wie von Hand)
             kennung = ziel.split(":", 1)[1]
@@ -13965,7 +13984,9 @@ class BearbeitungPanel:
         aufmass = float(werte.get("aufmass", 0.0) or 0.0) if werte.get("schlichten") else 0.0
 
         def passt_in(werkzeug, bohrung):
-            return bohrung.radius - werkzeug.durchmesser / 2 - aufmass >= -1e-3
+            # Wie die Bahn (bohrung_bahn.passt): mit Platz für die Helix – sonst bot das Fenster
+            # „„T3 Ø 6“ übernehmen“ am Kernloch Ø 6,8 an, und danach hieß es wieder „zu eng“.
+            return bb.passt(bohrung, werkzeug.durchmesser / 2, aufmass)
 
         if any(passt_in(jetzt, b) for b in liste):
             return
