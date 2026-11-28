@@ -867,6 +867,28 @@ def _von_beiden_seiten(raster, mit_luecke, steigend, kuerzen, r_voll):
                 ergebnis.append([(art, m_, gekuerzt(js_))])
         return ergebnis
 
+    # Wo das Material liegt, das eine Zeile noch trifft: zwischen dem, was die Zeilen von unten
+    # (wachsendes v) und von oben schon gefräst haben (der ebene Teil der Stirn), und dem Rand der
+    # Fläche. Liegt es zum größeren Teil auf der anderen Seite ihrer Mitte als gedacht, läuft sie
+    # andersherum – im Gleichlauf. Am Plan 50 auf der Leiste 150 × 50 (zwei Zeilen; die erste nahm
+    # bis 3 mm vor die Mitte der zweiten) lief die zweite sonst im Gegenlauf (Bahn-Durchsicht
+    # 2026-11-28: 177 mm, 88 %). In Richtung der Zeilennummern gemessen (d: +1, wenn v mit ihr
+    # wächst).
+    v_ = np.asarray(r_.v_zeilen, dtype=float)
+    d = 1.0 if zeilen < 2 or v_[-1] >= v_[0] else -1.0
+    v_ = d * v_
+    rand = sorted((d * float(r_.v_rand[0]), d * float(r_.v_rand[1])))
+    r_eben = float(r_.r_eben)
+    bis_unten, ab_oben = -math.inf, math.inf
+
+    def richtung(m):
+        """`steigend`, wenn das Material der Zeile m zum größeren Teil bei wachsendem v liegt."""
+        a, b = max(rand[0], bis_unten), min(rand[1], ab_oben)
+        if b <= a + GLEICH:
+            return steigend
+        oben_mehr = d * (0.5 * (a + b) - float(v_[m])) >= -GLEICH  # im echten v
+        return steigend if oben_mehr else not steigend
+
     ergebnis = []
     unten, oben = 0, zeilen - 1
     von_unten = True
@@ -875,10 +897,12 @@ def _von_beiden_seiten(raster, mit_luecke, steigend, kuerzen, r_voll):
         if unten < oben and geteilt_unten != geteilt_oben:
             von_unten = geteilt_oben  # die ganze Zeile zuerst, die geteilte später
         if von_unten:
-            ergebnis += fahrten_der(unten, steigend)
+            ergebnis += fahrten_der(unten, richtung(unten))
+            bis_unten = max(bis_unten, float(v_[unten]) + r_eben)
             unten += 1
         else:
-            ergebnis += fahrten_der(oben, not steigend)
+            ergebnis += fahrten_der(oben, richtung(oben))
+            ab_oben = min(ab_oben, float(v_[oben]) - r_eben)
             oben -= 1
         von_unten = not von_unten
     return [fahrt for fahrt in ergebnis if len(fahrt[0][2]) > 1]

@@ -26,6 +26,7 @@ from camaddon import hoehenfeld as hf
 from camaddon import job_schnittwerte as js
 from camaddon import planfraesen as pf
 from camaddon import planfraesen_bahn as pb
+from camaddon import spindel as sp
 from camaddon import sprache
 from camaddon import uebergabe_werkzeuge as ue
 from camaddon import vierachs_huelle as vh
@@ -755,6 +756,38 @@ zwei_bahn = pb.planen(hf.netze_je_hoehe(zwei, ebenen_zwei), werte_zwei, ebenen_z
 stellen = senkrecht_im_rohteil(zwei_bahn, roh_zwei, 16.0)
 pruefe(not stellen, f"zwei Zapfen: {len(stellen)}-mal senkrecht im Rohteil: {stellen[:4]}")
 print(f"zwei Zapfen, Ø 32: {zwei_bahn.zeit:.2f} min, längs x {zwei_bahn.richtungen}")
+
+# Von beiden Seiten mit einer Zeile je Fläche: Die Leiste 150 × 40 mit einem Schlitz (y 12 … 28)
+# hat oben zwei Flächen zu 12 mm; der Plan 50 fährt dort außen über den Rand hinaus – das
+# Material einer Zeile liegt zum größeren Teil außen, nicht zur Mitte. Jede Zeile läuft so, dass
+# es im Gleichlauf liegt. Bis 0.406 liefen sie alle im Gegenlauf (Bahn-Durchsicht 2026-11-28,
+# Leiste mit T-Nut: 177 mm, 88 %).
+schlitz = Part.makeBox(150, 40, 40).cut(Part.makeBox(150, 16, 14, V(0, 12, 26)))
+ebenen_schlitz = [e for e in hf.ebenen_oben(schlitz) if abs(e.z - 40.0) < 1e-6]
+werte_schlitz = replace(
+    werte_t2, oben=41.0, sicher=46.0, rohteil=(-1.0, 151.0, -1.0, 41.0), beidseitig=True
+)
+schlitz_bahn = pb.planen(hf.netze_je_hoehe(schlitz, ebenen_schlitz), werte_schlitz, ebenen_schlitz)
+richtungen_s = {}
+for von, nach in zip(schlitz_bahn.punkte, schlitz_bahn.punkte[1:], strict=False):
+    if nach.eilgang or abs(nach.z - von.z) > 1e-6 or abs(nach.y - von.y) > 1e-9:
+        continue
+    if abs(nach.x - von.x) > 20.0 and nach.anteil <= 1.0:
+        richtungen_s.setdefault(round(von.y, 2), set()).add(nach.x > von.x)
+gleichlauf_s = []
+for y_s, hin_s in richtungen_s.items():
+    material_s = 1.0 if y_s > 20.0 else -1.0  # zum größeren Teil außen
+    for h in hin_s:
+        gleichlauf_s.append(
+            sp.ist_gleichlauf(
+                (0.0, 0.0, -1.0), (1.0 if h else -1.0, 0.0, 0.0), (0.0, material_s, 0.0)
+            )
+            == bool(werte_schlitz.gleichlauf)
+        )
+pruefe(
+    len(gleichlauf_s) >= 2 and all(gleichlauf_s),
+    f"zwei Flächen von außen: Richtungen {richtungen_s}, Gleichlauf {gleichlauf_s}",
+)
 
 if fehler:
     raise AssertionError("\n".join(fehler))
