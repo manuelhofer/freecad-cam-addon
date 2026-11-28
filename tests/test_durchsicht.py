@@ -105,6 +105,20 @@ f.h[:, f.y > 31.5] = 10.0
 f.soll = soll
 z = lauf([g0(-10, 25, 20), g0(-10, 25, 5), g1(110, 25, 5)], f=f)
 pruefe(z["luft_mm"] < 5 and z["am_teil_mm"] > 100, f"an der Wand keine Luft: {z}")
+# Eine Lücke bis LUECKE zwischen zwei Schnitten ist Schnitt (das Raster sieht einen Span schmaler
+# als eine Zelle nicht überall – am Flansch 2,5 m „Luft“ auf Ringen mit ae 0,6): Der Fräser
+# streift am Rand einzelne Knoten, alle 2,5 mm einen – Luft nur hinter dem letzten (bis 6 mm);
+# alle 12 mm einen – Luft dazwischen.
+for abstand, luft in ((2.5, False), (12.0, True)):
+    f = feld(h=0.0)
+    for x_ in np.arange(12.0, 90.0, abstand):
+        f.h[int(round(x_ / 0.5)), int(round(30.5 / 0.5))] = 10.0
+    schritte = [g1(10 + 0.5 * k, 25, 5) for k in range(1, 161)]  # in Sätzen von 0,5 mm
+    z = lauf([g0(10, 25, 20), g0(10, 25, 5)] + schritte, f=f)
+    pruefe(
+        (z["luft_mm"] > 40.0 if luft else z["luft_mm"] < 6.0),
+        f"Abstand {abstand} mm: Luft {z['luft_mm']:.1f}",
+    )
 
 # 6) Wackeln: kurze Sätze, die abwechselnd links und rechts knicken; eine Gerade wackelt nicht.
 zick = [g0(0, 25, 20), g0(0, 25, 5)] + [g1(1.0 * k, 25 + (0.3 if k % 2 else 0.0), 5)

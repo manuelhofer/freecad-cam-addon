@@ -55,6 +55,7 @@ UMKEHR = math.cos(math.radians(150.0))
 KEHR_LANG = 2.0  # mm – nur so lange Stücke zählen für die Hauptrichtung (Kehren)
 EINWEG_MIN = 20.0  # mm – so lang muss der Weg zurück mindestens sein
 SEHNE = 0.5  # mm – Bögen in so langen Sehnen; lange Schrägen in so langen Stücken abtragen
+LUECKE = 2.5  # mm – so kurz darf Luft zwischen zwei Schnitten sein und zählt doch als Schnitt
 
 # Ab hier ist eine Operation „auffällig“ (Schwellen gegen das, was Manuel stört).
 SCHWELLEN = {
@@ -309,8 +310,10 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
     haupt_dir = None
     drehung = 0.0  # Grad, seit der letzten langen Richtung (Kehren: links oder rechts herum)
     letzte_kehre = 0  # so herum kehrte er zuletzt (+1 links, −1 rechts)
-    lauf = [None, 0.0, None]  # der jetzige Lauf in der Luft im Arbeitsvorschub: von, Länge, bis
-    laeufe = []
+    # Jedes Stück der Reihe nach: (Art, Länge, a, b, aus Bogen, Satz, Index in `zeichnung`) – Art
+    # 'eil', 'frei', 'schnitt', 'teil' (am Fertigteil) oder 'luft' (_luft_zaehlen).
+    stuecke = []
+    oben_rohteil = oben
     weite = r + RAND
     for a, b, s, aus_bogen, rund in _schritte(op.Path.Commands):
         if rund:
@@ -369,16 +372,13 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
                 z["am_teil_mm"] += laenge
                 zeichnung.append(("schnitt", a, b))
             else:
-                z["luft_mm"] += laenge
-                if lauf[0] is None:
-                    lauf[0] = a
-                lauf[1] += laenge
-                lauf[2] = b
-                if aus_bogen:
-                    z["luft_bogen_mm"] += laenge
+                # Gezählt erst am Ende (_luft_zaehlen): eine kurze Lücke zwischen zwei Schnitten
+                # ist Schnitt.
                 zeichnung.append(("luft", a, b))
-                if oben is not None and min(a[2], b[2]) > oben + 0.05:
-                    z["ueber_rohteil_mm"] += laenge
+            stuecke.append(
+                ("schnitt" if material else "teil" if am_teil else "luft", laenge, a, b,
+                 aus_bogen, s.satz, len(zeichnung) - 1)
+            )  # fmt: skip
             schl = tuple(
                 sorted((tuple(round(v / 0.05) for v in a), tuple(round(v / 0.05) for v in b)))
             )
@@ -402,13 +402,10 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
                     z["eintauchen_voll"] += 1
                     z["eintauchen_tiefe_mm"] += tiefe
                     marken.append(("eintauchen", b))
+        if art != "vor":
+            stuecke.append((art, laenge, a, b, aus_bogen, s.satz, len(zeichnung) - 1))
         # Ein Stück im Arbeitsvorschub gehört zur Bahn (auch in der Luft); Eilgang und Freivorschub
         # sind der Weg dazwischen.
-        if not (art == "vor" and not material and not am_teil) and lauf[0] is not None:
-            if lauf[1] >= 5.0:
-                laeufe.append((round(lauf[1], 1), [round(v, 1) for v in lauf[0]],
-                               [round(v, 1) for v in lauf[2]], s.satz))  # fmt: skip
-            lauf[:] = [None, 0.0, None]
         schnitt = art == "vor"
         if schnitt:
             # Abheben, Einweg-Rückfahrt: was zwischen dem letzten Schnitt und diesem lag.
@@ -496,11 +493,60 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
             if art == "eil":
                 vor_dir = haupt_dir = None
                 knick, knick_z = [], []
-    z["luft_laeufe"] = sorted(laeufe, reverse=True)[:8]
-    z["luft_laeufe_anzahl"] = len(laeufe)
+    _luft_zaehlen(z, stuecke, zeichnung, oben_rohteil)
     z["saetze_vorschub"] = len(satz_laenge)
     z["saetze_kurz"] = sum(1 for v in satz_laenge.values() if v < KURZ)
     return z, (zeichnung, marken)
+
+
+def _luft_zaehlen(z, stuecke, zeichnung, oben):
+    """Luft im Vorschub aus den Stücken (op_ansehen): Eine Lücke ohne Material zwischen zwei
+    Schnitten, höchstens LUECKE lang, zählt als Schnitt – so kurz kann kein Fräser schneller
+    fahren (freiwege beschleunigt erst ab 5 mm), und meist ist es keine: Das Raster 0,5 mm sieht
+    einen Span schmaler als eine Zelle nur, wo ein Knoten in ihm liegt. Bis 0.404.0 zählte so am
+    Flansch die Bohrung Ø 50 (Ringe mit ae 0,6, je 10 mm tief) 2,5 m „Luft“ – je Sehne 0,5 mm traf
+    der neue Span ein bis drei Knoten oder keinen (nachgesehen 2026-11-28). Dazu die Läufe in der
+    Luft (ab 5 mm, die längsten acht), die Luft auf Bögen und über dem Rohteil (`oben`)."""
+    n = len(stuecke)
+    i = 0
+    while i < n:
+        if stuecke[i][0] != "luft":
+            i += 1
+            continue
+        j = i
+        while j < n and stuecke[j][0] == "luft":
+            j += 1
+        laenge = sum(s[1] for s in stuecke[i:j])
+        if i > 0 and j < n and stuecke[i - 1][0] == stuecke[j][0] == "schnitt" and laenge <= LUECKE:
+            for k in range(i, j):
+                art, lg, a, b, bg, satz, zi = stuecke[k]
+                stuecke[k] = ("schnitt", lg, a, b, bg, satz, zi)
+                zeichnung[zi] = ("schnitt", a, b)
+                z["schnitt_mm"] += lg
+        i = j
+    laeufe = []
+    lauf = None  # [von, Länge, bis]
+    for art, laenge, a, b, aus_bogen, satz, _zi in stuecke:
+        if art != "luft":
+            if lauf is not None and lauf[1] >= 5.0:
+                laeufe.append((round(lauf[1], 1), [round(v, 1) for v in lauf[0]],
+                               [round(v, 1) for v in lauf[2]], satz))  # fmt: skip
+            lauf = None
+            continue
+        z["luft_mm"] += laenge
+        if aus_bogen:
+            z["luft_bogen_mm"] += laenge
+        if oben is not None and min(a[2], b[2]) > oben + 0.05:
+            z["ueber_rohteil_mm"] += laenge
+        if lauf is None:
+            lauf = [a, 0.0, b]
+        lauf[1] += laenge
+        lauf[2] = b
+    if lauf is not None and lauf[1] >= 5.0:
+        laeufe.append((round(lauf[1], 1), [round(v, 1) for v in lauf[0]],
+                       [round(v, 1) for v in lauf[2]], None))  # fmt: skip
+    z["luft_laeufe"] = sorted(laeufe, key=lambda e: e[0], reverse=True)[:8]
+    z["luft_laeufe_anzahl"] = len(laeufe)
 
 
 def urteil(z):
