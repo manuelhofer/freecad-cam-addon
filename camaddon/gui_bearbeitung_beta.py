@@ -3484,9 +3484,10 @@ class FertigFenster(QtGui.QDialog):
             for op, _zeile in self._zeilen
             if getattr(op, "ToolController", None) is not None
         ]
-        self.wechsel = sum(1 for a, b in zip(nummern, nummern[1:], strict=False) if a != b) + bool(
-            nummern
-        )
+        # Nur die Wechsel zwischen den Operationen – wie „Auf der Maschine prüfen“ (abfahren) und
+        # die Zeit im Assistenten (_wechsel_zahl). Bis 0.398.0 zählte das Fenster das erste
+        # Einwechseln mit: am Winkel „mit 2 Werkzeugwechseln“, das Prüfen „1 × 10 s“.
+        self.wechsel = sum(1 for a, b in zip(nummern, nummern[1:], strict=False) if a != b)
         self._wechsel_minuten = self.wechsel * msp.wechselzeit_von(eintrag) / 60.0
         self._offen = list(self._zeilen)
         self._ausstehend = set()  # Operationen, deren Zeit ein Nebenrechner rechnet
@@ -3569,7 +3570,9 @@ class FertigFenster(QtGui.QDialog):
         self.liste.resizeColumnToContents(1)
         self.liste.resizeColumnToContents(2)
         zeit = _minuten_text(self.minuten + self._wechsel_minuten)
-        if self.wechsel == 1:
+        if self.wechsel == 0:
+            self.summe.setText(tr("beta.fertig.summe.keiner", zeit=zeit))
+        elif self.wechsel == 1:
             self.summe.setText(tr("beta.fertig.summe.eins", zeit=zeit))
         else:
             self.summe.setText(tr("beta.fertig.summe", zeit=zeit, wechsel=self.wechsel))
