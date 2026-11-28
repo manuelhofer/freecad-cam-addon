@@ -485,6 +485,32 @@ pruefe(
     f"Ausschnitt um den Bogen: y {gross.y[j0]:.1f} … {gross.y[j1 - 1]:.1f}",
 )
 
+# Eintauchen neben dem Rohteil (Bahn-Durchsicht 2026-11-28: Räumen am Sechskant 0,26 mm, am Winkel
+# 0 mm neben dem Rohteil je Lage 21,5–22,3 mm im Eintauchvorschub hinab): Der Quader x 0 … 40
+# steht bis z 10, Ø 10 taucht bei x −5,26 von z 30 auf z 2 ein und fährt nach +x hinein. Das
+# Eintauchen rückt ab (gegen die Richtung danach), bis die Säule frei ist; dort geht es im
+# Freivorschub hinab bis VORLAUF vor dem Material, unten im Vorschub an die alte Stelle. Nichts
+# Schnelles nimmt Material weg; frei heißt hier wie beim Eilgang hinab: Radius und eine Zelle.
+daneben = [P(True, -5.26, 20, 30), P(False, -5.26, 20, 2, True), P(False, 10, 20, 2)]
+neu_d, weg_d = fw.schneller(daneben, form, quader(), VF)
+folge_d = [
+    (p.eilgang, round(p.x, 2), round(p.z, 2), p.eintauchen, round(p.anteil, 2)) for p in neu_d
+]
+schnell_d = [p for p in neu_d if not p.eilgang and p.anteil > 1.0 + 1e-9]
+pruefe(
+    schnell_d and min(p.z for p in schnell_d) <= 2.0 + fw.VORLAUF + fw.SEHNE + 1e-6,
+    f"neben dem Rohteil nicht schnell hinab: {folge_d}",
+)
+pruefe(
+    all(p.x <= -5.0 - mst.SCHRITT + 1e-6 for p in schnell_d),  # Radius und eine Zelle frei
+    f"schnell hinab zu nah am Rohteil: {folge_d}",
+)
+pruefe(
+    any(abs(p.x + 5.26) < 1e-6 and abs(p.z - 2.0) < 1e-6 and not p.eilgang for p in neu_d),
+    f"unten nicht an die alte Stelle: {folge_d}",
+)
+print(f"Eintauchen neben dem Rohteil: {weg_d:.1f} mm schnell")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

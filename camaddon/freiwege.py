@@ -9,8 +9,10 @@ R + RAND um seinen Weg nichts über der Spitze steht – vorsichtig gerechnet: A
 über einem Aufmaß zählt das Teil selbst als Material, dort bleibt der Schnittvorschub. Freie
 Stücke, zusammen mindestens MINDEST mm lang, fahren mit dem Freivorschub (G1 – ein G0 fährt
 auf vielen Steuerungen keine Gerade); die letzten VORLAUF mm vor dem nächsten Material bleiben
-langsam – das Bremsen davor macht die Vorausschau der Steuerung. Eilgänge, Eintauchen und
-Rampen bleiben, wie sie sind; ein Bogen wird nur ganz schnell oder gar nicht.
+langsam – das Bremsen davor macht die Vorausschau der Steuerung. Auch Eintauchen und Rampen auf
+einer Geraden (seit 2026-11-28: im Freien hinab bis VORLAUF vor dem Material im Freivorschub; die Wege
+zählen im Raum). Eilgänge bleiben, wie sie sind; ein Bogen wird nur ganz schnell oder gar nicht,
+eine Helix gar nicht.
 
 Unten bleiben (unnoetiges Abheben weg, Manuel: „unnötige Bewegungen … kannst du auch ohne mich
 einfach wegbügeln“): Hebt die Bahn am Ende eines Laufs im Eilgang ab, fährt hinüber und taucht
@@ -115,7 +117,10 @@ def _sehnen(von, nach):
 
     ergebnis = []
     for a, b in mst.sehnen(von, nach):
-        n = max(1, int(math.ceil(math.dist(a[:2], b[:2]) / SEHNE)))
+        # Nach der Länge im Raum: Ein senkrechtes Stück war bis 0.406 eine einzige Sehne – geprüft
+        # an ihrem tiefsten Punkt, also nie frei, wenn unten Material wartet (Räumen am Sechskant:
+        # 3 × 25 mm hinab neben dem Rohteil im Eintauchvorschub).
+        n = max(1, int(math.ceil(math.dist(a, b) / SEHNE)))
         for k in range(n):
             ergebnis.append(
                 (
@@ -217,7 +222,9 @@ def schneller(punkte, form, quader, vorschub, freivorschub=FREIVORSCHUB):
             notiz = nach.notiz if letzte else None
             # Waagrecht wie bisher auf der Höhe des Endes, schräg auf der Höhe der Sehne.
             z = nach.z if letzte or abs(nach.z - von_z) <= GLEICH else b[2]
-            neu.append(bn.Punkt(False, b[0], b[1], z, False, None, anteil, notiz))
+            # Was vom Eintauchen langsam bleibt, bleibt im Eintauchvorschub.
+            ein = bool(nach.eintauchen) and not flags[i]
+            neu.append(bn.Punkt(False, b[0], b[1], z, ein, None, anteil, notiz))
         schnell_weg += sum(e[2] for e, f in zip(eintraege, flags, strict=True) if f)
     return _ohne_rueckweg(_ohne_ausflug(neu)), schnell_weg
 
@@ -234,6 +241,7 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
         _unten_bleiben(punkte, i, quader, weite)
         _tiefer_im_eilgang(punkte, i, quader, float(form.radius))
         _eilgang_nicht_hinein(punkte, i, quader, form)
+        _daneben_hinab(punkte, i, quader, form)
         von, nach = punkte[i], punkte[i + 1]
         i += 1
         sehnen = _sehnen(von, nach)
@@ -241,20 +249,22 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
         # ihrer Spitzen (_frei) – vorsichtiger als waagrecht. Bis 0.401.0 nur waagrecht: Am
         # 3D-Schlichten der Leiste in Stufen liefen die äußeren Zeilen schräg ganz neben dem
         # Rohteil im Arbeitsvorschub (bis 127 mm je Zeile, zusammen 1,2 m; Durchsicht 2026-11-28).
-        frage = (
-            not nach.eilgang
-            and not nach.eintauchen
-            and (abs(nach.z - von.z) <= GLEICH or nach.bogen is None)
-        )
+        # Auch ein Eintauchen auf einer Geraden (senkrecht oder als Schräge): Im Freien geht es
+        # mit dem Freivorschub hinab bis VORLAUF vor dem Material, erst dort im Eintauchvorschub
+        # (Manuel: „im Freien mit Maschinen-Eilgang“; Durchsicht 2026-11-28: am Sechskant 3 ×
+        # 22–25 mm, am Winkel 4 × 22 mm neben dem Rohteil im Eintauchvorschub).
+        frage = not nach.eilgang and (abs(nach.z - von.z) <= GLEICH or nach.bogen is None)
         # Schon schneller als der Vorschub (ein Rückweg durchs Freie, den die Strategie geprüft
         # hat – raeumen_bahn, nut_bahn: RUECKWEG): frei.
         schon = frage and float(nach.anteil) > 1.0 + 1e-9
         # Je Satz gegen das Material vor ihm geprüft (was er selbst wegnimmt, zählt noch – das
         # ist vorsichtiger), dann auf einmal abgetragen.
+        # Die Länge im Raum: Senkrecht hinab zählt der Weg, nicht null (MINDEST, VORLAUF).
         eintraege = [
-            [a, b, math.dist(a[:2], b[:2]), frage and (schon or _frei(quader, a, b, weite))]
+            [a, b, math.dist(a, b), frage and (schon or _frei(quader, a, b, _weite(quader, a, b,
+                                                                              form, weite)))]
             for a, b in sehnen
-        ]
+        ]  # fmt: skip
         if not nach.eilgang and sehnen:
             von_s, nach_s = [a for a, _b in sehnen], [b for _a, b in sehnen]
             if im_stueck:
@@ -263,6 +273,114 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
                 quader.fahre_stuecke(von_s, nach_s, _schmaler(form))
         saetze.append((frage, eintraege))
     return saetze
+
+
+EINTAUCH_VERSATZ = (
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    2.5,
+    3.0,
+)  # mm – so weit rückt das Eintauchen ab (_daneben_hinab)
+
+
+def _daneben_hinab(punkte, i, quader, form):
+    """Taucht die Bahn von Punkt i zu i + 1 senkrecht ein (Eintauchvorschub) und fährt danach auf
+    der Tiefe weiter, steht aber das Material beim Eintauchen nur knapp neben dem Fräser (näher
+    als Radius und eine Zelle – frei wäre es nie): das Eintauchen um bis zu 3 mm zurück, gegen
+    die Richtung, in der es danach weitergeht, dorthin, wo die Säule frei ist; unten im Vorschub
+    an die alte Stelle. So geht es im Freien hinab mit dem Freivorschub (schneller), statt
+    neben dem Rohteil im Eintauchvorschub. Am Sechskant tauchte das Räumen 0,26 mm neben dem
+    Rohteil je Lage 21,5 mm ein, am Winkel 0 mm daneben 22,3 mm (Durchsicht 2026-11-28). Nur,
+    wenn der Weg dorthin auf der oberen Höhe frei ist und unten kein Fertigteil im Weg steht."""
+    if i + 2 >= len(punkte):
+        return
+    von, ein, weiter = punkte[i], punkte[i + 1], punkte[i + 2]
+    if not ein.eintauchen or ein.eilgang or ein.bogen is not None or weiter.eilgang:
+        return
+    if math.hypot(ein.x - von.x, ein.y - von.y) > GLEICH or von.z - ein.z < MINDEST:
+        return
+    if abs(weiter.z - ein.z) > GLEICH:
+        return
+    radius = float(form.radius)
+    unten, oben = (ein.x, ein.y, ein.z), (ein.x, ein.y, von.z)
+    weite_s = radius + _rand(quader, unten, radius)
+    if _frei(quader, oben, unten, weite_s, fertig_zaehlt=True):
+        return  # frei – das macht schneller() ohnehin
+    # Die Richtung, in der es unten weitergeht: auf der Geraden zum nächsten Punkt, auf einem
+    # Bogen die Tangente am Anfang.
+    if weiter.bogen is not None:
+        mx, my, uhr = weiter.bogen
+        rx, ry = ein.x - mx, ein.y - my
+        tx, ty = (ry, -rx) if uhr else (-ry, rx)
+    else:
+        tx, ty = weiter.x - ein.x, weiter.y - ein.y
+    laenge = math.hypot(tx, ty)
+    if laenge <= GLEICH:
+        return
+    tx, ty = tx / laenge, ty / laenge
+    for versatz in EINTAUCH_VERSATZ:
+        sx, sy = ein.x - versatz * tx, ein.y - versatz * ty
+        s_unten, s_oben = (sx, sy, ein.z), (sx, sy, von.z)
+        if not _frei(quader, s_oben, s_unten, radius + _rand(quader, s_unten, radius),
+                     fertig_zaehlt=True):  # fmt: skip
+            continue
+        # Oben hinüber: im Eilgang frei auf der Höhe davor (auch kein Fertigteil); im Vorschub
+        # (unten geblieben, am Ende der Lage davor) nur kein Fertigteil im Weg – wie unten zurück
+        # (Material darf dort stehen: es ist der Anfang des Schnitts).
+        # Was hinter dem Anfang liegt, sperrt nicht: Der Fräser stand schon dort, der Weg führt
+        # von ihm weg (_frei mit enden_gelten).
+        if von.eilgang and not _frei(
+            quader, oben, s_oben, radius + RAND, fertig_zaehlt=True, enden_gelten=True
+        ):
+            return
+        if not _ohne_fertigteil(quader, oben, s_oben, radius):
+            return
+        if not _ohne_fertigteil(quader, s_unten, unten, radius):
+            return
+        punkte[i + 1 : i + 2] = [
+            bn.Punkt(bool(von.eilgang), sx, sy, von.z),
+            bn.Punkt(False, sx, sy, ein.z, True),
+            bn.Punkt(False, ein.x, ein.y, ein.z),
+        ]
+        return
+
+
+def _ohne_fertigteil(q, a, b, radius):
+    """Steht im Umkreis `radius` um den Weg a → b kein Fertigteil über der Spitze?"""
+    soll = getattr(q, "soll", None)
+    if soll is None:
+        return True
+    z = min(a[2], b[2])
+    x0, x1 = min(a[0], b[0]) - radius, max(a[0], b[0]) + radius
+    y0, y1 = min(a[1], b[1]) - radius, max(a[1], b[1]) + radius
+    i0, i1 = np.searchsorted(q.x, x0), np.searchsorted(q.x, x1, side="right")
+    j0, j1 = np.searchsorted(q.y, y0), np.searchsorted(q.y, y1, side="right")
+    if i1 <= i0 or j1 <= j0:
+        return True
+    teil = soll[i0:i1, j0:j1]
+    hoch = np.isfinite(teil) & (teil > z + GLEICH)
+    if not hoch.any():
+        return True
+    gx, gy = np.meshgrid(q.x[i0:i1], q.y[j0:j1], indexing="ij")
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    l2 = dx * dx + dy * dy
+    t = np.clip(((gx - a[0]) * dx + (gy - a[1]) * dy) / l2, 0.0, 1.0) if l2 > 1e-12 else 0 * gx
+    abstand = np.hypot(gx - (a[0] + t * dx), gy - (a[1] + t * dy))
+    return not bool((hoch & (abstand <= radius)).any())
+
+
+def _weite(quader, a, b, form, weite):
+    """Wie weit um den Weg a → b frei sein muss: senkrecht hinab wie beim Eilgang hinab
+    (_tiefer_im_eilgang: der Radius und eine Zelle, am Rand eines Körper-Rohteils zwei) – der
+    Fräser streift dabei nur, was in seinem Umkreis steht; sonst `weite` (Radius + RAND). Mit
+    Radius + RAND fuhr das Räumen am Sechskant jede Lage 21,5 mm im Eintauchvorschub hinab, weil
+    das Material der nächsten Lage 0,5 bis 1 mm neben dem Fräser stand."""
+    if math.dist(a[:2], b[:2]) > GLEICH or b[2] >= a[2] - GLEICH:
+        return weite
+    radius = float(form.radius)
+    return min(weite, radius + _rand(quader, a, radius))
 
 
 def _schmaler(form):
