@@ -12,6 +12,41 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-23 nut-wege-leergang
+
+### EINGELESEN
+- Manuel, 2026-11-28, zur T-Nut (Hals 12 breit, 14 tief, Ø 12): „14 tief auf einmal wird er nicht packen... Aber
+  gibt dem User doch die Entscheidung an die Hand … mehrere Durchgänge sind sinnvoll aber ich denke auch mit
+  kleinem Fräser und hin und herfahren ist sinnvoll vor allem wenn's passen muss kann man das mit Aufmaß erstmal
+  fahren dann messen dann auf Fertigmaß fahren... Wichtig bei sowas ist finde ich immer das man einen auf maximal
+  schneiden tiefe eine Leergang fahren kann bei dem Mass was man messen will“.
+- Workflow „nut-wege“ (Bauer; Zweifler mit eigener Hüllenrechnung an fünf Teilen; Nacharbeit).
+
+### GEÄNDERT
+- **Nie voll tiefer, als der Fräser darf:** nut_bahn.voll_ap (ap des Einsatzes „Vollnut“, höchstens 0,5 · D und
+  die Schneide) begrenzt die Zustellung der Kontur in einer Nut schmaler als 2 · D und des Räumens einer
+  offenen Tasche schmaler als 2 · D (Eigenschaft VollnutAp). T-Nut-Hals: eine Rampe 14 mm → Lagen je 5 mm;
+  Kehlnut auf der Seite: 3 Lagen à 20,3 → 11 à 5,5 mm.
+- **Nut ohne eigenen Grund** (Hals einer T-Nut, U-Schlitz, Gabelschlitz mit rundem Ende) ist eine Nut, nicht
+  Kontur (nut_bahn._hals, _gabel).
+- **Frage „Wie soll die Nut werden?“** im Schritt Schruppen: „Passender Fräser, in Zustellungen“ (vorbelegt)
+  oder „Kleinerer Fräser, mit Aufmaß“ (vorbelegt, wenn ein kleinerer da ist UND „Passung – erst vorfräsen“
+  angehakt ist); je Weg Bild, Zeit, Vorschau; fehlt der kleinere, Knopf „Fräser Ø … anlegen“.
+- **Haken „Leergang vor dem Messen“** (angehakt, wirkt mit Messstopp): ein Zug genau am Aufmaß über die ganze
+  Wandhöhe in Zügen der Schneidenlänge, vor dem Messstopp; im Programmkommentar das Maß („MESSEN nut … B11.400“).
+- Fund des Zweiflers (vor dem Übernehmen behoben): „klein“ war immer vorbelegt und hätte den bisherigen
+  Nut-Weg still geändert (Zeiten bis × 3,2).
+
+### GEPRÜFT
+test_nut, test_kontur, test_raeumen, test_kehlnut, test_testteil, test_goldene_bahnen, test_pruefstand,
+test_sprache; szenario_nut_wege (Bild der Frage angesehen) – grün. Testteil 3-Achs: alle 8 Operationen
+unverändert; „testteil schräge“ unverändert (laut Bauer).
+
+### OFFEN
+- Geschlossene Tasche in Fräserbreite (12 × 40 × 14): die Kontur fräst sie mittig in einem Zug auf voller Tiefe
+  auf Fertigmaß, vor Leergang und Messstopp – war vorher schon so, die neue Begrenzung greift dort nicht.
+- Gabelschlitz mit eckigem Ende bleibt Kontur und wird nicht gefräst. Zwei Nuten gewählt: Messstopp ohne Maß.
+  Der Leergang fährt doppelt, wenn das Vorfräsen schon am Aufmaß endete.
 ## P-2026-11-28-22 vor-und-rueckwaertsentgrater
 
 ### EINGELESEN
