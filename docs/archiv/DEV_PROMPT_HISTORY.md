@@ -12,6 +12,38 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-03 antwort-kehlnut-und-testteil-schraege
+
+### EINGELESEN
+- Manuel, 2026-11-28, zur Kehlnut (Frage 1 in OFFENE_FRAGEN, vorher Frage 4): „naja man kann das 1. auf zwei
+  aufspannungen machen ... einmal von oben fräsen wie du sagst mit einem radien fräser .. oder eben man legt
+  es auf die seite und färt mit nem normalen schaftfräser die runde nut da rein .. je nachdem was es für ein
+  radius ist diese nut .. ich persönlich würde wenn ich eine kugel habe es schätzungsweise von oben fräsen
+  in stufen vll mit versatz .. so das wenn das eine rundung mit einem 10er radius ist .. würde ich das mit
+  einerm runden fräser der nen radius von 4 hat abzeilen wollen .. wenn das geht ....“
+- Zum neuen Testteil: „so wir haben nun ein ein testteil_schräge ... im ordner ... das muss senkrecht in
+  einen schraubstock gespannt werden so das die gerade schmale fläche unten ist und sagen wir mal 8mm
+  gespannt ist .. und auf der drei achs maschine muss das nun mit einem 12er fräser mit 3er radius
+  abgezeilt werden ... das rohteil ist natürlich ein 15x40x100 .... und kannst du mir sagen warum der erste
+  sketch schon wieder ein ausrufezeichen in der zeichnung hat und was ich da falsch mache ....“
+
+### DATEIEN
+- `docs/OFFENE_FRAGEN.md`, `docs/STATUS_SNAPSHOT.md`.
+
+### ERGEBNIS
+- Kehlnut (runde Rinne quer): zu bauen – von oben mit einem Kugelfräser, dessen Radius KLEINER ist als der
+  der Rinne (sein Beispiel: R 10 mit R 4), in Stufen vorfräsen (mit Versatz) und längs abzeilen; fehlt die
+  Kugel, Knopf zum Anlegen. Daneben bleibt „auf die Seite legen und mit dem Schaftfräser fahren“ als
+  zweiter Weg (zweite Aufspannung). Frage raus.
+- Testteil „testteil schräge“ (von Manuel nach beispiele/ gelegt): Leiste 100 × 15 × 40, oben zwei
+  Schrägen (26,5° zur Senkrechten, längs um 10 mm fallend), Rundungen, Fasen. Durchgespielt auf 0.398.0
+  (Rohteil 100 × 15 × 40, Torus Ø 12 R 3 im Magazin): 3D-Schruppen T1 3,9 min; 3D-Schlichten nimmt den
+  Schaftfräser T1 („1 Ring äquidistant“) statt des Torusfräsers; 3 Flächen gehen in „gekippt spannen“ –
+  nicht das, was er will. Wird mit dem Workflow „vorgehen“ (Teil B) behoben und danach an diesem Teil
+  geprüft (Szenario tests/gui/szenario_testteil_schraege.py, noch nicht eingecheckt; 8 mm gespannt).
+- Ausrufezeichen an der ersten Skizze: Sie ist nicht befestigt (MapMode „ObjectXY“, aber kein Bezug –
+  AttachmentSupport leer; die zweite hängt an Face2 des Pads). An einer Kopie im Fenster nachgestellt: Mit
+  Bezug auf die XY-Ebene des Körpers (FlatFace) ist das Zeichen weg, Volumen gleich.
 ## P-2026-11-28-02 antworten-zum-vorgehen-schraegen-bohrungen-aussenwand
 
 ### EINGELESEN
