@@ -570,6 +570,18 @@ def _hoechstes(q, a, b, weite):
     return float(q.h[i0:i1, j0:j1][nah].max()) if nah.any() else -math.inf
 
 
+def _hoechstes_im_rechteck(q, a, b, weite):
+    """Das höchste Material (z) im achsparallelen Rechteck um a und b (xy), um `weite` größer –
+    dort bleibt ein Eilgang, auch wenn die Achsen nicht gemeinsam ankommen; −inf ohne."""
+    x0, x1 = min(a[0], b[0]) - weite, max(a[0], b[0]) + weite
+    y0, y1 = min(a[1], b[1]) - weite, max(a[1], b[1]) + weite
+    i0, i1 = np.searchsorted(q.x, x0), np.searchsorted(q.x, x1, side="right")
+    j0, j1 = np.searchsorted(q.y, y0), np.searchsorted(q.y, y1, side="right")
+    if i1 <= i0 or j1 <= j0:
+        return -math.inf
+    return float(q.h[i0:i1, j0:j1].max())
+
+
 def _tiefer_im_eilgang(punkte, i, quader, radius):
     """Endet der Eilgang zu Punkt i + 1 über einem senkrechten Eintauchen (Punkt i + 2): ein
     Eilgang senkrecht hinab bis LINK_LUFT über das höchste Material unter der Stirn (`radius` und
@@ -813,6 +825,17 @@ def _hoeher_weiter(punkte, i, quader, weite):
     von, nach = (a.x, a.y, hoehe), (b.x, b.y, hoehe)
     if _frei(quader, von, nach, weite, fertig_zaehlt=True, enden_gelten=True):
         weg = [(b.x, b.y)]
+        if hoehe > p.z and hoehe >= _hoechstes_im_rechteck(quader, von, nach, weite) + LINK_LUFT:
+            # Ganz über dem Material (wie der Weg auf LINK_LUFT unten): im Eilgang hinüber. Im
+            # Vorschub blieben die letzten VORLAUF mm vor dem Eintauchen langsam – am Flansch je
+            # Senkung 3 mm im Schnittvorschub über dem Rohteil (Gegenprüfung 2026-11-28: Bohrung
+            # fräsen T1 1,80 → 1,82 min statt schneller). Im ganzen Rechteck zwischen beiden
+            # Enden, nicht nur längs des Wegs: Ein G0 fährt auf vielen Steuerungen keine Gerade.
+            punkte[i + 1 : j + 1] = [
+                bn.Punkt(True, a.x, a.y, hoehe),
+                bn.Punkt(True, b.x, b.y, hoehe),
+            ]
+            return
     else:
         ueber = 2.0 * (oben - hoehe) + math.hypot(b.x - a.x, b.y - a.y)
         weg = _aussen_herum(quader, von, nach, weite, UMWEG_HOECHSTENS * ueber)

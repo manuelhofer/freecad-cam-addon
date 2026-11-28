@@ -3226,6 +3226,7 @@ class _Bohrung(_Strategie):
             vorschub=werte.get("vorschub", 0.0),
             eintauchen=werte.get("eintauchen", 0.0),
             stand=stand,
+            form=form,
         )
 
     def vorschau(self, job, werkzeug, werte, flaechen):

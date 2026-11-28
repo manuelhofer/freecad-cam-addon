@@ -99,6 +99,10 @@ class Bohrwerte:
     # × Fräserradius, so weit läuft die Helix mindestens aus der Mitte (HELIX_MIN); die Nut am
     # runden Rohteil (vierachs_planbahn) fräst ihre Bohrungen mit 0 wie bisher.
     helix_min: float = HELIX_MIN
+    # Die Stirn des Fräsers (fraeserform.Form); None: ein Schaftfräser mit `fraeser_radius`. Ein
+    # Torus- oder Rundplattenfräser lässt in der Achse der Helix einen Zapfen stehen – so hoch,
+    # wie seine Stirn bei r_helix steigt (material_oben, _abtragen).
+    form: object = None
 
 
 @dataclass
@@ -566,7 +570,12 @@ def material_oben(b, w, stand, r_helix_aussen, geraeumt=()):
     gerechnet, ohne Raster. Bis 0.404.0 begann sie unter einer gleich weiten Bohrung darüber am
     Rohteil (Lagersitz: Ø 20 bis 21,5, darunter eine Nut, dann wieder Ø 20 – 8,5 mm Helix durch
     die eben gefräste obere; das Raster sieht dort die Wand) und ohne Materialstand auch unter
-    einer Senkung (Bahn-Durchsicht 2026-11-28)."""
+    einer Senkung (Bahn-Durchsicht 2026-11-28).
+
+    Ohne ebene Stirn (Torus, Rundplatte, Planfräser; Bohrwerte.form) ist der Zylinder nicht
+    eben: Der Fräser lief nur auf den Kreisen `kreise` – in der Achse bleibt ein Zapfen so hoch,
+    wie seine Stirn bei r_helix steigt (Torus R 8 / r 7,9: 4,4 mm). Mit dem Grund allein fuhr die
+    Bohrung darunter im Eilgang 1,9 mm tief in ihn (Gegenprüfung 2026-11-28)."""
     if stand is None:
         oben = frei_bis = w.oben
     else:
@@ -574,17 +583,40 @@ def material_oben(b, w, stand, r_helix_aussen, geraeumt=()):
         rand = 2.0 * stand.schritt
         oben = min(w.oben, stand.hoechste_bei(mx, my, b.radius + rand))
         frei_bis = min(oben, stand.hoechste_bei(mx, my, r_helix_aussen + rand))
-    for mitte, radius, z in geraeumt:
+    for mitte, radius, z, kreise in geraeumt:
         abstand = math.hypot(mitte[0] - b.mitte[0], mitte[1] - b.mitte[1])
         if abstand + r_helix_aussen <= radius + GLEICH:
-            frei_bis = min(frei_bis, z)
+            zapfen = _zapfen(w.form, kreise, abstand + r_helix_aussen)
+            if zapfen is not None:
+                frei_bis = min(frei_bis, z + zapfen)
     return oben, frei_bis
 
 
-def _bohrung(punkte, b, w, r, stand=None, geraeumt=()):
+def _zapfen(form, kreise, weit):
+    """Wie hoch über ihrem Grund das Material im Kreis mit `weit` um die Achse einer Bohrung
+    höchstens steht, die der Fräser mit der Stirn `form` auf den Kreisen `kreise` (Radien der
+    Fräsermitte) geräumt hat – 0 beim Schaftfräser (None oder eben). None, wenn eine Stelle
+    darin von keinem Kreis erreicht wird (dort weiß der geräumte Zylinder nichts)."""
+    if form is None or form.eben:
+        return 0.0
+    if not kreise:
+        return None
+    d = np.linspace(0.0, weit, max(2, int(math.ceil(weit / 0.05)) + 1))
+    hoehe = np.full(d.shape, np.inf)
+    for kreis in kreise:
+        hoehe = np.minimum(hoehe, form.hoehe(np.abs(d - kreis)))
+    hoechste = float(hoehe.max())
+    return hoechste if math.isfinite(hoechste) else None
+
+
+def _bohrung(punkte, b, w, r, stand=None, geraeumt=(), kreise=None):
     """Eine Bohrung: Helix, Ringe, Schlichten. Gibt (Länge, Lagen, Umläufe, z_min). Mit `stand`
     (Materialstand) beginnen die Lagen, wo über ihr noch Material steht, und die Helix, wo unter
-    ihr welches steht (material_oben, mit `geraeumt`) – darüber geht es im Freien gerade hinab."""
+    ihr welches steht (material_oben, mit `geraeumt`) – darüber geht es im Freien gerade hinab.
+    `kreise` (Liste): bekommt die Radien der Fräsermitte, auf denen er in der untersten Lage ganz
+    herum lief (für _zapfen)."""
+    if kreise is None:
+        kreise = []
     uhr = not w.gleichlauf  # Gleichlauf: das Material (außen) rechts – gegen den Uhrzeigersinn
     aufmass = max(w.aufmass, 0.0) if w.schlichten else 0.0
     r_aussen = b.radius - r - aufmass  # die Mitte des Fräsers beim letzten Schruppring
@@ -610,6 +642,7 @@ def _bohrung(punkte, b, w, r, stand=None, geraeumt=()):
         if knapp < w.sicher:
             punkte.append(bn.Punkt(True, b.mitte[0], b.mitte[1], knapp))
         laenge = _schlichten(punkte, b, w, r, w.oben, z_grund, uhr)
+        kreise.append(_radius_schlichten(b, w, r))
         punkte.append(bn.Punkt(True, punkte[-1].x, punkte[-1].y, w.sicher))
         return laenge, 0, 0.0, z_grund
     steigung = max(
@@ -650,6 +683,7 @@ def _bohrung(punkte, b, w, r, stand=None, geraeumt=()):
             punkte.append(punkt)
             winkel = 0.0
         ab = min(vorige, max(frei_helix, lage))
+        kreise[:] = []  # nur die unterste Lage zählt
         if ab < vorige - GLEICH:
             punkt = bn.Punkt(False, start[0], start[1], ab, True)  # im Freien gerade hinab
             laenge += bn.weg(punkte[-1], punkt)
@@ -658,6 +692,7 @@ def _bohrung(punkte, b, w, r, stand=None, geraeumt=()):
             stueck, winkel, n = _helix(punkte, b.mitte, r_helix, winkel, ab, lage, steigung, uhr)
             laenge += stueck
             umlaeufe += n
+            kreise.append(r_helix)
         if ringe:
             # Nach außen: je Ring um ae weiter, ein Halbkreis hinüber, dann ganz herum.
             radius = r_helix
@@ -679,11 +714,13 @@ def _bohrung(punkte, b, w, r, stand=None, geraeumt=()):
                 )
                 winkel += richtung * 2 * math.pi
                 radius = dort = neu
+                kreise.append(neu)
         vorige = lage
     z_min = vorige
     if w.schlichten and _radius_schlichten(b, w, r) > GLEICH:
         # Die Wand ganz, wie ohne Materialstand – auch wo davor schon jemand war.
         laenge += _schlichten(punkte, b, w, r, w.oben, z_grund, uhr, geschruppt=True)
+        kreise.append(_radius_schlichten(b, w, r))
         z_min = min(z_min, z_grund)
     letzter = punkte[-1]
     punkte.append(bn.Punkt(True, letzter.x, letzter.y, w.sicher))
@@ -784,11 +821,21 @@ def _schlichten(punkte, b, w, r, oben, z_grund, uhr, geschruppt=False):
         mitte = b.mitte
         jetzt = punkte[-1]
         in_der_mitte = math.hypot(jetzt.x - mitte[0], jetzt.y - mitte[1]) <= GLEICH
+        zur_mitte = geschruppt and jetzt.z < z - GLEICH and not in_der_mitte
+        if zur_mitte:
+            # Erst im Vorschub zur Mitte, dann dort hinauf: Am letzten Ring stand die Flanke ohne
+            # Abstand an der eben geschruppten Wand – der Eilgang hinauf strich an ihr entlang
+            # (Platte mit Radien, Gegenprüfung 2026-11-28).
+            punkt = bn.Punkt(False, mitte[0], mitte[1], jetzt.z)
+            laenge += bn.weg(jetzt, punkt)
+            punkte.append(punkt)
+            jetzt, in_der_mitte = punkt, True
         if geschruppt and (jetzt.z < z - GLEICH or (in_der_mitte and jetzt.z > z + GLEICH)):
             punkte.append(bn.Punkt(True, jetzt.x, jetzt.y, z))
         punkt = bn.Punkt(False, mitte[0], mitte[1], z)
-        laenge += bn.weg(punkte[-1], punkt)
-        punkte.append(punkt)
+        if not zur_mitte:
+            laenge += bn.weg(punkte[-1], punkt)
+            punkte.append(punkt)
         rand = _auf_kreis(mitte, r_f, 0.0)
         laenge += _halbkreis(punkte, mitte, rand, z, uhr)
         laenge += _bogen_punkte(punkte, mitte, r_f, 0.0, richtung * 2 * math.pi, z, z, uhr)
@@ -863,11 +910,13 @@ def _radius_geraeumt(b, w, r):
     return max(b.radius - r - (max(w.aufmass, 0.0) if w.schlichten else 0.0), 0.0) + r
 
 
-def _abtragen(stand, punkte, r):
-    """Trägt die Bahn `punkte` (ohne die Eilgänge) mit dem Fräserradius `r` im Stand ab – im
-    eigenen Prozess, nicht verteilt (planen läuft auch in einem Nebenrechner). Der Fräser so breit
-    wie in materialstand (_grosszuegig): Was er knapp genommen hat, ist weg; die Helix danach
-    beginnt trotzdem erst zwei Zellen über dem höchsten Rest (material_oben)."""
+def _abtragen(stand, punkte, fraeser):
+    """Trägt die Bahn `punkte` (ohne die Eilgänge) mit dem Fräser (Radius eines Schaftfräsers
+    oder fraeserform.Form) im Stand ab – im eigenen Prozess, nicht verteilt (planen läuft auch in
+    einem Nebenrechner). Der Fräser so breit wie in materialstand (_grosszuegig): Was er knapp
+    genommen hat, ist weg; die Helix danach beginnt trotzdem erst zwei Zellen über dem höchsten
+    Rest (material_oben). Mit der Form, nicht nur dem Radius: Ein Torusfräser lässt in der Achse
+    der Helix einen Zapfen stehen, den ein ebener Fräser wegnähme (Gegenprüfung 2026-11-28)."""
     from . import materialstand as ms
 
     von, nach = [], []
@@ -878,7 +927,8 @@ def _abtragen(stand, punkte, r):
             von.append(s[0])
             nach.append(s[1])
     if von:
-        for _ in stand.quader.fahre_stuecke_schritte(von, nach, ms._grosszuegig(r), verteilt=False):
+        breit = ms._grosszuegig(fraeser)
+        for _ in stand.quader.fahre_stuecke_schritte(von, nach, breit, verteilt=False):
             pass
 
 
@@ -920,7 +970,8 @@ def planen(werte, liste, stand=None):
         from . import materialstand as ms
 
         stand = ms._kopie(stand)
-    geraeumt = []  # [(Mitte, Radius, z)]: was diese Operation schon geräumt hat (material_oben)
+    # [(Mitte, Radius, z, Kreise)]: was diese Operation schon geräumt hat (material_oben)
+    geraeumt = []
     punkte = []
     laenge = umlaeufe = 0.0
     lagen = 0
@@ -933,11 +984,12 @@ def planen(werte, liste, stand=None):
             zu_klein.append(b)  # dem Bohrer (oder einem kleineren Fräser) – die anderen trotzdem
             continue
         vorher = len(punkte)
-        stueck, n_lagen, n_um, z = _bohrung(punkte, b, w, r, stand, geraeumt)
+        kreise = []
+        stueck, n_lagen, n_um, z = _bohrung(punkte, b, w, r, stand, geraeumt, kreise)
         if stueck > 0:
-            geraeumt.append((b.mitte, _radius_geraeumt(b, w, r), z))
+            geraeumt.append((b.mitte, _radius_geraeumt(b, w, r), z, tuple(kreise)))
         if stand is not None and _beruehrt(b, folge[k + 1 :], stand.schritt):
-            _abtragen(stand, punkte[max(vorher - 1, 0) :], r)
+            _abtragen(stand, punkte[max(vorher - 1, 0) :], w.form if w.form is not None else r)
         if stueck > 0:  # auch die, an der nur noch die Wand geschlichtet wird (0 Lagen)
             gefraest += 1
         laenge += stueck

@@ -149,13 +149,18 @@ hoeher = [
 gelocht = quader()
 gelocht.h[np.hypot(gelocht.x[:, None] - 11, gelocht.y[None, :] - 20) < 8] = -np.inf
 weiter, _w = fw.schneller(hoeher, form, gelocht, VF)
+# Ganz über dem Material (2 mm über dem Rohteil): im Eilgang hinüber, nicht im Vorschub mit den
+# letzten VORLAUF mm langsam (Gegenprüfung 2026-11-28, Flansch T1).
 quer = [
-    round(p.z, 3)
+    (p.eilgang, round(p.z, 3))
     for p in weiter
-    if not p.eilgang and not p.eintauchen and 12 < p.x <= 30 + 1e-6 and p.z < 19
+    if not p.eintauchen and 12 < p.x <= 30 + 1e-6 and p.z < 19
 ]
 pruefe(
-    quer and min(quer) >= 12.0 - 1e-6 and not any(p.z == 20 and p.x == 30 for p in weiter),
+    quer
+    and all(eil for eil, _z in quer)
+    and min(z_ for _e, z_ in quer) >= 12.0 - 1e-6
+    and not any(p.z == 20 and p.x == 30 for p in weiter),
     f"höher weiter mit Eintauchen: {[(p.eilgang, round(p.x, 1), round(p.z, 2)) for p in weiter]}",
 )
 # Steht rundum noch Material bis z 16 (nur um die zweite Bohrung bis 10 geräumt): nur 2 mm darüber

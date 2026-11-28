@@ -498,6 +498,7 @@ def vorarbeit_bahn(b, werkzeug, einsatz, oben, sicher, aufmass=AUFMASS_VOR, glei
         vorschub=vorschub,
         eintauchen=eintauchen,
         helix_min=bb.HELIX_MIN if helix_min is None else max(float(helix_min), 0.0),
+        form=ff.von_werkzeug(werkzeug),  # ein Eckradius lässt in der Achse einen Zapfen stehen
     )
     return bb.planen(werte, loecher, stand)
 

@@ -702,6 +702,65 @@ pruefe(
     f"bis auf die Wand geräumt: Eilgang bis {knapp}, Vorschub ab {anfang}",
 )
 
+
+# Torusfräser Ø 16 r 6 (ebene Stirn bis R 2 – für „Bohrung fräsen“ zugelassen) fräst die Senkung
+# Ø 32 (21 bis 11) und die Bohrung Ø 22 darunter: Die Helix der Senkung läuft auf R 7,2, in der
+# Achse bleibt ein Zapfen von form.hoehe(7,2) = 3 mm stehen. Bis zur Gegenprüfung 2026-11-28 fuhr
+# die Bohrung im Eilgang bis 2 mm über den Senkungsgrund – 0,9 mm tief in den Zapfen (r 7,9:
+# 1,9 mm). Jeder Eilgang gegen das Material vor ihm, abgefahren mit der Form.
+torus_ = ff.torus(8.0, 6.0)
+zapfen_ = 11.0 + float(torus_.hoehe(0.9 * 8.0))
+senkung_t = bb.Bohrung("Face1", (50.0, 30.0), 16.0, 21.0, 11.0, False)
+bohrung_t = bb.Bohrung("Face2", (50.0, 30.0), 11.0, 11.0, 0.0, True)
+werte_t = replace(
+    werte_fuer(schlichten=False, aufmass=0.0),
+    fraeser_radius=8.0,
+    zustellung=4.0,
+    zeilenabstand=6.4,
+    form=torus_,
+)
+for stand_ in (None, stand_mit(lambda q_, gx_, gy_: None)):
+    bahn_t = bb.planen(werte_t, [bohrung_t, senkung_t], stand_)
+    q_t = rm.Quader(28.0, 72.0, 8.0, 52.0, -2.0, 21.0, 0.2)
+    im_material = []
+    for vor, p in zip(bahn_t.punkte, bahn_t.punkte[1:], strict=False):
+        stuecke = mst.sehnen(vor, p)
+        von_ = [s_[0] for s_ in stuecke]
+        nach_ = [s_[1] for s_ in stuecke]
+        if p.eilgang:
+            probe = q_t.h.copy()
+            q_t.fahre_stuecke(von_, nach_, torus_)
+            tiefe = float((probe - q_t.h).max())
+            q_t.h[:] = probe
+            if tiefe > 0.05:
+                im_material.append(((vor.x, vor.y, vor.z), (p.x, p.y, p.z), round(tiefe, 2)))
+        else:
+            q_t.fahre_stuecke(von_, nach_, torus_)
+    tiefste = min(
+        (p.z for p in bahn_t.punkte if p.eilgang and math.hypot(p.x - 50, p.y - 30) < 11.0),
+        default=math.inf,
+    )
+    pruefe(
+        not im_material and tiefste >= zapfen_ - 1e-6,
+        f"Torus in Senkung über Bohrung ({'mit' if stand_ else 'ohne'} Stand): Eilgang im "
+        f"Material {im_material[:2]}, tiefster Eilgang {tiefste} unter dem Zapfen {zapfen_:.2f}",
+    )
+
+
+# Schlichtzüge nach dem Schruppen (Schneidenlänge 6: vier Züge in der durchgehenden Bohrung): Der
+# Eilgang hinauf zum ersten Zug geht aus der Mitte, nicht vom letzten Ring, an dem die Flanke ohne
+# Abstand an der eben geschruppten Wand stand (Platte mit Radien, Gegenprüfung 2026-11-28).
+zuege_ = bb.planen(replace(werte_fuer(), schneidenlaenge=6.0), [durch])
+an_der_wand = [
+    (round(vor.x, 2), round(vor.y, 2), round(vor.z, 2), round(p.z, 2))
+    for vor, p in zip(zuege_.punkte, zuege_.punkte[1:], strict=False)
+    if p.eilgang
+    and p.z > vor.z + 1e-6
+    and vor.z < durch.z_oben - 1e-6
+    and math.hypot(vor.x - durch.mitte[0], vor.y - durch.mitte[1]) > 1e-6
+]
+pruefe(not an_der_wand, f"Eilgang hinauf an der Wand: {an_der_wand[:3]}")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

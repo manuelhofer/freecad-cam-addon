@@ -185,6 +185,7 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         schlichtrest=float(getattr(obj, "Schlichtrest", 0.0) or 0.0),
         nur_schlichten=bool(getattr(obj, "NurSchlichten", False)),
         helix_min=float(getattr(obj, "HelixMin", 0.0) or 0.0),
+        form=form,
     )
 
 
@@ -220,6 +221,7 @@ def schlichtzug(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         nur_schlichten=True,
         kern_frei=True,
         helix_min=float(getattr(obj, "HelixMin", 0.0) or 0.0),
+        form=form,
     )
 
 
@@ -247,11 +249,13 @@ def bahn_fuer(
     nur_schlichten=False,
     kern_frei=False,
     helix_min=bb.HELIX_MIN,
+    form=None,
 ):
     """Die Bahn „Bohrung fräsen“ für Modell und Rohteil des Jobs. `flaechen`: die gewählten
     Zylinderflächen („Face7“ …); leer: alle Bohrungen des Teils. `stand`: der Materialstand
     davor (bohrung_bahn.planen). `schlichtrest`, `nur_schlichten`, `kern_frei`: wie in
-    bohrung_bahn.Bohrwerte; `helix_min` ebenso (die Operation: ihre Eigenschaft HelixMin).
+    bohrung_bahn.Bohrwerte; `helix_min` ebenso (die Operation: ihre Eigenschaft HelixMin), `form`
+    (die Stirn des Fräsers, fraeserform) ebenso.
     ValueError mit einem Satz, wenn es nicht geht."""
     form_teil = vs._teil(modell)
     *_rohteil, z_oben = pf.rohteil_von_oben(job)
@@ -282,6 +286,7 @@ def bahn_fuer(
         nur_schlichten=bool(nur_schlichten),
         kern_frei=bool(kern_frei),
         helix_min=max(float(helix_min), 0.0),
+        form=form,
     )
     return bb.planen(werte, liste, stand)
 
