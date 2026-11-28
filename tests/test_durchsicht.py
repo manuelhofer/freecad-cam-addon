@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Prüfdatei der Durchsicht (durchsicht.py) – ohne Oberfläche, an ausgedachten Bahnen:
 Gleich-/Gegenlauf, unnötiges Abheben, Eilgang ins Material, Schräge ohne Fehlalarm, Luft im
-Vorschub, Wackeln, Einweg-Rückfahrt, doppelt gefahren, senkrechtes Eintauchen."""
+Vorschub, Wackeln, Einweg-Rückfahrt, doppelt gefahren, senkrechtes Eintauchen, Kehren."""
 
 import os
 import sys
@@ -131,7 +131,33 @@ pruefe(z["eintauchen_voll"] == 1 and z["eintauchen_tiefe_mm"] > 4.9, f"eintauche
 z = lauf([g0(50, 25, 20), g0(50, 25, 11), g1(50, 25, 5)], form=ff.kugel(6.0))
 pruefe(z["eintauchen_voll"] == 0, f"Kugel taucht ein: {z}")
 
-# 10) Schwellen: unnötiges Abheben ab 3 auffällig.
+# 10) Kehren: Zickzack (Zeilen ±X, kurzer Querschritt) kehrt je Zeile – abwechselnd links und
+# rechts herum; ein Umlauf ums Langloch (wendelnd hinab, Halbkreise an den Enden) kehrt immer
+# gleich herum und ist kein Hin und Her (platte_langloecher: 16× „Zickzack“, Durchsicht
+# 2026-11-28); auf der Stelle zurück (180° in einem Knick) schon.
+bef = [g0(10, 5, 20), g0(10, 5, 5)]
+for k in range(10):
+    x0, x1 = (10, 90) if k % 2 == 0 else (90, 10)
+    bef += [g1(x0, 5 + 1.5 * k, 5), g1(x1, 5 + 1.5 * k, 5)]
+z = lauf(bef)
+pruefe(z["kehren"] >= 9, f"Zickzack kehrt: {z['kehren']}")
+bef = [g0(30, 20, 20), g0(30, 20, 10)]
+for k in range(6):
+    zk = 10 - 1.5 * k
+    bef += [g1(70, 20, zk - 0.3)]
+    bef += [g1(70 + 5 * np.sin(w), 25 - 5 * np.cos(w), zk - 0.4) for w in np.linspace(0.3, 3.1, 8)]
+    bef += [g1(30, 30, zk - 1.1)]
+    bef += [g1(30 - 5 * np.sin(w), 25 + 5 * np.cos(w), zk - 1.5) for w in np.linspace(0.3, 3.1, 8)]
+    bef += [g1(30, 20, zk - 1.5)]
+z = lauf(bef)
+pruefe(z["kehren"] <= 1, f"Umlauf ums Langloch kehrt: {z['kehren']}")
+bef = [g0(10, 25, 20), g0(10, 25, 5)]
+for k in range(10):
+    bef += [g1(90 if k % 2 == 0 else 10, 25, 5)]
+z = lauf(bef)
+pruefe(z["kehren"] >= 9, f"auf der Stelle hin und her: {z['kehren']}")
+
+# 11) Schwellen: unnötiges Abheben ab 3 auffällig.
 z0 = dict(z, abheben_unnoetig=3, abheben=3)
 pruefe(any("unnötig" in t for t in ds.urteil(z0)), "Schwelle abheben")
 

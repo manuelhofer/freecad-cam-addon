@@ -307,6 +307,8 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
     knick_z = []
     vor_dir = None
     haupt_dir = None
+    drehung = 0.0  # Grad, seit der letzten langen Richtung (Kehren: links oder rechts herum)
+    letzte_kehre = 0  # so herum kehrte er zuletzt (+1 links, −1 rechts)
     lauf = [None, 0.0, None]  # der jetzige Lauf in der Luft im Arbeitsvorschub: von, Länge, bis
     laeufe = []
     weite = r + RAND
@@ -446,19 +448,31 @@ def op_ansehen(f, op, form, vf, m3=True, bohrzyklen=False, oben=None):
             dxy = (b[0] - a[0], b[1] - a[1])
             lxy = math.hypot(*dxy)
             if lxy > 0.05:
+                winkel = None
+                if vor_dir is not None:
+                    c = (vor_dir[0] * dxy[0] + vor_dir[1] * dxy[1]) / lxy
+                    kreuz = (vor_dir[0] * dxy[1] - vor_dir[1] * dxy[0]) / lxy
+                    winkel = math.degrees(math.atan2(kreuz, c))
+                    drehung += winkel
                 if lxy >= KEHR_LANG:
                     # Kehren gegen die letzte lange Richtung: Ein kurzer Querschritt dazwischen
                     # (Zickzack mit Zeilenvorschub) verdeckt die Umkehr sonst.
                     if haupt_dir is not None:
                         ch = (haupt_dir[0] * dxy[0] + haupt_dir[1] * dxy[1]) / lxy
                         if ch < UMKEHR:
-                            z["kehren"] += 1
-                            z["kehren_mm"] += laenge
+                            # Hin und her nur, wenn er anders herum kehrt als zuletzt oder auf
+                            # der Stelle (fast 180° in einem Knick): Ein Umlauf um ein Langloch
+                            # kehrt an jedem Ende gleich herum – an platte_langloecher zählte
+                            # die Wendel im Langloch 16× „Zickzack“ (Durchsicht 2026-11-28).
+                            vz = 1 if drehung > 0 else -1
+                            stelle = winkel is not None and abs(winkel) > 150.0
+                            if stelle or vz != letzte_kehre:
+                                z["kehren"] += 1
+                                z["kehren_mm"] += laenge
+                            letzte_kehre = vz
                     haupt_dir = (dxy[0] / lxy, dxy[1] / lxy)
-                if vor_dir is not None:
-                    c = (vor_dir[0] * dxy[0] + vor_dir[1] * dxy[1]) / lxy
-                    kreuz = (vor_dir[0] * dxy[1] - vor_dir[1] * dxy[0]) / lxy
-                    winkel = math.degrees(math.atan2(kreuz, c))
+                    drehung = 0.0
+                if winkel is not None:
                     if laenge < WACKEL_KURZ and not aus_bogen and abs(winkel) > WACKEL_WINKEL:
                         knick.append((1 if winkel > 0 else -1, laenge))
                         if len(knick) >= 3 and knick[-1][0] != knick[-2][0] != knick[-3][0]:
