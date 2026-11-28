@@ -391,7 +391,7 @@ def durch_ebenen(form_teil, namen, rohteil):
     return [g[0] for g in gebiete], {g[0].name: g[1] for g in gebiete}
 
 
-def durch_gebiete(form_teil, namen, rohteil):
+def durch_gebiete(form_teil, namen, rohteil, offen=True, nur_offen=False):
     """[(hoehenfeld.Ebene, Umriss-Schleifen, [Wände])] – die gedachten Böden unter den Wänden
     `namen`, die durch das Teil gehen (Manuel, 2026-10-17, Frage 4: „Ja, Räumen tritt an“ – an
     durchgehenden Wänden gegen die Kontur, am C-Ring 4,2 statt 7,1 min). Je Gebiet neben dem
@@ -399,7 +399,14 @@ def durch_gebiete(form_teil, namen, rohteil):
     Wände stößt und nur von gewählten Wänden und dem Rand des Rohteils begrenzt ist – sonst
     räumte das Räumen Wände mit, die niemand gewählt hat. Die Höhe: die Unterkante des Teils, so
     tief wie die Kontur dort fährt; dazu je Gebiet die Wände, die es begrenzen. Leer ohne solche
-    Wände oder Gebiete."""
+    Wände oder Gebiete.
+
+    `offen`: Ein Gebiet, das auch an Wände stößt, die niemand gewählt hat, gibt trotzdem eine
+    offene Tasche her – was die gewählten Wände mit der Geraden über ihre Öffnung einschließen
+    (_offene_taschen). So räumt es die Kehlnut, die auf der Seite liegend drankommt: ein halber
+    Zylinder R 10 durch das Teil, offen zur Seite (Manuel, 2026-11-28: „man legt es auf die seite
+    und färt mit nem normalen schaftfräser die runde nut da rein“; bis 0.406 schruppte dort nur
+    die Kontur, 36 % Luft im Vorschub). `nur_offen`: nur diese."""
     import Part
 
     if not namen:
@@ -440,11 +447,17 @@ def durch_gebiete(form_teil, namen, rohteil):
         return next((w.name for w in gewaehlt if w.flaeche.distToShape(punkt)[0] < 0.02), None)
 
     ergebnis = []
+    stuecke = []  # (Gebiet, Wände)
     for gebiet in gebiete:
         mitten = [k.valueAt(0.5 * (k.FirstParameter + k.LastParameter)) for k in gebiet.Edges]
         innen = [wand_an(p) for p in mitten if not am_rand(p)]
-        if not innen or None in innen:
+        if innen and None not in innen:
+            if not nur_offen:
+                stuecke.append((gebiet, innen))
             continue
+        if offen and innen:
+            stuecke.extend(_offene_taschen(form_teil, gewaehlt, hoehe, gebiet, am_rand, wand_an))
+    for gebiet, innen in stuecke:
         name = f"{DURCH}{len(ergebnis) + 1}"
         punkt = _punkt_im_gebiet(gebiet)
         if punkt is None:
@@ -458,6 +471,56 @@ def durch_gebiete(form_teil, namen, rohteil):
         # einer Bohrung in der Mitte (ein Flansch), und es räumte die Bohrung statt außen herum.
         ebene = hf.Ebene(name, float(z), punkt[0], punkt[0], punkt[1], punkt[1])
         ergebnis.append((ebene, schleifen, sorted(set(innen), key=lambda n: int(n[4:]))))
+    return ergebnis
+
+
+OFFEN_MIN = 1.0  # mm² – kleinere Stücke einer offenen Tasche sind Rechenreste von OpenCascade
+
+
+def _offene_taschen(form_teil, gewaehlt, hoehe, gebiet, am_rand, wand_an):
+    """[(Gebiet, [Wände])] – die offenen Taschen im Gebiet `gebiet` (durch_gebiete): Je Kette
+    gewählter Wände im Schnitt auf der Höhe `hoehe`, die offen ist (zwei Enden am Umriss des
+    Teils), die Fläche zwischen ihr und der Geraden über ihre Öffnung, soweit sie im Gebiet liegt
+    und nur von gewählten Wänden und dieser Geraden begrenzt ist. Ein U (Schlitz), ein halber
+    Kreis (Kehlnut auf der Seite); eine einzelne ebene Wand schließt nichts ein."""
+    import Part
+
+    kanten = []
+    for w in gewaehlt:
+        try:
+            for draht in w.flaeche.slice(FreeCAD.Vector(0, 0, 1), hoehe):
+                kanten.extend(draht.Edges)
+        except Exception:  # noqa: BLE001 – OCC: diese Wand ohne Schnitt
+            continue
+    ergebnis = []
+    try:
+        ketten = Part.sortEdges(kanten)
+    except Exception:  # noqa: BLE001
+        return ergebnis
+    for kette in ketten:
+        draht = Part.Wire(kette)
+        if draht.isClosed():
+            continue  # eine geschlossene Wand (eine Bohrung) ist keine offene Tasche
+        a, b = draht.Vertexes[0].Point, draht.Vertexes[-1].Point
+        if (a - b).Length < 1e-3:
+            continue
+        sehne = Part.LineSegment(b, a).toShape()
+        try:
+            flaeche = Part.Face(Part.Wire(kette + [sehne]))
+            teile = flaeche.common(gebiet).Faces
+        except Exception:  # noqa: BLE001 – OCC: ohne diese Kette
+            continue
+        for teil in teile:
+            if teil.Area < OFFEN_MIN:
+                continue
+            innen = []
+            for k in teil.Edges:
+                p = k.valueAt(0.5 * (k.FirstParameter + k.LastParameter))
+                if am_rand(p) or sehne.distToShape(Part.Vertex(p))[0] < 0.02:
+                    continue
+                innen.append(wand_an(p))
+            if innen and None not in innen:
+                ergebnis.append((teil, innen))
     return ergebnis
 
 

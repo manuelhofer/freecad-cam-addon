@@ -2819,6 +2819,7 @@
     "ba.wettbewerb.schnellste_knapp": "{text} – the fastest; {andere} would be less than 1 % slower",
     "ba.wettbewerb.langsamer_knapp": "{text} – less than 1 % slower than {andere}",
     "ba.wettbewerb.erreicht_nicht": "{text} – reaches only {anteil} % of {flaeche}, does not compete",
+    "ba.wettbewerb.kontur_tasche": "{text} – in the open pocket it would cut full width, so it does not compete; “Clearing” clears it in layers",
     "ba.wettbewerb.vollschnitt": "{text} – on the slot floor it would first cut full width (more than ae), so it does not compete; “Slot” mills the slot in arcs",
     "ba.kontur.nach_planen": "{text} – only the rest at the walls: face milling mills the floor in front",
     "ba.kontur.nach_raeumen": "{text} – only the stock to leave at the walls: clearing clears the pocket",

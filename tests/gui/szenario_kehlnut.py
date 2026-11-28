@@ -10,7 +10,10 @@
 #    Aufspannung. Zurück auf „oben“, Anlegen: 3D-Schlichten mit Stufen; Durchsicht.
 # 2. quer, „durchfahren“ angelegt: „Rinne vorfräsen T…“ und 3D-Schlichten T… einmal durch.
 # 3. längs, die Kugel R 10 darf die Vollnut: „ohne Vorfräsen“, kein 3D-Schruppen der Rinne.
-# 4. quer, „seite“ angelegt: die nächste Aufspannung öffnet, die Rinne gewählt.
+# 4. quer, „seite“ angelegt: die nächste Aufspannung öffnet, die Rinne gewählt; dort räumt „Räumen“
+#    die offene Aussparung in Lagen, „Schlichten danach“ macht die Rundung – keine Kontur (sie
+#    schnitt in Ringen von innen her in voller Breite, 36 % Luft, 57 mm doppelt); Durchsicht ohne
+#    „AUFFÄLLIG“.
 # 5. eine Kehle R 8 am Fuß einer Wand (ein Viertelkreis) ist keine Rinne: keine Frage.
 # Bilder je Teil: <n>_frage (Schritt Schruppen), <n>_angelegt; Durchsicht in durchsicht_<n>/.
 # ZEITLIMIT: 1500
@@ -170,6 +173,7 @@ def schritte(h):
         for j in alle:
             for o in j["ops"]:
                 print("KN DS", nummer, o["zeile"], flush=True)
+        return alle
 
     # --- 1: quer – die drei Wege, angelegt „von oben“ --------------------------------------------
     _bibliothek(vollnut=False)
@@ -310,12 +314,26 @@ def schritte(h):
         yield 3000
         zeigen(neu, "4 aufspannung")
         h.bild("4_aufspannung", neu.form)
+        h.pruefe(
+            neu.raeumen.aktiv() and not neu.kontur.aktiv(),
+            "4: in der Aufspannung auf der Seite nicht „Räumen“ statt der Kontur",
+        )
+        h.pruefe(neu.schlichten_danach.aktiv(), "4: die Rundung ohne „Schlichten danach“")
+        h.pruefe(neu.knopf_fertig.isEnabled(), "4: „Anlegen“ geht in der zweiten Aufspannung nicht")
+        seite = []
         if neu.knopf_fertig.isEnabled():
-            yield from anlegen(neu, doc, 5)
+            seite = yield from anlegen(neu, doc, 5)
         else:
             neu.reject()
             yield 1000
-    yield from ansehen(doc, 4)
+        h.pruefe(
+            any("Räumen" in o.Label for o in seite) and not any("Kontur" in o.Label for o in seite),
+            f"4: auf der Seite angelegt: {[o.Label for o in seite]}",
+        )
+    alle = yield from ansehen(doc, 4)
+    for j in alle or []:
+        for o in j["ops"]:
+            h.pruefe(not o["auffaellig"], f"4: Durchsicht {j['job']}: {o['zeile']}")
     FreeCAD.closeDocument(doc.Name)
     yield 500
 

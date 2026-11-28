@@ -624,7 +624,7 @@ def _stand_text(bahn):
     return tr("ba.material.mehrere", noch=noch, weg=weg, wer=wer)
 
 
-def _durch_gebiete(form, waende):
+def _durch_gebiete(form, waende, nur_offen=False):
     """Die Wände unter `waende` (die durch das Teil gehen), unter denen das Räumen bis durch räumen
     kann (raeumen.durch_gebiete – ein Gebiet nur von gewählten Wänden begrenzt). Nicht ein Gebiet
     nur aus Bohrungen: Ein Loch fräst „Bohrung fräsen“ (Frage 5), dort tritt das Räumen nicht
@@ -636,14 +636,17 @@ def _durch_gebiete(form, waende):
         kasten = tuple(
             round(v, 6) for v in (box.XMin, box.XMax, box.YMin, box.YMax, box.ZMin, box.ZMax)
         )
-        schluessel = (form.hashCode(), kasten, waende)
+        schluessel = (form.hashCode(), kasten, waende, nur_offen)
     except Exception:  # noqa: BLE001 – eine Form ohne Prüfsumme: rechnen
         schluessel = None
     if schluessel is not None and schluessel in _DURCH_MERK:
         return list(_DURCH_MERK[schluessel])
     rand = 10.0
     gebiete = ra.durch_gebiete(
-        form, list(waende), (box.XMin - rand, box.XMax + rand, box.YMin - rand, box.YMax + rand)
+        form,
+        list(waende),
+        (box.XMin - rand, box.XMax + rand, box.YMin - rand, box.YMax + rand),
+        nur_offen=nur_offen,
     )
     ergebnis = []
     for _ebene, _schleifen, namen in gebiete:
@@ -658,6 +661,15 @@ def _durch_gebiete(form, waende):
 
 
 _DURCH_MERK = {}
+
+
+def _offene_tasche(form, gewaehlte):
+    """Sind nur Wände gewählt, die durch das Teil gehen, und schließen sie eine offene Tasche ein
+    (raeumen._offene_taschen)?"""
+    if not gewaehlte or not all(kb.waende(form, [n]) for n in gewaehlte):
+        return False
+    durch = tuple(n for n in gewaehlte if ra.durchgehend(form, n))
+    return len(durch) == len(gewaehlte) and bool(_durch_gebiete(form, durch, nur_offen=True))
 
 
 def _waende_um(form, boeden):
@@ -2020,9 +2032,16 @@ class _Raeumen(_Strategie):
         # Taschenwände bleibt die Kontur der Vorschlag – Räumen lässt sich dazu anhaken. Nicht
         # für den Boden eines Lochs: Den fräst „Bohrung fräsen“, und das Räumen nähme ohne
         # eigene Fläche die Oberseite – am Loch in der Schräge räumte es die ganze Schräge mit.
-        return not gewaehlte or any(
-            hf.ebenen_oben(form, [name]) and bb.bohrung_ueber_boden(form, name) is None
-            for name in gewaehlte
+        # Auch für Wände durch das Teil, die eine offene Tasche einschließen (raeumen.
+        # _offene_taschen): Die Kehlnut auf der Seite liegend räumt der Schaftfräser in Lagen,
+        # „Schlichten danach“ macht die Rundung – die Kontur fuhr dort 36 % Luft und 57 mm doppelt.
+        return (
+            not gewaehlte
+            or any(
+                hf.ebenen_oben(form, [name]) and bb.bohrung_ueber_boden(form, name) is None
+                for name in gewaehlte
+            )
+            or _offene_tasche(form, gewaehlte)
         )
 
     def moeglich(self, form, gewaehlte):
@@ -16084,6 +16103,20 @@ class BearbeitungPanel:
             for b in voll:
                 b.ergebnis.setText(tr("ba.wettbewerb.vollschnitt", text=b.ergebnis_basis))
             mit = [b for b in mit if b not in voll]
+        # Schließen die Wände eine offene Tasche ein (die Kehlnut auf der Seite liegend), fährt die
+        # Kontur sie in Ringen von innen her: der erste schneidet in voller Breite (Rinne R 10,
+        # Ø 12: 17 mm voll bei 20 mm Tiefe, 36 % Luft, 57 mm doppelt) – nur scheinbar schneller.
+        # Das Räumen hält die Last; es tritt allein an.
+        if (
+            self.kontur in mit
+            and self.raeumen in mit
+            and _offene_tasche(form, self._wahl(self.kontur))
+        ):
+            self.kontur.ergebnis.setText(
+                tr("ba.wettbewerb.kontur_tasche", text=self.kontur.ergebnis_basis)
+            )
+            voll.append(self.kontur)
+            mit = [b for b in mit if b is not self.kontur]
         # Wer die Flächen nicht erreicht (_unerreicht: der Fräser passt nicht hinein, die Bahn
         # überstreicht sie nicht), ist nur scheinbar schneller – er tritt nicht an, wenn ein
         # anderer sie erreicht (Manuel, 2026-10-16, C-Ring: Räumen „die schnellste“ mit einem

@@ -1181,7 +1181,39 @@ pruefe(
     and abs(gebiete[0][0].z + 11.0) < 1e-6,
     f"C-Ring, Gebiete: {[(g[0].name, g[0].z, g[2]) for g in gebiete]}",
 )
-pruefe(not ra.durch_gebiete(cteil, WAENDE[1:], crohteil), "C-Ring ohne Mantel: ein Gebiet")
+pruefe(
+    not ra.durch_gebiete(cteil, WAENDE[1:], crohteil, offen=False), "C-Ring ohne Mantel: ein Gebiet"
+)
+# Offen (raeumen._offene_taschen): Bohrung und Schlitz schließen mit der Geraden über die Öffnung
+# des Schlitzes eine Tasche ein – sie allein, nicht das Gebiet draußen.
+offen_c = ra.durch_gebiete(cteil, WAENDE[1:], crohteil, nur_offen=True)
+pruefe(
+    len(offen_c) == 1 and sorted(offen_c[0][2]) == sorted(WAENDE[1:]),
+    f"C-Ring ohne Mantel, offene Tasche: {[(g[0].name, g[2]) for g in offen_c]}",
+)
+# Die Kehlnut auf der Seite (Manuel, 2026-11-28: „man legt es auf die seite und färt mit nem
+# normalen schaftfräser die runde nut da rein“): Leiste 150 × 30 × 60, ein halber Zylinder R 10
+# bei x 40 durch, offen nach +y. Die offene Tasche ist der halbe Kreis (157 mm²) auf der Unterkante.
+seite = Part.makeBox(150, 30, 60).cut(Part.makeCylinder(10, 60, V(40, 30, 0)))
+mantel = [
+    f"Face{i + 1}" for i, f in enumerate(seite.Faces) if type(f.Surface).__name__ == "Cylinder"
+]
+offen_s = ra.durch_gebiete(seite, mantel, (-1.0, 151.0, -1.0, 31.0))
+flaeche_s = sum(
+    abs(
+        sum(
+            a[0] * b[1] - b[0] * a[1]
+            for a, b in zip(schleife, schleife[1:] + schleife[:1], strict=True)
+        )
+    )
+    / 2.0
+    for g in offen_s
+    for schleife in g[1]
+)
+pruefe(
+    len(offen_s) == 1 and abs(offen_s[0][0].z) < 1e-6 and abs(flaeche_s - 50.0 * math.pi) < 3.0,
+    f"Kehlnut auf der Seite: {[(g[0].name, g[0].z, g[2]) for g in offen_s]}, {flaeche_s:.0f} mm²",
+)
 ap_c = 22.0
 durch = ra.bahn_fuer(
     cjob, cjob.Model.Group, form, ap_c, 1.5, 0.3, WAENDE, schneidenlaenge=26.0, vorschub=902.0,
