@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Frage „Wie soll die Rinne werden?“, Weg „mit dem Radius der Rinne durchfahren“: die Kugel
+     mit dem Radius der Rinne füllt sie aus und fährt einmal durch. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48" viewBox="0 0 64 48">
+  <path d="M2 14 H16 A16 16 0 0 0 48 14 H62 V46 H2 Z" fill="#edd400" stroke="#8f5902"
+        stroke-width="1.5"/>
+  <rect x="21" y="0" width="22" height="14" fill="#729fcf" stroke="#204a87" stroke-width="1.2"/>
+  <path d="M17 14 A15 15 0 0 0 47 14 Z" fill="#729fcf" stroke="#204a87" stroke-width="1.2"/>
+  <path d="M16 14 A16 16 0 0 0 48 14" fill="none" stroke="#cc0000" stroke-width="2.2"/>
+</svg>

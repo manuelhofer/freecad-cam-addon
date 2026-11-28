@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Frage „Wie soll die Rinne werden?“, Weg „von oben abzeilen“: eine kleinere Kugel fräst in
+     Stufen vor (gestrichelt) und zeilt die Rundung ab. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48" viewBox="0 0 64 48">
+  <path d="M2 14 H16 A16 16 0 0 0 48 14 H62 V46 H2 Z" fill="#edd400" stroke="#8f5902"
+        stroke-width="1.5"/>
+  <path d="M17 19 H47 M20 24 H44 M25 28 H39" fill="none" stroke="#8f5902" stroke-width="1"
+        stroke-dasharray="2 1.5"/>
+  <rect x="38" y="0" width="6" height="21" fill="#729fcf" stroke="#204a87" stroke-width="1.2"/>
+  <circle cx="41" cy="21" r="3" fill="#729fcf" stroke="#204a87" stroke-width="1.2"/>
+  <path d="M16 14 A16 16 0 0 0 48 14" fill="none" stroke="#cc0000" stroke-width="2.2"/>
+</svg>

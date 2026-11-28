@@ -998,6 +998,18 @@ SCHRAEG_FASENFRAESER_REIHE = (6.0, 10.0, 12.0, 16.0, 20.0, 25.0, 32.0, 40.0, 50.
 # und dann mit der kugel … abzeilen“) – ohne ihn Ø 10. Eine große Kugel zeilt eine ebene Schräge
 # bei derselben Grathöhe mit weniger Bahnen ab; was sie nicht erreicht, misst das 3D-Schlichten.
 SCHRAEG_KUGEL_REIHE = (12.0, 10.0, 8.0, 6.0)
+# Ø (mm) der Kugeln, die „Kugel Ø … anlegen“ unter „Von oben abzeilen“ einer Kehlnut anbietet:
+# die größte bis RINNE_KUGEL_ANTEIL × Radius der Rinne (Manuel, 2026-11-28: Rinne R 10 „mit
+# einerm runden fräser der nen radius von 4 hat abzeilen“ – Ø 8 bei 0,8 × 10).
+RINNE_KUGEL_REIHE = (12.0, 10.0, 8.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0)
+RINNE_KUGEL_ANTEIL = 0.8
+# mm – größer als dieser Radius ist die Rinne für die Kugeln von oben (höchstens Ø 12, oben) zu
+# groß: Ohne Kugel im Magazin ist dann „Auf die Seite legen“ vorbelegt (Manuel: „je nachdem was
+# es für ein radius ist diese nut“). Bei R 25 zeilte die Kugel Ø 12 gut 4× ihren Radius tief.
+RINNE_SEITE_AB = 25.0
+# So breit wie die Rinne oben darf der Schaftfräser fürs Vorfräsen höchstens sein (× Breite) –
+# er soll Platz haben und nicht die ganze Breite auf einmal nehmen (an der Rinne R 10: Ø 12).
+RINNE_VOR_ANTEIL = 0.75
 
 
 def _treffen_sich_unten(form, namen):
@@ -1584,6 +1596,7 @@ def _gemerkt_passt(passt):
                 getattr(self, "gross", None),
                 getattr(self, "ohne", None),
                 getattr(self, "entlang", None),
+                getattr(self, "rinne_vor", None),  # die Frage „Wie soll die Rinne werden?“
             )
         except Exception:  # noqa: BLE001 – keine Form: ungemerkt
             return passt(self, form, name)
@@ -4274,6 +4287,11 @@ class _Schruppen3D(_Strategie):
     # Was das 3D-Schlichten entlang fährt, in Zustellungen (BearbeitungPanel._entlang_verteilen):
     # dort braucht es kein Schruppen in Höhenlagen.
     entlang = frozenset()
+    # Die Kehlnut, die dieser Block für „Mit dem Radius der Rinne durchfahren“ vorfräst
+    # (BearbeitungPanel._rinne_verteilen): mit dem Schaftfräser in Stufen längs der Rinne
+    # (schlichten3d_bahn._in_lagen), nicht in Höhenlagen mit Bögen um die Enden – die Durchsicht
+    # maß an der Rinne R 10 mit Ø 6 so 12 % Luft im Vorschub und Schleifen neben dem Rohteil.
+    rinne_vor = frozenset()
 
     def passt(self, form, name):
         return name not in self.ohne and name not in self.entlang and s3b.ist_freiform(form, name)
@@ -4285,6 +4303,29 @@ class _Schruppen3D(_Strategie):
 
     def unmoeglich_text(self):
         return tr("ba.r3.keine")
+
+    def _rinne(self, werte, flaechen):
+        """Fräst der Block die Kehlnut vor (rinne_vor, oder `werte` sagt es)?"""
+        if werte.get("rinne_vor"):
+            return True
+        return bool(self.rinne_vor) and bool(flaechen) and set(flaechen) <= set(self.rinne_vor)
+
+    @staticmethod
+    def _rinne_argumente(werkzeug, werte, flaechen):
+        """(Argumente, Schlüsselwörter) für schlichten3d.vorschau: der Schaftfräser in Stufen
+        längs der Rinne, so tief je Stufe wie die Zustellung (höchstens ein Viertel Ø), das
+        Aufmaß des 3D-Schruppens bleibt für die Kugel."""
+        form = ff.von_werkzeug(werkzeug)
+        if form is None:
+            raise ValueError(tr("s3.fehler.form"))
+        d = float(werkzeug.durchmesser)
+        stufe = min(float(werte["zustellung"] or d / 4), d / 4) if d > 0 else 1.0
+        return (form, s3b.STUFEN_GRAT, list(flaechen)), {
+            "aufmass": werte["aufmass"],
+            "vorschub": werte.get("vorschub", 0.0),
+            "eintauchen": werte.get("eintauchen", 0.0),
+            "stufen": stufe,
+        }
 
     def vorschlag(self, feld, werkzeug, einsatz):
         if feld == "zwischen":
@@ -4313,14 +4354,21 @@ class _Schruppen3D(_Strategie):
         }
 
     def vorschau(self, job, werkzeug, werte, flaechen):
+        if self._rinne(werte, flaechen):
+            argumente, weiter = self._rinne_argumente(werkzeug, werte, flaechen)
+            return s3op.vorschau(job, job.Model.Group, *argumente, **weiter)
         argumente, weiter = self._argumente(werkzeug, werte, flaechen)
         return r3op.vorschau(job, job.Model.Group, *argumente, **weiter)
 
     def hintergrund(self, werkzeug, werte, flaechen):
         """Die Vorschau in einem Nebenrechner (bearbeitung_vorschau.strategie)."""
+        if self._rinne(werte, flaechen):
+            return "strategie", ("schlichten3d", *self._rinne_argumente(werkzeug, werte, flaechen))
         return "strategie", ("schruppen3d", *self._argumente(werkzeug, werte, flaechen))
 
     def ergebnis_text(self, bahn, zeit):
+        if isinstance(bahn, s3b.Schlichtbahn):  # die Kehlnut vorgefräst (rinne_vor)
+            return tr("ba.r3.rinne.ergebnis", n=bahn.stufen + 1, zeit=zeit)
         lagen = tr("ba.zahl.lage") if bahn.lagen == 1 else tr("ba.zahl.lagen", n=bahn.lagen)
         if bahn.variante == "zeilen":  # in der N-Eck-Stange (n_eck_schruppen): Zeilen statt Ringe
             zeilen = tr("ba.zahl.zeile") if bahn.ringe == 1 else tr("ba.zahl.zeilen", n=bahn.ringe)
@@ -4338,6 +4386,22 @@ class _Schruppen3D(_Strategie):
         return tr("ba.ergebnis_r3", lagen=lagen, zwischen=zwischen, ringe=ringe, zeit=zeit)
 
     def lege_an(self, job, tc, werte, flaechen):
+        if self._rinne(werte, flaechen):
+            # Ein 3D-Schlichten mit dem Schaftfräser in Stufen längs der Rinne (_rinne_argumente).
+            werkzeug = getattr(tc, "Tool", None)
+            d = float(getattr(werkzeug, "Diameter", 0.0) or 0.0)
+            op = s3op.lege_an(
+                job,
+                tc,
+                s3b.STUFEN_GRAT,
+                werte["aufmass"],
+                flaechen=flaechen,
+                name=tr("ba.r3.rinne.name", werkzeug=f"T{tc.ToolNumber}"),
+            )
+            stufe = min(float(werte["zustellung"] or d / 4), d / 4) if d > 0 else 1.0
+            if "Stufen" in op.PropertiesList:
+                op.Stufen = stufe
+            return op
         return r3op.lege_an(
             job,
             tc,
@@ -4561,7 +4625,16 @@ class _Schlichten3D(_Strategie):
     kennung = "schlichten3d"
     aufloesung = s3op.sb.SCHRITT
     gemerkt = GEMERKT_FRAESER_3D
-    einsatz_reihenfolge = (wz.SCHLICHTEN, wz.SCHRUPPEN)
+    # Die Kugel mit dem Radius der Kehlnut, die die Vollnut darf, fährt mit diesen Werten
+    # (BearbeitungPanel._rinne_werkzeuge).
+    vollnut = False
+
+    @property
+    def einsatz_reihenfolge(self):
+        if self.vollnut:
+            return (wz.VOLLNUT, wz.SCHLICHTEN, wz.SCHRUPPEN)
+        return (wz.SCHLICHTEN, wz.SCHRUPPEN)
+
     bevorzugt = wz.KUGELFRAESER
     ARTEN = (wz.KUGELFRAESER, wz.TORUSFRAESER, wz.SCHAFTFRAESER, wz.KONIKFRAESER)
 
@@ -4709,9 +4782,16 @@ class _Schlichten3D(_Strategie):
         weiter.update(self._unter_dem_rand(werkzeug, werte, form))
         if werte.get("bodenrunde"):  # ohne Haken die Bahn wie vorher, ohne neues Argument
             weiter["bodenrunde"] = True
-        if self.entlang_moeglich and werte.get("entlang", True):
+        if self.entlang_moeglich and werte.get("entlang", True) and not self._ohne_stufen(werte):
             weiter["stufen"] = self.stufe(werkzeug)
         return (form, werte["grathoehe"], list(flaechen)), weiter
+
+    # „Mit dem Radius der Rinne durchfahren“ (BearbeitungPanel._rinne_verteilen): einmal durch,
+    # ohne Stufen – vorgefräst hat das 3D-Schruppen, oder der Fräser darf die Vollnut.
+    ohne_stufen = False
+
+    def _ohne_stufen(self, werte):
+        return bool(werte.get("ohne_stufen", self.ohne_stufen))
 
     @staticmethod
     def _unter_dem_rand(werkzeug, werte, form):
@@ -4867,7 +4947,7 @@ class _Schlichten3D(_Strategie):
     def _stufen_setzen(self, op, tc, werte):
         if "Stufen" not in op.PropertiesList:
             return
-        an = self.entlang_moeglich and werte.get("entlang", True)
+        an = self.entlang_moeglich and werte.get("entlang", True) and not self._ohne_stufen(werte)
         werkzeug = getattr(tc, "Tool", None)
         d = float(getattr(werkzeug, "Diameter", 0.0) or 0.0)
         ecke = float(getattr(werkzeug, "CornerRadius", 0.0) or 0.0)
@@ -8094,6 +8174,43 @@ class BearbeitungPanel:
             self.schraege_kugel_knopf, 0, QtCore.Qt.AlignLeft
         )
         self.frage_schraege.widget.hide()
+        # Eine Kehlnut an der 3-Achs-Fräse (Manuel, 2026-11-28): „ich persönlich würde wenn ich
+        # eine kugel habe es schätzungsweise von oben fräsen in stufen“, „wenn ich ne runden
+        # fröser mit r10 habe .. muss auch das auf einmal durchfräsen angeboten werden“, „oder
+        # eben man legt es auf die seite“. Vorbelegt rechnet _rinne_vorbelegt.
+        self._weg["rinne"] = None  # None: wie vorbelegt; sonst die Wahl
+        self.frage_rinne = _Frage(
+            tr("ba.frage.rinne"),
+            [
+                ("oben", tr("ba.frage.rinne.oben"), tr("ba.frage.rinne.oben.satz")),
+                ("durch", tr("ba.frage.rinne.durch"), tr("ba.frage.rinne.durch.satz")),
+                ("seite", tr("ba.frage.rinne.seite"), tr("ba.frage.rinne.seite.satz")),
+            ],
+            "oben",
+            self._rinne_waehlen,
+            lambda weg: self._weg_zeigen("rinne", weg),
+            bilder={
+                "oben": "weg_rinne_oben.svg",
+                "durch": "weg_rinne_durch.svg",
+                "seite": "weg_rinne_seite.svg",
+            },
+        )
+        # Die andere Aufspannung hat hier keine Wege.
+        self.frage_rinne.vorschau_knoepfe["seite"].hide()
+        # Was einem Weg fehlt – mit dem Knopf, der die Kugel anlegt (der nächste Schritt).
+        self.rinne_hinweis = _grau()
+        self.rinne_hinweis.setWordWrap(True)
+        self.rinne_hinweis.hide()
+        self.frage_rinne.widget.layout().addWidget(self.rinne_hinweis)
+        self.rinne_knoepfe = {}
+        for weg in ("oben", "durch"):
+            zeigen = knopf(
+                "", tr("ba.frage.rinne.kugel.tooltip"), lambda w=weg: self._rinne_kugel_anlegen(w)
+            )
+            zeigen.hide()
+            self.frage_rinne.widget.layout().addWidget(zeigen, 0, QtCore.Qt.AlignLeft)
+            self.rinne_knoepfe[weg] = zeigen
+        self.frage_rinne.widget.hide()
         # Wo der Fräser ins Volle eintaucht: vorbohren oder schraubend? (Manuel, 2026-10-25: „hey
         # wie willst du vorgehen sollen wir erst vorborhren … oder sollen wir alles rausschruppen
         # und dann schlichten“) – dieselben Haken wie bei Räumen und Nut („Vorbohren“).
@@ -8147,6 +8264,7 @@ class BearbeitungPanel:
         ziel[0].addWidget(self.frage_eintauchen.widget)
         ziel[0].addWidget(self.frage_waende.widget)
         ziel[0].addWidget(self.frage_schraege.widget)
+        ziel[0].addWidget(self.frage_rinne.widget)
         # Je Strategie ein Haken mit ihrem Ergebnis – was zur Wahl passt oben, darunter
         # eingeklappt, was (noch) nicht passt (_bloecke_ordnen).
         strategien = QtGui.QWidget()
@@ -9808,13 +9926,17 @@ class BearbeitungPanel:
         # Die Lage gehört dazu: „unten“ oder „um Z gedreht“ macht aus einer schrägen Fläche eine
         # waagerechte und umgekehrt.
         weg = self._weg.get("schraege", "schoen")
-        schluessel = (id(self.job), tuple(self.gewaehlte), fuenf, _lage_von(form), weg)
+        seite = self._rinne_seite(form)
+        schluessel = (id(self.job), tuple(self.gewaehlte), fuenf, _lage_von(form), weg, seite)
         merk = getattr(self, "_schraege_merk", None)
         if merk is not None and merk[0] == schluessel:
             return list(merk[1])
         namen = [
             n for n in self.gewaehlte if _schraeg(form, n) is not None and not _kleine_fase(form, n)
         ]
+        # „Auf die Seite legen“: Die Kehlnut kommt in einer eigenen Aufspannung dran
+        # (_schraege_gruppen, mit ihrer Stirn oben).
+        namen += [n for n in seite if n not in namen]
         if not fuenf and weg != "gekippt":
             # „Schön“ oder „schnell“ (Frage „Wie soll die Schräge werden?“): Die offenen Schrägen
             # bleiben hier – die 3D-Blöcke oder der Fasenfräser machen sie von oben.
@@ -9873,6 +9995,7 @@ class BearbeitungPanel:
         self.fase.s.gross = offen if schnell else frozenset()
         self.schlichten3d.s.ohne = offen if schnell else frozenset()
         self._entlang_verteilen(form)
+        self._rinne_verteilen(form)
 
     def _entlang_verteilen(self, form):
         """Läuft alles, was das 3D-Schlichten bekommt, gerade in einer Richtung durch (eine Leiste
@@ -9895,6 +10018,17 @@ class BearbeitungPanel:
         moeglich = bool(namen) and s3b.laengsrichtung(form, namen) is not None
         strategie.entlang_moeglich = moeglich
         kasten = self.schlichten3d.haken_felder.get("entlang")
+        selbst_ab = self.schlichten3d.__dict__.get("_selbst_abgehakt", set())
+        if moeglich and kasten is not None and "entlang" in selbst_ab:
+            # Verborgen hatte haken_pruefen ihn selbst abgehakt (der Haken kommt erst mit dem
+            # nächsten haken_pruefen zurück): Bis dahin galt er als aus, und das 3D-Schruppen
+            # nahm die Kehlnut nach „Alles vorschlagen“ in Höhenlagen (Szenario Kehlnut).
+            selbst_ab.discard("entlang")
+            vorher, self._fuellt = self._fuellt, True
+            try:
+                kasten.setChecked(True)
+            finally:
+                self._fuellt = vorher
         an = moeglich and (kasten is None or kasten.isChecked())
         self.schruppen3d.s.entlang = frozenset(namen) if an else frozenset()
         if kasten is not None:
@@ -10188,6 +10322,368 @@ class BearbeitungPanel:
                 zeit += block.s.zeit(bahn, vorschub, senkrecht)
         return zeit, bahnen
 
+    # --- Eine Kehlnut an der 3-Achs-Fräse: „Wie soll die Rinne werden?“ ------------------------
+    # Manuel, 2026-11-28: „naja man kann das 1. auf zwei aufspannungen machen ... einmal von oben
+    # fräsen wie du sagst mit einem radien fräser .. oder eben man legt es auf die seite und färt
+    # mit nem normalen schaftfräser die runde nut da rein .. je nachdem was es für ein radius ist
+    # diese nut .. ich persönlich würde wenn ich eine kugel habe es schätzungsweise von oben
+    # fräsen in stufen vll mit versatz .. so das wenn das eine rundung mit einem 10er radius ist
+    # .. würde ich das mit einerm runden fräser der nen radius von 4 hat abzeilen wollen“ – und
+    # „wenn ich ne runden fröser mit r10 habe .. muss auch das auf einmal durchfräsen angeboten
+    # werden .. also erst vorfräsen mit was anderem und dann druchfräsen auser die werte des
+    # fräsers erlauben eine vollnut“.
+
+    def _rinne(self, form):
+        """Die Kehlnut unter den gewählten Flächen (schlichten3d_bahn.rinne) – nur an der
+        3-Achs-Fräse, nicht beim Ändern, nicht an einem STL; sonst None."""
+        if self.job is None or self.zu_aendern is not None or not self.gewaehlte:
+            return None
+        if getattr(self, "schlichten3d", None) is None or self._fuenfachs() or self._ist_stl():
+            return None
+        schluessel = (id(self.job), tuple(self.gewaehlte), _lage_von(form))
+        merk = getattr(self, "_rinne_merk", None)
+        if merk is not None and merk[0] == schluessel:
+            return merk[1]
+        try:
+            rinne_ = s3b.rinne(form, self.gewaehlte)
+        except Exception as fehler:  # noqa: BLE001 – dann keine Frage
+            FreeCAD.Console.PrintLog(f"CAM-Addon: Rinne: {fehler}\n")
+            rinne_ = None
+        self._rinne_merk = (schluessel, rinne_)
+        return rinne_
+
+    def _rinne_kugeln(self):
+        """[(Werkzeug, Radius)] der Kugeln (auch ein Torusfräser, dessen Ecke der halbe Ø ist)
+        im Magazin, mit Schnittwerten für den Werkstoff – was das 3D-Schlichten nehmen kann."""
+        block = self.schlichten3d
+        magazin = self.magazin()
+        kugeln = []
+        for w in block._fraeser:
+            if magazin is not None and mg.rang(w, magazin) == mg.NICHT_IM_MAGAZIN:
+                continue
+            form = ff.von_werkzeug(w)
+            if form is None or not form.nur_kugel:
+                continue
+            if not block._passende_einsaetze(w, self.werkstoff()):
+                continue
+            kugeln.append((w, float(form.radius)))
+        return kugeln
+
+    def _rinne_kugel(self, rinne_, weg):
+        """Die Kugel für den Weg `weg`: „oben“ die größte, die kleiner ist als die Rinne (sie
+        zeilt ab), „durch“ eine mit ihrem Radius – None ohne."""
+        if rinne_ is None:
+            return None
+        kugeln = self._rinne_kugeln()
+        if weg == "durch":
+            gleich = [w for w, r in kugeln if abs(r - rinne_.radius) <= s3b.RINNE_GLEICH]
+            return gleich[0] if gleich else None
+        kleiner = [
+            (r, i) for i, (_w, r) in enumerate(kugeln) if r < rinne_.radius - s3b.RINNE_GLEICH
+        ]
+        return kugeln[max(kleiner)[1]][0] if kleiner else None
+
+    def _rinne_tiefe(self, rinne_):
+        """mm von der Oberkante des Rohteils bis zum Grund der Rinne."""
+        try:
+            oben = float(self.job.Stock.Shape.BoundBox.ZMax)
+        except Exception:  # noqa: BLE001 – kein Rohteil
+            oben = rinne_.oben
+        return max(oben - rinne_.unten, 0.0)
+
+    def _rinne_vollnut(self, werkzeug):
+        """Der Einsatz „Vollnut“ (werkzeuge.VOLLNUT) von `werkzeug` mit Drehzahl und Vorschub –
+        dann fährt die Kugel mit dem Radius der Rinne ohne Vorfräsen; None ohne."""
+        if werkzeug is None:
+            return None
+        einsaetze = self.schlichten3d._passende_einsaetze(werkzeug, self.werkstoff())
+        return next((e for e in einsaetze if e.art == wz.VOLLNUT), None)
+
+    def _rinne_vorbelegt(self, rinne_):
+        """Der Weg ohne Wahl: „von oben“ mit einer kleineren Kugel (Manuels Weg), sonst „durch“
+        mit einer Kugel mit ihrem Radius; ist die Rinne so groß, dass keine Kugel, die der Knopf
+        anlegen würde, sinnvoll von oben hineinpasst (RINNE_SEITE_AB), „auf die Seite legen“."""
+        if self._rinne_kugel(rinne_, "oben") is not None:
+            return "oben"
+        if self._rinne_kugel(rinne_, "durch") is not None:
+            return "durch"
+        if rinne_.radius > RINNE_SEITE_AB and rinne_.stirn is not None:
+            return "seite"
+        return "oben"
+
+    def _rinne_weg(self, form):
+        """Der Weg der Frage, der gilt – None ohne Kehlnut. „Durch“ nur mit einer Kugel mit dem
+        Radius der Rinne, „seite“ nur mit einer Stirn, sonst wie vorbelegt."""
+        rinne_ = self._rinne(form)
+        if rinne_ is None:
+            return None
+        vorbelegt = self._rinne_vorbelegt(rinne_)
+        weg = self._weg.get("rinne") or vorbelegt
+        if weg == "durch" and self._rinne_kugel(rinne_, "durch") is None:
+            weg = vorbelegt if vorbelegt != "durch" else "oben"
+        if weg == "seite" and rinne_.stirn is None:
+            weg = "oben"
+        return weg
+
+    def _rinne_seite(self, form):
+        """Die Flächen der Kehlnut, wenn sie auf der Seite liegend drankommt („seite“) – sonst
+        ()."""
+        rinne_ = self._rinne(form)
+        if rinne_ is None or self._rinne_weg(form) != "seite":
+            return ()
+        return tuple(rinne_.flaechen)
+
+    def _rinne_durch_stufen(self, rinne_, kugel):
+        """„Durch“ mit Vollnut: ob die Kugel selbst in Stufen hinab muss (ap der Vollnut kleiner
+        als die Tiefe der Rinne)."""
+        vollnut = self._rinne_vollnut(kugel)
+        return vollnut is not None and float(vollnut.ap or 0.0) < self._rinne_tiefe(rinne_) - 1e-6
+
+    def _rinne_verteilen(self, form):
+        """Wer die Kehlnut bekommt: „oben“ das 3D-Schlichten mit der kleineren Kugel in Stufen
+        (wie „Entlang fahren“, _entlang_verteilen); „durch“ das 3D-Schlichten mit der Kugel mit
+        ihrem Radius einmal durch, davor das 3D-Schruppen mit dem Schaftfräser in Stufen längs
+        der Rinne (_Schruppen3D.rinne_vor) – ohne, wenn die Kugel die Vollnut darf; „seite“ eine
+        eigene Aufspannung (_schraege, _schraege_gruppen)."""
+        rinne_ = self._rinne(form)
+        weg = self._rinne_weg(form)
+        r3 = self.schruppen3d.s
+        durch = weg == "durch"
+        kugel = self._rinne_kugel(rinne_, "durch") if durch else None
+        vollnut = durch and self._rinne_vollnut(kugel) is not None
+        self.schlichten3d.s.ohne_stufen = durch and not (
+            vollnut and self._rinne_durch_stufen(rinne_, kugel)
+        )
+        vor = frozenset(rinne_.flaechen) if durch and not vollnut else frozenset()
+        r3.rinne_vor = vor
+        if vor:
+            r3.entlang = frozenset(r3.entlang) - vor
+
+    def _rinne_werkzeuge(self, form):
+        """Die Werkzeuge des Wegs: die Kugel im 3D-Schlichten (Einsatz „Vollnut“, wenn sie ihn
+        hat und durchfährt); fürs Vorfräsen ein Schaftfräser, der schmaler ist als die Rinne
+        (RINNE_VOR_ANTEIL). Was man von Hand gewählt hat, bleibt."""
+        weg = self._rinne_weg(form)
+        block = self.schlichten3d
+        vollnut = False
+        if weg in ("oben", "durch"):
+            rinne_ = self._rinne(form)
+            kugel = self._rinne_kugel(rinne_, weg)
+            if kugel is not None and not block.fraeser_von_hand:
+                block.fraeser_setzen_selbst(kugel)
+            vollnut = weg == "durch" and self._rinne_vollnut(block.fraeser()) is not None
+            r3 = self.schruppen3d
+            jetzt = r3.fraeser()
+            breit = rinne_.breite * RINNE_VOR_ANTEIL
+            if (
+                r3.s.rinne_vor
+                and not r3.fraeser_von_hand
+                and (jetzt is None or jetzt.durchmesser > breit + 1e-6)
+            ):
+                schmal = [
+                    w
+                    for w in r3._fraeser
+                    if w.art == wz.SCHAFTFRAESER and 0 < w.durchmesser <= breit + 1e-6
+                ]
+                if schmal:
+                    r3.fraeser_setzen_selbst(max(schmal, key=lambda w: w.durchmesser))
+        if vollnut != block.s.vollnut:
+            block.s.vollnut = vollnut
+            block.einsatz_fuellen(self.werkstoff())
+
+    def _rinne_waehlen(self, weg):
+        """Ein Weg der Frage gewählt: die Flächen neu verteilt, Haken und Werkzeuge neu."""
+        if self._weg.get("rinne") == weg:
+            return
+        self._weg["rinne"] = weg
+        if self.job is not None:
+            form = vr.modell(self.job).Shape
+            self._schraege_verteilen(form)
+            self._flaechen_zeigen()
+        self.vorschau_starten()
+
+    def _rinne_kugel_d(self, rinne_, weg):
+        """Der Ø der Kugel, die „Kugel Ø … anlegen“ unter dem Weg `weg` anlegt: „durch“ der Ø
+        der Rinne, „oben“ aus RINNE_KUGEL_REIHE die größte bis RINNE_KUGEL_ANTEIL × ihr Radius
+        (Manuels Beispiel: Rinne R 10, Kugel R 4)."""
+        if weg == "durch":
+            return round(2.0 * rinne_.radius, 3)
+        grenze = RINNE_KUGEL_ANTEIL * rinne_.radius + 1e-9
+        return next((d for d in RINNE_KUGEL_REIHE if d <= grenze), RINNE_KUGEL_REIHE[-1])
+
+    def _rinne_kugel_anlegen(self, weg):
+        """Der Knopf unter „von oben“ oder „durch“: die Kugel mit Richtwerten in die
+        Werkzeugverwaltung (und ins Magazin); das 3D-Schlichten nimmt sie, der Weg gilt."""
+        if self.bibliothek is None or self.job is None:
+            return
+        form = vr.modell(self.job).Shape
+        rinne_ = self._rinne(form)
+        if rinne_ is None:
+            return
+        d = self._rinne_kugel_d(rinne_, weg)
+        werkzeug = wz.Werkzeug(
+            nummer=self.bibliothek.naechste_nummer(),
+            name=tr("ba.frage.schraege.kugel.name", d=f"{d:g}"),
+            art=wz.KUGELFRAESER,
+            durchmesser=d,
+            schneiden=2,
+            schneidenlaenge=max(2.0 * d, self._rinne_tiefe(rinne_) + 2.0),
+            schaft=d,
+            schneidstoff=wz.VHM,
+        )
+        self._werkzeug_anlegen(werkzeug)
+        block = self.schlichten3d
+        block.fraeser_fuellen(self.bibliothek, self.werkstoff())
+        if block.fraeser_setzen(werkzeug):
+            block.fraeser_von_hand = True
+        self._weg["rinne"] = weg
+        self._schraege_verteilen(form)
+        self._haken_vorschlagen(form)
+        self.vorschau_starten()
+
+    def _rinne_frage_zeigen(self, form):
+        """Die Frage „Wie soll die Rinne werden?“ – sichtbar mit einer Kehlnut; je Weg ein kurzer
+        Satz mit dem Werkzeug; „durch“ nur wählbar mit einer Kugel mit ihrem Radius; was fehlt,
+        steht darunter mit dem Knopf, der die Kugel anlegt."""
+        frage = self.frage_rinne
+        rinne_ = self._rinne(form)
+        self._frage_passt("rinne", frage, rinne_ is not None)
+        for zeigen in self.rinne_knoepfe.values():
+            zeigen.hide()
+        if rinne_ is None:
+            self.rinne_hinweis.hide()
+            return
+        weg = self._rinne_weg(form)
+        frage.waehlen(weg)
+        r = groesse_zeigen(rinne_.radius, einheiten.LAENGE, 1) or "0"
+        oben = self._rinne_kugel(rinne_, "oben")
+        durch = self._rinne_kugel(rinne_, "durch")
+        frage.knoepfe["durch"].setEnabled(durch is not None)
+        texte = []
+        if oben is not None:
+            kurz = tr("ba.frage.rinne.oben.kurz", werkzeug=wz.nummer_text(oben))
+        else:
+            kurz = tr("ba.frage.rinne.oben.kurz_ohne")
+            texte.append(tr("ba.frage.rinne.oben.fehlt", r=r))
+            self._rinne_knopf("oben", rinne_)
+        frage.satz_setzen("oben", tr("ba.frage.rinne.oben.satz"), kurz)
+        if durch is None:
+            kurz = tr("ba.frage.rinne.durch.kurz_ohne", r=r)
+            texte.append(tr("ba.frage.rinne.durch.fehlt", r=r))
+            self._rinne_knopf("durch", rinne_)
+        elif self._rinne_vollnut(durch) is not None:
+            kurz = tr("ba.frage.rinne.durch.vollnut", werkzeug=wz.nummer_text(durch))
+        else:
+            kurz = tr("ba.frage.rinne.durch.kurz", werkzeug=wz.nummer_text(durch))
+        frage.satz_setzen("durch", tr("ba.frage.rinne.durch.satz"), kurz)
+        frage.knoepfe["seite"].setEnabled(rinne_.stirn is not None)
+        if rinne_.stirn is None:
+            kurz = tr("ba.frage.rinne.seite.ohne")
+        else:
+            kurz = tr("ba.frage.rinne.seite.kurz", name=rinne_.stirn)
+        frage.satz_setzen("seite", tr("ba.frage.rinne.seite.satz"), kurz)
+        frage.zeiten["seite"].setText(tr("ba.frage.schraege.gekippt.zeit"))
+        self.rinne_hinweis.setText(" ".join(texte))
+        self.rinne_hinweis.setVisible(bool(texte))
+
+    def _rinne_knopf(self, weg, rinne_):
+        """Zeigt „Kugel Ø … anlegen“ unter dem Weg `weg`."""
+        d = groesse_zeigen(self._rinne_kugel_d(rinne_, weg), einheiten.LAENGE, 1) or "0"
+        zeigen = self.rinne_knoepfe[weg]
+        zeigen.setText(tr("ba.frage.schraege.kugel.anlegen", d=d))
+        zeigen.show()
+
+    def _rinne_schritte(self, form):
+        """Nach dem Rechnen: je Weg die Zeit seiner Blöcke an der Rinne und ihre Wege für
+        „Vorschau“ – der gewählte aus den Blöcken, der andere gerechnet."""
+        self._rinne_frage_zeigen(form)
+        rinne_ = self._rinne(form)
+        if rinne_ is None:
+            return
+        frage = self.frage_rinne
+        jetzt = self._rinne_weg(form)
+        woraus = repr(
+            (
+                tuple(rinne_.flaechen),
+                tuple(w.kennung for w, _r in self._rinne_kugeln()),
+                repr(self.schruppen3d.fraeser()),
+                repr(sorted(self.schlichten3d.werte().items())),
+            )
+        )
+        for weg in ("oben", "durch"):
+            eintrag = self._wege.get(("rinne", weg))
+            if weg == jetzt:
+                bloecke = (self.schlichten3d,)
+                if self.schruppen3d.s.rinne_vor:
+                    bloecke = (self.schruppen3d, self.schlichten3d)
+                fertig = [b for b in bloecke if b.aktiv() and b.vorschau is not None]
+                zeit = sum(b.zeit or 0.0 for b in fertig) if fertig else False
+                self._wege[("rinne", weg)] = (zeit, [b.vorschau for b in fertig], woraus)
+            elif eintrag is None or eintrag[2] != woraus:
+                if self._rinne_kugel(rinne_, weg) is None:
+                    self._wege[("rinne", weg)] = (False, [], woraus)
+                else:
+                    gerechnet = yield from self._rinne_weg_rechnen(weg, rinne_)
+                    self._wege[("rinne", weg)] = (*(gerechnet or (False, [])), woraus)
+            frage.zeit_setzen(weg, self._wege[("rinne", weg)][0])
+        self._gezeigten_weg_erneuern("rinne", woraus)
+
+    def _rinne_weg_rechnen(self, weg, rinne_):
+        """(Minuten, [Vorschau]) des Wegs `weg` nur an der Rinne – None, wenn es nicht geht."""
+        kugel = self._rinne_kugel(rinne_, weg)
+        flaechen = list(rinne_.flaechen)
+        if weg == "oben":
+            reihe = [(self.schlichten3d, kugel, {"ohne_stufen": False}, ())]
+        elif self._rinne_vollnut(kugel) is not None:
+            stufen = self._rinne_durch_stufen(rinne_, kugel)
+            reihe = [(self.schlichten3d, kugel, {"ohne_stufen": not stufen}, (wz.VOLLNUT,))]
+        else:
+            breit = rinne_.breite * RINNE_VOR_ANTEIL
+            schmal = [
+                w
+                for w in self.schruppen3d._fraeser
+                if w.art == wz.SCHAFTFRAESER and 0 < w.durchmesser <= breit + 1e-6
+            ]
+            if not schmal:
+                return None
+            schaft = max(schmal, key=lambda w: w.durchmesser)
+            reihe = [
+                (self.schruppen3d, schaft, {"rinne_vor": True}, ()),
+                (self.schlichten3d, kugel, {"ohne_stufen": True}, ()),
+            ]
+        bahnen, zeit = [], 0.0
+        for block, werkzeug, dazu, zuerst in reihe:
+            einsaetze = block._passende_einsaetze(werkzeug, self.werkstoff()) if werkzeug else []
+            if not einsaetze:
+                return None
+            arten = tuple(zuerst) + tuple(block.s.einsatz_reihenfolge)
+            einsatz = next((e for art in arten for e in einsaetze if e.art == art), einsaetze[0])
+            _n, vorschub, senkrecht = js.werte_im_job(werkzeug, einsatz, self.job)
+            werte = dict(block.werte(), vorschub=vorschub, eintauchen=senkrecht, **dazu)
+            if block is self.schruppen3d:
+                for feld in ("zustellung", "aufmass"):
+                    if not werte.get(feld):
+                        werte[feld] = block.s.vorschlag(feld, werkzeug, einsatz)
+            auftrag = block._im_hintergrund(
+                self.job, werkzeug, werte, flaechen, vorschub, senkrecht
+            )
+            if auftrag is not None:
+                yield auftrag
+                gerechnet = _aus_dem_hintergrund(auftrag)
+                if gerechnet is None or gerechnet[0] != "ok":
+                    return None
+                bahn = gerechnet[1][0]
+            else:
+                try:
+                    bahn = block.s.vorschau(self.job, werkzeug, werte, flaechen)
+                except (ValueError, RuntimeError):
+                    return None
+                yield
+            bahnen.append(bahn)
+            if vorschub > 0:
+                zeit += block.s.zeit(bahn, vorschub, senkrecht)
+        return zeit, bahnen
+
     def _geschwenkt(self, form):
         """Die gewählten Flächen, die nach „Anlegen“ woanders drankommen (_schraege_gruppen) – an
         der 3-Achs-Fräse nur mit „Bahnen dafür anlegen und im Einrichtblatt notieren“."""
@@ -10281,6 +10777,8 @@ class BearbeitungPanel:
             )
 
         richtungen = []
+        seite = self._rinne_seite(form)
+        schraege = [name for name in schraege if name not in seite]
         for name in sorted(schraege, key=lambda n: _schwenkwinkel(form, n) or 0.0):
             n = _schwenkachse(form, name)
             if n is None:
@@ -10298,7 +10796,7 @@ class BearbeitungPanel:
                 richtungen.append(zg.Richtung(achse=(n.x, n.y, n.z), flaechen=[name], stirn=name))
         # Die übrigen gewählten Wände und Ecken der Taschen dazu – reihum, eine Ecke grenzt oft
         # nur an Wände.
-        uebrig = [n for n in self.gewaehlte if n not in schraege and n in kanten]
+        uebrig = [n for n in self.gewaehlte if n not in schraege and n not in seite and n in kanten]
         weiter = True
         while weiter:
             weiter = False
@@ -10308,6 +10806,14 @@ class BearbeitungPanel:
                     r.flaechen.append(name)
                     uebrig.remove(name)
                     weiter = True
+        if seite:
+            # Die Kehlnut auf der Seite: ihre Stirn (quer zur Rinne) oben, die Rinne senkrecht –
+            # dort fräst sie ein Schaftfräser als Kontur (Manuel, 2026-11-28: „man legt es auf
+            # die seite und färt mit nem normalen schaftfräser die runde nut da rein“). Erst nach
+            # den Wänden: Die Oberseite grenzt an die Rinne und stünde quer zu ihr.
+            stirn = self._rinne(form).stirn
+            n = _aussennormale(form, stirn)
+            richtungen.append(zg.Richtung(achse=(n.x, n.y, n.z), flaechen=list(seite), stirn=stirn))
         if waagerecht:
             # Die Spindel steht waagerecht: Auch was von oben gefräst wird, kommt in eine Ebene –
             # ohne die Flächen der Flanke (die schwenkt simultan) und mit den Kanten.
@@ -10766,6 +11272,7 @@ class BearbeitungPanel:
         from . import schwenken as sw
 
         self._schraege_frage_zeigen(form)
+        self._rinne_frage_zeigen(form)
         schraege = self._schraege(form)
         self.gekippt_haken.hide()
         if not schraege:
@@ -10774,6 +11281,15 @@ class BearbeitungPanel:
                 self.schwenken_zeile.show()
             return
         name = schraege[0]
+        seite = self._rinne_seite(form)
+        if seite and name in seite:
+            # Die Kehlnut auf der Seite: welche Fläche oben liegt, dazu der Haken.
+            self.schwenken_text.setText(
+                tr("ba.frage.rinne.seite.text", name=self._rinne(form).stirn)
+            )
+            self.gekippt_haken.show()
+            self.schwenken_zeile.show()
+            return
         winkel = f"{_schwenkwinkel(form, name):.0f}"
         if self._fuenfachs():
             self.schwenken_text.setText(tr("ba.schwenken.automatisch", name=name, winkel=winkel))
@@ -10945,6 +11461,7 @@ class BearbeitungPanel:
         self._restschlichtfraeser_waehlen()
         self._fase_fraeser_waehlen(form)
         self._schraege_werkzeuge(form)
+        self._rinne_werkzeuge(form)
         self._bohrfraeser_waehlen(form)
         self._ringnutfraeser_waehlen(form)
         self._schraeg_werkzeuge_waehlen(form)
@@ -11363,6 +11880,7 @@ class BearbeitungPanel:
             ("waende", self.frage_waende),
             ("eintauchen", self.frage_eintauchen),
             ("schraege", self.frage_schraege),
+            ("rinne", self.frage_rinne),
         ):
             widget.gezeigt(gezeigt[1] if gezeigt and gezeigt[0] == frage else None)
 
@@ -11422,6 +11940,7 @@ class BearbeitungPanel:
         yield from self._eintauchen_schritte(form)
         yield from self._waende_schritte(form)
         yield from self._schraege_schritte(form)
+        yield from self._rinne_schritte(form)
         self._reihenfolge_zeigen(form)
 
     # Die Zeit eines Wegs: alles, was angehakt ist, und die Werkzeugwechsel seiner Folge (W-040).
@@ -12967,6 +13486,18 @@ class BearbeitungPanel:
         return (yield from mst.fuer_schritte(self.job, dazu=dazu))
 
     def _zusatz(self, block, form, flanke=None):
+        """_zusatz_ohne_rinne, dazu was die Frage „Wie soll die Rinne werden?“ den 3D-Blöcken
+        vorgibt (_rinne_verteilen) – sonst rechnete der Block nach einer anderen Antwort nicht
+        neu (seine Werte und Flächen bleiben dieselben: am Szenario stand nach „durchfahren“ noch
+        das 3D-Schruppen in Höhenlagen da)."""
+        zusatz = self._zusatz_ohne_rinne(block, form, flanke)
+        if block is self.schruppen3d and block.s.rinne_vor:
+            return dict(zusatz or {}, rinne_vor=True)
+        if block is self.schlichten3d and block.s.ohne_stufen:
+            return dict(zusatz or {}, ohne_stufen=True)
+        return zusatz
+
+    def _zusatz_ohne_rinne(self, block, form, flanke=None):
         """Was der Assistent einem Block vorgibt: Räumt das Räumen den Boden einer Tasche, deren
         Wände die Kontur fährt, und ist die Breite der Kontur leer, dann steht neben den Wänden
         nur noch das Aufmaß des Räumens – die Kontur schlichtet nur noch (Räumen + Kontur mit
