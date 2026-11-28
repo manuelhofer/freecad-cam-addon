@@ -164,6 +164,9 @@ REST_BREITE = 0.01  # mm – „Material neben der Wand“ beim Restmaterial: ei
 VORSCHAU_MS = 400  # nach der letzten Eingabe so lange warten, dann die Bahn rechnen
 UHR_SCHRITT_MS = 30  # ein Schritt der Vorschau mitten in einer Rechnung: so viel später
 KATALOG_NACHSEHEN_MS = 200  # Katalog im Faden (_im_katalog_zeile): so oft nachsehen
+# × Bohrungs-Ø: kleiner bohrt „Passung“ nicht vor (_passung_vorbohren) – ein Ø 3 in einer Ø 50
+# nähme der Wendel kaum etwas ab und kostete einen Werkzeugwechsel.
+VORBOHREN_AB = 0.3
 NACHZIEHEN_MS = 250  # das Rohteil nach einer Eingabe nachziehen
 VORSCHAU_MERK = 60  # so viele Vorschauen merkt sich der Assistent (_Block.vorschau_rechnen)
 GENAU_JE_BLOCK = 4  # so viele genaue Bahnen des Räumens rechnen je Block vorab (_genau_starten)
@@ -571,6 +574,17 @@ def _eintauchwinkel(werkzeug):
     return float(getattr(werkzeug, "eintauchwinkel", 0.0) or 0.0) or vb.EINTAUCHWINKEL
 
 
+def _bohrer_lang_genug(werkzeug, b):
+    """Reicht die Schneide des Bohrers `werkzeug` durch die Bohrung `b` (ihre Wand und seine
+    Spitze)? Ohne Angabe der Schneidenlänge: ja, wie bisher. Sonst fräst „Bohrung fräsen“ sie
+    (Manuel, 2026-11-28: gebohrt wird, wofür ein Bohrer da ist – einer, der hinkommt)."""
+    laenge = float(getattr(werkzeug, "schneidenlaenge", 0.0) or 0.0)
+    if laenge <= 0:
+        return True
+    winkel = float(werkzeug.spitzenwinkel or bh.SPITZENWINKEL)
+    return laenge + 1e-6 >= b.z_oben - b.z_unten + bh.spitze(werkzeug.durchmesser, winkel)
+
+
 def _material_text(bahn):
     """„noch 5,6 cm³ – 11,1 cm³ hat „Räumen T1“ schon weggenommen“ – für eine Bahn mit
     Materialstand (W-012), wenn die Operationen davor dort etwas weggenommen haben; dazu beim
@@ -959,6 +973,51 @@ def _schraeg_nach_oben(flaeche):
     except Exception:  # noqa: BLE001 – keine Fläche mit Normale
         return False
     return 1e-6 < z < 1.0 - 1e-6
+
+
+def _schraeg_offen(form, name):
+    """Eine schräge ebene Fläche nach oben, die von oben offen ist – um sie geht die Frage „Wie
+    soll die Schräge werden?“ an der 3-Achs-Fräse (die Flanken einer V-Nut, eine große Schräge;
+    keine Fase fürs Entgraten, keine Senkung)."""
+    if _schraeg(form, name) is None or _kleine_fase(form, name):
+        return False
+    nummer = int(name[4:]) - 1 if name.startswith("Face") and name[4:].isdigit() else -1
+    if not 0 <= nummer < ft.anzahl(form):
+        return False
+    return _schraeg_nach_oben(ft.flaeche(form, nummer)) and s3b.ist_freiform(form, name)
+
+
+# mm – so weit über die Schräge hinaus muss der Kegel des Fasenfräsers reichen („schnell“): das
+# Rohteil steht meist noch etwas darüber, wenn er kommt.
+SCHRAEG_FASE_LUFT = 1.0
+# Ø (mm) der Fasenfräser, die „Fasenfräser … anlegen“ unter „Schnell“ anbietet: die üblichen und
+# die großen mit Wendeplatten – der kleinste, dessen Kegel reicht.
+SCHRAEG_FASENFRAESER_REIHE = (6.0, 10.0, 12.0, 16.0, 20.0, 25.0, 32.0, 40.0, 50.0, 63.0)
+
+
+def _treffen_sich_unten(form, namen):
+    """Grenzt eine der Schrägen `namen` unten an eine andere schräge Fläche, die von dort aufsteigt
+    (eine V-Nut)? Dann ginge der Kegel des Fasenfräsers an der einen in die andere – die Hüllfläche
+    der Fase lässt die Fasen selbst aus (fase_bahn)."""
+    import Part
+
+    index = ft.nummern(form)
+    for name in namen:
+        nummer = int(name[4:]) - 1
+        flaeche = ft.flaeche(form, nummer)
+        unten = flaeche.BoundBox.ZMin
+        for kante in flaeche.Edges:
+            kbb = kante.BoundBox
+            if kbb.ZMax - kbb.ZMin > 1e-6 or abs(kbb.ZMax - unten) > 1e-6:
+                continue
+            for nachbar in form.ancestorsOfType(kante, Part.Face):
+                i = index.get(nachbar.hashCode())
+                if i is None or i == nummer:
+                    continue
+                andere = ft.flaeche(form, i)
+                if _schraeg_nach_oben(andere) and andere.BoundBox.ZMin >= unten - 1e-6:
+                    return True
+    return False
 
 
 def _fase_fuer_block(form, name):
@@ -1511,7 +1570,15 @@ def _gemerkt_passt(passt):
     @functools.wraps(passt)
     def gemerkt(self, form, name):
         try:
-            schluessel = (id(passt), _form_kennung(form), name)
+            # Mit dem, was die Frage „Wie soll die Schräge werden?“ dem Block gibt oder nimmt
+            # (_Fase.gross, ohne bei den 3D-Blöcken) – sonst gälte die erste Antwort weiter.
+            schluessel = (
+                id(passt),
+                _form_kennung(form),
+                name,
+                getattr(self, "gross", None),
+                getattr(self, "ohne", None),
+            )
         except Exception:  # noqa: BLE001 – keine Form: ungemerkt
             return passt(self, form, name)
         if schluessel in _PASST:
@@ -2339,6 +2406,24 @@ class _RestRaeumen(_Raeumen):
         return False  # zum Ändern ist es ein Räumen wie jedes
 
 
+def _wand_vorfraesen_breite(job, aufmass_wand):
+    """„Passung – erst vorfräsen“ (Schlichten danach): so breit kann neben einer Wand höchstens
+    Rohteil stehen – das Aufmaß dazu, wie weit das Rohteil seitlich über das Teil steht. 0, wenn es
+    nicht weiter steht als das Aufmaß (dann gibt es nichts vorzufräsen)."""
+    rohteil = getattr(getattr(job, "Stock", None), "Shape", None)
+    try:
+        teil = _teil_im_job(job)
+    except Exception:  # noqa: BLE001 – ohne Teil: nichts vorzufräsen
+        return 0.0
+    if rohteil is None or rohteil.isNull() or teil is None or teil.isNull():
+        return 0.0
+    r, t = rohteil.BoundBox, teil.BoundBox
+    ueber = max(t.XMin - r.XMin, r.XMax - t.XMax, t.YMin - r.YMin, r.YMax - t.YMax, 0.0)
+    if ueber <= 1e-3:
+        return 0.0
+    return float(aufmass_wand) + ueber
+
+
 class _Schlichtbahn:
     """Die Vorschau von „Schlichten danach“: der Boden (raeumen_bahn.Raeumbahn oder None) und die
     Wände (kontur_bahn-Bahn oder None) hintereinander – `punkte` für Zeit und Materialstand."""
@@ -2435,6 +2520,13 @@ class _SchlichtenDanach(_Strategie):
             ("waende", tr("ba.schlichten_danach.waende_haken"), tr("ba.schlichten_danach.waende_haken.tooltip"), True),
             ("messstopp", tr("ba.schlichten_danach.messstopp"), tr("ba.schlichten_danach.messstopp.tooltip"), False),
             ("korrektur", tr("ba.kontur.korrektur"), tr("ba.kontur.korrektur.tooltip"), False),
+            # Manuel, 2026-11-28, zur Außenwand, an der das Räumen nichts nahm und der Schlichtzug
+            # das ganze Rohteil-Aufmaß in einem nahm: „wenn es eine passung ist nicht in ordnung
+            # wenn es keine passung ist ist das ok so ... muss auswählbar sein“. Aus wie bisher.
+            (
+                "passung", tr("ba.schlichten_danach.passung"),
+                tr("ba.schlichten_danach.passung.tooltip"), False,
+            ),
         )  # fmt: skip
 
     def vorgeschlagen(self, form, gewaehlte):
@@ -2466,7 +2558,22 @@ class _SchlichtenDanach(_Strategie):
         gang_rest = max(float(werte.get("aufmass", 0.0) or 0.0), 0.0)  # bleibt nach diesem Gang
         boeden = list(werte.get("boden_flaechen") or [])
         waende = list(werte.get("wand_flaechen") or [])
-        boden = wand = None
+        boden = wand = vor = None
+        breite = _wand_vorfraesen_breite(job, aufmass_wand) if werte.get("passung") else 0.0
+        if werte["waende"] and waende and breite > 0:
+            # Passung: erst auf das Aufmaß vorfräsen – so viele Versätze, wie Rohteil neben der
+            # Wand steht (wo das Räumen es schon nahm, fährt die Kontur dort nicht: Materialstand),
+            # dann der Schlichtzug mit gleichbleibendem Span.
+            try:
+                vor = ko.vorschau(
+                    job, job.Model.Group, form, werte["zustellung"],
+                    werte["zeilenabstand"] or float(form.radius), aufmass_wand, False, waende,
+                    breite=breite, schneidenlaenge=schneide, stand=stand,
+                )  # fmt: skip
+            except ValueError:  # mst.SchonWeg: nichts mehr da – dann wie ohne Haken
+                vor = None
+            if vor is not None and stand is not None:
+                stand = mst.mit_bahn(stand, self.titel(), vor.punkte, form)
         if werte["boden"] and boeden and aufmass_boden > 0:
             try:
                 boden = ra.vorschau(
@@ -2519,6 +2626,10 @@ class _SchlichtenDanach(_Strategie):
             boden, wand, waende, aufmass_boden, aufmass_wand, bool(werte["messstopp"]), ring, ringe,
             eng, enge,
         )  # fmt: skip
+        if vor is not None and wand is not None:
+            bahn.vor = vor
+            bahn.vor_breite = breite
+            bahn.punkte = list(vor.punkte) + bahn.punkte
         for da, schluessel in ((ring, "nut_ring_waende"), (eng, "nut_eng_waende")):
             if da is not None:
                 dazu = list(werte.get(schluessel) or [])
@@ -2545,6 +2656,8 @@ class _SchlichtenDanach(_Strategie):
         else:
             was = teile[0] if teile else ""
         text = tr("ba.schlichten_danach.ergebnis", was=was, zeit=zeit)
+        if getattr(bahn, "vor", None) is not None:
+            text = tr("ba.schlichten_danach.vorgefraest", text=text)
         if bahn.messstopp:
             text = tr("ba.schlichten_danach.stopp", text=text)
         return text
@@ -2981,6 +3094,27 @@ class _Bohren(_Strategie):
         return False  # FreeCADs eigene Operation – sie ändert FreeCADs Fenster
 
 
+def _teil_im_job(job):
+    """Die Form des Teils im Job (vierachs_schlichten._teil)."""
+    from . import vierachs_schlichten as vs
+
+    return vs._teil(job.Model.Group)
+
+
+def _vorbohr_punkte(stellen, spitze, oben):
+    """Die Bewegungen des Vorbohrens an `stellen` [(x, y, z)] (z mit vollem Ø, die Spitze
+    `spitze` darunter) – für Zeit und Materialstand der Vorschau, wie bohren.planen ohne Hübe."""
+    sicher = oben + 5.0
+    r_ebene = oben + bh.UEBER_R
+    punkte = []
+    for x, y, z in stellen:
+        punkte.append(bn.Punkt(True, x, y, sicher))
+        punkte.append(bn.Punkt(True, x, y, r_ebene))
+        punkte.append(bn.Punkt(False, x, y, z - spitze, True))
+        punkte.append(bn.Punkt(True, x, y, sicher))
+    return punkte
+
+
 class _Bohrung(_Strategie):
     kennung = "bohrung"
     gemerkt = GEMERKT_BOHRFRAESER
@@ -3009,7 +3143,17 @@ class _Bohrung(_Strategie):
         return (
             ("schlichten", tr("ba.wand_schlichten"), tr("ba.wand_schlichten.tooltip"), True),
             ("gleichlauf", tr("ba.gleichlauf"), tr("ba.gleichlauf.tooltip"), True),
+            # Manuel, 2026-11-28: „wenns es passungen sein müssen ... würde ich … vorbohren und
+            # mit nem 8er oder 10er fräser machen“ – an: vorbohren, dann fräsen, auch, wo ein
+            # Bohrer mit ihrem Ø da wäre. Aus wie bisher: gebohrt wird, wofür ein Bohrer da ist.
+            ("passung", tr("ba.bohrung.passung"), tr("ba.bohrung.passung.tooltip"), False),
         )
+
+    def haken_umgeschaltet(self, block, feld, an):
+        """Passung an/aus: „Bohren“ gibt die Bohrungen ab oder bekommt sie wieder – Haken neu."""
+        panel = block.panel
+        if feld == "passung" and panel.job is not None and not panel._fuellt:
+            panel._haken_vorschlagen(vr.modell(panel.job).Shape)
 
     def passt(self, form, name):
         return bb.ist_bohrung(form, name) or bb.bohrung_ueber_boden(form, name) is not None
@@ -3039,7 +3183,8 @@ class _Bohrung(_Strategie):
             return min(ae, r)
         return bo.AUFMASS
 
-    def vorschau(self, job, werkzeug, werte, flaechen):
+    def _eine(self, job, werkzeug, werte, flaechen, stand):
+        """Die Bahn mit einem Fräser über `flaechen` (bohrung.vorschau)."""
         form = ff.von_werkzeug(werkzeug)
         if form is None or vp.ebener_radius(form) <= 0:
             raise ValueError(tr("bo.fehler.form"))
@@ -3057,8 +3202,100 @@ class _Bohrung(_Strategie):
             eintauchwinkel=_eintauchwinkel(werkzeug),
             vorschub=werte.get("vorschub", 0.0),
             eintauchen=werte.get("eintauchen", 0.0),
-            stand=werte.get("materialstand"),
+            stand=stand,
         )
+
+    def vorschau(self, job, werkzeug, werte, flaechen):
+        """Ein Fräser für alle – oder, mit `bohrteile` (BearbeitungPanel._bohrteile), je
+        Bohrungsgröße der passende, der Reihe nach; mit `passung_vorbohren` davor das Vorbohren.
+        Jeder Teil rechnet mit dem Material, das die davor lassen (mit dem Vorloch beginnt die
+        Wendel erst, wo Material ist). Die Bahn sagt in `dazu`, was mit welchem Werkzeug geschieht
+        ([(T-Nummer, Bohrungen, Minuten, vorgebohrt)]), in `teile` [(Punkte, Werkzeug)] (für den
+        Materialstand danach) und in `vorbohren_passung` [(Bohrer, [(x, y, z)])] (für
+        „Anlegen“)."""
+        stand = werte.get("materialstand")
+        teile = werte.get("bohrteile") or []
+        vorbohren = werte.get("passung_vorbohren") or []
+        if not teile and not vorbohren:
+            return self._eine(job, werkzeug, werte, flaechen, stand)
+        *_rohteil, oben = pf.rohteil_von_oben(job)
+        punkte, dazu, bahn_teile, vor = [], [], [], []
+        zeit = laenge = umlaeufe = 0.0
+        bohrungen = lagen = 0
+        z_min = math.inf
+        zu_klein, zu_klein_d = [], []
+        for gruppe in vorbohren:
+            bohrer = gruppe["werkzeug"]
+            d = float(bohrer.durchmesser)
+            # Nur, wo das Vorloch noch Material nimmt („Weiter bearbeiten“ nach dem Schruppen:
+            # die Bohrung ist schon offen – dort wäre es Luft).
+            stellen = [
+                (x, y, z)
+                for x, y, z in gruppe["stellen"]
+                if stand is None or stand.hoechste_bei(x, y, d / 2.0) > z + mst.MATERIAL
+            ]
+            if not stellen:
+                continue
+            spitze = bh.spitze(d, float(bohrer.spitzenwinkel or bh.SPITZENWINKEL))
+            bahn = _vorbohr_punkte(stellen, spitze, oben)
+            punkte += bahn
+            minuten = bn.zeit(bahn, gruppe["vorschub"], gruppe["vorschub"])
+            zeit += minuten
+            dazu.append((wz.nummer_text(bohrer), len(stellen), minuten, True))
+            bahn_teile.append((bahn, bohrer))
+            vor.append((bohrer, stellen))
+            if stand is not None:
+                stand = ra.loecher_im_stand(stand, stellen, d, oben)
+        if not teile:
+            teile = [{"werkzeug": None, "flaechen": list(flaechen)}]
+        erster_fehler = None
+        for teil in teile:
+            fraeser = teil["werkzeug"] or werkzeug
+            eigene = dict(werte)
+            if teil["werkzeug"] is not None:
+                for feld in ("zustellung", "zeilenabstand", "vorschub", "eintauchen"):
+                    eigene[feld] = teil[feld]
+            try:
+                bahn = self._eine(job, fraeser, eigene, teil["flaechen"], stand)
+            except ValueError as fehler:
+                # Ein Teil ohne Bahn (keine seiner Bohrungen passt): Sie bleiben dem Bohrer wie
+                # bisher – die anderen Teile trotzdem.
+                erster_fehler = erster_fehler or fehler
+                if isinstance(fehler, mst.SchonWeg):
+                    continue
+                for b in bb.bohrungen(_teil_im_job(job), teil["flaechen"]):
+                    zu_klein += [b.name, *b.teile]
+                    zu_klein_d.append(round(2 * b.radius, 3))
+                continue
+            punkte += bahn.punkte
+            zeit += bahn.zeit
+            laenge += bahn.laenge
+            umlaeufe += bahn.umlaeufe
+            bohrungen += bahn.bohrungen
+            lagen += bahn.lagen
+            z_min = min(z_min, bahn.z_min)
+            zu_klein += list(bahn.zu_klein)
+            zu_klein_d += list(bahn.zu_klein_durchmesser)
+            dazu.append((wz.nummer_text(fraeser), bahn.bohrungen, bahn.zeit, False))
+            bahn_teile.append((bahn.punkte, fraeser))
+            form = ff.von_werkzeug(fraeser)
+            if stand is not None and form is not None and len(teile) > 1:
+                stand = mst.mit_bahn(stand, self.titel(), bahn.punkte, form)
+        if not bohrungen:
+            raise erster_fehler or ValueError(tr("bo.fehler.nichts"))
+        ergebnis = bb.Bohrbahn(
+            punkte, bohrungen, lagen, umlaeufe, z_min, laenge, zeit, tuple(zu_klein),
+            tuple(zu_klein_d),
+        )  # fmt: skip
+        ergebnis.dazu = dazu
+        ergebnis.teile = bahn_teile
+        ergebnis.vorbohren_passung = vor
+        return ergebnis
+
+    def zeit(self, bahn, vorschub, eintauchen):
+        if getattr(bahn, "teile", None):
+            return bahn.zeit  # je Teil mit dem Vorschub seines Werkzeugs
+        return super().zeit(bahn, vorschub, eintauchen)
 
     def ergebnis_text(self, bahn, zeit):
         bohrungen = (
@@ -3074,6 +3311,18 @@ class _Bohrung(_Strategie):
             umlaeufe=f"{bahn.umlaeufe:.0f}",
             zeit=zeit,
         )
+        dazu = getattr(bahn, "dazu", None) or []
+        if len(dazu) > 1 or any(teil[3] for teil in dazu):
+            # Was mit welchem Werkzeug geschieht, je eine kurze Angabe: „T4 1× 3 min“.
+            teile = []
+            for nummer, n, minuten, vorgebohrt in dazu:
+                werte = {"werkzeug": nummer, "n": n, "zeit": _zeit_text(minuten)}
+                if vorgebohrt:
+                    teile.append(tr("ba.bohrung.teil_vorbohren", **werte))
+                else:
+                    teile.append(tr("ba.bohrung.teil", **werte))
+            liste = " · ".join(teile)
+            text = tr("ba.bohrung.teile", text=text, liste=liste)
         zu_klein = list(getattr(bahn, "zu_klein", ()) or ())
         if zu_klein:
             # Die kleineren bleiben dem Bohrer – der Satz sagt, welche (sie zählen nicht als fertig).
@@ -3556,11 +3805,15 @@ class _Fase(_Strategie):
             ("zustellung", tr("ba.fase.zustellung"), tr("ba.fase.zustellung.tooltip")),
         )
 
+    # Die großen Schrägen, die „Schnell – Fasenfräser“ (Frage „Wie soll die Schräge werden?“)
+    # diesem Block gibt – das Fenster setzt sie (BearbeitungPanel._schraege_verteilen).
+    gross = frozenset()
+
     def werkzeug_passt(self, werkzeug):
         return fa.werkzeug_passt(werkzeug)
 
     def passt(self, form, name):
-        return _fase_fuer_block(form, name)
+        return name in self.gross or _fase_fuer_block(form, name)
 
     def unmoeglich_text(self):
         return tr("ba.fase.nicht")
@@ -3580,6 +3833,7 @@ class _Fase(_Strategie):
             werte["zustellung"],
             flaechen,
             stand=werte.get("materialstand"),
+            gross=tuple(n for n in flaechen if n in (werte.get("gross") or ())),
         )
 
     def ergebnis_text(self, bahn, zeit):
@@ -3598,7 +3852,10 @@ class _Fase(_Strategie):
         return tr("ba.ergebnis_fase", fasen=fasen(bahn.fasen), lagen=lagen, zeit=zeit)
 
     def lege_an(self, job, tc, werte, flaechen):
-        return fa.lege_an(job, tc, werte["stufe"], werte["zustellung"], flaechen=flaechen)
+        gross = [n for n in flaechen if n in (werte.get("gross") or ())]
+        return fa.lege_an(
+            job, tc, werte["stufe"], werte["zustellung"], flaechen=flaechen, gross=gross
+        )
 
     def aendere(self, op, tc, werte, flaechen):
         fa.aendere(op, tc, werte["stufe"], werte["zustellung"], flaechen=flaechen)
@@ -4001,8 +4258,12 @@ class _Schruppen3D(_Strategie):
             ("von_unten", tr("ba.r3.von_unten"), tr("ba.r3.von_unten.tooltip"), r3b.VON_UNTEN),
         )
 
+    # Die großen Schrägen, die „Schnell – Fasenfräser“ dem Block „Fase“ gibt – hier nicht
+    # (BearbeitungPanel._schraege_verteilen).
+    ohne = frozenset()
+
     def passt(self, form, name):
-        return s3b.ist_freiform(form, name)
+        return name not in self.ohne and s3b.ist_freiform(form, name)
 
     def vorgeschlagen(self, form, gewaehlte):
         # Sobald eine Freiformfläche gewählt ist – auch neben Oberseite und Bohrungen (eine
@@ -4382,8 +4643,10 @@ class _Schlichten3D(_Strategie):
     def werkzeug_passt(self, werkzeug):
         return werkzeug.art in self.ARTEN and ff.von_werkzeug(werkzeug) is not None
 
+    ohne = frozenset()  # wie beim 3D-Schruppen: was „Schnell – Fasenfräser“ der Fase gibt
+
     def passt(self, form, name):
-        return s3b.ist_freiform(form, name)
+        return name not in self.ohne and s3b.ist_freiform(form, name)
 
     def vorgeschlagen(self, form, gewaehlte):
         # Sobald eine Freiformfläche gewählt ist – auch neben Oberseite und Bohrungen (eine
@@ -5885,6 +6148,17 @@ class _Block:
     def _passende_einsaetze(werkzeug, werkstoff):
         """Die Einsätze mit Drehzahl und Vorschub – nur mit ihnen gibt es einen Controller."""
         return [e for e in werkzeug.einsaetze(werkstoff) if js.werte(werkzeug, e)[1] > 0]
+
+    def fraeser_setzen_selbst(self, werkzeug):
+        """Wie fraeser_setzen – aber als Wahl des Assistenten, nicht von Hand."""
+        jetzt = self.fraeser()
+        if werkzeug is not None and jetzt is not None and jetzt.kennung == werkzeug.kennung:
+            return True
+        self._setzt_selbst = True
+        try:
+            return self.fraeser_setzen(werkzeug)
+        finally:
+            self._setzt_selbst = False
 
     def fraeser_setzen(self, werkzeug):
         """Wählt `werkzeug` in der Auswahl „Fräser“, wenn es dort steht; gibt zurück, ob."""
@@ -7719,6 +7993,44 @@ class BearbeitungPanel:
         ):
             self.frage_waende.satz_setzen(weg, self.frage_waende.satz(weg), kurz)
         self.frage_waende.widget.hide()
+        # Eine schräge Fläche an der 3-Achs-Fräse (Manuel, 2026-11-28, Antwort 1): vorbelegt
+        # „schön“ – vorfräsen und mit der Kugel abzeilen.
+        self._weg["schraege"] = "schoen"
+        self.frage_schraege = _Frage(
+            tr("ba.frage.schraege"),
+            [
+                ("schoen", tr("ba.frage.schraege.schoen"), tr("ba.frage.schraege.schoen.satz")),
+                ("schnell", tr("ba.frage.schraege.schnell"), tr("ba.frage.schraege.schnell.satz")),
+                ("gekippt", tr("ba.frage.schraege.gekippt"), tr("ba.frage.schraege.gekippt.satz")),
+            ],
+            "schoen",
+            self._schraege_waehlen,
+            lambda weg: self._weg_zeigen("schraege", weg),
+            bilder={
+                "schoen": "weg_schraege_schoen.svg",
+                "schnell": "weg_schraege_schnell.svg",
+                "gekippt": "weg_schraege_gekippt.svg",
+            },
+        )
+        for weg, kurz in (
+            ("schoen", tr("ba.frage.schraege.schoen.kurz")),
+            ("schnell", tr("ba.frage.schraege.schnell.kurz")),
+            ("gekippt", tr("ba.frage.schraege.gekippt.kurz")),
+        ):
+            self.frage_schraege.satz_setzen(weg, self.frage_schraege.satz(weg), kurz)
+        # Gekippt kommt die Schräge in einer anderen Aufspannung dran – hier gibt es keine Wege.
+        self.frage_schraege.vorschau_knoepfe["gekippt"].hide()
+        # Was „schnell“ oder „schön“ fehlt – mit dem Knopf, der den Fasenfräser anlegt.
+        self.schraege_hinweis = _grau()
+        self.schraege_hinweis.setWordWrap(True)
+        self.schraege_hinweis.hide()
+        self.frage_schraege.widget.layout().addWidget(self.schraege_hinweis)
+        self.schraege_knopf = knopf(
+            "", tr("ba.frage.schraege.knopf.tooltip"), self._schraege_knopf_geklickt
+        )
+        self.schraege_knopf.hide()
+        self.frage_schraege.widget.layout().addWidget(self.schraege_knopf, 0, QtCore.Qt.AlignLeft)
+        self.frage_schraege.widget.hide()
         # Wo der Fräser ins Volle eintaucht: vorbohren oder schraubend? (Manuel, 2026-10-25: „hey
         # wie willst du vorgehen sollen wir erst vorborhren … oder sollen wir alles rausschruppen
         # und dann schlichten“) – dieselben Haken wie bei Räumen und Nut („Vorbohren“).
@@ -7771,6 +8083,7 @@ class BearbeitungPanel:
         ziel[0].addWidget(self.frage_reihenfolge.widget)
         ziel[0].addWidget(self.frage_eintauchen.widget)
         ziel[0].addWidget(self.frage_waende.widget)
+        ziel[0].addWidget(self.frage_schraege.widget)
         # Je Strategie ein Haken mit ihrem Ergebnis – was zur Wahl passt oben, darunter
         # eingeklappt, was (noch) nicht passt (_bloecke_ordnen).
         strategien = QtGui.QWidget()
@@ -9431,13 +9744,19 @@ class BearbeitungPanel:
         fuenf = self._fuenfachs()
         # Die Lage gehört dazu: „unten“ oder „um Z gedreht“ macht aus einer schrägen Fläche eine
         # waagerechte und umgekehrt.
-        schluessel = (id(self.job), tuple(self.gewaehlte), fuenf, _lage_von(form))
+        weg = self._weg.get("schraege", "schoen")
+        schluessel = (id(self.job), tuple(self.gewaehlte), fuenf, _lage_von(form), weg)
         merk = getattr(self, "_schraege_merk", None)
         if merk is not None and merk[0] == schluessel:
             return list(merk[1])
         namen = [
             n for n in self.gewaehlte if _schraeg(form, n) is not None and not _kleine_fase(form, n)
         ]
+        if not fuenf and weg != "gekippt":
+            # „Schön“ oder „schnell“ (Frage „Wie soll die Schräge werden?“): Die offenen Schrägen
+            # bleiben hier – die 3D-Blöcke oder der Fasenfräser machen sie von oben.
+            offen = set(self._schraege_offen(form))
+            namen = [n for n in namen if n not in offen]
         if fuenf:
             namen = [n for n in namen if not self.flanke.s.passt(form, n)]
             # Die Wand einer schrägen Bohrung: Die Maschine stellt ihre Achse senkrecht, in der
@@ -9448,6 +9767,294 @@ class BearbeitungPanel:
             ]
         self._schraege_merk = (schluessel, namen)
         return list(namen)
+
+    # --- Schräge Flächen an der 3-Achs-Fräse: „Wie soll die Schräge werden?“ ------------------
+    # Manuel, 2026-11-28: „das kommt drauf an ... darum ist ja beides gebaut worden .. ich für
+    # meinen teil würde es mit dem 12er fräser vorfräsen wollen und dann mit der kugel wegen der
+    # oberfläche abzeilen … oder mit einem 12 er fräser der einen 3er radius dran hat .. fürs
+    # schlichten ... aber wenn das ganze quick and dirty sein darf .. würde ich denke ich einen
+    # fasen fräser nehmen“. Vorbelegt „schön“ (seine Vorliebe), „gekippt“ der Weg seit 0.398.
+
+    def _schraege_offen(self, form):
+        """Die gewählten schrägen ebenen Flächen, die von oben offen sind (_schraeg_offen) – um die
+        die Frage geht: nur an der 3-Achs-Fräse, nicht beim Ändern, nicht an einem STL."""
+        if self.job is None or self.zu_aendern is not None or not self.gewaehlte:
+            return []
+        if self._fuenfachs() or self._ist_stl():
+            return []
+        schluessel = (id(self.job), tuple(self.gewaehlte), _lage_von(form))
+        merk = getattr(self, "_offen_merk", None)
+        if merk is not None and merk[0] == schluessel:
+            return list(merk[1])
+        namen = [n for n in self.gewaehlte if _schraeg_offen(form, n)]
+        self._offen_merk = (schluessel, namen)
+        return list(namen)
+
+    def _schraeg_weg(self, form):
+        """Der Weg der Frage, der gilt: der gewählte – „schnell“ nur, wenn ein Fasenfräser es kann
+        (_schraeg_schnell), sonst „schön“."""
+        weg = self._weg.get("schraege", "schoen")
+        if weg == "schnell" and self._schraeg_schnell(form)[0] is None:
+            return "schoen"
+        return weg
+
+    def _schraege_verteilen(self, form):
+        """Wer die offenen Schrägen bekommt: „schnell“ – vorgefräst wie „schön“ (3D-Schruppen),
+        fertig macht sie der Block „Fase“ (Fasenfräser) statt des 3D-Schlichtens; „schön“ die 3D-Blöcke;
+        „gekippt“ die gekippte Aufspannung (_schraege, wie bis 0.398). Ohne das Vorfräsen tauchte
+        der Fasenfräser am Absatz 12 mm senkrecht ins Volle und nahm die ganze Schräge in einem
+        Zug (gemessen 2026-11-28: „senkrecht ins Material“) – das Fertigteil traf er nicht, aber
+        so fährt niemand."""
+        offen = frozenset(self._schraege_offen(form))
+        schnell = bool(offen) and self._schraeg_weg(form) == "schnell"
+        self.fase.s.gross = offen if schnell else frozenset()
+        self.schlichten3d.s.ohne = offen if schnell else frozenset()
+
+    def _schraeg_schnell(self, form):
+        """(Fasenfräser, Satz, Knopf) für „Schnell – Fasenfräser“: der Fasenfräser im Magazin mit
+        dem Winkel der Schrägen, dessen Kegel von ihrem Fuß bis über sie reicht – sonst None, der
+        Satz, was fehlt, und, wenn ein Fasenfräser es könnte, (Beschriftung, Aktion) „Fasenfräser
+        90° Ø 32 anlegen“. Treffen sich zwei Schrägen unten (eine V-Nut), ginge der Kegel in die
+        andere – dann nicht (Fertigteil nie beschädigen)."""
+        offen = self._schraege_offen(form)
+        schluessel = (
+            tuple(offen),
+            tuple(w.kennung for w in getattr(self.bibliothek, "werkzeuge", ()) or ()),
+            getattr(self.magazin(), "Name", None),
+            self.werkstoff(),
+        )
+        merk = getattr(self, "_schnell_merk", None)
+        if merk is not None and merk[0] == schluessel:
+            return merk[1]
+        ergebnis = self._schraeg_schnell_rechnen(form, offen)
+        self._schnell_merk = (schluessel, ergebnis)
+        return ergebnis
+
+    def _schraeg_schnell_rechnen(self, form, offen):
+        if not offen:
+            return None, None, None
+        fasen = fb.fasen(form, offen, offen)
+        if len(fasen) < len(offen):
+            return None, tr("ba.frage.schraege.schnell.form"), None
+        if _treffen_sich_unten(form, offen):
+            return None, tr("ba.frage.schraege.schnell.v"), None
+        winkel = round(2 * fasen[0].winkel)
+        if not all(fb.kegel_passt(f, winkel) for f in fasen):
+            return None, tr("ba.frage.schraege.schnell.winkel"), None
+        hoehe = max(f.z_oben - f.z_unten for f in fasen) + SCHRAEG_FASE_LUFT
+        magazin = self.magazin()
+
+        def reicht(w):
+            spitze, _h, kegel_winkel = wf.kegel(w)
+            tan = math.tan(math.radians(kegel_winkel / 2))
+            abstand = max(spitze / 2, fb.MINDEST_ABSTAND)
+            return tan > 0 and (w.durchmesser / 2 - abstand) / tan >= hoehe - 1e-6
+
+        passende = [
+            w
+            for w in getattr(self.bibliothek, "werkzeuge", ()) or ()
+            if w.art == wz.FASENFRAESER
+            and all(fb.kegel_passt(f, wf.kegel(w)[2]) for f in fasen)
+            and (magazin is None or mg.rang(w, magazin) != mg.NICHT_IM_MAGAZIN)
+            and self.fase._passende_einsaetze(w, self.werkstoff())
+        ]
+        gut = [w for w in passende if reicht(w)]
+        if gut:
+            return min(gut, key=lambda w: w.durchmesser), None, None
+        tan = math.tan(math.radians(winkel / 2))
+        neu = next(
+            (
+                d
+                for d in SCHRAEG_FASENFRAESER_REIHE
+                if (d / 2 - max(FASENFRAESER_SPITZE / 2, fb.MINDEST_ABSTAND)) / tan >= hoehe
+            ),
+            None,
+        )
+        satz = tr("ba.frage.schraege.schnell.fehlt", winkel=f"{winkel:g}")
+        if neu is None:
+            return None, satz, None
+        beschriftung = tr(
+            "ba.fase.fasenfraeser_anlegen",
+            winkel=f"{winkel:g}",
+            d=groesse_zeigen(neu, einheiten.LAENGE, 1) or "0",
+        )
+        return None, satz, (beschriftung, lambda: self._schraeg_fasenfraeser_anlegen(winkel, neu))
+
+    def _schraeg_fasenfraeser_anlegen(self, winkel, durchmesser):
+        """Der Knopf unter „Schnell – Fasenfräser“: ihn anlegen (wie im Block „Fase“), dann gilt
+        der Weg „schnell“."""
+        self._fasenfraeser_anlegen(winkel, durchmesser)
+        self._schnell_merk = None
+        self._weg["schraege"] = "schnell"
+        if self.job is not None:
+            self._haken_vorschlagen(vr.modell(self.job).Shape)
+        self.vorschau_starten()
+
+    def _schraeg_kugel(self):
+        """Der Fräser fürs Abzeilen („schön“): eine Kugel – oder ein Torusfräser, wenn er bei
+        derselben Grathöhe schneller ist (Zeilenabstand × Vorschub wie im 3D-Schlichten,
+        schlichten3d_bahn.zeilenabstand: beim Torus trägt dort die Eckrundung). None ohne beide
+        im Magazin."""
+        block = self.schlichten3d
+        magazin = self.magazin()
+        grat = float(block.werte().get("grathoehe", 0.0) or 0.0) or s3b.GRATHOEHE
+        beste, leistung = None, 0.0
+        for w in block._fraeser:
+            if w.art not in (wz.KUGELFRAESER, wz.TORUSFRAESER):
+                continue
+            if magazin is not None and mg.rang(w, magazin) == mg.NICHT_IM_MAGAZIN:
+                continue
+            form = ff.von_werkzeug(w)
+            einsaetze = block._passende_einsaetze(w, self.werkstoff())
+            if form is None or not einsaetze:
+                continue
+            einsatz = next((e for e in einsaetze if e.art == wz.SCHLICHTEN), einsaetze[0])
+            vf = float(js.werte_im_job(w, einsatz, self.job)[1])
+            jetzt = s3b.zeilenabstand(s3b._gewoelbt(form), grat) * vf
+            if jetzt > leistung + 1e-9:
+                beste, leistung = w, jetzt
+        return beste
+
+    def _schraege_werkzeuge(self, form):
+        """Die Werkzeuge des gewählten Wegs: „schön“ – das 3D-Schlichten mit der Kugel (oder dem
+        schnelleren Torusfräser, _schraeg_kugel); „schnell“ – der Fasenfräser im Block „Fase“.
+        Was man von Hand gewählt hat, bleibt."""
+        if not self._schraege_offen(form):
+            return
+        weg = self._schraeg_weg(form)
+        if weg == "schoen":
+            block = self.schlichten3d
+            kugel = self._schraeg_kugel()
+            if kugel is not None and not block.fraeser_von_hand:
+                block.fraeser_setzen_selbst(kugel)
+        elif weg == "schnell":
+            block = self.fase
+            werkzeug = self._schraeg_schnell(form)[0]
+            if werkzeug is not None and not block.fraeser_von_hand:
+                block.fraeser_setzen_selbst(werkzeug)
+
+    def _schraege_waehlen(self, weg):
+        """Ein Weg der Frage gewählt: die Flächen neu verteilt, die Haken neu."""
+        if self._weg.get("schraege") == weg:
+            return
+        self._weg["schraege"] = weg
+        if self.job is not None:
+            form = vr.modell(self.job).Shape
+            self._schraege_verteilen(form)
+            self._flaechen_zeigen()
+        self.vorschau_starten()
+
+    def _schraege_frage_zeigen(self, form):
+        """Die Frage „Wie soll die Schräge werden?“ – sichtbar, wenn offene Schrägen gewählt
+        sind; „schnell“ nur wählbar, wenn ein Fasenfräser es kann (sonst steht da, was fehlt, mit
+        dem Knopf, der einen anlegt); „schön“ sagt, wenn eine Kugel fehlt."""
+        frage = self.frage_schraege
+        offen = self._schraege_offen(form)
+        self._frage_passt("schraege", frage, bool(offen))
+        if not offen:
+            return
+        weg = self._schraeg_weg(form)
+        frage.waehlen(weg)
+        werkzeug, satz, knopf_ = self._schraeg_schnell(form)
+        frage.knoepfe["schnell"].setEnabled(werkzeug is not None)
+        texte = []
+        if werkzeug is None and satz:
+            texte.append(satz)
+        if self._schraeg_kugel() is None:
+            texte.append(tr("ba.frage.schraege.schoen.ohne_kugel"))
+        self.schraege_hinweis.setText(" ".join(texte))
+        self.schraege_hinweis.setVisible(bool(texte))
+        self._schraege_knopf_aktion = knopf_[1] if knopf_ else None
+        self.schraege_knopf.setText(knopf_[0] if knopf_ else "")
+        self.schraege_knopf.setVisible(knopf_ is not None)
+        frage.zeiten["gekippt"].setText(tr("ba.frage.schraege.gekippt.zeit"))
+
+    def _schraege_knopf_geklickt(self):
+        aktion = getattr(self, "_schraege_knopf_aktion", None)
+        if aktion is not None:
+            aktion()
+
+    def _schraege_schritte(self, form):
+        """Nach dem Rechnen: je Weg hier die Zeit seiner Blöcke an den Schrägen und ihre Wege für
+        „Vorschau“ – der gewählte aus den Blöcken, der andere gerechnet (im Nebenrechner, wenn es
+        geht)."""
+        self._schraege_frage_zeigen(form)
+        offen = self._schraege_offen(form)
+        if not offen:
+            return
+        frage = self.frage_schraege
+        jetzt = self._schraeg_weg(form)
+        woraus = repr((tuple(offen), self._waende_woraus(), repr(self.fase.fraeser())))
+        for weg, bloecke in (
+            ("schoen", (self.schruppen3d, self.schlichten3d)),
+            ("schnell", (self.schruppen3d, self.fase)),
+        ):
+            eintrag = self._wege.get(("schraege", weg))
+            if weg == jetzt:
+                fertig = [b for b in bloecke if b.aktiv() and b.vorschau is not None]
+                zeit = sum(b.zeit or 0.0 for b in fertig) if fertig else False
+                self._wege[("schraege", weg)] = (zeit, [b.vorschau for b in fertig], woraus)
+            elif eintrag is None or eintrag[2] != woraus:
+                if weg == "schnell" and self._schraeg_schnell(form)[0] is None:
+                    self._wege[("schraege", weg)] = (False, [], woraus)
+                else:
+                    gerechnet = yield from self._schraeg_weg_rechnen(form, weg, offen)
+                    self._wege[("schraege", weg)] = (*(gerechnet or (False, [])), woraus)
+            frage.zeit_setzen(weg, self._wege[("schraege", weg)][0])
+        self._gezeigten_weg_erneuern("schraege", woraus)
+
+    def _schraeg_weg_rechnen(self, form, weg, offen):
+        """(Minuten, [Vorschau]) der Blöcke des Wegs `weg` nur an den Schrägen `offen` – ohne den
+        Materialstand der Blöcke davor (nur zum Vergleichen der Wege); None, wenn es nicht geht."""
+        if weg == "schnell":
+            reihe = [
+                (self.schruppen3d, self.schruppen3d.fraeser(), {}),
+                (self.fase, self._schraeg_schnell(form)[0], {"gross": tuple(offen)}),
+            ]
+        else:
+            reihe = [
+                (self.schruppen3d, self.schruppen3d.fraeser(), {}),
+                (self.schlichten3d, self._schraeg_kugel() or self.schlichten3d.fraeser(), {}),
+            ]
+        bahnen, zeit = [], 0.0
+        for block, werkzeug, dazu in reihe:
+            einsaetze = block._passende_einsaetze(werkzeug, self.werkstoff()) if werkzeug else []
+            if not einsaetze:
+                return None
+            einsatz = next(
+                (e for art in block.s.einsatz_reihenfolge for e in einsaetze if e.art == art),
+                einsaetze[0],
+            )
+            _n, vorschub, senkrecht = js.werte_im_job(werkzeug, einsatz, self.job)
+            # Mit dem Material, das die Blöcke davor lassen – wie die Blöcke des gewählten Wegs
+            # (ohne zählte das 3D-Schruppen am Absatz das ganze Rohteil: 9 statt 5 min).
+            stand = yield from self._materialstand_schritte(block, form, flaechen=offen)
+            werte = dict(
+                block.werte(), vorschub=vorschub, eintauchen=senkrecht, materialstand=stand, **dazu
+            )
+            if bahnen and stand is not None:
+                fraeser_davor = ff.von_werkzeug(reihe[0][1])
+                if fraeser_davor is not None:  # das 3D-Schlichten nach dem 3D-Schruppen
+                    werte["materialstand"] = mst.mit_bahn(
+                        stand, reihe[0][0].s.titel(), bahnen[0].punkte, fraeser_davor
+                    )
+            auftrag = block._im_hintergrund(self.job, werkzeug, werte, offen, vorschub, senkrecht)
+            if auftrag is not None:
+                yield auftrag
+                gerechnet = _aus_dem_hintergrund(auftrag)
+                if gerechnet is None or gerechnet[0] != "ok":
+                    return None
+                bahn = gerechnet[1][0]
+            else:
+                try:
+                    bahn = block.s.vorschau(self.job, werkzeug, werte, offen)
+                except (ValueError, RuntimeError):
+                    return None
+                yield
+            bahnen.append(bahn)
+            if vorschub > 0:
+                zeit += block.s.zeit(bahn, vorschub, senkrecht)
+        return zeit, bahnen
 
     def _geschwenkt(self, form):
         """Die gewählten Flächen, die nach „Anlegen“ woanders drankommen (_schraege_gruppen) – an
@@ -9863,7 +10470,7 @@ class BearbeitungPanel:
                 nut = hbn.hobelnuten(form, [name])[0]
                 text, farbe = tr("ba.flaeche.hobelnut", name=name, nut=nut.text()), GRUEN
             elif self.fase.s.passt(form, name):
-                fase = fb.fasen(form, [name])[0]
+                fase = fb.fasen(form, [name], self.fase.s.gross)[0]
                 text = tr(
                     "ba.flaeche.fase_mass",
                     name=name,
@@ -10026,6 +10633,7 @@ class BearbeitungPanel:
         Haken „Bahnen dafür anlegen und im Einrichtblatt notieren“ mit Winkel und Achse."""
         from . import schwenken as sw
 
+        self._schraege_frage_zeigen(form)
         schraege = self._schraege(form)
         self.gekippt_haken.hide()
         if not schraege:
@@ -10050,6 +10658,7 @@ class BearbeitungPanel:
         solange ihn niemand von Hand gesetzt hat."""
         if self.zu_aendern is not None:
             return
+        self._schraege_verteilen(form)
         stl = self._ist_stl()
         gerieben = False
         if (
@@ -10189,6 +10798,10 @@ class BearbeitungPanel:
                     vorschlag = block.s.vorgeschlagen(form, self._wahl(block))
                     if block is self.bohrung and self._von_raeumen_geraeumt(form):
                         vorschlag = False  # Räumen + Kontur ist dort die Folge
+                    if block is self.bohren and self._passung() and not self._eigene(block, form):
+                        vorschlag = False  # Passung: „Bohrung fräsen“ bohrt selbst vor
+                    if block is self.bohrung and self._passung():
+                        vorschlag = True
                     if nur_kanten and block is not self.entgraten3d:
                         vorschlag = False  # nur Kanten gewählt: die sollen eine Fase bekommen
                     block.haken.setChecked(vorschlag)
@@ -10199,6 +10812,7 @@ class BearbeitungPanel:
         self._rest_vorschlagen(form)
         self._restschlichtfraeser_waehlen()
         self._fase_fraeser_waehlen(form)
+        self._schraege_werkzeuge(form)
         self._bohrfraeser_waehlen(form)
         self._ringnutfraeser_waehlen(form)
         self._schraeg_werkzeuge_waehlen(form)
@@ -10613,7 +11227,11 @@ class BearbeitungPanel:
             block.knopf_vorschau.blockSignals(True)
             block.knopf_vorschau.setChecked(gezeigt == ("block", block.s.kennung))
             block.knopf_vorschau.blockSignals(False)
-        for frage, widget in (("waende", self.frage_waende), ("eintauchen", self.frage_eintauchen)):
+        for frage, widget in (
+            ("waende", self.frage_waende),
+            ("eintauchen", self.frage_eintauchen),
+            ("schraege", self.frage_schraege),
+        ):
             widget.gezeigt(gezeigt[1] if gezeigt and gezeigt[0] == frage else None)
 
     def _weg_zeigen(self, frage, weg):
@@ -10671,6 +11289,7 @@ class BearbeitungPanel:
         Rand“, „Reihenfolge“."""
         yield from self._eintauchen_schritte(form)
         yield from self._waende_schritte(form)
+        yield from self._schraege_schritte(form)
         self._reihenfolge_zeigen(form)
 
     # Die Zeit eines Wegs: alles, was angehakt ist, und die Werkzeugwechsel seiner Folge (W-040).
@@ -12202,6 +12821,14 @@ class BearbeitungPanel:
                 continue
             if eigene & set(self._flaechen(anderer, form)):
                 continue
+            teile = getattr(anderer.vorschau, "teile", None)
+            if teile:
+                # „Bohrung fräsen“ mit mehreren Werkzeugen (_bohrteile): je Teil sein Werkzeug.
+                for punkte, teil_werkzeug in teile:
+                    fraeser = ff.von_werkzeug(teil_werkzeug)
+                    if fraeser is not None:
+                        dazu.append((anderer.s.titel(), punkte, fraeser))
+                continue
             fraeser = ff.von_werkzeug(werkzeug)
             if fraeser is not None:
                 dazu.append((anderer.s.titel(), anderer.vorschau.punkte, fraeser))
@@ -12260,6 +12887,18 @@ class BearbeitungPanel:
             neben = self._nebenbohrer_zusatz(form)
             if neben:
                 zusatz["nebenbohrer"] = neben
+            return zusatz or None
+        if block is self.fase:
+            # „Schnell – Fasenfräser“: die großen Schrägen, die der Fase-Block mitnimmt.
+            return {"gross": tuple(sorted(block.s.gross))} if block.s.gross else None
+        if block is self.bohrung:
+            zusatz = {}
+            teile = self._bohrteile(form)
+            if teile:
+                zusatz["bohrteile"] = teile
+            vorbohren = self._passung_vorbohren(form)
+            if vorbohren:
+                zusatz["passung_vorbohren"] = vorbohren
             return zusatz or None
         if block is self.rest:
             if self.rest.felder["davor"].text().strip():
@@ -12396,7 +13035,7 @@ class BearbeitungPanel:
         block = self.fase
         if not block.moeglich:
             return []
-        fasen = fb.fasen(form, block.s.flaechen_fuer(form, self._wahl(block)))
+        fasen = fb.fasen(form, block.s.flaechen_fuer(form, self._wahl(block)), block.s.gross)
         if not fasen:
             return []
         return [
@@ -12439,7 +13078,7 @@ class BearbeitungPanel:
         Werkzeugwechsel); sonst der vorgewählte, wenn er passt; sonst der größte, der passt. None,
         wenn keiner passt (dann bleibt der vorgewählte, und der Satz bietet den kleineren an)."""
         block = self.fase
-        fasen = fb.fasen(form, block.s.flaechen_fuer(form, self._wahl(block)))
+        fasen = fb.fasen(form, block.s.flaechen_fuer(form, self._wahl(block)), block.s.gross)
         schaft = [w for w in block._fraeser if w.art != wz.FASENFRAESER]
         if not fasen or not schaft:
             return None
@@ -12545,7 +13184,9 @@ class BearbeitungPanel:
             return None
         try:
             form = vr.modell(self.job).Shape
-            fasen = fb.fasen(form, self.fase.s.flaechen_fuer(form, self._wahl(self.fase)))
+            fasen = fb.fasen(
+                form, self.fase.s.flaechen_fuer(form, self._wahl(self.fase)), self.fase.s.gross
+            )
         except Exception:  # noqa: BLE001 – keine Fasen zu finden: kein Angebot
             return None
         if not fasen:
@@ -12606,10 +13247,23 @@ class BearbeitungPanel:
         block = self.bohrung
         if not block.moeglich or not block._fraeser:
             return
-        waende = block.s.flaechen_fuer(form, self.gewaehlte)
-        radien = [float(b.radius) for b in bb.bohrungen(form, waende)]
-        if not radien:
+        # Nur die Bohrungen, die der Block fräst – die gebohrten nicht (_flaechen): Am Flansch
+        # fräste der Ø 6 sonst auch die Ø 50 und die Senkungen Ø 18, weil die gebohrten Ø 11 die
+        # engsten waren (12,8 min statt …, Manuel 2026-11-28: „durchmesser 11 wird gebohrt“).
+        waende = self._flaechen(block, form) or block.s.flaechen_fuer(form, self.gewaehlte)
+        liste = bb.bohrungen(form, waende)
+        if not liste:
             return
+        if not block.fraeser_von_hand and self.zu_aendern is None:
+            # Je Bohrung ihr Fräser (_bohrfraeser_je_bohrung): Der Block nimmt den der engsten,
+            # die ein Fräser kann – die anderen Größen bekommen ihren eigenen (_bohrteile).
+            je = self._bohrfraeser_je_bohrung(form, liste)
+            gefraest = [b for b in liste if je.get(b.name) is not None]
+            if gefraest:
+                engste = min(gefraest, key=lambda b: b.radius)
+                if block.fraeser_setzen_selbst(je[engste.name]):
+                    return
+        radien = [float(b.radius) for b in liste]
         # Mit Platz für die Helix (bohrung_bahn.passt) – sonst tauchte der Ø 6 in die Ø 6,6.
         grenze = bb.groesster_durchmesser(min(radien)) - 1e-6
         jetzt = block.fraeser()
@@ -12621,7 +13275,190 @@ class BearbeitungPanel:
             if float(w.durchmesser) <= grenze
         ]
         if passend:
-            block.wahl_fraeser.setCurrentIndex(max(passend)[1])
+            block._setzt_selbst = True
+            try:
+                block.wahl_fraeser.setCurrentIndex(max(passend)[1])
+            finally:
+                block._setzt_selbst = False
+
+    def _bohrfraeser_aufmass(self):
+        """Das Aufmaß an der Wand, mit dem „Bohrung fräsen“ schruppt (0 ohne Schlichtzug)."""
+        werte = self.bohrung.werte()
+        return float(werte.get("aufmass", 0.0) or 0.0) if werte.get("schlichten") else 0.0
+
+    def _bohrfraeser_kandidaten(self):
+        """Die Fräser von „Bohrung fräsen“, die für eine Bohrung in Frage kommen: im Magazin der
+        Maschine (ohne Magazin alle), mit Schnittwerten für den Werkstoff."""
+        block = self.bohrung
+        magazin = self.magazin()
+        werkstoff = self.werkstoff()
+        return [
+            w
+            for w in block._fraeser
+            if w.durchmesser > 0
+            and (magazin is None or mg.rang(w, magazin) != mg.NICHT_IM_MAGAZIN)
+            and block._passende_einsaetze(w, werkstoff)
+        ]
+
+    def _bohrfraeser_je_bohrung(self, form, liste):
+        """{Fläche der Bohrung: Werkzeug oder None} – je Bohrung der Fräser, mit dem sie gefräst
+        wird (bohrung_bahn.fraeser_fuer: der größte bis 0,75 × ihr Ø, mit dem die Wendel geht)."""
+        kandidaten = self._bohrfraeser_kandidaten()
+        aufmass = self._bohrfraeser_aufmass()
+        ergebnis = {}
+        for b in liste:
+            d = bb.fraeser_fuer(b, [float(w.durchmesser) for w in kandidaten], aufmass)
+            passende = [w for w in kandidaten if d is not None and abs(w.durchmesser - d) < 1e-9]
+            ergebnis[b.name] = passende[0] if passende else None
+        return ergebnis
+
+    def _bohrteile(self, form):
+        """Je Bohrungsgröße ein Fräser (Manuel, 2026-11-28: „die 11er und die 18er … mit nem 8er
+        oder 10er fräser … und die grosse mit nem 16 fräser“): [{werkzeug, flaechen, einsatz,
+        zustellung, zeilenabstand, vorschub, eintauchen}] in der Reihenfolge, in der sie
+        angelegt werden – `werkzeug` None ist der Fräser des Blocks mit seinen Werten. Zuerst
+        der Fräser, den die Operation davor hat (kein Wechsel), dann die großen Bohrungen vor den
+        kleinen (eine Senkung vor der Bohrung darunter). [] ohne Aufteilung: ein Fräser von Hand
+        gilt für alle wie bisher, ebenso beim Ändern einer Operation."""
+        block = self.bohrung
+        haupt = block.fraeser()
+        if haupt is None or block.fraeser_von_hand or self.zu_aendern is not None:
+            return []
+        flaechen = self._flaechen(block, form)
+        liste = bb.bohrungen(form, flaechen) if flaechen else []
+        if len(liste) < 2:
+            return []
+        je = self._bohrfraeser_je_bohrung(form, liste)
+        gruppen = OrderedDict()  # Kennung → [Werkzeug, Flächen, größter Ø]
+        rest = []
+        for b in liste:
+            eigene = [n for n in (b.name, *b.teile) if n in flaechen] or [b.name]
+            w = je.get(b.name)
+            if w is None or w.kennung == haupt.kennung:
+                rest.append((b, eigene))
+                continue
+            gruppe = gruppen.setdefault(w.kennung, [w, [], 0.0])
+            gruppe[1] += eigene
+            gruppe[2] = max(gruppe[2], 2 * b.radius)
+        if not gruppen:
+            return []
+        werkstoff = self.werkstoff()
+        teile = []
+        if rest:
+            teile.append(
+                {
+                    "werkzeug": None,
+                    "flaechen": [n for _b, namen in rest for n in namen],
+                    "gross": max(2 * b.radius for b, _n in rest),
+                    "kennung": haupt.kennung,
+                }
+            )
+        for w, namen, gross in gruppen.values():
+            einsaetze = block._passende_einsaetze(w, werkstoff)
+            einsatz = next(
+                (e for art in block.s.einsatz_reihenfolge for e in einsaetze if e.art == art),
+                einsaetze[0],
+            )
+            _n, vorschub, senkrecht = js.werte_im_job(w, einsatz, self.job)
+            teile.append(
+                {
+                    "werkzeug": w,
+                    "flaechen": namen,
+                    "einsatz": einsatz,
+                    "zustellung": block.s.vorschlag("zustellung", w, einsatz),
+                    "zeilenabstand": block.s.vorschlag("zeilenabstand", w, einsatz),
+                    "vorschub": vorschub,
+                    "eintauchen": senkrecht,
+                    "gross": gross,
+                    "kennung": w.kennung,
+                }
+            )
+        if not rest:
+            # Der Block selbst hat keine Bohrung mehr: Sein Fräser wird der des ersten Teils.
+            return []
+        davor = self._fraeser_davor(block, form)
+        teile.sort(key=lambda t: (t["kennung"] != davor, -t["gross"]))
+        for t in teile:
+            del t["gross"], t["kennung"]
+        return teile
+
+    def _fraeser_davor(self, block, form):
+        """Die Kennung des Werkzeugs der angehakten Operation, die vor `block` angelegt wird – None
+        ohne."""
+        reihe = self._in_anlege_reihe([b for b in self.bloecke if b.aktiv() or b is block], form)
+        davor = None
+        for anderer in reihe:
+            if anderer is block:
+                break
+            if anderer.fraeser() is not None:
+                davor = anderer.fraeser().kennung
+        return davor
+
+    def _passung(self):
+        """Ist bei „Bohrung fräsen“ „Passung“ angehakt (und kann der Block etwas)?"""
+        haken = self.bohrung.haken_felder.get("passung")
+        return bool(haken is not None and haken.isChecked() and self.bohrung.moeglich)
+
+    def _passung_vorbohren(self, form):
+        """Bei „Passung“: je Bohrung der größte Bohrer im Magazin, der unter ihrem Ø minus dem
+        Aufmaß bleibt (und lang genug ist) – [{werkzeug, vorschub, stellen [(x, y, z)]}] je
+        Bohrer. Ohne passenden Bohrer fräst „Bohrung fräsen“ sie aus dem Vollen wie bisher. Nur,
+        wo der Bohrer nirgends das Teil trifft (über der Bohrung, unter einer durchgehenden):
+        Das Fertigteil wird nie beschädigt."""
+        import Part
+
+        if not self._passung():
+            return []
+        flaechen = self._flaechen(self.bohrung, form)
+        liste = bb.bohrungen(form, flaechen) if flaechen else []
+        if not liste:
+            return []
+        magazin = self.magazin()
+        werkstoff = self.werkstoff()
+        bohrer = [
+            w
+            for w in self.bohren._fraeser
+            if w.art == wz.BOHRER
+            and w.durchmesser > 0
+            and (magazin is None or mg.rang(w, magazin) != mg.NICHT_IM_MAGAZIN)
+            and self.bohren._passende_einsaetze(w, werkstoff)
+        ]
+        if not bohrer:
+            return []
+        aufmass = self._bohrfraeser_aufmass()
+        *_rohteil, oben = pf.rohteil_von_oben(self.job)
+        gruppen = OrderedDict()
+        for b in liste:
+            grenze = 2.0 * b.radius - 2.0 * max(aufmass, 0.0) - bh.GLEICH_D
+            for w in sorted(bohrer, key=lambda w: -w.durchmesser):
+                d = float(w.durchmesser)
+                if d > grenze or d < VORBOHREN_AB * 2.0 * b.radius:
+                    continue
+                spitze = bh.spitze(d, float(w.spitzenwinkel or bh.SPITZENWINKEL))
+                z = bb.vorbohr_tiefe(b, d, spitze)
+                if z is None:
+                    break
+                if w.schneidenlaenge and w.schneidenlaenge < oben - (z - spitze) - 1e-6:
+                    continue  # zu kurz für diese Tiefe
+                hoehe = oben + 1.0 - (z - spitze)
+                zyl = Part.makeCylinder(
+                    d / 2.0, hoehe, FreeCAD.Vector(b.mitte[0], b.mitte[1], z - spitze)
+                )
+                try:
+                    trifft = form.common(zyl).Volume > 1e-3
+                except Exception:  # noqa: BLE001 – lässt es sich nicht prüfen: kein Vorbohren
+                    trifft = True
+                if trifft:
+                    break
+                gruppe = gruppen.get(w.kennung)
+                if gruppe is None:
+                    einsaetze = self.bohren._passende_einsaetze(w, werkstoff)
+                    vorschub = float(js.werte_im_job(w, einsaetze[0], self.job)[1])
+                    gruppe = {"werkzeug": w, "vorschub": vorschub, "stellen": []}
+                    gruppen[w.kennung] = gruppe
+                gruppe["stellen"].append((b.mitte[0], b.mitte[1], round(z, 4)))
+                break
+        return list(gruppen.values())
 
     def _ringnut_ueber(self, form):
         """ringnut_bahn.ueber_der_kante je Nut – für Wahl und Angebot."""
@@ -13345,14 +14182,26 @@ class BearbeitungPanel:
         if werkzeug is None:
             return []
         winkel = werkzeug.spitzenwinkel or bh.SPITZENWINKEL
+        passung = self._passung_bohrungen(form)
         ergebnis = []
         for name in self.gewaehlte:
-            if not bb.ist_bohrung(form, name):
+            if name in passung or not bb.ist_bohrung(form, name):
                 continue
             liste = bb.bohrungen(form, [name])
-            if liste and all(bh.kann(b, werkzeug.durchmesser, winkel, gerieben) for b in liste):
+            if liste and all(
+                bh.kann(b, werkzeug.durchmesser, winkel, gerieben)
+                and _bohrer_lang_genug(werkzeug, b)
+                for b in liste
+            ):
                 ergebnis.append(name)
         return ergebnis
+
+    def _passung_bohrungen(self, form):
+        """Die Bohrungen, die bei „Passung“ „Bohrung fräsen“ macht (vorbohren, dann fräsen) – ohne
+        Passung keine: Dann bohrt „Bohren“, wofür ein Bohrer da ist."""
+        if not self._passung():
+            return set()
+        return set(self.bohrung.s.flaechen_fuer(form, self.gewaehlte))
 
     def _nebenbohrer(self, form, haupt=None):
         """{Fläche: Bohrer} – gewählte Bohrungen, die der Bohrer von „Bohren“ nicht bohrt, in die
@@ -13374,6 +14223,7 @@ class BearbeitungPanel:
             getattr(fraeser, "kennung", None),
             aufmass,
             tuple(w.kennung for w in self.bohren._fraeser),
+            self._passung(),
         )
         merk = self.__dict__.setdefault("_nebenbohrer_merk", {})
         if schluessel in merk:
@@ -13381,21 +14231,22 @@ class BearbeitungPanel:
         ergebnis = {}
         eigene = set(self._bohrbare(form, haupt, gerieben=self._gerieben(form)))
         andere = [w for w in self.bohren._fraeser if w.kennung != haupt.kennung]
+        passung = self._passung_bohrungen(form)
         for name in self.gewaehlte if eigene and andere else ():
-            if name in eigene or not bb.ist_bohrung(form, name):
+            if name in eigene or name in passung or not bb.ist_bohrung(form, name):
                 continue
             liste = bb.bohrungen(form, [name])
             if not liste:
                 continue
-            if fraeser is not None and any(
-                b.radius - fraeser.durchmesser / 2 - aufmass >= -1e-3 for b in liste
-            ):
-                continue  # die fräst „Bohrung fräsen“ (oder der Wettbewerb entscheidet)
+            # Gebohrt wird, wofür ein Bohrer da ist – auch, wo der Fräser hineinkäme (Manuel,
+            # 2026-11-28: „durchmesser 11 wird gebohrt“, „bohren, wofür ein Bohrer da ist, und
+            # nur den Rest fräsen?“ – „ja auf jeden fall“). Bis 0.398 nur die, in die er nicht kam.
             passende = [
                 w
                 for w in andere
                 if all(
                     bh.kann(b, w.durchmesser, w.spitzenwinkel or bh.SPITZENWINKEL, False)
+                    and _bohrer_lang_genug(w, b)
                     for b in liste
                 )
             ]
@@ -14637,20 +15488,25 @@ class BearbeitungPanel:
                 # Derselbe Fräser mit demselben Einsatz: ein Controller (am C-Ring legten Räumen T3
                 # und Nut T3 je einen „T3 VHM 6 – Schruppen“ an).
                 controller = {}
-                for block in aktive:
+
+                def controller_fuer(werkzeug, einsatz):
                     schluessel = (
-                        getattr(block.fraeser(), "kennung", None),
-                        getattr(block.fraeser(), "magazin_nummer", None),  # sein Platz (je_platz)
-                        repr(block.einsatz()),
+                        getattr(werkzeug, "kennung", None),
+                        getattr(werkzeug, "magazin_nummer", None),  # sein Platz (je_platz)
+                        repr(einsatz),
                         self.werkstoff(),
                     )
                     tc = controller.get(schluessel)
                     if tc is None:
                         tc = js.controller_ohne_transaktion(
-                            self.doc, self.job, block.fraeser(), block.einsatz(), self.werkstoff()
+                            self.doc, self.job, werkzeug, einsatz, self.werkstoff()
                         )
                         if schluessel[0] is not None:
                             controller[schluessel] = tc
+                    return tc
+
+                for block in aktive:
+                    tc = controller_fuer(block.fraeser(), block.einsatz())
                     flaechen = self._flaechen(block, form)
                     werte = dict(block.werte(), **(self._zusatz(block, form) or {}))
                     werte["eintauchwinkel"] = _eintauchwinkel(block.fraeser())
@@ -14663,6 +15519,13 @@ class BearbeitungPanel:
                         neue = self._schlichten_danach_anlegen(tc, tc_davor or tc, werte)
                         ops.append(neue[0])
                         folge.extend(neue[1:])
+                    elif block is self.bohrung:
+                        neue_op, weitere = self._bohrung_anlegen(
+                            tc, werte, flaechen, controller_fuer
+                        )
+                        au.setze(neue_op, werte.get("aufloesung", 0.0))
+                        ops.append(neue_op)
+                        folge.extend(weitere)
                     else:
                         if block in (self.raeumen, self.nut) or block.s.kennung == "tauchfraesen":
                             folge.extend(self._vorbohren_anlegen(block, werte))
@@ -14718,6 +15581,50 @@ class BearbeitungPanel:
         if weg:
             FreeCAD.Console.PrintMessage(tr("ba.leer_weg", namen=", ".join(weg)) + "\n")
         return True
+
+    def _bohrung_anlegen(self, tc, werte, flaechen, controller_fuer):
+        """„Bohrung fräsen“: bei „Passung“ erst das Vorbohren (je Bohrer FreeCADs Bohren), dann je
+        Teil (_bohrteile) eine Operation mit seinem Fräser, in dieser Reihenfolge – jede rechnet
+        mit dem Material, das die davor lassen (der Ø 11 unter der Senkung Ø 18 erst nach ihr).
+        In der Transaktion von _anlegen; gibt (die Operation des Blocks, [die weiteren]) zurück."""
+        block = self.bohrung
+        weitere = []
+        vorbohren = getattr(block.vorschau, "vorbohren_passung", None)
+        if vorbohren is None:
+            vorbohren = [(g["werkzeug"], g["stellen"]) for g in werte.get("passung_vorbohren", [])]
+        for bohrer, stellen in vorbohren:
+            einsaetze = self.bohren._passende_einsaetze(bohrer, self.werkstoff())
+            tc_bohrer = controller_fuer(bohrer, einsaetze[0] if einsaetze else None)
+            weitere += bh.an_stellen_anlegen(
+                self.job,
+                tc_bohrer,
+                stellen,
+                tr("ba.bohrung.vorbohren.name", werkzeug=f"T{tc_bohrer.ToolNumber}"),
+            )
+        if weitere:
+            self.doc.recompute()  # die Bohrung rechnet mit den Vorlöchern (Materialstand)
+        teile = werte.get("bohrteile") or [{"werkzeug": None, "flaechen": list(flaechen)}]
+        haupt = None
+        for teil in teile:
+            werkzeug = teil["werkzeug"]
+            if werkzeug is None:
+                op = block.s.lege_an(self.job, tc, werte, teil["flaechen"])
+                haupt = op
+            else:
+                eigene = dict(
+                    werte,
+                    zustellung=teil["zustellung"],
+                    zeilenabstand=teil["zeilenabstand"],
+                    eintauchwinkel=_eintauchwinkel(werkzeug),
+                )
+                tc_teil = controller_fuer(werkzeug, teil["einsatz"])
+                op = block.s.lege_an(self.job, tc_teil, eigene, teil["flaechen"])
+                weitere.append(op)
+            if len(teile) > 1:
+                self.doc.recompute()  # der nächste Teil rechnet mit dem Material, das er lässt
+        if haupt is None:  # kann nicht sein (_bohrteile hat immer den Teil des Blocks)
+            haupt = weitere.pop(0)
+        return haupt, weitere
 
     def _nebenbohrer_anlegen(self, werte):
         """Nach „Bohren“ die Bohrungen der weiteren Bohrer (_nebenbohrer): je Bohrer FreeCADs
@@ -14909,6 +15816,19 @@ class BearbeitungPanel:
         werkzeug = f"T{tc.ToolNumber}"
         gang_rest = max(float(werte.get("aufmass", 0.0) or 0.0), 0.0)  # bleibt nach diesem Gang
         ops = []
+        if getattr(bahn, "vor", None) is not None and getattr(bahn, "kontur_waende", None):
+            # „Passung – erst vorfräsen“: die Wände auf das Aufmaß, vor dem Messstopp – gemessen
+            # wird, was der Schlichtzug danach gleichmäßig nimmt.
+            aufmass = werte["aufmass_wand"]
+            ops.append(
+                ko.lege_an(
+                    self.job, tc, werte["zustellung"], werte["zeilenabstand"] or aufmass,
+                    aufmass, False, bahn.vor_breite,
+                    tr("ba.schlichten_danach.vor_name", werkzeug=werkzeug),
+                    flaechen=bahn.kontur_waende,
+                )  # fmt: skip
+            )
+            self.doc.recompute()  # Boden und Wände rechnen mit dem, was es lässt
         if werte.get("messstopp"):
             # Mit dem, was ein Taster dort messen würde (Plan C3b): die gewählte Tasche, Bohrung
             # oder der Zapfen, um das Aufmaß des Räumens an der Wand.
@@ -14959,7 +15879,7 @@ class BearbeitungPanel:
                     flaechen=bahn.enge, nur_schlichten=True, schlichtrest=gang_rest,
                 )  # fmt: skip
             )
-        if not ops or (len(ops) == 1 and werte.get("messstopp")):
+        if not ops or (len(ops) == 1 and werte.get("messstopp") and ms.ist_messstopp(ops[0])):
             raise ValueError(tr("ba.schlichten_danach.nichts"))
         return ops
 

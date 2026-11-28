@@ -231,6 +231,15 @@ und im Einrichtblatt notieren</b> (angehakt): <b>Anlegen</b> legt eine eigene Au
 gekippt gespannt, die Fläche nach oben; das Einrichtblatt nennt Winkel und Achse. Ist nur Schräges
 gewählt, legt <b>Anlegen</b> im Grundjob nichts an: So fräst man etwa nur eine Bohrung in einer
 Schräge. Mehr unter <a href="schwenken.html">Ebene schwenken</a>.</li>
+<li>Ist die Schräge <b>von oben offen</b> (die Flanken einer V-Nut, eine große Schräge an der
+Kante), fragt der Assistent an der 3-Achs-Fräse <b>Wie soll die Schräge werden?</b> –
+<b>Schön</b> (vorbelegt): der Schaftfräser fräst in Stufen vor (3D-Schruppen), die Kugel zeilt ab
+(3D-Schlichten); ist ein Torusfräser im Magazin, der bei derselben Grathöhe schneller ist, nimmt
+er ihn. <b>Schnell</b>: vorgefräst wie „schön“, dann ein Fasenfräser mit ihrem Winkel in einer Runde – wählbar, wenn sein Kegel
+über die ganze Schräge reicht; sonst steht da, was fehlt, mit dem Knopf, der ihn anlegt. An einer
+V-Nut geht das nicht (der Kegel ginge in die andere Flanke). <b>Gekippt spannen</b>: wie oben, in
+einer eigenen Aufspannung. Je Weg die Zeit hier und „Vorschau“; die Antwort gilt für diesen
+Assistenten.</li>
 <li>Die <b>Haken</b> der Blöcke folgen der Wahl: Planfräsen und Räumen,
 solange keine Fläche oder eine ebene gewählt ist – Planfräsen nur für die Oberseite (die ebenen
 Flächen ganz oben am Teil); Böden von Taschen, Nuten und Absätzen räumt das Räumen – und von den beiden nur die
@@ -443,7 +452,11 @@ sie selbst) und <b>Messstopp davor</b> (Z fährt über das Rohteil, die Spindel 
 messen, dann Start, die Spindel läuft mit der Drehzahl des Schlichtens wieder an; mit dem
 Postprozessor des Addons fährt das Programm zum Messen an den Wechselpunkt der Maschine, an
 Siemens etwa mit F_HOME – FreeCADs eigene Postprozessoren fahren nur Z hoch; Kühlung aus (M9), nach dem Start wieder an; Tür auf und zu, wenn in „Programm schreiben“ die Felder „Messstopp: Tür auf/zu“ der Steuerung gefüllt sind). Die Ergebniszeile: „→ Boden (0,5 mm) und 1 Wand
-(0,3 mm), etwa 1 min – davor ein Messstopp“. „Anlegen“ legt dafür eigene Operationen an:
+(0,3 mm), etwa 1 min – davor ein Messstopp“. Der Haken <b>Passung – erst vorfräsen</b> (aus
+vorbelegt): Steht neben einer Wand mehr Rohteil als das Aufmaß (eine Außenwand, an der das Räumen
+nichts nahm), fräst „Wände vorfräsen T…“ erst auf das Aufmaß, dann nimmt der Schlichtzug
+gleichmäßig nur das Aufmaß – der Messstopp steht dann dazwischen. Ohne Haken nimmt der Schlichtzug
+alles in einem. „Anlegen“ legt dafür eigene Operationen an:
 „Messstopp“, „Boden schlichten T1“ (ein Räumen) und „Wände schlichten T1“ (eine Kontur mit
 Breite = Aufmaß) – jede ändert man danach für sich.</li>
 </ul>
@@ -571,6 +584,16 @@ des kürzesten Wegs.</li>
 <li>Grau darunter: „→ 2 Bohrungen, 2 Lagen, 24 Umläufe, etwa 1 min“. Rot
 steht, warum es nicht geht (die Bohrung ist kleiner als der Fräser – dann
 ein kleinerer Fräser oder ein Bohrer).</li>
+<li><b>Je Bohrung</b>: Ist im Magazin ein Bohrer mit ihrem Ø (und lang genug), bohrt sie
+„Bohren“; die anderen fräst dieser Block – je Bohrungsgröße mit dem größten Fräser bis etwa
+0,75 × ihr Ø, mit dem die Helix noch geht (am Flansch: Ø 50 mit Ø 20, die Senkungen Ø 18 mit
+Ø 12, Ø 11 mit Ø 6). Je Fräser eine Operation „Bohrung fräsen T…“, zuerst der Fräser der
+Operation davor, dann die großen Bohrungen vor den kleinen; die Zeile sagt, was welcher macht:
+„T4 1× 2 min · T1 6× 2 min“. Einen Fräser von Hand gewählt: Er fräst alle.</li>
+<li><b>Passung – vorbohren, dann fräsen</b> (aus vorbelegt; an mit „zwei Schnitte mit Messen“ in
+„Weiter bearbeiten“): Alle gewählten Bohrungen fräst dieser Block, vorher bohrt der größte Bohrer
+im Magazin vor, der unter ihrem Ø minus dem Aufmaß bleibt – nur, wo er nirgends ans Teil kommt
+und das Loch noch zu ist. Fehlt ein Bohrer, fräst die Helix aus dem Vollen.</li>
 <li><b>Bohrung fräsen gegen Kontur</b>: Sind nur Bohrungen gewählt, rechnet
 das Fenster beide und hakt die schnellere an (am Block mit zwei Bohrungen:
 Bohrung fräsen 1,3 min, die Kontur 4,6 – sie räumt jeden Versatz mit eigener

@@ -305,6 +305,7 @@ class BetaPanel(BearbeitungPanel):
         for widget in (self.ziel_text, self.passt_text, self.knopf_passt, self.knopf_schneller):
             _umsetzen(widget, schruppen, alt)
         _umsetzen(self.frage_eintauchen.widget, schruppen, alt)
+        _umsetzen(self.frage_schraege.widget, schruppen, alt)  # „Wie soll die Schräge werden?“
         # Kommt Gewähltes in einer Ebene dran (schräg, oder von oben an der waagerechten Spindel),
         # sagt es der Schritt – sonst fiele das Schruppen hier still weg (Manuels Teil „tief“ an
         # der G550: der Boden wird in der Ebene „von oben“ geräumt).
@@ -3325,6 +3326,10 @@ def weiter_bearbeiten(
             "messstopp": bool(messstopp and zwei),
             "nur_bohrungen": loecher,  # nicht Bohrer, Senker, Gewinde: nur der Schlichtzug
         }
+    if loecher and zwei and "passung" in panel.bohrung.haken_felder:
+        # Zwei Schnitte mit Messen sind eine Passung (Manuel, 2026-11-28): vorbohren, wo das
+        # Loch noch zu ist, dann fräsen – auch, wo ein Bohrer mit ihrem Ø da wäre.
+        panel.bohrung.haken_felder["passung"].setChecked(True)
     if panel._beta_korrigieren:
         for block in panel.bloecke:
             if abschnitt(block) == ab and "korrektur" in block.haken_felder:

@@ -69,6 +69,9 @@ class Fase(PathOp.ObjectOp):
         neu = []
         for typ, name, text in (
             ("App::PropertyStringList", "Flaechen", tr("fa.eigenschaft.flaechen")),
+            # Große Schrägen, die der Fasenfräser „schnell“ in einer Runde macht (fase_bahn.fasen:
+            # über GROESSE) – leer in jeder älteren Operation: Sie rechnet wie vorher.
+            ("App::PropertyStringList", "GrosseFasen", tr("fa.eigenschaft.grosse")),
             ("App::PropertyLength", "Stufe", tr("fa.eigenschaft.stufe")),
             ("App::PropertyLength", "Zustellung", tr("fa.eigenschaft.zustellung")),
             ("App::PropertyLength", "Einfahrradius", tr("fa.eigenschaft.einfahrradius")),
@@ -156,6 +159,7 @@ def rechne(obj, job, modell):
         float(obj.Zustellung),
         vo.flaechen(obj),
         einfahrradius=float(obj.Einfahrradius),
+        gross=tuple(getattr(obj, "GrosseFasen", ()) or ()),
         sicher=float(obj.SafeHeight),
         sicherheit=float(obj.Sicherheitsabstand),
         gleichlauf=sp.fuer_m3(True, obj.ToolController),
@@ -180,8 +184,10 @@ def bahn_fuer(
     schritt=fb.SCHRITT,
     gleichlauf=True,
     stand=None,
+    gross=(),
 ):
-    """Die Bahn „Fase“ für Modell und Rohteil des Jobs an den Fasen unter `flaechen` („Face5“ …).
+    """Die Bahn „Fase“ für Modell und Rohteil des Jobs an den Fasen unter `flaechen` („Face5“ …);
+    die unter `gross` dürfen größer sein als fase_bahn.GROESSE.
     `sicher`: z für den Eilgang (None: Oberkante des Rohteils + Sicherheitsabstand + 3 mm);
     `stand` der Materialstand davor (None: das ganze Rohteil). ValueError mit einem Satz, wenn es
     nicht geht."""
@@ -189,7 +195,7 @@ def bahn_fuer(
     *_rohteil, z_oben = pf.rohteil_von_oben(job)
     if sicher is None:
         sicher = z_oben + sicherheit + 3.0
-    fasen = fb.fasen(form_teil, list(flaechen))
+    fasen = fb.fasen(form_teil, list(flaechen), gross)
     if not fasen:
         raise ValueError(tr("fa.fehler.keine"))
     werte = fb.Fasenwerte(
@@ -203,12 +209,15 @@ def bahn_fuer(
         einfahrradius=einfahrradius,
         sicherheit=sicherheit,
         gleichlauf=gleichlauf,
+        # Große Schrägen („schnell“): über die offenen Enden hinaus, außerhalb des Materials
+        # hinab und hinauf (fase_bahn.Fasenwerte.ueberlauf) – sonst wie bisher.
+        ueberlauf=float(form.radius) + 1.0 if gross else 0.0,
     )
     netz_nah, netz_fern = fb.netze(form_teil, fasen, toleranz)
     return fb.planen(form_teil, netz_nah, netz_fern, werte, fasen, schritt, stand)
 
 
-def vorschau(job, werkzeug, stufe, zustellung, flaechen, stand=None):
+def vorschau(job, werkzeug, stufe, zustellung, flaechen, stand=None, gross=()):
     """Die Bahn grob – für Fasen, Lagen, Zeit und ob es geht, im Assistenten: gröber vernetzt,
     weiter abgetastet. ValueError wie bahn_fuer()."""
     form, winkel, spitze = schneide_des_werkzeugs(werkzeug)
@@ -224,10 +233,11 @@ def vorschau(job, werkzeug, stufe, zustellung, flaechen, stand=None):
         toleranz=hf.VORSCHAU_TOLERANZ,
         schritt=fb.VORSCHAU_SCHRITT,
         stand=stand,
+        gross=gross,
     )
 
 
-def lege_an(job, tc, stufe=fb.STUFE, zustellung=fb.ZUSTELLUNG, name=None, flaechen=()):
+def lege_an(job, tc, stufe=fb.STUFE, zustellung=fb.ZUSTELLUNG, name=None, flaechen=(), gross=()):
     """Legt „Fase“ im Job an – ohne eigene Transaktion, die hält der Aufrufer. Tiefen und Höhen
     wie FreeCADs Operationen; die Endtiefe ist der tiefste Fuß der Fasen. Gibt die Operation
     zurück."""
@@ -248,6 +258,7 @@ def lege_an(job, tc, stufe=fb.STUFE, zustellung=fb.ZUSTELLUNG, name=None, flaech
     obj.Zustellung = zustellung
     obj.Einfahrradius = float(tc.Tool.Diameter) / 2
     obj.Flaechen = list(flaechen)
+    obj.GrosseFasen = list(gross)
     _endtiefe(obj, job)
     obj.Label = namen.eindeutig(
         obj.Document, name or tr("fa.name", werkzeug=f"T{tc.ToolNumber}"), obj
@@ -262,7 +273,8 @@ def lege_an(job, tc, stufe=fb.STUFE, zustellung=fb.ZUSTELLUNG, name=None, flaech
 def _endtiefe(obj, job):
     """Die Endtiefe: der tiefste Fuß der Fasen."""
     try:
-        fasen = fb.fasen(vs._teil(job.Model.Group), list(obj.Flaechen))
+        gross = tuple(getattr(obj, "GrosseFasen", ()) or ())
+        fasen = fb.fasen(vs._teil(job.Model.Group), list(obj.Flaechen), gross)
     except ValueError:
         return
     if fasen:

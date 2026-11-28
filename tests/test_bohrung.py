@@ -619,6 +619,27 @@ deckel = Part.makeBox(100, 80, 15).cut(
 )
 pruefe(not bb.bohrungen(deckel), f"Ringnut als Bohrung: {bb.bohrungen(deckel)}")
 pruefe(not bb.bohrungen(mit_zapfen) and bb.bohrungen(senkung), "Tasche mit Zapfen / Senkung")
+# Je Bohrungsgröße ihr Fräser (Manuel, 2026-11-28: „die 11er und die 18er … mit nem 8er oder
+# 10er fräser … und die grosse mit nem 16 fräser“): der größte bis 0,75 × Ø, mit dem die Wendel
+# geht. Am Flansch mit der Starterkiste (Ø 6, 12, 20): Ø 50 → Ø 20, Ø 18 → Ø 12, Ø 11 → Ø 6.
+kiste = [6.0, 12.0, 20.0]
+for d_loch, erwartet in ((50.0, 20.0), (18.0, 12.0), (11.0, 6.0), (6.6, None)):
+    b = bb.Bohrung("Face1", (0.0, 0.0), d_loch / 2, 20.0, 0.0, True)
+    wahl = bb.fraeser_fuer(b, kiste, 0.3)
+    pruefe(wahl == erwartet, f"Fräser für Ø {d_loch}: {wahl}, erwartet {erwartet}")
+# Seine Zahlen mit seiner Kiste (Ø 8, 10, 16): Ø 11 → Ø 8 (0,73), Ø 18 → Ø 10, Ø 50 → Ø 16.
+for d_loch, erwartet in ((11.0, 8.0), (18.0, 10.0), (50.0, 16.0)):
+    b = bb.Bohrung("Face1", (0.0, 0.0), d_loch / 2, 20.0, 0.0, True)
+    wahl = bb.fraeser_fuer(b, [8.0, 10.0, 16.0], 0.3)
+    pruefe(wahl == erwartet, f"Manuels Kiste, Ø {d_loch}: {wahl}, erwartet {erwartet}")
+# Vorbohren (Passung): durchgehend bis zum Grund; mit Boden bleibt die Spitze über ihm.
+durch_ = bb.Bohrung("Face1", (0.0, 0.0), 9.0, 20.0, 0.0, True)
+pruefe(bb.vorbohr_tiefe(durch_, 16.0, 4.8) == 0.0, "Vorbohren durch: bis zum Grund")
+sack = bb.Bohrung("Face1", (0.0, 0.0), 9.0, 20.0, 9.0, False)
+z = bb.vorbohr_tiefe(sack, 16.0, 4.8, 0.0)
+pruefe(z is not None and z - 4.8 >= 9.0 + 0.2 - 1e-9, f"Vorbohren Sack: Spitze bei {z}")
+flach = bb.Bohrung("Face1", (0.0, 0.0), 9.0, 20.0, 17.0, False)
+pruefe(bb.vorbohr_tiefe(flach, 16.0, 4.8) is None, "Vorbohren flacher Sack: lohnt nicht")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

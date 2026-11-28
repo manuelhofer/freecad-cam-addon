@@ -57,6 +57,11 @@ MATERIAL = 0.05  # mm – so viel muss über einer Lage stehen, damit es als Mat
 # OpenCascade die Kanten des Modells zurück, an Manuels Messspitzenhalter in zwei Bögen an der Naht
 # geteilt – daran scheiterte der Versatz, die oberste Lage fehlte.
 SCHNITT_INNEN = 1e-4
+# mm – so viel gibt der Überlauf über die Enden einer großen Schräge der Hüllfläche nach (_ueber_
+# das_ende): die Rundung des Rasters an der Kante, an der der Kegel genau anliegt – am Absatz
+# 0,28 mm (Hüllfläche 20,28 über der Lage 20 an der Stirn). Ob er wirklich nichts trifft, sagt
+# das Prüfen auf der Maschine („nirgends ins Teil“).
+UEBERLAUF_SPIEL = 0.3
 GLEICH = kb.GLEICH
 
 
@@ -89,6 +94,11 @@ class Fasenwerte:
     einfahrradius: float = None  # der Viertelkreis hinein und heraus; None: der Radius
     sicherheit: float = vb.SICHERHEIT  # so weit über dem Material endet der Eilgang hinab
     gleichlauf: bool = True  # das Material rechts (M3); False: links (M4)
+    # > 0: eine offene Kette ohne Viertelkreis hinein/heraus so weit (mm) über ihre Enden hinaus,
+    # wo die Hüllfläche es erlaubt – für die großen Schrägen („schnell“): Am Absatz tauchte der
+    # Fasenfräser sonst 3 mm vor dem Ende senkrecht ins Material und fuhr dort im Eilgang hinauf,
+    # 3 mm an beiden Enden blieben stehen (gemessen 2026-11-28). 0: wie bisher.
+    ueberlauf: float = 0.0
 
 
 @dataclass
@@ -120,9 +130,11 @@ class _Stand:
 # --- Fasen ------------------------------------------------------------------------------------
 
 
-def _fase(form, nummer, index=None, mit_nachbarn=True):
+def _fase(form, nummer, index=None, mit_nachbarn=True, gross=False):
     """Die Fläche `nummer` als Fase (Fase) – None, wenn sie keine ist. Ohne `mit_nachbarn` bleibt
-    `oben` leer (schneller, für ist_fase())."""
+    `oben` leer (schneller, für ist_fase()). `gross`: auch über GROESSE – eine große Schräge, die
+    der Fasenfräser „schnell“ in einer Runde macht (Manuel, 2026-11-28: „quick and dirty … einen
+    fasen fräser“)."""
     import Part
 
     flaeche = ft.flaeche(form, nummer)
@@ -134,7 +146,8 @@ def _fase(form, nummer, index=None, mit_nachbarn=True):
         return None
     bb = flaeche.BoundBox
     hoehe = bb.ZMax - bb.ZMin
-    if hoehe <= kb.NAH or hoehe > GROESSE + kb.NAH or kb.ist_wand(flaeche):
+    grenze = math.inf if gross else GROESSE + kb.NAH
+    if hoehe <= kb.NAH or hoehe > grenze or kb.ist_wand(flaeche):
         return None
     try:
         u0, u1, v0, v1 = flaeche.ParameterRange
@@ -144,7 +157,7 @@ def _fase(form, nummer, index=None, mit_nachbarn=True):
     if not 0.02 < n.z < 0.98:
         return None
     winkel = math.degrees(math.asin(min(max(n.z, -1.0), 1.0)))
-    if hoehe * math.tan(math.radians(winkel)) > GROESSE + kb.NAH:
+    if hoehe * math.tan(math.radians(winkel)) > grenze:
         return None
     unten, oben = [], []
     for kante in flaeche.Edges:
@@ -202,15 +215,16 @@ def ist_fase(form, name):
     return ergebnis
 
 
-def fasen(form, namen):
-    """[Fase] – die Fasen unter den Flächen `namen`."""
+def fasen(form, namen, gross=()):
+    """[Fase] – die Fasen unter den Flächen `namen`; die unter `gross` auch über GROESSE."""
     from . import vierachs_flaechen as vf
 
     index = ft.nummern(form)
+    grosse = set(vf.nummern(list(gross))) if gross else set()
     ergebnis = []
     for nummer in vf.nummern(namen):
         if nummer < ft.anzahl(form):
-            fase = _fase(form, nummer, index)
+            fase = _fase(form, nummer, index, gross=nummer in grosse)
             if fase is not None:
                 ergebnis.append(fase)
     return ergebnis
@@ -637,6 +651,21 @@ def _in_einem_zug(st, zuege, huelle, abstand, r_ein, knapp, ziel, w):
     st.bahnen += 1
 
 
+def _ueber_das_ende(huelle, p, t, laenge, lage, ziel):
+    """Der Punkt `laenge` (mm, negativ: rückwärts) längs `t` von `p` – wenn die Spitze auf der Lage
+    überall auf dem Weg dorthin darf (die Hüllfläche, um ÜBERLAUF_SPIEL nachgiebig); sonst None.
+    Das Spiel: Am Ende der Schräge liegt der Kegel genau auf ihrer Kante in der Stirnfläche – die
+    Hüllfläche lässt die Schräge aus, nicht diese Kante, und die Zugabe allein sperrte den Weg
+    (am Absatz 3 mm vor jedem Ende)."""
+    anzahl = max(2, int(math.ceil(abs(laenge) / 0.5)) + 1)
+    s = np.linspace(0.0, laenge, anzahl)
+    qx, qy = p[0] + s * t[0], p[1] + s * t[1]
+    spiel = huelle.zugabe + UEBERLAUF_SPIEL
+    if not bool(huelle.erlaubt(qx, qy, lage + spiel, ziel).all()):
+        return None
+    return (float(qx[-1]), float(qy[-1]))
+
+
 def _lauf(st, segmente, proben, stellen, lage, huelle, abstand, r_ein, knapp, ziel, w, kontur):
     """Ein Lauf auf einer Lage: Eilgang über den Anfang, hinab neben der Fase, tangential hinein,
     entlang, tangential heraus, hinauf."""
@@ -648,11 +677,21 @@ def _lauf(st, segmente, proben, stellen, lage, huelle, abstand, r_ein, knapp, zi
     frei = _frei(huelle, lage, ziel, abstand - kb.WAND_SPIEL, kontur)
     ein = kb._anfahrt(p0, t0, r_ein, r_ein, frei, hinein=True, frei_rechts=not w.gleichlauf)
     aus = kb._anfahrt(p1, t1, r_ein, r_ein, frei, hinein=False, frei_rechts=not w.gleichlauf)
-    _hinab(st, ein.aussen if ein is not None else p0, knapp, lage, w)
+    vor = nach = None
+    if w.ueberlauf > 0 and not kontur.geschlossen:
+        vor = None if ein is not None else _ueber_das_ende(huelle, p0, t0, -w.ueberlauf, lage, ziel)
+        nach = None if aus is not None else _ueber_das_ende(huelle, p1, t1, w.ueberlauf, lage, ziel)
+    _hinab(st, ein.aussen if ein is not None else (vor or p0), knapp, lage, w)
     punkte = st.punkte
     if ein is not None:
         st.laenge += kb._anfahrt_punkte(punkte, ein, lage, hinein=True)
+    if vor is not None:  # im Vorschub vom Überlauf an den Anfang der Kette
+        st.laenge += math.hypot(p0[0] - vor[0], p0[1] - vor[1])
+        punkte.append(bn.Punkt(False, p0[0], p0[1], lage))
     st.laenge += kb._bahnpunkte(punkte, segmente, proben, stellen, lage, False, 1.0, abstand)
+    if nach is not None:
+        st.laenge += math.hypot(nach[0] - punkte[-1].x, nach[1] - punkte[-1].y)
+        punkte.append(bn.Punkt(False, nach[0], nach[1], lage))
     if aus is not None:
         st.laenge += kb._anfahrt_punkte(punkte, aus, lage, hinein=False)
     letzter = punkte[-1]

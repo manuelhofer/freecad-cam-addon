@@ -758,6 +758,43 @@ def groesster_durchmesser(radius, aufmass=0.0):
     return 2.0 * (radius - max(aufmass, 0.0)) / (1.0 + HELIX_MIN)
 
 
+# × Bohrungs-Ø: so groß wählt „Bohrung fräsen“ den Fräser je Bohrung höchstens, solange einer da
+# ist (fraeser_fuer). Manuel, 2026-11-28: „die 11er und die 18er … mit nem 8er oder 10er fräser
+# … und die grosse mit nem 16 fräser“ – Ø 8 in Ø 11 sind 0,73, Ø 10 in Ø 18 0,56, Ø 16 in Ø 50
+# 0,32. Darüber bleibt für die Wendel kaum Platz (HELIX_MIN: mit 0,3 Aufmaß höchstens 0,78 in
+# Ø 11), und der Span wird ungleich; der Rest der Kiste darf es dann trotzdem sein.
+FRAESER_ANTEIL = 0.75
+
+
+def fraeser_fuer(b, durchmesser, aufmass=0.0, helix_min=HELIX_MIN):
+    """Der Fräser-Ø unter `durchmesser` (mm), mit dem „Bohrung fräsen“ die Bohrung `b` fräst: der
+    größte bis FRAESER_ANTEIL × Bohrungs-Ø, mit dem die Wendel geht (passt) – ist keiner so klein,
+    der kleinste, der überhaupt passt. None, wenn keiner passt."""
+    passen = [d for d in durchmesser if d > 0 and passt(b, d / 2.0, aufmass, helix_min)]
+    if not passen:
+        return None
+    knapp = [d for d in passen if d <= FRAESER_ANTEIL * 2.0 * b.radius + GLEICH]
+    return max(knapp) if knapp else min(passen)
+
+
+# mm: so weit über ihrem Grund (plus Aufmaß) bleibt die Spitze eines Vorbohrers in einer Bohrung
+# mit Boden – der Grund gehört dem Fräser, die Spitze darf nie hinein (Fertigteil nie beschädigen).
+VORBOHREN_UEBER_GRUND = 0.2
+
+
+def vorbohr_tiefe(b, durchmesser, spitze, aufmass_boden=0.0):
+    """z, bis zu dem ein Vorbohrer mit `durchmesser` (mm) und der Spitzenlänge `spitze` (mm) in
+    die Bohrung `b` bohrt – mit vollem Durchmesser (die Spitze darunter, wie
+    bohren.an_stellen_anlegen): durchgehend bis zum Grund, sonst so, dass die Spitze
+    VORBOHREN_UEBER_GRUND über Grund und Aufmaß bleibt. None, wenn das nicht tiefer als ihre
+    Oberkante reicht (dort lohnt kein Vorbohren)."""
+    if b.durch:
+        z = b.z_unten
+    else:
+        z = b.z_unten + max(aufmass_boden, 0.0) + VORBOHREN_UEBER_GRUND + spitze
+    return z if z < b.z_oben - GLEICH else None
+
+
 def planen(werte, liste, stand=None):
     """Die Bahn „Bohrung fräsen“ (Bohrbahn) für die Bohrungen `liste` ([Bohrung]) mit den
     Werten `werte`. `stand` (materialstand.Materialstand): was die Operationen davor übrig
