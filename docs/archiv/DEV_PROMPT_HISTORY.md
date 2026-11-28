@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-10 freivorschub-im-material-raeumen
+
+### EINGELESEN
+- Erster Fund der Bahn-Durchsicht (Workflow, Schwere „Sicherheit“): Am Lagersitz fuhr der letzte Ring des
+  Räumens (T1 Ø 12, Bohrung Ø 62) auf zwei Teilbögen mit dem Freivorschub F 10000 durch 1,5–1,8 mm Rest bei
+  20 mm Tiefe – 68 mm Weg.
+
+### GEÄNDERT
+- freiwege._fenster: Der Ausschnitt für die Nebenrechner nimmt jeden Bogen mit seinem ganzen Kreis. Bisher
+  nur die Enden der Sätze – was bei einem Dreiviertelbogen außerhalb lag, galt als „neben dem Rohteil“,
+  also frei. Auf einem Kern gerechnet war es richtig; der Fehler bestand, seit die Freiwege verteilt
+  rechnen. Vorab aus dem Zweig „bahnen“ übernommen (Commit 1c2124a0).
+
+### GEPRÜFT
+test_freiwege (neuer Fall), test_goldene_bahnen, test_testteil, test_pruefstand – grün. Nachgemessen vom
+Bauer: 0 mm Freivorschub im Material, Weg sonst gleich.
+
+### OFFEN
+- Rest der Durchsicht nach dem Gegenprüfer.
 ## P-2026-11-28-09 fasenfraeser-plateau-eckenradius
 
 ### EINGELESEN
