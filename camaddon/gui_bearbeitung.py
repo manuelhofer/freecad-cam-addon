@@ -9800,11 +9800,11 @@ class BearbeitungPanel:
 
     def _schraege_verteilen(self, form):
         """Wer die offenen Schrägen bekommt: „schnell“ – vorgefräst wie „schön“ (3D-Schruppen),
-        fertig macht sie der Block „Fase“ (Fasenfräser) statt des 3D-Schlichtens; „schön“ die 3D-Blöcke;
-        „gekippt“ die gekippte Aufspannung (_schraege, wie bis 0.398). Ohne das Vorfräsen tauchte
-        der Fasenfräser am Absatz 12 mm senkrecht ins Volle und nahm die ganze Schräge in einem
-        Zug (gemessen 2026-11-28: „senkrecht ins Material“) – das Fertigteil traf er nicht, aber
-        so fährt niemand."""
+        fertig macht sie der Block „Fase“ (Fasenfräser) statt des 3D-Schlichtens; „schön“ die
+        3D-Blöcke; „gekippt“ die gekippte Aufspannung (_schraege, wie bis 0.398). Ohne das Vorfräsen
+        tauchte der Fasenfräser am Absatz 12 mm senkrecht ins Volle und nahm die ganze Schräge in
+        einem Zug (gemessen 2026-11-28: „senkrecht ins Material“) – das Fertigteil traf er nicht,
+        aber so fährt niemand."""
         offen = frozenset(self._schraege_offen(form))
         schnell = bool(offen) and self._schraeg_weg(form) == "schnell"
         self.fase.s.gross = offen if schnell else frozenset()

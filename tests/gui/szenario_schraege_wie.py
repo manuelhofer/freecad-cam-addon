@@ -1,13 +1,14 @@
-# „Wie soll die Schräge werden?“ an der 3-Achs-Fräse (Manuel, 2026-11-28: „ich für meinen teil
-# würde es mit dem 12er fräser vorfräsen wollen und dann mit der kugel wegen der oberfläche abzeilen
-# … aber wenn das ganze quick and dirty sein darf .. würde ich denke ich einen fasen fräser
-# nehmen“). Klotz 100 × 60 × 30 mit einem Absatz auf z 20, davor eine Schräge 45° 10 × 10 von der
-# Oberseite hinab auf ihn; Starterkiste und eine Kugel Ø 10. „Alles vorschlagen“: Die Frage steht da, „Schön“ gewählt – 3D-Schruppen mit dem Schaftfräser,
-# 3D-Schlichten mit der Kugel; „Schnell“ grau mit dem Knopf „Fasenfräser 90° Ø 25 anlegen“, „Gekippt
-# spannen“: eigene Aufspannung. Ein Klick auf den Knopf: der Fasenfräser ist da, „Schnell“ gewählt,
-# der Block „Fase“ macht die Schräge in einer Runde, schneller als „schön“, die 3D-Blöcke nicht.
-# „Gekippt spannen“: Die Schräge kommt in einer eigenen Ebene dran. Zurück auf „Schnell“, „Anlegen“:
-# „Fase T…“ mit Bahn. Bilder: 1_schoen, 2_schnell, 3_gekippt, 4_angelegt.
+# „Wie soll die Schräge werden?“ an der 3-Achs-Fräse (Manuel, 2026-11-28: „ich für meinen teil würde
+# es mit dem 12er fräser vorfräsen wollen und dann mit der kugel wegen der oberfläche abzeilen …
+# aber wenn das ganze quick and dirty sein darf .. würde ich denke ich einen fasen fräser nehmen“).
+# Klotz 100 × 60 × 30 mit einem Absatz auf z 20, davor eine Schräge 45° 10 × 10 von der Oberseite
+# hinab auf ihn; Starterkiste und eine Kugel Ø 10. „Alles vorschlagen“: Die Frage steht da, „Schön“
+# gewählt – 3D-Schruppen mit dem Schaftfräser, 3D-Schlichten mit der Kugel; „Schnell“ grau mit dem
+# Knopf „Fasenfräser 90° Ø 25 anlegen“, „Gekippt spannen“: eigene Aufspannung. Ein Klick auf den
+# Knopf: der Fasenfräser ist da, „Schnell“ gewählt, der Block „Fase“ macht die Schräge in einer
+# Runde, schneller als „schön“, die 3D-Blöcke nicht. „Gekippt spannen“: Die Schräge kommt in einer
+# eigenen Ebene dran. Zurück auf „Schnell“, „Anlegen“: „Fase T…“ mit Bahn. Bilder: 1_schoen,
+# 2_schnell, 3_gekippt, 4_angelegt.
 # ZEITLIMIT: 1200
 import FreeCAD
 import FreeCADGui as Gui

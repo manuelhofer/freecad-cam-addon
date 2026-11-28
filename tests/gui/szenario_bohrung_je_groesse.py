@@ -6,8 +6,8 @@
 # bohrt die vier Ø 11 (der Bohrer ist da), „Bohrung fräsen“ fräst den Rest je Größe mit seinem
 # Fräser – die Ø 40 mit dem Ø 20, die Senkungen mit dem Ø 12; die Zeile nennt beide. „Passung“
 # angehakt: „Bohren“ gibt ab, alle neun fräst „Bohrung fräsen“, vorher bohren Ø 16 und Ø 10 vor.
-# „Anlegen“: Vorbohren, dann je Fräser eine „Bohrung fräsen T…“, alle mit Bahn. Bilder: 1_je_groesse,
-# 2_passung, 3_angelegt.
+# „Anlegen“: Vorbohren, dann je Fräser eine „Bohrung fräsen T…“, alle mit Bahn. Bilder:
+# 1_je_groesse, 2_passung, 3_angelegt.
 # ZEITLIMIT: 900
 import FreeCAD
 import FreeCADGui as Gui
