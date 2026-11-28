@@ -12,6 +12,28 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-28-16 antwort-tnut-hals-leergang
+
+### EINGELESEN
+- Manuel, 2026-11-28, zur Frage „T-Nut: wie soll der Hals gefräst werden?“ (Hals 12 breit, 14 tief, Ø 12):
+  „14 tief auf einmal wird er nicht packen... Aber gibt dem User doch die Entscheidung an die Hand denken
+  mehrere Durchgänge sind sinnvoll aber ich denke auch mit kleinem Fräser und hin und herfahren ist sinnvoll
+  vor allem wenn's passen muss kann man das mit Aufmaß erstmal fahren dann messen dann aufnfetig mass
+  fahren... Wichtig bei sowas ist finde ich immer das man einen auf maximal schneiden tiefe eine Leergang
+  fahren kann bei dem Mass was man messen will .. weißt du wie ich neine“.
+- Meine Deutung: „Leergang“ = vor dem Messen ein Zug auf voller Schneidentiefe an genau dem Maß, das gemessen
+  wird (die Wand hat nach den Zustellungen Stufen, der Fräser drückt weg) – dann messen, dann Fertigmaß.
+
+### GEÄNDERT
+- Nur Doku: Frage aus OFFENE_FRAGEN heraus. Gebaut wird es im Workflow „nut-wege“ (Frage „Wie soll die Nut
+  werden?“: passender Fräser in Zustellungen / kleinerer Fräser mit Aufmaß, Leergang, Messstopp, Fertigmaß;
+  nie in einem Zug voll tiefer, als der Fräser als Vollnut darf).
+
+### GEPRÜFT
+Nur Doku.
+
+### OFFEN
+- Workflow „nut-wege“.
 ## P-2026-11-28-15 durchsicht-runde-2
 
 ### EINGELESEN
