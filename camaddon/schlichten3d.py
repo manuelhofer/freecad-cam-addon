@@ -603,11 +603,29 @@ def bahn_fuer(
         davor=davor,
         gleichlauf=gleichlauf,
     )
+    rinne_ = sb.rinne(form_teil, list(flaechen)) if umlauf and davor is None else None
+    if rinne_ is not None:
+        # Eine Kugel mit dem Radius der Kehlnut: einmal längs durch (sb.durchfahren).
+        if sb.passt_in_die_rinne(form, rinne_):
+            return sb.durchfahren(
+                rinne_, replace(werte, rohteil=tuple(_rohteil)), float(stufen or 0.0)
+            )
+        if not form.nur_kugel and stufen and stufen > 0:
+            # Ein Schaft- oder Torusfräser fräst die Rinne vor (sb.vorfraesen) – für die Kugel
+            # mit ihrem Radius, die danach einmal durchfährt.
+            return sb.vorfraesen(rinne_, replace(werte, rohteil=tuple(_rohteil)), float(stufen))
+        werte = replace(werte, gerade_enden=True)
     fertig = sb.planen(form_teil, list(flaechen), werte, toleranz)
     if stufen and stufen > 0:
         # In Zustellungen parallel zur Fläche (sb.in_stufen) – entlang der Schräge statt Lagen.
+        # In einer Kehlnut je Stufe eine Lage tiefer (sb._in_lagen): parallel zur Fläche passte
+        # der dickere Fräser nicht hinein.
         return sb.in_stufen(
-            lambda w_: sb.planen(form_teil, list(flaechen), w_, toleranz), werte, fertig, stufen
+            lambda w_: sb.planen(form_teil, list(flaechen), w_, toleranz),
+            werte,
+            fertig,
+            stufen,
+            lagen=rinne_ is not None,
         )
     return fertig
 
