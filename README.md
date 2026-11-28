@@ -8,6 +8,8 @@ the Addon Manager and “Check for updates” install `main`.
 
 ## Deutsch
 
+- 2026-11-28 – [Wochen-Update: Schrägen entlang fahren, jede Bahn mit dem Blick des Fräsers, Kehlnut, Querbohrungen am Drehteil entgraten (0.412.0)](post_281126_19_wochenupdate/de.md)
+- 2026-11-21 – [Wochen-Update: Dichtnut hobeln, 4. Achse an der 3-Achs-Fräse, Kurvennut im Rohr, Nullpunkte wie in der Werkstatt (0.389.0)](post_211126_13_wochenupdate/de.md)
 - 2026-11-15 – [Wochen-Update: zeigen statt sagen, schnelleres 3D-Schruppen, Ringnuten hinter der Kante, Messen mit Leerfahrten (0.373.0)](post_151126_10_wochenupdate/de.md)
 - 2026-11-08 – [Wochen-Update: Bearbeitung in Schritten ist Standard, weniger Luftfräsen, Wendeplattenbohrer (0.350.3)](post_081126_10_wochenupdate/de.md)
 - 2026-11-06 – [Wochen-Update: Neuigkeiten auf GitHub, Begriffe wie FreeCAD CAM, Halterdaten (0.345.8)](post_061126_10_wochenupdate/de.md)
@@ -19,6 +21,8 @@ the Addon Manager and “Check for updates” install `main`.
 
 ## English
 
+- 2026-11-28 – [Weekly update: cutting along slopes, every toolpath seen with a machinist's eye, round-bottom grooves, deburring cross holes on turned parts (0.412.0)](post_281126_19_wochenupdate/en.md)
+- 2026-11-21 – [Weekly update: planing seal grooves, 4th axis on a 3-axis mill, cam grooves in a tube, shop-style zero points (0.389.0)](post_211126_13_wochenupdate/en.md)
 - 2026-11-15 – [Weekly update: show instead of tell, faster 3D roughing, ring grooves behind the edge, measuring with spring passes (0.373.0)](post_151126_10_wochenupdate/en.md)
 - 2026-11-08 – [Weekly update: step-by-step machining is now the default, less air cutting, indexable drills (0.350.3)](post_081126_10_wochenupdate/en.md)
 - 2026-11-06 – [Weekly update: news on GitHub, FreeCAD CAM terms, holder data (0.345.8)](post_061126_10_wochenupdate/en.md)
