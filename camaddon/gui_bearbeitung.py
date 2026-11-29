@@ -13969,8 +13969,10 @@ class BearbeitungPanel:
             return reihe  # schruppen zuerst: es steht schon am Anfang des Schlichtens
         # Schruppen – messen – schlichten (Manuel, 2026-10-17): hinter alles, was Wände schruppt –
         # auch hinter die Kontur (am C-Ring kam sie nach Messstopp und Schlichten, W-034).
+        # Auch hinter eine Nut ohne Aufmaß („passender Fräser“, seit 0.413.0 vorbelegt): Sie schruppt
+        # in voller Breite – davor stand „Wände schlichten“ vor der Nut (szenario_ring_vorn).
         quellen = [self.raeumen, self.restraeumen, self.kontur]
-        if self.nut.aktiv() and self._nut_laesst_aufmass():
+        if self.nut.aktiv():
             quellen.append(self.nut)
         quellen = [b for b in quellen if b in reihe and b.aktiv()]
         if quellen:

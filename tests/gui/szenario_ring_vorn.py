@@ -4,7 +4,8 @@
 # längs der Achse schaut und in „Bearbeitung“ von vorn gehört; der Verweis öffnet „Bearbeitung“
 # auf dem Stangen-Job. Die Kiste hat T1 (Ø 4, radial) und T2 (Ø 10 im axialen Halter): Von vorn
 # fräst nur T2. „Alles aus dieser Aufspannung“ – Räumen über alles bis durch (außen herum, die
-# Schlitze, die Bohrung), die Nuten auf der Stirn, Messstopp, Wände schlichten; kein Zickzack
+# Schlitze, die Bohrung), die Nuten auf der Stirn (passender Fräser, ohne Messstopp), Wände
+# schlichten; kein Zickzack
 # beim Einfahren (Spezifikation Strategien, Abschnitt 5).
 # ZEITLIMIT: 900
 import contextlib
@@ -155,7 +156,10 @@ def schritte(h):
     namen = [o.Label for o in neue]
     print(ascii(f"Operationen: {namen}"))
     h.pruefe(
-        namen == ["Räumen T2", "Nut T2", "Messstopp", "Wände schlichten T2"],
+        # Seit 0.413.0 („Wie soll die Nut werden?“): T2 Ø 10 passt in die Nut 10,05 – „Passender
+        # Fräser“, die Nut ohne Aufmaß fertig, also kein Messstopp für sie; „Wände schlichten“
+        # trotzdem hinter der Nut (schruppen vor schlichten, 0.435.4).
+        namen == ["Räumen T2", "Nut T2", "Wände schlichten T2"],
         f"Operationen: {namen}",
     )
     from camaddon import pruefstand as ps
