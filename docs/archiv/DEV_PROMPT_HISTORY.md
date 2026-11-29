@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-12 rechenkern-programme-mit-halter
+
+### GEÄNDERT
+- Die beiliegenden Programme (Linux, Windows) kennen Rechnung 5 – die Halterprüfung läuft damit bei jedem
+  Nutzer über den Kern. Eingelegt mit scripts/kern_ausliefern.sh; Herkunft: camaddon/bin/README.md.
+
+### GEPRÜFT
+Beide Programme melden die Rechnungen 1 bis 5 (Windows unter Wine). test_kern und test_vierachs_halter mit dem
+beiliegenden Kern grün.
 ## P-2026-11-29-11 rechenkern-halterpruefung
 
 ### EINGELESEN
