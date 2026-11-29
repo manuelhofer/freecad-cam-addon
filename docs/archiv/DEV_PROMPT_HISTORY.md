@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-15 kern-schnitt-ausgeliefert-vorwaermen
+
+### GEÄNDERT
+- Beiliegende Programme (Lauf 46229563098) kennen Rechnung 6 – die Gewinde-Erkennung an STL-Körpern läuft
+  damit bei jedem Nutzer im Kern.
+- **Der Pool wärmt höchstens 4 Nebenrechner vor** (`nebenrechner.VORWAERMEN`); weitere startet er, sobald
+  Aufträge für sie anstehen. Vorher startete das Öffnen des 4-Achs-Assistenten gleich alle.
+
+### GEPRÜFT
+test_kern (Schnitte Kern gegen OpenCascade an einem Gewinde-Körper aus Dreiecken, schräge Ebenen: gleich auf
+10⁻⁶ mm), test_nebenrechner – grün. szenario_vierachs_stl (Geist bis „Anlegen“): 105 s (vorher 118 s, ohne
+Kern 440 s), höchstens 5,4 GB (vorher 7,8), Rechenzeit der Nebenrechner 188 s (vorher 323 s); die
+Gewinde-Erkennung kommt in der Liste nicht mehr vor.
 ## P-2026-11-29-14 rechenkern-schnitt-gewinde
 
 ### EINGELESEN

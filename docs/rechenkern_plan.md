@@ -217,6 +217,11 @@ Dreiecksflächen, 17 s je Ebene – erledigt mit Rechnung 6), Schruppvorschau 63
 Nebenrechner, Rest nach dem Schruppen (`voxelstange.stueck`) 31 s, Werkzeugdaten vorbereiten 31 s.
 Im Mittel arbeiten 3,3 Nebenrechner zugleich, höchstens 7.
 
+**Nach Rechnung 6 und begrenztem Vorwärmen (0.424.0):** Geist 105 s (ohne Kern 440 s), höchstens 5,4 GB,
+188 Rechensekunden auf den Nebenrechnern. Größte Posten jetzt: `vierachs_vorschau.schruppen` 63 s (ein
+Auftrag, der längste Weg), `voxelstange.stueck` 32 s, `werkzeugkiste_datei.vorbereiten` 31 s (nur beim
+ersten Start mit frischem Profil), `vierachs_bahn.zusammen_quer_kette` 11 s.
+
 **Als Nächstes, in dieser Reihenfolge**
 
    Gemessen an der Rechnung selbst (Geist, 200 000 Stellungen in 20 000 Richtungen – der Fall
