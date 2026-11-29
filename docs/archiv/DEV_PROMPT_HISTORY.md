@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-09 rechenkern-programme-mit-stellungen
+
+### GEÄNDERT
+- Die beiliegenden Programme (Linux, Windows) kennen Rechnung 4 – die Hüllfläche je Stellung der
+  4-Achs-Bearbeitung läuft damit bei jedem Nutzer über den Kern. Eingelegt mit scripts/kern_ausliefern.sh;
+  Herkunft und Prüfsummen: camaddon/bin/README.md.
+
+### GEPRÜFT
+Beide Programme melden die Rechnungen 1 bis 4 (Windows unter Wine). test_kern und test_goldene_bahnen mit dem
+beiliegenden Kern grün.
+
+### OFFEN
+- Gewinn im Fenster am Geist messen und Manuel zeigen (docs/rechenkern_plan.md, Abschnitt 7, Punkt 1).
 ## P-2026-11-29-08 rechenkern-stellungen-4achs
 
 ### EINGELESEN
