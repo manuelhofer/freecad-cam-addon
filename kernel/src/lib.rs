@@ -5,7 +5,7 @@
 //!
 //! * **from Rust** – use this crate: [`dropcutter::run`], [`stock::HeightField`],
 //!   [`raster::run`], [`poses::run`], [`capsules::run`],
-//!   [`section::run`], [`voxelbar::run`]
+//!   [`section::run`], [`voxelbar::run`], [`coverage::run`], [`sweep::run`], [`contour::run`]
 //! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
 //!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
 //!   static library
@@ -14,6 +14,13 @@
 //!   addon uses, because it needs no matching Python version and cannot crash FreeCAD
 //!
 //! See `README.md` for the reasons behind the design.
+
+// Two lints are off on purpose:
+// * `!(x > 0.0)` instead of `x <= 0.0` is how this crate rejects NaN together with the bad
+//   values – the negated form is the correct one for floats, not a style slip.
+// * `chunks_exact(3)` over flat arrays of triples reads as what the wire format is; the newer
+//   `as_chunks` gives the same code and would only churn every parser.
+#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::chunks_exact_to_as_chunks)]
 
 pub mod capsules;
 pub mod contour;

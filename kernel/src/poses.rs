@@ -92,7 +92,14 @@ fn place(points: &[[f64; 3]], corners: &[u32]) -> Place {
     }
     let (u, v) = ((low[1] + high[1]) / 2.0, (low[2] + high[2]) / 2.0);
     let radius = (high[1] - low[1]).hypot(high[2] - low[2]) / 2.0;
-    Place { a_from: low[0], a_to: high[0], u, v, radius, far: u.hypot(v) + radius }
+    Place {
+        a_from: low[0],
+        a_to: high[0],
+        u,
+        v,
+        radius,
+        far: u.hypot(v) + radius,
+    }
 }
 
 /// The grid of one sector: cells over (a, y); an element is listed in every cell its
@@ -184,7 +191,12 @@ impl Mesh<'_> {
             .map(|p| {
                 let y = p.v * cos - p.u * sin;
                 let wide = p.radius + p.far * half;
-                (self.a_cell(p.a_from), self.a_cell(p.a_to), y_cell(y - wide), y_cell(y + wide))
+                (
+                    self.a_cell(p.a_from),
+                    self.a_cell(p.a_to),
+                    y_cell(y - wide),
+                    y_cell(y + wide),
+                )
             })
             .collect();
         let mut sizes = vec![0u32; self.n_a * n_y + 1];
@@ -220,7 +232,14 @@ impl Mesh<'_> {
             let cell = &mut members[offsets[c] as usize..offsets[c + 1] as usize];
             cell.sort_unstable_by(|&x, &y| bound[y as usize].total_cmp(&bound[x as usize]));
         }
-        Grid { y_start, n_y, offsets, members, first, bound }
+        Grid {
+            y_start,
+            n_y,
+            offsets,
+            members,
+            first,
+            bound,
+        }
     }
 }
 
@@ -256,8 +275,14 @@ pub fn base(points: Vec<[f64; 3]>, triangles: Vec<[u32; 3]>) -> Option<PoseBase>
         elements.push(Element::Point(index));
         places.push(place(&points, &[index]));
     }
-    let a_start = places.iter().map(|p| p.a_from).fold(f64::INFINITY, f64::min);
-    let a_end = places.iter().map(|p| p.a_to).fold(f64::NEG_INFINITY, f64::max);
+    let a_start = places
+        .iter()
+        .map(|p| p.a_from)
+        .fold(f64::INFINITY, f64::min);
+    let a_end = places
+        .iter()
+        .map(|p| p.a_to)
+        .fold(f64::NEG_INFINITY, f64::max);
     let far = places.iter().map(|p| p.far).fold(0.0, f64::max);
     let longest = places.iter().map(|p| p.a_to - p.a_from).fold(0.0, f64::max);
     Some(PoseBase {
@@ -300,8 +325,10 @@ fn pose(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
         return NO_HIT;
     }
     let (ia0, ia1) = (mesh.a_cell(a0 - reach), mesh.a_cell(a0 + reach));
-    let y_cell = |y: f64| (((y - grid.y_start) / mesh.cell).floor().max(0.0) as usize).min(grid.n_y - 1);
-    if centre - reach > grid.y_start + mesh.cell * grid.n_y as f64 || centre + reach < grid.y_start {
+    let y_cell =
+        |y: f64| (((y - grid.y_start) / mesh.cell).floor().max(0.0) as usize).min(grid.n_y - 1);
+    if centre - reach > grid.y_start + mesh.cell * grid.n_y as f64 || centre + reach < grid.y_start
+    {
         return NO_HIT;
     }
     let (iy0, iy1) = (y_cell(centre - reach), y_cell(centre + reach));
@@ -355,7 +382,11 @@ fn element_contact(
     }
     let local = |i: u32| -> [f64; 3] {
         let p = mesh.points[i as usize];
-        [p[0] - a0, p[2] * cos - p[1] * sin - q, p[1] * cos + p[2] * sin]
+        [
+            p[0] - a0,
+            p[2] * cos - p[1] * sin - q,
+            p[1] * cos + p[2] * sin,
+        ]
     };
     match mesh.elements[m] {
         Element::Triangle(index) => {
@@ -385,8 +416,16 @@ fn pose_scan(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
     let reach = profile.radius + SEAM;
     let (by_a, longest) = mesh.by_a.get_or_init(|| {
         let mut order: Vec<u32> = (0..mesh.places.len() as u32).collect();
-        order.sort_unstable_by(|&x, &y| mesh.places[x as usize].a_from.total_cmp(&mesh.places[y as usize].a_from));
-        let longest = mesh.places.iter().map(|p| p.a_to - p.a_from).fold(0.0, f64::max);
+        order.sort_unstable_by(|&x, &y| {
+            mesh.places[x as usize]
+                .a_from
+                .total_cmp(&mesh.places[y as usize].a_from)
+        });
+        let longest = mesh
+            .places
+            .iter()
+            .map(|p| p.a_to - p.a_from)
+            .fold(0.0, f64::max);
         (order, longest)
     });
     // Elements starting in [a0 − reach − longest, a0 + reach] can reach the tool.
@@ -410,7 +449,10 @@ fn pose_scan(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
 /// Contact inside a triangle: the point where the tool face is parallel to its plane.
 #[inline]
 fn inside_of_triangle(profile: &Profile, a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
-    let (e1, e2) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+    let (e1, e2) = (
+        [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+    );
     let det = e1[0] * e2[1] - e1[1] * e2[0];
     // The normal's part along the tool axis is `det`; compare it with the whole normal.
     let n0 = e1[1] * e2[2] - e1[2] * e2[1];
@@ -424,7 +466,11 @@ fn inside_of_triangle(profile: &Profile, a: [f64; 3], b: [f64; 3], c: [f64; 3]) 
     let g1 = (e2[2] * e1[0] - e1[2] * e2[0]) * inv;
     let slope = g0.hypot(g1);
     let rho = profile.contact_rho(slope);
-    let (o0, o1) = if slope > 0.0 { (rho * g0 / slope, rho * g1 / slope) } else { (0.0, 0.0) };
+    let (o0, o1) = if slope > 0.0 {
+        (rho * g0 / slope, rho * g1 / slope)
+    } else {
+        (0.0, 0.0)
+    };
     // The contact point, relative to corner a.
     let (d0, d1) = (o0 - a[0], o1 - a[1]);
     let s = (d0 * e2[1] - d1 * e2[0]) * inv;
@@ -545,8 +591,14 @@ mod tests {
 
     fn flat(radius: f64) -> Profile {
         Profile::new(vec![Segment {
-            kind: Kind::Flat, rho_from: 0.0, rho_to: radius, z_from: 0.0, z_to: 0.0,
-            centre_rho: 0.0, centre_z: 0.0, radius: 0.0,
+            kind: Kind::Flat,
+            rho_from: 0.0,
+            rho_to: radius,
+            z_from: 0.0,
+            z_to: 0.0,
+            centre_rho: 0.0,
+            centre_z: 0.0,
+            radius: 0.0,
         }])
         .unwrap()
     }

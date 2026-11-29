@@ -55,10 +55,18 @@ impl Capsule {
     /// addon, so both agree to the last bit.
     #[inline]
     fn distance2(&self, p: [f64; 3]) -> f64 {
-        let d = [p[0] - self.from[0], p[1] - self.from[1], p[2] - self.from[2]];
+        let d = [
+            p[0] - self.from[0],
+            p[1] - self.from[1],
+            p[2] - self.from[2],
+        ];
         let dot = d[0] * self.along[0] + d[1] * self.along[1] + d[2] * self.along[2];
         let t = (dot / self.square).clamp(0.0, 1.0);
-        let e = [d[0] - t * self.along[0], d[1] - t * self.along[1], d[2] - t * self.along[2]];
+        let e = [
+            d[0] - t * self.along[0],
+            d[1] - t * self.along[1],
+            d[2] - t * self.along[2],
+        ];
         e[0] * e[0] + e[1] * e[1] + e[2] * e[2]
     }
 }
@@ -77,7 +85,10 @@ impl Search<'_> {
     fn fails(&self, t: &[[f64; 3]; 3], depth: u32) -> bool {
         let cx = (t[0][0] + t[1][0] + t[2][0]) / 3.0;
         let cy = (t[0][1] + t[1][1] + t[2][1]) / 3.0;
-        let key = ((cx / self.cell).floor() as i64, (cy / self.cell).floor() as i64);
+        let key = (
+            (cx / self.cell).floor() as i64,
+            (cy / self.cell).floor() as i64,
+        );
         let Some(list) = self.grid.get(&key) else {
             return true; // no capsule near: uncut
         };
@@ -98,7 +109,11 @@ impl Search<'_> {
         }
         let [a, b, c] = *t;
         let mid = |p: [f64; 3], q: [f64; 3]| {
-            [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0, (p[2] + q[2]) / 2.0]
+            [
+                (p[0] + q[0]) / 2.0,
+                (p[1] + q[1]) / 2.0,
+                (p[2] + q[2]) / 2.0,
+            ]
         };
         let (ab, bc, ca) = (mid(a, b), mid(b, c), mid(c, a));
         [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
@@ -129,8 +144,13 @@ pub fn run(job: &CoverageJob) -> Vec<f64> {
         .iter()
         .map(|s| {
             let along = [s[3] - s[0], s[4] - s[1], s[5] - s[2]];
-            let square = (along[0] * along[0] + along[1] * along[1] + along[2] * along[2]).max(1e-20);
-            Capsule { from: [s[0], s[1], s[2]], along, square }
+            let square =
+                (along[0] * along[0] + along[1] * along[1] + along[2] * along[2]).max(1e-20);
+            Capsule {
+                from: [s[0], s[1], s[2]],
+                along,
+                square,
+            }
         })
         .collect();
     let grid = grid(&job.segments, job.cell, job.reach);
@@ -154,7 +174,16 @@ mod tests {
     use super::*;
 
     fn job(cells: Vec<[[f64; 3]; 3]>, segments: Vec<[f64; 6]>) -> CoverageJob {
-        CoverageJob { threads: 0, cells, segments, cell: 0.5, reach: 2.0, covered: 1.998, lift: 0.0, max_depth: 6 }
+        CoverageJob {
+            threads: 0,
+            cells,
+            segments,
+            cell: 0.5,
+            reach: 2.0,
+            covered: 1.998,
+            lift: 0.0,
+            max_depth: 6,
+        }
     }
 
     #[test]
@@ -175,7 +204,10 @@ mod tests {
     fn cell_between_two_paths_is_split() {
         // Two parallel rows 1 mm apart; a cell spanning both is held by neither alone.
         let t = [[0.0, -0.9, 0.0], [0.5, 1.9, 0.0], [-0.5, 1.9, 0.0]];
-        let rows = vec![[-5.0, 0.0, 1.0, 5.0, 0.0, 1.0], [-5.0, 1.0, 1.0, 5.0, 1.0, 1.0]];
+        let rows = vec![
+            [-5.0, 0.0, 1.0, 5.0, 0.0, 1.0],
+            [-5.0, 1.0, 1.0, 5.0, 1.0, 1.0],
+        ];
         let r = run(&job(vec![t], rows));
         assert_eq!(r, vec![0.0]);
     }

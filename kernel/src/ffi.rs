@@ -9,14 +9,14 @@
 
 use crate::capsules::{self, CapsulesJob};
 use crate::coverage::{self, CoverageJob};
-use crate::sweep::{self, SweepJob};
 use crate::dropcutter::{self, DropCutterJob};
 use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
 use crate::section::{self, SectionJob};
-use crate::voxelbar::{self, VoxelBarJob};
 use crate::stock::{HeightField, Move};
+use crate::sweep::{self, SweepJob};
+use crate::voxelbar::{self, VoxelBarJob};
 use std::os::raw::c_char;
 
 pub const CAM_KERNEL_OK: i32 = 0;
@@ -59,7 +59,12 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter(
     threads: u32,
     out: *mut f64,
 ) -> i32 {
-    if points.is_null() || triangles.is_null() || rows.is_null() || segments.is_null() || out.is_null() {
+    if points.is_null()
+        || triangles.is_null()
+        || rows.is_null()
+        || segments.is_null()
+        || out.is_null()
+    {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
     crate::service::threads(threads);
@@ -80,7 +85,10 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter(
             threads,
             along_x: along_x != 0,
             points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
-            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
             rows: rows.to_vec(),
             count,
             u0,
@@ -140,7 +148,10 @@ pub unsafe extern "C" fn cam_kernel_stock_cut(
         let profile = Profile::new(pieces).map_err(|_| ())?;
         let moves: Vec<Move> = std::slice::from_raw_parts(moves, n_moves * 6)
             .chunks_exact(6)
-            .map(|c| Move { from: [c[0], c[1], c[2]], to: [c[3], c[4], c[5]] })
+            .map(|c| Move {
+                from: [c[0], c[1], c[2]],
+                to: [c[3], c[4], c[5]],
+            })
             .collect();
         let cells = std::slice::from_raw_parts_mut(heights, n_x * n_y);
         let mut field = HeightField {
@@ -196,7 +207,10 @@ pub unsafe extern "C" fn cam_kernel_mesh_heights(
         let job = MeshHeightsJob {
             threads,
             points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
-            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
             x: std::slice::from_raw_parts(x, n_x).to_vec(),
             y: std::slice::from_raw_parts(y, n_y).to_vec(),
             inside_only: inside_only != 0,
@@ -237,7 +251,12 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter_poses(
     threads: u32,
     out: *mut f64,
 ) -> i32 {
-    if points.is_null() || triangles.is_null() || poses.is_null() || segments.is_null() || out.is_null() {
+    if points.is_null()
+        || triangles.is_null()
+        || poses.is_null()
+        || segments.is_null()
+        || out.is_null()
+    {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
     crate::service::threads(threads);
@@ -245,7 +264,8 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter_poses(
         let points = std::slice::from_raw_parts(points, n_points * 3);
         let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
         let poses = std::slice::from_raw_parts(poses, n_poses * 3);
-        if triangles.iter().any(|&i| i as usize >= n_points) || poses.iter().any(|v| !v.is_finite()) {
+        if triangles.iter().any(|&i| i as usize >= n_points) || poses.iter().any(|v| !v.is_finite())
+        {
             return Err(());
         }
         let pieces: Vec<Segment> = std::slice::from_raw_parts(segments, n_segments * 8)
@@ -256,7 +276,10 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter_poses(
         let job = PosesJob {
             threads,
             points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
-            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
             poses: poses.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
             profile: Profile::new(pieces).map_err(|_| ())?,
         };
@@ -308,13 +331,18 @@ pub unsafe extern "C" fn cam_kernel_capsule_distance(
         let points = std::slice::from_raw_parts(points, n_points * 3);
         let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
         let segments = std::slice::from_raw_parts(segments, n_segments * 8);
-        if triangles.iter().any(|&i| i as usize >= n_points) || segments.iter().any(|v| !v.is_finite()) {
+        if triangles.iter().any(|&i| i as usize >= n_points)
+            || segments.iter().any(|v| !v.is_finite())
+        {
             return Err(());
         }
         let job = CapsulesJob {
             threads,
             points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
-            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
             segments: segments
                 .chunks_exact(8)
                 .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
@@ -368,13 +396,18 @@ pub unsafe extern "C" fn cam_kernel_mesh_section(
         let points = std::slice::from_raw_parts(points, n_points * 3);
         let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
         let planes = std::slice::from_raw_parts(planes, n_planes * 12);
-        if triangles.iter().any(|&i| i as usize >= n_points) || planes.iter().any(|v| !v.is_finite()) {
+        if triangles.iter().any(|&i| i as usize >= n_points)
+            || planes.iter().any(|v| !v.is_finite())
+        {
             return Err(());
         }
         let job = SectionJob {
             threads,
             points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
-            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
             planes: planes
                 .chunks_exact(12)
                 .map(|c| {
@@ -446,7 +479,10 @@ pub unsafe extern "C" fn cam_kernel_voxel_bar(
             na,
             ny,
             material: cells.to_vec(),
-            moves: flat.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect(),
+            moves: flat
+                .chunks_exact(4)
+                .map(|c| [c[0], c[1], c[2], c[3]])
+                .collect(),
             tool_radius,
             ball: ball != 0,
         };
@@ -495,7 +531,12 @@ pub unsafe extern "C" fn cam_kernel_capsule_coverage(
     if cells.is_null() || segments.is_null() || out.is_null() {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
-    if !(cell > 0.0) || !(reach >= 0.0) || !covered.is_finite() || !lift.is_finite() || max_depth > 12 {
+    if !(cell > 0.0)
+        || !(reach >= 0.0)
+        || !covered.is_finite()
+        || !lift.is_finite()
+        || max_depth > 12
+    {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
     crate::service::threads(threads);
@@ -511,7 +552,10 @@ pub unsafe extern "C" fn cam_kernel_capsule_coverage(
                 .chunks_exact(9)
                 .map(|c| [[c[0], c[1], c[2]], [c[3], c[4], c[5]], [c[6], c[7], c[8]]])
                 .collect(),
-            segments: seg.chunks_exact(6).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect(),
+            segments: seg
+                .chunks_exact(6)
+                .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]])
+                .collect(),
             cell,
             reach,
             covered,

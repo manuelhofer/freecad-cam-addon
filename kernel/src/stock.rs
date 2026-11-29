@@ -64,15 +64,27 @@ impl HeightField {
 
         let mut stamps = Vec::new();
         for m in moves {
-            let d = [m.to[0] - m.from[0], m.to[1] - m.from[1], m.to[2] - m.from[2]];
+            let d = [
+                m.to[0] - m.from[0],
+                m.to[1] - m.from[1],
+                m.to[2] - m.from[2],
+            ];
             let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             let parts = ((length / substep).ceil() as usize).max(1);
             for part in 1..=parts {
                 let t = part as f64 / parts as f64;
-                let (x, y, z) = (m.from[0] + t * d[0], m.from[1] + t * d[1], m.from[2] + t * d[2]);
+                let (x, y, z) = (
+                    m.from[0] + t * d[0],
+                    m.from[1] + t * d[1],
+                    m.from[2] + t * d[2],
+                );
                 let i = ((x - x0) / step).round_ties_even() as i64;
                 let j = ((y - y0) / step).round_ties_even() as i64;
-                if i + reach < 0 || i - reach >= n_x as i64 || j + reach < 0 || j - reach >= n_y as i64 {
+                if i + reach < 0
+                    || i - reach >= n_x as i64
+                    || j + reach < 0
+                    || j - reach >= n_y as i64
+                {
                     continue;
                 }
                 stamps.push(Stamp { x, y, z, i, j });
@@ -137,7 +149,13 @@ impl HeightField {
     /// as the addon's `raeumen_bahn._last_volumen` measures the load of a clearing path.
     /// Returns per move that sum (multiply by the cell area for mm³), NaN for moves not
     /// measured. One thread: each volume depends on what the moves before it removed.
-    pub fn cut_measured(&mut self, moves: &[Move], measured: &[bool], profile: &Profile, substep: f64) -> Vec<f64> {
+    pub fn cut_measured(
+        &mut self,
+        moves: &[Move],
+        measured: &[bool],
+        profile: &Profile,
+        substep: f64,
+    ) -> Vec<f64> {
         let (n_x, n_y) = (self.x.len(), self.y.len());
         let mut volumes = vec![f64::NAN; moves.len()];
         if n_x == 0 || n_y == 0 {
@@ -158,13 +176,21 @@ impl HeightField {
             w
         };
         for (index, m) in moves.iter().enumerate() {
-            let d = [m.to[0] - m.from[0], m.to[1] - m.from[1], m.to[2] - m.from[2]];
+            let d = [
+                m.to[0] - m.from[0],
+                m.to[1] - m.from[1],
+                m.to[2] - m.from[2],
+            ];
             let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             let parts = ((length / substep).ceil() as usize).max(1);
             let mut removed = 0.0;
             for part in 1..=parts {
                 let t = part as f64 / parts as f64;
-                let (x, y, z) = (m.from[0] + t * d[0], m.from[1] + t * d[1], m.from[2] + t * d[2]);
+                let (x, y, z) = (
+                    m.from[0] + t * d[0],
+                    m.from[1] + t * d[1],
+                    m.from[2] + t * d[2],
+                );
                 let ci = ((x - x0) / step).round_ties_even() as i64;
                 let cj = ((y - y0) / step).round_ties_even() as i64;
                 for i in (ci - reach).max(0)..=(ci + reach).min(n_x as i64 - 1) {
@@ -206,7 +232,12 @@ impl HeightField {
     /// `cut`, returning the window of cells that may have changed: rows i0..i1, columns
     /// j0..j1 (empty when nothing was in reach). One thread – meant for the many small cuts
     /// of the server mode, where starting threads would cost more than the cut.
-    pub fn cut_window(&mut self, moves: &[Move], profile: &Profile, substep: f64) -> (usize, usize, usize, usize) {
+    pub fn cut_window(
+        &mut self,
+        moves: &[Move],
+        profile: &Profile,
+        substep: f64,
+    ) -> (usize, usize, usize, usize) {
         let (n_x, n_y) = (self.x.len(), self.y.len());
         if n_x == 0 || n_y == 0 || moves.is_empty() {
             return (0, 0, 0, 0);
@@ -247,18 +278,39 @@ mod tests {
     fn field() -> HeightField {
         let x: Vec<f64> = (0..41).map(|i| i as f64 * 0.5).collect();
         let y = x.clone();
-        HeightField { heights: vec![10.0; x.len() * y.len()], x, y, step: 0.5 }
+        HeightField {
+            heights: vec![10.0; x.len() * y.len()],
+            x,
+            y,
+            step: 0.5,
+        }
     }
 
     fn piece(kind: Kind, rho_to: f64, centre_z: f64, radius: f64) -> Segment {
-        Segment { kind, rho_from: 0.0, rho_to, z_from: 0.0, z_to: 0.0, centre_rho: 0.0, centre_z, radius }
+        Segment {
+            kind,
+            rho_from: 0.0,
+            rho_to,
+            z_from: 0.0,
+            z_to: 0.0,
+            centre_rho: 0.0,
+            centre_z,
+            radius,
+        }
     }
 
     #[test]
     fn end_mill_cuts_a_slot() {
         let flat = Profile::new(vec![piece(Kind::Flat, 3.0, 0.0, 0.0)]).unwrap();
         let mut f = field();
-        f.cut(&[Move { from: [0.0, 10.0, 4.0], to: [20.0, 10.0, 4.0] }], &flat, 0.5);
+        f.cut(
+            &[Move {
+                from: [0.0, 10.0, 4.0],
+                to: [20.0, 10.0, 4.0],
+            }],
+            &flat,
+            0.5,
+        );
         let at = |i: usize, j: usize| f.heights[i * 41 + j];
         assert_eq!(at(20, 20), 4.0); // on the axis
         assert_eq!(at(20, 26), 4.0); // 3 mm beside: the rim
@@ -269,7 +321,14 @@ mod tests {
     fn ball_leaves_a_round_groove() {
         let ball = Profile::new(vec![piece(Kind::Arc, 3.0, 3.0, 3.0)]).unwrap();
         let mut f = field();
-        f.cut(&[Move { from: [0.0, 10.0, 4.0], to: [20.0, 10.0, 4.0] }], &ball, 0.5);
+        f.cut(
+            &[Move {
+                from: [0.0, 10.0, 4.0],
+                to: [20.0, 10.0, 4.0],
+            }],
+            &ball,
+            0.5,
+        );
         let at = |i: usize, j: usize| f.heights[i * 41 + j];
         assert!((at(20, 20) - 4.0).abs() < 1e-12);
         let expected = 4.0 + 3.0 - (9.0f64 - 4.0).sqrt(); // 2 mm beside the axis
@@ -281,7 +340,14 @@ mod tests {
         let flat = Profile::new(vec![piece(Kind::Flat, 3.0, 0.0, 0.0)]).unwrap();
         let mut f = field();
         f.heights[20 * 41 + 20] = f64::NEG_INFINITY;
-        f.cut(&[Move { from: [0.0, 10.0, 4.0], to: [20.0, 10.0, 4.0] }], &flat, 0.5);
+        f.cut(
+            &[Move {
+                from: [0.0, 10.0, 4.0],
+                to: [20.0, 10.0, 4.0],
+            }],
+            &flat,
+            0.5,
+        );
         assert_eq!(f.heights[20 * 41 + 20], f64::NEG_INFINITY);
     }
 }

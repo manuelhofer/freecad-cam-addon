@@ -38,8 +38,18 @@ fn position(job: &mut VoxelBarJob, a: f64, x: f64, psi: f64, q: f64) -> i64 {
     let (s, c) = psi.sin_cos();
     let (ty, tz) = (x * c - q * s, x * s + q * c);
     let long = rad + r - x + 1.0;
-    let ys = [ty + r * s, ty - r * s, ty + long * c + r * s, ty + long * c - r * s];
-    let zs = [tz - r * c, tz + r * c, tz + long * s - r * c, tz + long * s + r * c];
+    let ys = [
+        ty + r * s,
+        ty - r * s,
+        ty + long * c + r * s,
+        ty + long * c - r * s,
+    ];
+    let zs = [
+        tz - r * c,
+        tz + r * c,
+        tz + long * s - r * c,
+        tz + long * s + r * c,
+    ];
     let fold_min = |v: [f64; 4]| v.iter().copied().fold(f64::INFINITY, f64::min);
     let fold_max = |v: [f64; 4]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     // Python's int() truncates towards zero; `as i64` does the same.
@@ -88,7 +98,11 @@ fn position(job: &mut VoxelBarJob, a: f64, x: f64, psi: f64, q: f64) -> i64 {
 fn steps(h: f64, p: [f64; 4], n: [f64; 4]) -> usize {
     let (da, dx, dq) = (n[0] - p[0], n[1] - p[1], n[2] - p[2]);
     let dpsi = (n[3] - p[3]).to_radians();
-    let length = da.abs().max(dx.abs()).max(dq.abs()).max(dpsi.abs() * (p[1].abs().max(n[1].abs()) + 10.0));
+    let length = da
+        .abs()
+        .max(dx.abs())
+        .max(dq.abs())
+        .max(dpsi.abs() * (p[1].abs().max(n[1].abs()) + 10.0));
     ((length / (h * 0.5)).ceil() as usize).max(1)
 }
 
@@ -104,7 +118,13 @@ pub fn run(job: &mut VoxelBarJob) -> Vec<i64> {
         let count = steps(job.h, p, n);
         for k in 1..=count {
             let t = k as f64 / count as f64;
-            removed[i] += position(job, p[0] + t * da, p[1] + t * dx, p[3].to_radians() + t * dpsi, p[2] + t * dq);
+            removed[i] += position(
+                job,
+                p[0] + t * da,
+                p[1] + t * dx,
+                p[3].to_radians() + t * dpsi,
+                p[2] + t * dq,
+            );
         }
     }
     job.moves = moves;
@@ -125,16 +145,25 @@ mod tests {
         for i in 0..na {
             for j in 0..ny {
                 for k in 0..ny {
-                    let (y, z) = (-radius + (j as f64 + 0.5) * h, -radius + (k as f64 + 0.5) * h);
+                    let (y, z) = (
+                        -radius + (j as f64 + 0.5) * h,
+                        -radius + (k as f64 + 0.5) * h,
+                    );
                     material[(i * ny + j) * ny + k] = (y * y + z * z <= radius * radius) as u8;
                 }
             }
         }
         let before: usize = material.iter().map(|&v| v as usize).sum();
         let mut job = VoxelBarJob {
-            radius, a_from: 0.0, h, na, ny, material,
+            radius,
+            a_from: 0.0,
+            h,
+            na,
+            ny,
+            material,
             moves: vec![[10.0, 12.0, 0.0, 0.0], [10.0, 8.0, 0.0, 0.0]],
-            tool_radius: 2.0, ball: false,
+            tool_radius: 2.0,
+            ball: false,
         };
         let removed = run(&mut job);
         let after: usize = job.material.iter().map(|&v| v as usize).sum();

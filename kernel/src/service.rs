@@ -16,7 +16,9 @@
 use crate::capsules::CapsuleBase;
 use crate::poses::PoseBase;
 use crate::stock::HeightField;
-use crate::{capsules, contour, coverage, dropcutter, poses, raster, section, sweep, voxelbar, wire};
+use crate::{
+    capsules, contour, coverage, dropcutter, poses, raster, section, sweep, voxelbar, wire,
+};
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 
@@ -65,7 +67,9 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
             wire::reply_grid_bytes(values.len(), 1, &values, &job.material)
         }
         Ok(wire::Request::StockMeasured(mut job, measured)) => {
-            let volumes = job.field.cut_measured(&job.moves, &measured, &job.profile, job.substep);
+            let volumes = job
+                .field
+                .cut_measured(&job.moves, &measured, &job.profile, job.substep);
             let mut values = job.field.heights.clone();
             values.extend_from_slice(&volumes);
             wire::reply_grid(values.len(), 1, &values)
@@ -132,47 +136,66 @@ impl Server {
                 }
                 wire::reply_grid(1, 1, &[key as f64])
             }
-            Some(Ok(wire::StateRequest::CutStored { key, moves, profile, substep })) => {
-                match self.fields.get_mut(&key) {
-                    None => wire::reply_error("unknown field"),
-                    Some(field) => {
-                        let window = field.cut_window(&moves, &profile, substep);
-                        let mut values = vec![window.0 as f64, window.1 as f64, window.2 as f64, window.3 as f64];
-                        let n_y = field.y.len();
-                        for i in window.0..window.1 {
-                            values.extend_from_slice(&field.heights[i * n_y + window.2..i * n_y + window.3]);
+            Some(Ok(wire::StateRequest::CutStored {
+                key,
+                moves,
+                profile,
+                substep,
+            })) => match self.fields.get_mut(&key) {
+                None => wire::reply_error("unknown field"),
+                Some(field) => {
+                    let window = field.cut_window(&moves, &profile, substep);
+                    let mut values = vec![
+                        window.0 as f64,
+                        window.1 as f64,
+                        window.2 as f64,
+                        window.3 as f64,
+                    ];
+                    let n_y = field.y.len();
+                    for i in window.0..window.1 {
+                        values.extend_from_slice(
+                            &field.heights[i * n_y + window.2..i * n_y + window.3],
+                        );
+                    }
+                    wire::reply_grid(values.len(), 1, &values)
+                }
+            },
+            Some(Ok(wire::StateRequest::StoreMesh {
+                key,
+                points,
+                triangles,
+            })) => match poses::base(points, triangles) {
+                None => wire::reply_error("empty mesh"),
+                Some(b) => {
+                    self.meshes.insert(key, b);
+                    self.mesh_order.retain(|&k| k != key);
+                    self.mesh_order.push_back(key);
+                    while self.mesh_order.len() > MESHES_KEPT {
+                        if let Some(old) = self.mesh_order.pop_front() {
+                            self.meshes.remove(&old);
                         }
-                        wire::reply_grid(values.len(), 1, &values)
                     }
+                    wire::reply_grid(1, 1, &[key as f64])
                 }
-            }
-            Some(Ok(wire::StateRequest::StoreMesh { key, points, triangles })) => {
-                match poses::base(points, triangles) {
-                    None => wire::reply_error("empty mesh"),
-                    Some(b) => {
-                        self.meshes.insert(key, b);
-                        self.mesh_order.retain(|&k| k != key);
-                        self.mesh_order.push_back(key);
-                        while self.mesh_order.len() > MESHES_KEPT {
-                            if let Some(old) = self.mesh_order.pop_front() {
-                                self.meshes.remove(&old);
-                            }
-                        }
-                        wire::reply_grid(1, 1, &[key as f64])
-                    }
+            },
+            Some(Ok(wire::StateRequest::PosesStored {
+                key,
+                poses: list,
+                profile,
+            })) => match self.meshes.get(&key) {
+                None => wire::reply_error("unknown mesh"),
+                Some(b) => {
+                    let heights = poses::run_on(b, &list, &profile);
+                    wire::reply_grid(list.len(), 1, &heights)
                 }
-            }
-            Some(Ok(wire::StateRequest::PosesStored { key, poses: list, profile })) => {
-                match self.meshes.get(&key) {
-                    None => wire::reply_error("unknown mesh"),
-                    Some(b) => {
-                        let heights = poses::run_on(b, &list, &profile);
-                        wire::reply_grid(list.len(), 1, &heights)
-                    }
-                }
-            }
-            Some(Ok(wire::StateRequest::StoreCapsuleMesh { key, points, triangles })) => {
-                self.capsule_meshes.insert(key, capsules::base(&points, &triangles));
+            },
+            Some(Ok(wire::StateRequest::StoreCapsuleMesh {
+                key,
+                points,
+                triangles,
+            })) => {
+                self.capsule_meshes
+                    .insert(key, capsules::base(&points, &triangles));
                 self.capsule_order.retain(|&k| k != key);
                 self.capsule_order.push_back(key);
                 while self.capsule_order.len() > MESHES_KEPT {
@@ -182,15 +205,18 @@ impl Server {
                 }
                 wire::reply_grid(1, 1, &[key as f64])
             }
-            Some(Ok(wire::StateRequest::CapsulesStored { key, segments, reach, stop })) => {
-                match self.capsule_meshes.get(&key) {
-                    None => wire::reply_error("unknown mesh"),
-                    Some(b) => {
-                        let distances = capsules::run_on(b, &segments, reach, stop);
-                        wire::reply_grid(segments.len(), 1, &distances)
-                    }
+            Some(Ok(wire::StateRequest::CapsulesStored {
+                key,
+                segments,
+                reach,
+                stop,
+            })) => match self.capsule_meshes.get(&key) {
+                None => wire::reply_error("unknown mesh"),
+                Some(b) => {
+                    let distances = capsules::run_on(b, &segments, reach, stop);
+                    wire::reply_grid(segments.len(), 1, &distances)
                 }
-            }
+            },
             Some(Err(message)) => wire::reply_error(&message),
             None => answer(input),
         }

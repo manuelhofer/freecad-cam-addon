@@ -84,12 +84,28 @@ mod tests {
     #[test]
     fn cube_gives_a_closed_square() {
         let points = vec![
-            [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0],
-            [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0],
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [0.0, 1.0, 1.0],
         ];
         let triangles = vec![
-            [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7],
-            [0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7],
+            [0, 1, 5],
+            [0, 5, 4],
+            [1, 2, 6],
+            [1, 6, 5],
+            [2, 3, 7],
+            [2, 7, 6],
+            [3, 0, 4],
+            [3, 4, 7],
+            [0, 2, 1],
+            [0, 3, 2],
+            [4, 5, 6],
+            [4, 6, 7],
         ];
         let job = SectionJob {
             threads: 1,
@@ -99,11 +115,16 @@ mod tests {
         };
         let segments = run(&job);
         assert_eq!(segments.len(), 8);
-        let length: f64 = segments.iter().map(|s| (s[3] - s[1]).hypot(s[4] - s[2])).sum();
+        let length: f64 = segments
+            .iter()
+            .map(|s| (s[3] - s[1]).hypot(s[4] - s[2]))
+            .sum();
         assert!((length - 4.0).abs() < 1e-12, "{length}");
         for s in &segments {
             for (u, v) in [(s[1], s[2]), (s[3], s[4])] {
-                let on_side = [u, v].iter().any(|&c| c.abs() < 1e-12 || (c - 1.0).abs() < 1e-12);
+                let on_side = [u, v]
+                    .iter()
+                    .any(|&c| c.abs() < 1e-12 || (c - 1.0).abs() < 1e-12);
                 assert!(on_side, "({u}, {v}) not on the square");
             }
         }

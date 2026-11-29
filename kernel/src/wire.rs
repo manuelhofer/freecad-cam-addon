@@ -263,14 +263,14 @@
 use crate::capsules::CapsulesJob;
 use crate::contour::ContourJob;
 use crate::coverage::CoverageJob;
-use crate::sweep::SweepJob;
 use crate::dropcutter::DropCutterJob;
 use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
 use crate::section::SectionJob;
-use crate::voxelbar::VoxelBarJob;
 use crate::stock::{HeightField, Move};
+use crate::sweep::SweepJob;
+use crate::voxelbar::VoxelBarJob;
 
 pub const MAGIC_IN: &[u8; 8] = b"CAMKERN1";
 pub const MAGIC_OUT: &[u8; 8] = b"CAMKOUT1";
@@ -383,13 +383,23 @@ impl<'a> Reader<'a> {
     }
     /// Points and triangles of a mesh; every triangle index is checked.
     #[allow(clippy::type_complexity)]
-    fn mesh(&mut self, n_points: usize, n_tris: usize) -> Result<(Vec<[f64; 3]>, Vec<[u32; 3]>), String> {
+    fn mesh(
+        &mut self,
+        n_points: usize,
+        n_tris: usize,
+    ) -> Result<(Vec<[f64; 3]>, Vec<[u32; 3]>), String> {
         let flat = self.f64s(n_points.checked_mul(3).ok_or("request too large")?)?;
         let points: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
         let flat = self.u32s(n_tris.checked_mul(3).ok_or("request too large")?)?;
         let triangles: Vec<[u32; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-        if let Some(bad) = triangles.iter().flatten().find(|&&i| i as usize >= n_points) {
-            return Err(format!("triangle refers to point {bad}, but there are {n_points}"));
+        if let Some(bad) = triangles
+            .iter()
+            .flatten()
+            .find(|&&i| i as usize >= n_points)
+        {
+            return Err(format!(
+                "triangle refers to point {bad}, but there are {n_points}"
+            ));
         }
         Ok((points, triangles))
     }
@@ -429,7 +439,11 @@ impl Request {
             OP_COVERAGE => parse_coverage(&mut r, threads).map(Request::Coverage),
             OP_SWEEP => parse_sweep(&mut r, threads, flags).map(Request::Sweep),
             OP_CONTOUR => parse_contour(&mut r, flags).map(Request::Contour),
-            OP_STORE_FIELD | OP_CUT_STORED | OP_STORE_MESH | OP_POSES_STORED | OP_STORE_CAPSULE_MESH
+            OP_STORE_FIELD
+            | OP_CUT_STORED
+            | OP_STORE_MESH
+            | OP_POSES_STORED
+            | OP_STORE_CAPSULE_MESH
             | OP_CAPSULES_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
         }
@@ -476,7 +490,10 @@ fn parse_stock_cut(r: &mut Reader, threads: u32) -> Result<StockCutJob, String> 
     let flat = r.f64s(n_moves.checked_mul(6).ok_or("request too large")?)?;
     let moves: Vec<Move> = flat
         .chunks_exact(6)
-        .map(|c| Move { from: [c[0], c[1], c[2]], to: [c[3], c[4], c[5]] })
+        .map(|c| Move {
+            from: [c[0], c[1], c[2]],
+            to: [c[3], c[4], c[5]],
+        })
         .collect();
     let profile = r.profile(n_pieces)?;
     if !(step > 0.0) || !(substep > 0.0) {
@@ -487,7 +504,12 @@ fn parse_stock_cut(r: &mut Reader, threads: u32) -> Result<StockCutJob, String> 
     }
     Ok(StockCutJob {
         threads,
-        field: HeightField { x, y, step, heights },
+        field: HeightField {
+            x,
+            y,
+            step,
+            heights,
+        },
         moves,
         substep,
         profile,
@@ -527,7 +549,13 @@ fn parse_poses(r: &mut Reader, threads: u32) -> Result<PosesJob, String> {
     }
     let poses: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     let profile = r.profile(n_pieces)?;
-    Ok(PosesJob { threads, points, triangles, poses, profile })
+    Ok(PosesJob {
+        threads,
+        points,
+        triangles,
+        poses,
+        profile,
+    })
 }
 
 fn parse_capsules(r: &mut Reader, threads: u32) -> Result<CapsulesJob, String> {
@@ -545,7 +573,14 @@ fn parse_capsules(r: &mut Reader, threads: u32) -> Result<CapsulesJob, String> {
         .chunks_exact(8)
         .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
         .collect();
-    Ok(CapsulesJob { threads, points, triangles, segments, reach, stop })
+    Ok(CapsulesJob {
+        threads,
+        points,
+        triangles,
+        segments,
+        reach,
+        stop,
+    })
 }
 
 fn parse_coverage(r: &mut Reader, threads: u32) -> Result<CoverageJob, String> {
@@ -569,16 +604,32 @@ fn parse_coverage(r: &mut Reader, threads: u32) -> Result<CoverageJob, String> {
         || !lift.is_finite()
         || max_depth > 12
     {
-        return Err("cells and capsules must be finite, cell positive, max_depth at most 12".into());
+        return Err(
+            "cells and capsules must be finite, cell positive, max_depth at most 12".into(),
+        );
     }
     // A capsule spanning too many grid cells would blow up the grid.
     let span = |a: f64, b: f64| ((a - b).abs() + 2.0 * reach) / cell + 2.0;
-    if seg.chunks_exact(6).any(|s| span(s[0], s[3]) * span(s[1], s[4]) > 1.0e6) {
+    if seg
+        .chunks_exact(6)
+        .any(|s| span(s[0], s[3]) * span(s[1], s[4]) > 1.0e6)
+    {
         return Err("a capsule spans more than a million grid cells".into());
     }
-    let segments: Vec<[f64; 6]> =
-        seg.chunks_exact(6).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect();
-    Ok(CoverageJob { threads, cells, segments, cell, reach, covered, lift, max_depth })
+    let segments: Vec<[f64; 6]> = seg
+        .chunks_exact(6)
+        .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]])
+        .collect();
+    Ok(CoverageJob {
+        threads,
+        cells,
+        segments,
+        cell,
+        reach,
+        covered,
+        lift,
+        max_depth,
+    })
 }
 
 fn parse_sweep(r: &mut Reader, threads: u32, flags: u32) -> Result<SweepJob, String> {
@@ -602,7 +653,17 @@ fn parse_sweep(r: &mut Reader, threads: u32, flags: u32) -> Result<SweepJob, Str
         return Err("grid lines must ascend".into());
     }
     let points = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-    Ok(SweepJob { threads, x, y, heights, z_from, step, points, radius, ball: flags & 1 != 0 })
+    Ok(SweepJob {
+        threads,
+        x,
+        y,
+        heights,
+        z_from,
+        step,
+        points,
+        radius,
+        ball: flags & 1 != 0,
+    })
 }
 
 fn parse_contour(r: &mut Reader, flags: u32) -> Result<ContourJob, String> {
@@ -613,11 +674,21 @@ fn parse_contour(r: &mut Reader, flags: u32) -> Result<ContourJob, String> {
     let ys = r.f64s(ny)?;
     let cells = nx.checked_mul(ny).ok_or("request too large")?;
     let field = r.f64s(cells)?;
-    let blocked = if flags & 1 != 0 { Some(r.take(cells)?.iter().map(|&b| b != 0).collect()) } else { None };
+    let blocked = if flags & 1 != 0 {
+        Some(r.take(cells)?.iter().map(|&b| b != 0).collect())
+    } else {
+        None
+    };
     if !level.is_finite() || xs.iter().chain(&ys).any(|v| !v.is_finite()) {
         return Err("level and grid lines must be finite".into());
     }
-    Ok(ContourJob { xs, ys, field, level, blocked })
+    Ok(ContourJob {
+        xs,
+        ys,
+        field,
+        level,
+        blocked,
+    })
 }
 
 fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {
@@ -637,7 +708,12 @@ fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {
             p
         })
         .collect();
-    Ok(SectionJob { threads, points, triangles, planes })
+    Ok(SectionJob {
+        threads,
+        points,
+        triangles,
+        planes,
+    })
 }
 
 fn parse_voxel_bar(r: &mut Reader, flags: u32) -> Result<VoxelBarJob, String> {
@@ -648,7 +724,10 @@ fn parse_voxel_bar(r: &mut Reader, flags: u32) -> Result<VoxelBarJob, String> {
     let a_from = r.f64()?;
     let h = r.f64()?;
     let tool_radius = r.f64()?;
-    let cells = na.checked_mul(ny).and_then(|v| v.checked_mul(ny)).ok_or("request too large")?;
+    let cells = na
+        .checked_mul(ny)
+        .and_then(|v| v.checked_mul(ny))
+        .ok_or("request too large")?;
     let material = r.take(cells)?.to_vec();
     let flat = r.f64s(n_moves.checked_mul(4).ok_or("request too large")?)?;
     if !(h > 0.0) || !(radius > 0.0) || !(tool_radius > 0.0) || !a_from.is_finite() {
@@ -657,19 +736,57 @@ fn parse_voxel_bar(r: &mut Reader, flags: u32) -> Result<VoxelBarJob, String> {
     if flat.iter().any(|v| !v.is_finite()) {
         return Err("a move is not finite".into());
     }
-    let moves: Vec<[f64; 4]> = flat.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect();
-    Ok(VoxelBarJob { radius, a_from, h, na, ny, material, moves, tool_radius, ball: flags & 1 != 0 })
+    let moves: Vec<[f64; 4]> = flat
+        .chunks_exact(4)
+        .map(|c| [c[0], c[1], c[2], c[3]])
+        .collect();
+    Ok(VoxelBarJob {
+        radius,
+        a_from,
+        h,
+        na,
+        ny,
+        material,
+        moves,
+        tool_radius,
+        ball: flags & 1 != 0,
+    })
 }
 
 /// Status 2: a grid followed by bytes (the voxel bar after cutting).
 /// Requests that use the state of the server mode (`service::Server`).
 pub enum StateRequest {
-    StoreField { key: u64, field: HeightField },
-    CutStored { key: u64, moves: Vec<Move>, profile: Profile, substep: f64 },
-    StoreMesh { key: u64, points: Vec<[f64; 3]>, triangles: Vec<[u32; 3]> },
-    PosesStored { key: u64, poses: Vec<[f64; 3]>, profile: Profile },
-    StoreCapsuleMesh { key: u64, points: Vec<[f64; 3]>, triangles: Vec<[u32; 3]> },
-    CapsulesStored { key: u64, segments: Vec<[f64; 8]>, reach: f64, stop: f64 },
+    StoreField {
+        key: u64,
+        field: HeightField,
+    },
+    CutStored {
+        key: u64,
+        moves: Vec<Move>,
+        profile: Profile,
+        substep: f64,
+    },
+    StoreMesh {
+        key: u64,
+        points: Vec<[f64; 3]>,
+        triangles: Vec<[u32; 3]>,
+    },
+    PosesStored {
+        key: u64,
+        poses: Vec<[f64; 3]>,
+        profile: Profile,
+    },
+    StoreCapsuleMesh {
+        key: u64,
+        points: Vec<[f64; 3]>,
+        triangles: Vec<[u32; 3]>,
+    },
+    CapsulesStored {
+        key: u64,
+        segments: Vec<[f64; 8]>,
+        reach: f64,
+        stop: f64,
+    },
 }
 
 impl StateRequest {
@@ -681,7 +798,11 @@ impl StateRequest {
         }
         let op = r.u32().ok()?;
         let state = [
-            OP_STORE_FIELD, OP_CUT_STORED, OP_STORE_MESH, OP_POSES_STORED, OP_STORE_CAPSULE_MESH,
+            OP_STORE_FIELD,
+            OP_CUT_STORED,
+            OP_STORE_MESH,
+            OP_POSES_STORED,
+            OP_STORE_CAPSULE_MESH,
             OP_CAPSULES_STORED,
         ];
         if !state.contains(&op) {
@@ -696,9 +817,15 @@ impl StateRequest {
             OP_STORE_MESH => parse_store_mesh(&mut r),
             OP_POSES_STORED => parse_poses_stored(&mut r),
             OP_STORE_CAPSULE_MESH => parse_store_mesh(&mut r).map(|s| match s {
-                StateRequest::StoreMesh { key, points, triangles } => {
-                    StateRequest::StoreCapsuleMesh { key, points, triangles }
-                }
+                StateRequest::StoreMesh {
+                    key,
+                    points,
+                    triangles,
+                } => StateRequest::StoreCapsuleMesh {
+                    key,
+                    points,
+                    triangles,
+                },
                 other => other,
             }),
             _ => parse_capsules_stored(&mut r),
@@ -717,7 +844,15 @@ fn parse_store_field(r: &mut Reader) -> Result<StateRequest, String> {
     if !(step > 0.0) {
         return Err("step must be positive".into());
     }
-    Ok(StateRequest::StoreField { key, field: HeightField { x, y, step, heights } })
+    Ok(StateRequest::StoreField {
+        key,
+        field: HeightField {
+            x,
+            y,
+            step,
+            heights,
+        },
+    })
 }
 
 fn parse_store_mesh(r: &mut Reader) -> Result<StateRequest, String> {
@@ -728,7 +863,11 @@ fn parse_store_mesh(r: &mut Reader) -> Result<StateRequest, String> {
     if points.iter().flatten().any(|v| !v.is_finite()) {
         return Err("a point is not finite".into());
     }
-    Ok(StateRequest::StoreMesh { key, points, triangles })
+    Ok(StateRequest::StoreMesh {
+        key,
+        points,
+        triangles,
+    })
 }
 
 fn parse_poses_stored(r: &mut Reader) -> Result<StateRequest, String> {
@@ -741,7 +880,11 @@ fn parse_poses_stored(r: &mut Reader) -> Result<StateRequest, String> {
     }
     let poses = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     let profile = r.profile(n_pieces)?;
-    Ok(StateRequest::PosesStored { key, poses, profile })
+    Ok(StateRequest::PosesStored {
+        key,
+        poses,
+        profile,
+    })
 }
 
 fn parse_capsules_stored(r: &mut Reader) -> Result<StateRequest, String> {
@@ -757,7 +900,12 @@ fn parse_capsules_stored(r: &mut Reader) -> Result<StateRequest, String> {
         .chunks_exact(8)
         .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
         .collect();
-    Ok(StateRequest::CapsulesStored { key, segments, reach, stop })
+    Ok(StateRequest::CapsulesStored {
+        key,
+        segments,
+        reach,
+        stop,
+    })
 }
 
 fn parse_cut_stored(r: &mut Reader) -> Result<StateRequest, String> {
@@ -771,10 +919,18 @@ fn parse_cut_stored(r: &mut Reader) -> Result<StateRequest, String> {
     }
     let moves = flat
         .chunks_exact(6)
-        .map(|c| Move { from: [c[0], c[1], c[2]], to: [c[3], c[4], c[5]] })
+        .map(|c| Move {
+            from: [c[0], c[1], c[2]],
+            to: [c[3], c[4], c[5]],
+        })
         .collect();
     let profile = r.profile(n_pieces)?;
-    Ok(StateRequest::CutStored { key, moves, profile, substep })
+    Ok(StateRequest::CutStored {
+        key,
+        moves,
+        profile,
+        substep,
+    })
 }
 
 pub fn reply_grid_bytes(count: usize, rows: usize, values: &[f64], bytes: &[u8]) -> Vec<u8> {

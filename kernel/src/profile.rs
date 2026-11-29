@@ -138,13 +138,20 @@ impl Profile {
                     let slope = |rho: f64| {
                         let d = rho - s.centre_rho;
                         let under = (s.radius * s.radius - d * d).max(0.0).sqrt();
-                        if under > 0.0 { d / under } else if d > 0.0 { f64::INFINITY } else { 0.0 }
+                        if under > 0.0 {
+                            d / under
+                        } else if d > 0.0 {
+                            f64::INFINITY
+                        } else {
+                            0.0
+                        }
                     };
                     if slope(s.rho_from) >= gradient {
                         return s.rho_from;
                     }
                     if slope(s.rho_to) > gradient {
-                        let rho = s.centre_rho + s.radius * gradient / (1.0 + gradient * gradient).sqrt();
+                        let rho =
+                            s.centre_rho + s.radius * gradient / (1.0 + gradient * gradient).sqrt();
                         return rho.clamp(s.rho_from, s.rho_to);
                     }
                 }
@@ -194,8 +201,25 @@ pub fn golden_max(mut a: f64, mut b: f64, f: impl Fn(f64) -> f64) -> (f64, f64) 
 mod tests {
     use super::*;
 
-    fn piece(kind: Kind, from: f64, to: f64, z_from: f64, z_to: f64, c: (f64, f64), r: f64) -> Segment {
-        Segment { kind, rho_from: from, rho_to: to, z_from, z_to, centre_rho: c.0, centre_z: c.1, radius: r }
+    fn piece(
+        kind: Kind,
+        from: f64,
+        to: f64,
+        z_from: f64,
+        z_to: f64,
+        c: (f64, f64),
+        r: f64,
+    ) -> Segment {
+        Segment {
+            kind,
+            rho_from: from,
+            rho_to: to,
+            z_from,
+            z_to,
+            centre_rho: c.0,
+            centre_z: c.1,
+            radius: r,
+        }
     }
 
     /// The closed form must agree with a plain search, for every kind of tool.
@@ -220,7 +244,11 @@ mod tests {
                 let exact = profile.contact_rho(g);
                 let searched = golden_max(0.0, profile.radius, |rho| g * rho - profile.height(rho));
                 let value = g * exact - profile.height(exact);
-                assert!((value - searched.1).abs() < 1e-9, "slope {g}: {value} vs {}", searched.1);
+                assert!(
+                    (value - searched.1).abs() < 1e-9,
+                    "slope {g}: {value} vs {}",
+                    searched.1
+                );
             }
         }
     }

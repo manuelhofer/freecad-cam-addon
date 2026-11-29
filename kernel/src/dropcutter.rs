@@ -3,11 +3,11 @@
 //!
 //! For one station the answer is the highest of three kinds of contact:
 //!
-//! * a mesh **point** under the tool:        `z_point - height(distance)`
-//! * a mesh **edge** under the tool:         the best point along the part of the edge
-//!                                           that lies under the tool
-//! * the **inside of a triangle**:           the point where the tool face is parallel
-//!                                           to the triangle's plane
+//! * a mesh **point** under the tool: `z_point - height(distance)`
+//! * a mesh **edge** under the tool: the best point along the part of the edge that lies
+//!   under the tool
+//! * the **inside of a triangle**: the point where the tool face is parallel to the
+//!   triangle's plane
 //!
 //! Work is spread over lines: every line is independent, so all cores compute at once
 //! on the same mesh in memory (no copies, no locks). Within a line each mesh element is
@@ -108,9 +108,17 @@ fn prepare(job: &DropCutterJob) -> Mesh {
         .iter()
         .map(|p| {
             if job.along_x {
-                Point { u: p[0], v: p[1], z: p[2] }
+                Point {
+                    u: p[0],
+                    v: p[1],
+                    z: p[2],
+                }
             } else {
-                Point { u: p[1], v: p[0], z: p[2] }
+                Point {
+                    u: p[1],
+                    v: p[0],
+                    z: p[2],
+                }
             }
         })
         .collect();
@@ -200,7 +208,11 @@ fn prepare(job: &DropCutterJob) -> Mesh {
         })
         .collect();
 
-    Mesh { points, edges, facets }
+    Mesh {
+        points,
+        edges,
+        facets,
+    }
 }
 
 /// Station indices whose position lies in [from, to].
@@ -335,7 +347,16 @@ mod tests {
     use crate::profile::{Kind, Profile, Segment};
 
     fn segment(kind: Kind, rho_to: f64, centre_z: f64, radius: f64) -> Segment {
-        Segment { kind, rho_from: 0.0, rho_to, z_from: 0.0, z_to: 0.0, centre_rho: 0.0, centre_z, radius }
+        Segment {
+            kind,
+            rho_from: 0.0,
+            rho_to,
+            z_from: 0.0,
+            z_to: 0.0,
+            centre_rho: 0.0,
+            centre_z,
+            radius,
+        }
     }
 
     /// One horizontal square at z = 10 from (0, 0) to (10, 10), one line through its middle.
@@ -343,7 +364,12 @@ mod tests {
         DropCutterJob {
             threads: 1,
             along_x: true,
-            points: vec![[0.0, 0.0, 10.0], [10.0, 0.0, 10.0], [10.0, 10.0, 10.0], [0.0, 10.0, 10.0]],
+            points: vec![
+                [0.0, 0.0, 10.0],
+                [10.0, 0.0, 10.0],
+                [10.0, 10.0, 10.0],
+                [0.0, 10.0, 10.0],
+            ],
             triangles: vec![[0, 1, 2], [0, 2, 3]],
             rows: vec![5.0],
             count: 5,
@@ -358,8 +384,8 @@ mod tests {
         let flat = Profile::new(vec![segment(Kind::Flat, 3.0, 0.0, 0.0)]).unwrap();
         let z = run(&job(flat));
         assert_eq!(z[0], NO_HIT); // 4 mm outside, radius 3
-        for k in 1..5 {
-            assert!((z[k] - 10.0).abs() < 1e-12, "station {k}: {}", z[k]);
+        for (k, zk) in z.iter().enumerate().take(5).skip(1) {
+            assert!((zk - 10.0).abs() < 1e-12, "station {k}: {zk}");
         }
     }
 
@@ -371,8 +397,8 @@ mod tests {
         // 2 mm outside the edge: the ball touches it 2 mm off its axis.
         let expected = 10.0 - (3.0 - (9.0f64 - 4.0).sqrt());
         assert!((z[1] - expected).abs() < 1e-9, "{} vs {expected}", z[1]);
-        for k in 2..5 {
-            assert!((z[k] - 10.0).abs() < 1e-9, "station {k}: {}", z[k]);
+        for (k, zk) in z.iter().enumerate().take(5).skip(2) {
+            assert!((zk - 10.0).abs() < 1e-9, "station {k}: {zk}");
         }
     }
 }

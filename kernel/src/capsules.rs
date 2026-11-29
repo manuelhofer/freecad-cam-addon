@@ -60,7 +60,11 @@ fn dot(a: V, b: V) -> f64 {
 }
 #[inline]
 fn cross(a: V, b: V) -> V {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 #[inline]
 fn norm(a: V) -> f64 {
@@ -119,7 +123,11 @@ fn segment_segment(p0: V, p1: V, q0: V, q1: V) -> f64 {
         } else {
             let b = dot(d1, d2);
             let denom = a * e - b * b;
-            let mut s0 = if denom > 1e-24 { ((b * f - c * e) / denom).clamp(0.0, 1.0) } else { 0.0 };
+            let mut s0 = if denom > 1e-24 {
+                ((b * f - c * e) / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let mut t0 = (b * s0 + f) / e;
             if t0 < 0.0 {
                 t0 = 0.0;
@@ -197,7 +205,11 @@ fn cylinder_bound(start: V, axis: V, length: f64, radius: f64, tri: [V; 3]) -> f
     }
     n = scale(n, 1.0 / size);
     let mut h = across.map(|q| dot(q, n));
-    let sign = if (h[0] + h[1] + h[2]) / 3.0 < 0.0 { -1.0 } else { 1.0 };
+    let sign = if (h[0] + h[1] + h[2]) / 3.0 < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
     h = h.map(|v| v * sign - radius);
     // Places: the corners, and where each edge crosses an end plane.
     let mut places: Vec<(f64, f64)> = (0..3).map(|i| (h[i], t[i])).collect();
@@ -255,10 +267,21 @@ fn build(boxes: &[(V, V)]) -> Grid {
     // About 24 cells along the longest side, as in the addon (2 … 25 mm).
     let cell = (extent / 24.0).clamp(2.0, 25.0);
     let n = [0, 1, 2].map(|k| (((high[k] - low[k]) / cell).floor() as usize + 1).max(1));
-    let mut grid = Grid { origin: low, cell, n, offsets: Vec::new(), members: Vec::new() };
+    let mut grid = Grid {
+        origin: low,
+        cell,
+        n,
+        offsets: Vec::new(),
+        members: Vec::new(),
+    };
     let cells = n[0] * n[1] * n[2];
     let mut sizes = vec![0u32; cells + 1];
-    let span = |g: &Grid, lo: V, hi: V| ([0, 1, 2].map(|k| g.index(lo, k)), [0, 1, 2].map(|k| g.index(hi, k)));
+    let span = |g: &Grid, lo: V, hi: V| {
+        (
+            [0, 1, 2].map(|k| g.index(lo, k)),
+            [0, 1, 2].map(|k| g.index(hi, k)),
+        )
+    };
     for (lo, hi) in boxes {
         let (a, b) = span(&grid, *lo, *hi);
         for i in a[0]..=b[0] {
@@ -315,7 +338,13 @@ pub struct CapsuleBase {
 pub fn base(points: &[[f64; 3]], triangles: &[[u32; 3]]) -> CapsuleBase {
     let corners: Vec<[V; 3]> = triangles
         .iter()
-        .map(|t| [points[t[0] as usize], points[t[1] as usize], points[t[2] as usize]])
+        .map(|t| {
+            [
+                points[t[0] as usize],
+                points[t[1] as usize],
+                points[t[2] as usize],
+            ]
+        })
         .collect();
     let boxes: Vec<(V, V)> = corners
         .iter()
@@ -325,13 +354,26 @@ pub fn base(points: &[[f64; 3]], triangles: &[[u32; 3]]) -> CapsuleBase {
             (lo, hi)
         })
         .collect();
-    let grid = if corners.is_empty() { None } else { Some(build(&boxes)) };
-    CapsuleBase { corners, boxes, grid }
+    let grid = if corners.is_empty() {
+        None
+    } else {
+        Some(build(&boxes))
+    };
+    CapsuleBase {
+        corners,
+        boxes,
+        grid,
+    }
 }
 
 /// One value per segment.
 pub fn run(job: &CapsulesJob) -> Vec<f64> {
-    run_on(&base(&job.points, &job.triangles), &job.segments, job.reach, job.stop)
+    run_on(
+        &base(&job.points, &job.triangles),
+        &job.segments,
+        job.reach,
+        job.stop,
+    )
 }
 
 /// One value per segment, on a base that may be kept between requests.
@@ -352,20 +394,27 @@ pub fn run_on(base: &CapsuleBase, segments: &[[f64; 8]], reach: f64, stop: f64) 
                     seen.iter_mut().for_each(|v| *v = 0);
                     *stamp = 1;
                 }
-                let (p0, p1, radius, flat) = ([s[0], s[1], s[2]], [s[3], s[4], s[5]], s[6], s[7] != 0.0);
+                let (p0, p1, radius, flat) =
+                    ([s[0], s[1], s[2]], [s[3], s[4], s[5]], s[6], s[7] != 0.0);
                 let mut best = reach - radius;
                 let seg_lo = [0, 1, 2].map(|k| p0[k].min(p1[k]));
                 let seg_hi = [0, 1, 2].map(|k| p0[k].max(p1[k]));
                 let axis = sub(p1, p0);
                 let length = norm(axis);
-                let unit = if length > 1e-12 { scale(axis, 1.0 / length) } else { [0.0; 3] };
+                let unit = if length > 1e-12 {
+                    scale(axis, 1.0 / length)
+                } else {
+                    [0.0; 3]
+                };
                 let lo = [0, 1, 2].map(|k| grid.index([seg_lo[k] - reach; 3], k));
                 let hi = [0, 1, 2].map(|k| grid.index([seg_hi[k] + reach; 3], k));
                 'cells: for i in lo[0]..=hi[0] {
                     for j in lo[1]..=hi[1] {
                         for k in lo[2]..=hi[2] {
                             let c = (i * grid.n[1] + j) * grid.n[2] + k;
-                            for &t in &grid.members[grid.offsets[c] as usize..grid.offsets[c + 1] as usize] {
+                            for &t in &grid.members
+                                [grid.offsets[c] as usize..grid.offsets[c + 1] as usize]
+                            {
                                 let t = t as usize;
                                 if seen[t] == *stamp {
                                     continue;
@@ -378,8 +427,13 @@ pub fn run_on(base: &CapsuleBase, segments: &[[f64; 8]], reach: f64, stop: f64) 
                                 let [a, b, cc] = corners[t];
                                 let mut slab = f64::NEG_INFINITY;
                                 if flat {
-                                    let st = [dot(sub(a, p0), unit), dot(sub(b, p0), unit), dot(sub(cc, p0), unit)];
-                                    let (smin, smax) = (st[0].min(st[1]).min(st[2]), st[0].max(st[1]).max(st[2]));
+                                    let st = [
+                                        dot(sub(a, p0), unit),
+                                        dot(sub(b, p0), unit),
+                                        dot(sub(cc, p0), unit),
+                                    ];
+                                    let (smin, smax) =
+                                        (st[0].min(st[1]).min(st[2]), st[0].max(st[1]).max(st[2]));
                                     slab = (-smax).max(smin - length);
                                     if slab >= best {
                                         continue;
@@ -387,7 +441,8 @@ pub fn run_on(base: &CapsuleBase, segments: &[[f64; 8]], reach: f64, stop: f64) 
                                 }
                                 let mut d = (segment_triangle(p0, p1, a, b, cc) - radius).max(slab);
                                 if flat {
-                                    let sharper = cylinder_bound(p0, unit, length, radius, [a, b, cc]);
+                                    let sharper =
+                                        cylinder_bound(p0, unit, length, radius, [a, b, cc]);
                                     if sharper > 0.0 {
                                         d = d.max(sharper);
                                     }
@@ -415,7 +470,12 @@ mod tests {
     /// A floor at z = 0 from (−10, −10) to (10, 10).
     fn floor() -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
         (
-            vec![[-10.0, -10.0, 0.0], [10.0, -10.0, 0.0], [10.0, 10.0, 0.0], [-10.0, 10.0, 0.0]],
+            vec![
+                [-10.0, -10.0, 0.0],
+                [10.0, -10.0, 0.0],
+                [10.0, 10.0, 0.0],
+                [-10.0, 10.0, 0.0],
+            ],
             vec![[0, 1, 2], [0, 2, 3]],
         )
     }
@@ -428,11 +488,11 @@ mod tests {
             points,
             triangles,
             segments: vec![
-                [0.0, 0.0, 5.0, 0.0, 0.0, 15.0, 2.0, 0.0],  // capsule 5 above: 3 away
-                [0.0, 0.0, 1.0, 0.0, 0.0, 15.0, 2.0, 0.0],  // capsule reaching 1 below: −1
-                [0.0, 0.0, 1.0, 0.0, 0.0, 15.0, 2.0, 1.0],  // flat cylinder 1 above: the slab, 1
+                [0.0, 0.0, 5.0, 0.0, 0.0, 15.0, 2.0, 0.0], // capsule 5 above: 3 away
+                [0.0, 0.0, 1.0, 0.0, 0.0, 15.0, 2.0, 0.0], // capsule reaching 1 below: −1
+                [0.0, 0.0, 1.0, 0.0, 0.0, 15.0, 2.0, 1.0], // flat cylinder 1 above: the slab, 1
                 [-5.0, 0.0, -1.0, 5.0, 0.0, -1.0, 0.5, 0.0], // lying 1 below, through nothing: 0.5
-                [0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.5, 0.0],  // through the floor: −0.5
+                [0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.5, 0.0], // through the floor: −0.5
                 [50.0, 0.0, 5.0, 50.0, 0.0, 6.0, 1.0, 0.0], // far away: reach − radius
             ],
             reach: 10.0,
@@ -447,8 +507,21 @@ mod tests {
 
     #[test]
     fn segment_segment_crossing_and_parallel() {
-        assert!(segment_segment([0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 2.0], [1.0, 0.0, 2.0]) - 2.0 < 1e-12);
-        let d = segment_segment([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]);
+        assert!(
+            segment_segment(
+                [0.0, -1.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [-1.0, 0.0, 2.0],
+                [1.0, 0.0, 2.0]
+            ) - 2.0
+                < 1e-12
+        );
+        let d = segment_segment(
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+        );
         assert!((d - 1.0).abs() < 1e-12);
     }
 }

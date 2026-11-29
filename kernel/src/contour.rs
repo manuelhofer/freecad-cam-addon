@@ -120,7 +120,11 @@ pub fn run(job: &ContourJob) -> Vec<Line> {
                 continue;
             }
             if let Some(b) = &job.blocked {
-                if b[i * ny + j] || b[(i + 1) * ny + j] || b[(i + 1) * ny + j + 1] || b[i * ny + j + 1] {
+                if b[i * ny + j]
+                    || b[(i + 1) * ny + j]
+                    || b[(i + 1) * ny + j + 1]
+                    || b[i * ny + j + 1]
+                {
                     continue;
                 }
             }
@@ -139,7 +143,12 @@ pub fn run(job: &ContourJob) -> Vec<Line> {
             let edge: [Edge; 4] = [(0, i, j), (1, i + 1, j), (0, i, j + 1), (1, i, j)];
             let centre_above = (f00 + f10 + f11 + f01) / 4.0 > level;
             for &(a, b) in case_pairs(case, centre_above) {
-                segments.push(Segment { a: edge[a], b: edge[b], pa: [x[a], y[a]], pb: [x[b], y[b]] });
+                segments.push(Segment {
+                    a: edge[a],
+                    b: edge[b],
+                    pa: [x[a], y[a]],
+                    pb: [x[b], y[b]],
+                });
             }
         }
     }
@@ -223,7 +232,13 @@ mod tests {
                 5.0 - (i * i + j * j).sqrt()
             })
             .collect();
-        ContourJob { ys: xs.clone(), xs, field, level: 2.0, blocked: None }
+        ContourJob {
+            ys: xs.clone(),
+            xs,
+            field,
+            level: 2.0,
+            blocked: None,
+        }
     }
 
     #[test]

@@ -5,7 +5,8 @@ Wer am Kern arbeitet, liest diese Datei ganz, dann `kernel/README.md` (englisch:
 Begründung nach außen) und den Kopf von `kernel/src/wire.rs` (das Protokoll).
 
 **Stand:** 2026-11-29, angelegt von Claude Fable 5.2 auf Manuels Anweisung („plan das mal so
-das opus die arbeit weiter machen kann und das so macht wie du das willst“).
+das opus die arbeit weiter machen kann und das so macht wie du das willst“); weitergeführt von
+Claude Opus 5.5 bis 0.436.0 (Rechnung 17). **Wo es heute steht: Abschnitt 7, „Stand 0.436.0“.**
 
 ---
 
@@ -59,12 +60,13 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
-| Brücke | `camaddon/kern.py` (dazu `_Dauerlaeufer`, `feld_ablegen`, `feld_abtragen`) | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`, `netzhoehen()`, `huellflaeche_stellungen()`, `kapsel_abstaende()`, `bereit()`; alles gibt None bei Fehlschlag |
+| Brücke | `camaddon/kern.py` | je Rechnung eine Funktion: `huellflaeche`, `abtragen`, `abtragen_gemessen`, `netzhoehen`, `huellflaeche_stellungen`, `kapsel_abstaende`, `kapsel_abstaende_abgelegt`, `schnitte`, `voxelstange`, `feld_ablegen`, `feld_abtragen`, `kapsel_deckung`, `strecken_abtragen`, `hoehenlinien`; dazu `an()`, `pfad()`, `bereit()`, der Dauerläufer (`_Dauerlaeufer`, `_dauerlaeufer()`); alles gibt None bei Fehlschlag |
 | Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_ARBEIT` Stellungen × Dreiecken |
 | Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern`; `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
+| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
 | Ausliefern | `scripts/kern_ausliefern.sh` | Programme aus dem GitHub-Lauf ins Addon legen (Abschnitt 5) |
@@ -192,6 +194,24 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Stand 0.436.0 (2026-11-29 abends) – Übergabe in Kürze.** 17 Rechnungen, alle mit Vergleich gegen den
+Python-Weg in `tests/test_kern.py`, ausgeliefert für Linux und Windows. Gemessen gegen den Stand ohne Kern:
+Geist 4-Achs 440 → 57 s, Geist 5-Achs 525 → 268 s, Simultan-Planung 298 → 75 s, Testteil im Assistenten
+127 → 101 s, Schwenkteil 50 → 46 s. **Was übrig ist und warum es (noch) nicht im Kern ist:**
+- FreeCADs Adaptiv-Kern (`raeumen_bahn.py:…weiter`) – in fast jedem Räumen der größte Posten (Testteil,
+  C-Ring je ~25 Rechensekunden). Eigener Adaptiv-Kern: Manuel zweimal gefragt, „Später“ / „Noch später“.
+- Kollision je Stelle (`kollision._stelle`, ~170 µs Python je Stelle): nur als ganzes Abfahren mit der
+  Kinematik der Glieder im Kern sinnvoll – großer Umbau, 8–20 Rechensekunden je Lauf.
+- `flanke_bahn._schneidet` (distToShape, 62 Rechensekunden an der Flanke): am Netz nicht entscheidbar
+  (Toleranz 0,002 mm), siehe unten.
+- `angestellt._normale` (distToShape je Spitze, ~14 s): am Netz facettiert, bis ~2,5° daneben –
+  schlechter als heute; nicht in den Kern.
+- Durchsicht (Punkt 7) gemessen: kostet kaum etwas – lohnt nicht.
+- Werkzeugkataloge einlesen (erster Start, nach Code-Änderungen): Python, ein Drittel schneller gemacht
+  (0.435.3), kein Kern nötig.
+Neue Rechnungen nur nach einer Messung an Manuels Abläufen (Szenario + `CAMADDON_PROBEN`); vorher die
+Liste oben gegenlesen.
 
 **Erst messen, dann umziehen.** Nicht nach Gefühl ordnen: Die Messung am Geist vom 2026-10-25
 (STATUS_SNAPSHOT, „Wo die Rechenzeit am Geist hingeht“) zeigt die Schrupp-Vorschau des
@@ -332,12 +352,9 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
    99,9 % unter 0,6 µm, an 12 von 110 000 Sätzen bis 0,06 mm (11 davon mit Kern höher, einer
    0,011 mm tiefer – unter der Netztoleranz, im Aufmaß). Offen: `nur_vorne` (Prüffenster,
    `restmaterial.teilradien`) braucht im Kern einen Filter „nur Elemente vor der Achse“.
-4. ~~**Halterprüfung**~~ – erledigt (Rechnung 5). **Noch offen dazu:** die übrigen Aufrufer
-   von `netzabstand.Netz.kapseln` – `kollision.py` (zwei Stellen) und
-   `hinterschnitt_bahn.py` – auf `kern.kapsel_abstaende` umstellen. Achtung: Die wollen den
-   Abstand selbst (nicht nur ja/nein), Rechnung 5 liefert ihn genau so wie Python
-   (mit `zylinder_schranke`); dort `stop` auf −inf lassen. Je Stelle vorher prüfen, ob sie
-   Zeit kostet.
+4. ~~**Halterprüfung**~~ – erledigt (Rechnung 5); die übrigen Aufrufer von
+   `netzabstand.Netz.kapseln` (`kollision.py`, `hinterschnitt_bahn.py`) gehen seit 0.433.0 über
+   Rechnung 13/14 im Dauerläufer (`Netz._kapseln_im_kern`, ab 2000 Dreiecken).
 5. **Rest der Stange** – `restmaterial.Stange.schnitte` (Raster a × φ) und `raum_material.py`
    (räumlicher Rest für 3+2): das Gegenstück zu Rechnung 2 rundum. **Gemessen 2026-11-29: am Geist
    über alle Prozesse etwa 2,5 s – lohnt den Umzug derzeit nicht.** `raum_material.py` nicht gemessen
@@ -346,9 +363,8 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
    `trifft`: viele kleine Fragen je Bahnpunkt. Nur wenn die Messung zeigt, dass sie Zeit
    kosten; dann als eine Sammel-Rechnung („für diese Punkte und Radien: höchstes Material“),
    nie ein Programmstart je Frage.
-7. **Luft im Vorschub, Eilgang im Material** – was `durchsicht.py` und
-   `restmaterial._eilgaenge_im_material` je Satz ausrechnen: Bahn + Feld → je Satz
-   „schneidet / Luft / streift“. Macht die Durchsicht großer Teile schnell.
+7. ~~**Luft im Vorschub, Eilgang im Material**~~ – gemessen 2026-11-29 (`szenario_durchsicht` am
+   Testteil): die Durchsicht selbst kostet kaum etwas, die Zeit liegt im Räumen davor. Lohnt nicht.
 
 **Später, eigene Vorhaben**
 8. *Höhenschnitt (Waterline)* aus der Hüllfläche – das Addon braucht ihn heute nicht; er
@@ -360,10 +376,9 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
     übrigen Rechnungen (Freiwege, 3D-Schlichten, Kollision). Nicht ohne ein neues Ja beginnen.
 
 **Dazu, unabhängig von den Rechnungen**
-- Der Kern als **Dauerläufer** (ein Prozess bleibt offen, Netz und Feld bleiben in seinem
-  Speicher): erst wenn eine Messung zeigt, dass Start und Übergabe ins Gewicht fallen – bei
-  vielen kleinen Fragen (A3) wahrscheinlich. Dann als neuer Zugang neben dem
-  Einmal-Aufruf, das Protokoll bleibt dasselbe (Anfrage, Antwort, nächste Anfrage).
+- ~~Der Kern als **Dauerläufer**~~ – gebaut (0.429.0): `cam-kernel --serve`, je Python-Prozess einer;
+  behält Felder (Rechnung 9/10) und Netze (11–14), beantwortet auch jede zustandslose Rechnung –
+  für viele kleine Fragen (Rechnung 17) den Dauerläufer nehmen, nicht je Frage ein Programm starten.
 - ~~Haken „Rechenkern benutzen“ im Einstellungsfenster~~ – erledigt (0.431.0): oben in der Gruppe
   „Rechnen“, vorbelegt an, Erklärung im Tooltip; `szenario_erster_start` und Bild angesehen.
 - Die Nebenrechner bleiben für alles mit OpenCascade. Wo eine Rechnung ganz in den Kern
@@ -401,6 +416,10 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
   `PAARE_HOECHSTENS` Paaren „nichts entschieden“ (zählt als frei). Der Kern entscheidet dort
   wirklich – an großen Netzen kann er also mehr Anstöße finden als Python. Das ist gewollt
   (sichere Seite); in Vergleichsprüfungen kleine Körper nehmen, sonst passt der Vergleich nicht.
+- **Prüfungen nach Kernänderungen:** Referenzen (`tests/golden/*`, auch die Simultan-Referenzen)
+  gelten für den Python-Weg; mit Kern „gleich bis auf Toleranz“. Und am Tagesende ein voller
+  Szenario-Lauf (`voll_szenarien_w.sh`, über die Wache) – drei Tage ohne ihn ließen am 29.11.
+  15 Szenarien rot werden, darunter zwei Fehler am Teil.
 - **Programmstart:** rund 10 ms. Deshalb die Schwellen `KERN_AB_ARBEIT` und
   `KERN_AB_TEILSCHRITTE`; nie in einer Schleife je Punkt aufrufen.
 - **Ausführ-Recht:** aus einem Zip entpackt fehlt es unter Linux; `kern.pfad()` setzt es.

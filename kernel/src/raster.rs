@@ -77,7 +77,16 @@ pub fn run(job: &MeshHeightsJob) -> Vec<f64> {
             if det.abs() <= MIN_DET || i_from >= i_to || j_from >= j_to {
                 return None;
             }
-            Some(Prepared { a, v0, v1, det, i_from, i_to, j_from, j_to })
+            Some(Prepared {
+                a,
+                v0,
+                v1,
+                det,
+                i_from,
+                i_to,
+                j_from,
+                j_to,
+            })
         })
         .collect();
 
@@ -120,7 +129,12 @@ mod tests {
     fn job(inside_only: bool) -> MeshHeightsJob {
         MeshHeightsJob {
             threads: 1,
-            points: vec![[0.0, 0.0, 5.0], [2.0, 0.0, 5.0], [2.0, 2.0, 5.0], [0.0, 2.0, 5.0]],
+            points: vec![
+                [0.0, 0.0, 5.0],
+                [2.0, 0.0, 5.0],
+                [2.0, 2.0, 5.0],
+                [0.0, 2.0, 5.0],
+            ],
             triangles: vec![[0, 1, 2], [0, 2, 3]],
             x: vec![-1.0, 0.5, 1.0, 3.0],
             y: vec![1.0, 1.5],

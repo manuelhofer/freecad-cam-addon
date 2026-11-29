@@ -57,7 +57,11 @@ fn ball(a: [f64; 3], b_z: f64, d: [f64; 3], quer2: f64, dd: f64, r2: f64, x: f64
     if quer2 < 1e-20 {
         let inner = r2 - dx * dx - dy * dy;
         let low = a[2].min(b_z);
-        return if inner >= 0.0 { low - inner.max(0.0).sqrt() } else { f64::INFINITY };
+        return if inner >= 0.0 {
+            low - inner.max(0.0).sqrt()
+        } else {
+            f64::INFINITY
+        };
     }
     let t0 = (dx * d[0] + dy * d[1]) / quer2;
     let rho2 = (dx * dx + dy * dy - t0 * t0 * quer2).max(0.0);
@@ -79,7 +83,11 @@ fn flat(a: [f64; 3], b_z: f64, d: [f64; 3], quer2: f64, r2: f64, x: f64, y: f64)
     let dx = x - a[0];
     let dy = y - a[1];
     if quer2 < 1e-20 {
-        return if dx * dx + dy * dy < r2 - 1e-8 { a[2].min(b_z) } else { f64::INFINITY };
+        return if dx * dx + dy * dy < r2 - 1e-8 {
+            a[2].min(b_z)
+        } else {
+            f64::INFINITY
+        };
     }
     let t0 = (dx * d[0] + dy * d[1]) / quer2;
     let rho2 = (dx * dx + dy * dy - t0 * t0 * quer2).max(0.0);
@@ -131,7 +139,11 @@ fn run_band(job: &SweepJob, rows: std::ops::Range<usize>, band: &mut [f64]) -> V
             let row = &mut band[(ix - rows.start) * ny..(ix - rows.start + 1) * ny];
             for (iy, h) in row.iter_mut().enumerate().take(iy1).skip(iy0) {
                 let y = job.y[iy];
-                let low = if job.ball { ball(from, to[2], d, quer2, dd, r2, x, y) } else { flat(from, to[2], d, quer2, r2, x, y) };
+                let low = if job.ball {
+                    ball(from, to[2], d, quer2, dd, r2, x, y)
+                } else {
+                    flat(from, to[2], d, quer2, r2, x, y)
+                };
                 let new = h.min(job.z_from.max(low));
                 taken += *h - new;
                 *h = new;
@@ -207,8 +219,17 @@ mod tests {
     #[test]
     fn bands_do_not_change_the_result() {
         let mut many = field(61);
-        many.points = vec![[0.5, 0.5, 0.2], [5.5, 3.0, 0.4], [1.0, 5.5, 0.1], [3.0, 3.0, 0.9]];
-        let one = SweepJob { heights: many.heights.clone(), points: many.points.clone(), ..field(61) };
+        many.points = vec![
+            [0.5, 0.5, 0.2],
+            [5.5, 3.0, 0.4],
+            [1.0, 5.5, 0.1],
+            [3.0, 3.0, 0.9],
+        ];
+        let one = SweepJob {
+            heights: many.heights.clone(),
+            points: many.points.clone(),
+            ..field(61)
+        };
         let mut h_one = one.heights.clone();
         let v_one = run_band(&one, 0..61, &mut h_one);
         let v_many = run(&mut many);
