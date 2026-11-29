@@ -114,21 +114,25 @@ def schritte(h):
     ops = list(job.Operations.Group)
     namen = [o.Label for o in ops]
     print(ascii(f"Operationen: {namen}"))
-    h.pruefe(len(ops) == 4, f"Operationen: {namen}")
-    if len(ops) != 4:
+    # Seit 0.413.0 fährt vor dem Messstopp ein Leergang (Manuel, 2026-11-28).
+    h.pruefe(len(ops) == 5 and namen[1].startswith("Leergang"), f"Operationen: {namen}")
+    if len(ops) != 5:
         return
-    roh, halt, boden, fein = ops
+    roh, _leergang, halt, boden, fein = ops
     h.pruefe(
         ra.ist_raeumen(roh) and abs(float(roh.AufmassBoden) - 0.5) < 1e-6,
         f"zuerst nicht Räumen mit 0,5 am Boden: {roh.Label}",
     )
     h.pruefe(ms.ist_messstopp(halt), f"dann kein Messstopp: {halt.Label}")
-    zeilen = list(halt.Gcode)
+    zeilen = [z for z in halt.Gcode if not z.startswith("(MESSEN")]  # das Messmerkmal (seit 0.413)
     h.pruefe(
         zeilen[2:5] == ["M5", "M9", "M0"] and zeilen[1].startswith("G0 Z"),
-        f"Messstopp: {zeilen}",
+        f"Messstopp: {list(halt.Gcode)}",
     )
-    h.pruefe(halt.ToolController is roh.ToolController, "Messstopp mit einem anderen Controller")
+    # Nach dem Leergang hält die Maschine mit dessen Fräser an (gui_bearbeitung, 0.413.0).
+    h.pruefe(
+        halt.ToolController is _leergang.ToolController, "Messstopp mit einem anderen Controller"
+    )
     h.pruefe(
         ra.ist_raeumen(boden)
         and float(boden.AufmassBoden) == 0.0

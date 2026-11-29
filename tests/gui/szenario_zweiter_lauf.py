@@ -115,11 +115,12 @@ def schritte(h):
     yield 3000
     jobs = js.jobs(doc)
     ops = list(job.Operations.Group)
-    # Die Nut bringt „Schlichten danach“ mit Messstopp mit (P-2026-10-17-41): vier Operationen.
+    # Die Nut bringt „Schlichten danach“ mit Messstopp mit (P-2026-10-17-41) und davor den Leergang
+    # (0.413.0): fünf Operationen.
     h.pruefe(
         len(jobs) == 1
         and [o.Label for o in ops][:2] == ["Planfräsen T1", "Nut T1"]
-        and len(ops) == 4,
+        and len(ops) == 5,  # seit 0.413.0 mit Leergang vor dem Messstopp
         f"Jobs {len(jobs)}, {[o.Label for o in ops]}",
     )
     nuten = [o for o in ops if nu.ist_nut(o)]

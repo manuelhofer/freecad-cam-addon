@@ -141,7 +141,10 @@ def _fall(h, name, schruppen):
     dazu = list(job.Operations.Group)[vorher:]
     arten = ["stopp" if ms.ist_messstopp(o) else "schnitt" for o in dazu]
     print("EINMAL dazu", [o.Label for o in dazu], arten, flush=True)
-    soll = ["stopp", "schnitt", "stopp", "schnitt"] if schruppen else ["stopp", "schnitt"]
+    # Seit 0.413.0 vor dem zweiten Messstopp der Leergang (ein Schnitt mehr).
+    soll = (
+        ["stopp", "schnitt", "schnitt", "stopp", "schnitt"] if schruppen else ["stopp", "schnitt"]
+    )
     h.pruefe(arten == soll, f"Folge: {arten}")
     stopp = next((o for o in dazu if ms.ist_messstopp(o)), None)
     m = ms.merkmal_von(list(stopp.Gcode)) if stopp is not None else None

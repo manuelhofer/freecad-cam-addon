@@ -152,7 +152,7 @@ def schritte(h):
     h.pruefe(
         len(nuten) == 1
         and nuten[0].Label == "Nut T1"
-        and [o.Label for o in ops] == ["Nut T1", "Messstopp", "Nut schlichten T1"]
+        and [o.Label for o in ops] == ["Nut T1", "Leergang T1", "Messstopp", "Nut schlichten T1"]
         and not any(ra.ist_raeumen(o) for o in ops),
         f"Operationen: {[o.Label for o in ops]}",
     )

@@ -126,7 +126,7 @@ def schritte(h):
     # Dazu Messstopp und „Nut schlichten“ (P-2026-10-17-41), kein Räumen.
     h.pruefe(
         len(nuten) == 1
-        and [o.Label for o in ops] == ["Nut T1", "Messstopp", "Nut schlichten T1"]
+        and [o.Label for o in ops] == ["Nut T1", "Leergang T1", "Messstopp", "Nut schlichten T1"]
         and not any(ra.ist_raeumen(o) for o in ops),
         f"Operationen: {[o.Label for o in ops]}",
     )
