@@ -4,8 +4,8 @@
 # eine Zeile für die 30°-Schräge (10 Flächen) und die 45°-Fase (3), nichts rot; am Teil in ihren
 # Farben, darunter grau, dass „Anlegen“ die Ebenen anlegt – ohne Knopf „Ebene schwenken …“ je Zeile
 # (seit 2026-10-16). Ohne Maschine (der
-# Assistent nimmt eine 3-Achs-Fräse an): nur von oben, 13 Flächen rot – „Die Maschine schwenkt nicht
-# so weit.“ Die Beschriftung in Schritt 1 heißt „Unten im Spannmittel“.
+# Assistent nimmt eine 3-Achs-Fräse an): von oben, mit den nach oben offenen Schrägen (seit
+# P-2026-11-27-A4), 7 Flächen rot – „Die Maschine schwenkt nicht so weit.“ Die Beschriftung in Schritt 1 heißt „Unten im Spannmittel“.
 import os
 import shutil
 import tempfile
@@ -115,13 +115,14 @@ def schritte(h):
     ]
     rot = [w.text() for w in zeilen]
     namen = [w.toolTip() for w in zeilen]
-    h.pruefe(len(panel.gewaehlte) == 14, f"ohne Maschine von oben: {panel.gewaehlte}")
-    # 13 Flächen, rot im Teil: in der Zeile ihre Zahl und der Grund; im Tooltip die ersten acht
-    # mit Namen, „und 5 weitere“ (gui_bearbeitung._namen_kurz).
+    # Seit P-2026-11-27-A4 kommen nach oben offene Schrägen auf der 3-Achs-Fräse von oben dran:
+    # 20 Flächen. Rot bleiben 7, die von oben keiner erreicht: in der Zeile ihre Zahl und der
+    # Grund, im Tooltip alle mit Namen (bis acht, gui_bearbeitung._namen_kurz).
+    h.pruefe(len(panel.gewaehlte) == 20, f"ohne Maschine von oben: {panel.gewaehlte}")
     h.pruefe(
-        len(rot) == 1 and rot[0] == "■ 13 Flächen: Die Maschine schwenkt nicht so weit."
+        len(rot) == 1 and rot[0] == "■ 7 Flächen: Die Maschine schwenkt nicht so weit."
         and namen[0].startswith("Nicht in dieser Aufspannung: ")
-        and namen[0].count("Face") == 8 and " und 5 weitere" in namen[0],
+        and namen[0].count("Face") == 7 and "weitere" not in namen[0],
         f"rot: {rot} {namen}",
     )  # fmt: skip
     Gui.activeDocument().activeView().viewIsometric()
