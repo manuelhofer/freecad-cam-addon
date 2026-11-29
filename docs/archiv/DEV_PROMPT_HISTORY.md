@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-19 kern-stellungen-wenige-je-sektor
+
+### EINGELESEN
+- Seit der Schranke je Sektor kosteten kleine Aufrufe mit vielen Richtungen mehr (300 Stellungen in 300
+  Richtungen 77 → 155 ms): Jede benutzte Richtung baute ihr Gitter. Den Kern als Dauerläufer mit
+  zwischengespeicherten Gittern verworfen: Ein Gitter-Satz braucht am Geist 275–475 MB je Prozess.
+
+### GEÄNDERT
+- **Rechnung 4: Sektoren mit weniger als 100 Stellungen bekommen kein Gitter** – diese Stellungen suchen in
+  einer einmal längs der Stange sortierten Liste aller Elemente (`pose_scan`). Gleiche Ergebnisse, weniger
+  Aufbau und Speicher.
+
+### GEPRÜFT
+33 gespeicherte langsame Anfragen: Antworten Byte für Byte gleich, 9,6 → 9,1 s. Prüfstand am Geist: 300
+Stellungen in 300 Richtungen 155 → 17 ms, 3000 in 3000 Richtungen 162 → 35 ms. test_kern,
+test_vierachs_huelle grün.
 ## P-2026-11-29-18 kern-mit-voxelstange-ausgeliefert
 
 ### GEÄNDERT

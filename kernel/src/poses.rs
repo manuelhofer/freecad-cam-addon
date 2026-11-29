@@ -28,8 +28,11 @@
 //! cells under its tool and stops reading a cell as soon as that bound falls below the
 //! best contact it already has – with a large tool (a holder, radius 32 mm) this took one
 //! request from 12 s to 0.8 s with the same result. Sectors are built on first use, by
-//! whichever thread gets there first. Poses are independent – every thread takes its share
-//! and writes its own results.
+//! whichever thread gets there first – but only for sectors with at least
+//! `GRID_FROM_POSES` poses: a few poses are cheaper with a plain list of the elements sorted
+//! along the bar (`pose_scan`) than with a grid built for them (17 instead of 155 ms for 300
+//! poses in 300 directions). Poses are independent – every thread takes its share and writes
+//! its own results.
 //!
 //! This is the addon's `vierachs_huelle.je_stellung`.
 
@@ -118,6 +121,9 @@ struct Mesh<'a> {
     /// Largest distance of any element from the axis.
     far: f64,
     sectors: Vec<std::sync::OnceLock<Grid>>,
+    /// All elements sorted by where they start along the bar, and the longest extent –
+    /// for poses in sectors that get no grid (`pose_scan`).
+    by_a: std::sync::OnceLock<(Vec<u32>, f64)>,
 }
 
 impl<'a> Mesh<'a> {
@@ -248,6 +254,7 @@ fn prepare<'a>(job: &'a PosesJob) -> Option<Mesh<'a>> {
         cell,
         far,
         sectors: (0..SECTORS).map(|_| std::sync::OnceLock::new()).collect(),
+        by_a: std::sync::OnceLock::new(),
     })
 }
 
@@ -256,15 +263,9 @@ fn prepare<'a>(job: &'a PosesJob) -> Option<Mesh<'a>> {
 fn pose(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
     let (sin, cos) = phi.sin_cos();
     let reach = profile.radius + SEAM;
-    let r2 = reach * reach;
-    let local = |i: u32| -> [f64; 3] {
-        let p = mesh.points[i as usize];
-        [p[0] - a0, p[2] * cos - p[1] * sin - q, p[1] * cos + p[2] * sin]
-    };
 
     // The sector of this direction.
-    let turn = phi.rem_euclid(2.0 * std::f64::consts::PI);
-    let sector = ((turn / (2.0 * std::f64::consts::PI) * SECTORS as f64) as usize).min(SECTORS - 1);
+    let sector = sector_of(phi);
     let grid = mesh.sectors[sector].get_or_init(|| mesh.build(sector));
     let centre = q;
     if a0 + reach < mesh.a_start || a0 - reach > mesh.a_start + mesh.cell * mesh.n_a as f64 {
@@ -291,35 +292,88 @@ fn pose(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
                 if (fa as usize).max(ia0) != ia || (fy as usize).max(iy0) != iy {
                     continue;
                 }
-                let place = &mesh.places[m as usize];
-                if place.a_from - a0 > reach || a0 - place.a_to > reach {
-                    continue;
-                }
-                if (place.v * cos - place.u * sin - q).abs() > place.radius + reach {
-                    continue;
-                }
-                let z = match mesh.elements[m as usize] {
-                    Element::Triangle(index) => {
-                        let t = mesh.triangles[index as usize];
-                        inside_of_triangle(profile, local(t[0]), local(t[1]), local(t[2]))
-                    }
-                    Element::Point(index) => {
-                        let p = local(index);
-                        if p[2] <= best {
-                            continue; // the tip never gets higher than the point itself
-                        }
-                        let d = p[0].hypot(p[1]);
-                        if d > reach {
-                            continue;
-                        }
-                        p[2] - profile.height(d)
-                    }
-                    Element::Edge(i, j) => along_edge(profile, local(i), local(j), r2, best),
-                };
+                let z = element_contact(mesh, profile, m as usize, sin, cos, q, a0, reach, best);
                 if z > best {
                     best = z;
                 }
             }
+        }
+    }
+    best
+}
+
+/// Contact of one element with the tool at a pose, or NO_HIT – what `pose` and `pose_scan`
+/// do for every element they look at. `best` is what the pose has so far; an element that
+/// cannot beat it may be skipped (NO_HIT), which does not change the maximum.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn element_contact(
+    mesh: &Mesh,
+    profile: &Profile,
+    m: usize,
+    sin: f64,
+    cos: f64,
+    q: f64,
+    a0: f64,
+    reach: f64,
+    best: f64,
+) -> f64 {
+    let place = &mesh.places[m];
+    if place.a_from - a0 > reach || a0 - place.a_to > reach {
+        return NO_HIT;
+    }
+    if (place.v * cos - place.u * sin - q).abs() > place.radius + reach {
+        return NO_HIT;
+    }
+    let local = |i: u32| -> [f64; 3] {
+        let p = mesh.points[i as usize];
+        [p[0] - a0, p[2] * cos - p[1] * sin - q, p[1] * cos + p[2] * sin]
+    };
+    match mesh.elements[m] {
+        Element::Triangle(index) => {
+            let t = mesh.triangles[index as usize];
+            inside_of_triangle(profile, local(t[0]), local(t[1]), local(t[2]))
+        }
+        Element::Point(index) => {
+            let p = local(index);
+            if p[2] <= best {
+                return NO_HIT; // the tip never gets higher than the point itself
+            }
+            let d = p[0].hypot(p[1]);
+            if d > reach {
+                return NO_HIT;
+            }
+            p[2] - profile.height(d)
+        }
+        Element::Edge(i, j) => along_edge(profile, local(i), local(j), reach * reach, best),
+    }
+}
+
+/// The same as `pose`, without the grid of a sector: every element whose extent along the
+/// bar comes within reach, from a list sorted along the bar. Cheaper than building a
+/// sector's grid when only a few poses look that way (`run`).
+fn pose_scan(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
+    let (sin, cos) = phi.sin_cos();
+    let reach = profile.radius + SEAM;
+    let (by_a, longest) = mesh.by_a.get_or_init(|| {
+        let mut order: Vec<u32> = (0..mesh.places.len() as u32).collect();
+        order.sort_unstable_by(|&x, &y| mesh.places[x as usize].a_from.total_cmp(&mesh.places[y as usize].a_from));
+        let longest = mesh.places.iter().map(|p| p.a_to - p.a_from).fold(0.0, f64::max);
+        (order, longest)
+    });
+    // Elements starting in [a0 − reach − longest, a0 + reach] can reach the tool.
+    let from = by_a.partition_point(|&m| mesh.places[m as usize].a_from < a0 - reach - longest);
+    let to = by_a.partition_point(|&m| mesh.places[m as usize].a_from <= a0 + reach);
+    let mut best = NO_HIT;
+    for &m in &by_a[from..to] {
+        let place = &mesh.places[m as usize];
+        // x of anything in the element is at most its circle's x plus its radius.
+        if place.u * cos + place.v * sin + place.radius <= best {
+            continue;
+        }
+        let z = element_contact(mesh, profile, m as usize, sin, cos, q, a0, reach, best);
+        if z > best {
+            best = z;
         }
     }
     best
@@ -392,15 +446,37 @@ fn along_edge(profile: &Profile, p: [f64; 3], e: [f64; 3], r2: f64, best: f64) -
     .1
 }
 
+/// A sector gets its grid only when at least this many poses look its way; fewer are
+/// cheaper with `pose_scan` (building a grid costs about as much as 70 scanned poses on a
+/// 68 000-triangle mesh, and its memory).
+const GRID_FROM_POSES: usize = 100;
+
+#[inline]
+fn sector_of(phi: f64) -> usize {
+    let turn = phi.rem_euclid(2.0 * std::f64::consts::PI);
+    ((turn / (2.0 * std::f64::consts::PI) * SECTORS as f64) as usize).min(SECTORS - 1)
+}
+
 /// One height per pose.
 pub fn run(job: &PosesJob) -> Vec<f64> {
     match prepare(job) {
         None => vec![NO_HIT; job.poses.len()],
-        Some(mesh) => job
-            .poses
-            .par_iter()
-            .map(|p| pose(&mesh, &job.profile, p[0], p[1], p[2]))
-            .collect(),
+        Some(mesh) => {
+            let mut count = [0usize; SECTORS];
+            for p in &job.poses {
+                count[sector_of(p[0])] += 1;
+            }
+            job.poses
+                .par_iter()
+                .map(|p| {
+                    if count[sector_of(p[0])] >= GRID_FROM_POSES {
+                        pose(&mesh, &job.profile, p[0], p[1], p[2])
+                    } else {
+                        pose_scan(&mesh, &job.profile, p[0], p[1], p[2])
+                    }
+                })
+                .collect()
+        }
     }
 }
 
