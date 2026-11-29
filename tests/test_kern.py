@@ -277,6 +277,64 @@ if kern.pfad() is not None:
         kern.huellflaeche_stellungen = echt
     pruefe(bool(gerufen), "vierachs_huelle.je_stellung nimmt den Kern nicht")
 
+# Die Hüllflächen auf einem Raster rundum (vierachs_huelle.schaftfraeser, je_winkel, je_versatz)
+# gehen über Rechnung 4: Kern gegen Python (CAMADDON_KERN=aus) gleich.
+if kern.pfad() is not None:
+
+    def ohne_kern(funktion, *args):
+        os.environ["CAMADDON_KERN"] = "aus"
+        try:
+            return funktion(*args)
+        finally:
+            os.environ.pop("CAMADDON_KERN")
+            if KERN_VORHER is not None:
+                os.environ["CAMADDON_KERN"] = KERN_VORHER
+
+    a_raster = np.arange(-4.003, 64.0, 0.5)
+    phi_raster = np.radians(np.arange(0.0, 360.0, 3.0) + 0.17)
+    faelle = {
+        "Schaftfräser rundum": lambda: vh.schaftfraeser(
+            netz, LAENGS, RADIAL, 6.0, a_raster, phi_raster
+        ).r,
+        "je Winkel, Kugel": lambda: vh.je_winkel(
+            netz,
+            LAENGS,
+            RADIAL,
+            ff.kugel(3.0),
+            a_raster[0] + 0.11 * np.arange(len(phi_raster)) % 0.5,
+            0.5,
+            len(a_raster),
+            phi_raster,
+        ),
+        "je Versatz, Torus": lambda: vh.je_versatz(
+            netz,
+            LAENGS,
+            RADIAL,
+            ff.torus(5.0, 1.0),
+            0.7,
+            a_raster[0],
+            0.5,
+            len(a_raster),
+            np.arange(-20.013, 20.0, 0.4),
+        ),
+    }
+    for name, rechnen in faelle.items():
+        gerufen = []
+        echt = kern.huellflaeche_stellungen
+        kern.huellflaeche_stellungen = lambda *a, g=gerufen, e=echt, **k: g.append(1) or e(*a, **k)
+        try:
+            mit = rechnen()
+        finally:
+            kern.huellflaeche_stellungen = echt
+        ohne = ohne_kern(rechnen)
+        pruefe(bool(gerufen), f"{name}: nimmt den Kern nicht")
+        nur_python = int((~np.isfinite(mit) & np.isfinite(ohne)).sum())
+        pruefe(nur_python == 0, f"{name}: {nur_python} Treffer nur in Python")
+        beide = np.isfinite(mit) & np.isfinite(ohne)
+        pruefe(int(beide.sum()) > mit.size // 5, f"{name}: nur {int(beide.sum())} Treffer")
+        ab = float(np.abs(mit[beide] - ohne[beide]).max())
+        pruefe(ab <= 5e-3, f"{name}: weicht {ab * 1000:.2f} µm ab")
+
 # Abstand von Kapseln und Zylindern zum Netz (netzabstand.Netz.kapseln mit zylinder_schranke; die
 # Halterprüfung flanke_bahn.stoesst_an): Kern und Python gleich.
 from camaddon import flanke_bahn as fb

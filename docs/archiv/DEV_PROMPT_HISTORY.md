@@ -12,6 +12,32 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-13 rechenkern-huellflaechen-rundum
+
+### EINGELESEN
+- Manuel, 2026-11-29: „wenn wir jetzt auch noch irgendwelche wächter benötigen … hats dann was gebracht ?“;
+  „ich will das die nebenrechner nicht nötig sind sondarn das wir das im kern rechnen“, präzisiert: „es soll
+  schon die maximale geschwindigkeit erreicht werden … nur wenn unser kern einfach effizienter ist muss unser
+  kern genutzt werden“ – als Leitlinie in docs/rechenkern_plan.md, Abschnitt 7.
+
+### GEÄNDERT
+- **Die Hüllflächen rundum auf einem Raster rechnet der Kern** (`vierachs_huelle._raster_im_kern` → Rechnung 4):
+  `schaftfraeser` (Schaftfräser auf a × φ, am Geist 722 CPU-s), `je_winkel` (jede Form, je Winkel eigene
+  Stellen), `je_versatz` („Plan indexiert“). Rückfall auf Nebenrechner/Python bleibt; `schaftfraeser` mit
+  `nur_vorne` bleibt vorerst in Python.
+- Prüfhelfer: Szenarien haben 14 GB als Vorgabe (das schwerste braucht jetzt 7,8 GB).
+
+### GEPRÜFT
+test_kern (neu: Schaftfräser rundum, je Winkel mit Kugel, je Versatz mit Torus – Kern gegen Python, kein
+Treffer nur in Python, Abweichung unter 5 µm), test_vierachs_huelle, test_vierachs_bahn,
+test_vierachs_schlichten, test_vierachs_plan, test_goldene_bahnen, test_restmaterial, test_vierachs_geschwenkt –
+grün. szenario_vierachs_stl (Geist bis „Anlegen“): 118 s (vorher 207 s, ohne Kern 440 s), höchstens 7,8 GB,
+längste Pause 1,9 s. Schruppprogramm mit/ohne Kern: 109 954 Sätze, 89,934 m Vorschub, 111 Eilgänge; im Teil
+übereinandergelegt 99,9 % unter 0,6 µm, 12 Sätze bis 0,06 mm (11 höher, einer 0,011 mm tiefer).
+
+### OFFEN
+- Pool nach Bedarf statt „so viele wie in den Speicher passen“: erst messen, wie viele Nebenrechner am Geist
+  gleichzeitig arbeiten (Plan, Leitlinie).
 ## P-2026-11-29-12 rechenkern-programme-mit-halter
 
 ### GEÄNDERT

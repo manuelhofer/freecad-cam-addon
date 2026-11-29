@@ -99,8 +99,9 @@ Smaller jobs, same mesh and machine:
 | holder check: 2 000 tool positions × 3 bodies against 68 242 triangles | 1.2 s | 37.7 s (one process) |
 
 In the addon's window (4-axis assistant, the same mesh, from choosing the faces to "create",
-roughing, semi-finishing and finishing): 217 s with the kernel, 440 s without, the same
-number of worker processes; the tool paths agree (roughing move for move).
+roughing, semi-finishing and finishing): 118 s with the kernel (all envelopes around the
+axis and the holder check), 440 s without, the same number of worker processes. The
+roughing paths lie on top of each other: 99.9 % of the moves within 0.6 µm.
 
 Results agree: identical for the end mill; for ball and bull nose 99.9 % of the stations
 differ by less than 0.07 µm, the largest difference is 1.9 µm. At the stations with the

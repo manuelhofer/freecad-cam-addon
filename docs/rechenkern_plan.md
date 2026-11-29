@@ -203,6 +203,13 @@ Stoppuhr nachsehen, ob dort Zeit bleibt.
   `halter_an_stellen`, `vierachs_halter.pruefen`): am Geist 1,2 s statt 37,7 s, dieselben
   Stellen und Längen. Mit Kern verteilt `vierachs_halter` nicht mehr auf die Nebenrechner.
 
+**Leitlinie (Manuel, 2026-11-29):** „es soll schon die maximale geschwindigkeit erreicht werden … wo es
+sinn macht mehrere nebenrechner zu nutzen is ja gut .. nur wenn unser kern einfach effizienter ist muss
+unser kern genutzt werden“. Also: Tempo zählt. Kern, wo er schneller ist; Nebenrechner, wo sie daneben
+echt parallel arbeiten (OpenCascade, gleichzeitige Aufträge); nie mehr Nebenrechner, als Arbeit da ist.
+Nächste Messung dazu: im Geist-Lauf je Nebenrechner mitschreiben, wie lange er arbeitet und wie viel
+Speicher er braucht – dann den Pool so bauen, dass er nach Bedarf startet und wieder beendet.
+
 **Als Nächstes, in dieser Reihenfolge**
 
    Gemessen an der Rechnung selbst (Geist, 200 000 Stellungen in 20 000 Richtungen – der Fall
@@ -222,12 +229,13 @@ Stoppuhr nachsehen, ob dort Zeit bleibt.
    **Den Geist nur so laufen lassen:** allein, `SPEICHER=14G`, daneben
    `sh ~/freecad_cam/wip/pruefhelfer/aufpasser.sh 13000 &` (beendet den eigenen Lauf, bevor der
    Kernel es tut – sonst bekommt Manuel eine Meldung). Spitze zuletzt 8,6 GB.
-2. **Schaftfräser-Hülle rundum** – `vierachs_huelle.schaftfraeser` / `schaftfraeser_stueck`
-   (722 s am Geist): die Hüllfläche des Schaftfräsers auf dem Raster a × φ. Im Kern ist das
-   Rechnung 4 mit einem Raster von Stellungen (q = 0); prüfen, ob es mit Rechnung 4 schon
-   geht (dann nur einhängen), sonst eine Raster-Fassung, die je Richtung das Netz einmal dreht.
-3. **Die übrigen Hüllflächen rundum** – `vierachs_huelle.je_winkel`, `je_versatz`: ebenso
-   Stellungen auf einem Raster.
+2. ~~**Schaftfräser-Hülle rundum**~~ und 3. ~~**die übrigen Hüllflächen rundum**~~ – erledigt
+   2026-11-29 (0.423.0): `schaftfraeser` (ohne `nur_vorne`), `je_winkel`, `je_versatz` gehen über
+   `vierachs_huelle._raster_im_kern` an Rechnung 4. Geist bis „Anlegen“ 207 → 118 s (ohne Kern
+   440 s). Schruppbahn mit und ohne Kern: gleich viele Sätze, gleicher Weg; übereinandergelegt
+   99,9 % unter 0,6 µm, an 12 von 110 000 Sätzen bis 0,06 mm (11 davon mit Kern höher, einer
+   0,011 mm tiefer – unter der Netztoleranz, im Aufmaß). Offen: `nur_vorne` (Prüffenster,
+   `restmaterial.teilradien`) braucht im Kern einen Filter „nur Elemente vor der Achse“.
 4. ~~**Halterprüfung**~~ – erledigt (Rechnung 5). **Noch offen dazu:** die übrigen Aufrufer
    von `netzabstand.Netz.kapseln` – `kollision.py` (zwei Stellen) und
    `hinterschnitt_bahn.py` – auf `kern.kapsel_abstaende` umstellen. Achtung: Die wollen den

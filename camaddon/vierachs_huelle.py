@@ -39,6 +39,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import formteile as ft
+from . import fraeserform as ff
 from . import uhren
 
 TOLERANZ = 0.02  # mm – so weit darf das Netz von der Oberfläche des Teils abweichen
@@ -181,7 +182,15 @@ def schaftfraeser(netz, laengs, radial, radius, a_werte, phi_werte, nur_vorne=Fa
     a_werte = np.asarray(a_werte, dtype=float)
     phi_werte = np.asarray(phi_werte, dtype=float)
     r = None
-    if (
+    if not nur_vorne and len(a_werte):
+        # Im Rechenkern: der Schaftfräser als ebene Scheibe, ohne Versatz, für alle Winkel und
+        # Stellen auf einmal (am Geist 722 CPU-s auf den Nebenrechnern, gemessen 2026-10-25).
+        schritt = a_werte[1] - a_werte[0] if len(a_werte) > 1 else 1.0
+        r = _raster_im_kern(
+            netz, laengs, radial, ff.scheibe(float(radius)), phi_werte,
+            np.zeros(len(phi_werte)), np.full(len(phi_werte), a_werte[0]), schritt, len(a_werte),
+        )  # fmt: skip
+    if r is None and (
         len(phi_werte) >= PARALLEL_AB_WINKEL
         and len(phi_werte) * len(netz.dreiecke) >= PARALLEL_AB_WINKEL_ARBEIT
     ):
@@ -280,6 +289,12 @@ def je_winkel(netz, laengs, radial, form, a0, schritt, anzahl, phi_werte):
     genau an den Stellen, an denen seine Spirale vorbeikommt. Viele Winkel an einem großen Netz
     gehen in Stücken an die Nebenrechner (_je_winkel_verteilt)."""
     phi_werte = np.asarray(phi_werte, dtype=float)
+    ergebnis = _raster_im_kern(
+        netz, laengs, radial, form, phi_werte, np.zeros(len(phi_werte)),
+        np.broadcast_to(np.asarray(a0, dtype=float), phi_werte.shape), schritt, anzahl,
+    )  # fmt: skip
+    if ergebnis is not None:
+        return ergebnis
     if (
         len(phi_werte) >= PARALLEL_AB_WINKEL
         and len(phi_werte) * len(netz.dreiecke) >= PARALLEL_AB_WINKEL_ARBEIT
@@ -369,6 +384,12 @@ def je_versatz(netz, laengs, radial, form, phi0, a0, schritt, anzahl, q_werte):
     an einem großen Netz in Stücken an die Nebenrechner (am Sechskant stand das Fenster beim
     Anlegen sonst 5,4 s; P-2026-10-24-24)."""
     q_werte = np.asarray(q_werte, dtype=float)
+    ergebnis = _raster_im_kern(
+        netz, laengs, radial, form, np.full(len(q_werte), float(phi0)), q_werte,
+        np.full(len(q_werte), float(a0)), schritt, anzahl,
+    )  # fmt: skip
+    if ergebnis is not None:
+        return ergebnis
     if (
         len(q_werte) >= PARALLEL_AB_WINKEL
         and len(q_werte) * len(netz.dreiecke) >= PARALLEL_AB_WINKEL_ARBEIT
@@ -433,6 +454,22 @@ def je_versatz_stueck(netz, laengs, radial, form, phi0, a0, schritt, anzahl, q_w
         _form_treffen(spalte, a, x, y - float(q), kanten, netz.dreiecke, form, float(a0), schritt)
         r[:, j] = spalte
     return r
+
+
+def _raster_im_kern(netz, laengs, radial, form, phi, q, a_anfang, schritt, anzahl):
+    """r[k, j] für ein Raster von Stellungen im Rechenkern (Rechnung 4, wie je_stellung): je
+    Spalte j die Richtung phi[j], der Versatz q[j] und die Stellen a_anfang[j] + k · schritt.
+    So rechnen schaftfraeser, je_winkel und je_versatz – dieselbe Frage wie je_stellung, nur auf
+    einem Raster. None, wenn der Kern aus ist, fehlt oder scheitert, oder bei zu wenig Arbeit."""
+    spalten = len(phi)
+    if spalten * int(anzahl) * len(netz.dreiecke) < KERN_AB_ARBEIT:
+        return None
+    k = np.arange(int(anzahl), dtype=float)[:, None]
+    a = np.asarray(a_anfang, dtype=float)[None, :] + k * float(schritt)
+    phi_r = np.broadcast_to(np.asarray(phi, dtype=float)[None, :], a.shape)
+    q_r = np.broadcast_to(np.asarray(q, dtype=float)[None, :], a.shape)
+    werte = _je_stellung_im_kern(netz, laengs, radial, form, phi_r.ravel(), q_r.ravel(), a.ravel())
+    return None if werte is None else werte.reshape(a.shape)
 
 
 # je_stellung() im Rechenkern (cam-kernel, kernel/README.md) ab so viel Arbeit (Stellungen ×
