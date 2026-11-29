@@ -10,12 +10,15 @@
 # herum – Grundsatz 5, Manuel: „keine luftfahrten … und wenn rohteil schon fertigteil durchmesser
 # hat ... dann muss man da auch nimmer drüber juckeln“), die Kontur hat nichts zu tun; Schlitz und
 # Bohrung hinter dem Keil sind für T1 zu eng – „Rest räumen“ mit T3 von außen in Wellen („Ja, dort
-# der kleinere“). „Anlegen“: Räumen T1, Räumen T3, „Nut T3“, Messstopp, „Wände schlichten T1“,
+# der kleinere“). „Anlegen“: Räumen T1, Räumen T3, „Nut T3“, Leergang T3, Messstopp, „Wände schlichten T3“,
 # „Nut schlichten T3“ – keine Kontur; beim Rundmaterial schlichtet niemand den Mantel (davor steht
 # kein Rohteil). Der Ø 12 passt nicht in die 10 mm breite Nut: Ihre Wände schlichtet T3 mit
 # seinem Einsatz fürs Schlichten, nicht die Kontur (sie fuhr bis 0.276.3 an der einen Wand durch
 # die andere und nahm beide Stege 5 mm tief mit, W-029). Nach allen Operationen steht im
 # Materialstand überall das Teil.
+# Seit 0.413.0 schlichtet T3 auch die Wände: Die Nut ist für den Ø 12 zu eng, „Schlichten danach“
+# nimmt dann den Fräser der Nut (_schlichten_danach_einrichten); die C-Nut selbst schlichtet
+# „Nut schlichten T3“ (Bogennut, nicht die Kontur – 0.435.2).
 # ZEITLIMIT: 900
 import math
 import os
@@ -117,7 +120,7 @@ def _ein_rohteil(h, ordner, name, rohteil_setzen):
     print(ascii(f"{name}: {namen}"))
     h.pruefe(any(n.startswith("Räumen") for n in namen), f"{name}: kein Räumen in {namen}")
     soll_namen = (
-        "Räumen T1", "Räumen T3", "Nut T3", "Messstopp", "Wände schlichten T1", "Nut schlichten T3"
+        "Räumen T1", "Räumen T3", "Nut T3", "Messstopp", "Wände schlichten T3", "Nut schlichten T3"
     )  # fmt: skip
     for soll in soll_namen:
         h.pruefe(soll in namen, f"{name}: „{soll}“ fehlt in {namen}")
@@ -125,7 +128,7 @@ def _ein_rohteil(h, ordner, name, rohteil_setzen):
         # Schruppen – messen – schlichten: alles Schruppen (auch die Kontur) vor dem Messstopp.
         h.pruefe(
             namen[namen.index("Messstopp") :]
-            == ["Messstopp", "Wände schlichten T1", "Nut schlichten T3"],
+            == ["Messstopp", "Wände schlichten T3", "Nut schlichten T3"],
             f"{name}: Folge {namen}",
         )
     # Nichts im Teil (W-029 fand es im Beispiel vom 18.10.: „Wände schlichten T1“ Ø 12 fuhr in
@@ -162,7 +165,7 @@ def _ein_rohteil(h, ordner, name, rohteil_setzen):
     h.pruefe(
         t3 == ["T3 VHM 6 – Schlichten", "T3 VHM 6 – Schruppen"], f"{name}: Controller für T3: {t3}"
     )
-    schlichten = next((o for o in neue if o.Label == "Wände schlichten T1"), None)
+    schlichten = next((o for o in neue if o.Label == "Wände schlichten T3"), None)
     h.pruefe(not any(n.startswith("Kontur") for n in namen), f"{name}: Kontur in {namen}")
     if schlichten is not None:
         waende = list(getattr(schlichten, "Flaechen", []) or [])

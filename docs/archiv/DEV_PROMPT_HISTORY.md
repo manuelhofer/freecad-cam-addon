@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-38 C-Ring: die Bogennut wird wieder geschlichtet (0.435.2)
+
+- Gefunden beim Messen: `szenario_bearbeitung_cring_alles` und `szenario_schritte_cring_alles` waren seit a67334d8 (28.11., „Nut so breit wie der Fräser“, 0.413.0) rot – per Bisect gefunden.
+- Ursache: Seitdem nimmt „Schlichten danach“ den Ø 6 der Nut, wenn die Nut für den Fräser des Räumens zu eng ist. Die C-Nut (Bogennut, kein voller Ring) passte dann nicht mehr in den Zweig „zu schmal“ und ging an die Kontur – die fuhr an den gebogenen Nutwänden fast nichts (Leergang 3 Sätze). Beide Nutwände blieben auf 0,3 mm Aufmaß.
+- Korrektur: `_schlichten_danach_zusatz` schlichtet Bogennuten wie die Ringnut mit einer Nut „nur schlichten“ – „Nut schlichten T3“ fährt wieder 1 098 Sätze um den ganzen Ring wie am 27.11.
+- Die Szenarien erwarten jetzt „Wände schlichten T3“ (die gewollte Regel vom 28.11.) und den Leergang; beide grün, im Materialstand steht überall das Teil.
 ## P-2026-11-29-37 Kanten viermal schneller, Werkzeugkiste nach Updates nicht neu prüfen (0.435.1)
 
 - `vierachs_huelle._kanten`: je Kante ein Ganzzahl-Schlüssel statt `np.unique(axis=0)` – dieselben Kanten in derselben Reihenfolge, viermal so schnell. Am STL-Teil im Assistenten „Bearbeitung“ baute die Ringgrenze für jedes Teilnetz die Kanten neu: 39 → 5 Rechensekunden.

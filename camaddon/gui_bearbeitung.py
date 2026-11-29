@@ -13675,9 +13675,12 @@ class BearbeitungPanel:
                         if name not in enge:
                             enge.append(name)
                         enge_waende += [w for w in n.waende if w not in enge_waende]
-                    elif n.ring:
+                    elif n.ring or n.bogen is not None:
                         # Die Ringnut schlichtet eine Nut „nur schlichten“ – beide Wände, auch
-                        # eine Fase außen (die Kontur führe nur die senkrechte).
+                        # eine Fase außen (die Kontur führe nur die senkrechte). Ebenso die
+                        # Bogennut (die C-Nut des C-Rings): An ihren gebogenen Wänden fuhr die
+                        # Kontur fast nichts – seit „Schlichten danach“ dort den Ø 6 der Nut nimmt
+                        # (0.413.0), blieben beide Wände auf Aufmaß (szenario_bearbeitung_cring_alles).
                         if name not in ringe:
                             ringe.append(name)
                         ring_waende += [w for w in n.waende if w not in ring_waende]

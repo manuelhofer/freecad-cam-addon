@@ -2,8 +2,11 @@
 # (Manuel, 2026-11-07: „definitiv“). Wie szenario_bearbeitung_cring_alles (dort das alte Fenster):
 # Oberseite angeklickt, Schritt 1 das Rohteil (Platte oder Rundmaterial) und „Liegt wie im Modell“,
 # Schritt 2 „Alles aus dieser Aufspannung“, dann „Weiter“ durch alle Schritte und „Anlegen“: dieselben
-# Arbeitsschritte – Räumen T1, Räumen T3, „Nut T3“, Messstopp, „Wände schlichten T1“,
+# Arbeitsschritte – Räumen T1, Räumen T3, „Nut T3“, Leergang T3, Messstopp, „Wände schlichten T3“,
 # „Nut schlichten T3“ –, keine Kontur, im Materialstand nirgends ins Teil.
+# Seit 0.413.0 schlichtet T3 auch die Wände: Die Nut ist für den Ø 12 zu eng, „Schlichten danach“
+# nimmt dann den Fräser der Nut (_schlichten_danach_einrichten); die C-Nut selbst schlichtet
+# „Nut schlichten T3“ (Bogennut, nicht die Kontur – 0.435.2).
 # ZEITLIMIT: 900
 import math
 import os
@@ -131,7 +134,7 @@ def _ein_rohteil(h, ordner, name, rohteil_setzen):
     print(ascii(f"{name}: {namen}"))
     h.pruefe(any(n.startswith("Räumen") for n in namen), f"{name}: kein Räumen in {namen}")
     soll_namen = (
-        "Räumen T1", "Räumen T3", "Nut T3", "Messstopp", "Wände schlichten T1", "Nut schlichten T3"
+        "Räumen T1", "Räumen T3", "Nut T3", "Messstopp", "Wände schlichten T3", "Nut schlichten T3"
     )  # fmt: skip
     for soll in soll_namen:
         h.pruefe(soll in namen, f"{name}: „{soll}“ fehlt in {namen}")
@@ -139,7 +142,7 @@ def _ein_rohteil(h, ordner, name, rohteil_setzen):
         # Schruppen – messen – schlichten: alles Schruppen (auch die Kontur) vor dem Messstopp.
         h.pruefe(
             namen[namen.index("Messstopp") :]
-            == ["Messstopp", "Wände schlichten T1", "Nut schlichten T3"],
+            == ["Messstopp", "Wände schlichten T3", "Nut schlichten T3"],
             f"{name}: Folge {namen}",
         )
     # Nichts im Teil (W-029 fand es im Beispiel vom 18.10.: „Wände schlichten T1“ Ø 12 fuhr in
@@ -176,7 +179,7 @@ def _ein_rohteil(h, ordner, name, rohteil_setzen):
     h.pruefe(
         t3 == ["T3 VHM 6 – Schlichten", "T3 VHM 6 – Schruppen"], f"{name}: Controller für T3: {t3}"
     )
-    schlichten = next((o for o in neue if o.Label == "Wände schlichten T1"), None)
+    schlichten = next((o for o in neue if o.Label == "Wände schlichten T3"), None)
     h.pruefe(not any(n.startswith("Kontur") for n in namen), f"{name}: Kontur in {namen}")
     if schlichten is not None:
         waende = list(getattr(schlichten, "Flaechen", []) or [])
