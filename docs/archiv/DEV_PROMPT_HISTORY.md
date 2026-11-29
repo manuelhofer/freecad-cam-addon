@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-03 rechenkern-windows-und-herkunft
+
+### GEÄNDERT
+- **Der Rechenkern liegt jetzt auch für Windows bei** (`camaddon/bin/windows-x86_64/cam-kernel.exe`, 403 KB).
+  Beide Programme – Linux und Windows – stammen unverändert aus dem öffentlichen GitHub-Lauf 46218244189
+  (`.github/workflows/kernel.yml`, Commit efa969ae), nicht von einem Entwicklerrechner; Herkunft und Prüfsummen
+  stehen in `camaddon/bin/README.md`.
+
+### GEPRÜFT
+Dieselbe Aufgabe (1600 Punkte, 3042 Dreiecke, Kugel, 18 000 Stellen) an drei Programme: lokal gebaut und
+GitHub-Linux byteweise gleich; GitHub-Windows unter Wine weicht höchstens 4 · 10⁻¹⁵ mm ab, dieselben Stellen
+ohne Treffer. test_kern mit dem GitHub-Linux-Programm grün. Auf einem echten Windows nicht gelaufen.
+
+### OFFEN
+- Auf einem echten Windows ausprobieren (Start aus FreeCAD heraus, Virenscanner).
 ## P-2026-11-29-02 rechenkern-eingehaengt
 
 ### EINGELESEN
