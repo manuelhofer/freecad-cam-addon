@@ -72,7 +72,11 @@ def schritte(h):
     h.pruefe(text.startswith("Weg müssen 906,"), f"Volumen: {text!r}")
     h.pruefe("Ziel mit T" in text and "seines Zeitspanvolumens" in text, f"Ziel: {text!r}")
     raeumer = panel.raeumen.fraeser()
-    if raeumer is not None and raeumer.art != wz.PLANFRAESER:
+    # Seit 0.403.2 nimmt das Planfräsen den Planfräser, wenn einer da ist (Manuel, 2026-11-28):
+    # Dann rechnet das Ziel schon mit ihm, schneller gibt es nichts – kein Angebot, kein Knopf.
+    plan_schon = panel.plan.fraeser() is not None and panel.plan.fraeser().art == wz.PLANFRAESER
+    h.pruefe(plan_schon, f"Planfräsen nicht mit dem Planfräser: {panel.plan.fraeser()}")
+    if raeumer is not None and raeumer.art != wz.PLANFRAESER and not plan_schon:
         h.pruefe(
             "Schneller aus der Werkzeugkiste: T2 Messerkopf Ø 50, danach T" in text,
             f"kein schnellerer Fräser: {text!r}",
@@ -108,7 +112,7 @@ def schritte(h):
     # nicht“): Der Planfräser kommt ins Planfräsen, der Ø 12 ins Räumen. Das Planfräsen gewinnt
     # (29 statt 34 min); die Ziel-Zeile rechnet mit dem angehakten Planfräser und bietet nichts
     # mehr an.
-    if raeumer is not None and raeumer.art != wz.PLANFRAESER:
+    if raeumer is not None and raeumer.art != wz.PLANFRAESER and not plan_schon:
         h.pruefe(panel.knopf_schneller.isVisible(), "„Schnellere Fräser übernehmen“ fehlt")
         panel.knopf_schneller.click()
         yield 300

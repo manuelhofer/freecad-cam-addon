@@ -172,6 +172,18 @@ def schritte(h):
     yield from h.warte_auf(fertig_gerechnet, 300000)
     yield 1500
     h.pruefe(not panel.raeumen.aktiv(), "nach dem Vorfräsen fräst das Räumen weiter in der Nut")
+    # Seit 0.398 (Manuel, 2026-11-28) fräst eine Bohrung nur ein Fräser bis 0,75 × Ø – T3 Ø 6 ist
+    # für Ø 6,6 zu groß, die Testkiste hat keinen Bohrer: „Nicht fertig“ bietet ihn an.
+    angebot = panel._bohrer_angebot_unfertig(list(bohrungen))
+    knopf = angebot[1] if angebot else ""
+    print("HOBELN Angebot", repr(knopf), flush=True)
+    h.pruefe(knopf.startswith("Bohrer Ø 6,6"), f"kein Bohrer angeboten: {knopf!r}")
+    if angebot:
+        angebot[2]()  # wie der Knopf unter „Nicht fertig“ in der Übersicht
+        yield 1500
+        yield from h.warte_auf(fertig_gerechnet, 300000)
+        yield 1500
+    h.pruefe(panel.bohren.aktiv(), "„Bohren“ nach dem Anlegen des Bohrers nicht angehakt")
 
     panel.seite_zeigen(beta.UEBERSICHT)
     yield 1500

@@ -207,6 +207,14 @@ def schritte(h):
     yield from oeffnen("Teil2")
     panel = gui_bearbeitung.BearbeitungPanel.offen
     h.pruefe(not panel._fuenfachs(), "eine 5-Achs-Fräse ohne Maschine?")
+    # Seit 0.398 (Manuel, 2026-11-28) fragt der Assistent „Wie soll die Schräge werden?“ –
+    # vorbelegt „schön“ (3D, die Fläche als Freiform); „gekippt spannen“ ist einer der Wege.
+    frage = panel.frage_schraege
+    h.pruefe(frage.widget.isVisible(), "keine Frage „Wie soll die Schräge werden?“")
+    liste = zeilen(panel)
+    h.pruefe(liste and "Freiform" in liste[0], f"vorbelegt „schön“ nicht 3D: {liste}")
+    frage.knoepfe["gekippt"].setChecked(True)
+    yield 1500
     liste = zeilen(panel)
     h.pruefe(
         len(liste) == 1 and "kommt um 30° gekippt gespannt dran" in liste[0],
