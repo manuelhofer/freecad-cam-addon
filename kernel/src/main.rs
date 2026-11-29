@@ -67,6 +67,12 @@ fn main() {
             let values: Vec<f64> = removed.iter().map(|&v| v as f64).collect();
             wire::reply_grid_bytes(values.len(), 1, &values, &job.material)
         }
+        Ok(wire::Request::StockMeasured(mut job, measured)) => {
+            let volumes = job.field.cut_measured(&job.moves, &measured, &job.profile, job.substep);
+            let mut values = job.field.heights.clone();
+            values.extend_from_slice(&volumes);
+            wire::reply_grid(values.len(), 1, &values)
+        }
         Err(message) => wire::reply_error(&message),
     };
     let mut out = io::stdout().lock();

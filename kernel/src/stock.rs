@@ -130,6 +130,78 @@ impl HeightField {
     }
 }
 
+impl HeightField {
+    /// Like `cut`, but move by move in order, and for every move marked `measured` the volume
+    /// it removes: Σ (height before − height after) · weight over the cells, where the weight
+    /// is 1 inside the field and halved on each border row and column (corners: a quarter) –
+    /// as the addon's `raeumen_bahn._last_volumen` measures the load of a clearing path.
+    /// Returns per move that sum (multiply by the cell area for mm³), NaN for moves not
+    /// measured. One thread: each volume depends on what the moves before it removed.
+    pub fn cut_measured(&mut self, moves: &[Move], measured: &[bool], profile: &Profile, substep: f64) -> Vec<f64> {
+        let (n_x, n_y) = (self.x.len(), self.y.len());
+        let mut volumes = vec![f64::NAN; moves.len()];
+        if n_x == 0 || n_y == 0 {
+            return volumes;
+        }
+        let (x0, y0, step) = (self.x[0], self.y[0], self.step);
+        let radius = profile.radius;
+        let reach = (radius / step + 1e-9).ceil() as i64;
+        let r2 = radius * radius;
+        let weight = |i: usize, j: usize| {
+            let mut w = 1.0;
+            if i == 0 || i == n_x - 1 {
+                w *= 0.5;
+            }
+            if j == 0 || j == n_y - 1 {
+                w *= 0.5;
+            }
+            w
+        };
+        for (index, m) in moves.iter().enumerate() {
+            let d = [m.to[0] - m.from[0], m.to[1] - m.from[1], m.to[2] - m.from[2]];
+            let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            let parts = ((length / substep).ceil() as usize).max(1);
+            let mut removed = 0.0;
+            for part in 1..=parts {
+                let t = part as f64 / parts as f64;
+                let (x, y, z) = (m.from[0] + t * d[0], m.from[1] + t * d[1], m.from[2] + t * d[2]);
+                let ci = ((x - x0) / step).round_ties_even() as i64;
+                let cj = ((y - y0) / step).round_ties_even() as i64;
+                for i in (ci - reach).max(0)..=(ci + reach).min(n_x as i64 - 1) {
+                    let dx = self.x[i as usize] - x;
+                    for j in (cj - reach).max(0)..=(cj + reach).min(n_y as i64 - 1) {
+                        let dy = self.y[j as usize] - y;
+                        let l2 = dx * dx + dy * dy;
+                        let depth = if profile.flat_only {
+                            if l2 > r2 + 1e-9 {
+                                continue;
+                            }
+                            z
+                        } else {
+                            let l = l2.sqrt();
+                            if l > radius {
+                                continue;
+                            }
+                            z + profile.height(l)
+                        };
+                        let cell = &mut self.heights[i as usize * n_y + j as usize];
+                        if depth < *cell {
+                            if cell.is_finite() {
+                                removed += (*cell - depth) * weight(i as usize, j as usize);
+                            }
+                            *cell = depth;
+                        }
+                    }
+                }
+            }
+            if measured.get(index).copied().unwrap_or(false) {
+                volumes[index] = removed;
+            }
+        }
+        volumes
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

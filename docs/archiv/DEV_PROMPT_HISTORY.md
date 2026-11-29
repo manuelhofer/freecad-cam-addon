@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-23 rechenkern-lastmessung
+
+### EINGELESEN
+- Messung an Manuels Testteil im Assistenten „Bearbeitung“: mit Kern 107 s, ohne 127 s, längste Pause 1,4
+  statt 4,75 s. Größte Posten der Nebenrechner: Adaptiv-Kern (FreeCAD) 56 s, Räumen-Vorschau 37 s, die
+  Lastmessung (`raeumen_bahn.last_abschnitt`) 37 s, Freiwege abfahren 30 s.
+
+### GEÄNDERT
+- **Rechnung 8 im Kern: Abtrag Stück für Stück mit Volumen je Stück** (`HeightField::cut_measured`), dieselben
+  Teilschritte, Zellen und Randgewichte wie `raeumen_bahn._last_volumen`. Eingehängt dort
+  (`_last_volumen_im_kern`) – ein Aufruf statt eines numpy-Aufrufs je gemessenem Stück. Brücke
+  `kern.abtragen_gemessen`, Protokoll Nummer 8.
+
+### GEPRÜFT
+test_kern (neu: 300 Stücke, 70 % gemessen, Schaft, Kugel, Torus – Volumen je Stück wie Python, beim Schaft
+auf 10⁻⁶, sonst 0,2 % der größten Last – die Stirn in Python aus einer Tabelle), test_raeumen, test_testteil
+grün. szenario_schritte_testteil 103 s; die Lastmessung kommt unter den Nebenrechnern nicht mehr vor.
 ## P-2026-11-29-22 kern-ausgeliefert-geist-60s
 
 ### GEÄNDERT

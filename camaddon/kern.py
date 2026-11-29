@@ -30,6 +30,7 @@ _OP_STELLUNGEN = 4
 _OP_KAPSELN = 5
 _OP_SCHNITT = 6
 _OP_VOXELSTANGE = 7
+_OP_ABTRAG_GEMESSEN = 8
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -247,12 +248,8 @@ def huellflaeche(netz, form, v_werte, u0, schritt, anzahl, laengs_x=True, faeden
     )  # fmt: skip
 
 
-def abtragen(x, y, schritt, hoehen, von, nach, fraeser, teilschritt, faeden=0):
-    """Der Abtrag im Höhenfeld wie restmaterial.Quader.fahre_stuecke: Die Spitze fährt die Stücke
-    `von` → `nach` (je (n, 3)) in Teilschritten von höchstens `teilschritt` ab und drückt die
-    Stirn des Fräsers ins Feld `hoehen` (len(x), len(y)). `fraeser`: seine Form
-    (fraeserform.Form) oder der Radius eines Schaftfräsers. Gibt das neue Feld zurück – None, wenn
-    der Kern fehlt oder scheitert."""
+def _abtrag_daten(x, y, schritt, hoehen, von, nach, fraeser, teilschritt):
+    """(Kopf, Felder) einer Abtrag-Anfrage (Rechnung 2 und 8) – None, wenn sie nicht geht."""
     if hasattr(fraeser, "stuecke"):
         profil = _profil(fraeser, huelle=False)
         if profil is None:
@@ -276,7 +273,40 @@ def abtragen(x, y, schritt, hoehen, von, nach, fraeser, teilschritt, faeden=0):
     kopf = struct.pack(
         "<4Q2d", len(x), len(y), len(wege), len(profil) // 8, float(schritt), float(teilschritt)
     )
-    return _rufen(_OP_ABTRAG, 0, kopf, (x, y, feld, wege, profil), len(x), len(y), faeden)
+    return kopf, (x, y, feld, wege, profil)
+
+
+def abtragen_gemessen(x, y, schritt, hoehen, von, nach, gemessen, fraeser, teilschritt):
+    """Wie abtragen(), aber Stück für Stück der Reihe nach und je Stück mit `gemessen` die Summe
+    der gesenkten Höhen, am Rand des Felds halb gewichtet (raeumen_bahn._last_volumen; mal der
+    Zellenfläche das Volumen). (neues Feld, Summen – NaN für nicht gemessene) oder None."""
+    daten = _abtrag_daten(x, y, schritt, hoehen, von, nach, fraeser, teilschritt)
+    if daten is None:
+        return None
+    kopf, felder = daten
+    nx, ny = felder[2].shape
+    n = len(felder[3])
+    merker = np.ascontiguousarray(np.asarray(gemessen, dtype=bool).reshape(-1), dtype=np.uint8)
+    if len(merker) != n:
+        return None
+    ergebnis = _rufen(_OP_ABTRAG_GEMESSEN, 0, kopf, (*felder, merker), nx * ny + n, 1)
+    if ergebnis is None:
+        return None
+    werte = ergebnis[:, 0]
+    return werte[: nx * ny].reshape(nx, ny), werte[nx * ny :]
+
+
+def abtragen(x, y, schritt, hoehen, von, nach, fraeser, teilschritt, faeden=0):
+    """Der Abtrag im Höhenfeld wie restmaterial.Quader.fahre_stuecke: Die Spitze fährt die Stücke
+    `von` → `nach` (je (n, 3)) in Teilschritten von höchstens `teilschritt` ab und drückt die
+    Stirn des Fräsers ins Feld `hoehen` (len(x), len(y)). `fraeser`: seine Form
+    (fraeserform.Form) oder der Radius eines Schaftfräsers. Gibt das neue Feld zurück – None, wenn
+    der Kern fehlt oder scheitert."""
+    daten = _abtrag_daten(x, y, schritt, hoehen, von, nach, fraeser, teilschritt)
+    if daten is None:
+        return None
+    kopf, felder = daten
+    return _rufen(_OP_ABTRAG, 0, kopf, felder, len(felder[0]), len(felder[1]), faeden)
 
 
 def netzhoehen(netz, x, y, innen=False, faeden=0):

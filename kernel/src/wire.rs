@@ -114,6 +114,11 @@
 //! Reply: status 2 – grid `n_moves × 1` (voxels removed per move, the first 0) followed
 //! by the bar afterwards as bytes.
 //!
+//! **op 8 – stock cut, measured** (`stock.rs`, `HeightField::cut_measured`). flags: 0.
+//! The body of op 2, followed by `measured  u8 × n_moves` (1 = measure this move). The
+//! moves run in order; reply: grid `(n_x · n_y + n_moves) × 1` – the heights afterwards,
+//! then per move the weighted removed height sum (NaN where not measured).
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -167,6 +172,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_CAPSULES, "capsule-distance"),
     (OP_SECTION, "mesh-section"),
     (OP_VOXEL_BAR, "voxel-bar"),
+    (OP_STOCK_MEASURED, "stock-cut-measured"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -175,6 +181,7 @@ const OP_POSES: u32 = 4;
 const OP_CAPSULES: u32 = 5;
 const OP_SECTION: u32 = 6;
 const OP_VOXEL_BAR: u32 = 7;
+const OP_STOCK_MEASURED: u32 = 8;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -192,6 +199,7 @@ pub enum Request {
     Capsules(CapsulesJob),
     Section(SectionJob),
     VoxelBar(VoxelBarJob),
+    StockMeasured(StockCutJob, Vec<bool>),
 }
 
 struct Reader<'a> {
@@ -281,6 +289,11 @@ impl Request {
             OP_CAPSULES => parse_capsules(&mut r, threads).map(Request::Capsules),
             OP_SECTION => parse_section(&mut r, threads).map(Request::Section),
             OP_VOXEL_BAR => parse_voxel_bar(&mut r, flags).map(Request::VoxelBar),
+            OP_STOCK_MEASURED => {
+                let job = parse_stock_cut(&mut r, threads)?;
+                let measured = r.take(job.moves.len())?.iter().map(|&b| b != 0).collect();
+                Ok(Request::StockMeasured(job, measured))
+            }
             other => Err(format!("unknown operation {other}")),
         }
     }

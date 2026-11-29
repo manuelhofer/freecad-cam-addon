@@ -49,6 +49,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 5 | `kernel/src/capsules.rs` | Abstand von Kapseln und Zylindern (Halter, Schaft) zum Netz |
 | Rechnung 6 | `kernel/src/section.rs` | Schnitt eines Netzes mit Ebenen (Strecken je Ebene) |
 | Rechnung 7 | `kernel/src/voxelbar.rs` | Voxelstange: Abtrag der 4-Achs-Sätze der Reihe nach (Rest nach dem Schruppen) |
+| Rechnung 8 | `kernel/src/stock.rs`, `cut_measured` | Abtrag Stück für Stück mit Volumen je Stück (Lastmessung des Räumens) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
@@ -233,6 +234,11 @@ frischem Profil, bei Nutzern zwischengespeichert), `vierachs_vorschau.schlichten
 Aufrufen), `werkzeugkiste_datei.vorbereiten` 24 s (frisches Profil), Schlichtvorschau 9 s,
 `zusammen_quer_kette` 9 s. Den Kern als Dauerläufer mit zwischengespeicherten Gittern verworfen: ein Satz
 Gitter braucht am Geist 275–475 MB je Prozess; stattdessen bekommen dünn besetzte Sektoren gar kein Gitter.
+
+**Testteil 3-Achs im Assistenten „Bearbeitung“ (2026-11-29, `szenario_schritte_testteil`):** mit Kern 107 s,
+ohne 127 s, längste Pause 1,4 statt 4,75 s. Rechenzeit der Nebenrechner: `raeumen_bahn.variante_rechnen` 56 s
+(FreeCADs Adaptiv-Kern – nicht unser), `bearbeitung_vorschau.raeumen` 37 s, `raeumen_bahn.last_abschnitt` 37 s
+(erledigt mit Rechnung 8), `freiwege.abfahren_stueck` 30 s, `raeumen_genau` 30 s. Nach Rechnung 8: 103 s.
 
 **Als Nächstes, in dieser Reihenfolge**
 

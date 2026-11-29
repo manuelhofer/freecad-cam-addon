@@ -4103,10 +4103,44 @@ def _gemessen(saetze, anzahl):
     return gemessen
 
 
+def _last_volumen_im_kern(q, von, nach, gemessen, form):
+    """_last_volumen im Rechenkern (kern.abtragen_gemessen, Rechnung 8): alle Stücke der Reihe
+    nach in einem Aufruf statt eines numpy-Aufrufs je gemessenem Stück – am Testteil kostete das
+    in Summe 37 Rechensekunden (last_abschnitt). None ohne den Kern."""
+    from . import kern
+    from . import restmaterial as rm
+
+    if not len(von) or not kern.bereit():
+        return None
+    von_f = np.asarray(von, dtype=float).reshape(-1, 3)
+    nach_f = np.asarray(nach, dtype=float).reshape(-1, 3)
+    ergebnis = kern.abtragen_gemessen(
+        q.x, q.y, q._schritt, q.h, von_f, nach_f, gemessen, form, rm.TEILSCHRITT
+    )
+    if ergebnis is None:
+        return None
+    hoehen, summen = ergebnis
+    q.h[...] = hoehen
+    sx, sy = float(q.x[1] - q.x[0]), float(q.y[1] - q.y[0])
+    volumen = summen * (sx * sy)
+    # Neben dem Raster (das Fenster um das Stück ist leer) zählt ein Stück nicht – wie dort.
+    rand = float(form.radius) + 2.0 * max(sx, sy)
+    nx, ny = q.h.shape
+    i0 = np.maximum(np.floor((np.minimum(von_f[:, 0], nach_f[:, 0]) - rand - q.x[0]) / sx), 0)
+    i1 = np.minimum(np.ceil((np.maximum(von_f[:, 0], nach_f[:, 0]) + rand - q.x[0]) / sx) + 1, nx)
+    j0 = np.maximum(np.floor((np.minimum(von_f[:, 1], nach_f[:, 1]) - rand - q.y[0]) / sy), 0)
+    j1 = np.minimum(np.ceil((np.maximum(von_f[:, 1], nach_f[:, 1]) + rand - q.y[0]) / sy) + 1, ny)
+    volumen[(i1 <= i0) | (j1 <= j0)] = np.nan
+    return volumen
+
+
 def _last_volumen(q, von, nach, gemessen, form):
     """Das Volumen (mm³), das jedes Stück (von, nach) abträgt – NaN, wo es nicht zählt (nicht
     `gemessen`, oder neben dem Raster). Der Quader `q` fährt dabei alle ab: die gemessenen einzeln,
     die anderen dazwischen am Stück. Auch im Nebenrechner (last_abschnitt)."""
+    im_kern = _last_volumen_im_kern(q, von, nach, gemessen, form)
+    if im_kern is not None:
+        return im_kern
     gewicht = np.ones(q.h.shape)
     gewicht[0, :] *= 0.5
     gewicht[-1, :] *= 0.5

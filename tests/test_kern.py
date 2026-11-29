@@ -379,6 +379,58 @@ if kern.pfad() is not None:
                 pruefe(ab < 1e-6, f"Gewinde {phi}° Seite {seite}: weicht {ab:.2e} mm ab")
     FreeCAD.closeDocument(gewinde_doc.Name)
 
+# Die Lastmessung des Räumens (Rechnung 8, raeumen_bahn._last_volumen): Stück für Stück der
+# Reihe nach, das abgetragene Volumen je gemessenem Stück – Kern wie Python.
+from camaddon import raeumen_bahn as rb
+
+if kern.pfad() is not None:
+    zufall = np.random.default_rng(41)
+    k = 300
+    ecken = np.column_stack(
+        [zufall.uniform(-3, 63, k + 1), zufall.uniform(-3, 43, k + 1), zufall.uniform(4, 9, k + 1)]
+    )
+    von_l, nach_l = ecken[:-1].tolist(), ecken[1:].tolist()
+    gemessen = (zufall.uniform(0, 1, k) < 0.7).tolist()
+    for name, fraeser in {
+        "Schaft 4": 4.0,
+        "Kugel Ø 6": ff.kugel(3.0),
+        "Torus": ff.torus(5.0, 1.0),
+    }.items():
+        mit_q, ohne_q = rm.Quader(0, 60, 0, 40, 0, 10), rm.Quader(0, 60, 0, 40, 0, 10)
+        mit = rb._last_volumen_im_kern(
+            mit_q,
+            von_l,
+            nach_l,
+            gemessen,
+            ff.scheibe(fraeser) if isinstance(fraeser, float) else fraeser,
+        )
+        os.environ["CAMADDON_KERN"] = "aus"
+        try:
+            ohne = rb._last_volumen(
+                ohne_q,
+                von_l,
+                nach_l,
+                gemessen,
+                ff.scheibe(fraeser) if isinstance(fraeser, float) else fraeser,
+            )
+        finally:
+            os.environ.pop("CAMADDON_KERN")
+            if KERN_VORHER is not None:
+                os.environ["CAMADDON_KERN"] = KERN_VORHER
+        if mit is None:
+            pruefe(False, f"Last {name}: der Kern rechnet nicht")
+            continue
+        pruefe(
+            np.array_equal(np.isnan(mit), np.isnan(ohne)), f"Last {name}: andere Stücke ohne Wert"
+        )
+        da = ~np.isnan(ohne)
+        ab = float(np.abs(mit[da] - ohne[da]).max())
+        gross = float(np.abs(ohne[da]).max())
+        pruefe(gross > 1.0, f"Last {name}: kaum Abtrag")
+        grenze = 1e-6 * gross if name.startswith("Schaft") else 2e-3 * gross
+        pruefe(ab <= grenze, f"Last {name}: Volumen weicht {ab:.4f} mm³ ab (größtes {gross:.1f})")
+        pruefe(float(np.abs(mit_q.h - ohne_q.h).max()) < 1e-3, f"Last {name}: Feld danach anders")
+
 # Die Voxelstange (Rechnung 7, voxelstange.Voxelstange.fahre): der Reihe nach wie _fahre_selbst –
 # dieselben Zahlen je Satz und dieselbe Stange danach, für Schaft- und Kugelfräser.
 from camaddon import voxelstange as vx
