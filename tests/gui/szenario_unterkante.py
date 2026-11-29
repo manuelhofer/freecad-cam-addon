@@ -137,13 +137,11 @@ def schritte(h):
     h.pruefe(unterkante is not None and unterkante.linien, f"kein Rest gemessen: {unterkante}")
     hoehe = _hoehe(satz)
     h.pruefe(
-        "An der Unterkante bleibt ein Rest bis" in satz
-        and hoehe is not None
+        "An der Unterkante bleibt ein Rest bis" in satz and hoehe is not None
         # Seit 0.390.0 hakt sich die Runde auf dem Teilboden von selbst an: Sie nimmt den Rest
         # bis auf einen Keil, der bei 1,30 mm spitz ausläuft – gemeldet wird, wo er dicker als die
         # Schwelle ist (doppelter Rastergrat), etwa 1 mm (2026-11-29; vorher 1,2 … 1,7).
-        and 0.9 <= hoehe <= 1.7
-        and " hoch" in satz,
+        and 0.9 <= hoehe <= 1.7 and " hoch" in satz,
         f"Satz unter 3D-Schlichten: {satz!r}",
     )
     ziel, knopf = _verweis(uebersicht)

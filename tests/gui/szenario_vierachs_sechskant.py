@@ -84,6 +84,8 @@ def schritte(h):
     yield from h.warte_auf(lambda: not (panel.einfahren and panel.einfahren.laeuft()), 3000)
     h.pruefe(panel.buchstabe() == "C", f"Rundachse {panel.buchstabe()}")
     h.pruefe(panel.accept() is False, "„Weiter“ schließt das Fenster")
+    # „Weiter“ zeigt Schritt 2 erst, wenn die Nebenrechner vorab fertig sind (seit 2026-11-27).
+    yield from h.warte_auf(lambda: panel.seite == 2, 120000)
     yield 300
     h.pruefe(panel.seite == 2, f"Seite {panel.seite}")
     panel.mit_schruppen.setChecked(False)

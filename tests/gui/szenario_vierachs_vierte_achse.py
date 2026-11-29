@@ -143,6 +143,8 @@ def schritte(h):
     h.pruefe(abs(laenge - 193.0) < 1e-6, f"Stange {laenge} lang (mit Zapfen 10: 193)")
     h.bild("1_seite1", panel.form)
     h.pruefe(panel.accept() is False, "„Weiter“ schließt das Fenster")
+    # „Weiter“ zeigt Schritt 2 erst, wenn die Nebenrechner vorab fertig sind (seit 2026-11-27).
+    yield from h.warte_auf(lambda: panel.seite == 2, 120000)
     yield 1500
     h.pruefe(panel.seite == 2, f"Seite {panel.seite}")
     panel.mit_schruppen.setChecked(False)

@@ -81,6 +81,8 @@ def schritte(h):
 
     # --- Weiter: Schritt 2 ------------------------------------------------------------
     h.pruefe(panel.accept() is False, "„Weiter“ schließt das Fenster")
+    # „Weiter“ zeigt Schritt 2 erst, wenn die Nebenrechner vorab fertig sind (seit 2026-11-27).
+    yield from h.warte_auf(lambda: panel.seite == 2, 120000)
     yield 300
     h.pruefe(panel.seite == 2 and panel.seiten.currentIndex() == 1, f"Seite {panel.seite}")
     h.pruefe("Schritt 2" in panel._kopf_text.text(), f"Kopf: {panel._kopf_text.text()!r}")
