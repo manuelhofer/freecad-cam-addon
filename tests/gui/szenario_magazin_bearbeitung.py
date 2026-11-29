@@ -80,6 +80,9 @@ def schritte(h):
     yield 500
     plan = panel.plan
     zeilen = [plan.wahl_fraeser.itemText(i) for i in range(plan.wahl_fraeser.count())]
+    # Seit 0.399.0 am Ende „Anderer Fräser … (Werkzeugverwaltung)“.
+    if zeilen and zeilen[-1].startswith("Anderer Fräser"):
+        zeilen = zeilen[:-1]
     h.pruefe(
         len(zeilen) == 2
         and zeilen[0].startswith("T5 · P3  VHM 10")

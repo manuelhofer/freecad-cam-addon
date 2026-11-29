@@ -75,7 +75,8 @@ def schritte(h):
         return
     job = panel.job
     schlichten = panel.schlichten3d
-    for i in range(schlichten.wahl_fraeser.count()):
+    # Am Ende der Liste steht „Anderer Fräser …“ (seit 0.399.0) – nur die Fräser durchgehen.
+    for i in range(len(schlichten._fraeser)):
         if schlichten._fraeser[i].nummer == 3:
             schlichten.wahl_fraeser.setCurrentIndex(i)  # der große Kugelfräser zuerst
     for block in (panel.schruppen3d, schlichten):

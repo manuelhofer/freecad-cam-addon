@@ -3,7 +3,8 @@
 # die Wand der Senkung angeklickt → „Bearbeitung“ → „Weiter“. Bis 0.397.2 fragte die Seite
 # „Flächen“, wie es mit der „Tasche“ weitergeht (ihr Grund fehle), und „Weiter“ blieb stehen, bis
 # eine der drei Antworten geklickt war. Jetzt gehört der Grund zur Bohrung: keine Frage, „Weiter“
-# geht, und „Bohrung fräsen“ ist angehakt.
+# geht, und eine angehakte Strategie macht die Senkung (seit 0.398 die Kontur: „Bohrung fräsen“
+# nur bis 0,75 × Ø).
 import FreeCAD
 import FreeCADGui as Gui
 import Part
@@ -63,7 +64,11 @@ def schritte(h):
         not panel.tasche_box.isVisible() and seiten and seiten[-1] > 1,
         f"Seiten {seiten}, Frage zur Tasche: {panel.tasche_box.isVisible()}",
     )
-    h.pruefe(panel.bohrung.aktiv(), "„Bohrung fräsen“ nicht angehakt")
+    # Seit 0.398 (Manuel, 2026-11-28) fräst „Bohrung fräsen“ nur mit einem Fräser bis 0,75 × Ø –
+    # der Standardfräser Ø 12 ist für die Senkung Ø 15 zu groß; die Kontur macht sie.
+    form = panel._form_im_job()
+    macher = [b.s.kennung for b in panel.aktive_bloecke() if wand in panel._flaechen(b, form)]
+    h.pruefe(macher, f"keine angehakte Strategie macht die Senkung: {panel.aktive_bloecke()}")
     h.pruefe(panel.gewaehlte == [wand], f"gewählt: {panel.gewaehlte}")
     panel.reject()
     yield 500
