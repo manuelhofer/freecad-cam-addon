@@ -1,0 +1,46 @@
+# Builds the compute kernel (kernel/, Rust) for Linux and Windows and runs its tests.
+# The finished programs are attached to the run as artifacts; a maintainer copies them
+# into camaddon/bin/<system>-<machine>/ so that users never have to build anything.
+name: kernel
+
+on:
+  push:
+    paths: ["kernel/**", ".github/workflows/kernel.yml"]
+  pull_request:
+    paths: ["kernel/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            folder: linux-x86_64
+            program: cam-kernel
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            folder: windows-x86_64
+            program: cam-kernel.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: kernel
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - run: cargo test --release
+      - run: cargo build --release --locked --bin cam-kernel --target ${{ matrix.target }}
+        env:
+          # Windows: link the C runtime statically, so the program needs no extra DLL.
+          RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-C target-feature=+crt-static' || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cam-kernel-${{ matrix.folder }}
+          path: kernel/target/${{ matrix.target }}/release/${{ matrix.program }}
+          if-no-files-found: error

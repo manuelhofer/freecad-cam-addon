@@ -7,8 +7,24 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: **first experiment**. One operation exists (the drop cutter). Nothing in the
-addon calls it yet; `camaddon/kern.py` is the bridge that will.
+Status: **first step**. One operation exists (the drop cutter). The addon uses it for
+its tool envelopes (`camaddon/hoehenfeld.py` through the bridge `camaddon/kern.py`).
+
+## Three ways in
+
+The kernel is a library first, so that it can serve more than this addon:
+
+| Way in | For whom | What you get |
+|---|---|---|
+| **Rust crate** `cam_kernel` | Rust programs | `cam_kernel::dropcutter::run(&job)` |
+| **C interface** `include/cam_kernel.h` | C, C++ (FreeCAD itself), Python via `ctypes`, anything that can call C | shared library `libcam_kernel.so` / `cam_kernel.dll` or static library; plain C types, caller-owned buffers, status codes, no panics across the boundary |
+| **Program** `cam-kernel` | any language that can start a process | one binary request on standard input, one reply on standard output (`src/wire.rs`) |
+
+The addon uses the program: it needs no Python version to match, and a fault in the
+kernel cannot take FreeCAD down with it. FreeCAD's C++ code could link the library and
+call the same function directly, without a process and without copying the mesh.
+
+New operations are added to the library once and are then reachable all three ways.
 
 ## Why this exists
 
@@ -124,12 +140,24 @@ The exact layout is documented at the top of `src/wire.rs`; the Python side is
 ## Building
 
 ```
-cargo build --release      # target/release/cam-kernel
+cargo build --release      # target/release/cam-kernel, libcam_kernel.so, libcam_kernel.a
 cargo test --release
+
+# the program as shipped for Linux: static, runs on any distribution
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
 ```
 
 To try it from the addon without installing: set `CAMADDON_KERN` to the path of the
 built program. `CAMADDON_KERN=aus` switches the kernel off.
 
-Shipped builds will live in `camaddon/bin/<system>-<machine>/` and are to be produced
-by a public CI job from this source, so that everyone can see what they are made from.
+Shipped builds live in `camaddon/bin/<system>-<machine>/`. Users never build anything:
+the finished program comes with the addon. The Linux build is in the repository; the
+Windows build is produced by the CI job `.github/workflows/kernel.yml` from this source,
+so that everyone can see what the shipped programs are made from.
+
+## A tie is a hit
+
+A station exactly one tool radius beside a wall touches the wall. The kernel counts
+that as contact (the tool rests on the wall's top edge) for every tool shape. It is the
+safe reading, and the addon's tool paths rely on it.

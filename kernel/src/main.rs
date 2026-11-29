@@ -7,13 +7,15 @@
 //! Exit code 0: a reply was written (the reply itself says whether it is a result or an
 //! error message). Any other exit code: the caller falls back to its Python path.
 
-mod dropcutter;
-mod profile;
-mod wire;
+use cam_kernel::{dropcutter, wire};
 
 use std::io::{self, Read, Write};
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("cam-kernel {}", cam_kernel::VERSION);
+        return;
+    }
     let mut input = Vec::new();
     if let Err(error) = io::stdin().lock().read_to_end(&mut input) {
         eprintln!("cam-kernel: cannot read request: {error}");

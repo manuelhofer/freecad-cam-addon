@@ -6,6 +6,16 @@ description = "Native compute worker for the FreeCAD CAM addon: heavy numeric wo
 license = "LGPL-2.1-or-later"
 publish = false
 
+[lib]
+name = "cam_kernel"
+# rlib: for Rust programs (the command line worker in src/main.rs)
+# cdylib / staticlib: for C, C++ and anything that can call C (see include/cam_kernel.h)
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "cam-kernel"
+path = "src/main.rs"
+
 [dependencies]
 rayon = "1"
 
@@ -13,5 +23,5 @@ rayon = "1"
 opt-level = 3
 lto = true
 codegen-units = 1
-panic = "abort"
+# no panic = "abort": the C interface catches panics instead of killing its host
 strip = true

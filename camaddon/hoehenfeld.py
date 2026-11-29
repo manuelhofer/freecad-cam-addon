@@ -25,6 +25,7 @@ import FreeCAD
 import numpy as np
 
 from . import formteile as ft
+from . import kern
 from . import vierachs_huelle as vh
 
 TOLERANZ = vh.TOLERANZ  # mm – so fein wird das Teil vernetzt
@@ -426,10 +427,27 @@ def je_zeile(netz, form, v_werte, u0, schritt, anzahl, laengs_x=True):
 PARALLEL_AB_ZEILEN = 24
 PARALLEL_AB_DREIECKE = 2000
 STUECKE_JE_ARBEITER = 6
+# Der Rechenkern (cam-kernel, kernel/README.md) ab so viel Arbeit (Stellen × Dreiecke): Darunter
+# kostet sein Start (rund 10 ms) mehr, als er spart. Gemessen am Geist (68 242 Dreiecke, 647 592
+# Stellen): Schaft Ø 12 0,11 s statt 5,43 s mit 24 Nebenrechnern, Torus 0,29 statt 7,46 s.
+KERN_AB_ARBEIT = 2_000_000
+KERN_EINSTELLUNG = "Rechenkern"  # Parameter (Bool, vorbelegt an): aus → wie bisher in Python
+
+
+def _kern_an():
+    """Darf der Rechenkern rechnen? Abschaltbar über den Parameter KERN_EINSTELLUNG."""
+    from . import nebenrechner as nr
+
+    return FreeCAD.ParamGet(nr.PARAMETER_PFAD).GetBool(KERN_EINSTELLUNG, True)
 
 
 def _je_zeile(netz, form, v_werte, u0, schritt, anzahl, laengs_x):
-    """je_zeile() ohne Zwischenspeicher – auf den Nebenrechnern, wenn es sich lohnt."""
+    """je_zeile() ohne Zwischenspeicher – im Rechenkern (kern.py: ein Prozess, alle Kerne), wenn
+    es sich lohnt und er da ist; sonst auf den Nebenrechnern, sonst hier."""
+    if len(v_werte) * anzahl * len(netz.dreiecke) >= KERN_AB_ARBEIT and _kern_an():
+        ergebnis = kern.huellflaeche(netz, form, v_werte, u0, schritt, anzahl, laengs_x)
+        if ergebnis is not None:
+            return ergebnis
     if len(v_werte) >= PARALLEL_AB_ZEILEN and len(netz.dreiecke) >= PARALLEL_AB_DREIECKE:
         ergebnis = _je_zeile_verteilt(netz, form, v_werte, u0, schritt, anzahl, laengs_x)
         if ergebnis is not None:

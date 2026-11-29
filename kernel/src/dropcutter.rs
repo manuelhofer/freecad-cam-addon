@@ -16,10 +16,32 @@
 //! Names: `u` runs along a line, `v` across the lines, `z` is up.
 
 use crate::profile::{golden_max, Profile};
-use crate::wire::DropCutterJob;
 use rayon::prelude::*;
 
-const NO_HIT: f64 = f64::NEG_INFINITY;
+/// Returned for a station where the tool touches nothing.
+pub const NO_HIT: f64 = f64::NEG_INFINITY;
+
+/// One drop-cutter task: a mesh, a tool and a set of parallel lines.
+pub struct DropCutterJob {
+    /// Worker threads; 0 = all cores.
+    pub threads: u32,
+    /// true: lines run along x and are spaced in y; false: the other way round.
+    pub along_x: bool,
+    /// Mesh points (x, y, z) in mm.
+    pub points: Vec<[f64; 3]>,
+    /// Triangles as indices into `points`.
+    pub triangles: Vec<[u32; 3]>,
+    /// Position of each line across (`v`).
+    pub rows: Vec<f64>,
+    /// Number of stations along each line.
+    pub count: usize,
+    /// First station along the line.
+    pub u0: f64,
+    /// Distance between stations.
+    pub step: f64,
+    /// The tool face.
+    pub profile: Profile,
+}
 /// Triangles whose projection is thinner than this (mm²) count as vertical walls: only
 /// their edges and points can touch the tool.
 const MIN_AREA: f64 = 1e-12;
@@ -236,7 +258,10 @@ fn line(mesh: &Mesh, profile: &Profile, v: f64, u0: f64, step: f64, count: usize
         }
     }
 
-    // 3. Edges.
+    // 3. Edges. An edge exactly at the rim of the tool counts as touched, for every tool
+    //    shape: a ball one radius beside a wall rests on the wall's top edge with its
+    //    equator. That is the safe reading of a tie, and the tool paths of the addon rely
+    //    on it (a station exactly one radius beside a wall must not drop to the floor).
     let r2 = radius * radius;
     for e in &mesh.edges {
         if e.v_min - v > radius || v - e.v_max > radius {

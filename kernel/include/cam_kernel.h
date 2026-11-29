@@ -1,0 +1,48 @@
+/* cam_kernel – C interface of the compute library of the FreeCAD CAM addon.
+ *
+ * Link against libcam_kernel (shared or static, built with `cargo build --release`).
+ * All buffers belong to the caller. Every function returns a status code. */
+#ifndef CAM_KERNEL_H
+#define CAM_KERNEL_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define CAM_KERNEL_OK 0
+#define CAM_KERNEL_BAD_ARGUMENT 1
+#define CAM_KERNEL_INTERNAL 2
+
+/* Version, e.g. "0.1.0". The string lives as long as the library. */
+const char *cam_kernel_version(void);
+
+/* Drop cutter: how deep may the tip of a tool go at each station of a set of parallel
+ * lines so that the tool face just touches a triangle mesh from above?
+ *
+ * points      3 * n_points doubles (x, y, z), mm
+ * triangles   3 * n_triangles indices into points
+ * rows        n_rows positions of the lines across
+ * u0, step    first station along a line and the distance between stations
+ * count       stations per line
+ * along_x     1: lines run along x (rows are y); 0: along y (rows are x)
+ * segments    8 * n_segments doubles, the tool profile from the tip outwards:
+ *             kind (0 flat, 1 line, 2 arc), rho_from, rho_to, z_from, z_to,
+ *             centre_rho, centre_z, radius
+ * threads     worker threads, 0 = all cores
+ * out         count * n_rows doubles; out[k * n_rows + j] is station k on line j,
+ *             -infinity where the tool touches nothing */
+int32_t cam_kernel_drop_cutter(const double *points, size_t n_points,
+                               const uint32_t *triangles, size_t n_triangles,
+                               const double *rows, size_t n_rows,
+                               double u0, double step, size_t count, int32_t along_x,
+                               const double *segments, size_t n_segments,
+                               uint32_t threads, double *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* CAM_KERNEL_H */

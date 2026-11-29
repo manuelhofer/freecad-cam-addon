@@ -532,6 +532,13 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
+**Stand 2026-11-29 (0.415.0) – neuer Weg: Rechenkern in Rust** (`kernel/`, englisch, Begründung in
+kernel/README.md; Brücke `camaddon/kern.py`): schwere Zahlenarbeit in einem Prozess auf allen Kernen. Die
+Hüllfläche läuft darüber (am Geist 26–49× schneller, 0,1 statt 1,8 GB); Linux-Programm liegt bei, Windows
+kommt aus `.github/workflows/kernel.yml`. Als Nächstes: Materialstand, Kollision am Netz, 4-Achs-Hüllfläche.
+Der Workflow `pp-fehlerfrei` ist gestoppt (Manuel) – sein Skript `siemens/alle_vergleich.py` (zwölf
+Python-Prozesse, 25 GB) war die Ursache von vier der fünf Abbrüche am 28.11., nicht die FreeCAD-Läufe.
+
 **Stand 2026-11-28 abends (0.414.0):** Wochen-Update gepostet (Discussion 8, Archiv im Zweig forum).
 Die fünf Sitzungsabbrüche des Tages kamen von ~57 gleichzeitig gestarteten Prüfläufen (Speicher voll); seitdem lässt
 eine Wache höchstens drei FreeCAD-Läufe zugleich zu (arbeitsregeln.md, Abschnitt 5). Workflows (Skripte unter ~/freecad_cam/wip/strategien/<thema>/); wird die Sitzung beendet,

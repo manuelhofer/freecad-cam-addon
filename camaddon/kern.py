@@ -53,6 +53,12 @@ def pfad():
             else ""
         )
         _pfad_gemerkt = kandidat if kandidat and os.path.isfile(kandidat) else None
+        if _pfad_gemerkt and not os.access(_pfad_gemerkt, os.X_OK):
+            # Aus einem Zip entpackt fehlt unter Linux das Ausführ-Recht.
+            try:
+                os.chmod(_pfad_gemerkt, 0o755)
+            except OSError:
+                _pfad_gemerkt = None
     return _pfad_gemerkt
 
 

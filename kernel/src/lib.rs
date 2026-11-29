@@ -1,0 +1,22 @@
+//! cam_kernel – the compute library of the FreeCAD CAM addon.
+//!
+//! Heavy numeric work on all cores in one process, with one copy of the data. The same
+//! code can be reached in three ways:
+//!
+//! * **from Rust** – use this crate: [`dropcutter::run`]
+//! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
+//!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
+//!   static library
+//! * **as a separate program** – `cam-kernel` (`src/main.rs`) reads one request from
+//!   standard input and writes one reply to standard output ([`wire`]); this is what the
+//!   addon uses, because it needs no matching Python version and cannot crash FreeCAD
+//!
+//! See `README.md` for the reasons behind the design.
+
+pub mod dropcutter;
+pub mod ffi;
+pub mod profile;
+pub mod wire;
+
+/// Version of the library; `cam-kernel --version` and `cam_kernel_version()` report it.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

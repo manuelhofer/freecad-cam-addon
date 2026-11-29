@@ -12,6 +12,45 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-02 rechenkern-eingehaengt
+
+### EINGELESEN
+- Manuel, 2026-11-29: „generell sind das doch gute werte eine deutliche verbesserrung ... daher würd ich sagen
+  ist das unser neuer weg“; „achte darauf das wir es für vieles nutzen können … verschiedene schnittstellen …
+  so vll freecad selbst auch damit arbeiten könnte“; zum Bau: „muss das jeder für sich bauen .. dann wäre es
+  quatsch“.
+
+### GEÄNDERT
+- **Die Hüllfläche rechnet der Rechenkern** (`hoehenfeld._je_zeile`): ab 2 Mio. Stellen × Dreiecken über
+  `kern.huellflaeche`, sonst und bei jedem Fehlschlag wie bisher (Nebenrechner, Python). Abschaltbar: Parameter
+  „Rechenkern“ (Bool, vorbelegt an) oder `CAMADDON_KERN=aus`. Alle Aufrufer (Kontur, Räumen, Planfräsen,
+  3D-Schruppen, 3D-Schlichten, Anlauf, N-Eck) bekommen ihn damit ohne eigene Änderung.
+- **Niemand baut selbst:** das fertige Programm für Linux liegt im Addon (`camaddon/bin/linux-x86_64/cam-kernel`,
+  statisch, 578 KB). Windows baut `.github/workflows/kernel.yml` (Linux und Windows, mit den Prüfungen des
+  Kerns); das Ergebnis wird von dort nach `camaddon/bin/windows-x86_64/` übernommen – bis dahin rechnet Windows
+  wie bisher in Python.
+- **Der Kern ist eine Bibliothek mit drei Zugängen** (kernel/README.md): Rust-Crate `cam_kernel`,
+  C-Schnittstelle `kernel/include/cam_kernel.h` (C, C++ – also auch FreeCAD selbst –, Python über ctypes;
+  gemeinsame oder statische Bibliothek) und das Programm `cam-kernel` (stdin/stdout). Neue Rechnungen kommen
+  einmal in die Bibliothek und sind auf allen drei Wegen da.
+- **Berührung zählt als Treffer:** Steht die Achse genau einen Radius neben einer Wand, ruht der Fräser auf
+  ihrer Oberkante – für jede Form, wie die Python-Rechnung es an waagerechten Kanten tut. Mit der strengeren
+  Lesart tauchte die Kugel im Prüffall „Runde am Kamm“ 12,5 µm ins Teil (test_schlichten3d).
+- Neu: tests/test_kern.py (Kern gegen Python an einem Körper mit Ebenen, Schrägen, Rundungen, Bohrung für
+  Schaft, Kugel, Torus, Fase, längs x und y; Rückfall; Abschalter; kaputtes Netz).
+
+### GEPRÜFT
+test_kern, test_schlichten3d, test_schruppen3d, test_testteil, test_goldene_bahnen, test_raeumen,
+test_planfraesen, test_kontur – grün. Über alle Hüllflächen von test_schlichten3d: Der Kern liegt nirgends
+tiefer als Python; wo nur einer einen Treffer meldet, ist es immer der Kern (genau am Rand). szenario_durchsicht
+an „testteil schräge“ mit und ohne Kern: dieselben Operationen, Sätze und Zeiten. C-Schnittstelle aus Python
+(ctypes) aufgerufen: dieselben Zahlen. `cargo test`: 2 von 2.
+
+### OFFEN
+- Windows-Programm aus dem GitHub-Lauf übernehmen; im Fenster mit einem großen Teil (Geist) die gesparte Zeit
+  messen – an kleinen Teilen merkt man nichts.
+- Nächste Rechnungen für den Kern: Materialstand, Kollision am Netz, die 4-Achs-Hüllfläche (vierachs_huelle).
+- „testteil schräge“, 3D-Schlichten: 34 % Luft im Vorschub (mit und ohne Kern gleich) – ansehen.
 ## P-2026-11-29-01 rechenkern-rust-erster-versuch
 
 ### EINGELESEN

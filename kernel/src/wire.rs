@@ -33,23 +33,12 @@
 //! message UTF-8
 //! ```
 
+use crate::dropcutter::DropCutterJob;
 use crate::profile::{Profile, Segment};
 
 pub const MAGIC_IN: &[u8; 8] = b"CAMKERN1";
 pub const MAGIC_OUT: &[u8; 8] = b"CAMKOUT1";
 const OP_DROPCUTTER: u32 = 1;
-
-pub struct DropCutterJob {
-    pub threads: u32,
-    pub along_x: bool,
-    pub points: Vec<[f64; 3]>,
-    pub triangles: Vec<[u32; 3]>,
-    pub rows: Vec<f64>,
-    pub count: usize,
-    pub u0: f64,
-    pub step: f64,
-    pub profile: Profile,
-}
 
 pub enum Request {
     DropCutter(DropCutterJob),
