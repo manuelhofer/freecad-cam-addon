@@ -60,6 +60,11 @@ def schritte(h):
     if panel is None or panel.job is None:
         return
     job = panel.job
+    # Das Rohteil ist im Bild, schon beim Quader mit Aufmaß (Issue #10: erst nach dem Zylinder).
+    h.pruefe(
+        job.Stock is not None and job.Stock.ViewObject.Visibility,
+        "Rohteil-Quader nicht sichtbar",
+    )
     h.pruefe(
         abs(job.Stock.Shape.BoundBox.ZMax - 26.0) < 1e-6, f"Rohteil {job.Stock.Shape.BoundBox}"
     )
@@ -151,6 +156,24 @@ def schritte(h):
     yield 300
     kasten = job.Stock.Shape.BoundBox
     h.pruefe(abs(kasten.XMin + 10.0) < 1e-6 and abs(kasten.ZMax) < 1e-6, f"verschoben: {kasten}")
+    # Auch negativ (Issue #9: das Minus ließ sich nicht tippen) – der Prüfer des Felds nimmt „-“
+    # und „-5,5“ an, und der Versatz kommt an.
+    from PySide import QtGui as _QtGui
+
+    pruefer = panel.felder_nullpunkt["x"].validator()
+    h.pruefe(
+        pruefer.validate("-", 1)[0] != _QtGui.QValidator.Invalid
+        and pruefer.validate("-5,5", 4)[0] == _QtGui.QValidator.Acceptable,
+        "Nullpunkt: kein Minus möglich",
+    )
+    panel.felder_nullpunkt["x"].setText("-5,5")
+    yield from h.warte_auf(lambda: not panel._nullpunkt_uhr.isActive(), 3000)
+    yield 300
+    kasten = job.Stock.Shape.BoundBox
+    h.pruefe(abs(kasten.XMin - 5.5) < 1e-6, f"negativ verschoben: {kasten}")
+    panel.felder_nullpunkt["x"].setText("10")
+    yield from h.warte_auf(lambda: not panel._nullpunkt_uhr.isActive(), 3000)
+    yield 300
     yield from h.warte_auf(lambda: plan.vorschau is not None, 30000)
     Gui.SendMsgToActiveView("ViewFit")
     yield 300

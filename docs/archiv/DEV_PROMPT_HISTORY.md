@@ -12,6 +12,10 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-42 Issues #9 und #10: Minus im Nullpunkt, Rohteil-Quader sichtbar (0.436.1)
+
+- **#9** (Hamsterberg): In den drei Feldern des Nullpunkt-Versatzes ließ sich kein Minus tippen – der Zahlenprüfer war ohne `mit_minus`. `_zahlenfeld(..., mit_minus=True)` für die Nullpunktfelder; `szenario_bearbeitung` prüft den Prüfer mit „-“ und „-5,5“ und dass der Versatz ankommt.
+- **#10** (Hamsterberg): Die Rohteil-Begrenzung erschien bei „Quader mit Aufmaß“ und „Quader mit Maßen“ erst nach einmal „Zylinder“. In FreeCAD 1.1.4 ist das Rohteil, das der Job beim Anlegen bekommt, unsichtbar; der Zylinder war ein neues Objekt. Der Assistent zeigt das Rohteil jetzt, während man es einstellt (`_rohteil_zeigen`, wie FreeCADs Job-Fenster). Nachgestellt mit FreeCAD 1.1.4: ohne Korrektur „Rohteil-Quader nicht sichtbar“, mit Korrektur grün; im Wochen-Build tritt es nicht auf.
 ## P-2026-11-29-41 Voller Szenario-Lauf nach drei Tagen ohne: zwei Fehler behoben, Prüfungen nachgezogen; Rechnung 17 Höhenlinien (0.436.0)
 
 - Voller Lauf aller 219 Szenarien (eingefrorener Stand, über die Prüfwache): 204 grün, 15 rot; am 27.11. waren es 2. Jedes rote per Bisect auf seinen Commit zurückgeführt und nachgeprüft (zwei Suchen unter Last lagen daneben – gezielt an Commit und Vorgänger wiederholt).

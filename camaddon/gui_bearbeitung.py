@@ -5893,9 +5893,10 @@ SCHRUPPEN_ZUERST = {
 }
 
 
-def _zahlenfeld(felder, name, text, tooltip, reihen, geaendert, einheit=None):
+def _zahlenfeld(felder, name, text, tooltip, reihen, geaendert, einheit=None, mit_minus=False):
+    """Ein Zahlenfeld mit Einheit in `reihen`; `mit_minus`: auch negative Werte (ein Versatz)."""
     eingabe = QtGui.QLineEdit()
-    eingabe.setValidator(Zahlenpruefer(eingabe))
+    eingabe.setValidator(Zahlenpruefer(eingabe, mit_minus=mit_minus))
     eingabe.textChanged.connect(lambda _text: geaendert())
     felder[name] = eingabe
     if einheit is None:
@@ -8112,6 +8113,8 @@ class BearbeitungPanel:
                 tr("ba.nullpunkt.versatz.tooltip"),
                 nullpunkt,
                 self._nullpunkt_geaendert,
+                # Ein Versatz geht in beide Richtungen (Issue #9: kein Minus möglich).
+                mit_minus=True,
             )
             eingabe.setPlaceholderText("0")
         self.nullpunktfelder = nullpunkt.widget
@@ -9095,6 +9098,7 @@ class BearbeitungPanel:
         job = PathJob.Create("Job", [self.teil])
         job.Label = tr("ba.job", teil=self.teil.Label)
         self._rohteil_setzen(job)
+        self._rohteil_zeigen(job)
         spannung.setze(job, self._gespannt())
         self.doc.recompute()
         if _globale_transaktionen():
@@ -9516,6 +9520,15 @@ class BearbeitungPanel:
         if alt is not None and alt is not neu:
             self.doc.removeObject(alt.Name)
 
+    @staticmethod
+    def _rohteil_zeigen(job):
+        """Das Rohteil im Bild, während man es einstellt – wie FreeCADs Job-Fenster
+        (setupEditVisibility). Der Quader, den der Job beim Anlegen bekommt, war unsichtbar; erst
+        der Zylinder, ein neues Objekt, erschien (Issue #10)."""
+        vo = getattr(getattr(job, "Stock", None), "ViewObject", None)
+        if vo is not None and not vo.Visibility:
+            vo.Visibility = True
+
     def _rohteil_setzen(self, job):
         """Das Rohteil des Jobs: der gewählte Körper aus dem Dokument (ein Klon von ihm, wie bei
         FreeCADs „Rohteil aus vorhandenem Körper“) oder ein Quader um das Teil mit dem Aufmaß aus
@@ -9752,6 +9765,7 @@ class BearbeitungPanel:
         if self.job is None or self._aufspannung_fest() or self.geschlossen:
             return
         self._rohteil_setzen(self.job)
+        self._rohteil_zeigen(self.job)
         self.doc.recompute()
         if self.knopf_rohteil_masse.isChecked():
             self._masse_vorschlag_zeigen()
