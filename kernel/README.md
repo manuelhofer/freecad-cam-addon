@@ -95,6 +95,10 @@ Smaller jobs, same mesh and machine:
 | the same, bull nose Ø 10 R 1 | 1.9 s | 24.9 s |
 | 200 000 poses in only 360 directions, end mill / ball / bull nose | 2.0 / 1.1 / 1.8 s | 4.7 / 1.2 / 6.0 s |
 
+In the addon's window (4-axis assistant, the same mesh, from choosing the faces to "create",
+roughing, semi-finishing and finishing): 217 s with the kernel, 440 s without, the same
+number of worker processes; the tool paths agree (roughing move for move).
+
 Results agree: identical for the end mill; for ball and bull nose 99.9 % of the stations
 differ by less than 0.07 µm, the largest difference is 1.9 µm. At the stations with the
 largest difference an independent brute-force check (dense sampling of the triangles)

@@ -12,6 +12,40 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-10 kern-im-nebenrechner-pool-nach-speicher
+
+### EINGELESEN
+- Manuel, 2026-11-29, nach vier Meldungen „Arbeitsspeicherengpass vermieden“ aus meinen Geist-Läufen: „aber ich
+  dachte das man eben das vermeidet das man den kern dafür nutzt eben keine 24 nebenrechner mehr zu starten
+  ??“; „hat nicht funktioniert“.
+- Übernahme durch Claude Opus 5.5 („fabel mit dem nutzungsvolumen leider aufgebraucht … rechenkern_plan.md …
+  bau da einfach weiter“).
+
+### GEÄNDERT
+- **Der Kern rechnet auch in Nebenrechnern** (`kern.an`): Der 4-Achs-Assistent rechnet seine ganze Vorschau als
+  Auftrag in einem Nebenrechner; dort war der Kern aus, Rechnung 4 kam im Assistenten nie zum Zug, die
+  Hüllfläche ging wieder an alle Nebenrechner.
+- **Der Pool startet nur so viele Nebenrechner, wie mit je 2 GB in den freien Speicher passen**
+  (`nebenrechner.gewuenschte_anzahl`, `ARBEITER_PLATZ`), wenn die Einstellung „alle“ sagt; eine selbst
+  eingestellte Zahl gilt weiter. Auf Manuels Rechner gerade 9 statt 24, in einem Prüflauf mit 14 GB 5. Am
+  Geist sprang ein Lauf mit 24 Nebenrechnern beim Vorschlichten in 2 s von 6 auf über 14 GB.
+- **Das Fenster steht nicht mehr, während der Kern rechnet** (`kern._ausfuehren`): Im Hauptfaden liest ein
+  Hilfsfaden die Antwort, das Fenster zeichnet derweil neu (ohne Maus und Tastatur, wie beim Warten auf die
+  Nebenrechner). Vorher stand es am Geist siebenmal je 3,2 s.
+- Plan: Punkt 1 erledigt, Halterprüfung als Nächstes; neuer Helfer `pruefhelfer/aufpasser.sh` (beendet den
+  eigenen Lauf vor dem Kernel – keine Meldung bei Manuel).
+
+### GEPRÜFT
+test_kern, test_nebenrechner, test_nebenrechner_systeme, test_vierachs_bahn – grün. szenario_vierachs_stl
+(Geist bis „Anlegen“, SPEICHER=14G, Aufpasser) mit Kern 217 s, ohne 440 s, beide grün; Speicher höchstens 8,6 GB;
+längste Pause 1,9 s (Ausrichten beim Anklicken, alt), keine mehr im Kern. Programme mit und ohne Kern:
+Schruppen 109 954 Sätze gleich, Vorschlichten 16 899/16 898, Schlichten 92 939/92 942 bei gleichem Weg. Seit
+dem Einbau kein Abschuss mehr (journalctl).
+
+### OFFEN
+- Im Geist-Lauf scheiterten zwei Nebenrechner an ihrer Speichergrenze (Halterprüfung 447 MB in einem Stück,
+  Werkzeugkiste-Zwischenspeicher) – abgefangen; die Halterprüfung kommt als Nächstes in den Kern.
+- Der Hinweis „mit N von 24 Kernen“ (weniger_kerne_text) nennt die Begrenzung nach Speicher noch nicht.
 ## P-2026-11-29-09 rechenkern-programme-mit-stellungen
 
 ### GEÄNDERT

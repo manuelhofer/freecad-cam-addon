@@ -383,11 +383,38 @@ def _eingestellt():
     return parameter.GetInt(EINSTELLUNG_ANZAHL, 0)
 
 
+# So viel Speicher plant der Pool je Arbeiter ein, wenn die Einstellung „alle“ sagt: Ein Arbeiter,
+# der eine Kopie des Dokuments öffnet und darauf rechnet, wächst am Geist auf 1 bis 2,35 GB. Mit
+# einem Arbeiter je Kern sprang ein Prüflauf am Geist (4-Achs-Assistent, Vorschlichten) in zwei
+# Sekunden von 6 auf über 14 GB – mehrere Arbeiter öffneten zugleich ihre Kopie, schneller, als die
+# Speicherbremse beim Verteilen (_speicher_fuer_kopien) nachlas; der Kernel beendete den Lauf
+# viermal (2026-11-29, bei Manuel jedes Mal eine Meldung). Die reine Zahlenarbeit rechnet seit
+# 0.414 der Rechenkern (kern.py) in einem Prozess; die Arbeiter braucht es noch für das, was
+# FreeCAD selbst rechnen muss – dafür reichen weniger.
+ARBEITER_PLATZ = 2 * 2**30  # Bytes
+ARBEITER_MINDESTENS = 2
+
+
+def _passen_in_den_speicher():
+    """So viele Arbeiter passen mit je ARBEITER_PLATZ in den freien Speicher (speicher_frei: auch
+    unter einer Speichergrenze, ohne die Reserve) – mindestens ARBEITER_MINDESTENS; None, wo sich
+    der Speicher nicht lesen lässt."""
+    frei = speicher_frei()
+    if frei is None:
+        return None
+    return max(ARBEITER_MINDESTENS, int(frei // ARBEITER_PLATZ))
+
+
 def gewuenschte_anzahl():
     """So viele Arbeiter darf der Pool haben: die Einstellung (EINSTELLUNG_ANZAHL im
-    Parameter-System, 0 = alle), höchstens so viele wie Kerne – mehr bringen nichts."""
+    Parameter-System), höchstens so viele wie Kerne – mehr bringen nichts. „Alle“ (0) heißt: so
+    viele wie Kerne, aber nur so viele, wie mit je ARBEITER_PLATZ in den freien Speicher passen.
+    Eine Zahl, die der Nutzer selbst eingestellt hat, gilt, wie sie ist."""
     anzahl = _eingestellt()
-    return min(anzahl, anzahl_kerne()) if anzahl > 0 else anzahl_kerne()
+    if anzahl > 0:
+        return min(anzahl, anzahl_kerne())
+    passen = _passen_in_den_speicher()
+    return anzahl_kerne() if passen is None else min(anzahl_kerne(), passen)
 
 
 def weniger_kerne_text():

@@ -129,9 +129,10 @@ Vorlage sind die beiden vorhandenen Rechnungen. Reihenfolge einhalten.
 7. **Vergleich in `tests/test_kern.py`:** Kern gegen Python an einem Körper/Weg mit allen
    Randfällen, für jede Fräserform; dazu Rückfall und kaputte Eingabe.
 8. **Einhängen** an genau einer Stelle im Python-Weg, hinter `kern.an()` und einer Schwelle
-   (kleine Aufgaben bleiben in Python: der Programmstart kostet rund 10 ms). In einem
-   Nebenrechner rechnet der Kern nie (`kern.an()` ist dort aus) – sonst rechnen 24 Prozesse
-   mit je 24 Fäden.
+   (kleine Aufgaben bleiben in Python: der Programmstart kostet rund 10 ms). Der Kern rechnet
+   auch in einem Nebenrechner – viele Fenster (4-Achs-Assistent) rechnen ihre ganze Vorschau
+   als einen Auftrag dort. Bis 0.420.0 war er dort aus; dann ging die Arbeit von dort wieder an
+   alle 24 Nebenrechner, und der Kern kam im 4-Achs-Assistenten nie zum Zug.
 9. **Prüfen:** `test_kern` und die Prüfdateien der Aufrufer (Abschnitt 6), ein Szenario an
    einem Teil, das die Rechnung wirklich braucht – einmal mit, einmal mit
    `CAMADDON_KERN=aus`; die Bahnen müssen gleich sein.
@@ -205,17 +206,26 @@ Stoppuhr nachsehen, ob dort Zeit bleibt.
    2- bis 3-mal schneller. Der erste Wurf (Index nur längs) war bloß 1,7-mal schneller –
    erst der Index je Richtungssektor brachte es. **Lehre: nach dem Umzug immer messen.**
 
-1. **Rechnung 4 im Fenster messen:** Geist im 4-Achs-Assistenten bis „Anlegen“
-   (`szenario` am Geist, schwer: allein laufen lassen, SPEICHER=10G) mit Kern und mit
-   `CAMADDON_KERN=aus` – Wanduhr und `pausen.txt` vergleichen, Manuel Zahl und Bild schicken.
-   Bisher ist nur die Gleichheit mit Python geprüft, nicht der Gewinn im Fenster.
+1. ~~**Rechnung 4 im Fenster messen**~~ – **erledigt 2026-11-29 (0.421.0):**
+   `szenario_vierachs_stl` (Geist bis „Anlegen“) mit Kern 217 s, ohne 440 s; Schruppen Satz für
+   Satz gleich, Schlichten 1–3 von 93 000 Sätzen anders. Dabei gefunden und behoben:
+   (a) der Kern war in Nebenrechnern aus – der 4-Achs-Assistent rechnet seine Vorschau dort,
+   also lief Rechnung 4 dort nie; (b) der Pool startete 24 Nebenrechner und sprengte 10 und
+   14 GB (vier Meldungen bei Manuel) – jetzt höchstens so viele, wie mit je 2 GB in den freien
+   Speicher passen (`nebenrechner.ARBEITER_PLATZ`); (c) der Aufruf des Kerns hielt das Fenster
+   an (7 × 3,2 s) – jetzt liest ein Hilfsfaden, das Fenster zeichnet weiter (`kern._ausfuehren`).
+   **Den Geist nur so laufen lassen:** allein, `SPEICHER=14G`, daneben
+   `sh ~/freecad_cam/wip/pruefhelfer/aufpasser.sh 13000 &` (beendet den eigenen Lauf, bevor der
+   Kernel es tut – sonst bekommt Manuel eine Meldung). Spitze zuletzt 8,6 GB.
 2. **Schaftfräser-Hülle rundum** – `vierachs_huelle.schaftfraeser` / `schaftfraeser_stueck`
    (722 s am Geist): die Hüllfläche des Schaftfräsers auf dem Raster a × φ. Im Kern ist das
    Rechnung 4 mit einem Raster von Stellungen (q = 0); prüfen, ob es mit Rechnung 4 schon
    geht (dann nur einhängen), sonst eine Raster-Fassung, die je Richtung das Netz einmal dreht.
 3. **Die übrigen Hüllflächen rundum** – `vierachs_huelle.je_winkel`, `je_versatz`: ebenso
    Stellungen auf einem Raster.
-4. **Halterprüfung** (587 s am Geist) – `vierachs_halter.py`, dazu `wegkippen.py`,
+4. **Halterprüfung** (587 s am Geist; **als Nächstes** – im Geist-Lauf scheiterte ein
+   Nebenrechner hier an seiner Speichergrenze: `flanke_bahn.noetig_weiter` legt ein Feld
+   Stellen × alle Netzpunkte × 3 an, 447 MB in einem Stück) – `vierachs_halter.py`, dazu `wegkippen.py`,
    `freiwege.py`: Halter und Schaft als Profil gegen das Netz – wieder Rechnung 1/4 mit einem
    Profil, das weit nach oben geht. Vorher lesen: Notiz „Kollision messen mit
    Job-Bibliothek“ – nur mit der Werkzeugbibliothek des Jobs nachmessen.
@@ -271,6 +281,11 @@ Stoppuhr nachsehen, ob dort Zeit bleibt.
   einen Punkt kippen. Dahinter prüft die Datei „mit Kern ≈ ohne Kern“ (Punktzahl, Weg, Radien).
   So bei jeder neuen Rechnung vorgehen, die eine bitgenaue Referenz berührt – die Referenz
   nicht neu schreiben.
+- **Fenster nie anhalten:** Ein Aufruf des Kerns aus dem Hauptfaden des Fensters wartet in
+  `kern._ausfuehren` mit `ereignisse_ohne_eingaben` – neue Zugänge (Dauerläufer o. Ä.) müssen
+  das genauso tun. Prüfen mit `pausen.txt` eines Szenarios.
+- **Der Kern muss auch im Nebenrechner laufen:** Viele Fenster rechnen ihre Vorschau als Auftrag
+  in einem Nebenrechner. Eine Einhängung, die dort abschaltet, wirkt dort nie.
 - **Programmstart:** rund 10 ms. Deshalb die Schwellen `KERN_AB_ARBEIT` und
   `KERN_AB_TEILSCHRITTE`; nie in einer Schleife je Punkt aufrufen.
 - **Ausführ-Recht:** aus einem Zip entpackt fehlt es unter Linux; `kern.pfad()` setzt es.

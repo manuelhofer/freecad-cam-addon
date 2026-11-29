@@ -69,10 +69,14 @@ EINSTELLUNG = "Rechenkern"  # Parameter (Bool, vorbelegt an): aus → alles wie 
 
 
 def an():
-    """Darf der Rechenkern rechnen? Abschaltbar über den Parameter EINSTELLUNG. In einem
-    Nebenrechner nie: Dort rechnen schon alle Kerne, jeder an seinem Stück."""
-    if os.environ.get("CAMADDON_ARBEITER") == "1":
-        return False
+    """Darf der Rechenkern rechnen? Abschaltbar über den Parameter EINSTELLUNG.
+
+    Auch in einem Nebenrechner: Der 4-Achs-Assistent rechnet seine ganze Vorschau als einen
+    Auftrag in einem Nebenrechner. Mit dem Kern dort aus (bis 2026-11-29) ging die Hüllfläche je
+    Stellung von dort wieder an alle 24 Nebenrechner – der Kern wurde im 4-Achs-Assistenten nie
+    benutzt, und am Geist sprengten die Nebenrechner 10 und 14 GB (Manuel: „ich dachte das man
+    eben das vermeidet … keine 24 nebenrechner mehr zu starten“). Rechnen mehrere Nebenrechner
+    zugleich im Kern, teilen sie sich die Kerne – das kostet Zeit, keinen Speicher."""
     try:
         import FreeCAD
 
@@ -98,6 +102,60 @@ def _profil(form, huelle=True):
     return np.asarray(zahlen, dtype="<f8")
 
 
+# So oft zeichnet das Fenster neu, während es auf den Kern wartet (s).
+FENSTER_TAKT = 0.02
+
+
+def _im_fenster():
+    """Läuft das hier im Hauptfaden des FreeCAD-Fensters (nicht in einem Nebenrechner, nicht in
+    freecadcmd ohne Oberfläche)? Dann darf das Warten auf den Kern das Fenster nicht anhalten."""
+    if os.environ.get("CAMADDON_ARBEITER") == "1":
+        return False
+    try:
+        from PySide import QtCore, QtGui
+    except ImportError:
+        return False
+    app = QtGui.QApplication.instance()
+    return app is not None and QtCore.QThread.currentThread() == app.thread()
+
+
+def _ausfuehren(programm, anfrage):
+    """(Rückgabewert, Ausgabe) des Kerns für die Anfrage. Im Fenster liest ein Hilfsfaden die
+    Antwort, und das Fenster zeichnet derweil neu (nebenrechner.ereignisse_ohne_eingaben: ohne
+    Maus und Tastatur, wie beim Warten auf die Nebenrechner). Mit subprocess.run allein stand
+    das Fenster am Geist im 4-Achs-Assistenten siebenmal je 3,2 s (2026-11-29, pausen.txt)."""
+    import threading
+
+    prozess = subprocess.Popen(  # noqa: S603 – das eigene, mitgelieferte Programm
+        [programm],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if not _im_fenster():
+        ausgabe, _fehler = prozess.communicate(anfrage)
+        return prozess.returncode, ausgabe
+    ergebnis = {}
+
+    def lesen():
+        try:
+            ergebnis["aus"] = prozess.communicate(anfrage)[0]
+        except Exception as fehler:  # noqa: BLE001 – im Hauptfaden zurückgeben
+            ergebnis["fehler"] = fehler
+
+    faden = threading.Thread(target=lesen, name="cam-kernel", daemon=True)
+    faden.start()
+    from . import nebenrechner as nr
+
+    while faden.is_alive():
+        faden.join(FENSTER_TAKT)
+        nr.ereignisse_ohne_eingaben()
+    if "fehler" in ergebnis:
+        raise OSError(str(ergebnis["fehler"]))
+    return prozess.returncode, ergebnis.get("aus", b"")
+
+
 def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     """Eine Anfrage an den Kern: die Nummer der Rechnung, ihre Schalter, ihr Kopf (schon
     gepackt) und ihre Felder (numpy, in der Reihenfolge des Protokolls – kernel/src/wire.rs).
@@ -112,17 +170,10 @@ def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
         + tuple(feld.tobytes() for feld in felder)
     )
     try:
-        lauf = subprocess.run(  # noqa: S603 – das eigene, mitgelieferte Programm
-            [programm],
-            input=anfrage,
-            capture_output=True,
-            check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        rueckgabe, antwort = _ausfuehren(programm, anfrage)
     except OSError:
         return None
-    antwort = lauf.stdout
-    if lauf.returncode != 0 or len(antwort) < 12 or antwort[:8] != _MAGIC_HER:
+    if rueckgabe != 0 or len(antwort) < 12 or antwort[:8] != _MAGIC_HER:
         return None
     if struct.unpack_from("<I", antwort, 8)[0] != 0:
         return None
