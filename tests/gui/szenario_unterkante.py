@@ -6,7 +6,9 @@
 #    „Bearbeitung“, „Alles vorschlagen“: Die Übersicht sagt „An der Unterkante bleibt ein Rest bis
 #    1,… mm hoch (rot im Teil)“ mit dem Verweis „Restschlichten mit T5 anhaken“ (der kommt aus
 #    einem eigenen Auftrag: Hals, Schaft und Halter von T5 bleiben frei); der Satz unter
-#    „3D-Schlichten“ ebenso (gerechnet: Kugel r 3 berührt zuletzt bei z = 1,5 ÷ 1,15 = 1,30). Im
+#    „3D-Schlichten“ ebenso (gerechnet: Kugel r 3 berührt zuletzt bei z = 1,5 ÷ 1,15 = 1,30; mit
+#    der Runde auf dem Teilboden, seit 0.390.0 von selbst an, bleibt dort ein Keil – gemeldet
+#    etwa 1 mm). Im
 #    Teil eine rote Linie um den Rest. Der Verweis: „Restschlichten“ mit T5 angehakt, die
 #    Übersicht sagt weniger (gerechnet 0,49), ohne Verweis.
 # 2. Nur T1 und T3: Der Verweis heißt „Kugel Ø 3 anlegen und Restschlichten anhaken“; er legt eine
@@ -137,7 +139,10 @@ def schritte(h):
     h.pruefe(
         "An der Unterkante bleibt ein Rest bis" in satz
         and hoehe is not None
-        and 1.2 <= hoehe <= 1.7
+        # Seit 0.390.0 hakt sich die Runde auf dem Teilboden von selbst an: Sie nimmt den Rest
+        # bis auf einen Keil, der bei 1,30 mm spitz ausläuft – gemeldet wird, wo er dicker als die
+        # Schwelle ist (doppelter Rastergrat), etwa 1 mm (2026-11-29; vorher 1,2 … 1,7).
+        and 0.9 <= hoehe <= 1.7
         and " hoch" in satz,
         f"Satz unter 3D-Schlichten: {satz!r}",
     )
