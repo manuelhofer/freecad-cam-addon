@@ -358,7 +358,9 @@ if kern.pfad() is not None:
     pruefe(
         len(flaechig.Faces) >= rg.KERN_AB_FLAECHEN, f"Gewinde: nur {len(flaechig.Faces)} Flächen"
     )
-    winkel = rg.schnitt_winkel()
+    # Leicht schräg: Bei 0° und 90° liegen Eckpunkte des groben Netzes genau in der Ebene, und
+    # OpenCascade schneidet den (für es ungültigen) Körper aus Dreiecken dort bis 0,03 mm daneben.
+    winkel = [w + 0.37 for w in rg.schnitt_winkel()]
     im_kern = rg.schnitte_im_kern(flaechig, G_L, G_R, winkel)
     pruefe(im_kern is not None, "Gewinde: der Kern schneidet nicht")
     if im_kern is not None:
@@ -446,4 +448,5 @@ if kern.pfad() is not None:
 
 if fehler:
     raise AssertionError("\n".join(fehler))
+print()  # OpenCascade schreibt Warnungen ohne Zeilenende
 print("OK test_kern")

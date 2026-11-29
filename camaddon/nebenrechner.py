@@ -71,6 +71,11 @@ ARBEITER_SKRIPT = os.path.join(
 )
 STARTZEIT = 60.0  # s: bis dahin muss sich ein Arbeiter gemeldet haben
 LEERLAUF = 600.0  # s: so lange bleibt ein Arbeiter ohne Auftrag, dann endet er
+# So viele Arbeiter startet vorwaermen() höchstens – weitere startet das Verteilen, sobald Aufträge
+# für sie anstehen (_verteilen). Am Geist im 4-Achs-Assistenten arbeiteten im Mittel 3,3 Arbeiter
+# zugleich, höchstens 7 (gemessen 2026-11-29); vorher startete das Vorwärmen alle (bis 24), und
+# jeder belegte Speicher, ohne zu arbeiten.
+VORWAERMEN = 4
 TAKT = 0.02  # s: so oft sieht warten() nach den Arbeitern
 LEBT_ALLE = 0.5  # s: so oft sieht der Pool nach, ob der Prozess eines Arbeiters noch lebt
 UHR_MS = 30  # mit Oberfläche: so oft fragt der Pool die Arbeiter ab, solange etwas läuft
@@ -548,7 +553,7 @@ class Nebenrechner:
             self._gruppe = vorher
 
     def vorwaermen(self, module):
-        """Startet die Arbeiter bis `anzahl` und lässt jeden die Module `module` (Namen in
+        """Startet bis VORWAERMEN Arbeiter (nicht mehr als `anzahl`) und lässt jeden die Module `module` (Namen in
         camaddon) laden, auch die, die später starten – für ein Fenster, dessen erste Rechnung
         sonst darauf wartete: Die Vorschau im 4-Achs-Assistenten verteilt auf alle Arbeiter, und
         jeder lud dafür erst 0,6–0,8 s seine Module (P-2026-10-11-13)."""
@@ -561,7 +566,7 @@ class Nebenrechner:
                 if arbeiter.verbindung is not None:
                     with contextlib.suppress(OSError, EOFError):
                         arbeiter.verbindung.send(("laden", neu))
-        while len(self._arbeiter) < self.anzahl and not self._fehlgeschlagen:
+        while len(self._arbeiter) < min(self.anzahl, VORWAERMEN) and not self._fehlgeschlagen:
             self._starten()
         self._uhren()
 

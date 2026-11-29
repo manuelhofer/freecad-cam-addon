@@ -318,7 +318,8 @@ assert len(rufe) == 5, rufe
 # auch einer, der erst danach startet.
 pool.beenden()
 pool.vorwaermen(["vierachs_huelle"])
-assert pool.arbeiter == pool.anzahl, pool.arbeiter
+# Höchstens VORWAERMEN – weitere startet das Verteilen, wenn Aufträge anstehen.
+assert pool.arbeiter == min(pool.anzahl, nr.VORWAERMEN), pool.arbeiter
 auftraege = [
     pool.auftrag("nebenrechner", "_probe_geladen", "vierachs_huelle", 0.5) for _ in range(3)
 ]
