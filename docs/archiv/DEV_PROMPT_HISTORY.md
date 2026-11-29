@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-31 haken-rechenkern-einstellungen
+
+### GEÄNDERT
+- **Haken „Rechenkern benutzen (schneller)“** im Einstellungsfenster, Gruppe „Rechnen“, oben über dem Feld
+  „Nebenrechner“; vorbelegt an, die Erklärung im Tooltip (de, en). Er setzt den Parameter `kern.EINSTELLUNG`.
+- **Fehler behoben, den die Begrenzung nach Speicher (0.421.0) gebracht hatte:** Das Einstellungsfenster zeigte
+  die nach Speicher begrenzte Zahl der Nebenrechner (im Prüflauf 5 statt 24), und beim Speichern wurde aus
+  „alle“ eine feste kleinere Zahl. Jetzt zeigt es die eingestellte Zahl (`nebenrechner.eingestellte_anzahl`);
+  die Begrenzung gilt nur beim Starten des Pools.
+
+### GEPRÜFT
+test_sprache grün; szenario_erster_start grün (angepasst: „alle“ heißt im Pool höchstens so viele, wie in den
+Speicher passen), Bild der Einstellungsseite angesehen – passt in 500 × 680, nichts überlagert.
 ## P-2026-11-29-30 kern-mit-netz-im-dauerlaeufer-ausgeliefert
 
 ### GEÄNDERT

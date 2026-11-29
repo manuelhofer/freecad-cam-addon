@@ -234,9 +234,11 @@ def schritte(h):
     par = FreeCAD.ParamGet(PARAMETER_PFAD)
     par.SetInt(nr_.EINSTELLUNG_ANZAHL, 1)
     par.RemBool(nr_.EINSTELLUNG_UMGESTELLT)
+    # eingestellte_anzahl: wie in den Einstellungen („alle“ = Kerne); der Pool selbst startet
+    # höchstens so viele, wie in den Speicher passen (gewuenschte_anzahl, 2026-11-29).
     h.pruefe(
-        nr_.gewuenschte_anzahl() == kerne and par.GetInt(nr_.EINSTELLUNG_ANZAHL, -1) == 0,
-        f"alt 1: {nr_.gewuenschte_anzahl()}, {par.GetInt(nr_.EINSTELLUNG_ANZAHL, -1)}",
+        nr_.eingestellte_anzahl() == kerne and par.GetInt(nr_.EINSTELLUNG_ANZAHL, -1) == 0,
+        f"alt 1: {nr_.eingestellte_anzahl()}, {par.GetInt(nr_.EINSTELLUNG_ANZAHL, -1)}",
     )
     seite.loadSettings()
     feld = seite.wahl_nebenrechner
@@ -257,7 +259,7 @@ def schritte(h):
     seite.saveSettings()
     gemerkt = FreeCAD.ParamGet(PARAMETER_PFAD).GetInt(nr_.EINSTELLUNG_ANZAHL, -1)
     h.pruefe(
-        gemerkt == 0 and nr_.pool().anzahl == kerne,
+        gemerkt == 0 and nr_.pool().anzahl == nr_.gewuenschte_anzahl(),
         f"wieder alle Kerne: {gemerkt}, {nr_.pool().anzahl}",
     )
     seite.klone_einmal.setChecked(False)

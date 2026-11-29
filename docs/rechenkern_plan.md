@@ -312,9 +312,8 @@ brauchen 275–475 MB).
   Speicher): erst wenn eine Messung zeigt, dass Start und Übergabe ins Gewicht fallen – bei
   vielen kleinen Fragen (A3) wahrscheinlich. Dann als neuer Zugang neben dem
   Einmal-Aufruf, das Protokoll bleibt dasselbe (Anfrage, Antwort, nächste Anfrage).
-- Haken „Rechenkern benutzen“ im Einstellungsfenster. Die Seite ist voll (Notiz
-  „Einstellungsseite ist voll“): nach der Änderung `szenario_erster_start` und das Bild
-  ansehen.
+- ~~Haken „Rechenkern benutzen“ im Einstellungsfenster~~ – erledigt (0.431.0): oben in der Gruppe
+  „Rechnen“, vorbelegt an, Erklärung im Tooltip; `szenario_erster_start` und Bild angesehen.
 - Die Nebenrechner bleiben für alles mit OpenCascade. Wo eine Rechnung ganz in den Kern
   gezogen ist und gemessen schneller läuft, darf der verteilte Python-Weg dahinter stehen
   bleiben (Rückfall) – nicht ausbauen.

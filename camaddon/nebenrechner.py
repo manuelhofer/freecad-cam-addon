@@ -410,6 +410,15 @@ def _passen_in_den_speicher():
     return max(ARBEITER_MINDESTENS, int(frei // ARBEITER_PLATZ))
 
 
+def eingestellte_anzahl():
+    """Die Zahl, wie sie in den Einstellungen steht: die eingestellte, höchstens die Kerne –
+    „alle“ (0) als die Zahl der Kerne. Ohne die Begrenzung nach Speicher (gewuenschte_anzahl):
+    Das Einstellungsfenster zeigte sonst die begrenzte Zahl, und beim Speichern wurde aus „alle“
+    eine feste kleinere Zahl (szenario_erster_start, 2026-11-29)."""
+    anzahl = _eingestellt()
+    return min(anzahl, anzahl_kerne()) if anzahl > 0 else anzahl_kerne()
+
+
 def gewuenschte_anzahl():
     """So viele Arbeiter darf der Pool haben: die Einstellung (EINSTELLUNG_ANZAHL im
     Parameter-System), höchstens so viele wie Kerne – mehr bringen nichts. „Alle“ (0) heißt: so

@@ -1001,6 +1001,8 @@
     "einstellungen.rechnen.von": " von {kerne} Kernen",
     "einstellungen.rechnen.hinweis": "So viele Prozesse rechnen neben dem Fenster, einer je Kern. Weniger, wenn der Rechner nebenbei anderes tun soll.",
     "einstellungen.rechnen.weniger": "Es rechnen nur {anzahl} von {kerne} Kernen – Vorschau, Kollision und Abtrag dauern länger als mit allen. Die Assistenten sagen es beim Rechnen dazu. Ganz nach oben ({kerne}) heißt wieder: alle.",
+    "einstellungen.rechenkern.haken": "Rechenkern benutzen (schneller)",
+    "einstellungen.rechenkern.tooltip": "Der Rechenkern (cam-kernel) ist ein eigenes, mitgeliefertes Programm: Er rechnet Hüllflächen, Abtrag, Halterprüfung und Freiwege in einem Prozess auf allen Kernen – am Geist im 4-Achs-Assistenten 57 statt 440 s, mit weniger Speicher. Die Bahnen bleiben dieselben. Ohne Haken rechnet das Addon wie früher in Python und auf den Nebenrechnern. Nur abschalten, wenn etwas mit ihm nicht stimmt (dann bitte melden).",
     "wv.masssystem.tooltip": "Maßsystem: mm oder inch. Gilt sofort für das ganze Addon – Felder, Tabellen, Planer; gespeichert wird immer in mm. Auch unter Bearbeiten → Einstellungen → CAM-Addon.",
     "einheit.je_umdrehung": "{e_span}/U",
     "befehl.einrichtblatt.titel": "Einrichtblatt …",

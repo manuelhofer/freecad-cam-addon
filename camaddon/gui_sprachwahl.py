@@ -237,6 +237,12 @@ class Einstellungsseite:
         self.rechnen_weniger.setStyleSheet(f"color: {farben.GELB};")
         rechnen_aufbau.addRow(self.rechnen_weniger)
         self.wahl_nebenrechner.valueChanged.connect(self._weniger_kerne_zeigen)
+        # Der Rechenkern (kern.py, kernel/): vorbelegt an, abschaltbar (Notiz „Neues als Haken,
+        # vorbelegt an“; docs/rechenkern_plan.md) – die Erklärung im Tooltip, die Seite ist voll.
+        self.kern_an = QtGui.QCheckBox(tr("einstellungen.rechenkern.haken"))
+        self.kern_an.setToolTip(tr("einstellungen.rechenkern.tooltip"))
+        # Oben, damit der Satz unter der Gruppe beim Feld „Nebenrechner“ steht, zu dem er gehört.
+        rechnen_aufbau.insertRow(0, self.kern_an)
         _mit_satz(rechnen, rechnen_aufbau, self.rechnen_hinweis)
 
         # Die Beta (Manuel, 2026-10-30): neue Wege zum Ausprobieren, das Gewohnte bleibt.
@@ -309,8 +315,11 @@ class Einstellungsseite:
         from . import nebenrechner
 
         # Gespeichert heißt 0 „alle“ (ein Rechner mit mehr Kernen nimmt dann alle seine).
-        self.wahl_nebenrechner.setValue(nebenrechner.gewuenschte_anzahl())
+        self.wahl_nebenrechner.setValue(nebenrechner.eingestellte_anzahl())
         self._weniger_kerne_zeigen(self.wahl_nebenrechner.value())
+        from . import PARAMETER_PFAD, kern
+
+        self.kern_an.setChecked(FreeCAD.ParamGet(PARAMETER_PFAD).GetBool(kern.EINSTELLUNG, True))
         gui_aktualisierung.einstellungen_laden(self)
 
     def saveSettings(self):
@@ -338,6 +347,9 @@ class Einstellungsseite:
 
         anzahl = self.wahl_nebenrechner.value()
         nebenrechner.anzahl_setzen(0 if anzahl >= nebenrechner.anzahl_kerne() else anzahl)
+        from . import PARAMETER_PFAD, kern
+
+        FreeCAD.ParamGet(PARAMETER_PFAD).SetBool(kern.EINSTELLUNG, self.kern_an.isChecked())
         gui_aktualisierung.einstellungen_speichern(self)
 
 

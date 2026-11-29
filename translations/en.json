@@ -1001,6 +1001,8 @@
     "einstellungen.rechnen.von": " of {kerne} cores",
     "einstellungen.rechnen.hinweis": "This many processes compute beside the window, one per core. Fewer if the computer has other things to do.",
     "einstellungen.rechnen.weniger": "Only {anzahl} of {kerne} cores compute – preview, collision and removal take longer than with all. The wizards mention it while computing. All the way up ({kerne}) means all again.",
+    "einstellungen.rechenkern.haken": "Use the compute kernel (faster)",
+    "einstellungen.rechenkern.tooltip": "The compute kernel (cam-kernel) is a separate program that comes with the addon: it computes envelope surfaces, material removal, holder check and free moves in one process on all cores – the ghost in the 4-axis wizard in 57 instead of 440 s, with less memory. The tool paths stay the same. Unticked, the addon computes as before in Python and on the worker processes. Only switch it off if something is wrong with it (please report it then).",
     "wv.masssystem.tooltip": "Unit system: mm or inch. Applies right away to the whole addon – fields, tables, planner; values are always saved in mm. Also under Edit → Preferences → CAM Addon.",
     "einheit.je_umdrehung": "{e_span}/rev",
     "befehl.einrichtblatt.titel": "Setup sheet …",
