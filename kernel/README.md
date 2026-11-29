@@ -48,6 +48,13 @@ The addon uses the program: it needs no Python version to match, and a fault in 
 kernel cannot take FreeCAD down with it. FreeCAD's C++ code could link the library and
 call the same function directly, without a process and without copying the mesh.
 
+The C interface offers every stateless operation: drop cutter, stock cut, mesh heights,
+poses, capsule distance, mesh section, voxel bar, capsule coverage and sweep cut (ops 1–7,
+15, 16). The server operations (9–14) keep state between calls; a C caller keeps its own
+mesh and calls the stateless function instead. `tests/ffi.rs` checks that the C functions
+give the same answers as the program, bit for bit. Every function honours `threads`
+(0 = all cores) – until 2026-11-29 the C functions accepted it but did not apply it.
+
 New operations are added to the library once and are then reachable all three ways.
 
 ## Why this exists

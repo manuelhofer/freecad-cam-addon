@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-39 Rechenkern: C-Schnittstelle für Rechnung 15 und 16, Fadenzahl wirkt (0.436.0)
+
+- `cam_kernel_capsule_coverage` und `cam_kernel_sweep_cut` in `kernel/src/ffi.rs` und `include/cam_kernel.h` – die C-Schnittstelle bietet damit alle zustandslosen Rechnungen (1–7, 15, 16), etwa für FreeCAD selbst.
+- Behoben: Die C-Funktionen nahmen `threads` an, wendeten es aber nie an; jetzt gilt es wie beim Programm.
+- Neu `kernel/tests/ffi.rs`: Die C-Funktionen geben Bit für Bit dasselbe wie das Programm (Protokoll), falsche Argumente werden abgewiesen. Dazu ein kleines C-Programm gegen Kopf und Bibliothek übersetzt und laufen lassen.
 ## P-2026-11-29-38 C-Ring: die Bogennut wird wieder geschlichtet (0.435.2)
 
 - Gefunden beim Messen: `szenario_bearbeitung_cring_alles` und `szenario_schritte_cring_alles` waren seit a67334d8 (28.11., „Nut so breit wie der Fräser“, 0.413.0) rot – per Bisect gefunden.

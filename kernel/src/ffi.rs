@@ -8,6 +8,8 @@
 //!   `CAM_KERNEL_INTERNAL`
 
 use crate::capsules::{self, CapsulesJob};
+use crate::coverage::{self, CoverageJob};
+use crate::sweep::{self, SweepJob};
 use crate::dropcutter::{self, DropCutterJob};
 use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
@@ -60,6 +62,7 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter(
     if points.is_null() || triangles.is_null() || rows.is_null() || segments.is_null() || out.is_null() {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
+    crate::service::threads(threads);
     let result = std::panic::catch_unwind(|| {
         let points = std::slice::from_raw_parts(points, n_points * 3);
         let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
@@ -183,6 +186,7 @@ pub unsafe extern "C" fn cam_kernel_mesh_heights(
     if points.is_null() || triangles.is_null() || x.is_null() || y.is_null() || out.is_null() {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
+    crate::service::threads(threads);
     let result = std::panic::catch_unwind(|| {
         let points = std::slice::from_raw_parts(points, n_points * 3);
         let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
@@ -236,6 +240,7 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter_poses(
     if points.is_null() || triangles.is_null() || poses.is_null() || segments.is_null() || out.is_null() {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
+    crate::service::threads(threads);
     let result = std::panic::catch_unwind(|| {
         let points = std::slice::from_raw_parts(points, n_points * 3);
         let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
@@ -298,6 +303,7 @@ pub unsafe extern "C" fn cam_kernel_capsule_distance(
     if !(reach > 0.0) || stop.is_nan() {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
+    crate::service::threads(threads);
     let result = std::panic::catch_unwind(|| {
         let points = std::slice::from_raw_parts(points, n_points * 3);
         let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
@@ -357,6 +363,7 @@ pub unsafe extern "C" fn cam_kernel_mesh_section(
     if capacity > 0 && out.is_null() {
         return CAM_KERNEL_BAD_ARGUMENT;
     }
+    crate::service::threads(threads);
     let result = std::panic::catch_unwind(|| {
         let points = std::slice::from_raw_parts(points, n_points * 3);
         let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
@@ -450,6 +457,151 @@ pub unsafe extern "C" fn cam_kernel_voxel_bar(
     match result {
         Ok(Ok(counts)) => {
             std::slice::from_raw_parts_mut(removed, n_moves).copy_from_slice(&counts);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Coverage of surface cells by the capsules of a ball path (`coverage.rs`): which cells a
+/// finishing path leaves uncut within tolerance.
+///
+/// * `cells`: `9 * n_cells` doubles – three corners per cell (unlifted)
+/// * `segments`: `6 * n_segments` doubles – capsule axes (from x, y, z, to x, y, z), the
+///   ball centres
+/// * `cell`, `reach`: size of the candidate grid in XY and how far a capsule reaches for it
+/// * `covered`: radius a corner must lie within; `lift`: corners are lifted by this in z
+/// * `max_depth`: how often a cell may be split into four (at most 12)
+/// * `out`: `n_cells` bytes – 1 where the cell is not covered, else 0
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_capsule_coverage(
+    cells: *const f64,
+    n_cells: usize,
+    segments: *const f64,
+    n_segments: usize,
+    cell: f64,
+    reach: f64,
+    covered: f64,
+    lift: f64,
+    max_depth: u32,
+    threads: u32,
+    out: *mut u8,
+) -> i32 {
+    if cells.is_null() || segments.is_null() || out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !(cell > 0.0) || !(reach >= 0.0) || !covered.is_finite() || !lift.is_finite() || max_depth > 12 {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    crate::service::threads(threads);
+    let result = std::panic::catch_unwind(|| {
+        let flat = std::slice::from_raw_parts(cells, n_cells * 9);
+        let seg = std::slice::from_raw_parts(segments, n_segments * 6);
+        if flat.iter().chain(seg.iter()).any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        let job = CoverageJob {
+            threads,
+            cells: flat
+                .chunks_exact(9)
+                .map(|c| [[c[0], c[1], c[2]], [c[3], c[4], c[5]], [c[6], c[7], c[8]]])
+                .collect(),
+            segments: seg.chunks_exact(6).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect(),
+            cell,
+            reach,
+            covered,
+            lift,
+            max_depth,
+        };
+        Ok(coverage::run(&job))
+    });
+    match result {
+        Ok(Ok(failed)) => {
+            let out = std::slice::from_raw_parts_mut(out, n_cells);
+            for (o, f) in out.iter_mut().zip(failed) {
+                *o = (f > 0.5) as u8;
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Exact sweep of a vertical ball or flat end mill along straight moves through a height
+/// field (`sweep.rs`).
+///
+/// * `x`, `y`: grid lines (ascending); `heights`: `n_x * n_y` doubles, `heights[ix * n_y +
+///   iy]`, lowered in place
+/// * `z_from`: stock bottom; `step`: grid spacing (a cell's volume is height × step²)
+/// * `points`: `3 * n_points` doubles – tool tip; move i goes from point i to i + 1
+/// * `radius`, `ball`: the tool (ball non-zero: ball end mill, otherwise flat end)
+/// * `volumes`: `n_points - 1` doubles – the volume each move took
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_sweep_cut(
+    x: *const f64,
+    n_x: usize,
+    y: *const f64,
+    n_y: usize,
+    heights: *mut f64,
+    z_from: f64,
+    step: f64,
+    points: *const f64,
+    n_points: usize,
+    radius: f64,
+    ball: i32,
+    threads: u32,
+    volumes: *mut f64,
+) -> i32 {
+    if x.is_null() || y.is_null() || heights.is_null() || points.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if n_points > 1 && volumes.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !(radius > 0.0) || !(step > 0.0) || z_from.is_nan() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    crate::service::threads(threads);
+    let result = std::panic::catch_unwind(|| {
+        let xs = std::slice::from_raw_parts(x, n_x).to_vec();
+        let ys = std::slice::from_raw_parts(y, n_y).to_vec();
+        let flat = std::slice::from_raw_parts(points, n_points * 3);
+        if xs.iter().chain(&ys).chain(flat).any(|v| !v.is_finite())
+            || xs.windows(2).any(|w| w[0] > w[1])
+            || ys.windows(2).any(|w| w[0] > w[1])
+        {
+            return Err(());
+        }
+        let mut job = SweepJob {
+            threads,
+            x: xs,
+            y: ys,
+            heights: std::slice::from_raw_parts(heights, n_x * n_y).to_vec(),
+            z_from,
+            step,
+            points: flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            radius,
+            ball: ball != 0,
+        };
+        let v = sweep::run(&mut job);
+        Ok((job.heights, v))
+    });
+    match result {
+        Ok(Ok((h, v))) => {
+            std::slice::from_raw_parts_mut(heights, n_x * n_y).copy_from_slice(&h);
+            if n_points > 1 {
+                std::slice::from_raw_parts_mut(volumes, n_points - 1).copy_from_slice(&v);
+            }
             CAM_KERNEL_OK
         }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,

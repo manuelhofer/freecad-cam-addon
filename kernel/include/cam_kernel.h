@@ -128,6 +128,37 @@ int32_t cam_kernel_voxel_bar(double radius, double a_from, double h, size_t na, 
                              uint8_t *material, const double *moves, size_t n_moves,
                              double tool_radius, int32_t ball, int64_t *removed);
 
+/* Coverage of surface cells by the capsules of a ball path: which cells a finishing path
+ * leaves uncut within tolerance (one capsule must hold all three lifted corners; otherwise
+ * the cell is split into four, down to max_depth).
+ *
+ * cells               9 * n_cells doubles: three corners per cell (unlifted)
+ * segments            6 * n_segments doubles: from x, y, z, to x, y, z (ball centres)
+ * cell, reach         size of the candidate grid in XY, how far a capsule reaches for it
+ * covered, lift       radius a corner must lie within; corners are lifted by lift in z
+ * max_depth           how often a cell may be split into four (at most 12)
+ * threads             worker threads, 0 = all cores
+ * out                 n_cells bytes: 1 where the cell is not covered, else 0 */
+int32_t cam_kernel_capsule_coverage(const double *cells, size_t n_cells,
+                                    const double *segments, size_t n_segments,
+                                    double cell, double reach, double covered, double lift,
+                                    uint32_t max_depth, uint32_t threads, uint8_t *out);
+
+/* Exact sweep of a vertical ball or flat end mill along straight moves through a height
+ * field: the lowest point of each whole move in closed form, never below z_from.
+ *
+ * x, y                grid lines, ascending
+ * heights             n_x * n_y doubles, heights[ix * n_y + iy]; lowered in place
+ * z_from, step        stock bottom; grid spacing (a cell's volume is height * step^2)
+ * points              3 * n_points doubles: tool tip; move i goes from point i to i + 1
+ * radius, ball        the tool; ball non-zero: ball end mill, otherwise flat end
+ * threads             worker threads, 0 = all cores
+ * volumes             n_points - 1 doubles: the volume each move took */
+int32_t cam_kernel_sweep_cut(const double *x, size_t n_x, const double *y, size_t n_y,
+                             double *heights, double z_from, double step,
+                             const double *points, size_t n_points, double radius,
+                             int32_t ball, uint32_t threads, double *volumes);
+
 #ifdef __cplusplus
 }
 #endif
