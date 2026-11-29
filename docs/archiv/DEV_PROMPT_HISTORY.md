@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-27 rechenkern-dauerlaeufer-freiwege
+
+### EINGELESEN
+- Manuel, 2026-11-29: „also ist die roadmap fertig gebaut ja ?“ – nein; offen u. a. Freiwege (Plan: Dauerläufer).
+  Punkt 5 (Rest der Stange) gemessen: am Geist 2,5 s – lohnt nicht.
+
+### GEÄNDERT
+- **Der Kern als Dauerläufer** (`cam-kernel --serve`, `kernel/src/service.rs`): Anfragen mit Längenangabe über
+  dieselbe Leitung, Zustand dazwischen. Rechnung 9 legt ein Höhenfeld ab, Rechnung 10 trägt daran Satz für Satz
+  ab und gibt nur das Fenster zurück, das sich geändert haben kann (`HeightField::cut_window`). Die Abfertigung
+  aller Rechnungen steht jetzt in `service::answer`, `main.rs` ist nur noch der Einstieg.
+- **Freiwege über den Dauerläufer** (`freiwege._feld_im_kern`, `_im_kern_abtragen`): ab 20 000 Zellen legt das
+  Abfahren das Feld im Kern ab; je Satz gehen nur die Wegstücke hin und das Fenster zurück. Fällt ein Satz auf
+  Python zurück, lässt das Abfahren den Kern für den Rest fallen. Brücke: `kern._Dauerlaeufer`,
+  `feld_ablegen`, `feld_abtragen`.
+
+### GEPRÜFT
+test_kern (neu: 400 Bahnpunkte, Kugel – dieselben Sätze, dieselbe Freigabe jeder Sehne, dasselbe Feld wie
+Python), test_freiwege grün; `cargo test` 14 von 14. szenario_schritte_testteil: Freiwege 29,9 → 13,3
+Rechensekunden, alle sieben Programme Byte für Byte gleich wie vorher, 101 s.
 ## P-2026-11-29-26 freiwege-gemessen
 
 ### EINGELESEN

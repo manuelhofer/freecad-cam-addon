@@ -31,6 +31,8 @@ _OP_KAPSELN = 5
 _OP_SCHNITT = 6
 _OP_VOXELSTANGE = 7
 _OP_ABTRAG_GEMESSEN = 8
+_OP_FELD_ABLEGEN = 9
+_OP_FELD_ABTRAGEN = 10
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -413,3 +415,158 @@ def voxelstange(radius, a_von, h, material, saetze, r_fraeser, kugel):
         np.rint(zahlen[:, 0]).astype(np.int64),
         np.frombuffer(stange, dtype=np.uint8).reshape(na, ny, ny).astype(bool),
     )
+
+
+# --- Der Kern als Dauerläufer (cam-kernel --serve) -----------------------------------------------
+
+
+class _Dauerlaeufer:
+    """Ein Kern-Prozess, der offen bleibt (`cam-kernel --serve`): Anfragen mit Längenangabe über
+    dieselbe Leitung, Zustand dazwischen (ein abgelegtes Höhenfeld). Für viele kleine Fragen
+    hintereinander, wo ein neuer Prozess je Frage mehr kostet als die Frage selbst (Freiwege: ein
+    Satz in Python 0,2–2,5 ms, ein neuer Kern-Prozess mit dem Feld hin und zurück 3,3 ms). Je
+    Python-Prozess einer; geht etwas schief, ist er weg, und die Aufrufer rechnen wie bisher."""
+
+    def __init__(self, programm):
+        import threading
+
+        self._sperre = threading.Lock()
+        self._prozess = subprocess.Popen(  # noqa: S603 – das eigene, mitgelieferte Programm
+            [programm, "--serve"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+
+    def lebt(self):
+        return self._prozess.poll() is None
+
+    def rufen(self, anfrage):
+        """Die Antwort (Bytes) auf `anfrage`, oder None – dann ist der Dauerläufer beendet."""
+        with self._sperre:
+            try:
+                self._prozess.stdin.write(struct.pack("<Q", len(anfrage)) + anfrage)
+                self._prozess.stdin.flush()
+                laenge = self._lesen(8)
+                if laenge is None:
+                    raise OSError("Ende")
+                return self._lesen(struct.unpack("<Q", laenge)[0])
+            except (OSError, ValueError, struct.error):
+                self.beenden()
+                return None
+
+    def _lesen(self, anzahl):
+        teile, rest = [], anzahl
+        while rest:
+            teil = self._prozess.stdout.read(rest)
+            if not teil:
+                return None
+            teile.append(teil)
+            rest -= len(teil)
+        return b"".join(teile)
+
+    def beenden(self):
+        with contextlib.suppress(Exception):
+            self._prozess.kill()
+
+
+_dauer = None
+
+
+def _dauerlaeufer():
+    """Der Dauerläufer dieses Prozesses, gestartet beim ersten Gebrauch – None ohne Kern."""
+    global _dauer
+    if _dauer is not None and _dauer.lebt():
+        return _dauer
+    programm = pfad()
+    if programm is None or not an():
+        return None
+    try:
+        _dauer = _Dauerlaeufer(programm)
+    except OSError:
+        _dauer = None
+    return _dauer
+
+
+def _antwort_feld(antwort):
+    """Das Zahlenfeld einer Antwort (Zustand 0) oder None (Fehler, kaputt)."""
+    if antwort is None or len(antwort) < 28 or antwort[:8] != _MAGIC_HER:
+        return None
+    if struct.unpack_from("<I", antwort, 8)[0] != 0:
+        return None
+    a, b = struct.unpack_from("<2Q", antwort, 12)
+    if len(antwort) != 28 + 8 * a * b:
+        return None
+    return np.frombuffer(antwort, dtype="<f8", offset=28).reshape(a, b)
+
+
+def feld_ablegen(x, y, schritt, hoehen):
+    """Legt das Höhenfeld im Dauerläufer ab; gibt den Schlüssel zurück (für feld_abtragen) oder
+    None ohne Kern. Das Feld im Kern ist danach eine Kopie: Wer `hoehen` anders ändert als über
+    feld_abtragen, muss es neu ablegen."""
+    dauer = _dauerlaeufer()
+    if dauer is None:
+        return None
+    x = np.ascontiguousarray(x, dtype="<f8")
+    y = np.ascontiguousarray(y, dtype="<f8")
+    feld = np.ascontiguousarray(hoehen, dtype="<f8")
+    if feld.shape != (len(x), len(y)):
+        return None
+    schluessel = (id(hoehen) ^ time.monotonic_ns()) & 0xFFFFFFFFFFFF
+    anfrage = b"".join(
+        (
+            _MAGIC_HIN,
+            struct.pack("<4I", _OP_FELD_ABLEGEN, 0, 0, 0),
+            struct.pack("<3Qd", schluessel, len(x), len(y), float(schritt)),
+            x.tobytes(),
+            y.tobytes(),
+            feld.tobytes(),
+        )
+    )
+    werte = _antwort_feld(dauer.rufen(anfrage))
+    return schluessel if werte is not None else None
+
+
+def feld_abtragen(schluessel, von, nach, fraeser, teilschritt):
+    """Trägt am abgelegten Feld ab wie abtragen(): (i0, i1, j0, j1, Höhen im Fenster) – das
+    Fenster, das sich geändert haben kann; None, wenn es nicht ging (dann ist das Feld im Kern
+    nicht mehr verlässlich: neu ablegen oder in Python weiterrechnen)."""
+    dauer = _dauerlaeufer()
+    if dauer is None:
+        return None
+    if hasattr(fraeser, "stuecke"):
+        profil = _profil(fraeser, huelle=False)
+        if profil is None:
+            return None
+    else:
+        radius = float(fraeser)
+        if radius <= 0:
+            return None
+        profil = np.asarray([0.0, 0.0, radius, 0.0, 0.0, 0.0, 0.0, 0.0], dtype="<f8")
+    wege = np.ascontiguousarray(
+        np.concatenate(
+            [np.asarray(von, float).reshape(-1, 3), np.asarray(nach, float).reshape(-1, 3)], axis=1
+        ),
+        dtype="<f8",
+    )
+    if not np.isfinite(wege).all():
+        return None
+    anfrage = b"".join(
+        (
+            _MAGIC_HIN,
+            struct.pack("<4I", _OP_FELD_ABTRAGEN, 0, 0, 0),
+            struct.pack("<3Qd", schluessel, len(wege), len(profil) // 8, float(teilschritt)),
+            wege.tobytes(),
+            profil.tobytes(),
+        )
+    )
+    werte = _antwort_feld(dauer.rufen(anfrage))
+    if werte is None:
+        return None
+    werte = werte[:, 0]
+    i0, i1, j0, j1 = (int(v) for v in werte[:4])
+    hoehen = werte[4:]
+    if len(hoehen) != (i1 - i0) * (j1 - j0):
+        return None
+    return i0, i1, j0, j1, hoehen.reshape(i1 - i0, j1 - j0)

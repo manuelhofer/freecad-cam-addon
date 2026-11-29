@@ -50,10 +50,11 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 6 | `kernel/src/section.rs` | Schnitt eines Netzes mit Ebenen (Strecken je Ebene) |
 | Rechnung 7 | `kernel/src/voxelbar.rs` | Voxelstange: Abtrag der 4-Achs-Sätze der Reihe nach (Rest nach dem Schruppen) |
 | Rechnung 8 | `kernel/src/stock.rs`, `cut_measured` | Abtrag Stück für Stück mit Volumen je Stück (Lastmessung des Räumens) |
+| Rechnung 9, 10 | `kernel/src/service.rs` | Dauerläufer (`cam-kernel --serve`): Höhenfeld ablegen, daran Satz für Satz abtragen (Freiwege) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
-| Brücke | `camaddon/kern.py` | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`, `netzhoehen()`, `huellflaeche_stellungen()`, `kapsel_abstaende()`, `bereit()`; alles gibt None bei Fehlschlag |
+| Brücke | `camaddon/kern.py` (dazu `_Dauerlaeufer`, `feld_ablegen`, `feld_abtragen`) | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`, `netzhoehen()`, `huellflaeche_stellungen()`, `kapsel_abstaende()`, `bereit()`; alles gibt None bei Fehlschlag |
 | Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
@@ -240,7 +241,11 @@ ohne 127 s, längste Pause 1,4 statt 4,75 s. Rechenzeit der Nebenrechner: `raeum
 (FreeCADs Adaptiv-Kern – nicht unser), `bearbeitung_vorschau.raeumen` 37 s, `raeumen_bahn.last_abschnitt` 37 s
 (erledigt mit Rechnung 8), `freiwege.abfahren_stueck` 30 s, `raeumen_genau` 30 s. Nach Rechnung 8: 103 s.
 
-**Freiwege (`freiwege._abfahren`, am Testteil 30 Rechensekunden) – gemessen, noch nicht umgezogen:** 91 % davon
+**Freiwege – erledigt mit dem Dauerläufer (0.429.0):** am Testteil 29,9 → 13,3 Rechensekunden, alle sieben
+Programme Byte für Byte gleich. Der Dauerläufer hält je Python-Prozess einen Kern offen; das Feld im Kern ist
+eine Kopie – wer es anders als über `feld_abtragen` ändert, muss neu ablegen (`freiwege._abfahren` lässt den
+Kern fallen, sobald ein Satz in Python abgetragen wird). Nächster Kandidat dafür: das Netz für Rechnung 4
+behalten (nicht die Gitter). Die Messung davor: 91 % davon
 ist der Abtrag je Satz (`_abtragen` → `Quader.schnitte`). Ein Satz kostet in Python 0,2–2,5 ms, ein Aufruf
 des Kerns schon 3,3 ms (Start, Höhenfeld 401 × 301 hin und zurück) – je Satz lohnt der Kern nicht. Zwei Wege:
 (a) der Kern als Dauerläufer, der das Höhenfeld behält (Anfragen „abtragen“, „ist der Weg frei“ an das

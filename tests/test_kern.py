@@ -431,6 +431,49 @@ if kern.pfad() is not None:
         pruefe(ab <= grenze, f"Last {name}: Volumen weicht {ab:.4f} mm³ ab (größtes {gross:.1f})")
         pruefe(float(np.abs(mit_q.h - ohne_q.h).max()) < 1e-3, f"Last {name}: Feld danach anders")
 
+# Der Kern als Dauerläufer (Rechnung 9 und 10, freiwege._abfahren): Feld ablegen, Satz für Satz
+# abtragen, nur das Fenster zurück – dieselben Sätze, dieselbe Freigabe, dasselbe Feld wie in Python.
+from camaddon import bahn as bn
+from camaddon import freiwege as fw
+
+if kern.pfad() is not None:
+    zufall = np.random.default_rng(53)
+    pfad_punkte = [bn.Punkt(True, 5.0, 5.0, 25.0)]
+    for k in range(400):
+        x, y = float(zufall.uniform(2, 198)), float(zufall.uniform(2, 148))
+        z = float(zufall.choice([12.0, 15.0, 18.0, 31.0]))
+        pfad_punkte.append(
+            bn.Punkt(bool(k % 37 == 0), x, y, z, anteil=float(zufall.choice([1.0, 1.5])))
+        )
+    ergebnisse = {}
+    for art in ("mit", "ohne"):
+        if art == "ohne":
+            os.environ["CAMADDON_KERN"] = "aus"
+        try:
+            q = rm.Quader(0, 200, 0, 150, 0, 20)
+            pkt = list(pfad_punkte)
+            saetze_fw = fw._abfahren(pkt, ff.kugel(3.0), q, 3.0 + fw.RAND, im_stueck=True)
+            ergebnisse[art] = (pkt, saetze_fw, q.h.copy())
+        finally:
+            if art == "ohne":
+                os.environ.pop("CAMADDON_KERN")
+                if KERN_VORHER is not None:
+                    os.environ["CAMADDON_KERN"] = KERN_VORHER
+    (p_m, s_m, h_m), (p_o, s_o, h_o) = ergebnisse["mit"], ergebnisse["ohne"]
+    pruefe(len(s_m) == len(s_o), f"Freiwege: {len(s_m)} statt {len(s_o)} Sätze")
+    frei_m = [e[3] for _f, eintraege in s_m for e in eintraege]
+    frei_o = [e[3] for _f, eintraege in s_o for e in eintraege]
+    pruefe(
+        frei_m == frei_o,
+        f"Freiwege: {sum(a != b for a, b in zip(frei_m, frei_o, strict=False))} Sehnen anders frei",
+    )
+    pruefe(sum(frei_o) > 10 and sum(not f for f in frei_o) > 10, "Freiwege: Probe einseitig")
+    pruefe(
+        float(np.abs(h_m - h_o).max()) < 1e-3,
+        f"Freiwege: Feld weicht {float(np.abs(h_m - h_o).max()):.4f} ab",
+    )
+    pruefe(kern._dauer is not None and kern._dauer.lebt(), "Freiwege: kein Dauerläufer")
+
 # Die Voxelstange (Rechnung 7, voxelstange.Voxelstange.fahre): der Reihe nach wie _fahre_selbst –
 # dieselben Zahlen je Satz und dieselbe Stange danach, für Schaft- und Kugelfräser.
 from camaddon import voxelstange as vx

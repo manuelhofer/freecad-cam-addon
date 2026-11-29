@@ -202,6 +202,43 @@ impl HeightField {
     }
 }
 
+impl HeightField {
+    /// `cut`, returning the window of cells that may have changed: rows i0..i1, columns
+    /// j0..j1 (empty when nothing was in reach). One thread – meant for the many small cuts
+    /// of the server mode, where starting threads would cost more than the cut.
+    pub fn cut_window(&mut self, moves: &[Move], profile: &Profile, substep: f64) -> (usize, usize, usize, usize) {
+        let (n_x, n_y) = (self.x.len(), self.y.len());
+        if n_x == 0 || n_y == 0 || moves.is_empty() {
+            return (0, 0, 0, 0);
+        }
+        let flags = vec![false; moves.len()];
+        let (x0, y0, step) = (self.x[0], self.y[0], self.step);
+        let reach = (profile.radius / step + 1e-9).ceil() as i64;
+        let (mut i_lo, mut i_hi, mut j_lo, mut j_hi) = (i64::MAX, i64::MIN, i64::MAX, i64::MIN);
+        for m in moves {
+            for p in [m.from, m.to] {
+                let ci = ((p[0] - x0) / step).round_ties_even() as i64;
+                let cj = ((p[1] - y0) / step).round_ties_even() as i64;
+                i_lo = i_lo.min(ci - reach);
+                i_hi = i_hi.max(ci + reach);
+                j_lo = j_lo.min(cj - reach);
+                j_hi = j_hi.max(cj + reach);
+            }
+        }
+        // The sub-steps lie on the straight move between its ends, so the box of the ends
+        // (widened by the reach, plus one cell for the rounding) holds every touched cell.
+        let i0 = (i_lo - 1).max(0) as usize;
+        let i1 = ((i_hi + 2).min(n_x as i64)).max(0) as usize;
+        let j0 = (j_lo - 1).max(0) as usize;
+        let j1 = ((j_hi + 2).min(n_y as i64)).max(0) as usize;
+        if i0 >= i1 || j0 >= j1 {
+            return (0, 0, 0, 0);
+        }
+        self.cut_measured(moves, &flags, profile, substep);
+        (i0, i1, j0, j1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

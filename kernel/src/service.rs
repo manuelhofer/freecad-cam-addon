@@ -1,0 +1,145 @@
+//! Answering requests – once per process (the default: one request on standard input,
+//! one reply on standard output) or many over one pipe (`cam-kernel --serve`).
+//!
+//! The server mode keeps state between requests: a height field stored under a key (op 9)
+//! can then be cut move by move (op 10) without sending the field each time – only the
+//! window that may have changed comes back. This is for callers that ask many small
+//! questions in a row, like the free-move check of the addon (`freiwege._abfahren`), where
+//! one sub-step in Python costs 0.2–2.5 ms but one fresh kernel process with the field
+//! sent both ways 3.3 ms.
+//!
+//! Framing in server mode: each request and each reply is preceded by its length as a
+//! little-endian u64. End of input ends the server.
+
+use crate::stock::HeightField;
+use crate::{capsules, dropcutter, poses, raster, section, voxelbar, wire};
+use std::collections::{HashMap, VecDeque};
+use std::io::{self, Read, Write};
+
+/// At most this many height fields are kept; the oldest goes first.
+const FIELDS_KEPT: usize = 4;
+
+/// Answers one request that needs no state.
+pub fn answer(input: &[u8]) -> Vec<u8> {
+    match wire::Request::parse(input) {
+        Ok(wire::Request::DropCutter(job)) => {
+            threads(job.threads);
+            let heights = dropcutter::run(&job);
+            wire::reply_grid(job.count, job.rows.len(), &heights)
+        }
+        Ok(wire::Request::StockCut(mut job)) => {
+            threads(job.threads);
+            job.field.cut(&job.moves, &job.profile, job.substep);
+            wire::reply_grid(job.field.x.len(), job.field.y.len(), &job.field.heights)
+        }
+        Ok(wire::Request::MeshHeights(job)) => {
+            threads(job.threads);
+            let heights = raster::run(&job);
+            wire::reply_grid(job.x.len(), job.y.len(), &heights)
+        }
+        Ok(wire::Request::Poses(job)) => {
+            threads(job.threads);
+            let heights = poses::run(&job);
+            wire::reply_grid(job.poses.len(), 1, &heights)
+        }
+        Ok(wire::Request::Capsules(job)) => {
+            threads(job.threads);
+            let distances = capsules::run(&job);
+            wire::reply_grid(job.segments.len(), 1, &distances)
+        }
+        Ok(wire::Request::Section(job)) => {
+            threads(job.threads);
+            let segments = section::run(&job);
+            let flat: Vec<f64> = segments.iter().flatten().copied().collect();
+            wire::reply_grid(segments.len(), 5, &flat)
+        }
+        Ok(wire::Request::VoxelBar(mut job)) => {
+            let removed = voxelbar::run(&mut job);
+            let values: Vec<f64> = removed.iter().map(|&v| v as f64).collect();
+            wire::reply_grid_bytes(values.len(), 1, &values, &job.material)
+        }
+        Ok(wire::Request::StockMeasured(mut job, measured)) => {
+            let volumes = job.field.cut_measured(&job.moves, &measured, &job.profile, job.substep);
+            let mut values = job.field.heights.clone();
+            values.extend_from_slice(&volumes);
+            wire::reply_grid(values.len(), 1, &values)
+        }
+        Err(message) => wire::reply_error(&message),
+    }
+}
+
+/// Limits the worker threads; 0 keeps the default (all cores).
+pub fn threads(count: u32) {
+    if count > 0 {
+        // Ignore the error: a pool that already exists keeps its size.
+        let _ = rayon::ThreadPoolBuilder::new()
+            .num_threads(count as usize)
+            .build_global();
+    }
+}
+
+/// State of the server mode.
+#[derive(Default)]
+pub struct Server {
+    fields: HashMap<u64, HeightField>,
+    order: VecDeque<u64>,
+}
+
+impl Server {
+    /// Answers one request; ops 9 and 10 use and change the stored fields.
+    pub fn answer(&mut self, input: &[u8]) -> Vec<u8> {
+        match wire::StateRequest::parse(input) {
+            Some(Ok(wire::StateRequest::StoreField { key, field })) => {
+                self.fields.insert(key, field);
+                self.order.retain(|&k| k != key);
+                self.order.push_back(key);
+                while self.order.len() > FIELDS_KEPT {
+                    if let Some(old) = self.order.pop_front() {
+                        self.fields.remove(&old);
+                    }
+                }
+                wire::reply_grid(1, 1, &[key as f64])
+            }
+            Some(Ok(wire::StateRequest::CutStored { key, moves, profile, substep })) => {
+                match self.fields.get_mut(&key) {
+                    None => wire::reply_error("unknown field"),
+                    Some(field) => {
+                        let window = field.cut_window(&moves, &profile, substep);
+                        let mut values = vec![window.0 as f64, window.1 as f64, window.2 as f64, window.3 as f64];
+                        let n_y = field.y.len();
+                        for i in window.0..window.1 {
+                            values.extend_from_slice(&field.heights[i * n_y + window.2..i * n_y + window.3]);
+                        }
+                        wire::reply_grid(values.len(), 1, &values)
+                    }
+                }
+            }
+            Some(Err(message)) => wire::reply_error(&message),
+            None => answer(input),
+        }
+    }
+}
+
+/// The server loop: length-prefixed requests until the input ends.
+pub fn serve() -> io::Result<()> {
+    let mut server = Server::default();
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut input = stdin.lock();
+    let mut output = stdout.lock();
+    loop {
+        let mut length = [0u8; 8];
+        match input.read_exact(&mut length) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(error) => return Err(error),
+        }
+        let length = u64::from_le_bytes(length) as usize;
+        let mut request = vec![0u8; length];
+        input.read_exact(&mut request)?;
+        let reply = server.answer(&request);
+        output.write_all(&(reply.len() as u64).to_le_bytes())?;
+        output.write_all(&reply)?;
+        output.flush()?;
+    }
+}

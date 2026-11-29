@@ -236,6 +236,7 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
     dieser Stelle; danach trägt der Satz ab. `punkte` und `quader` werden verändert. Mit
     `im_stueck` (in einem Nebenrechner) verteilt das Abtragen nicht weiter."""
     saetze = []
+    im_kern = _feld_im_kern(quader)
     i = 0
     while i < len(punkte) - 1:
         _unten_bleiben(punkte, i, quader, weite)
@@ -266,9 +267,13 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
         ]
         if not nach.eilgang and sehnen:
             von_s, nach_s = [a for a, _b in sehnen], [b for _a, b in sehnen]
-            if im_stueck:
+            if im_kern is not None and _im_kern_abtragen(quader, im_kern, von_s, nach_s, form):
+                pass
+            elif im_stueck:
+                im_kern = None  # das Feld im Kern ist nicht mehr verlässlich
                 _abtragen(quader, von_s, nach_s, form)
             else:
+                im_kern = None
                 quader.fahre_stuecke(von_s, nach_s, _schmaler(form))
         saetze.append((frage, eintraege))
     return saetze
@@ -415,6 +420,38 @@ def _schmaler(form):
     if form.nur_kugel:
         return ff.kugel(r)
     return form
+
+
+# Ab so vielen Zellen hält der Kern das Höhenfeld beim Abfahren (_feld_im_kern) – darunter kostet
+# das Ablegen mehr, als es spart.
+KERN_AB_ZELLEN = 20_000
+
+
+def _feld_im_kern(quader):
+    """Legt das Höhenfeld des Quaders im Kern ab (kern.feld_ablegen) – der Schlüssel, oder None
+    ohne Kern oder bei kleinem Feld. Beim Abfahren trägt dann der Kern Satz für Satz ab und gibt
+    nur das geänderte Fenster zurück (_im_kern_abtragen): Ein Satz kostete in Python 0,2–2,5 ms,
+    am Testteil zusammen 30 Rechensekunden (2026-11-29)."""
+    from . import kern
+
+    if quader.h.size < KERN_AB_ZELLEN or not kern.bereit():
+        return None
+    return kern.feld_ablegen(quader.x, quader.y, quader._schritt, quader.h)
+
+
+def _im_kern_abtragen(quader, schluessel, von, nach, form):
+    """Ein Satz am Feld im Kern abgetragen und das Fenster in den Quader übernommen – False, wenn
+    es nicht ging (dann rechnet der Aufrufer in Python weiter)."""
+    from . import kern
+    from . import restmaterial as rm
+
+    ergebnis = kern.feld_abtragen(schluessel, von, nach, _schmaler(form), rm.TEILSCHRITT)
+    if ergebnis is None:
+        return False
+    i0, i1, j0, j1, hoehen = ergebnis
+    if i1 > i0 and j1 > j0:
+        quader.h[i0:i1, j0:j1] = hoehen
+    return True
 
 
 def _abtragen(quader, von, nach, form):

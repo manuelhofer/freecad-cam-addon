@@ -119,6 +119,29 @@
 //! moves run in order; reply: grid `(n_x · n_y + n_moves) × 1` – the heights afterwards,
 //! then per move the weighted removed height sum (NaN where not measured).
 //!
+//! **op 9 – store a height field** (server mode only, `service.rs`). flags: 0.
+//! ```text
+//! key        u64      chosen by the caller
+//! n_x, n_y   u64
+//! step       f64
+//! x, y       f64 × n_x, f64 × n_y
+//! heights    f64 × n_x × n_y
+//! ```
+//! Reply: grid 1 × 1 (the key).
+//!
+//! **op 10 – cut the stored field** (server mode only). flags: 0.
+//! ```text
+//! key        u64
+//! n_moves    u64
+//! n_pieces   u64
+//! substep    f64
+//! moves      f64 × 6 × n_moves
+//! profile    f64 × 8 × n_pieces
+//! ```
+//! Reply: grid `(4 + rows · columns) × 1` – i0, i1, j0, j1 of the window that may have
+//! changed, then its heights row by row. Error "unknown field" when the key is not
+//! (or no longer) stored – the caller stores it again.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -173,6 +196,8 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_SECTION, "mesh-section"),
     (OP_VOXEL_BAR, "voxel-bar"),
     (OP_STOCK_MEASURED, "stock-cut-measured"),
+    (OP_STORE_FIELD, "store-field"),
+    (OP_CUT_STORED, "cut-stored-field"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -182,6 +207,8 @@ const OP_CAPSULES: u32 = 5;
 const OP_SECTION: u32 = 6;
 const OP_VOXEL_BAR: u32 = 7;
 const OP_STOCK_MEASURED: u32 = 8;
+const OP_STORE_FIELD: u32 = 9;
+const OP_CUT_STORED: u32 = 10;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -294,6 +321,7 @@ impl Request {
                 let measured = r.take(job.moves.len())?.iter().map(|&b| b != 0).collect();
                 Ok(Request::StockMeasured(job, measured))
             }
+            OP_STORE_FIELD | OP_CUT_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -453,6 +481,61 @@ fn parse_voxel_bar(r: &mut Reader, flags: u32) -> Result<VoxelBarJob, String> {
 }
 
 /// Status 2: a grid followed by bytes (the voxel bar after cutting).
+/// Requests that use the state of the server mode (`service::Server`).
+pub enum StateRequest {
+    StoreField { key: u64, field: HeightField },
+    CutStored { key: u64, moves: Vec<Move>, profile: Profile, substep: f64 },
+}
+
+impl StateRequest {
+    /// None when the request is not one of these (answer it without state).
+    pub fn parse(data: &[u8]) -> Option<Result<StateRequest, String>> {
+        let mut r = Reader { data, at: 0 };
+        if r.take(8).ok()? != MAGIC_IN {
+            return None;
+        }
+        let op = r.u32().ok()?;
+        if op != OP_STORE_FIELD && op != OP_CUT_STORED {
+            return None;
+        }
+        let _threads = r.u32().ok()?;
+        let _flags = r.u32().ok()?;
+        let _reserved = r.u32().ok()?;
+        Some(if op == OP_STORE_FIELD { parse_store_field(&mut r) } else { parse_cut_stored(&mut r) })
+    }
+}
+
+fn parse_store_field(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let n_x = r.count()?;
+    let n_y = r.count()?;
+    let step = r.f64()?;
+    let x = r.f64s(n_x)?;
+    let y = r.f64s(n_y)?;
+    let heights = r.f64s(n_x.checked_mul(n_y).ok_or("request too large")?)?;
+    if !(step > 0.0) {
+        return Err("step must be positive".into());
+    }
+    Ok(StateRequest::StoreField { key, field: HeightField { x, y, step, heights } })
+}
+
+fn parse_cut_stored(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let n_moves = r.count()?;
+    let n_pieces = r.count()?;
+    let substep = r.f64()?;
+    let flat = r.f64s(n_moves.checked_mul(6).ok_or("request too large")?)?;
+    if flat.iter().any(|v| !v.is_finite()) || !(substep > 0.0) {
+        return Err("moves must be finite, substep positive".into());
+    }
+    let moves = flat
+        .chunks_exact(6)
+        .map(|c| Move { from: [c[0], c[1], c[2]], to: [c[3], c[4], c[5]] })
+        .collect();
+    let profile = r.profile(n_pieces)?;
+    Ok(StateRequest::CutStored { key, moves, profile, substep })
+}
+
 pub fn reply_grid_bytes(count: usize, rows: usize, values: &[f64], bytes: &[u8]) -> Vec<u8> {
     let mut out = reply_grid(count, rows, values);
     out[8..12].copy_from_slice(&2u32.to_le_bytes());

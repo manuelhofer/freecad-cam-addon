@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: eight operations exist and the addon uses them through the bridge
+Status: ten operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -20,6 +20,7 @@ Status: eight operations exist and the addon uses them through the bridge
 | 6 | section of a mesh with planes | `src/section.rs` | `rundgewinde.schnitte` for bodies made of triangles |
 | 7 | bar as voxels, cut in order along 4-axis moves | `src/voxelbar.rs` | `voxelstange.Voxelstange.fahre` |
 | 8 | stock cut move by move, removed volume per move | `src/stock.rs` (`cut_measured`) | `raeumen_bahn._last_volumen` (load of a clearing path) |
+| 9, 10 | store a height field, cut it move by move (server mode) | `src/service.rs` | `freiwege._abfahren` (free-move check) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -32,6 +33,12 @@ The kernel is a library first, so that it can serve more than this addon:
 | **Rust crate** `cam_kernel` | Rust programs | `cam_kernel::dropcutter::run(&job)` |
 | **C interface** `include/cam_kernel.h` | C, C++ (FreeCAD itself), Python via `ctypes`, anything that can call C | shared library `libcam_kernel.so` / `cam_kernel.dll` or static library; plain C types, caller-owned buffers, status codes, no panics across the boundary |
 | **Program** `cam-kernel` | any language that can start a process | one binary request on standard input, one reply on standard output (`src/wire.rs`) |
+
+The program also runs as a server (`cam-kernel --serve`): length-prefixed requests one
+after the other over the same pipe, with state in between (a stored height field, ops 9
+and 10). That is for many small questions in a row, where starting a process for each
+would cost more than the question – the addon's free-move check sends only the moves of
+each block and gets back only the window of the field that may have changed.
 
 The addon uses the program: it needs no Python version to match, and a fault in the
 kernel cannot take FreeCAD down with it. FreeCAD's C++ code could link the library and
@@ -219,7 +226,7 @@ What could be built on this next (the addon's own plan and order, in German:
   with the drop cutter this is the pair that FreeCAD's own "3D Surface" and "Waterline"
   operations need
 * re-reading NC programs into tool paths and comparing them with the job
-* a long-running mode that keeps mesh and stock in memory between requests
+* keeping a mesh in the server too (the height field is there, ops 9 and 10)
 
 ## Wire format
 

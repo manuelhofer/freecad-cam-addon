@@ -22,6 +22,7 @@ pub mod poses;
 pub mod profile;
 pub mod raster;
 pub mod section;
+pub mod service;
 pub mod stock;
 pub mod voxelbar;
 pub mod wire;
