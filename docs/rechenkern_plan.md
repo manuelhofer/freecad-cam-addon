@@ -287,8 +287,9 @@ ohne 127 s, längste Pause 1,4 statt 4,75 s. Rechenzeit der Nebenrechner: `raeum
    wäre für FreeCAD selbst das Gegenstück zu „3D Surface/Waterline“.
 9. *Programme nachrechnen* – was die Prüfer der Postprozessoren in Python taten (NC-Text →
    Bahn → Vergleich mit dem Job). Als Rechnung im Kern gäbe es das Speicherproblem nicht.
-10. *Eigener Adaptiv-Kern* – am 11.11.2026 als mögliches späteres Vorhaben eingeordnet;
-    nicht ohne Manuels Ja beginnen.
+10. *Eigener Adaptiv-Kern* – am 11.11.2026 als mögliches späteres Vorhaben eingeordnet; am
+    2026-11-29 gefragt (er bestimmt jetzt den Takt am Testteil), Antwort: **„Später“** – erst die
+    übrigen Rechnungen (Freiwege, 3D-Schlichten, Kollision). Nicht ohne ein neues Ja beginnen.
 
 **Dazu, unabhängig von den Rechnungen**
 - Der Kern als **Dauerläufer** (ein Prozess bleibt offen, Netz und Feld bleiben in seinem

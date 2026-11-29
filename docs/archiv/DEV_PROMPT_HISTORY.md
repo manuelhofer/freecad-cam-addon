@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-25 frage-adaptiv-kern-spaeter
+
+### EINGELESEN
+- Frage an Manuel (docs/OFFENE_FRAGEN.md, Frage 1): eigener Adaptiv-Kern im Rechenkern, da FreeCADs Adaptiv-Kern
+  jetzt am Testteil den Takt bestimmt. Antwort: **„Später“** – erst die übrigen Rechnungen (Freiwege,
+  3D-Schlichten, Kollision), FreeCADs Adaptiv-Kern bleibt.
+
+### GEÄNDERT
+- docs/rechenkern_plan.md, Abschnitt 7, Punkt 10: Antwort eingetragen. Keine Frage offen.
 ## P-2026-11-29-24 kern-mit-lastmessung-ausgeliefert
 
 ### GEÄNDERT

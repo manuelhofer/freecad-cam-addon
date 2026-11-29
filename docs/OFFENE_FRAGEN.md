@@ -10,20 +10,7 @@ Je Frage: **die Frage** – *Warum nur Manuel* – *Was die Antwort ändert* –
 
 Die Fragen vom 28.11. hat Manuel am selben Tag beantwortet (Verlauf P-2026-11-28-02, -03, -08 und -16).
 
-## Frage 1 (2026-11-29): Eigener Adaptiv-Kern für das Räumen im Rechenkern?
+Frage 1 vom 29.11. (eigener Adaptiv-Kern) hat Manuel am selben Tag beantwortet: „Später“ (Verlauf
+P-2026-11-29-25).
 
-**Die Frage:** Soll das Räumen (die adaptive Bahn) künftig im eigenen Rechenkern (Rust) gerechnet
-werden statt mit FreeCADs Adaptiv-Kern (`libarea`, C++)?
-
-*Warum nur Manuel:* Am 11.11.2026 als „mögliches späteres Vorhaben“ eingeordnet und im Rechenkern-Plan
-(docs/rechenkern_plan.md, Abschnitt 7, Punkt 10) ausdrücklich an sein Ja gebunden. Es ist ein großes
-Vorhaben (Wochen), und die Bahnen des Räumens würden sich ändern.
-
-*Was die Antwort ändert:* An seinem Testteil 3-Achs bestimmt jetzt FreeCADs Adaptiv-Kern den Takt im
-Assistenten „Bearbeitung“ (gemessen: 56 Rechensekunden, die Räumen-Vorschau wartet auf die langsamste
-Variante; ganzer Weg 103 s). Unser Kern hat alles andere darum schon übernommen. Ohne eigenen
-Adaptiv-Kern bleibt der Assistent dort etwa so schnell, wie er ist; mit ihm wäre das Räumen auf allen
-Kernen rechenbar und könnte die Last selbst halten (heute misst das Addon sie nachträglich, weil
-FreeCADs Kern sie seit Clipper2 nicht mehr hält – Notiz „Adaptiv-Kern streut“).
-
-Seit 2026-11-29.
+**Zurzeit ist keine Frage offen.**
