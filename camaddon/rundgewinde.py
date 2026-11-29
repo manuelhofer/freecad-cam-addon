@@ -131,6 +131,9 @@ def erkennen_verteilt(form, laengs, radial):
     from . import nebenrechner as nr
 
     winkel = schnitt_winkel()
+    daten = schnitte_im_kern(form, laengs, radial, winkel)
+    if daten is not None:
+        return aus_schnitten(daten)
     pool = nr.pool()
     if pool.verfuegbar() and pool.anzahl >= 2:
         try:
@@ -146,6 +149,55 @@ def erkennen_verteilt(form, laengs, radial):
                 f"CAM-Addon: Gewinde auf den Nebenrechnern gescheitert, rechne hier: {fehler}\n"
             )
     return erkennen(form, laengs, radial)
+
+
+# Ein Körper aus so vielen Flächen, alle eben, ist ein Netz (ein STL-Teil): Ihn schneidet der
+# Rechenkern genau – OpenCascade brauchte am Geist (68 242 Dreiecke) je Ebene 17 s, zusammen 140
+# Rechensekunden für ein Gewinde, das es dort nicht gibt (2026-11-29). Weniger Flächen schneidet
+# OpenCascade schnell genug (an Manuels Rundgewinde 0,5 s je Ebene).
+KERN_AB_FLAECHEN = 2000
+
+
+def schnitte_im_kern(form, laengs, radial, winkel):
+    """schnitte() im Rechenkern (kern.schnitte) für einen Körper aus vielen ebenen Flächen – je
+    Winkel die Strecken des Schnitts als (2, 2)-Stücke (a, s), wie schnitte() sie liefert. None
+    für Körper mit wenigen oder gekrümmten Flächen (dort schneidet OpenCascade genau) oder ohne
+    den Kern."""
+    from . import kern
+
+    flaechen = getattr(form, "Faces", ())
+    if len(flaechen) < KERN_AB_FLAECHEN or not kern.bereit():
+        return None
+    if any(f.Surface.TypeId != "Part::GeomPlane" for f in flaechen):
+        return None
+    punkte, dreiecke = form.tessellate(0.1)  # ebene Dreiecke: genau, gleich welche Toleranz
+    if not len(dreiecke):
+        return None
+    punkte = np.array([(p.x, p.y, p.z) for p in punkte], dtype=float)
+    return schnitte_am_netz(punkte, np.asarray(dreiecke), laengs, radial, winkel)
+
+
+def schnitte_am_netz(punkte, dreiecke, laengs, radial, winkel):
+    """schnitte() an einem Netz (punkte (n, 3), dreiecke (m, 3)) im Rechenkern – je Winkel die
+    Strecken des Schnitts als (2, 2)-Stücke (a, s). None ohne den Kern."""
+    from . import kern
+    from . import vierachs_huelle as vh
+
+    l_, u_, v_ = (np.asarray(x, dtype=float) for x in vh.rahmen(laengs, radial))
+    ebenen = []
+    for phi in winkel:
+        w = math.radians(phi)
+        quer = -math.sin(w) * u_ + math.cos(w) * v_
+        richtung = math.cos(w) * u_ + math.sin(w) * v_
+        ebenen.append(np.concatenate([np.zeros(3), quer, l_, richtung]))
+    strecken = kern.schnitte(punkte, dreiecke, np.array(ebenen))
+    if strecken is None:
+        return None
+    ergebnis = []
+    for k, phi in enumerate(winkel):
+        hier = strecken[strecken[:, 0] == k]
+        ergebnis.append((float(phi), [zeile[1:].reshape(2, 2) for zeile in hier]))
+    return ergebnis
 
 
 def schnitt_winkel():

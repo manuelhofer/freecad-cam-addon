@@ -26,6 +26,7 @@ _OP_ABTRAG = 2
 _OP_NETZHOEHEN = 3
 _OP_STELLUNGEN = 4
 _OP_KAPSELN = 5
+_OP_SCHNITT = 6
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -166,7 +167,8 @@ def _ausfuehren(programm, anfrage):
 def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     """Eine Anfrage an den Kern: die Nummer der Rechnung, ihre Schalter, ihr Kopf (schon
     gepackt) und ihre Felder (numpy, in der Reihenfolge des Protokolls – kernel/src/wire.rs).
-    Zurück kommt das Feld der Antwort in der Form (form_a, form_b) oder None, wenn der Kern
+    Zurück kommt das Feld der Antwort in der Form (form_a, form_b) – form_a None: so viele Zeilen,
+    wie der Kern sagt – oder None, wenn der Kern
     fehlt, scheitert oder etwas anderes antwortet. Jede neue Rechnung des Kerns braucht hier nur
     eine kleine Funktion, die ihre Daten packt und _rufen aufruft."""
     programm = pfad()
@@ -185,6 +187,8 @@ def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     if struct.unpack_from("<I", antwort, 8)[0] != 0:
         return None
     a, b = struct.unpack_from("<2Q", antwort, 12)
+    if form_a is None:  # die Zahl der Zeilen bestimmt der Kern (Schnitte)
+        form_a = a
     if (a, b) != (int(form_a), int(form_b)) or len(antwort) != 28 + 8 * a * b:
         return None
     return np.frombuffer(antwort, dtype="<f8", offset=28).reshape(a, b).copy()
@@ -308,3 +312,18 @@ def kapsel_abstaende(ecken, von, nach, radien, flach, reichweite, stop=-np.inf, 
     )
     ergebnis = _rufen(_OP_KAPSELN, 0, kopf, (punkte, dreiecke, strecken), len(strecken), 1, faeden)
     return None if ergebnis is None else ergebnis[:, 0]
+
+
+def schnitte(punkte, dreiecke, ebenen, faeden=0):
+    """Die Schnitte des Netzes (punkte (n, 3), dreiecke (m, 3)) mit Ebenen: `ebenen` je (Ursprung,
+    Normale, Achse u, Achse v) als (k, 12). Zurück (s, 5): je Strecke die Nummer der Ebene und
+    (u0, v0, u1, v1) in ihren Koordinaten – unverkettet; ein Eckpunkt genau auf der Ebene zählt
+    als darüber. None, wenn der Kern fehlt oder scheitert."""
+    punkte = np.ascontiguousarray(punkte, dtype="<f8")
+    dreiecke = np.ascontiguousarray(dreiecke, dtype="<u4")
+    ebenen = np.ascontiguousarray(ebenen, dtype="<f8").reshape(-1, 12)
+    if not np.isfinite(ebenen).all():
+        return None
+    kopf = struct.pack("<3Q", len(punkte), len(dreiecke), len(ebenen))
+    # Die Zahl der Strecken steht erst in der Antwort: _rufen mit form_a = None liest sie dort.
+    return _rufen(_OP_SCHNITT, 0, kopf, (punkte, dreiecke, ebenen), None, 5, faeden)

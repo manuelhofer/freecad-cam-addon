@@ -87,6 +87,18 @@
 //! Reply: grid `n_segments × 1`, the distance of each body from the mesh (negative: how
 //! deep the mesh reaches into it), at most `reach − radius`.
 //!
+//! **op 6 – mesh section** (`section.rs`). flags: 0.
+//! ```text
+//! n_points   u64
+//! n_tris     u64
+//! n_planes   u64
+//! points     f64 × 3 × n_points
+//! triangles  u32 × 3 × n_tris
+//! planes     f64 × 12 × n_planes  (origin 3, normal 3, u axis 3, v axis 3)
+//! ```
+//! Reply: grid `n_segments × 5`, one row per segment: plane index, u0, v0, u1, v1 – the
+//! segments in the plane's own coordinates, not chained.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -121,6 +133,7 @@ use crate::dropcutter::DropCutterJob;
 use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
+use crate::section::SectionJob;
 use crate::stock::{HeightField, Move};
 
 pub const MAGIC_IN: &[u8; 8] = b"CAMKERN1";
@@ -132,12 +145,14 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_MESH_HEIGHTS, "mesh-heights"),
     (OP_POSES, "dropcutter-poses"),
     (OP_CAPSULES, "capsule-distance"),
+    (OP_SECTION, "mesh-section"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
 const OP_MESH_HEIGHTS: u32 = 3;
 const OP_POSES: u32 = 4;
 const OP_CAPSULES: u32 = 5;
+const OP_SECTION: u32 = 6;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -153,6 +168,7 @@ pub enum Request {
     MeshHeights(MeshHeightsJob),
     Poses(PosesJob),
     Capsules(CapsulesJob),
+    Section(SectionJob),
 }
 
 struct Reader<'a> {
@@ -240,6 +256,7 @@ impl Request {
             OP_MESH_HEIGHTS => parse_mesh_heights(&mut r, threads, flags).map(Request::MeshHeights),
             OP_POSES => parse_poses(&mut r, threads).map(Request::Poses),
             OP_CAPSULES => parse_capsules(&mut r, threads).map(Request::Capsules),
+            OP_SECTION => parse_section(&mut r, threads).map(Request::Section),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -355,6 +372,26 @@ fn parse_capsules(r: &mut Reader, threads: u32) -> Result<CapsulesJob, String> {
         .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
         .collect();
     Ok(CapsulesJob { threads, points, triangles, segments, reach, stop })
+}
+
+fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {
+    let n_points = r.count()?;
+    let n_tris = r.count()?;
+    let n_planes = r.count()?;
+    let (points, triangles) = r.mesh(n_points, n_tris)?;
+    let flat = r.f64s(n_planes.checked_mul(12).ok_or("request too large")?)?;
+    if flat.iter().any(|v| !v.is_finite()) {
+        return Err("a plane is not finite".into());
+    }
+    let planes: Vec<[f64; 12]> = flat
+        .chunks_exact(12)
+        .map(|c| {
+            let mut p = [0.0; 12];
+            p.copy_from_slice(c);
+            p
+        })
+        .collect();
+    Ok(SectionJob { threads, points, triangles, planes })
 }
 
 pub fn reply_grid(count: usize, rows: usize, heights: &[f64]) -> Vec<u8> {

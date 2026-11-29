@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: five operations exist and the addon uses them through the bridge
+Status: six operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -17,6 +17,7 @@ Status: five operations exist and the addon uses them through the bridge
 | 3 | mesh heights: top of a triangle mesh on a grid | `src/raster.rs` | `hoehenfeld.hoehen` |
 | 4 | drop cutter for free poses around a rotary axis | `src/poses.rs` | `vierachs_huelle.je_stellung` |
 | 5 | distance of capsules and flat-ended cylinders from a mesh | `src/capsules.rs` | `flanke_bahn.stoesst_an` (holder check) |
+| 6 | section of a mesh with planes | `src/section.rs` | `rundgewinde.schnitte` for bodies made of triangles |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -212,8 +213,9 @@ What could be built on this next (the addon's own plan and order, in German:
 * holder and shank against the stock left over (the part is there, op 5)
 * the remaining envelopes around a rotary axis on a grid of angles (free poses are there, op 4)
 * stock as a bar (grid along the axis × angle) and for fixed tilted tool directions
-* waterline: contour lines of the envelope – with the drop cutter this is the pair that
-  FreeCAD's own "3D Surface" and "Waterline" operations need
+* waterline: contour lines of the envelope – the plane section (op 6) is the first half;
+  with the drop cutter this is the pair that FreeCAD's own "3D Surface" and "Waterline"
+  operations need
 * re-reading NC programs into tool paths and comparing them with the job
 * a long-running mode that keeps mesh and stock in memory between requests
 

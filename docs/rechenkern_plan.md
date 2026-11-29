@@ -47,6 +47,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 3 | `kernel/src/raster.rs` | Höhen des Netzes im Raster (Oberseite des Teils je Zelle) |
 | Rechnung 4 | `kernel/src/poses.rs` | Hüllfläche für freie Stellungen rund um die Rundachse (4-Achs) |
 | Rechnung 5 | `kernel/src/capsules.rs` | Abstand von Kapseln und Zylindern (Halter, Schaft) zum Netz |
+| Rechnung 6 | `kernel/src/section.rs` | Schnitt eines Netzes mit Ebenen (Strecken je Ebene) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
@@ -209,6 +210,12 @@ unser kern genutzt werden“. Also: Tempo zählt. Kern, wo er schneller ist; Neb
 echt parallel arbeiten (OpenCascade, gleichzeitige Aufträge); nie mehr Nebenrechner, als Arbeit da ist.
 Nächste Messung dazu: im Geist-Lauf je Nebenrechner mitschreiben, wie lange er arbeitet und wie viel
 Speicher er braucht – dann den Pool so bauen, dass er nach Bedarf startet und wieder beendet.
+
+**Messung am Geist (2026-11-29, `CAMADDON_AUFTRAEGE`, 4-Achs-Assistent bis „Anlegen“, 323 Rechen-
+sekunden auf den Nebenrechnern):** Gewinde-Erkennung 140 s (OpenCascade schnitt den Körper aus 68 242
+Dreiecksflächen, 17 s je Ebene – erledigt mit Rechnung 6), Schruppvorschau 63 s in einem einzigen
+Nebenrechner, Rest nach dem Schruppen (`voxelstange.stueck`) 31 s, Werkzeugdaten vorbereiten 31 s.
+Im Mittel arbeiten 3,3 Nebenrechner zugleich, höchstens 7.
 
 **Als Nächstes, in dieser Reihenfolge**
 

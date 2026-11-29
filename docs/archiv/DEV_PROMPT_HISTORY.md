@@ -12,6 +12,28 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-14 rechenkern-schnitt-gewinde
+
+### EINGELESEN
+- Messung am Geist (CAMADDON_AUFTRAEGE): von 323 Rechensekunden der Nebenrechner gingen 140 s in die
+  Gewinde-Erkennung (rundgewinde.schnitte – OpenCascade schneidet einen Körper aus 68 242 Dreiecksflächen,
+  17 s je Ebene) – an einem Teil ohne Gewinde.
+- Manuel, 2026-11-29: „weniger prüfen mehr bauen ist doch die device !“
+
+### GEÄNDERT
+- **Rechnung 6 im Kern: Schnitt eines Netzes mit Ebenen** (`kernel/src/section.rs`) – je Ebene die Strecken in
+  ihren eigenen Koordinaten; allgemein (später auch Höhenschnitt). Brücke `kern.schnitte`, C-Schnittstelle
+  `cam_kernel_mesh_section`, Protokoll Nummer 6.
+- **Gewinde-Erkennung schneidet Körper aus vielen ebenen Flächen im Kern** (`rundgewinde.schnitte_im_kern`, ab
+  2000 Flächen, alle eben – dort ist das Netz genau der Körper); glatte Teile schneidet weiter OpenCascade.
+  Am Geist-Netz 0,2 s für sechs Ebenen statt 6 × 17 s.
+
+### GEPRÜFT
+`cargo test` 13 von 13; Schnittkonturen Kern gegen OpenCascade am Rundgewinde-Netz gleich bis auf die
+Netzabweichung; tests/test_kern.py vergleicht sie jetzt an einem grob vernetzten Gewinde-Körper.
+
+### OFFEN
+- Beiliegende Programme folgen aus dem GitHub-Lauf dieses Commits.
 ## P-2026-11-29-13 rechenkern-huellflaechen-rundum
 
 ### EINGELESEN

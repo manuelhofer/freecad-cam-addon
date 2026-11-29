@@ -101,6 +101,20 @@ int32_t cam_kernel_capsule_distance(const double *points, size_t n_points,
                                     double reach, double stop, uint32_t threads,
                                     double *out);
 
+/* Mesh section: the segments where planes cut a mesh, in each plane's 2D coordinates.
+ *
+ * points, triangles   the mesh
+ * planes              12 * n_planes doubles: origin 3, normal 3, u axis 3, v axis 3
+ * threads             worker threads, 0 = all cores
+ * out, capacity       room for `capacity` segments of 5 doubles:
+ *                     plane index, u0, v0, u1, v1
+ * count               set to the number of segments; if larger than capacity, only the
+ *                     first `capacity` were written – call again with a larger buffer */
+int32_t cam_kernel_mesh_section(const double *points, size_t n_points,
+                                const uint32_t *triangles, size_t n_triangles,
+                                const double *planes, size_t n_planes, uint32_t threads,
+                                double *out, size_t capacity, size_t *count);
+
 #ifdef __cplusplus
 }
 #endif

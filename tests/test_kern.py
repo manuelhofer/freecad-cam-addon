@@ -7,6 +7,7 @@ import sys
 
 ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ADDON)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # rundgewinde_teil
 
 import FreeCAD
 import numpy as np
@@ -334,6 +335,47 @@ if kern.pfad() is not None:
         pruefe(int(beide.sum()) > mit.size // 5, f"{name}: nur {int(beide.sum())} Treffer")
         ab = float(np.abs(mit[beide] - ohne[beide]).max())
         pruefe(ab <= 5e-3, f"{name}: weicht {ab * 1000:.2f} µm ab")
+
+# Schnitte eines Netzes mit Ebenen (Rechnung 6) für die Gewinde-Erkennung: ein Rundgewinde als
+# Körper aus ebenen Dreiecken (wie ein STL-Teil), grob vernetzt, damit OpenCascade ihn in
+# vertretbarer Zeit schneidet. Der Kern muss dieselben Schnittkonturen liefern (je Winkel und
+# Seite der größte Radius längs der Achse, rundgewinde._aussen_je_a); am glatten Teil schneidet
+# weiter OpenCascade.
+if kern.pfad() is not None:
+    import MeshPart  # noqa: E402
+    import rundgewinde_teil as rt  # noqa: E402
+
+    from camaddon import rundgewinde as rg  # noqa: E402
+
+    gewinde_doc = FreeCAD.newDocument("KernGewinde")
+    echt = rt.rundgewinde(gewinde_doc).Shape
+    G_L, G_R = (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)
+    pruefe(rg.schnitte_im_kern(echt, G_L, G_R, [0.0]) is None, "Gewinde: glattes Teil im Kern")
+    grob = MeshPart.meshFromShape(Shape=echt, LinearDeflection=0.2, AngularDeflection=0.35)
+    flaechig = Part.Shape()
+    flaechig.makeShapeFromMesh(grob.Topology, 0.001)
+    flaechig = Part.makeSolid(flaechig)
+    pruefe(
+        len(flaechig.Faces) >= rg.KERN_AB_FLAECHEN, f"Gewinde: nur {len(flaechig.Faces)} Flächen"
+    )
+    winkel = rg.schnitt_winkel()
+    im_kern = rg.schnitte_im_kern(flaechig, G_L, G_R, winkel)
+    pruefe(im_kern is not None, "Gewinde: der Kern schneidet nicht")
+    if im_kern is not None:
+        occ = rg.schnitte(flaechig, G_L, G_R, winkel)
+        alle = np.concatenate([st for _phi, stuecke in occ for st in stuecke])
+        a_von = float(alle[:, 0].min()) + 0.05  # die Stirnflächen selbst nicht (dort senkrecht)
+        n = int((float(alle[:, 0].max()) - 0.05 - a_von) / rg.RASTER)
+        for (phi, so), (phi_k, sk) in zip(occ, im_kern, strict=True):
+            pruefe(phi == phi_k, f"Gewinde: Winkel {phi_k} statt {phi}")
+            for seite in (1, -1):
+                ko = rg._aussen_je_a(so, seite, a_von, n)
+                kk = rg._aussen_je_a(sk, seite, a_von, n)
+                pruefe(np.array_equal(np.isfinite(ko), np.isfinite(kk)), f"Gewinde {phi}°: Lücken")
+                da = np.isfinite(ko) & np.isfinite(kk)
+                ab = float(np.abs(ko[da] - kk[da]).max()) if da.any() else 0.0
+                pruefe(ab < 1e-6, f"Gewinde {phi}° Seite {seite}: weicht {ab:.2e} mm ab")
+    FreeCAD.closeDocument(gewinde_doc.Name)
 
 # Abstand von Kapseln und Zylindern zum Netz (netzabstand.Netz.kapseln mit zylinder_schranke; die
 # Halterprüfung flanke_bahn.stoesst_an): Kern und Python gleich.

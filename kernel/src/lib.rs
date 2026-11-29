@@ -4,7 +4,8 @@
 //! code can be reached in three ways:
 //!
 //! * **from Rust** – use this crate: [`dropcutter::run`], [`stock::HeightField`],
-//!   [`raster::run`], [`poses::run`], [`capsules::run`]
+//!   [`raster::run`], [`poses::run`], [`capsules::run`],
+//!   [`section::run`]
 //! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
 //!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
 //!   static library
@@ -20,6 +21,7 @@ pub mod ffi;
 pub mod poses;
 pub mod profile;
 pub mod raster;
+pub mod section;
 pub mod stock;
 pub mod wire;
 

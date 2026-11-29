@@ -12,6 +12,7 @@ use crate::dropcutter::{self, DropCutterJob};
 use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
+use crate::section::{self, SectionJob};
 use crate::stock::{HeightField, Move};
 use std::os::raw::c_char;
 
@@ -319,6 +320,74 @@ pub unsafe extern "C" fn cam_kernel_capsule_distance(
     match result {
         Ok(Ok(distances)) => {
             std::slice::from_raw_parts_mut(out, n_segments).copy_from_slice(&distances);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Sections of a mesh with planes: the segments where each plane cuts the mesh.
+///
+/// * `points`, `triangles`: the mesh
+/// * `planes`: `12 * n_planes` doubles (origin 3, normal 3, u axis 3, v axis 3)
+/// * `out`: room for `capacity` segments of 5 doubles (plane index, u0, v0, u1, v1)
+/// * `count`: set to the number of segments – if it is larger than `capacity`, only the
+///   first `capacity` were written; call again with a larger buffer
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_mesh_section(
+    points: *const f64,
+    n_points: usize,
+    triangles: *const u32,
+    n_triangles: usize,
+    planes: *const f64,
+    n_planes: usize,
+    threads: u32,
+    out: *mut f64,
+    capacity: usize,
+    count: *mut usize,
+) -> i32 {
+    if points.is_null() || triangles.is_null() || planes.is_null() || count.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if capacity > 0 && out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let points = std::slice::from_raw_parts(points, n_points * 3);
+        let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
+        let planes = std::slice::from_raw_parts(planes, n_planes * 12);
+        if triangles.iter().any(|&i| i as usize >= n_points) || planes.iter().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        let job = SectionJob {
+            threads,
+            points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            planes: planes
+                .chunks_exact(12)
+                .map(|c| {
+                    let mut p = [0.0; 12];
+                    p.copy_from_slice(c);
+                    p
+                })
+                .collect(),
+        };
+        Ok(section::run(&job))
+    });
+    match result {
+        Ok(Ok(segments)) => {
+            *count = segments.len();
+            let n = segments.len().min(capacity);
+            if n > 0 {
+                let target = std::slice::from_raw_parts_mut(out, n * 5);
+                for (row, s) in target.chunks_exact_mut(5).zip(&segments) {
+                    row.copy_from_slice(s);
+                }
+            }
             CAM_KERNEL_OK
         }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
