@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-26 freiwege-gemessen
+
+### EINGELESEN
+- Freiwege (`freiwege._abfahren`, am Testteil 30 Rechensekunden): 91 % ist der Abtrag je Satz. Gemessen: ein
+  Satz kostet in Python 0,2–2,5 ms, ein Aufruf des Kerns 3,3 ms (Start und Höhenfeld hin und zurück) – je Satz
+  lohnt der Kern nicht.
+
+### GEÄNDERT
+- docs/rechenkern_plan.md: zwei Wege für die Freiwege (Kern als Dauerläufer mit gehaltenem Höhenfeld, oder das
+  ganze Abfahren in den Kern), Reihenfolge festgelegt.
 ## P-2026-11-29-25 frage-adaptiv-kern-spaeter
 
 ### EINGELESEN

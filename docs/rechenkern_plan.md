@@ -240,6 +240,15 @@ ohne 127 s, längste Pause 1,4 statt 4,75 s. Rechenzeit der Nebenrechner: `raeum
 (FreeCADs Adaptiv-Kern – nicht unser), `bearbeitung_vorschau.raeumen` 37 s, `raeumen_bahn.last_abschnitt` 37 s
 (erledigt mit Rechnung 8), `freiwege.abfahren_stueck` 30 s, `raeumen_genau` 30 s. Nach Rechnung 8: 103 s.
 
+**Freiwege (`freiwege._abfahren`, am Testteil 30 Rechensekunden) – gemessen, noch nicht umgezogen:** 91 % davon
+ist der Abtrag je Satz (`_abtragen` → `Quader.schnitte`). Ein Satz kostet in Python 0,2–2,5 ms, ein Aufruf
+des Kerns schon 3,3 ms (Start, Höhenfeld 401 × 301 hin und zurück) – je Satz lohnt der Kern nicht. Zwei Wege:
+(a) der Kern als Dauerläufer, der das Höhenfeld behält (Anfragen „abtragen“, „ist der Weg frei“ an das
+gehaltene Feld; nur kleine Daten je Satz), oder (b) das ganze `_abfahren` samt `_unten_bleiben`,
+`_tiefer_im_eilgang`, `_eilgang_nicht_hinein`, `_daneben_hinab` in den Kern – viel Logik, die die Bahn
+ändert. (a) zuerst; dabei auch die Hüllfläche je Stellung prüfen (Netz behalten, nicht die Gitter – die
+brauchen 275–475 MB).
+
 **Als Nächstes, in dieser Reihenfolge**
 
    Gemessen an der Rechnung selbst (Geist, 200 000 Stellungen in 20 000 Richtungen – der Fall
