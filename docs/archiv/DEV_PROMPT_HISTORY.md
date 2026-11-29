@@ -12,6 +12,18 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-07 rechenkern-ausliefern-als-skript
+
+### GEÄNDERT
+- **Neu: scripts/kern_ausliefern.sh** – ein Befehl legt die Programme des Rechenkerns aus dem GitHub-Lauf ins
+  Addon: prüft, dass der Lauf grün ist und zum Quelltext im Baum gehört, kopiert, trägt Herkunft und
+  Prüfsummen ein und fragt beide Programme nach ihren Rechnungen. Plan, Abschnitt 5, entsprechend gekürzt.
+- Die beiliegenden Programme (Lauf 46219703154) kennen Rechnung 3 – die Höhen des Netzes laufen damit bei
+  jedem Nutzer über den Kern.
+
+### GEPRÜFT
+Skript gelaufen: Linux und Windows (unter Wine) melden die Rechnungen 1, 2, 3. test_kern mit dem beiliegenden
+Kern grün.
 ## P-2026-11-29-06 rechenkern-netzhoehen
 
 ### EINGELESEN

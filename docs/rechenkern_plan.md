@@ -54,6 +54,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
+| Ausliefern | `scripts/kern_ausliefern.sh` | Programme aus dem GitHub-Lauf ins Addon legen (Abschnitt 5) |
 | Prüfung | `tests/test_kern.py` | Kern gegen Python und gegen eine genaue Gegenprobe |
 
 Abschalten: Parameter „Rechenkern“ (Bool, vorbelegt an) oder Umgebung `CAMADDON_KERN=aus`.
@@ -142,16 +143,15 @@ Vorlage sind die beiden vorhandenen Rechnungen. Reihenfolge einhalten.
 
 1. Änderung unter `kernel/` einchecken und pushen. Solange der neue Kern noch nicht
    beiliegt, fällt das Addon für die neue Rechnung auf Python zurück – das ist in Ordnung.
-2. Der Lauf `kernel` bei GitHub startet von selbst. Einmal nachsehen, ob er grün ist:
-   `gh run list --workflow kernel.yml --limit 1` (im Hauptordner des Repos).
-3. Programme holen: `gh run download <Lauf> -D ~/freecad_cam/wip/kern_bau_<Lauf>`.
-4. Beide Dateien nach `camaddon/bin/linux-x86_64/cam-kernel` (Rechte 755) und
-   `camaddon/bin/windows-x86_64/cam-kernel.exe` kopieren, Prüfsummen und Lauf in
-   `camaddon/bin/README.md` eintragen.
-5. Gegenprobe: dieselbe Anfrage an den lokal gebauten Kern, den GitHub-Linux-Kern und den
-   GitHub-Windows-Kern (unter `wine`) – gleiche Antwort. `tests/test_kern.py` ohne
-   `CAMADDON_KERN` (also mit dem beiliegenden Kern) grün.
-6. Einchecken, Version in `package.xml` heben, pushen.
+2. Der Lauf `kernel` bei GitHub startet von selbst (rund drei Minuten). Einmal nachsehen:
+   `gh run list -R manuelhofer/freecad-cam-addon --workflow kernel.yml --limit 1`.
+3. **`sh scripts/kern_ausliefern.sh`** – holt die Programme des letzten Laufs, prüft, dass er
+   grün ist und zum Quelltext im Baum gehört, legt sie nach `camaddon/bin/…`, trägt Lauf,
+   Commit und Prüfsummen in `camaddon/bin/README.md` ein und fragt beide Programme nach
+   ihren Rechnungen (Windows unter `wine`).
+4. `tests/test_kern.py` **ohne** `CAMADDON_KERN` laufen lassen (also mit dem beiliegenden
+   Kern) – grün.
+5. Version in `package.xml` heben, Verlaufseintrag, einchecken, pushen.
 
 Lokal bauen (nur zum Entwickeln): Rust liegt in `~/.cargo` (rustup, nicht im PATH der Shell)
 – `~/.cargo/bin/cargo build --release --bin cam-kernel --target x86_64-unknown-linux-musl`
