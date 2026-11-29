@@ -48,6 +48,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 4 | `kernel/src/poses.rs` | Hüllfläche für freie Stellungen rund um die Rundachse (4-Achs) |
 | Rechnung 5 | `kernel/src/capsules.rs` | Abstand von Kapseln und Zylindern (Halter, Schaft) zum Netz |
 | Rechnung 6 | `kernel/src/section.rs` | Schnitt eines Netzes mit Ebenen (Strecken je Ebene) |
+| Rechnung 7 | `kernel/src/voxelbar.rs` | Voxelstange: Abtrag der 4-Achs-Sätze der Reihe nach (Rest nach dem Schruppen) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |

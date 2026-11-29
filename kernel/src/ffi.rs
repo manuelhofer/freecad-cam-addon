@@ -13,6 +13,7 @@ use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
 use crate::section::{self, SectionJob};
+use crate::voxelbar::{self, VoxelBarJob};
 use crate::stock::{HeightField, Move};
 use std::os::raw::c_char;
 
@@ -388,6 +389,67 @@ pub unsafe extern "C" fn cam_kernel_mesh_section(
                     row.copy_from_slice(s);
                 }
             }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// A bar as voxels, cut along tool moves around the rotary axis, in order.
+///
+/// * `material`: `na * ny * ny` bytes, 1 = stock, index `(i * ny + j) * ny + k`; changed in
+///   place to the bar afterwards
+/// * `moves`: `4 * n_moves` doubles (a, x, q, ψ in degrees)
+/// * `ball`: non-zero for a ball with shank, otherwise a flat end mill
+/// * `removed`: `n_moves` values – voxels removed per move (the first 0)
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_voxel_bar(
+    radius: f64,
+    a_from: f64,
+    h: f64,
+    na: usize,
+    ny: usize,
+    material: *mut u8,
+    moves: *const f64,
+    n_moves: usize,
+    tool_radius: f64,
+    ball: i32,
+    removed: *mut i64,
+) -> i32 {
+    if material.is_null() || moves.is_null() || removed.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !(h > 0.0) || !(radius > 0.0) || !(tool_radius > 0.0) || !a_from.is_finite() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let cells = std::slice::from_raw_parts_mut(material, na * ny * ny);
+        let flat = std::slice::from_raw_parts(moves, n_moves * 4);
+        if flat.iter().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        let mut job = VoxelBarJob {
+            radius,
+            a_from,
+            h,
+            na,
+            ny,
+            material: cells.to_vec(),
+            moves: flat.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect(),
+            tool_radius,
+            ball: ball != 0,
+        };
+        let counts = voxelbar::run(&mut job);
+        cells.copy_from_slice(&job.material);
+        Ok(counts)
+    });
+    match result {
+        Ok(Ok(counts)) => {
+            std::slice::from_raw_parts_mut(removed, n_moves).copy_from_slice(&counts);
             CAM_KERNEL_OK
         }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,

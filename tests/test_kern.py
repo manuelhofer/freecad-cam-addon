@@ -379,6 +379,38 @@ if kern.pfad() is not None:
                 pruefe(ab < 1e-6, f"Gewinde {phi}° Seite {seite}: weicht {ab:.2e} mm ab")
     FreeCAD.closeDocument(gewinde_doc.Name)
 
+# Die Voxelstange (Rechnung 7, voxelstange.Voxelstange.fahre): der Reihe nach wie _fahre_selbst –
+# dieselben Zahlen je Satz und dieselbe Stange danach, für Schaft- und Kugelfräser.
+from camaddon import voxelstange as vx
+
+if kern.pfad() is not None:
+    zufall = np.random.default_rng(31)
+    k = 120
+    saetze = np.column_stack(
+        [
+            np.cumsum(zufall.uniform(-1.0, 1.5, k)) + 2.0,
+            zufall.uniform(4.0, 16.0, k),
+            zufall.uniform(-3.0, 3.0, k),
+            np.cumsum(zufall.uniform(-20.0, 40.0, k)),
+        ]
+    )
+    for kugel in (False, True):
+        mit = vx.Voxelstange(14.0, -2.0, 70.0, h=0.7)
+        ohne = vx.Voxelstange(14.0, -2.0, 70.0, h=0.7)
+        weg_mit = mit._fahre_im_kern(saetze, 2.5, kugel)
+        weg_ohne = ohne._fahre_selbst(saetze, 2.5, kugel)
+        pruefe(weg_mit is not None, f"Voxelstange (Kugel {kugel}): der Kern fährt nicht")
+        if weg_mit is not None:
+            pruefe(int(weg_ohne.sum()) > 1000, f"Voxelstange (Kugel {kugel}): kaum Abtrag")
+            pruefe(
+                np.array_equal(weg_mit, weg_ohne),
+                f"Voxelstange (Kugel {kugel}): Zahlen je Satz anders",
+            )
+            pruefe(
+                np.array_equal(mit.material, ohne.material),
+                f"Voxelstange (Kugel {kugel}): Stange anders",
+            )
+
 # Abstand von Kapseln und Zylindern zum Netz (netzabstand.Netz.kapseln mit zylinder_schranke; die
 # Halterprüfung flanke_bahn.stoesst_an): Kern und Python gleich.
 from camaddon import flanke_bahn as fb

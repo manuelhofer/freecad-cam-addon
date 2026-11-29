@@ -29,6 +29,7 @@ _OP_NETZHOEHEN = 3
 _OP_STELLUNGEN = 4
 _OP_KAPSELN = 5
 _OP_SCHNITT = 6
+_OP_VOXELSTANGE = 7
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -204,14 +205,25 @@ def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     _mitschreiben(rechnung, len(anfrage), time.monotonic() - beginn, anfrage)
     if rueckgabe != 0 or len(antwort) < 12 or antwort[:8] != _MAGIC_HER:
         return None
-    if struct.unpack_from("<I", antwort, 8)[0] != 0:
+    zustand = struct.unpack_from("<I", antwort, 8)[0]
+    if zustand not in (0, 2):
         return None
     a, b = struct.unpack_from("<2Q", antwort, 12)
     if form_a is None:  # die Zahl der Zeilen bestimmt der Kern (Schnitte)
         form_a = a
-    if (a, b) != (int(form_a), int(form_b)) or len(antwort) != 28 + 8 * a * b:
+    ende = 28 + 8 * a * b
+    if (a, b) != (int(form_a), int(form_b)) or len(antwort) < ende:
         return None
-    return np.frombuffer(antwort, dtype="<f8", offset=28).reshape(a, b).copy()
+    feld = np.frombuffer(antwort, dtype="<f8", count=a * b, offset=28).reshape(a, b).copy()
+    if zustand == 0:
+        return feld if len(antwort) == ende else None
+    # Zustand 2: dahinter Bytes (die Voxelstange nach dem Abtrag) – (Feld, Bytes).
+    if len(antwort) < ende + 8:
+        return None
+    (laenge,) = struct.unpack_from("<Q", antwort, ende)
+    if len(antwort) != ende + 8 + laenge:
+        return None
+    return feld, antwort[ende + 8 :]
 
 
 def huellflaeche(netz, form, v_werte, u0, schritt, anzahl, laengs_x=True, faeden=0):
@@ -347,3 +359,27 @@ def schnitte(punkte, dreiecke, ebenen, faeden=0):
     kopf = struct.pack("<3Q", len(punkte), len(dreiecke), len(ebenen))
     # Die Zahl der Strecken steht erst in der Antwort: _rufen mit form_a = None liest sie dort.
     return _rufen(_OP_SCHNITT, 0, kopf, (punkte, dreiecke, ebenen), None, 5, faeden)
+
+
+def voxelstange(radius, a_von, h, material, saetze, r_fraeser, kugel):
+    """Die Sätze (n, 4: a, x, q, ψ in Grad) der Reihe nach auf der Voxelstange wie
+    voxelstange.Voxelstange._fahre_selbst: (Voxel je Satz, Stange danach) – `material` (na, ny,
+    ny) bool. None, wenn der Kern fehlt oder scheitert."""
+    material = np.ascontiguousarray(material, dtype=np.uint8)
+    na, ny, ny2 = material.shape
+    saetze = np.ascontiguousarray(saetze, dtype="<f8").reshape(-1, 4)
+    if ny != ny2 or not np.isfinite(saetze).all():
+        return None
+    kopf = struct.pack(
+        "<3Q4d", na, ny, len(saetze), float(radius), float(a_von), float(h), float(r_fraeser)
+    )
+    antwort = _rufen(_OP_VOXELSTANGE, 1 if kugel else 0, kopf, (material, saetze), len(saetze), 1)
+    if antwort is None or not isinstance(antwort, tuple):
+        return None
+    zahlen, stange = antwort
+    if len(stange) != na * ny * ny:
+        return None
+    return (
+        np.rint(zahlen[:, 0]).astype(np.int64),
+        np.frombuffer(stange, dtype=np.uint8).reshape(na, ny, ny).astype(bool),
+    )

@@ -264,11 +264,33 @@ class Voxelstange:
         `verteilt` auf den Nebenrechnern. Ohne `je_satz` verteilt nur einmal: Die Stange danach
         stimmt, die Zahlen je Satz zählen dann auch, was ein Stück davor schon wegnahm."""
         saetze = als_feld(punkte)
+        if len(saetze) > 2:
+            weg = self._fahre_im_kern(saetze, r_fraeser, kugel)
+            if weg is not None:
+                return weg
         if verteilt and len(saetze) > 2:
             weg = self._fahre_verteilt(saetze, r_fraeser, kugel, je_satz)
             if weg is not None:
                 return weg
         return self._fahre_selbst(saetze, r_fraeser, kugel)
+
+    def _fahre_im_kern(self, saetze, r_fraeser, kugel):
+        """fahre() im Rechenkern (kern.voxelstange: der Reihe nach wie _fahre_selbst, in einem
+        Prozess ohne Python je Schritt – am Geist kosteten die Stücke auf den Nebenrechnern
+        32 Rechensekunden, doppelt gerechnet für die Zahlen je Satz). None ohne den Kern."""
+        try:
+            from . import kern
+        except ImportError:  # ohne FreeCAD
+            return None
+        if not kern.bereit():
+            return None
+        ergebnis = kern.voxelstange(
+            self.radius, self.a_von, self.h, self.material, saetze, r_fraeser, kugel
+        )
+        if ergebnis is None:
+            return None
+        weg, self.material = ergebnis
+        return weg
 
     def _fahre_verteilt(self, saetze, r_fraeser, kugel, je_satz):
         """fahre() auf den Nebenrechnern – None ohne sie, bei wenig Arbeit oder wenn sie

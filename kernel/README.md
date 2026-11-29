@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: six operations exist and the addon uses them through the bridge
+Status: seven operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -18,6 +18,7 @@ Status: six operations exist and the addon uses them through the bridge
 | 4 | drop cutter for free poses around a rotary axis | `src/poses.rs` | `vierachs_huelle.je_stellung` |
 | 5 | distance of capsules and flat-ended cylinders from a mesh | `src/capsules.rs` | `flanke_bahn.stoesst_an` (holder check) |
 | 6 | section of a mesh with planes | `src/section.rs` | `rundgewinde.schnitte` for bodies made of triangles |
+| 7 | bar as voxels, cut in order along 4-axis moves | `src/voxelbar.rs` | `voxelstange.Voxelstange.fahre` |
 
 `cam-kernel --operations` lists what a given build knows.
 

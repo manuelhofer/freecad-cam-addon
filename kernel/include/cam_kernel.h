@@ -115,6 +115,19 @@ int32_t cam_kernel_mesh_section(const double *points, size_t n_points,
                                 const double *planes, size_t n_planes, uint32_t threads,
                                 double *out, size_t capacity, size_t *count);
 
+/* Voxel bar: a bar as voxels, cut in order along tool moves around the rotary axis.
+ *
+ * radius, a_from, h   bar radius, start along the axis, voxel size
+ * na, ny              slices along the bar, cells across (ny x ny)
+ * material            na * ny * ny bytes, 1 = stock, index (i * ny + j) * ny + k;
+ *                     changed in place to the bar afterwards
+ * moves               4 * n_moves doubles: a, x (tip from the axis), q (sideways), psi (deg)
+ * tool_radius, ball   the tool; ball non-zero: ball with shank, otherwise flat end mill
+ * removed             n_moves values: voxels removed per move (the first is 0) */
+int32_t cam_kernel_voxel_bar(double radius, double a_from, double h, size_t na, size_t ny,
+                             uint8_t *material, const double *moves, size_t n_moves,
+                             double tool_radius, int32_t ball, int64_t *removed);
+
 #ifdef __cplusplus
 }
 #endif

@@ -99,6 +99,21 @@
 //! Reply: grid `n_segments × 5`, one row per segment: plane index, u0, v0, u1, v1 – the
 //! segments in the plane's own coordinates, not chained.
 //!
+//! **op 7 – voxel bar** (`voxelbar.rs`). flags bit 0: ball (otherwise flat end mill).
+//! ```text
+//! na         u64      slices along the bar
+//! ny         u64      cells across (ny × ny)
+//! n_moves    u64
+//! radius     f64      bar radius
+//! a_from     f64      start of the bar along the axis
+//! h          f64      voxel size
+//! tool       f64      tool radius
+//! material   u8 × na × ny × ny   1 = stock; index (i·ny + j)·ny + k
+//! moves      f64 × 4 × n_moves   (a, x, q, ψ in degrees)
+//! ```
+//! Reply: status 2 – grid `n_moves × 1` (voxels removed per move, the first 0) followed
+//! by the bar afterwards as bytes.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -106,7 +121,7 @@
 //! **Reply**
 //! ```text
 //! magic   8 bytes "CAMKOUT1"
-//! status  u32     0 = grid, 1 = error
+//! status  u32     0 = grid, 1 = error, 2 = grid followed by bytes
 //! -- status 0 --
 //! n_a     u64
 //! n_b     u64
@@ -114,6 +129,10 @@
 //! -- status 1 --
 //! length  u64
 //! message UTF-8
+//! -- status 2 --
+//! as status 0, then
+//! length  u64
+//! bytes   u8 × length
 //! ```
 //!
 //! ## Adding an operation
@@ -134,6 +153,7 @@ use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
 use crate::section::SectionJob;
+use crate::voxelbar::VoxelBarJob;
 use crate::stock::{HeightField, Move};
 
 pub const MAGIC_IN: &[u8; 8] = b"CAMKERN1";
@@ -146,6 +166,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_POSES, "dropcutter-poses"),
     (OP_CAPSULES, "capsule-distance"),
     (OP_SECTION, "mesh-section"),
+    (OP_VOXEL_BAR, "voxel-bar"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -153,6 +174,7 @@ const OP_MESH_HEIGHTS: u32 = 3;
 const OP_POSES: u32 = 4;
 const OP_CAPSULES: u32 = 5;
 const OP_SECTION: u32 = 6;
+const OP_VOXEL_BAR: u32 = 7;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -169,6 +191,7 @@ pub enum Request {
     Poses(PosesJob),
     Capsules(CapsulesJob),
     Section(SectionJob),
+    VoxelBar(VoxelBarJob),
 }
 
 struct Reader<'a> {
@@ -257,6 +280,7 @@ impl Request {
             OP_POSES => parse_poses(&mut r, threads).map(Request::Poses),
             OP_CAPSULES => parse_capsules(&mut r, threads).map(Request::Capsules),
             OP_SECTION => parse_section(&mut r, threads).map(Request::Section),
+            OP_VOXEL_BAR => parse_voxel_bar(&mut r, flags).map(Request::VoxelBar),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -392,6 +416,36 @@ fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {
         })
         .collect();
     Ok(SectionJob { threads, points, triangles, planes })
+}
+
+fn parse_voxel_bar(r: &mut Reader, flags: u32) -> Result<VoxelBarJob, String> {
+    let na = r.count()?;
+    let ny = r.count()?;
+    let n_moves = r.count()?;
+    let radius = r.f64()?;
+    let a_from = r.f64()?;
+    let h = r.f64()?;
+    let tool_radius = r.f64()?;
+    let cells = na.checked_mul(ny).and_then(|v| v.checked_mul(ny)).ok_or("request too large")?;
+    let material = r.take(cells)?.to_vec();
+    let flat = r.f64s(n_moves.checked_mul(4).ok_or("request too large")?)?;
+    if !(h > 0.0) || !(radius > 0.0) || !(tool_radius > 0.0) || !a_from.is_finite() {
+        return Err("bar and tool sizes must be positive".into());
+    }
+    if flat.iter().any(|v| !v.is_finite()) {
+        return Err("a move is not finite".into());
+    }
+    let moves: Vec<[f64; 4]> = flat.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect();
+    Ok(VoxelBarJob { radius, a_from, h, na, ny, material, moves, tool_radius, ball: flags & 1 != 0 })
+}
+
+/// Status 2: a grid followed by bytes (the voxel bar after cutting).
+pub fn reply_grid_bytes(count: usize, rows: usize, values: &[f64], bytes: &[u8]) -> Vec<u8> {
+    let mut out = reply_grid(count, rows, values);
+    out[8..12].copy_from_slice(&2u32.to_le_bytes());
+    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+    out.extend_from_slice(bytes);
+    out
 }
 
 pub fn reply_grid(count: usize, rows: usize, heights: &[f64]) -> Vec<u8> {

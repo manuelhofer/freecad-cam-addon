@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-17 rechenkern-voxelstange
+
+### GEÄNDERT
+- **Rechnung 7 im Kern: die Voxelstange** (`kernel/src/voxelbar.rs`) – die 4-Achs-Sätze der Reihe nach auf
+  der Stange als Voxel, wie `voxelstange.Voxelstange._fahre_selbst` (dieselben Teilschritte, Zellen,
+  Vergleiche). Eingehängt in `Voxelstange.fahre` (`_fahre_im_kern`), Rückfall auf die Nebenrechner. Am Geist
+  kostete der Rest nach dem Schruppen dort 32 Rechensekunden, doppelt gerechnet für die Zahlen je Satz.
+- Protokoll: Antwort mit Zustand 2 (Feld und danach Bytes) für Rechnungen, die mehr als ein Zahlenfeld
+  zurückgeben; Brücke `kern.voxelstange`, C-Schnittstelle `cam_kernel_voxel_bar`, Nummer 7.
+
+### GEPRÜFT
+test_kern (neu: 120 Sätze auf einer Stange, Schaft und Kugel – Zahlen je Satz und Stange danach gleich wie
+Python), `cargo test` 14 von 14.
 ## P-2026-11-29-16 kern-stellungen-schranke-je-sektor
 
 ### EINGELESEN
