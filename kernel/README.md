@@ -24,6 +24,7 @@ Status: twelve operations exist and the addon uses them through the bridge
 | 11, 12 | store a mesh, poses on it (server mode) | `src/service.rs`, `src/poses.rs` (`PoseBase`) | `vierachs_huelle.je_stellung` and the envelopes around the axis |
 | 13, 14 | store a mesh, capsule distances to it (server mode) | `src/service.rs`, `src/capsules.rs` (`CapsuleBase`) | `netzabstand.Netz.kapseln` (collision of tool and holder, 3+2) |
 | 15 | coverage of surface cells by the capsules of a ball path | `src/coverage.rs` | `simultan_abtrag.deckung` (does a simultaneous finish leave cells uncut?) |
+| 16 | exact sweep of a ball or flat end mill through a height field | `src/sweep.rs` | `simultan_abtrag.fahren` (material, load and air of a simultaneous path) |
 
 `cam-kernel --operations` lists what a given build knows.
 

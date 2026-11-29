@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-36 Simultan-Planung 298 → 75 s: Abtrag im Rechenkern, Fortschritt gedrosselt (0.435.0)
+
+- Rechenkern: neue Rechnung 16 `sweep-cut` (`kernel/src/sweep.rs`) – der genaue Abtrag einer Kugel oder Schaftstirn längs Strecken im Höhenfeld, dieselben Formeln wie `kugelschnitt`/`schaftschnitt`, in Streifen auf allen Kernen.
+- `simultan_abtrag.fahren` trägt ab 200 Strecken im Kern ab; Nebenrechner und Python bleiben Rückfall.
+- Fortschritt des Planungsfensters zeichnet höchstens alle 0,1 s (`FORTSCHRITT_ALLE`), `simultan_abtrag._meldung` ebenso: vorher 22–24 Rechensekunden nur in `processEvents`.
+- Gemessen am Szenario Simultan-Planung: 298 s (0.433.0) → 125 s (Rechnung 15) → 75 s; Varianten gleich, längste Fensterpause 0,78 s.
+- Prüfung: test_kern vergleicht Höhen (bis 1 ulp) und Volumen mit `_abtragen`; test_simultan_abtrag vergleicht nacheinander, Nebenrechner und Kern.
 ## P-2026-11-29-35 Simultan-Vergleich: Deckung der Flächenzellen im Rechenkern (0.434.0)
 
 - Rechenkern: neue Rechnung 15 `capsule-coverage` (`kernel/src/coverage.rs`) – je Flächenzelle, ob eine Kapsel der Kugelbahn sie ganz hält, sonst vierteln bis Tiefe 6; dasselbe Gitter der Kandidaten wie `simultan_abtrag.deckung_stueck`.

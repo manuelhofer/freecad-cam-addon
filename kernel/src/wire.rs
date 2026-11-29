@@ -196,6 +196,23 @@
 //! ```
 //! Reply: grid n_cells × 1 – 1 where the cell is not covered, else 0.
 //!
+//! **op 16 – exact sweep of a ball or flat end mill through a height field**
+//! (`src/sweep.rs`). flags: bit 0 = ball end mill (else flat end).
+//! ```text
+//! nx         u64
+//! ny         u64
+//! n_points   u64
+//! z_from     f64      stock bottom
+//! step       f64      grid spacing
+//! radius     f64
+//! x          f64 × nx
+//! y          f64 × ny
+//! heights    f64 × nx × ny      heights[ix * ny + iy]
+//! points     f64 × 3 × n_points  tool tip; move i is point i → i + 1
+//! ```
+//! Reply: grid `(nx · ny + n_points − 1) × 1` – the heights after all moves, then the
+//! volume each move took.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -231,6 +248,7 @@
 
 use crate::capsules::CapsulesJob;
 use crate::coverage::CoverageJob;
+use crate::sweep::SweepJob;
 use crate::dropcutter::DropCutterJob;
 use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
@@ -258,6 +276,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_STORE_CAPSULE_MESH, "store-capsule-mesh"),
     (OP_CAPSULES_STORED, "capsule-distance-stored"),
     (OP_COVERAGE, "capsule-coverage"),
+    (OP_SWEEP, "sweep-cut"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -274,6 +293,7 @@ const OP_POSES_STORED: u32 = 12;
 const OP_STORE_CAPSULE_MESH: u32 = 13;
 const OP_CAPSULES_STORED: u32 = 14;
 const OP_COVERAGE: u32 = 15;
+const OP_SWEEP: u32 = 16;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -293,6 +313,7 @@ pub enum Request {
     VoxelBar(VoxelBarJob),
     StockMeasured(StockCutJob, Vec<bool>),
     Coverage(CoverageJob),
+    Sweep(SweepJob),
 }
 
 struct Reader<'a> {
@@ -388,6 +409,7 @@ impl Request {
                 Ok(Request::StockMeasured(job, measured))
             }
             OP_COVERAGE => parse_coverage(&mut r, threads).map(Request::Coverage),
+            OP_SWEEP => parse_sweep(&mut r, threads, flags).map(Request::Sweep),
             OP_STORE_FIELD | OP_CUT_STORED | OP_STORE_MESH | OP_POSES_STORED | OP_STORE_CAPSULE_MESH
             | OP_CAPSULES_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
@@ -538,6 +560,30 @@ fn parse_coverage(r: &mut Reader, threads: u32) -> Result<CoverageJob, String> {
     let segments: Vec<[f64; 6]> =
         seg.chunks_exact(6).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect();
     Ok(CoverageJob { threads, cells, segments, cell, reach, covered, lift, max_depth })
+}
+
+fn parse_sweep(r: &mut Reader, threads: u32, flags: u32) -> Result<SweepJob, String> {
+    let nx = r.count()?;
+    let ny = r.count()?;
+    let n_points = r.count()?;
+    let z_from = r.f64()?;
+    let step = r.f64()?;
+    let radius = r.f64()?;
+    let x = r.f64s(nx)?;
+    let y = r.f64s(ny)?;
+    let heights = r.f64s(nx.checked_mul(ny).ok_or("request too large")?)?;
+    let flat = r.f64s(n_points.checked_mul(3).ok_or("request too large")?)?;
+    if !(radius > 0.0) || !(step > 0.0) || z_from.is_nan() {
+        return Err("radius and step must be positive".into());
+    }
+    if x.iter().chain(&y).chain(&flat).any(|v| !v.is_finite()) {
+        return Err("grid lines and points must be finite".into());
+    }
+    if x.windows(2).any(|w| w[0] > w[1]) || y.windows(2).any(|w| w[0] > w[1]) {
+        return Err("grid lines must ascend".into());
+    }
+    let points = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    Ok(SweepJob { threads, x, y, heights, z_from, step, points, radius, ball: flags & 1 != 0 })
 }
 
 fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {

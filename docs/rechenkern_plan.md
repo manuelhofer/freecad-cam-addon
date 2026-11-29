@@ -54,6 +54,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 11, 12 | `kernel/src/service.rs`, `poses.rs` | Dauerläufer: Netz ablegen, Stellungen daran (4-Achs-Hüllflächen) |
 | Rechnung 13, 14 | `kernel/src/service.rs`, `capsules.rs` | Dauerläufer: Netz ablegen, Kapselabstände daran (Kollision Werkzeug/Halter, 3+2) |
 | Rechnung 15 | `kernel/src/coverage.rs` | Deckung der Flächenzellen durch die Kapseln einer Kugelbahn (Simultan-Vergleich) |
+| Rechnung 16 | `kernel/src/sweep.rs` | genauer Abtrag einer Kugel/Schaftstirn längs Strecken im Höhenfeld (Simultan-Vergleich) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
@@ -251,8 +252,13 @@ Rechensekunden in den Nebenrechnern. Jetzt im Kern, mit demselben Gitter der Kan
 test_simultan_planung 43 → 16 s, test_simultan_folge 125 → 72 s. Dabei gesehen: Die
 Simultan-Referenzen (tests/golden/*simultan*) waren schon seit dem Kern in der Hüllfläche nur für
 den Python-Weg gleich (Spitzen bis 0,021 mm längs, Höhe 0,0002 mm) – jetzt wie test_goldene_bahnen:
-exakt ohne Kern, mit Kern gleich bis auf Toleranz. **Übrig in der Simultan-Planung:**
-`simultan_abtrag.fahren`/`abtrag_streifen` (~24 s), `angestellt.normalen` (~15 s), Kollision (~20 s).
+exakt ohne Kern, mit Kern gleich bis auf Toleranz. **Danach (0.435.0):** Rechnung 16 für `simultan_abtrag.fahren` (gleich bis 1 ulp) und – der größere
+Posten – der Fortschritt des Planungsfensters: Er rief bei jedem Aufruf (je 256 Punkte, auch aus dem
+Zwischenspeicher) `processEvents`, 22–24 Rechensekunden. Jetzt höchstens alle 0,1 s. Szenario
+**298 → 75 s**, Varianten gleich, längste Fensterpause 0,78 s. **Lehre: auch Fortschritt und
+processEvents in den Stichproben suchen – sie sehen aus wie Rechnen.** Übrig: `angestellt._normale`
+(distToShape je Spitze, ~14 s, OpenCascade), Kollision (~20 s), Werkzeugkiste lesen nach Updates (~17 s
+im Hintergrund).
 
 **Kollision je Stelle – gemessen, offen (2026-11-29):** Am Schwenkteil 49 Paare, 14 Körper, aber
 47 604 Stellen; je Stelle ~170 µs Python (Lagen der Glieder als FreeCAD-Placement, einsum über die

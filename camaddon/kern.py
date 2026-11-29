@@ -38,6 +38,7 @@ _OP_STELLUNGEN_ABGELEGT = 12
 _OP_KAPSELNETZ_ABLEGEN = 13
 _OP_KAPSELN_ABGELEGT = 14
 _OP_DECKUNG = 15
+_OP_STRECKEN_ABTRAG = 16
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -406,6 +407,30 @@ def kapsel_deckung(dreiecke, von, nach, zelle, reichweite, gedeckt, anheben, tie
     )  # fmt: skip
     ergebnis = _rufen(_OP_DECKUNG, 0, kopf, (zellen, strecken), len(zellen), 1, faeden)
     return None if ergebnis is None else ergebnis[:, 0] > 0.5
+
+
+def strecken_abtragen(x, y, hoehen, z_von, schritt, ecken, radius, kugel, faeden=0):
+    """Die Bahn `ecken` ((n, 3), Spitze) der Reihe nach durch das Höhenfeld (x, y, hoehen
+    (len(x), len(y))) – genau wie simultan_abtrag._abtragen je Strecke: der tiefste Punkt der
+    ganzen Strecke geschlossen gerechnet (Kugel oder ebene Stirn eines senkrechten Fräsers vom
+    `radius`), nie unter z_von. Zurück (Höhen danach, Volumen je Strecke (n − 1)); None, wenn
+    der Kern fehlt oder scheitert."""
+    x = np.ascontiguousarray(x, dtype="<f8")
+    y = np.ascontiguousarray(y, dtype="<f8")
+    hoehen = np.ascontiguousarray(hoehen, dtype="<f8")
+    ecken = np.ascontiguousarray(ecken, dtype="<f8").reshape(-1, 3)
+    if hoehen.shape != (len(x), len(y)) or not np.isfinite(ecken).all() or not radius > 0:
+        return None
+    kopf = struct.pack(
+        "<3Q3d", len(x), len(y), len(ecken), float(z_von), float(schritt), float(radius)
+    )
+    werte = _rufen(
+        _OP_STRECKEN_ABTRAG, 1 if kugel else 0, kopf, (x, y, hoehen, ecken), None, 1, faeden
+    )
+    if werte is None or len(werte) != hoehen.size + max(len(ecken) - 1, 0):
+        return None
+    werte = werte[:, 0]
+    return werte[: hoehen.size].reshape(hoehen.shape), werte[hoehen.size :]
 
 
 def schnitte(punkte, dreiecke, ebenen, faeden=0):

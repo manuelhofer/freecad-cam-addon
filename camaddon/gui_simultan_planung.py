@@ -2,6 +2,7 @@
 """Bahn und Werkzeuganstellung gemeinsam vergleichen, bevor der Job geändert wird."""
 
 import math
+import time
 
 import FreeCAD
 import FreeCADGui as Gui
@@ -18,6 +19,8 @@ from .gui_hilfe import kopfzeile
 from .gui_teile import GRAU, mit_einheit, weiter
 from .gui_zahlen import dezimalzeichen, groesse_fest, groesse_lesen, groesse_zeigen
 from .sprache import tr
+
+FORTSCHRITT_ALLE = 0.1  # s – so oft zeichnet der Fortschritt das Fenster höchstens
 
 
 def richtung_text(richtung):
@@ -110,6 +113,7 @@ class SimultanPanel:
         self.plan = None
         self.laeufer = None
         self.abbruch = False
+        self._gezeichnet = 0.0  # time.monotonic des letzten Fortschritts
         self._zeilen = {}
         self.form = QtGui.QWidget()
         self.form.setWindowTitle(tr("s5p.titel"))
@@ -297,6 +301,13 @@ class SimultanPanel:
         return wert
 
     def fortschritt(self, anteil):
+        # Höchstens alle FORTSCHRITT_ALLE Sekunden zeichnen: processEvents zeichnet das Fenster
+        # neu – bei jedem Aufruf (Normalen, Abtrag, Deckung je 256 Punkte) waren das in der
+        # Simultan-Planung 22–24 von 150 Rechensekunden (2026-11-29).
+        jetzt = time.monotonic()
+        if jetzt - self._gezeichnet < FORTSCHRITT_ALLE:
+            return not self.abbruch
+        self._gezeichnet = jetzt
         self.status.setText(tr("s5p.kollision", prozent=f"{anteil * 100:.0f}"))
         QtGui.QApplication.processEvents()
         return not self.abbruch

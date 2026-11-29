@@ -14,6 +14,7 @@ deshalb zum Ergebnis; die Grathöhe wird durch diese Unsicherheit nicht vergrö�
 
 import hashlib
 import math
+import time
 from dataclasses import dataclass, field
 
 import FreeCAD
@@ -116,6 +117,25 @@ def _abtragen(x, y, h, z_von, schritt, von, nach, form, i_von, i_bis):
         unten = schaftschnitt(xs, ys, von, nach, form.radius)
     np.minimum(h[teil], np.maximum(z_von, unten), out=h[teil])
     return float((vorher - h[teil]).sum()) * schritt**2
+
+
+def _volumina_im_kern(q, punkte, form):
+    """Das Volumen je Segment, q.h danach gesenkt – im Rechenkern (Rechnung 16,
+    kernel/src/sweep.rs: dieselben Formeln wie kugelschnitt/schaftschnitt, in Streifen auf allen
+    Kernen). None bei wenigen Segmenten oder ohne Kern: Dann die Nebenrechner oder fahren()
+    selbst."""
+    from . import kern
+
+    if len(punkte) - 1 < KERN_AB_SEGMENTE or not kern.bereit():
+        return None
+    ecken = np.array([(p.x, p.y, p.z) for p in punkte], dtype=float)
+    ergebnis = kern.strecken_abtragen(
+        q.x, q.y, q.h, q.z_von, q._schritt, ecken, form.radius, form.nur_kugel
+    )
+    if ergebnis is None:
+        return None
+    q.h[...] = ergebnis[0]
+    return ergebnis[1]
 
 
 def _volumina_verteilt(q, punkte, form):
@@ -230,6 +250,8 @@ def schaftschnitt(xs, ys, von, nach, radius):
 # (P-2026-10-11-105): Was ein Segment nimmt, hängt nur vom Stand derselben Zelle davor ab – jeder
 # Streifen fährt alle Segmente in ihrer Reihenfolge über seinen Zellen, die Volumina addieren sich.
 STREIFEN_AB = 3000
+# Ab so vielen Segmenten trägt fahren() im Rechenkern ab (Start und Feld hin und zurück ~5 ms).
+KERN_AB_SEGMENTE = 200
 
 
 def fahren(q, punkte, form, ae, ap, eintauchwinkel=90.0, fortschritt=None):
@@ -239,7 +261,9 @@ def fahren(q, punkte, form, ae, ap, eintauchwinkel=90.0, fortschritt=None):
     m = Messung(raster=q._schritt)
     fenster = []
     zug_volumen, zug_schnittweg = 0.0, 0.0
-    volumina = _volumina_verteilt(q, punkte, form)
+    volumina = _volumina_im_kern(q, punkte, form)
+    if volumina is None:
+        volumina = _volumina_verteilt(q, punkte, form)
     for i, (a, b) in enumerate(zip(punkte, punkte[1:], strict=False)):
         _meldung(fortschritt, i, len(punkte))
         von, nach = np.array((a.x, a.y, a.z)), np.array((b.x, b.y, b.z))
@@ -861,6 +885,19 @@ def maschinenbahn(fahrt, operation, radius, mit_achsen=False, fortschritt=None, 
     return (punkte, achsen) if mit_achsen else punkte
 
 
+_gemeldet = [0.0]  # wann _meldung zuletzt den Fortschritt rief (time.monotonic)
+MELDEN_ALLE = 0.1  # s
+
+
 def _meldung(fortschritt, i, anzahl):
-    if fortschritt is not None and i % 256 == 0 and not fortschritt(i / max(1, anzahl)):
+    """Fortschritt je 256 Strecken – höchstens alle MELDEN_ALLE Sekunden: Der Fortschritt des
+    Fensters verarbeitet die Ereignisse (zeichnet neu), in der Simultan-Planung waren das 24 von
+    150 Rechensekunden, als er bei jeder 256. Strecke kam (2026-11-29)."""
+    if fortschritt is None or i % 256:
+        return
+    jetzt = time.monotonic()
+    if i and jetzt - _gemeldet[0] < MELDEN_ALLE:
+        return
+    _gemeldet[0] = jetzt
+    if not fortschritt(i / max(1, anzahl)):
         raise ValueError(tr("s5p.fehler.unvollstaendig"))

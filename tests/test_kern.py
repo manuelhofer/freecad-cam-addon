@@ -633,6 +633,42 @@ if kern.bereit():
         )
         print(f"Deckung bei Zeilen {zeile}: {python} von {len(flaeche)} Zellen offen")
 
+# Rechnung 16: der genaue Abtrag einer Kugel/Schaftstirn längs Strecken – Höhen und Volumen wie
+# simultan_abtrag._abtragen Strecke für Strecke.
+if kern.bereit():
+    from camaddon import simultan_abtrag as sa
+
+    gx_ = np.arange(0, 30.0001, 0.1)
+    gy_ = np.arange(-5, 20.0001, 0.1)
+    for kugel in (True, False):
+        start = np.full((len(gx_), len(gy_)), 3.0)
+        weg_xy = np.cumsum(zufall.normal(0, 0.8, (400, 2)), axis=0) * 0.3 + (15, 7)
+        bahn = np.column_stack([weg_xy, 1.5 + np.sin(np.arange(400) / 9.0)])
+        bahn[[50, 51, 200], 2] = [-1.0, -1.0, 4.0]  # unter den Boden, über das Material
+        bahn[120] = bahn[119]  # eine Strecke der Länge 0
+        form = sa._Form(kugel, 2.0)
+        h_py = start.copy()
+        vol_py = np.array(
+            [sa._abtragen(gx_, gy_, h_py, 0.5, 0.1, bahn[i], bahn[i + 1], form, 0, len(gx_)) for i in range(len(bahn) - 1)]
+        )  # fmt: skip
+        im_kern = kern.strecken_abtragen(gx_, gy_, start, 0.5, 0.1, bahn, 2.0, kugel)
+        pruefe(im_kern is not None, "Strecken-Abtrag: Kern antwortet nicht")
+        if im_kern is None:
+            break
+        h_k, vol_k = im_kern
+        art = "Kugel" if kugel else "Schaft"
+        pruefe(
+            np.abs(h_k - h_py).max() <= 1e-12,
+            f"Strecken-Abtrag {art}: Höhen bis {np.abs(h_k - h_py).max():.3g} anders",
+        )
+        pruefe(
+            np.allclose(vol_k, vol_py, rtol=1e-9, atol=1e-12),
+            f"Strecken-Abtrag {art}: Volumen bis {np.abs(vol_k - vol_py).max():.3g} anders",
+        )
+        print(
+            f"Strecken-Abtrag {art}: {vol_py.sum():.1f} mm³, Höhen bis {np.abs(h_k - h_py).max():.3g}"
+        )
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

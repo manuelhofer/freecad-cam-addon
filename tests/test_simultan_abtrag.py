@@ -136,24 +136,31 @@ def pruefung():
             zickzack.append(p(float(x), y, 2.0 + 0.5 * np.sin(x + y), eil=(k == 0 and zeile == 20)))
     for form in (ff.kugel(1.5), ff.scheibe(2)):
         ergebnisse = []
+        # nacheinander, auf den Nebenrechnern, im Rechenkern (Rechnung 16, wenn er da ist)
+        from camaddon import kern
         from camaddon import nebenrechner as nr
 
-        for ab in (10**9, 100):
-            sa.STREIFEN_AB = ab
+        wege = [(10**9, 10**9), (100, 10**9)] + ([(10**9, 100)] if kern.bereit() else [])
+        for ab, kern_ab in wege:
+            sa.STREIFEN_AB, sa.KERN_AB_SEGMENTE = ab, kern_ab
             q = rm.Quader(-11, 11, -11, 11, 0, 5, schritt=0.1)
             vorher = nr.pool().in_arbeit
             m = sa.fahren(q, zickzack, form, 1.0, 1.0)
             verteilt = nr.pool().in_arbeit > vorher
             assert verteilt == (ab == 100), f"verteilt: {verteilt} bei {ab}"
             ergebnisse.append((m, q.h.copy()))
-        sa.STREIFEN_AB = 3000
-        (m1, h1), (m2, h2) = ergebnisse
-        assert np.array_equal(h1, h2), f"{form}: Höhen verschieden ({np.abs(h1 - h2).max()})"
-        for feld in ("volumen", "luftweg", "vorschubweg", "last_max", "eilgang_abtrag"):
-            a_, b_ = getattr(m1, feld), getattr(m2, feld)
-            assert abs(a_ - b_) <= 1e-9 * max(1.0, abs(a_)), f"{form} {feld}: {a_} / {b_}"
-        assert (m1.luftzuege, m1.eintauchungen) == (m2.luftzuege, m2.eintauchungen), form
-        assert m1.gruende == m2.gruende, (m1.gruende, m2.gruende)
+        sa.STREIFEN_AB, sa.KERN_AB_SEGMENTE = 3000, 200
+        m1, h1 = ergebnisse[0]
+        for m2, h2 in ergebnisse[1:]:
+            # Der Kern rechnet |d|² selbst (numpy über BLAS): bis 1 ulp in den Höhen.
+            assert (
+                np.abs(h1 - h2).max() <= 1e-12
+            ), f"{form}: Höhen verschieden ({np.abs(h1 - h2).max()})"
+            for feld in ("volumen", "luftweg", "vorschubweg", "last_max", "eilgang_abtrag"):
+                a_, b_ = getattr(m1, feld), getattr(m2, feld)
+                assert abs(a_ - b_) <= 1e-9 * max(1.0, abs(a_)), f"{form} {feld}: {a_} / {b_}"
+            assert (m1.luftzuege, m1.eintauchungen) == (m2.luftzuege, m2.eintauchungen), form
+            assert m1.gruende == m2.gruende, (m1.gruende, m2.gruende)
 
 
 pruefung()
