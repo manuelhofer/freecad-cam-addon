@@ -21,6 +21,7 @@ Läuft ohne Oberfläche.
 """
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -650,11 +651,13 @@ def _stand():
     for name in namen:
         info = os.stat(os.path.join(ordner, name))
         teile.append((name, info.st_size, info.st_mtime_ns))
-    for modul in (wk, wz, ws):
-        info = os.stat(modul.__file__)
-        teile.append((os.path.basename(modul.__file__), info.st_size, info.st_mtime_ns))
-    info = os.stat(__file__)
-    teile.append((os.path.basename(__file__), info.st_size, info.st_mtime_ns))
+    # Der Code nach seinem Inhalt, nicht nach der Zeit: Ein Update über den Addon-Manager schreibt
+    # alle Dateien neu – nach der Zeit prüfte es dann die Kataloge jedes Mal neu (18 s im
+    # Nebenrechner), auch wenn sich an diesen Dateien nichts geändert hatte.
+    for pfad in (wk.__file__, wz.__file__, ws.__file__, __file__):
+        with open(pfad, "rb") as datei:
+            inhalt = hashlib.blake2b(datei.read(), digest_size=12).hexdigest()
+        teile.append((os.path.basename(pfad), inhalt))
     return repr(teile)
 
 

@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-37 Kanten viermal schneller, Werkzeugkiste nach Updates nicht neu prüfen (0.435.1)
+
+- `vierachs_huelle._kanten`: je Kante ein Ganzzahl-Schlüssel statt `np.unique(axis=0)` – dieselben Kanten in derselben Reihenfolge, viermal so schnell. Am STL-Teil im Assistenten „Bearbeitung“ baute die Ringgrenze für jedes Teilnetz die Kanten neu: 39 → 5 Rechensekunden.
+- `werkzeugkiste_datei._stand`: die Code-Dateien nach ihrem Inhalt statt nach der Änderungszeit – ein Update über den Addon-Manager schreibt alle Dateien neu, danach prüfte das Addon die Kataloge jedes Mal neu (18 s im Nebenrechner).
+- Gemessen 2026-11-29 (gegen den Gesamtlauf vom 27.11.): Vorschlichten 4-Achs 139 → 38 s, Wegkippen 101 → 77 s, STL im Assistenten 115 → 109 s.
 ## P-2026-11-29-36 Simultan-Planung 298 → 75 s: Abtrag im Rechenkern, Fortschritt gedrosselt (0.435.0)
 
 - Rechenkern: neue Rechnung 16 `sweep-cut` (`kernel/src/sweep.rs`) – der genaue Abtrag einer Kugel oder Schaftstirn längs Strecken im Höhenfeld, dieselben Formeln wie `kugelschnitt`/`schaftschnitt`, in Streifen auf allen Kernen.
