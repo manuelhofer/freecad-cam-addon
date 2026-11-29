@@ -7,8 +7,15 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: **first step**. One operation exists (the drop cutter). The addon uses it for
-its tool envelopes (`camaddon/hoehenfeld.py` through the bridge `camaddon/kern.py`).
+Status: two operations exist and the addon uses both through the bridge
+`camaddon/kern.py`:
+
+| No. | Operation | Module | Replaces in the addon |
+|---|---|---|---|
+| 1 | drop cutter: tool envelope over a triangle mesh | `src/dropcutter.rs` | `hoehenfeld.zeilen_stueck` |
+| 2 | cut stock: height field cut along tool moves | `src/stock.rs` | `restmaterial.Quader.fahre_stuecke` |
+
+`cam-kernel --operations` lists what a given build knows.
 
 ## Three ways in
 
@@ -130,6 +137,43 @@ station the answer is the highest of:
 * the inside of a triangle: the point where the tool face is parallel to the triangle
 
 Lines are independent, so they are computed in parallel. See `src/dropcutter.rs`.
+
+## Cutting stock
+
+Stock is a height field: how high material still stands above each cell of a regular
+grid, seen from above. The tool tip moves along straight moves; each move is walked in
+sub-steps, and at every sub-step the tool face is pressed into the field
+(`height = min(height, z_tip + profile(distance))`). The minimum does not depend on the
+order, so the grid is cut in bands of rows, one band per thread. The sub-steps and cells
+are the same as in the addon's Python code, and both agree to 1e-9 mm against an exact
+check. See `src/stock.rs`.
+
+## Extending the kernel
+
+The kernel is built to grow. A new operation is one module in the library, one number
+in the table `OPERATIONS`, one parser, one `match` arm, one C function and one small
+Python function – the exact steps are at the top of `src/wire.rs`. Rules that keep it
+easy to extend:
+
+* computations live in the library and do no input or output
+* the wire format only grows: numbers and layouts of existing operations never change,
+  so old callers work with new kernels, and a caller that asks an old kernel for a new
+  operation gets a clean error and falls back
+* work is split so that every thread writes only to its own part (lines, bands of a
+  grid) – no locks around data
+
+What could be built on this next (the addon's own plan and order, in German:
+`docs/rechenkern_plan.md`):
+
+* heights of a mesh on a grid, and the comparison "stock left above the finished part"
+* air cuts and rapid moves through material, per tool-path block
+* holder and shank against part and stock (the drop cutter with the holder's profile)
+* the envelope around a rotary axis (drop cutter with the mesh turned per line)
+* stock as a bar (grid along the axis × angle) and for fixed tilted tool directions
+* waterline: contour lines of the envelope – with the drop cutter this is the pair that
+  FreeCAD's own "3D Surface" and "Waterline" operations need
+* re-reading NC programs into tool paths and comparing them with the job
+* a long-running mode that keeps mesh and stock in memory between requests
 
 ## Wire format
 

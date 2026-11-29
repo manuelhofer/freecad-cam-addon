@@ -17,6 +17,9 @@ from camaddon import hoehenfeld as hf
 from camaddon import kern
 
 fehler = []
+KERN_VORHER = os.environ.get(
+    "CAMADDON_KERN"
+)  # zum Entwickeln: ein anderer Kern als der beiliegende
 
 
 def pruefe(bedingung, text):
@@ -89,7 +92,9 @@ else:
         pruefe(kern.pfad() is None, "CAMADDON_KERN=aus schaltet den Kern nicht ab")
         ohne = hf.zeilen_stueck(netz, ff.kugel(3.0), v, u0, SCHRITT, anzahl, True)
     finally:
-        del os.environ["CAMADDON_KERN"]
+        os.environ.pop("CAMADDON_KERN")
+        if KERN_VORHER is not None:
+            os.environ["CAMADDON_KERN"] = KERN_VORHER
     beide = np.isfinite(mit) & np.isfinite(ohne)
     pruefe(float(np.abs(mit[beide] - ohne[beide]).max()) <= 5e-3, "mit und ohne Kern verschieden")
     # Ein kaputter Auftrag: None, kein Absturz.
@@ -98,6 +103,95 @@ else:
         kern.huellflaeche(kaputt, ff.scheibe(6.0), v, u0, SCHRITT, anzahl) is None,
         "kaputtes Netz: nicht None",
     )
+
+# Der Abtrag im Höhenfeld (restmaterial.Quader.fahre_stuecke): Kern und Python gleich – für den
+# Schaftfräser als Zahl und als Form, Kugel, Torus und den Radienfräser mit hohler Kehle.
+from camaddon import restmaterial as rm
+
+if kern.pfad() is not None:
+    zufall = np.random.default_rng(7)
+    ecken = np.column_stack(
+        [zufall.uniform(-5, 85, 400), zufall.uniform(-5, 55, 400), zufall.uniform(2, 19, 400)]
+    )
+    von, nach = ecken[:-1], ecken[1:]
+    for name, fraeser in {
+        "Schaft als Radius 5": 5.0,
+        "Schaft Ø 12": ff.scheibe(6.0),
+        "Kugel Ø 6": ff.kugel(3.0),
+        "Torus Ø 10 R 1": ff.torus(5.0, 1.0),
+        "Radienfräser R 2": ff.radien(1.0, 2.0, 4.0),
+    }.items():
+        mit, ohne = rm.Quader(0, 80, 0, 50, 0, 20), rm.Quader(0, 80, 0, 50, 0, 20)
+        mit.h[10:20, 10:20] = -np.inf  # eine Stelle ohne Rohteil bleibt ohne
+        ohne.h[10:20, 10:20] = -np.inf
+        pruefe(mit._im_kern_fahren(von, nach, fraeser), f"Abtrag {name}: der Kern fährt nicht")
+        for _ in ohne.fahre_stuecke_schritte(von, nach, fraeser, verteilt=False):
+            pass
+        os.environ["CAMADDON_KERN"] = "aus"
+        try:
+            ohne.zuruecksetzen()
+            ohne.h[10:20, 10:20] = -np.inf
+            for _ in ohne.fahre_stuecke_schritte(von, nach, fraeser, verteilt=False):
+                pass
+        finally:
+            os.environ.pop("CAMADDON_KERN")
+        if KERN_VORHER is not None:
+            os.environ["CAMADDON_KERN"] = KERN_VORHER
+        gleich_leer = np.array_equal(np.isfinite(mit.h), np.isfinite(ohne.h))
+        pruefe(gleich_leer, f"Abtrag {name}: andere Zellen ohne Material")
+        if gleich_leer:
+            da = np.isfinite(mit.h)
+            ab = float(np.abs(mit.h[da] - ohne.h[da]).max())
+            # Python liest die Stirn aus einer Tabelle (restmaterial._hoehe) – an der hohlen
+            # Kehle des Radienfräsers, wo sie steil wird, bis 0,03 mm daneben; der Kern rechnet
+            # sie genau (siehe die Gegenprobe unten).
+            grenze = 0.05 if name.startswith("Radien") else 1e-4
+            pruefe(ab <= grenze, f"Abtrag {name}: weicht {ab * 1000:.3f} µm ab")
+        pruefe(float(mit.h[np.isfinite(mit.h)].min()) < 19.0, f"Abtrag {name}: nichts abgetragen")
+    # Gegenprobe ohne Tabelle: je Teilschritt z + Form.hoehe(Abstand), genau – der Kern muss
+    # das treffen, auch an der hohlen Kehle.
+    for name, form in {
+        "Radienfräser R 2": ff.radien(1.0, 2.0, 4.0),
+        "Torus": ff.torus(5.0, 1.0),
+    }.items():
+        q = rm.Quader(0, 30, 0, 20, 0, 20)
+        kurz_von, kurz_nach = von[:12] / 3.0, nach[:12] / 3.0
+        pruefe(
+            q._im_kern_fahren(kurz_von, kurz_nach, form), f"Gegenprobe {name}: der Kern fährt nicht"
+        )
+        soll = np.full(q.h.shape, 20.0)
+        gx, gy = np.meshgrid(q.x, q.y, indexing="ij")
+        for a, b in zip(kurz_von, kurz_nach, strict=True):
+            teile = max(1, int(np.ceil(np.linalg.norm(b - a) / rm.TEILSCHRITT)))
+            for k in range(1, teile + 1):
+                p = a + (b - a) * k / teile
+                # dieselben Zellen wie der Quader: das Fenster ± m um die nächste Zelle
+                m = int(np.ceil(form.radius / 0.5 + 1e-9))
+                i0, j0 = int(np.rint((p[0] - q.x[0]) / 0.5)), int(np.rint((p[1] - q.y[0]) / 0.5))
+                fenster = (abs(np.arange(len(q.x)) - i0) <= m)[:, None] & (
+                    abs(np.arange(len(q.y)) - j0) <= m
+                )[None, :]
+                abstand = np.hypot(gx - p[0], gy - p[1])
+                tiefe = np.where(
+                    fenster & (abstand <= form.radius),
+                    p[2] + form.hoehe(np.minimum(abstand, form.radius)),
+                    np.inf,
+                )
+                soll = np.minimum(soll, tiefe)
+        ab = float(np.abs(q.h - soll).max())
+        pruefe(
+            ab <= 1e-9,
+            f"Gegenprobe {name}: der Kern weicht {ab * 1000:.6f} µm von der genauen Rechnung ab",
+        )
+    # fahre_stuecke nimmt den Kern von selbst.
+    gerufen = []
+    echt = kern.abtragen
+    kern.abtragen = lambda *a, **k: gerufen.append(1) or echt(*a, **k)
+    try:
+        rm.Quader(0, 80, 0, 50, 0, 20).fahre_stuecke(von, nach, ff.kugel(3.0))
+    finally:
+        kern.abtragen = echt
+    pruefe(bool(gerufen), "Quader.fahre_stuecke nimmt den Kern nicht")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

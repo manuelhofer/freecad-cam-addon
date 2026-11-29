@@ -1,0 +1,260 @@
+# Rechenkern: Plan und Übergabe
+
+**Für wen:** für jede KI (Opus, Sonnet, …) und jeden Menschen, der am Rechenkern weiterbaut.
+Wer am Kern arbeitet, liest diese Datei ganz, dann `kernel/README.md` (englisch: die
+Begründung nach außen) und den Kopf von `kernel/src/wire.rs` (das Protokoll).
+
+**Stand:** 2026-11-29, angelegt von Claude Fable 5.2 auf Manuels Anweisung („plan das mal so
+das opus die arbeit weiter machen kann und das so macht wie du das willst“).
+
+---
+
+## 1. Worum es geht – in fünf Sätzen
+
+Python rechnet auf einem Kern. Alle Kerne gab es bisher nur über viele FreeCAD-Prozesse
+(`nebenrechner.py`), jeder mit eigener Kopie der Daten – langsam beim Verteilen und teuer im
+Speicher. Der Rechenkern `cam-kernel` (Rust, Ordner `kernel/`) ist ein eigenes Programm: ein
+Prozess, alle Kerne, die Daten einmal im Speicher. Das Addon ruft ihn über
+`camaddon/kern.py` auf; fehlt er oder scheitert er, rechnet das Addon wie bisher in Python.
+Manuel, 2026-11-29: „das ist unser neuer weg“.
+
+Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
+
+- „wir bauen in rust“ – englische Namen unter `kernel/` sind erlaubt und gewollt.
+- „wir brauchen aber auch eine sehr gute dokumentation … und eine begründung warum wir das
+  so machen die plausibel ist … das ist wichtig“ und „dokumentieren ist wichtig ! .. auch
+  die möglichkeiten aufzeigen und möglichst so bauen das einfache erweiterungen möglich
+  sind“.
+- „achte darauf das wir es für vieles nutzen können … verschiedene schnittstellen … so vll
+  freecad selbst auch damit arbeiten könnte“.
+- „muss das jeder für sich bauen .. dann wäre es quatsch“ – das fertige Programm liegt bei.
+- Mac muss nicht unterstützt werden.
+- „es ist mir egal was die vom cam team geplant haben … wir machen unsere sachen wenn sie am
+  ende dazu passen ok wenn nicht dann halt nicht“ – Überschneidung mit FreeCADs eigenen
+  Plänen ist kein Grund zu zögern. Nach außen (Forum, Discord, fremde Issues) trotzdem nichts
+  ohne Manuels ausdrückliches Ja.
+
+---
+
+## 2. Was es gibt
+
+| Teil | Wo | Was |
+|---|---|---|
+| Bibliothek | `kernel/src/lib.rs` | `cam_kernel`: die Rechnungen, ohne Ein-/Ausgabe |
+| Fräserprofil | `kernel/src/profile.rs` | die Stirn als Stücke (eben, gerade, Bogen, hohl) – wie `fraeserform.Form` |
+| Rechnung 1 | `kernel/src/dropcutter.rs` | Hüllfläche über einem Dreiecksnetz, je Zeile parallel |
+| Rechnung 2 | `kernel/src/stock.rs` | Restmaterial als Höhenfeld, Abtrag längs gerader Wege |
+| Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
+| Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
+| C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
+| Brücke | `camaddon/kern.py` | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`; alles gibt None bei Fehlschlag |
+| Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
+| Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
+| Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
+| Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
+| Prüfung | `tests/test_kern.py` | Kern gegen Python und gegen eine genaue Gegenprobe |
+
+Abschalten: Parameter „Rechenkern“ (Bool, vorbelegt an) oder Umgebung `CAMADDON_KERN=aus`.
+Zum Entwickeln einen anderen Kern nehmen: `CAMADDON_KERN=<Pfad zum Programm>`.
+
+Gemessen (Geist, 68 242 Dreiecke, 647 592 Stellen): Schaft Ø 12 0,11 s statt 5,43 s mit 24
+Nebenrechnern, Torus 0,29 statt 7,46 s, Kugel 0,27 statt 0,46 s; Speicher 0,10 GB statt 1,8 GB.
+
+---
+
+## 3. Die Grundsätze – so soll weitergebaut werden
+
+1. **Der Kern ist ein Beschleuniger, keine Voraussetzung.** Jede Funktion in `kern.py` gibt
+   bei jedem Problem `None` zurück, und der Aufrufer rechnet dann in Python. Der Python-Weg
+   wird nie gelöscht. Ein alter beiliegender Kern, der eine neue Rechnung nicht kennt,
+   antwortet mit einem Fehler → `None` → Python: Das ist gewollt und bleibt so.
+2. **Gleiches Ergebnis wie Python, oder nachweislich genauer.** Eine Rechnung zieht erst um,
+   wenn `tests/test_kern.py` sie gegen den Python-Weg vergleicht. Wo beide abweichen, wird
+   mit einer unabhängigen Gegenprobe (stur und dicht abgetastet, ohne die zu prüfende
+   Abkürzung) entschieden, wer recht hat – nie geraten. Liegt der Kern auf der unsicheren
+   Seite (tiefer im Teil, mehr Material weg), ist der Kern falsch.
+3. **Ein Gleichstand ist ein Treffer.** Steht die Achse genau einen Radius neben einer Wand,
+   gilt die Wand als berührt (der Fräser ruht auf ihrer Oberkante). Die Bahnen des Addons
+   verlassen sich darauf. Mit der strengeren Lesart tauchte die Kugel 12,5 µm ins Teil
+   (test_schlichten3d, „Runde am Kamm“).
+4. **Erst die Bibliothek, dann die Zugänge.** Eine Rechnung wird als Modul ohne Ein-/Ausgabe
+   geschrieben und ist dann auf drei Wegen da: Rust, C-Schnittstelle, Programm. Nie Logik in
+   `main.rs`, `wire.rs` oder `ffi.rs`.
+5. **Das Protokoll wächst nur.** Nummern und Aufbau bestehender Rechnungen ändern sich nie.
+   Ein neuer Bedarf bekommt eine neue Nummer. Alte Addons laufen mit neuen Kernen, neue
+   Addons mit alten Kernen (über den Rückfall).
+6. **Parallel ohne Sperren.** Arbeit so teilen, dass jeder Faden in seinen eigenen Teil
+   schreibt (Zeilen, Bänder des Rasters) und alle dieselben Eingaben nur lesen. Kein `Mutex`
+   um Rechendaten, kein `unsafe` außerhalb von `ffi.rs`.
+7. **Nichts mit OpenCascade.** Körper schneiden, Flächen erkennen, Vernetzen bleibt bei
+   FreeCAD. In den Kern gehören Netze, Punkte, Bahnen, Raster.
+8. **Unter `kernel/` englisch, sonst deutsch.** Namen, Kommentare, `kernel/README.md`
+   englisch (damit FreeCAD-Leute es lesen können); `camaddon/kern.py`, Prüfungen, Verlauf
+   deutsch. Kommentare im Kern erklären das Warum und den Algorithmus in Worten – so, dass
+   jemand ihn nach C++ übertragen kann, ohne Rust zu lesen.
+9. **Niemand baut selbst.** Ausgeliefert werden nur Programme aus dem öffentlichen
+   GitHub-Lauf, nie von einem Entwicklerrechner (Abschnitt 5).
+10. **Klein anfangen, messen, dann einhängen.** Je Rechnung: Zeit und Speicher gegen den
+    heutigen Weg an Manuels Teilen messen (Testteil 3-Achs, Geist) und die Zahlen in
+    `kernel/README.md` und in den Verlaufseintrag schreiben.
+
+---
+
+## 4. Eine neue Rechnung in den Kern bringen – Schritt für Schritt
+
+Vorlage sind die beiden vorhandenen Rechnungen. Reihenfolge einhalten.
+
+1. **Den Python-Weg genau lesen**, den die Rechnung ersetzt: Raster, Rundung, Randfälle,
+   Schwellen („≤“ oder „<“), was „kein Treffer“ heißt. Erst verstehen, dann schreiben.
+   Der Abtrag z. B. drückt den Fräser in denselben Teilschritten in dieselben Zellen wie
+   `Quader.schnitte` – deshalb stimmen beide auf 10⁻⁹ mm überein.
+2. **Modul in der Bibliothek** (`kernel/src/<name>.rs`): öffentliche Struktur für die
+   Aufgabe, eine Funktion, die sie rechnet. Kopfkommentar: die Frage in einem Satz, der
+   Algorithmus in Worten, warum er parallel sicher ist. Eigenprüfungen (`#[cfg(test)]`) an
+   Fällen, die man im Kopf nachrechnen kann.
+3. **Anmelden in `wire.rs`:** nächste freie Nummer in `OPERATIONS`, Aufbau des Körpers im
+   Kopfkommentar beschreiben, Variante in `Request`, Funktion `parse_…`. Eingaben prüfen
+   (Längen, Indizes, endliche Zahlen) – eine kaputte Anfrage gibt eine Fehlermeldung, nie
+   einen Absturz.
+4. **Beantworten in `main.rs`:** ein `match`-Arm.
+5. **C-Schnittstelle:** Funktion in `ffi.rs` (nur C-Typen, Speicher gehört dem Aufrufer,
+   Statuscode, `catch_unwind`), Erklärung in `include/cam_kernel.h`.
+6. **Brücke `camaddon/kern.py`:** eine kleine Funktion, die die Daten packt und `_rufen`
+   aufruft. Nichts anderes.
+7. **Vergleich in `tests/test_kern.py`:** Kern gegen Python an einem Körper/Weg mit allen
+   Randfällen, für jede Fräserform; dazu Rückfall und kaputte Eingabe.
+8. **Einhängen** an genau einer Stelle im Python-Weg, hinter `kern.an()` und einer Schwelle
+   (kleine Aufgaben bleiben in Python: der Programmstart kostet rund 10 ms). In einem
+   Nebenrechner rechnet der Kern nie (`kern.an()` ist dort aus) – sonst rechnen 24 Prozesse
+   mit je 24 Fäden.
+9. **Prüfen:** `test_kern` und die Prüfdateien der Aufrufer (Abschnitt 6), ein Szenario an
+   einem Teil, das die Rechnung wirklich braucht – einmal mit, einmal mit
+   `CAMADDON_KERN=aus`; die Bahnen müssen gleich sein.
+10. **Dokumentieren:** `kernel/README.md` (Tabelle der Rechnungen, Messwerte), diese Datei
+    (Abschnitt 2 und 7), Verlaufseintrag.
+11. **Ausliefern** nach Abschnitt 5.
+
+---
+
+## 5. Ausliefern: vom Quelltext zum beiliegenden Programm
+
+1. Änderung unter `kernel/` einchecken und pushen. Solange der neue Kern noch nicht
+   beiliegt, fällt das Addon für die neue Rechnung auf Python zurück – das ist in Ordnung.
+2. Der Lauf `kernel` bei GitHub startet von selbst. Einmal nachsehen, ob er grün ist:
+   `gh run list --workflow kernel.yml --limit 1` (im Hauptordner des Repos).
+3. Programme holen: `gh run download <Lauf> -D ~/freecad_cam/wip/kern_bau_<Lauf>`.
+4. Beide Dateien nach `camaddon/bin/linux-x86_64/cam-kernel` (Rechte 755) und
+   `camaddon/bin/windows-x86_64/cam-kernel.exe` kopieren, Prüfsummen und Lauf in
+   `camaddon/bin/README.md` eintragen.
+5. Gegenprobe: dieselbe Anfrage an den lokal gebauten Kern, den GitHub-Linux-Kern und den
+   GitHub-Windows-Kern (unter `wine`) – gleiche Antwort. `tests/test_kern.py` ohne
+   `CAMADDON_KERN` (also mit dem beiliegenden Kern) grün.
+6. Einchecken, Version in `package.xml` heben, pushen.
+
+Lokal bauen (nur zum Entwickeln): Rust liegt in `~/.cargo` (rustup, nicht im PATH der Shell)
+– `~/.cargo/bin/cargo build --release --bin cam-kernel --target x86_64-unknown-linux-musl`
+im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/release/cam-kernel`.
+
+---
+
+## 6. Prüfen – was, womit, und was nie
+
+- Immer: `tests/test_kern.py`, `cargo test --release` im Ordner `kernel/`.
+- Hüllfläche geändert: `test_schlichten3d`, `test_schruppen3d`, `test_raeumen`,
+  `test_planfraesen`, `test_kontur`, `test_testteil`, `test_goldene_bahnen`.
+- Abtrag geändert: `test_materialstand`, `test_restmaterial`, `test_freiwege`,
+  `test_pruefstand`, `test_raeumen`, `test_kontur`, `test_testteil`, `test_goldene_bahnen`.
+- Läufe nur über die Helfer (`pruefe_ich.sh`, `szenario_w.sh`), höchstens zwei zugleich.
+  Sie gehen durch die Wache (`~/freecad_cam/wip/pruefhelfer/wache.sh`).
+- **Nie** ein eigenes Python-Skript mit `multiprocessing`/`Pool` oder vielen Prozessen, die
+  jeweils alle Daten laden. Genau so ein Skript eines Agenten (zwölf Prozesse, 25 GB) hat am
+  28.11.2026 viermal die ganze Sitzung beendet. Braucht eine Prüfung Rechenleistung, ist
+  das ein Zeichen, dass sie in den Kern gehört – oder in einen Prozess mit numpy.
+- Eine Prüfdatei, die `CAMADDON_KERN` umsetzt, stellt den alten Wert wieder her
+  (`KERN_VORHER` in `test_kern.py`) – sonst prüft der Rest still den beiliegenden Kern.
+
+---
+
+## 7. Was als Nächstes in den Kern soll
+
+Reihenfolge nach Nutzen für das Addon. Je Punkt steht, welcher Python-Weg ersetzt wird.
+
+**A. Restmaterial fertig machen** (Rechnung 2 ist der Anfang)
+1. *Höhen des Teils im Raster* – `restmaterial.teilhoehen`, `teilhoehen_kanten`,
+   `hoehenfeld.hoehen`: das Netz von oben abtasten. Ein Sonderfall der Hüllfläche (Fräser
+   mit Radius 0); eigene Rechnung, weil sie je Zelle statt je Zeile fragt.
+2. *Vergleich Rest gegen Teil* – `restmaterial.vergleiche_quader`: je Zelle Rest über dem
+   Fertigteil, „im Teil“, Volumen. Danach kann die Durchsicht (`camaddon/durchsicht.py`)
+   ganz im Kern messen.
+3. *Abfragen am Feld* – `materialstand.Materialstand.hoechste_bei`, `maske_um_punkte`,
+   `trifft`: viele kleine Fragen je Bahnpunkt. Erst messen, ob sie Zeit kosten; wenn ja,
+   als eine Sammel-Rechnung („für diese Punkte und Radien: höchstes Material“), nie ein
+   Programmstart je Frage.
+4. *Luft im Vorschub, Eilgang im Material* – was `durchsicht.py` und
+   `restmaterial._eilgaenge_im_material` je Satz ausrechnen: Bahn + Feld → je Satz
+   „schneidet / Luft / streift“.
+
+**B. Kollision am Netz**
+5. *Halter und Schaft gegen Teil und Rest* – heute verteilt über `vierachs_halter.py`,
+   `wegkippen.py`, `freiwege.py`. Im Kern: die Hüllfläche mit dem Profil von Halter und
+   Schaft (das Profil kann beliebig hoch gehen) gegen das Netz, und gegen das Höhenfeld des
+   Rests. Vorher lesen: Notiz „Kollision messen mit Job-Bibliothek“ – nur mit der
+   Werkzeugbibliothek des Jobs nachmessen.
+
+**C. 4-Achs und geschwenkt**
+6. *Hüllfläche rundum* – `vierachs_huelle.je_winkel`, `je_versatz`, `je_stellung`: dieselbe
+   Rechnung wie die Hüllfläche, das Netz je Winkel gedreht. Im Kern: Rechnung 1 mit einer
+   Drehung je Zeile. Größter Zeitgewinn am Geist im 4-Achs-Assistenten.
+7. *Rest der Stange* – `restmaterial.Stange.schnitte` (Raster a × φ) und
+   `raum_material.py` (räumlicher Rest für 3+2). Erst nach 6.
+
+**D. Später, eigene Vorhaben**
+8. *Höhenschnitt (Waterline)* aus der Hüllfläche – das Addon braucht ihn heute nicht; er
+   wäre für FreeCAD selbst das Gegenstück zu „3D Surface/Waterline“.
+9. *Programme nachrechnen* – was die Prüfer der Postprozessoren in Python taten (NC-Text →
+   Bahn → Vergleich mit dem Job). Als Rechnung im Kern gäbe es das Speicherproblem nicht.
+10. *Eigener Adaptiv-Kern* – am 11.11.2026 als mögliches späteres Vorhaben eingeordnet;
+    nicht ohne Manuels Ja beginnen.
+
+**Dazu, unabhängig von den Rechnungen**
+- Der Kern als **Dauerläufer** (ein Prozess bleibt offen, Netz und Feld bleiben in seinem
+  Speicher): erst wenn eine Messung zeigt, dass Start und Übergabe ins Gewicht fallen – bei
+  vielen kleinen Fragen (A3) wahrscheinlich. Dann als neuer Zugang neben dem
+  Einmal-Aufruf, das Protokoll bleibt dasselbe (Anfrage, Antwort, nächste Anfrage).
+- Haken „Rechenkern benutzen“ im Einstellungsfenster. Die Seite ist voll (Notiz
+  „Einstellungsseite ist voll“): nach der Änderung `szenario_erster_start` und das Bild
+  ansehen.
+- Die Nebenrechner bleiben für alles mit OpenCascade. Wo eine Rechnung ganz in den Kern
+  gezogen ist und gemessen schneller läuft, darf der verteilte Python-Weg dahinter stehen
+  bleiben (Rückfall) – nicht ausbauen.
+
+---
+
+## 8. Stolpersteine, die schon gefunden sind
+
+- **Raster genau auf Kanten:** Liegt eine Station genau einen Radius neben einer Wand, sind
+  sich sogar die Python-Wege untereinander nicht einig (Rundung). Vergleichsprüfungen legen
+  ihr Raster deshalb schief zu den Kanten; für den Gleichstand selbst gilt Grundsatz 3.
+- **Python liest die Stirn aus einer Tabelle** (`restmaterial._hoehe`, 4096 Stücke): an der
+  hohlen Kehle des Radienfräsers bis 0,03 mm neben der genauen Form. Der Kern rechnet genau;
+  die Prüfung vergleicht ihn dort gegen `Form.hoehe`, nicht gegen die Tabelle.
+- **Hüllfläche braucht ein konvexes Profil** (`Form.aussen()`), der Abtrag die wahre Form
+  (mit hohlen Stücken). `kern._profil(form, huelle=…)` unterscheidet das.
+- **Die Hüllfläche des Kerns hebt das Netz nicht an.** Python hebt es über 0
+  (`_UEBER_NULL`), weil seine Rechnung nur über 0 zählt; der Kern braucht das nicht.
+- **Programmstart:** rund 10 ms. Deshalb die Schwellen `KERN_AB_ARBEIT` und
+  `KERN_AB_TEILSCHRITTE`; nie in einer Schleife je Punkt aufrufen.
+- **Ausführ-Recht:** aus einem Zip entpackt fehlt es unter Linux; `kern.pfad()` setzt es.
+- **Windows:** bisher nur unter Wine gelaufen. Offen: echtes Windows, Virenscanner, Start
+  aus FreeCAD heraus ohne aufblitzendes Fenster (`CREATE_NO_WINDOW` ist gesetzt).
+
+---
+
+## 9. Wie Manuel davon erfährt
+
+- An kleinen Teilen merkt er nichts. Zeigen heißt: am Geist oder einem großen Teil die Zeit
+  im Fenster messen (Szenario, `pausen.txt`) und ihm Zahl und Bild schicken.
+- Keine Fragen zu Rechendetails. Fragen nur, wenn sich für ihn etwas ändert: ein neuer
+  Haken, ein anderes Ergebnis, ein System, das nicht mehr geht.
+- Nichts nach außen ohne sein Ja. Das gilt auch für Hinweise an FreeCAD, dass es den Kern
+  gibt.

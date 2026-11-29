@@ -74,6 +74,9 @@ TEILSCHRITTE_JE_BLOCK = 50000  # so viele Teilschritte rechnet fahre_stuecke() a
 TEILSCHRITTE_IM_TAKT = 10000  # so viele zwischen zwei yield in fahre_stuecke_schritte()
 # Ab so vielen Teilschritten fährt fahre_stuecke_schritte() in Streifen auf den Nebenrechnern.
 VERTEILT_AB_TEILSCHRITTE = 100000
+# Ab so vielen Teilschritten fährt der Rechenkern (cam-kernel) den Quader ab – darunter kostet
+# sein Start mehr, als er spart.
+KERN_AB_TEILSCHRITTE = 2000
 STATIONEN_JE_SCHRITT = 4000  # so viele Stationen zwischen zwei yield in bis_station_schritte()
 GENAU = 1e-3  # mm – mit einer so kleinen Scheibe liest der Vergleich das Teil auf dem Strahl
 SUCHSCHRITTE = 30  # so oft rückt ein Strahl höchstens an die Stirn heran
@@ -1118,6 +1121,9 @@ class Quader:
         weg = np.linalg.norm(nach - von, axis=1)
         anzahl = np.maximum(1, np.ceil(weg / TEILSCHRITT)).astype(np.int64)
         summe = np.cumsum(anzahl)
+        if summe[-1] >= KERN_AB_TEILSCHRITTE and self._im_kern_fahren(von, nach, fraeser):
+            yield
+            return
         if (
             verteilt
             and summe[-1] >= VERTEILT_AB_TEILSCHRITTE
@@ -1137,6 +1143,19 @@ class Quader:
             self.schnitte(punkte[:, 0], punkte[:, 1], punkte[:, 2], fraeser)
             start = ende
             yield
+
+    def _im_kern_fahren(self, von, nach, fraeser):
+        """fahre_stuecke() im Rechenkern (kern.abtragen: ein Prozess, alle Kerne, dieselben
+        Teilschritte und Zellen) – True, wenn es so ging; die Höhen stehen dann im Quader."""
+        from . import kern
+
+        if not kern.an():
+            return False
+        neu = kern.abtragen(self.x, self.y, self._schritt, self.h, von, nach, fraeser, TEILSCHRITT)
+        if neu is None:
+            return False
+        self.h[...] = neu
+        return True
 
     def _streifen(self, von, bis):
         """Die Zellen x[von:bis] als eigener Quader (die Höhen kopiert)."""

@@ -12,6 +12,43 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-04 rechenkern-abtrag-und-uebergabeplan
+
+### EINGELESEN
+- Manuel, 2026-11-29: „go for it !“ (Restmaterial-Modell im Kern); „es ist mir egal was die vom cam team geplant
+  haben … wir machen unsere sachen“; „dokumentieren ist wichtig ! .. auch die möglichkeiten aufzeigen und
+  möglichst so bauen das einfache erweiterrrungen möglich sind !“; „plan das mal so das opus die arbeit weiter
+  machen kann und das so macht wie du das willst ! das ist jetzt das wichtige was du tun musst !!!“
+
+### GEÄNDERT
+- **Neu: docs/rechenkern_plan.md – Plan und Übergabe** für jede KI, die am Kern weiterbaut: Manuels
+  Festlegungen wörtlich, was es gibt, zehn Grundsätze (Beschleuniger statt Voraussetzung; gleiches Ergebnis
+  oder nachweislich genauer; Gleichstand ist Treffer; Protokoll wächst nur; parallel ohne Sperren; niemand
+  baut selbst …), eine neue Rechnung in elf Schritten, Ausliefern über den GitHub-Lauf, Prüfregeln, die
+  Reihenfolge der nächsten zehn Rechnungen mit dem Python-Weg, den jede ersetzt, und die gefundenen
+  Stolpersteine. In CHATSTART.md verlinkt („ganz lesen“).
+- **Rechnung 2 im Kern: Abtrag im Höhenfeld** (`kernel/src/stock.rs`): das Restmaterial von oben, abgetragen
+  längs gerader Wege – dieselben Teilschritte und Zellen wie `restmaterial.Quader.fahre_stuecke`, das Raster in
+  Bändern auf allen Kernen. Auch hohle Profilstücke (Radienfräser). Eingehängt in `Quader._im_kern_fahren` ab
+  2000 Teilschritten, mit Rückfall auf Nebenrechner/Python.
+- **Protokoll erweiterbar:** gemeinsamer Kopf (Rechnung, Fäden, Schalter), Tabelle `OPERATIONS`,
+  `cam-kernel --operations`; je Rechnung ein Parser. Die Anleitung „Adding an operation“ steht am Kopf von
+  `kernel/src/wire.rs`. Brücke `camaddon/kern.py`: `_rufen()` für alle Rechnungen, `an()` (in Nebenrechnern
+  aus), `abtragen()`. C-Schnittstelle: `cam_kernel_stock_cut`.
+- kernel/README.md: Tabelle der Rechnungen, „Cutting stock“, „Extending the kernel“ mit dem, was darauf noch
+  aufbauen kann. CHATSTART.md: „Kein eigener C++-Code“ durch den Rechenkern ersetzt.
+
+### GEPRÜFT
+test_kern (neu: Abtrag Kern gegen Python für Schaft als Zahl/Form, Kugel, Torus, Radienfräser; genaue
+Gegenprobe ohne Tabelle auf 10⁻⁹ mm; Quader nimmt den Kern von selbst), test_materialstand, test_restmaterial,
+test_freiwege, test_pruefstand, test_raeumen, test_kontur, test_testteil, test_goldene_bahnen – grün mit dem
+lokal gebauten Kern. Der beiliegende (ältere) Kern lehnt Rechnung 2 sauber ab, das Addon rechnet dann in
+Python – so beobachtet. `cargo test`: 5 von 5.
+
+### OFFEN
+- Zeitgewinn des Abtrags noch nicht an einem großen Teil gemessen.
+- Nächste Rechnungen: docs/rechenkern_plan.md, Abschnitt 7 (zuerst Höhen des Teils im Raster und der Vergleich
+  Rest gegen Teil).
 ## P-2026-11-29-03 rechenkern-windows-und-herkunft
 
 ### GEÄNDERT

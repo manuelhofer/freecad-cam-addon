@@ -30,7 +30,7 @@ const char *cam_kernel_version(void);
  * along_x     1: lines run along x (rows are y); 0: along y (rows are x)
  * segments    8 * n_segments doubles, the tool profile from the tip outwards:
  *             kind (0 flat, 1 line, 2 arc), rho_from, rho_to, z_from, z_to,
- *             centre_rho, centre_z, radius
+ *             centre_rho, centre_z, radius; the profile must be convex
  * threads     worker threads, 0 = all cores
  * out         count * n_rows doubles; out[k * n_rows + j] is station k on line j,
  *             -infinity where the tool touches nothing */
@@ -40,6 +40,21 @@ int32_t cam_kernel_drop_cutter(const double *points, size_t n_points,
                                double u0, double step, size_t count, int32_t along_x,
                                const double *segments, size_t n_segments,
                                uint32_t threads, double *out);
+
+/* Cut stock: a height field seen from above (how high material still stands over each
+ * cell of a regular grid), cut along straight moves of the tool tip.
+ *
+ * x, y        n_x and n_y cell centres, step apart
+ * heights     n_x * n_y doubles, heights[i * n_y + j]; changed in place;
+ *             -infinity = no stock in that cell
+ * moves       6 * n_moves doubles (from x, y, z, to x, y, z)
+ * substep     largest distance between two pressed tool positions
+ * segments    tool profile as above; kind 3 (hollow: upper half of a circle) is
+ *             allowed here */
+int32_t cam_kernel_stock_cut(const double *x, size_t n_x, const double *y, size_t n_y,
+                             double step, double *heights,
+                             const double *moves, size_t n_moves, double substep,
+                             const double *segments, size_t n_segments);
 
 #ifdef __cplusplus
 }

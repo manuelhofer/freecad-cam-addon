@@ -21,8 +21,9 @@ import numpy as np
 
 _MAGIC_HIN = b"CAMKERN1"
 _MAGIC_HER = b"CAMKOUT1"
-_OP_HUELLFLAECHE = 1
-_STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0}
+_OP_HUELLFLAECHE = 1  # die Nummern der Rechnungen: kernel/src/wire.rs, OPERATIONS
+_OP_ABTRAG = 2
+_STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
 
@@ -62,12 +63,29 @@ def pfad():
     return _pfad_gemerkt
 
 
-def _profil(form):
-    """Das Profil der Form als Zahlen für den Kern (8 je Stück) – hohle Stücke durch ihre Sehne
-    ersetzt (Form.aussen), wie es die Hüllfläche in Python rechnet. None, wenn ein Stück dabei
-    ist, das der Kern nicht kennt."""
+EINSTELLUNG = "Rechenkern"  # Parameter (Bool, vorbelegt an): aus → alles wie bisher in Python
+
+
+def an():
+    """Darf der Rechenkern rechnen? Abschaltbar über den Parameter EINSTELLUNG. In einem
+    Nebenrechner nie: Dort rechnen schon alle Kerne, jeder an seinem Stück."""
+    if os.environ.get("CAMADDON_ARBEITER") == "1":
+        return False
+    try:
+        import FreeCAD
+
+        from . import PARAMETER_PFAD
+    except ImportError:
+        return pfad() is not None
+    return FreeCAD.ParamGet(PARAMETER_PFAD).GetBool(EINSTELLUNG, True)
+
+
+def _profil(form, huelle=True):
+    """Das Profil der Form als Zahlen für den Kern (8 je Stück). `huelle`: hohle Stücke durch ihre
+    Sehne ersetzt (Form.aussen) – so rechnet die Hüllfläche; ohne: die wahre Form (für den
+    Abtrag). None, wenn ein Stück dabei ist, das der Kern nicht kennt."""
     zahlen = []
-    for stueck in form.aussen().stuecke:
+    for stueck in (form.aussen() if huelle else form).stuecke:
         art = _STUECK_ART.get(stueck.art)
         if art is None:
             return None
@@ -78,27 +96,18 @@ def _profil(form):
     return np.asarray(zahlen, dtype="<f8")
 
 
-def huellflaeche(netz, form, v_werte, u0, schritt, anzahl, laengs_x=True, faeden=0):
-    """Die Hüllfläche je Zeile wie hoehenfeld.zeilen_stueck: z[k, j] – so tief darf die Spitze des
-    Fräsers an der Stelle u0 + k · schritt auf der Zeile v_werte[j]; -inf, wo er nichts trifft.
-    None, wenn der Kern fehlt oder scheitert (dann rechnet der Aufrufer selbst)."""
+def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
+    """Eine Anfrage an den Kern: die Nummer der Rechnung, ihre Schalter, ihr Kopf (schon
+    gepackt) und ihre Felder (numpy, in der Reihenfolge des Protokolls – kernel/src/wire.rs).
+    Zurück kommt das Feld der Antwort in der Form (form_a, form_b) oder None, wenn der Kern
+    fehlt, scheitert oder etwas anderes antwortet. Jede neue Rechnung des Kerns braucht hier nur
+    eine kleine Funktion, die ihre Daten packt und _rufen aufruft."""
     programm = pfad()
     if programm is None:
         return None
-    profil = _profil(form)
-    if profil is None:
-        return None
-    punkte = np.ascontiguousarray(netz.punkte, dtype="<f8")
-    dreiecke = np.ascontiguousarray(netz.dreiecke, dtype="<u4")
-    zeilen = np.ascontiguousarray(v_werte, dtype="<f8")
-    kopf = _MAGIC_HIN + struct.pack(
-        "<4I5Q2d",
-        _OP_HUELLFLAECHE, int(faeden), 1 if laengs_x else 0, 0,
-        len(punkte), len(dreiecke), len(zeilen), int(anzahl), len(profil) // 8,
-        float(u0), float(schritt),
-    )  # fmt: skip
     anfrage = b"".join(
-        (kopf, punkte.tobytes(), dreiecke.tobytes(), zeilen.tobytes(), profil.tobytes())
+        (_MAGIC_HIN, struct.pack("<4I", rechnung, int(faeden), schalter, 0), kopf)
+        + tuple(feld.tobytes() for feld in felder)
     )
     try:
         lauf = subprocess.run(  # noqa: S603 – das eigene, mitgelieferte Programm
@@ -115,7 +124,60 @@ def huellflaeche(netz, form, v_werte, u0, schritt, anzahl, laengs_x=True, faeden
         return None
     if struct.unpack_from("<I", antwort, 8)[0] != 0:
         return None
-    k, j = struct.unpack_from("<2Q", antwort, 12)
-    if (k, j) != (int(anzahl), len(zeilen)) or len(antwort) != 28 + 8 * k * j:
+    a, b = struct.unpack_from("<2Q", antwort, 12)
+    if (a, b) != (int(form_a), int(form_b)) or len(antwort) != 28 + 8 * a * b:
         return None
-    return np.frombuffer(antwort, dtype="<f8", offset=28).reshape(k, j).copy()
+    return np.frombuffer(antwort, dtype="<f8", offset=28).reshape(a, b).copy()
+
+
+def huellflaeche(netz, form, v_werte, u0, schritt, anzahl, laengs_x=True, faeden=0):
+    """Die Hüllfläche je Zeile wie hoehenfeld.zeilen_stueck: z[k, j] – so tief darf die Spitze des
+    Fräsers an der Stelle u0 + k · schritt auf der Zeile v_werte[j]; -inf, wo er nichts trifft.
+    None, wenn der Kern fehlt oder scheitert (dann rechnet der Aufrufer selbst)."""
+    profil = _profil(form)
+    if profil is None:
+        return None
+    punkte = np.ascontiguousarray(netz.punkte, dtype="<f8")
+    dreiecke = np.ascontiguousarray(netz.dreiecke, dtype="<u4")
+    zeilen = np.ascontiguousarray(v_werte, dtype="<f8")
+    kopf = struct.pack(
+        "<5Q2d",
+        len(punkte), len(dreiecke), len(zeilen), int(anzahl), len(profil) // 8,
+        float(u0), float(schritt),
+    )  # fmt: skip
+    return _rufen(
+        _OP_HUELLFLAECHE, 1 if laengs_x else 0, kopf, (punkte, dreiecke, zeilen, profil),
+        anzahl, len(zeilen), faeden,
+    )  # fmt: skip
+
+
+def abtragen(x, y, schritt, hoehen, von, nach, fraeser, teilschritt, faeden=0):
+    """Der Abtrag im Höhenfeld wie restmaterial.Quader.fahre_stuecke: Die Spitze fährt die Stücke
+    `von` → `nach` (je (n, 3)) in Teilschritten von höchstens `teilschritt` ab und drückt die
+    Stirn des Fräsers ins Feld `hoehen` (len(x), len(y)). `fraeser`: seine Form
+    (fraeserform.Form) oder der Radius eines Schaftfräsers. Gibt das neue Feld zurück – None, wenn
+    der Kern fehlt oder scheitert."""
+    if hasattr(fraeser, "stuecke"):
+        profil = _profil(fraeser, huelle=False)
+        if profil is None:
+            return None
+    else:
+        radius = float(fraeser)
+        if radius <= 0:
+            return None
+        profil = np.asarray([0.0, 0.0, radius, 0.0, 0.0, 0.0, 0.0, 0.0], dtype="<f8")
+    x = np.ascontiguousarray(x, dtype="<f8")
+    y = np.ascontiguousarray(y, dtype="<f8")
+    feld = np.ascontiguousarray(hoehen, dtype="<f8")
+    wege = np.ascontiguousarray(
+        np.concatenate(
+            [np.asarray(von, float).reshape(-1, 3), np.asarray(nach, float).reshape(-1, 3)], axis=1
+        ),
+        dtype="<f8",
+    )
+    if feld.shape != (len(x), len(y)) or not np.isfinite(wege).all():
+        return None
+    kopf = struct.pack(
+        "<4Q2d", len(x), len(y), len(wege), len(profil) // 8, float(schritt), float(teilschritt)
+    )
+    return _rufen(_OP_ABTRAG, 0, kopf, (x, y, feld, wege, profil), len(x), len(y), faeden)

@@ -15,8 +15,10 @@ Ein **FreeCAD-Addon**, das die **CAM-Oberfläche** bedienbarer macht. Manuel
 beschreibt, was ihn stört und wie er es gern hätte („das hätte ich gern so und
 so"), die KI setzt es um, Manuel testet es in FreeCAD.
 
-Reines Python mit PySide (Qt), aufgesetzt auf die Python-API von FreeCAD und
-der CAM-Workbench. Kein eigener C++-Code.
+Python mit PySide (Qt), aufgesetzt auf die Python-API von FreeCAD und der
+CAM-Workbench. Seit 2026-11-29 dazu der **Rechenkern** `cam-kernel` (Rust, Ordner
+`kernel/`): ein eigenes, fertig beiliegendes Programm für die schwere Zahlenarbeit –
+ein Prozess, alle Kerne. Das Addon läuft auch ohne ihn (dann rechnet Python).
 
 **Vier Festlegungen, die alles andere bestimmen:**
 
@@ -67,6 +69,7 @@ neue Spezifikation unter `docs/` bekommt hier eine Zeile.
 | Du arbeitest an … | Dann lies |
 | --- | --- |
 | Code allgemein: welches Modul was tut, wie die Daten fließen, Stolpersteine | [docs/aufbau.md](docs/aufbau.md) |
+| **Rechenkern** (`kernel/`, `camaddon/kern.py`): schwere Rechnungen beschleunigen, eine Rechnung in den Kern bringen, den Kern ausliefern | **[docs/rechenkern_plan.md](docs/rechenkern_plan.md) ganz lesen** (Grundsätze, Schritt für Schritt, Reihenfolge der nächsten Rechnungen); dann [kernel/README.md](kernel/README.md) (englisch: Begründung, Zugänge) und der Kopf von `kernel/src/wire.rs` (Protokoll) |
 | Bahnen finden: nach welchen Regeln, in welcher Rangfolge (die Kurzfassung) | [docs/regelwerk_bahnen.md](docs/regelwerk_bahnen.md); Herleitung in [docs/spezifikation_strategien.md](docs/spezifikation_strategien.md), Abschnitt 5 |
 | Beispielmaschine GROB G550 (waagerechte Spindel, Hubtisch Y, A/B) | [docs/spezifikation_grob_g550.md](docs/spezifikation_grob_g550.md); Code: `camaddon/beispielmaschine.py` (`grob_g550`) |
 | W-001 Maschine aus Baugruppe (Achsen, Betriebsarten, Export) | [docs/spezifikation_maschine_aus_baugruppe.md](docs/spezifikation_maschine_aus_baugruppe.md); Code: `camaddon/kette.py` (Baugruppe lesen), `camaddon/maschine.py` (Maschinenobjekt), `camaddon/gui_maschine.py` (Dialog; dazu `gui_details.py`, `gui_hilfe.py`, `gui_verteilhilfe.py`, `gui_bericht.py`, `gui_zeigen.py`), `camaddon/export.py` (Übergabe an CAM), `camaddon/verfahren.py` und `camaddon/gui_verfahren.py` (von Hand verfahren), `camaddon/schraege_achse.py` (schräge Achse, Abschnitt 7c), `camaddon/gui_neue_maschine.py` (Neue Maschine), Beispiele: `camaddon/beispielmaschine.py`, `tests/beispielmaschinen.py` |

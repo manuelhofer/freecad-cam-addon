@@ -1,47 +1,100 @@
-//! Wire format between the addon and the worker. Everything is little-endian.
+//! Wire format between a caller and the program `cam-kernel`. Everything is
+//! little-endian. One request on standard input, one reply on standard output.
 //!
-//! Request:
+//! Every request starts with the same head; the body depends on the operation:
+//!
 //! ```text
 //! magic      8 bytes  "CAMKERN1"
-//! op         u32      1 = drop cutter
+//! op         u32      which operation (see OPERATIONS below)
 //! threads    u32      0 = all cores
-//! along_x    u32      1 = lines run along x (v is y), 0 = along y (v is x)
-//! reserved   u32
+//! flags      u32      meaning depends on the operation
+//! reserved   u32      0
+//! body       ...
+//! ```
+//!
+//! **op 1 – drop cutter** (`dropcutter.rs`). flags bit 0: lines run along x.
+//! ```text
 //! n_points   u64
 //! n_tris     u64
 //! n_rows     u64      number of lines (v values)
 //! count      u64      number of stations along each line
-//! n_segments u64      pieces of the tool profile
+//! n_pieces   u64      pieces of the tool profile
 //! u0         f64      first station along the line
 //! step       f64      distance between stations
 //! points     f64 × 3 × n_points   (x, y, z)
 //! triangles  u32 × 3 × n_tris     (point indices)
 //! rows       f64 × n_rows         (v of each line)
-//! segments   f64 × 8 × n_segments (kind, rho_from, rho_to, z_from, z_to,
-//!                                  centre_rho, centre_z, radius)
+//! profile    f64 × 8 × n_pieces   (see below)
 //! ```
-//! Reply:
+//! Reply: grid `count × n_rows`, `-inf` where the tool touches nothing.
+//!
+//! **op 2 – cut stock** (`stock.rs`). flags: 0.
+//! ```text
+//! n_x        u64      cells along x
+//! n_y        u64      cells along y
+//! n_moves    u64      straight moves of the tool tip
+//! n_pieces   u64
+//! step       f64      distance between cells
+//! substep    f64      largest distance between two pressed tool positions
+//! x          f64 × n_x            cell centres
+//! y          f64 × n_y
+//! heights    f64 × n_x × n_y      heights[i * n_y + j]; -inf = no stock
+//! moves      f64 × 6 × n_moves    (from x, y, z, to x, y, z)
+//! profile    f64 × 8 × n_pieces
+//! ```
+//! Reply: grid `n_x × n_y`, the heights after cutting.
+//!
+//! **Tool profile**, one piece = 8 doubles, from the tip outwards:
+//! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
+//! centre_z, radius.
+//!
+//! **Reply**
 //! ```text
 //! magic   8 bytes "CAMKOUT1"
-//! status  u32     0 = result, 1 = error
+//! status  u32     0 = grid, 1 = error
 //! -- status 0 --
-//! count   u64
-//! rows    u64
-//! heights f64 × count × rows   heights[k * rows + j]; -inf = the tool touches nothing
+//! n_a     u64
+//! n_b     u64
+//! values  f64 × n_a × n_b      values[a * n_b + b]
 //! -- status 1 --
 //! length  u64
 //! message UTF-8
 //! ```
+//!
+//! ## Adding an operation
+//!
+//! 1. Write the computation as a module of the library (plain Rust, no I/O).
+//! 2. Give it the next free number in `OPERATIONS`, describe its body above, add a
+//!    variant to `Request` and a `parse_…` function below.
+//! 3. Answer it in `src/main.rs` (one `match` arm).
+//! 4. Offer it in `ffi.rs` and `include/cam_kernel.h` for C and C++ callers.
+//! 5. Add the Python side in `camaddon/kern.py` and a comparison test in `tests/`.
+//!
+//! Numbers of operations and the layout of existing bodies never change; a new need gets
+//! a new number. Old callers keep working with new kernels.
 
 use crate::dropcutter::DropCutterJob;
 use crate::profile::{Profile, Segment};
+use crate::stock::{HeightField, Move};
 
 pub const MAGIC_IN: &[u8; 8] = b"CAMKERN1";
 pub const MAGIC_OUT: &[u8; 8] = b"CAMKOUT1";
+/// (number, name) of every operation this kernel knows; `cam-kernel --operations` prints it.
+pub const OPERATIONS: &[(u32, &str)] = &[(OP_DROPCUTTER, "dropcutter"), (OP_STOCK_CUT, "stock-cut")];
 const OP_DROPCUTTER: u32 = 1;
+const OP_STOCK_CUT: u32 = 2;
+
+pub struct StockCutJob {
+    pub threads: u32,
+    pub field: HeightField,
+    pub moves: Vec<Move>,
+    pub substep: f64,
+    pub profile: Profile,
+}
 
 pub enum Request {
     DropCutter(DropCutterJob),
+    StockCut(StockCutJob),
 }
 
 struct Reader<'a> {
@@ -87,6 +140,20 @@ impl<'a> Reader<'a> {
     }
 }
 
+impl<'a> Reader<'a> {
+    fn count(&mut self) -> Result<usize, String> {
+        usize::try_from(self.u64()?).map_err(|_| "request too large".to_string())
+    }
+    fn profile(&mut self, pieces: usize) -> Result<Profile, String> {
+        let flat = self.f64s(pieces.checked_mul(8).ok_or("request too large")?)?;
+        let segments: Vec<Segment> = flat
+            .chunks_exact(8)
+            .map(Segment::from_wire)
+            .collect::<Result<_, _>>()?;
+        Profile::new(segments)
+    }
+}
+
 impl Request {
     pub fn parse(data: &[u8]) -> Result<Request, String> {
         let mut r = Reader { data, at: 0 };
@@ -95,47 +162,78 @@ impl Request {
         }
         let op = r.u32()?;
         let threads = r.u32()?;
-        let along_x = r.u32()? != 0;
+        let flags = r.u32()?;
         let _reserved = r.u32()?;
-        if op != OP_DROPCUTTER {
-            return Err(format!("unknown operation {op}"));
+        match op {
+            OP_DROPCUTTER => parse_drop_cutter(&mut r, threads, flags).map(Request::DropCutter),
+            OP_STOCK_CUT => parse_stock_cut(&mut r, threads).map(Request::StockCut),
+            other => Err(format!("unknown operation {other}")),
         }
-        let n_points = r.u64()? as usize;
-        let n_tris = r.u64()? as usize;
-        let n_rows = r.u64()? as usize;
-        let count = r.u64()? as usize;
-        let n_segments = r.u64()? as usize;
-        let u0 = r.f64()?;
-        let step = r.f64()?;
-        let flat = r.f64s(n_points.checked_mul(3).ok_or("request too large")?)?;
-        let points: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-        let flat = r.u32s(n_tris.checked_mul(3).ok_or("request too large")?)?;
-        let triangles: Vec<[u32; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-        if let Some(bad) = triangles.iter().flatten().find(|&&i| i as usize >= n_points) {
-            return Err(format!("triangle refers to point {bad}, but there are {n_points}"));
-        }
-        let rows = r.f64s(n_rows)?;
-        let flat = r.f64s(n_segments.checked_mul(8).ok_or("request too large")?)?;
-        let segments: Vec<Segment> = flat
-            .chunks_exact(8)
-            .map(Segment::from_wire)
-            .collect::<Result<_, _>>()?;
-        let profile = Profile::new(segments)?;
-        if !(step > 0.0) || !u0.is_finite() {
-            return Err("step must be positive and u0 finite".into());
-        }
-        Ok(Request::DropCutter(DropCutterJob {
-            threads,
-            along_x,
-            points,
-            triangles,
-            rows,
-            count,
-            u0,
-            step,
-            profile,
-        }))
     }
+}
+
+fn parse_drop_cutter(r: &mut Reader, threads: u32, flags: u32) -> Result<DropCutterJob, String> {
+    let n_points = r.count()?;
+    let n_tris = r.count()?;
+    let n_rows = r.count()?;
+    let count = r.count()?;
+    let n_pieces = r.count()?;
+    let u0 = r.f64()?;
+    let step = r.f64()?;
+    let flat = r.f64s(n_points.checked_mul(3).ok_or("request too large")?)?;
+    let points: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let flat = r.u32s(n_tris.checked_mul(3).ok_or("request too large")?)?;
+    let triangles: Vec<[u32; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    if let Some(bad) = triangles.iter().flatten().find(|&&i| i as usize >= n_points) {
+        return Err(format!("triangle refers to point {bad}, but there are {n_points}"));
+    }
+    let rows = r.f64s(n_rows)?;
+    let profile = r.profile(n_pieces)?;
+    if !(step > 0.0) || !u0.is_finite() {
+        return Err("step must be positive and u0 finite".into());
+    }
+    Ok(DropCutterJob {
+        threads,
+        along_x: flags & 1 != 0,
+        points,
+        triangles,
+        rows,
+        count,
+        u0,
+        step,
+        profile,
+    })
+}
+
+fn parse_stock_cut(r: &mut Reader, threads: u32) -> Result<StockCutJob, String> {
+    let n_x = r.count()?;
+    let n_y = r.count()?;
+    let n_moves = r.count()?;
+    let n_pieces = r.count()?;
+    let step = r.f64()?;
+    let substep = r.f64()?;
+    let x = r.f64s(n_x)?;
+    let y = r.f64s(n_y)?;
+    let heights = r.f64s(n_x.checked_mul(n_y).ok_or("request too large")?)?;
+    let flat = r.f64s(n_moves.checked_mul(6).ok_or("request too large")?)?;
+    let moves: Vec<Move> = flat
+        .chunks_exact(6)
+        .map(|c| Move { from: [c[0], c[1], c[2]], to: [c[3], c[4], c[5]] })
+        .collect();
+    let profile = r.profile(n_pieces)?;
+    if !(step > 0.0) || !(substep > 0.0) {
+        return Err("step and substep must be positive".into());
+    }
+    if flat.iter().any(|v| !v.is_finite()) {
+        return Err("a move is not finite".into());
+    }
+    Ok(StockCutJob {
+        threads,
+        field: HeightField { x, y, step, heights },
+        moves,
+        substep,
+        profile,
+    })
 }
 
 pub fn reply_grid(count: usize, rows: usize, heights: &[f64]) -> Vec<u8> {

@@ -9,6 +9,7 @@
 
 use crate::dropcutter::{self, DropCutterJob};
 use crate::profile::{Profile, Segment};
+use crate::stock::{HeightField, Move};
 use std::os::raw::c_char;
 
 pub const CAM_KERNEL_OK: i32 = 0;
@@ -85,6 +86,67 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter(
             std::slice::from_raw_parts_mut(out, count * n_rows).copy_from_slice(&heights);
             CAM_KERNEL_OK
         }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Cuts stock (a height field seen from above) along straight moves of the tool tip.
+///
+/// * `x`, `y`: `n_x` and `n_y` cell centres, `step` apart
+/// * `heights`: `n_x * n_y` doubles, `heights[i * n_y + j]`; changed in place;
+///   `-inf` = no stock in that cell
+/// * `moves`: `6 * n_moves` doubles (from x, y, z, to x, y, z)
+/// * `substep`: largest distance between two pressed tool positions
+/// * `segments`: the tool profile as in `cam_kernel_drop_cutter`; kind 3 (hollow) is
+///   allowed here
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_stock_cut(
+    x: *const f64,
+    n_x: usize,
+    y: *const f64,
+    n_y: usize,
+    step: f64,
+    heights: *mut f64,
+    moves: *const f64,
+    n_moves: usize,
+    substep: f64,
+    segments: *const f64,
+    n_segments: usize,
+) -> i32 {
+    if x.is_null() || y.is_null() || heights.is_null() || moves.is_null() || segments.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !(step > 0.0) || !(substep > 0.0) {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let pieces: Vec<Segment> = std::slice::from_raw_parts(segments, n_segments * 8)
+            .chunks_exact(8)
+            .map(Segment::from_wire)
+            .collect::<Result<_, _>>()
+            .map_err(|_| ())?;
+        let profile = Profile::new(pieces).map_err(|_| ())?;
+        let moves: Vec<Move> = std::slice::from_raw_parts(moves, n_moves * 6)
+            .chunks_exact(6)
+            .map(|c| Move { from: [c[0], c[1], c[2]], to: [c[3], c[4], c[5]] })
+            .collect();
+        let cells = std::slice::from_raw_parts_mut(heights, n_x * n_y);
+        let mut field = HeightField {
+            x: std::slice::from_raw_parts(x, n_x).to_vec(),
+            y: std::slice::from_raw_parts(y, n_y).to_vec(),
+            step,
+            heights: cells.to_vec(),
+        };
+        field.cut(&moves, &profile, substep);
+        cells.copy_from_slice(&field.heights);
+        Ok::<(), ()>(())
+    });
+    match result {
+        Ok(Ok(())) => CAM_KERNEL_OK,
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
         Err(_) => CAM_KERNEL_INTERNAL,
     }

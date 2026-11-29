@@ -6,6 +6,7 @@
 //! * `Flat`  – a disc at constant height (the end mill, the flat of a bull-nose cutter)
 //! * `Line`  – a cone piece (chamfer cutter, taper)
 //! * `Arc`   – the lower half of a circle (ball, corner radius)
+//! * `Hollow` – the upper half of a circle (concave fillet; stock cutting only)
 //!
 //! The drop-cutter needs the profile to be convex (height grows at least linearly
 //! outwards). The addon guarantees that by replacing hollow pieces with their chord
@@ -16,6 +17,10 @@ pub enum Kind {
     Flat,
     Line,
     Arc,
+    /// The upper half of a circle: a concave fillet (corner-rounding cutter). Allowed
+    /// for cutting stock, where the true shape matters; the drop cutter needs a convex
+    /// profile and gets such pieces replaced by their chord.
+    Hollow,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +41,7 @@ impl Segment {
             0 => Kind::Flat,
             1 => Kind::Line,
             2 => Kind::Arc,
+            3 => Kind::Hollow,
             other => return Err(format!("unknown profile piece {other}")),
         };
         Ok(Segment {
@@ -65,6 +71,10 @@ impl Segment {
             Kind::Arc => {
                 let d = rho - self.centre_rho;
                 self.centre_z - (self.radius * self.radius - d * d).max(0.0).sqrt()
+            }
+            Kind::Hollow => {
+                let d = rho - self.centre_rho;
+                self.centre_z + (self.radius * self.radius - d * d).max(0.0).sqrt()
             }
         }
     }
