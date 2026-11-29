@@ -55,6 +55,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 13, 14 | `kernel/src/service.rs`, `capsules.rs` | Dauerläufer: Netz ablegen, Kapselabstände daran (Kollision Werkzeug/Halter, 3+2) |
 | Rechnung 15 | `kernel/src/coverage.rs` | Deckung der Flächenzellen durch die Kapseln einer Kugelbahn (Simultan-Vergleich) |
 | Rechnung 16 | `kernel/src/sweep.rs` | genauer Abtrag einer Kugel/Schaftstirn längs Strecken im Höhenfeld (Simultan-Vergleich) |
+| Rechnung 17 | `kernel/src/contour.rs` | Höhenlinien eines Rasterfelds (Räumen, Ringgrenze, 3D-Schruppen) – über den Dauerläufer, etwa doppelt so schnell |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |

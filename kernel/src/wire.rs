@@ -213,6 +213,20 @@
 //! Reply: grid `(nx · ny + n_points − 1) × 1` – the heights after all moves, then the
 //! volume each move took.
 //!
+//! **op 17 – contour lines of a grid field** (`src/contour.rs`). flags: bit 0 = a blocked
+//! mask follows.
+//! ```text
+//! nx         u64
+//! ny         u64
+//! level      f64
+//! xs         f64 × nx            evenly spaced
+//! ys         f64 × ny            evenly spaced
+//! field      f64 × nx × ny       field[ix * ny + iy]
+//! blocked    u8 × nx × ny        only with flag bit 0; non-zero = blocked
+//! ```
+//! Reply: grid `k × 1` – the number of lines, then per line: number of points, closed
+//! (0/1), x0, y0, x1, y1, …
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -247,6 +261,7 @@
 //! a new number. Old callers keep working with new kernels.
 
 use crate::capsules::CapsulesJob;
+use crate::contour::ContourJob;
 use crate::coverage::CoverageJob;
 use crate::sweep::SweepJob;
 use crate::dropcutter::DropCutterJob;
@@ -277,6 +292,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_CAPSULES_STORED, "capsule-distance-stored"),
     (OP_COVERAGE, "capsule-coverage"),
     (OP_SWEEP, "sweep-cut"),
+    (OP_CONTOUR, "contour-lines"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -294,6 +310,7 @@ const OP_STORE_CAPSULE_MESH: u32 = 13;
 const OP_CAPSULES_STORED: u32 = 14;
 const OP_COVERAGE: u32 = 15;
 const OP_SWEEP: u32 = 16;
+const OP_CONTOUR: u32 = 17;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -314,6 +331,7 @@ pub enum Request {
     StockMeasured(StockCutJob, Vec<bool>),
     Coverage(CoverageJob),
     Sweep(SweepJob),
+    Contour(ContourJob),
 }
 
 struct Reader<'a> {
@@ -410,6 +428,7 @@ impl Request {
             }
             OP_COVERAGE => parse_coverage(&mut r, threads).map(Request::Coverage),
             OP_SWEEP => parse_sweep(&mut r, threads, flags).map(Request::Sweep),
+            OP_CONTOUR => parse_contour(&mut r, flags).map(Request::Contour),
             OP_STORE_FIELD | OP_CUT_STORED | OP_STORE_MESH | OP_POSES_STORED | OP_STORE_CAPSULE_MESH
             | OP_CAPSULES_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
@@ -584,6 +603,21 @@ fn parse_sweep(r: &mut Reader, threads: u32, flags: u32) -> Result<SweepJob, Str
     }
     let points = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     Ok(SweepJob { threads, x, y, heights, z_from, step, points, radius, ball: flags & 1 != 0 })
+}
+
+fn parse_contour(r: &mut Reader, flags: u32) -> Result<ContourJob, String> {
+    let nx = r.count()?;
+    let ny = r.count()?;
+    let level = r.f64()?;
+    let xs = r.f64s(nx)?;
+    let ys = r.f64s(ny)?;
+    let cells = nx.checked_mul(ny).ok_or("request too large")?;
+    let field = r.f64s(cells)?;
+    let blocked = if flags & 1 != 0 { Some(r.take(cells)?.iter().map(|&b| b != 0).collect()) } else { None };
+    if !level.is_finite() || xs.iter().chain(&ys).any(|v| !v.is_finite()) {
+        return Err("level and grid lines must be finite".into());
+    }
+    Ok(ContourJob { xs, ys, field, level, blocked })
 }
 
 fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {

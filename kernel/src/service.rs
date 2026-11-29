@@ -16,7 +16,7 @@
 use crate::capsules::CapsuleBase;
 use crate::poses::PoseBase;
 use crate::stock::HeightField;
-use crate::{capsules, coverage, dropcutter, poses, raster, section, sweep, voxelbar, wire};
+use crate::{capsules, contour, coverage, dropcutter, poses, raster, section, sweep, voxelbar, wire};
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 
@@ -80,6 +80,16 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
             let volumes = sweep::run(&mut job);
             let mut values = std::mem::take(&mut job.heights);
             values.extend_from_slice(&volumes);
+            wire::reply_grid(values.len(), 1, &values)
+        }
+        Ok(wire::Request::Contour(job)) => {
+            let lines = contour::run(&job);
+            let mut values = vec![lines.len() as f64];
+            for line in &lines {
+                values.push(line.points.len() as f64);
+                values.push(line.closed as u8 as f64);
+                values.extend(line.points.iter().flatten());
+            }
             wire::reply_grid(values.len(), 1, &values)
         }
         Err(message) => wire::reply_error(&message),

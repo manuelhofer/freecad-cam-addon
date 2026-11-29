@@ -25,6 +25,7 @@ Status: twelve operations exist and the addon uses them through the bridge
 | 13, 14 | store a mesh, capsule distances to it (server mode) | `src/service.rs`, `src/capsules.rs` (`CapsuleBase`) | `netzabstand.Netz.kapseln` (collision of tool and holder, 3+2) |
 | 15 | coverage of surface cells by the capsules of a ball path | `src/coverage.rs` | `simultan_abtrag.deckung` (does a simultaneous finish leave cells uncut?) |
 | 16 | exact sweep of a ball or flat end mill through a height field | `src/sweep.rs` | `simultan_abtrag.fahren` (material, load and air of a simultaneous path) |
+| 17 | contour lines of a grid field (marching squares, chained) | `src/contour.rs` | `raeumen_bahn._hoehenlinien` (outlines of clearing, ring limit, 3D roughing) |
 
 `cam-kernel --operations` lists what a given build knows.
 

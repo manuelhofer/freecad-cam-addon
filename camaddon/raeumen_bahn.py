@@ -198,6 +198,8 @@ LAST_LANGSAMER = 0.3  # × Vorschub
 
 GLEICH = vb.GLEICH
 _WINZIG = 1e-9
+# Ab so vielen Knoten rechnet _hoehenlinien im Rechenkern (über den Dauerläufer, ~0,3 ms je Frage).
+KERN_AB_KNOTEN = 400
 # Der genaue Ring an der Wand einer Tasche auch, wo der aus dem Raster eine spitze Ecke abschneidet
 # (_genau, _Nachpruefen) – abschaltbar zum Vergleich. An Manuels Testteil lag der Ring aus dem
 # Raster in der dreieckigen Tasche (Ecken 60°) 0,72 … 1,19 mm vor der Wand statt 0,3.
@@ -639,7 +641,15 @@ _FAELLE = {
 def _hoehenlinien(feld, xs, ys, niveau, sperre=None):
     """[(punkte (m, 2), geschlossen)] – die Linien, auf denen `feld` (nx, ny) das Niveau hat;
     Marching Squares mit Interpolation auf den Zellkanten. `sperre` (nx, ny, bool): durch Zellen,
-    die eine gesperrte Ecke haben, läuft keine Linie – sie endet davor."""
+    die eine gesperrte Ecke haben, läuft keine Linie – sie endet davor. Ab KERN_AB_KNOTEN im
+    Rechenkern (Rechnung 17, dieselben Linien in derselben Reihenfolge)."""
+    if np.size(feld) >= KERN_AB_KNOTEN:
+        from . import kern
+
+        if kern.bereit():
+            linien = kern.hoehenlinien(feld, xs, ys, niveau, sperre)
+            if linien is not None:
+                return linien
     f = np.where(np.isfinite(feld), feld, np.where(feld > 0, 1e9, -1e9))
     ueber = f > niveau
     c0 = ueber[:-1, :-1]

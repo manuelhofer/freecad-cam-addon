@@ -39,6 +39,7 @@ _OP_KAPSELNETZ_ABLEGEN = 13
 _OP_KAPSELN_ABGELEGT = 14
 _OP_DECKUNG = 15
 _OP_STRECKEN_ABTRAG = 16
+_OP_HOEHENLINIEN = 17
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -764,3 +765,42 @@ def kapsel_abstaende_abgelegt(schluessel, ecken, von, nach, radien, flach, reich
         if dauer is None:
             return None
     return None
+
+
+def hoehenlinien(feld, xs, ys, niveau, sperre=None):
+    """Die Höhenlinien des Felds (nx, ny) auf dem Niveau – wie raeumen_bahn._hoehenlinien, Punkt
+    für Punkt und in derselben Reihenfolge (Rechnung 17, kernel/src/contour.rs): [(punkte (m, 2),
+    geschlossen)]. Über den Dauerläufer – das Räumen fragt oft und auch an kleinen Feldern, ein
+    Programmstart je Frage kostete mehr als die Frage. None, wenn es nicht ging."""
+    dauer = _dauerlaeufer()
+    if dauer is None:
+        return None
+    feld = np.ascontiguousarray(feld, dtype="<f8")
+    xs = np.ascontiguousarray(xs, dtype="<f8")
+    ys = np.ascontiguousarray(ys, dtype="<f8")
+    if feld.shape != (len(xs), len(ys)):
+        return None
+    teile = [
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_HOEHENLINIEN, 0, 0 if sperre is None else 1, 0),
+        struct.pack("<2Qd", len(xs), len(ys), float(niveau)),
+        xs.tobytes(),
+        ys.tobytes(),
+        feld.tobytes(),
+    ]
+    if sperre is not None:
+        teile.append(np.ascontiguousarray(sperre, dtype=np.uint8).tobytes())
+    werte = _antwort_feld(dauer.rufen(b"".join(teile)))
+    if werte is None:
+        return None
+    werte = werte[:, 0]
+    linien, k = [], 1
+    try:
+        for _ in range(int(werte[0])):
+            n, geschlossen = int(werte[k]), bool(werte[k + 1])
+            punkte = werte[k + 2 : k + 2 + 2 * n].reshape(n, 2).copy()
+            linien.append((punkte, geschlossen))
+            k += 2 + 2 * n
+    except (IndexError, ValueError):
+        return None
+    return linien if k == len(werte) else None

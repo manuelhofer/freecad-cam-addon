@@ -669,6 +669,48 @@ if kern.bereit():
             f"Strecken-Abtrag {art}: {vol_py.sum():.1f} mm³, Höhen bis {np.abs(h_k - h_py).max():.3g}"
         )
 
+# Rechnung 17: Höhenlinien – dieselben Linien, Punkte und Reihenfolge wie raeumen_bahn.
+if kern.bereit():
+    from camaddon import raeumen_bahn as rbh
+
+    zufall_h = np.random.default_rng(17)
+    hx, hy = np.linspace(-3.0, 9.0, 61), np.linspace(2.0, 11.0, 47)
+    gx_h, gy_h = np.meshgrid(hx, hy, indexing="ij")
+    glatt = np.sin(gx_h * 1.3) * np.cos(gy_h * 0.9) + 0.3 * np.sin(gx_h * gy_h * 0.2)
+    rauh = zufall_h.normal(0, 1, glatt.shape)  # viele Sattelpunkte
+    stufen = np.round(glatt * 2) / 2  # Werte genau auf dem Niveau, gleiche Ecken
+    sonder = glatt.copy()
+    sonder[5:9, 5:9], sonder[20, :], sonder[30:33, 10] = np.inf, -np.inf, np.nan
+    sperre_h = zufall_h.random(glatt.shape) < 0.03
+    vorher_ab = rbh.KERN_AB_KNOTEN
+    faelle = 0
+    for name_h, feld_h in (
+        ("glatt", glatt),
+        ("rauh", rauh),
+        ("stufen", stufen),
+        ("sonder", sonder),
+    ):
+        for niveau in (0.0, 0.5, -0.25):
+            for sp in (None, sperre_h):
+                rbh.KERN_AB_KNOTEN = 10**12
+                python_h = rbh._hoehenlinien(feld_h, hx, hy, niveau, sp)
+                im_kern_h = kern.hoehenlinien(feld_h, hx, hy, niveau, sp)
+                faelle += 1
+                gleich = (
+                    im_kern_h is not None
+                    and len(im_kern_h) == len(python_h)
+                    and all(
+                        g1 == g2 and np.array_equal(p1, p2)
+                        for (p1, g1), (p2, g2) in zip(python_h, im_kern_h, strict=True)
+                    )
+                )
+                pruefe(
+                    gleich,
+                    f"Höhenlinien {name_h} {niveau} {'mit' if sp is not None else 'ohne'} Sperre anders",
+                )
+    rbh.KERN_AB_KNOTEN = vorher_ab
+    print(f"Höhenlinien: {faelle} Fälle verglichen")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende
