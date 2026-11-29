@@ -264,6 +264,12 @@ im Hintergrund).
 (`_ueber`) das ganze, einmal abgelegte Netz – gleiche Programme, aber STL im Assistenten 122 statt 109 s:
 Der Kern rechnet dann mehr Dreiecke, als das Neuablegen kostete.
 
+**Flanke (`flanke_bahn._schneidet`) – gemessen, nicht in den Kern (2026-11-29):** 62 Rechensekunden in
+`szenario_flanke_halter`, je Stelle ein distToShape gegen einen um TOLERANZ (0,002 mm) schmaleren
+Zylinder. Am geflankten Wand liegt der Zylinder genau 0,002 mm weg – ein Netz entschiede nur mit einer
+Toleranz darunter; sonst bliebe jede Stelle unentschieden und ginge doch an OpenCascade. Ginge nur mit
+einem Abstand je Fläche (die geflankte Wand ausnehmen) – vorher prüfen, ob das die Entscheidung ändert.
+
 **Kollision je Stelle – gemessen, offen (2026-11-29):** Am Schwenkteil 49 Paare, 14 Körper, aber
 47 604 Stellen; je Stelle ~170 µs Python (Lagen der Glieder als FreeCAD-Placement, einsum über die
 Paare), zusammen ~8 Rechensekunden in Nebenrechnern. Lohnt erst als ganzes Abfahren im Kern
