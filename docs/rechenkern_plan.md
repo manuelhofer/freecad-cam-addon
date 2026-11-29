@@ -349,7 +349,7 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
 9. *Programme nachrechnen* – was die Prüfer der Postprozessoren in Python taten (NC-Text →
    Bahn → Vergleich mit dem Job). Als Rechnung im Kern gäbe es das Speicherproblem nicht.
 10. *Eigener Adaptiv-Kern* – am 11.11.2026 als mögliches späteres Vorhaben eingeordnet; am
-    2026-11-29 gefragt (er bestimmt jetzt den Takt am Testteil), Antwort: **„Später“** – erst die
+    2026-11-29 gefragt (er bestimmt jetzt den Takt am Testteil), Antwort: **„Später“** – am 2026-11-29 abends erneut gefragt (er bestimmt jetzt den Takt an Testteil und C-Ring, je ~25 Rechensekunden): **„Noch später“** – erst die
     übrigen Rechnungen (Freiwege, 3D-Schlichten, Kollision). Nicht ohne ein neues Ja beginnen.
 
 **Dazu, unabhängig von den Rechnungen**

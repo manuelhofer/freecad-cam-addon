@@ -14,8 +14,10 @@ Zeigen und Lesen, verlustfrei: 1 in = 25,4 mm, und ein halber Zoll bleibt
 0,5 in. Läuft ohne Oberfläche; das Zahlenformat für Qt baut gui_zahlen.
 """
 
+import contextlib
 import math
 import re
+import threading
 
 import FreeCAD
 
@@ -118,8 +120,28 @@ _SCHEMAS = None  # die Namen der Einheitensysteme (freecad_masssystem)
 
 
 def masssystem():
-    """Das Maßsystem, in dem das Addon zeigt: gewählt, sonst das von FreeCAD."""
+    """Das Maßsystem, in dem das Addon zeigt: gewählt, sonst das von FreeCAD – in einem Faden,
+    der es festhält (festgehalten), dieses."""
+    fest = getattr(_festgehalten, "wert", None)
+    if fest is not None:
+        return fest
     return gewaehltes_masssystem() or freecad_masssystem()
+
+
+_festgehalten = threading.local()
+
+
+@contextlib.contextmanager
+def festgehalten():
+    """Hält das Maßsystem in diesem Faden fest, solange der Block läuft: Beim Einlesen der
+    mitgelieferten Werkzeugkiste fragte es jeder Wert ab (3 Mio. Mal, je ein Lesen der Parameter:
+    5 von 41 s). Andere Fäden – das Fenster – fragen weiter jedes Mal."""
+    vorher = getattr(_festgehalten, "wert", None)
+    _festgehalten.wert = masssystem()
+    try:
+        yield
+    finally:
+        _festgehalten.wert = vorher
 
 
 def in_zoll():

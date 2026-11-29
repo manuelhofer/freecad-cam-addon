@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-40 Werkzeugkataloge ein Drittel schneller eingelesen (0.435.3)
+
+- Gemessen am Szenario Durchsicht: Fehlt der Zwischenspeicher (erster Start, Sprachwechsel, Änderung am Code der Werkzeugkiste), lesen Fenster und Nebenrechner die mitgelieferten Kataloge (11 150 Reihen) – 36 Rechensekunden, 19 davon im Fenster.
+- `einheiten.festgehalten()`: Das Maßsystem bleibt während des Einlesens in diesem Faden fest (vorher 3 Mio. Mal aus den Parametern gelesen); das Fenster fragt weiter jedes Mal.
+- `_masse_schluessel` je Größe einmal für Dubletten-Prüfung und Merken; Richtwerte in `_katalog` nur, wenn die Datei vc oder fz nicht nennt; Feldnamen der Dateien gemerkt.
+- 18,6 → 12,4 s; Reihen, Dubletten-Index und Meldungen gleich (Vergleich über repr gegen die vorige Fassung). test_einheiten, test_werkzeugkiste_datei grün.
 ## P-2026-11-29-39 Rechenkern: C-Schnittstelle für Rechnung 15 und 16, Fadenzahl wirkt (0.436.0)
 
 - `cam_kernel_capsule_coverage` und `cam_kernel_sweep_cut` in `kernel/src/ffi.rs` und `include/cam_kernel.h` – die C-Schnittstelle bietet damit alle zustandslosen Rechnungen (1–7, 15, 16), etwa für FreeCAD selbst.

@@ -31,6 +31,7 @@ from dataclasses import dataclass, field, fields, replace
 
 import FreeCAD
 
+from . import einheiten
 from . import werkstoffe as ws
 from . import werkzeuge as wz
 from . import werkzeugkiste as wk
@@ -299,13 +300,14 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
         zip(reihe.groessen, werkzeuge, fertige, strict=True), 1
     ):
         stelle_g = _Spaeter(lambda i=i: tr("wd.stelle.groesse", stelle=stelle, nummer=i))
-        grund = index.dublette(reihe, groesse, werkzeug)
+        masse = _masse_schluessel(reihe, groesse, werkzeug)  # einmal für dublette und merke
+        grund = index.dublette(reihe, groesse, werkzeug, masse)
         if grund is not None:
             pruefung.doppelt.append(
                 tr("wd.doppelt", stelle=stelle_g, name=_name(werkzeug), grund=grund)
             )
             continue
-        index.merke(reihe, groesse, werkzeug)
+        index.merke(reihe, groesse, werkzeug, masse)
         behalten.append(groesse)
         if reihe.schnittwerte and daten_g["_werte"]:
             katalogwerte[float(werkzeug.durchmesser)] = _katalog(werkzeug, daten_g["_werte"])
@@ -343,6 +345,9 @@ class _Spaeter:
         return hash(str(self))
 
 
+_FELDNAMEN = {}  # Feldname der Datei → Werkzeugfeld (_felder): immer dieselben paar Dutzend
+
+
 def _felder(daten, stelle, pruefung):
     """Die Felder einer Größe oder von `gemeinsam` als Werkzeugfelder: Zahlen geprüft, andere
     Schreibweisen (Umlaute, „auskraglaenge“) umgesetzt, Unbekanntes ausgelassen – je mit Hinweis."""
@@ -351,8 +356,12 @@ def _felder(daten, stelle, pruefung):
         pruefung.hinweise.append(tr("wd.hinweis.kein_dict", stelle=stelle))
         return ergebnis
     for feld, wert in daten.items():
-        name = str(feld).strip().lower().translate(_UMLAUTE)
-        name = _ANDERE_NAMEN.get(name, name)
+        name = _FELDNAMEN.get(feld) if isinstance(feld, str) else None
+        if name is None:
+            name = str(feld).strip().lower().translate(_UMLAUTE)
+            name = _ANDERE_NAMEN.get(name, name)
+            if isinstance(feld, str) and len(_FELDNAMEN) < 10_000:
+                _FELDNAMEN[feld] = name
         if name in ("schnittwerte", "preis_netto", "beschichtung"):
             if name == "beschichtung":
                 ergebnis[name] = str(wert).strip()
@@ -502,15 +511,19 @@ def _katalog(werkzeug, werte):
     for klasse, einsaetze in werte.items():
         hoechste = max((w["vc"] for w in einsaetze.values() if "vc" in w), default=0.0)
         for einsatz, w in einsaetze.items():
-            richtwert = wk.richtwert(werkzeug, einsatz, klasse)
             vc = w.get("vc")
+            fz = w.get("fz")
+            if fz is None and "f" in w:
+                fz = w["f"] / max(werkzeug.schneiden, 1)
+            # Der Richtwert nur, wenn die Datei vc oder fz nicht nennt (meist nennt sie beide:
+            # 800 000 Richtwerte kosteten beim Einlesen 5 s).
+            richtwert = (
+                wk.richtwert(werkzeug, einsatz, klasse) if vc is None or fz is None else None
+            )
             if vc is None:
                 vc = richtwert.vc if richtwert is not None else 0.0
                 if hoechste:
                     vc = min(vc, hoechste)
-            fz = w.get("fz")
-            if fz is None and "f" in w:
-                fz = w["f"] / max(werkzeug.schneiden, 1)
             if fz is None:
                 fz = richtwert.fz if richtwert is not None else 0.0
             ap = w.get("ap") if "ap" in w else (w["ap_d"] * d if "ap_d" in w else None)
@@ -531,14 +544,15 @@ def _artikel_schluessel(hersteller, artikel):
     return (hersteller.strip().lower(), re.sub(r"\s+", "", artikel).lower()) if artikel else None
 
 
+_MASS_FELDER = tuple(f for f in wz.ZAHLEN_FELDER if f != "auskragung")
+
+
 def _masse_schluessel(reihe, groesse, werkzeug):
     """Art, Hersteller, Marke, Beschichtung, Schneidstoff, Schneiden und alle Maße – gleich heißt:
     dasselbe Werkzeug."""
     beschichtung = str(groesse.get("_beschichtung") or reihe.gemeinsam.get("_beschichtung") or "")
     masse = tuple(
-        (feld, round(float(getattr(werkzeug, feld, 0.0) or 0.0), 4))
-        for feld in wz.ZAHLEN_FELDER
-        if feld != "auskragung"
+        (feld, round(float(getattr(werkzeug, feld, 0.0) or 0.0), 4)) for feld in _MASS_FELDER
     )
     return (
         werkzeug.art,
@@ -577,7 +591,8 @@ class _Index:
         neu.masse = {k: dict(v) for k, v in self.masse.items()}
         return neu
 
-    def merke(self, reihe, groesse, werkzeug):
+    def merke(self, reihe, groesse, werkzeug, masse=None):
+        """`masse`: _masse_schluessel, wenn schon gerechnet (beim Einlesen für dublette)."""
         schluessel = _artikel_schluessel(werkzeug.hersteller, werkzeug.artikel)
         # Wo es schon steht: (Name, Kennung) – übersetzt erst in der Meldung (_wo_text); so lässt
         # sich der Index mit den Reihen zwischenspeichern.
@@ -585,11 +600,11 @@ class _Index:
         if schluessel is not None:
             self.artikel.setdefault(schluessel, wo)
         # Je Maßsatz die Artikelnummern, unter denen er schon da ist ("" ohne Nummer).
-        self.masse.setdefault(_masse_schluessel(reihe, groesse, werkzeug), {}).setdefault(
-            schluessel[1] if schluessel else "", wo
-        )
+        if masse is None:
+            masse = _masse_schluessel(reihe, groesse, werkzeug)
+        self.masse.setdefault(masse, {}).setdefault(schluessel[1] if schluessel else "", wo)
 
-    def dublette(self, reihe, groesse, werkzeug):
+    def dublette(self, reihe, groesse, werkzeug, masse=None):
         """Der Grund, warum diese Größe schon da ist – oder None. Gleiche Maße zählen nur, wenn
         nicht beide eine Artikelnummer haben und die verschieden sind: Zwei Artikel mit gleichen
         Maßen sind zwei Produkte (Beschichtung, Geometrie, Preis); eine Größe ohne Nummer mit
@@ -599,7 +614,9 @@ class _Index:
             return tr(
                 "wd.grund.artikel", artikel=werkzeug.artikel, wo=_wo_text(self.artikel[schluessel])
             )
-        gleiche = self.masse.get(_masse_schluessel(reihe, groesse, werkzeug)) or {}
+        if masse is None:
+            masse = _masse_schluessel(reihe, groesse, werkzeug)
+        gleiche = self.masse.get(masse) or {}
         if not gleiche:
             return None
         if schluessel is None:
@@ -727,7 +744,8 @@ def _mitgelieferte():
         for name in namen:
             if not name.lower().endswith(".json"):
                 continue
-            pruefung = lesen(os.path.join(ordner, name), index=index)
+            with einheiten.festgehalten():
+                pruefung = lesen(os.path.join(ordner, name), index=index)
             for satz in pruefung.fehler + pruefung.doppelt:
                 FreeCAD.Console.PrintWarning(f"CAM-Addon: {name}: {satz}\n")
             reihen += pruefung.reihen
