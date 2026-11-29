@@ -177,7 +177,13 @@ def _waende(form):
     import FreeCAD
     import Part
 
+    from . import stl_teil
+
     stuecke = []  # [(Name, Mitte, Radius, z_unten, z_oben, Winkel)]
+    # Ein Körper aus einem STL hat nur ebene Dreiecke, keine Zylinder – nicht alle durchgehen
+    # (am Geist 68 242 Flächen bei jeder Vorschau, 2026-11-29).
+    if stl_teil.daten(form) is not None:
+        return stuecke
     for nummer, flaeche in enumerate(form.Faces):
         flaeche_ = flaeche.Surface
         if not isinstance(flaeche_, Part.Cylinder):

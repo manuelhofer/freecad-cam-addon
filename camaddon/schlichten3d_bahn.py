@@ -504,10 +504,21 @@ def laengsrichtung(form_teil, namen):
     import FreeCAD
 
     achsen, normalen = [], []
-    for name in namen:
+    # Viele Flächen auf einmal (formteile.flaechen): getElement geht je Aufruf alle Flächen durch –
+    # am Geist aus einem STL (68 242 Dreiecke) stand das Fenster beim Anlegen dreimal je 19 s
+    # (2026-11-29).
+    namen = list(namen)
+    nummern = [int(n[4:]) - 1 for n in namen if str(n).startswith("Face") and str(n)[4:].isdigit()]
+    try:
+        gefunden = ft.flaechen(form_teil, nummern)
+    except Exception:  # noqa: BLE001 – ein Netz (STL)
+        return None
+    if len(gefunden) != len(namen):
+        return None  # ein fremder Name
+    for _nummer, teil in gefunden:
         try:
-            flaeche = form_teil.getElement(name).Surface
-        except Exception:  # noqa: BLE001 – ein Netz (STL), ein fremder Name
+            flaeche = teil.Surface
+        except Exception:  # noqa: BLE001
             return None
         art = type(flaeche).__name__
         if art == "Plane":
@@ -684,10 +695,13 @@ def rinne(form_teil, namen):
 
     gewaehlt = [n for n in namen if str(n).startswith("Face")]
     zylinder = []
+    try:  # viele Flächen auf einmal (formteile.flaechen), nicht getElement je Name
+        geholt = dict(ft.flaechen(form_teil, [int(n[4:]) - 1 for n in gewaehlt]))
+    except (Exception, ValueError):  # noqa: BLE001 – ein Netz (STL), ein fremder Name
+        return None
     for name in gewaehlt:
-        try:
-            flaeche = form_teil.getElement(name)
-        except Exception:  # noqa: BLE001 – ein Netz (STL), ein fremder Name
+        flaeche = geholt.get(int(name[4:]) - 1)
+        if flaeche is None:
             return None
         if not ist_freiform(form_teil, name):
             continue  # eine ebene Fläche oben, eine Wand, eine Bohrung: gehört nicht dazu
@@ -781,12 +795,14 @@ def rinnen_lagen(form_teil, namen):
     import FreeCAD
 
     gruppen = []  # [(Achse, Punkt, Radius, [Punkte])]
-    for name in namen:
-        if not str(name).startswith("Face"):
-            continue
-        try:
-            flaeche = form_teil.getElement(name)
-        except Exception:  # noqa: BLE001
+    gesucht = [n for n in namen if str(n).startswith("Face")]
+    try:  # viele Flächen auf einmal (formteile.flaechen), nicht getElement je Name
+        geholt = dict(ft.flaechen(form_teil, [int(n[4:]) - 1 for n in gesucht]))
+    except (Exception, ValueError):  # noqa: BLE001
+        return False
+    for name in gesucht:
+        flaeche = geholt.get(int(name[4:]) - 1)
+        if flaeche is None:
             return False
         if not ist_freiform(form_teil, name):
             continue

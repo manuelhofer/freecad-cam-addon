@@ -146,7 +146,13 @@ def _ist_grund(flaeche):
 
 
 def _nuten(form):
+    from . import stl_teil
 
+    # Ein Körper aus einem STL hat nur ebene Dreiecke – keinen Grund mit zwei Rändern. Am Geist
+    # (68 242 Flächen) ging die Suche sonst bei jeder Vorschau alle durch: neunmal 3,6 s, in
+    # denen das Fenster stand (2026-11-29).
+    if stl_teil.daten(form) is not None:
+        return []
     alle = form.Faces
     ergebnis = []
     for nummer, flaeche in enumerate(alle):

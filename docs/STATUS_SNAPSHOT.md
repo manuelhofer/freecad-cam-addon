@@ -532,10 +532,10 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
-**Stand 2026-11-29 (0.431.0) – neuer Weg: Rechenkern in Rust. Wer daran weiterbaut, liest zuerst
+**Stand 2026-11-29 (0.432.0) – neuer Weg: Rechenkern in Rust. Wer daran weiterbaut, liest zuerst
 docs/rechenkern_plan.md ganz** (`kernel/`, englisch, Begründung in kernel/README.md; Brücke `camaddon/kern.py`): schwere Zahlenarbeit in einem Prozess auf allen Kernen. Die
 Hüllfläche läuft darüber (am Geist 26–49× schneller, 0,1 statt 1,8 GB); die Programme für Linux und Windows liegen bei
-(aus `.github/workflows/kernel.yml`, Herkunft in camaddon/bin/README.md). Rechnung 2 (Abtrag im Höhenfeld), 3 (Höhen des Netzes im Raster) 4 (Hüllfläche je Stellung, 4-Achs: am Geist 9–13× schneller) und 5 (Halterprüfung: 31× schneller) sind drin; die Hüllflächen rundum gehen über Rechnung 4 – Gewinde-Erkennung an STL-Körpern über Rechnung 6; Geist im 4-Achs-Assistenten 57 s statt 440 s, 5,4 GB (Rechnungen 1–12, Kern auch als Dauerläufer mit Feld und Netz; Testteil 3-Achs 101 statt 127 s, Freiwege 30 → 13 s). Als Nächstes: rechenkern_plan.md, Abschnitt 7.
+(aus `.github/workflows/kernel.yml`, Herkunft in camaddon/bin/README.md). Rechnung 2 (Abtrag im Höhenfeld), 3 (Höhen des Netzes im Raster) 4 (Hüllfläche je Stellung, 4-Achs: am Geist 9–13× schneller) und 5 (Halterprüfung: 31× schneller) sind drin; die Hüllflächen rundum gehen über Rechnung 4 – Gewinde-Erkennung an STL-Körpern über Rechnung 6; Geist im 4-Achs-Assistenten 57 s statt 440 s, an der 5-Achs-Fräse 268 statt 525 s, 5,4 GB (Rechnungen 1–12, Kern auch als Dauerläufer mit Feld und Netz; Testteil 3-Achs 101 statt 127 s, Freiwege 30 → 13 s). Als Nächstes: rechenkern_plan.md, Abschnitt 7.
 Der Workflow `pp-fehlerfrei` ist gestoppt (Manuel) – sein Skript `siemens/alle_vergleich.py` (zwölf
 Python-Prozesse, 25 GB) war die Ursache von vier der fünf Abbrüche am 28.11., nicht die FreeCAD-Läufe.
 

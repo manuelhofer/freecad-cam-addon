@@ -262,6 +262,14 @@ Punkt 4 (Rest) und 6 lohnen derzeit nicht. Der größte verbleibende Posten ist 
 (`CAMADDON_PROBEN`, `CAMADDON_AUFTRAEGE`, `CAMADDON_KERN_MITSCHRIFT`) – etwa 3+2 (`raum_material.py`),
 Simultan, Prüffenster (`restmaterial.teilradien`, braucht `nur_vorne`).
 
+**Geist an der 5-Achs-Fräse (`szenario_geist_fuenfachs`, 2026-11-29):** 525 s → 268 s (0.432.0). Gefunden
+mit Stichproben: `ringgrenze.Nachrechner.hoehe` rief `je_stellung_stueck` am Kern vorbei (über 700
+Rechensekunden) – jetzt über `_je_stellung_im_kern`. Dazu Fensterpausen ohne Kern-Bezug behoben: Schleifen
+über alle 68 242 Dreiecksflächen (`schlichten3d_bahn.laengsrichtung` mit getElement je Name: dreimal 19 s;
+`hobeln_bahn._nuten`, `ringnut_bahn._waende`, `schraege_bohrung_bahn._erkennen`: 3–4 s je Vorschau) – bei
+STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `je_stellung_stueck`,
+`zeilen_stueck` u. Ä. außerhalb von vierachs_huelle/hoehenfeld umgehen den Kern – mit grep suchen.**
+
 **Als Nächstes, in dieser Reihenfolge**
 
    Gemessen an der Rechnung selbst (Geist, 200 000 Stellungen in 20 000 Richtungen – der Fall

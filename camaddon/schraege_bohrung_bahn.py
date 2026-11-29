@@ -161,7 +161,13 @@ def _erkennen(form):
     import FreeCAD
     import Part
 
+    from . import stl_teil
+
     if not hasattr(form, "Faces"):
+        return []
+    # Ein Körper aus einem STL hat nur ebene Dreiecke, keine Zylinder – nicht alle durchgehen (am
+    # Geist 68 242 Flächen, sechsmal 3,2 s, in denen das Fenster stand; 2026-11-29).
+    if stl_teil.daten(form) is not None:
         return []
     ergebnis = []
     z_frei = _oberkante(form)

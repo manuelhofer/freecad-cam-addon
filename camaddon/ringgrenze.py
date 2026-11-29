@@ -108,9 +108,15 @@ class Nachrechner:
             return np.full(len(x), hf.KEIN_TREFFER)
         self.stellen += len(x)
         # Längs y, die Höhe z, quer x: wie eine Zeile des Rasters, je Stelle mit eigenem Versatz.
-        roh = vh.je_stellung_stueck(
-            netz, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), self.form, np.zeros(len(x)), x, y
-        )
+        # Im Rechenkern, wenn es sich lohnt (am Geist an der 5-Achs-Fräse rechnete die Grenze hier
+        # über 700 Rechensekunden in Python, 2026-11-29); nicht über je_stellung: Das verteilte
+        # sonst auf die Nebenrechner, und die Grenze rechnet oft schon in einem.
+        laengs, radial, phi = (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), np.zeros(len(x))
+        roh = None
+        if len(x) * len(netz.dreiecke) >= vh.KERN_AB_ARBEIT:
+            roh = vh._je_stellung_im_kern(netz, laengs, radial, self.form, phi, x, y)
+        if roh is None:
+            roh = vh.je_stellung_stueck(netz, laengs, radial, self.form, phi, x, y)
         return np.where(np.isfinite(roh), roh - self.hub, roh)
 
     def _ueber(self, hoch, x=None, y=None):

@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-33 geist-fuenfachs-ringgrenze-und-fensterpausen
+
+### EINGELESEN
+- Gemessen an einem weiteren Ablauf: Geist an der 5-Achs-Fräse im Assistenten „Bearbeitung“
+  (szenario_geist_fuenfachs) 525 s, Rechenzeit der Nebenrechner 1124 s, längste Fensterpause 18,7 s.
+
+### GEÄNDERT
+- **Die Ringgrenze rechnet im Kern** (`ringgrenze.Nachrechner.hoehe`): Sie rief `je_stellung_stueck` direkt,
+  am Kern vorbei – über 700 Rechensekunden am Geist. Jetzt `_je_stellung_im_kern` ab `KERN_AB_ARBEIT`.
+- **Fensterpausen behoben** (ohne Kern-Bezug): `schlichten3d_bahn.laengsrichtung`, die Rinnen- und die
+  Kehlensuche holten jede gewählte Fläche mit getElement (je Aufruf alle Flächen – quadratisch): am Geist
+  dreimal 19 s beim Anlegen; jetzt `formteile.flaechen`. `hobeln_bahn._nuten`, `ringnut_bahn._waende` und
+  `schraege_bohrung_bahn._erkennen` gingen bei jeder Vorschau alle 68 242 Dreiecksflächen durch (3–4 s): Bei
+  STL-Körpern kehren sie sofort zurück (nur ebene Dreiecke – keine Nut, kein Zylinder).
+
+### GEPRÜFT
+test_raeumen, test_schruppen3d, test_testteil, test_goldene_bahnen, test_schlichten3d, test_kehlnut,
+test_hobeln, test_ringnut, test_schraege_bohrung grün. szenario_geist_fuenfachs: 525 → 268 s, Rechenzeit der
+Nebenrechner 1124 → 577 s (vor den Fensterpausen gemessen), längste Pause 18,7 → 3,2 s.
 ## P-2026-11-29-32 plan-gemessen-was-sich-lohnt
 
 ### EINGELESEN
