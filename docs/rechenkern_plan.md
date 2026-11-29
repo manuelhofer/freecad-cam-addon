@@ -223,6 +223,12 @@ Im Mittel arbeiten 3,3 Nebenrechner zugleich, höchstens 7.
 Auftrag, der längste Weg), `voxelstange.stueck` 32 s, `werkzeugkiste_datei.vorbereiten` 31 s (nur beim
 ersten Start mit frischem Profil), `vierachs_bahn.zusammen_quer_kette` 11 s.
 
+**Stand 0.425.0 (Rechnung 7, Schranke je Sektor in Rechnung 4):** Geist 82 s (ohne Kern 440 s), 5,3 GB,
+119 Rechensekunden auf den Nebenrechnern. Größte Posten: `vierachs_vorschau.schruppen` 42 s (davon fast alles
+Wartezeit auf Rechnung 4 – viele mittelgroße Aufrufe), `werkzeugkiste_datei.vorbereiten` 24 s (nur mit
+frischem Profil, bei Nutzern zwischengespeichert), `vierachs_vorschau.schlichten` 11 s,
+`vierachs_bahn.zusammen_quer_kette` 9 s.
+
 **Als Nächstes, in dieser Reihenfolge**
 
    Gemessen an der Rechnung selbst (Geist, 200 000 Stellungen in 20 000 Richtungen – der Fall

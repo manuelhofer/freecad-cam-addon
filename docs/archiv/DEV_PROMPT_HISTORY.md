@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-18 kern-mit-voxelstange-ausgeliefert
+
+### GEÄNDERT
+- Beiliegende Programme (Lauf 46230969583) mit Rechnung 7 und der Schranke je Sektor in Rechnung 4.
+
+### GEPRÜFT
+test_kern mit dem beiliegenden Kern grün. szenario_vierachs_stl (Geist bis „Anlegen“): 82 s (vorher 105 s, ohne
+Kern 440 s), höchstens 5,3 GB, Rechenzeit der Nebenrechner 119 s (vorher 188 s); die Voxelstange kommt in der
+Liste nicht mehr vor.
 ## P-2026-11-29-17 rechenkern-voxelstange
 
 ### GEÄNDERT
