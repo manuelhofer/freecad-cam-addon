@@ -20,6 +20,7 @@ Dubletten, genau verglichen – in der Datei selbst und gegen alles, was die Kis
 Läuft ohne Oberfläche.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -692,7 +693,12 @@ def _in_den_zwischenspeicher(stand, reihen, index=None):
         # Der Stand daneben: ob der Zwischenspeicher passt, ohne ihn zu laden (beim Start).
         with open(pfad + ".stand", "w", encoding="utf-8") as datei:
             datei.write(stand)
-    except OSError as fehler:  # nur langsamer beim nächsten Mal
+    except (OSError, MemoryError) as fehler:  # nur langsamer beim nächsten Mal
+        # MemoryError: in einem Nebenrechner mit begrenztem Adressraum (Prüfläufe,
+        # CAMADDON_ARBEITER_GB) scheiterte pickle.dump am Geist – der Auftrag „vorbereiten“ mit
+        # (2026-11-29). Der Zwischenspeicher ist nur eine Abkürzung; die Reihen sind da.
+        with contextlib.suppress(OSError):
+            os.remove(pfad + ".neu")
         FreeCAD.Console.PrintLog(f"CAM-Addon: Werkzeugkiste nicht zwischengespeichert: {fehler}\n")
 
 

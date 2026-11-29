@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: four operations exist and the addon uses them through the bridge
+Status: five operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -16,6 +16,7 @@ Status: four operations exist and the addon uses them through the bridge
 | 2 | cut stock: height field cut along tool moves | `src/stock.rs` | `restmaterial.Quader.fahre_stuecke` |
 | 3 | mesh heights: top of a triangle mesh on a grid | `src/raster.rs` | `hoehenfeld.hoehen` |
 | 4 | drop cutter for free poses around a rotary axis | `src/poses.rs` | `vierachs_huelle.je_stellung` |
+| 5 | distance of capsules and flat-ended cylinders from a mesh | `src/capsules.rs` | `flanke_bahn.stoesst_an` (holder check) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -95,6 +96,8 @@ Smaller jobs, same mesh and machine:
 | the same, bull nose Ø 10 R 1 | 1.9 s | 24.9 s |
 | 200 000 poses in only 360 directions, end mill / ball / bull nose | 2.0 / 1.1 / 1.8 s | 4.7 / 1.2 / 6.0 s |
 
+| holder check: 2 000 tool positions × 3 bodies against 68 242 triangles | 1.2 s | 37.7 s (one process) |
+
 In the addon's window (4-axis assistant, the same mesh, from choosing the faces to "create",
 roughing, semi-finishing and finishing): 217 s with the kernel, 440 s without, the same
 number of worker processes; the tool paths agree (roughing move for move).
@@ -166,6 +169,16 @@ in use the mesh is filed once into a grid over (position along the bar, sideways
 position), widened by what the angle can shift an element. A pose looks only at the
 cells under its tool. See `src/poses.rs`.
 
+## Holder and shank against the part
+
+Tool holder, collet and shank are bodies along the tool axis: capsules or flat-ended
+cylinders. For each body the kernel finds the closest triangle through a 3D grid and the
+exact segment–triangle distance; for a flat-ended cylinder a sharper bound at the end
+edges keeps it from reporting contact the rounded capsule end would invent. The addon's
+Python version built, for 16 tool positions at a time, a table of all body segments ×
+all triangles in their box – 447 MB at once on a 68 000-triangle mesh – and gave up
+("undecided", counted as clear) beyond 60 000 pairs. See `src/capsules.rs`.
+
 ## Cutting stock
 
 Stock is a height field: how high material still stands above each cell of a regular
@@ -195,7 +208,7 @@ What could be built on this next (the addon's own plan and order, in German:
 
 * the comparison "stock left above the finished part" (mesh heights are there, op 3)
 * air cuts and rapid moves through material, per tool-path block
-* holder and shank against part and stock (the drop cutter with the holder's profile)
+* holder and shank against the stock left over (the part is there, op 5)
 * the remaining envelopes around a rotary axis on a grid of angles (free poses are there, op 4)
 * stock as a bar (grid along the axis × angle) and for fixed tilted tool directions
 * waterline: contour lines of the envelope – with the drop cutter this is the pair that

@@ -73,6 +73,20 @@
 //! Reply: grid `n_poses × 1`, the height of the tip along the tool axis; `-inf` where
 //! the tool touches nothing.
 //!
+//! **op 5 – capsule distances** (`capsules.rs`). flags: 0.
+//! ```text
+//! n_points   u64
+//! n_tris     u64
+//! n_segments u64
+//! reach      f64      triangles farther than this are not looked at
+//! stop       f64      a segment may stop once below this (-inf: exact)
+//! points     f64 × 3 × n_points
+//! triangles  u32 × 3 × n_tris
+//! segments   f64 × 8 × n_segments (from x, y, z, to x, y, z, radius, flat 0/1)
+//! ```
+//! Reply: grid `n_segments × 1`, the distance of each body from the mesh (negative: how
+//! deep the mesh reaches into it), at most `reach − radius`.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -102,6 +116,7 @@
 //! Numbers of operations and the layout of existing bodies never change; a new need gets
 //! a new number. Old callers keep working with new kernels.
 
+use crate::capsules::CapsulesJob;
 use crate::dropcutter::DropCutterJob;
 use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
@@ -116,11 +131,13 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_STOCK_CUT, "stock-cut"),
     (OP_MESH_HEIGHTS, "mesh-heights"),
     (OP_POSES, "dropcutter-poses"),
+    (OP_CAPSULES, "capsule-distance"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
 const OP_MESH_HEIGHTS: u32 = 3;
 const OP_POSES: u32 = 4;
+const OP_CAPSULES: u32 = 5;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -135,6 +152,7 @@ pub enum Request {
     StockCut(StockCutJob),
     MeshHeights(MeshHeightsJob),
     Poses(PosesJob),
+    Capsules(CapsulesJob),
 }
 
 struct Reader<'a> {
@@ -221,6 +239,7 @@ impl Request {
             OP_STOCK_CUT => parse_stock_cut(&mut r, threads).map(Request::StockCut),
             OP_MESH_HEIGHTS => parse_mesh_heights(&mut r, threads, flags).map(Request::MeshHeights),
             OP_POSES => parse_poses(&mut r, threads).map(Request::Poses),
+            OP_CAPSULES => parse_capsules(&mut r, threads).map(Request::Capsules),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -318,6 +337,24 @@ fn parse_poses(r: &mut Reader, threads: u32) -> Result<PosesJob, String> {
     let poses: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     let profile = r.profile(n_pieces)?;
     Ok(PosesJob { threads, points, triangles, poses, profile })
+}
+
+fn parse_capsules(r: &mut Reader, threads: u32) -> Result<CapsulesJob, String> {
+    let n_points = r.count()?;
+    let n_tris = r.count()?;
+    let n_segments = r.count()?;
+    let reach = r.f64()?;
+    let stop = r.f64()?;
+    let (points, triangles) = r.mesh(n_points, n_tris)?;
+    let flat = r.f64s(n_segments.checked_mul(8).ok_or("request too large")?)?;
+    if flat.iter().any(|v| !v.is_finite()) || !(reach > 0.0) || stop.is_nan() {
+        return Err("segments and reach must be finite, reach positive".into());
+    }
+    let segments: Vec<[f64; 8]> = flat
+        .chunks_exact(8)
+        .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
+        .collect();
+    Ok(CapsulesJob { threads, points, triangles, segments, reach, stop })
 }
 
 pub fn reply_grid(count: usize, rows: usize, heights: &[f64]) -> Vec<u8> {

@@ -103,6 +103,10 @@ def _verteilt(form, spitzen, achsen, teile):
 
     if len(spitzen) < VERTEILT_AB:
         return None
+    from . import kern
+
+    if kern.bereit():
+        return None  # hier im Rechenkern (flanke_bahn.stoesst_an) – ohne die Nebenrechner
     try:
         pool = nr.pool()
         if not pool.verfuegbar() or pool.anzahl < 2:

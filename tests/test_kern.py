@@ -277,6 +277,73 @@ if kern.pfad() is not None:
         kern.huellflaeche_stellungen = echt
     pruefe(bool(gerufen), "vierachs_huelle.je_stellung nimmt den Kern nicht")
 
+# Abstand von Kapseln und Zylindern zum Netz (netzabstand.Netz.kapseln mit zylinder_schranke; die
+# Halterprüfung flanke_bahn.stoesst_an): Kern und Python gleich.
+from camaddon import flanke_bahn as fb
+from camaddon import netzabstand as na
+
+if kern.pfad() is not None:
+    abstandsnetz = na.Netz(koerper, 0.05)
+    zufall = np.random.default_rng(23)
+    k = 400
+    von = np.column_stack(
+        [zufall.uniform(-5, 65, k), zufall.uniform(-5, 45, k), zufall.uniform(2, 30, k)]
+    )
+    richtung = zufall.normal(size=(k, 3))
+    richtung /= np.linalg.norm(richtung, axis=1)[:, None]
+    nach = von + richtung * zufall.uniform(0.0, 25.0, k)[:, None]
+    radien = zufall.uniform(0.5, 8.0, k)
+    for flach in (False, True):
+        flach_je = np.full(k, flach)
+        python = np.concatenate(
+            [
+                abstandsnetz.kapseln(
+                    von[i : i + 8], nach[i : i + 8], 12.0, radien[i : i + 8], flach_je[i : i + 8]
+                )
+                for i in range(0, k, 8)
+            ]
+        )
+        im_kern = kern.kapsel_abstaende(abstandsnetz.ecken, von, nach, radien, flach_je, 12.0)
+        if im_kern is None:
+            pruefe(False, f"Kapseln (flach {flach}): der Kern gibt nichts zurück")
+            continue
+        im_kern = im_kern - abstandsnetz.toleranz
+        beruehrt = python <= 0.0
+        pruefe(
+            int(beruehrt.sum()) > 20 and int((~beruehrt).sum()) > 20,
+            f"Kapseln (flach {flach}): Probe einseitig",
+        )
+        ab = float(np.abs(im_kern[beruehrt] - python[beruehrt]).max())
+        pruefe(
+            ab <= 1e-6,
+            f"Kapseln (flach {flach}): weicht {ab * 1000:.4f} µm ab, wo sie das Teil berühren",
+        )
+        groesser = float((im_kern - python).max())
+        pruefe(
+            groesser <= 1e-6,
+            f"Kapseln (flach {flach}): Kern bis {groesser * 1000:.4f} µm weiter weg als Python",
+        )
+    # Die Halterprüfung: dieselbe Entscheidung mit und ohne Kern.
+    spitzen = np.column_stack(
+        [zufall.uniform(0, 60, 300), zufall.uniform(0, 40, 300), zufall.uniform(5, 25, 300)]
+    )
+    achsen = np.tile([0.0, 0.0, 1.0], (300, 1))
+    teile = [(2.0, 12.0, 4.0), (12.0, 40.0, 9.0)]
+    mit = fb.stoesst_an(abstandsnetz, spitzen, achsen, teile, np.zeros(300))
+    os.environ["CAMADDON_KERN"] = "aus"
+    try:
+        ohne = fb.stoesst_an(abstandsnetz, spitzen, achsen, teile, np.zeros(300))
+    finally:
+        os.environ.pop("CAMADDON_KERN")
+        if KERN_VORHER is not None:
+            os.environ["CAMADDON_KERN"] = KERN_VORHER
+    pruefe(
+        0 < int(ohne.sum()) < 300, f"Halter: Probe einseitig ({int(ohne.sum())} von 300 stoßen an)"
+    )
+    pruefe(
+        np.array_equal(mit, ohne), f"Halter: {int((mit != ohne).sum())} Stellen anders entschieden"
+    )
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print("OK test_kern")

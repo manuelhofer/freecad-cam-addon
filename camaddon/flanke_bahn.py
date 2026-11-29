@@ -705,10 +705,36 @@ def ausgewaehlt(spitzen, schritt=HALTER_SCHRITT):
     return np.unique(np.minimum(np.searchsorted(weg, marken), len(weg) - 1))
 
 
+def _stoesst_an_im_kern(netz, spitzen, achsen, teile, weiter, reichweite):
+    """stoesst_an im Rechenkern (kern.kapsel_abstaende: alle Stellen und Körper auf einmal, ein
+    Gitter statt eines Felds Strecken × Dreiecke) – None, wenn er aus ist, fehlt oder scheitert.
+    Dieselbe Entscheidung: Abstand − Toleranz des Netzes < −HALTER_TIEFER. Am Geist legte der
+    Python-Weg je 16 Stellen ein Feld von 447 MB an, und ein Nebenrechner scheiterte daran; bei
+    mehr als PAARE_HOECHSTENS Paaren gab er „nichts entschieden“ zurück (zählte als frei) – der
+    Kern entscheidet auch dort (2026-11-29)."""
+    from . import kern
+
+    if not len(spitzen) or not kern.bereit():
+        return None
+    von = np.concatenate([spitzen + (t[0] + weiter)[:, None] * achsen for t in teile])
+    nach = np.concatenate([spitzen + (t[1] + weiter)[:, None] * achsen for t in teile])
+    radien = np.concatenate([np.full(len(spitzen), t[2]) for t in teile])
+    grenze = float(netz.toleranz) - HALTER_TIEFER
+    abstand = kern.kapsel_abstaende(
+        netz.ecken, von, nach, radien, True, reichweite, stop=grenze - 1e-9
+    )
+    if abstand is None:
+        return None
+    return (abstand.reshape(len(teile), -1) < grenze).any(axis=0)
+
+
 def stoesst_an(netz, spitzen, achsen, teile, weiter):
     """[bool] je Stelle: führt einer der Körper `teile` ins Teil (das Netz `netz`), um `weiter`
     (je Stelle) zur Spindel geschoben? Auch in einem Nebenrechner für ein Stück der Stellen."""
     reichweite = max(r for _a, _b, r in teile) + 1.0
+    im_kern = _stoesst_an_im_kern(netz, spitzen, achsen, teile, weiter, reichweite)
+    if im_kern is not None:
+        return im_kern
     ergebnis = np.zeros(len(spitzen), dtype=bool)
     for anfang in range(0, len(spitzen), HALTER_JE_ABFRAGE):
         hier = slice(anfang, anfang + HALTER_JE_ABFRAGE)

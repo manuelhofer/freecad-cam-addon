@@ -85,6 +85,22 @@ int32_t cam_kernel_drop_cutter_poses(const double *points, size_t n_points,
                                      const double *segments, size_t n_segments,
                                      uint32_t threads, double *out);
 
+/* Capsule distances: how far capsules and flat-ended cylinders (tool holder, shank) are
+ * from a triangle mesh.
+ *
+ * points, triangles   the mesh
+ * segments            8 * n_segments doubles: from x, y, z, to x, y, z, radius, flat (0/1)
+ * reach               triangles farther than this are not looked at
+ * stop                a segment may stop searching once below this (-infinity: exact)
+ * threads             worker threads, 0 = all cores
+ * out                 n_segments doubles: distance of each body from the mesh; negative
+ *                     where the mesh reaches into it; at most reach - radius */
+int32_t cam_kernel_capsule_distance(const double *points, size_t n_points,
+                                    const uint32_t *triangles, size_t n_triangles,
+                                    const double *segments, size_t n_segments,
+                                    double reach, double stop, uint32_t threads,
+                                    double *out);
+
 #ifdef __cplusplus
 }
 #endif

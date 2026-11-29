@@ -77,8 +77,21 @@ sp, ac, _a = vhalter.stellen(saetze_s, [False] * len(phi_s), LAENGS, RADIAL)
 w = fb.ausgewaehlt(sp)
 sp, ac = sp[w], ac[w]
 teile = fb.dickere_koerper(koerper, 3.0)
-verteilt = vhalter._verteilt(bund, sp, ac, teile)
+# Der Weg über die Nebenrechner – ohne den Rechenkern (mit ihm rechnet die Halterprüfung in einem
+# Prozess, flanke_bahn._stoesst_an_im_kern, und verteilt nicht).
+from camaddon import kern  # noqa: E402
+
+KERN_VORHER = os.environ.get("CAMADDON_KERN")
+os.environ["CAMADDON_KERN"] = "aus"
+try:
+    verteilt = vhalter._verteilt(bund, sp, ac, teile)
+finally:
+    os.environ.pop("CAMADDON_KERN")
+    if KERN_VORHER is not None:
+        os.environ["CAMADDON_KERN"] = KERN_VORHER
 pruefe(len(sp) >= vhalter.VERTEILT_AB and verteilt is not None, f"nicht verteilt: {len(sp)} Stellen")
+if kern.bereit():
+    pruefe(vhalter._verteilt(bund, sp, ac, teile) is None, "mit Kern trotzdem verteilt")
 if verteilt is not None:
     an_v, weiter_v = verteilt
     an_e, weiter_e = fb.noetig_weiter(na.Netz(bund, fb.HALTER_NETZ), sp, ac, teile)

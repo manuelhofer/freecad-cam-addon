@@ -25,6 +25,7 @@ _OP_HUELLFLAECHE = 1  # die Nummern der Rechnungen: kernel/src/wire.rs, OPERATIO
 _OP_ABTRAG = 2
 _OP_NETZHOEHEN = 3
 _OP_STELLUNGEN = 4
+_OP_KAPSELN = 5
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -84,6 +85,12 @@ def an():
     except ImportError:
         return pfad() is not None
     return FreeCAD.ParamGet(PARAMETER_PFAD).GetBool(EINSTELLUNG, True)
+
+
+def bereit():
+    """Ist der Kern da und an? Für Aufrufer, die je nachdem anders verteilen (die Halterprüfung
+    schickt ihre Stellen dann nicht an die Nebenrechner, sondern rechnet hier im Kern)."""
+    return pfad() is not None and an()
 
 
 def _profil(form, huelle=True):
@@ -272,4 +279,32 @@ def huellflaeche_stellungen(punkte_auv, dreiecke, form, phi, q, a, faeden=0):
     ergebnis = _rufen(
         _OP_STELLUNGEN, 0, kopf, (punkte, dreiecke, stellungen, profil), len(stellungen), 1, faeden
     )
+    return None if ergebnis is None else ergebnis[:, 0]
+
+
+def kapsel_abstaende(ecken, von, nach, radien, flach, reichweite, stop=-np.inf, faeden=0):
+    """Je Strecke (von, nach: (k, 3)) der Abstand eines Körpers um sie zum Netz (Dreiecke
+    `ecken`, (m, 3, 3)): einer Kapsel mit `radien`, mit `flach` eines Zylinders zwischen den
+    Enden – wie netzabstand.Netz.kapseln ohne die Toleranz und ohne zylinder_schranke (die hebt
+    nur positive Abstände an Stirnkanten). Negativ: so tief ragt das Netz in den Körper.
+    Höchstens reichweite − Radius. `stop`: darunter darf eine Strecke aufhören zu suchen (ja/nein-
+    Fragen). None, wenn der Kern fehlt oder scheitert."""
+    ecken = np.asarray(ecken, dtype=float).reshape(-1, 3, 3)
+    punkte = np.ascontiguousarray(ecken.reshape(-1, 3), dtype="<f8")
+    dreiecke = np.ascontiguousarray(np.arange(len(punkte)).reshape(-1, 3), dtype="<u4")
+    von = np.asarray(von, dtype=float).reshape(-1, 3)
+    nach = np.asarray(nach, dtype=float).reshape(-1, 3)
+    strecken = np.ascontiguousarray(
+        np.column_stack(
+            [von, nach, np.broadcast_to(np.asarray(radien, float), len(von)),
+             np.broadcast_to(np.asarray(flach, bool), len(von)).astype(float)]
+        ),
+        dtype="<f8",
+    )  # fmt: skip
+    if not np.isfinite(strecken).all() or not reichweite > 0:
+        return None
+    kopf = struct.pack(
+        "<3Q2d", len(punkte), len(dreiecke), len(strecken), float(reichweite), float(stop)
+    )
+    ergebnis = _rufen(_OP_KAPSELN, 0, kopf, (punkte, dreiecke, strecken), len(strecken), 1, faeden)
     return None if ergebnis is None else ergebnis[:, 0]

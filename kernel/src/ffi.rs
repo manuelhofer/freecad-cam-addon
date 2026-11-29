@@ -7,6 +7,7 @@
 //! * a panic inside the library never crosses into the caller: it becomes
 //!   `CAM_KERNEL_INTERNAL`
 
+use crate::capsules::{self, CapsulesJob};
 use crate::dropcutter::{self, DropCutterJob};
 use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
@@ -257,6 +258,67 @@ pub unsafe extern "C" fn cam_kernel_drop_cutter_poses(
     match result {
         Ok(Ok(heights)) => {
             std::slice::from_raw_parts_mut(out, n_poses).copy_from_slice(&heights);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Distance of capsules and flat-ended cylinders from a triangle mesh (collision of tool
+/// holder and shank with the part).
+///
+/// * `points`, `triangles`: the mesh
+/// * `segments`: `8 * n_segments` doubles (from x, y, z, to x, y, z, radius, flat 0/1)
+/// * `reach`: triangles farther than this are not looked at
+/// * `stop`: a segment may stop searching once its distance is below this (`-inf`: exact)
+/// * `out`: `n_segments` doubles – distance of each body from the mesh, negative where
+///   the mesh reaches into it, at most `reach - radius`
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_capsule_distance(
+    points: *const f64,
+    n_points: usize,
+    triangles: *const u32,
+    n_triangles: usize,
+    segments: *const f64,
+    n_segments: usize,
+    reach: f64,
+    stop: f64,
+    threads: u32,
+    out: *mut f64,
+) -> i32 {
+    if points.is_null() || triangles.is_null() || segments.is_null() || out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !(reach > 0.0) || stop.is_nan() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let points = std::slice::from_raw_parts(points, n_points * 3);
+        let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
+        let segments = std::slice::from_raw_parts(segments, n_segments * 8);
+        if triangles.iter().any(|&i| i as usize >= n_points) || segments.iter().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        let job = CapsulesJob {
+            threads,
+            points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            segments: segments
+                .chunks_exact(8)
+                .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
+                .collect(),
+            reach,
+            stop,
+        };
+        Ok(capsules::run(&job))
+    });
+    match result {
+        Ok(Ok(distances)) => {
+            std::slice::from_raw_parts_mut(out, n_segments).copy_from_slice(&distances);
             CAM_KERNEL_OK
         }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,

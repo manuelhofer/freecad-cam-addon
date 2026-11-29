@@ -12,6 +12,38 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-11 rechenkern-halterpruefung
+
+### EINGELESEN
+- Manuel, 2026-11-29: „haben wir jetzt was gewonnen ? und warum machst du nicht weiter ?“ – weiter nach
+  docs/rechenkern_plan.md, Abschnitt 7, Punkt 4 (Halterprüfung).
+
+### GEÄNDERT
+- **Rechnung 5 im Kern: Abstand von Kapseln und Zylindern zum Netz** (`kernel/src/capsules.rs`) – Halter, Spannzange
+  und Schaft gegen das Teil: ein 3D-Gitter der Dreiecke, genauer Abstand Strecke–Dreieck, bei Zylindern mit
+  flachen Enden die Stirnebenen und die schärfere Schranke an den Stirnkanten (wie
+  `netzabstand.zylinder_schranke`). Brücke `kern.kapsel_abstaende`, C-Schnittstelle
+  `cam_kernel_capsule_distance`, Protokoll Nummer 5.
+- **Eingehängt in die Halterprüfung** (`flanke_bahn._stoesst_an_im_kern`): alle Stellen und Körper auf einmal,
+  dieselbe Entscheidung (Abstand − Toleranz < −0,1 mm). Mit Kern verteilt `vierachs_halter` nicht mehr auf die
+  Nebenrechner. Der Python-Weg legte am Geist je 16 Stellen ein Feld von 447 MB an (ein Nebenrechner scheiterte
+  daran) und wertete mehr als 60 000 Paare als „frei“.
+- **Werkzeugdaten-Zwischenspeicher:** ein Speicherfehler beim Schreiben bricht den Auftrag nicht mehr ab
+  (`werkzeugkiste_datei._in_den_zwischenspeicher`; nur langsamer beim nächsten Start).
+- tests/test_vierachs_halter.py prüft den Weg über die Nebenrechner ohne Kern und mit Kern, dass er nicht
+  verteilt; beide Ergebnisse werden verglichen.
+
+### GEPRÜFT
+test_kern (neu: 400 Kapseln und 400 Zylinder Kern gegen Python auf 10⁻⁶ mm gleich; Halterentscheidung an 300
+Stellen gleich), test_vierachs_halter (verteilt ohne Kern und in einem Zug mit Kern: dieselben 407 von 1006
+Stellen, dieselben Längen), test_empfehlung, test_schraeg_abtrag, test_flanke, test_werkzeugkiste_datei –
+grün. `cargo test`: 12 von 12. Gemessen am Geist (68 242 Dreiecke): 2000 Stellen × 3 Körper 1,2 s statt
+37,7 s, dieselben 472 Stellen. szenario_vierachs_stl (Geist bis „Anlegen“, Aufpasser) 207 s, höchstens 7,8 GB,
+kein Speicherfehler mehr in der Halterprüfung, keine Meldung.
+
+### OFFEN
+- Die übrigen Aufrufer von `netzabstand.Netz.kapseln` (kollision.py, hinterschnitt_bahn.py) – Plan, Punkt 4.
+- Beiliegende Programme folgen aus dem GitHub-Lauf dieses Commits.
 ## P-2026-11-29-10 kern-im-nebenrechner-pool-nach-speicher
 
 ### EINGELESEN

@@ -46,14 +46,16 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 2 | `kernel/src/stock.rs` | Restmaterial als Höhenfeld, Abtrag längs gerader Wege |
 | Rechnung 3 | `kernel/src/raster.rs` | Höhen des Netzes im Raster (Oberseite des Teils je Zelle) |
 | Rechnung 4 | `kernel/src/poses.rs` | Hüllfläche für freie Stellungen rund um die Rundachse (4-Achs) |
+| Rechnung 5 | `kernel/src/capsules.rs` | Abstand von Kapseln und Zylindern (Halter, Schaft) zum Netz |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
-| Brücke | `camaddon/kern.py` | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`, `netzhoehen()`, `huellflaeche_stellungen()`; alles gibt None bei Fehlschlag |
+| Brücke | `camaddon/kern.py` | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`, `netzhoehen()`, `huellflaeche_stellungen()`, `kapsel_abstaende()`, `bereit()`; alles gibt None bei Fehlschlag |
 | Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_ARBEIT` Stellungen × Dreiecken |
+| Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern`; `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
 | Ausliefern | `scripts/kern_ausliefern.sh` | Programme aus dem GitHub-Lauf ins Addon legen (Abschnitt 5) |
@@ -197,6 +199,9 @@ Stoppuhr nachsehen, ob dort Zeit bleibt.
   `restmaterial.teilhoehen`, `teilhoehen_kanten`).
 - Rechnung 4 – Hüllfläche je Stellung, 4-Achs (`vierachs_huelle.je_stellung`): der größte
   gemessene Posten.
+- Rechnung 5 – Halterprüfung (`flanke_bahn.stoesst_an`, damit `noetig_weiter`,
+  `halter_an_stellen`, `vierachs_halter.pruefen`): am Geist 1,2 s statt 37,7 s, dieselben
+  Stellen und Längen. Mit Kern verteilt `vierachs_halter` nicht mehr auf die Nebenrechner.
 
 **Als Nächstes, in dieser Reihenfolge**
 
@@ -223,12 +228,12 @@ Stoppuhr nachsehen, ob dort Zeit bleibt.
    geht (dann nur einhängen), sonst eine Raster-Fassung, die je Richtung das Netz einmal dreht.
 3. **Die übrigen Hüllflächen rundum** – `vierachs_huelle.je_winkel`, `je_versatz`: ebenso
    Stellungen auf einem Raster.
-4. **Halterprüfung** (587 s am Geist; **als Nächstes** – im Geist-Lauf scheiterte ein
-   Nebenrechner hier an seiner Speichergrenze: `flanke_bahn.noetig_weiter` legt ein Feld
-   Stellen × alle Netzpunkte × 3 an, 447 MB in einem Stück) – `vierachs_halter.py`, dazu `wegkippen.py`,
-   `freiwege.py`: Halter und Schaft als Profil gegen das Netz – wieder Rechnung 1/4 mit einem
-   Profil, das weit nach oben geht. Vorher lesen: Notiz „Kollision messen mit
-   Job-Bibliothek“ – nur mit der Werkzeugbibliothek des Jobs nachmessen.
+4. ~~**Halterprüfung**~~ – erledigt (Rechnung 5). **Noch offen dazu:** die übrigen Aufrufer
+   von `netzabstand.Netz.kapseln` – `kollision.py` (zwei Stellen) und
+   `hinterschnitt_bahn.py` – auf `kern.kapsel_abstaende` umstellen. Achtung: Die wollen den
+   Abstand selbst (nicht nur ja/nein), Rechnung 5 liefert ihn genau so wie Python
+   (mit `zylinder_schranke`); dort `stop` auf −inf lassen. Je Stelle vorher prüfen, ob sie
+   Zeit kostet.
 5. **Rest der Stange** – `restmaterial.Stange.schnitte` (Raster a × φ) und `raum_material.py`
    (räumlicher Rest für 3+2): das Gegenstück zu Rechnung 2 rundum.
 6. **Abfragen am Feld** – `materialstand.Materialstand.hoechste_bei`, `maske_um_punkte`,
@@ -286,6 +291,10 @@ Stoppuhr nachsehen, ob dort Zeit bleibt.
   das genauso tun. Prüfen mit `pausen.txt` eines Szenarios.
 - **Der Kern muss auch im Nebenrechner laufen:** Viele Fenster rechnen ihre Vorschau als Auftrag
   in einem Nebenrechner. Eine Einhängung, die dort abschaltet, wirkt dort nie.
+- **Python gibt bei vielen Paaren auf:** `netzabstand.Netz.kapseln` sagt bei mehr als
+  `PAARE_HOECHSTENS` Paaren „nichts entschieden“ (zählt als frei). Der Kern entscheidet dort
+  wirklich – an großen Netzen kann er also mehr Anstöße finden als Python. Das ist gewollt
+  (sichere Seite); in Vergleichsprüfungen kleine Körper nehmen, sonst passt der Vergleich nicht.
 - **Programmstart:** rund 10 ms. Deshalb die Schwellen `KERN_AB_ARBEIT` und
   `KERN_AB_TEILSCHRITTE`; nie in einer Schleife je Punkt aufrufen.
 - **Ausführ-Recht:** aus einem Zip entpackt fehlt es unter Linux; `kern.pfad()` setzt es.
