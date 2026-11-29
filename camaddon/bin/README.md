@@ -9,8 +9,8 @@ CI job `.github/workflows/kernel.yml`, copied here unchanged:
 
 | File | Built by | SHA-256 |
 |---|---|---|
-| `linux-x86_64/cam-kernel` | run 46240306959, commit 02feed03 | `3954efa9a2cdcd0db1dc96ec4eab1401974372038cba05f0b0581483541c1c5a` |
-| `windows-x86_64/cam-kernel.exe` | run 46240306959, commit 02feed03 | `5a462a40ca78f91bbf812e5f7ed6150d1bda031ad5f6125e8133334fcd259363` |
+| `linux-x86_64/cam-kernel` | run 46255728065, commit d18cb162 | `063f19d5670c5c41082b879e4fef3af7ad13b8330848f8351687874625d04933` |
+| `windows-x86_64/cam-kernel.exe` | run 46255728065, commit d18cb162 | `5caf3d3cdcbac69b9ca17347bd73ce1a71ebff89a9804ccaad7ce40c5fde5617` |
 
 To update them after a change in `kernel/`: wait for the CI run of that commit, then
 `gh run download <run> -D <folder>`, copy both files here and update this table.
