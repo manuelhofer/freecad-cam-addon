@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-06 rechenkern-netzhoehen
+
+### EINGELESEN
+- Manuel, 2026-11-29: „wenn die roadmap komplett steht dann bau gerne weiter !“ – weiter nach
+  docs/rechenkern_plan.md, Abschnitt 7, Punkt A1.
+
+### GEÄNDERT
+- **Rechnung 3 im Kern: Höhen des Netzes im Raster** (`kernel/src/raster.rs`) – die Oberseite des Teils je
+  Zelle wie `hoehenfeld.hoehen`, dieselben Formeln in derselben Reihenfolge, das Raster in Bändern auf allen
+  Kernen; auch `innen` (eine Mitte auf einer Kante zählt zu keinem Dreieck). Eingehängt in `hoehenfeld.hoehen`
+  ab 1000 Dreiecken und 10 000 Zellen; `restmaterial.teilhoehen`/`teilhoehen_kanten` haben es damit von selbst.
+  Brücke `kern.netzhoehen`, C-Schnittstelle `cam_kernel_mesh_heights`, Protokoll Nummer 3.
+- Plan (docs/rechenkern_plan.md): A1 erledigt, weiter bei A2 (Vergleich Rest gegen Teil).
+
+### GEPRÜFT
+test_kern (neu: Netzhöhen Kern gegen Python, Raster schief und genau auf den Kanten, mit und ohne `innen` –
+auf 10⁻¹² mm gleich, dieselben leeren Zellen), test_materialstand, test_restmaterial, test_testteil,
+test_goldene_bahnen, test_raeumen, test_planfraesen, test_schlichten3d, test_pruefstand, test_schruppen3d,
+test_kontur – grün mit dem lokal gebauten Kern. `cargo test`: 8 von 8.
+Gemessen am Geist: Netzhöhen (552 972 Zellen) 0,03 s statt 0,08 s; Abtrag (20 298 Wege, 10,3 m, Kugel Ø 6)
+0,01 s statt 0,13 s mit Nebenrechnern, Abweichung höchstens 3 · 10⁻⁷ mm. Die Gewinne sind hier klein in
+Sekunden – beide Rechnungen waren in Python schon schnell; sie zählen, weil sie sehr oft gerufen werden.
+
+### OFFEN
+- Beiliegende Programme folgen aus dem GitHub-Lauf dieses Commits.
 ## P-2026-11-29-05 rechenkern-programme-mit-abtrag
 
 ### GEÄNDERT

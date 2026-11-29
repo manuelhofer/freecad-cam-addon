@@ -193,6 +193,44 @@ if kern.pfad() is not None:
         kern.abtragen = echt
     pruefe(bool(gerufen), "Quader.fahre_stuecke nimmt den Kern nicht")
 
+# Die Höhen des Netzes im Raster (hoehenfeld.hoehen): Kern und Python Zahl für Zahl gleich – auch
+# auf Kanten (Raster genau auf den Wänden des Körpers) und mit `innen`.
+if kern.pfad() is not None:
+    for name, (gx, gy) in {
+        "schief": (np.arange(-3.01, 63.0, 0.3), np.arange(-3.02, 43.0, 0.3)),
+        "auf den Kanten": (np.arange(-2.0, 62.5, 0.5), np.arange(-2.0, 42.5, 0.5)),
+    }.items():
+        for innen in (False, True):
+            k = kern.netzhoehen(netz, gx, gy, innen)
+            os.environ["CAMADDON_KERN"] = "aus"
+            try:
+                p = hf.hoehen(netz, gx, gy, innen)
+            finally:
+                os.environ.pop("CAMADDON_KERN")
+                if KERN_VORHER is not None:
+                    os.environ["CAMADDON_KERN"] = KERN_VORHER
+            if k is None:
+                pruefe(False, f"Netzhöhen {name}: der Kern gibt nichts zurück")
+                continue
+            gleich_leer = np.array_equal(np.isfinite(k), np.isfinite(p))
+            pruefe(gleich_leer, f"Netzhöhen {name} (innen {innen}): andere Zellen ohne Treffer")
+            if gleich_leer:
+                da = np.isfinite(k)
+                ab = float(np.abs(k[da] - p[da]).max()) if da.any() else 0.0
+                pruefe(ab <= 1e-12, f"Netzhöhen {name} (innen {innen}): weicht {ab:.3e} mm ab")
+            pruefe(bool(np.isfinite(k).any()), f"Netzhöhen {name}: kein Treffer")
+    gerufen = []
+    echt = kern.netzhoehen
+    kern.netzhoehen = lambda *a, **k: gerufen.append(1) or echt(*a, **k)
+    try:
+        hf.hoehen(netz, np.arange(-2.0, 62.5, 0.5), np.arange(-2.0, 42.5, 0.5))
+    finally:
+        kern.netzhoehen = echt
+    pruefe(
+        bool(gerufen) == (len(netz.dreiecke) >= hf.KERN_AB_DREIECKE),
+        "hoehenfeld.hoehen: Kern nicht wie erwartet",
+    )
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print("OK test_kern")

@@ -7,13 +7,14 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: two operations exist and the addon uses both through the bridge
+Status: three operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
 |---|---|---|---|
 | 1 | drop cutter: tool envelope over a triangle mesh | `src/dropcutter.rs` | `hoehenfeld.zeilen_stueck` |
 | 2 | cut stock: height field cut along tool moves | `src/stock.rs` | `restmaterial.Quader.fahre_stuecke` |
+| 3 | mesh heights: top of a triangle mesh on a grid | `src/raster.rs` | `hoehenfeld.hoehen` |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -81,6 +82,13 @@ Move the pure number work out of Python into a program that can use threads:
 | memory | 0.10 GB | 1.8 GB (the workers) |
 
 The kernel times include starting the process and passing the data through pipes.
+
+Smaller jobs, same mesh and machine:
+
+| Operation | cam-kernel | Python |
+|---|---|---|
+| cut stock: 20 298 moves (10.3 m), ball Ø 6, field 183 × 123 | 0.01 s | 0.13 s (with the worker pool) |
+| mesh heights: 552 972 cells | 0.03 s | 0.08 s |
 
 Results agree: identical for the end mill; for ball and bull nose 99.9 % of the stations
 differ by less than 0.07 µm, the largest difference is 1.9 µm. At the stations with the
@@ -165,7 +173,7 @@ easy to extend:
 What could be built on this next (the addon's own plan and order, in German:
 `docs/rechenkern_plan.md`):
 
-* heights of a mesh on a grid, and the comparison "stock left above the finished part"
+* the comparison "stock left above the finished part" (mesh heights are there, op 3)
 * air cuts and rapid moves through material, per tool-path block
 * holder and shank against part and stock (the drop cutter with the holder's profile)
 * the envelope around a rotary axis (drop cutter with the mesh turned per line)

@@ -44,12 +44,14 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Fräserprofil | `kernel/src/profile.rs` | die Stirn als Stücke (eben, gerade, Bogen, hohl) – wie `fraeserform.Form` |
 | Rechnung 1 | `kernel/src/dropcutter.rs` | Hüllfläche über einem Dreiecksnetz, je Zeile parallel |
 | Rechnung 2 | `kernel/src/stock.rs` | Restmaterial als Höhenfeld, Abtrag längs gerader Wege |
+| Rechnung 3 | `kernel/src/raster.rs` | Höhen des Netzes im Raster (Oberseite des Teils je Zelle) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
-| Brücke | `camaddon/kern.py` | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`; alles gibt None bei Fehlschlag |
+| Brücke | `camaddon/kern.py` | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`, `netzhoehen()`; alles gibt None bei Fehlschlag |
 | Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
+| Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
 | Prüfung | `tests/test_kern.py` | Kern gegen Python und gegen eine genaue Gegenprobe |
@@ -179,10 +181,10 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 
 Reihenfolge nach Nutzen für das Addon. Je Punkt steht, welcher Python-Weg ersetzt wird.
 
-**A. Restmaterial fertig machen** (Rechnung 2 ist der Anfang)
-1. *Höhen des Teils im Raster* – `restmaterial.teilhoehen`, `teilhoehen_kanten`,
-   `hoehenfeld.hoehen`: das Netz von oben abtasten. Ein Sonderfall der Hüllfläche (Fräser
-   mit Radius 0); eigene Rechnung, weil sie je Zelle statt je Zeile fragt.
+**A. Restmaterial fertig machen** (Rechnung 2 und 3 sind der Anfang; **weiter bei Punkt 2**)
+1. ~~*Höhen des Teils im Raster*~~ – **erledigt (Rechnung 3, 2026-11-29):** `hoehenfeld.hoehen`
+   läuft im Kern, Zahl für Zahl gleich wie Python; `restmaterial.teilhoehen` und
+   `teilhoehen_kanten` rufen es fünfmal je Vergleich und haben es damit von selbst.
 2. *Vergleich Rest gegen Teil* – `restmaterial.vergleiche_quader`: je Zelle Rest über dem
    Fertigteil, „im Teil“, Volumen. Danach kann die Durchsicht (`camaddon/durchsicht.py`)
    ganz im Kern messen.

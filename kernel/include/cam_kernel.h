@@ -56,6 +56,19 @@ int32_t cam_kernel_stock_cut(const double *x, size_t n_x, const double *y, size_
                              const double *moves, size_t n_moves, double substep,
                              const double *segments, size_t n_segments);
 
+/* Mesh heights: the top of a triangle mesh above every cell centre of a grid.
+ *
+ * points, triangles   the mesh as above
+ * x, y                n_x and n_y cell centres, ascending (need not be evenly spaced)
+ * inside_only         non-zero: a centre exactly on an edge counts for no triangle
+ * threads             worker threads, 0 = all cores
+ * out                 n_x * n_y doubles, out[i * n_y + j]; -infinity where no triangle
+ *                     lies above the centre */
+int32_t cam_kernel_mesh_heights(const double *points, size_t n_points,
+                                const uint32_t *triangles, size_t n_triangles,
+                                const double *x, size_t n_x, const double *y, size_t n_y,
+                                int32_t inside_only, uint32_t threads, double *out);
+
 #ifdef __cplusplus
 }
 #endif

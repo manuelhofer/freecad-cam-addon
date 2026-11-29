@@ -9,6 +9,7 @@
 
 use crate::dropcutter::{self, DropCutterJob};
 use crate::profile::{Profile, Segment};
+use crate::raster::{self, MeshHeightsJob};
 use crate::stock::{HeightField, Move};
 use std::os::raw::c_char;
 
@@ -147,6 +148,58 @@ pub unsafe extern "C" fn cam_kernel_stock_cut(
     });
     match result {
         Ok(Ok(())) => CAM_KERNEL_OK,
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Heights of a triangle mesh on a grid: the top of the mesh above every cell centre.
+///
+/// * `points`, `triangles`: the mesh as in `cam_kernel_drop_cutter`
+/// * `x`, `y`: `n_x` and `n_y` cell centres, ascending
+/// * `inside_only`: non-zero – a centre exactly on an edge counts for no triangle
+/// * `out`: `n_x * n_y` doubles, `out[i * n_y + j]`; `-inf` where no triangle is above
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_mesh_heights(
+    points: *const f64,
+    n_points: usize,
+    triangles: *const u32,
+    n_triangles: usize,
+    x: *const f64,
+    n_x: usize,
+    y: *const f64,
+    n_y: usize,
+    inside_only: i32,
+    threads: u32,
+    out: *mut f64,
+) -> i32 {
+    if points.is_null() || triangles.is_null() || x.is_null() || y.is_null() || out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let points = std::slice::from_raw_parts(points, n_points * 3);
+        let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
+        if triangles.iter().any(|&i| i as usize >= n_points) {
+            return Err(());
+        }
+        let job = MeshHeightsJob {
+            threads,
+            points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            x: std::slice::from_raw_parts(x, n_x).to_vec(),
+            y: std::slice::from_raw_parts(y, n_y).to_vec(),
+            inside_only: inside_only != 0,
+        };
+        Ok(raster::run(&job))
+    });
+    match result {
+        Ok(Ok(heights)) => {
+            std::slice::from_raw_parts_mut(out, n_x * n_y).copy_from_slice(&heights);
+            CAM_KERNEL_OK
+        }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
         Err(_) => CAM_KERNEL_INTERNAL,
     }

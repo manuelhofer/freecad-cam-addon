@@ -44,6 +44,21 @@
 //! ```
 //! Reply: grid `n_x × n_y`, the heights after cutting.
 //!
+//! **op 3 – mesh heights** (`raster.rs`). flags bit 0: a centre on an edge counts for no
+//! triangle (inside only).
+//! ```text
+//! n_points   u64
+//! n_tris     u64
+//! n_x        u64
+//! n_y        u64
+//! points     f64 × 3 × n_points
+//! triangles  u32 × 3 × n_tris
+//! x          f64 × n_x            cell centres, ascending
+//! y          f64 × n_y
+//! ```
+//! Reply: grid `n_x × n_y`, the top of the mesh above each centre; `-inf` where there is
+//! none.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -75,14 +90,20 @@
 
 use crate::dropcutter::DropCutterJob;
 use crate::profile::{Profile, Segment};
+use crate::raster::MeshHeightsJob;
 use crate::stock::{HeightField, Move};
 
 pub const MAGIC_IN: &[u8; 8] = b"CAMKERN1";
 pub const MAGIC_OUT: &[u8; 8] = b"CAMKOUT1";
 /// (number, name) of every operation this kernel knows; `cam-kernel --operations` prints it.
-pub const OPERATIONS: &[(u32, &str)] = &[(OP_DROPCUTTER, "dropcutter"), (OP_STOCK_CUT, "stock-cut")];
+pub const OPERATIONS: &[(u32, &str)] = &[
+    (OP_DROPCUTTER, "dropcutter"),
+    (OP_STOCK_CUT, "stock-cut"),
+    (OP_MESH_HEIGHTS, "mesh-heights"),
+];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
+const OP_MESH_HEIGHTS: u32 = 3;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -95,6 +116,7 @@ pub struct StockCutJob {
 pub enum Request {
     DropCutter(DropCutterJob),
     StockCut(StockCutJob),
+    MeshHeights(MeshHeightsJob),
 }
 
 struct Reader<'a> {
@@ -144,6 +166,18 @@ impl<'a> Reader<'a> {
     fn count(&mut self) -> Result<usize, String> {
         usize::try_from(self.u64()?).map_err(|_| "request too large".to_string())
     }
+    /// Points and triangles of a mesh; every triangle index is checked.
+    #[allow(clippy::type_complexity)]
+    fn mesh(&mut self, n_points: usize, n_tris: usize) -> Result<(Vec<[f64; 3]>, Vec<[u32; 3]>), String> {
+        let flat = self.f64s(n_points.checked_mul(3).ok_or("request too large")?)?;
+        let points: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+        let flat = self.u32s(n_tris.checked_mul(3).ok_or("request too large")?)?;
+        let triangles: Vec<[u32; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+        if let Some(bad) = triangles.iter().flatten().find(|&&i| i as usize >= n_points) {
+            return Err(format!("triangle refers to point {bad}, but there are {n_points}"));
+        }
+        Ok((points, triangles))
+    }
     fn profile(&mut self, pieces: usize) -> Result<Profile, String> {
         let flat = self.f64s(pieces.checked_mul(8).ok_or("request too large")?)?;
         let segments: Vec<Segment> = flat
@@ -167,6 +201,7 @@ impl Request {
         match op {
             OP_DROPCUTTER => parse_drop_cutter(&mut r, threads, flags).map(Request::DropCutter),
             OP_STOCK_CUT => parse_stock_cut(&mut r, threads).map(Request::StockCut),
+            OP_MESH_HEIGHTS => parse_mesh_heights(&mut r, threads, flags).map(Request::MeshHeights),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -180,13 +215,7 @@ fn parse_drop_cutter(r: &mut Reader, threads: u32, flags: u32) -> Result<DropCut
     let n_pieces = r.count()?;
     let u0 = r.f64()?;
     let step = r.f64()?;
-    let flat = r.f64s(n_points.checked_mul(3).ok_or("request too large")?)?;
-    let points: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-    let flat = r.u32s(n_tris.checked_mul(3).ok_or("request too large")?)?;
-    let triangles: Vec<[u32; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-    if let Some(bad) = triangles.iter().flatten().find(|&&i| i as usize >= n_points) {
-        return Err(format!("triangle refers to point {bad}, but there are {n_points}"));
-    }
+    let (points, triangles) = r.mesh(n_points, n_tris)?;
     let rows = r.f64s(n_rows)?;
     let profile = r.profile(n_pieces)?;
     if !(step > 0.0) || !u0.is_finite() {
@@ -233,6 +262,27 @@ fn parse_stock_cut(r: &mut Reader, threads: u32) -> Result<StockCutJob, String> 
         moves,
         substep,
         profile,
+    })
+}
+
+fn parse_mesh_heights(r: &mut Reader, threads: u32, flags: u32) -> Result<MeshHeightsJob, String> {
+    let n_points = r.count()?;
+    let n_tris = r.count()?;
+    let n_x = r.count()?;
+    let n_y = r.count()?;
+    let (points, triangles) = r.mesh(n_points, n_tris)?;
+    let x = r.f64s(n_x)?;
+    let y = r.f64s(n_y)?;
+    if x.windows(2).any(|w| !(w[0] <= w[1])) || y.windows(2).any(|w| !(w[0] <= w[1])) {
+        return Err("cell centres must be ascending".into());
+    }
+    Ok(MeshHeightsJob {
+        threads,
+        points,
+        triangles,
+        x,
+        y,
+        inside_only: flags & 1 != 0,
     })
 }
 

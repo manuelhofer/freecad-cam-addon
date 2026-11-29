@@ -431,6 +431,9 @@ STUECKE_JE_ARBEITER = 6
 # kostet sein Start (rund 10 ms) mehr, als er spart. Gemessen am Geist (68 242 Dreiecke, 647 592
 # Stellen): Schaft Ø 12 0,11 s statt 5,43 s mit 24 Nebenrechnern, Torus 0,29 statt 7,46 s.
 KERN_AB_ARBEIT = 2_000_000
+# hoehen() im Kern ab so vielen Dreiecken und Zellen (darunter kostet sein Start mehr).
+KERN_AB_DREIECKE = 1000
+KERN_AB_ZELLEN = 10_000
 
 
 def _je_zeile(netz, form, v_werte, u0, schritt, anzahl, laengs_x):
@@ -572,6 +575,11 @@ def hoehen(netz, x, y, innen=False):
     dreiecke = netz.dreiecke
     if not len(dreiecke) or not len(x) or not len(y):
         return z
+    if len(dreiecke) >= KERN_AB_DREIECKE and z.size >= KERN_AB_ZELLEN and kern.an():
+        # Im Rechenkern: dieselben Formeln in derselben Reihenfolge, auf allen Kernen.
+        ergebnis = kern.netzhoehen(netz, x, y, innen)
+        if ergebnis is not None:
+            return ergebnis
     p = netz.punkte
     a, b, c = p[dreiecke[:, 0]], p[dreiecke[:, 1]], p[dreiecke[:, 2]]
     v0, v1 = b - a, c - a

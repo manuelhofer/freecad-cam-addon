@@ -3,7 +3,8 @@
 //! Heavy numeric work on all cores in one process, with one copy of the data. The same
 //! code can be reached in three ways:
 //!
-//! * **from Rust** – use this crate: [`dropcutter::run`], [`stock::HeightField`]
+//! * **from Rust** – use this crate: [`dropcutter::run`], [`stock::HeightField`],
+//!   [`raster::run`]
 //! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
 //!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
 //!   static library
@@ -16,6 +17,7 @@
 pub mod dropcutter;
 pub mod ffi;
 pub mod profile;
+pub mod raster;
 pub mod stock;
 pub mod wire;
 

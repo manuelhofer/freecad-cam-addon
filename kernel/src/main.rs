@@ -7,7 +7,7 @@
 //! Exit code 0: a reply was written (the reply itself says whether it is a result or an
 //! error message). Any other exit code: the caller falls back to its Python path.
 
-use cam_kernel::{dropcutter, wire};
+use cam_kernel::{dropcutter, raster, wire};
 
 use std::io::{self, Read, Write};
 
@@ -40,6 +40,11 @@ fn main() {
             threads(job.threads);
             job.field.cut(&job.moves, &job.profile, job.substep);
             wire::reply_grid(job.field.x.len(), job.field.y.len(), &job.field.heights)
+        }
+        Ok(wire::Request::MeshHeights(job)) => {
+            threads(job.threads);
+            let heights = raster::run(&job);
+            wire::reply_grid(job.x.len(), job.y.len(), &heights)
         }
         Err(message) => wire::reply_error(&message),
     };

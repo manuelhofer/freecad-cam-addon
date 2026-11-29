@@ -23,6 +23,7 @@ _MAGIC_HIN = b"CAMKERN1"
 _MAGIC_HER = b"CAMKOUT1"
 _OP_HUELLFLAECHE = 1  # die Nummern der Rechnungen: kernel/src/wire.rs, OPERATIONS
 _OP_ABTRAG = 2
+_OP_NETZHOEHEN = 3
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -181,3 +182,18 @@ def abtragen(x, y, schritt, hoehen, von, nach, fraeser, teilschritt, faeden=0):
         "<4Q2d", len(x), len(y), len(wege), len(profil) // 8, float(schritt), float(teilschritt)
     )
     return _rufen(_OP_ABTRAG, 0, kopf, (x, y, feld, wege, profil), len(x), len(y), faeden)
+
+
+def netzhoehen(netz, x, y, innen=False, faeden=0):
+    """Die Oberseite des Netzes im Raster wie hoehenfeld.hoehen: z[i, j] über (x[i], y[j]) – das
+    höchste Dreieck, unter dem die Zellenmitte liegt; -inf, wo keins liegt. `innen`: Eine Mitte
+    genau auf einer Kante zählt zu keinem Dreieck. x und y müssen aufsteigen. None, wenn der Kern
+    fehlt oder scheitert."""
+    punkte = np.ascontiguousarray(netz.punkte, dtype="<f8")
+    dreiecke = np.ascontiguousarray(netz.dreiecke, dtype="<u4")
+    x = np.ascontiguousarray(x, dtype="<f8")
+    y = np.ascontiguousarray(y, dtype="<f8")
+    kopf = struct.pack("<4Q", len(punkte), len(dreiecke), len(x), len(y))
+    return _rufen(
+        _OP_NETZHOEHEN, 1 if innen else 0, kopf, (punkte, dreiecke, x, y), len(x), len(y), faeden
+    )
