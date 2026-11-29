@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-32 plan-gemessen-was-sich-lohnt
+
+### EINGELESEN
+- Stichproben der Läufe am Geist und am Testteil: Kollision, Hinterschnitt, Abstandsrechnung 0,2 s; Abfragen am
+  Materialstand 2,5 s am Testteil. Plan-Punkte 4 (Rest) und 6 lohnen derzeit nicht.
+
+### GEÄNDERT
+- docs/rechenkern_plan.md: Stand nach Messung; nächste Kandidaten nur nach Messung an neuen Abläufen (3+2,
+  Simultan, Prüffenster).
 ## P-2026-11-29-31 haken-rechenkern-einstellungen
 
 ### GEÄNDERT

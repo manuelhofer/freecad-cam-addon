@@ -254,6 +254,14 @@ gehaltene Feld; nur kleine Daten je Satz), oder (b) das ganze `_abfahren` samt `
 ändert. (a) zuerst; dabei auch die Hüllfläche je Stellung prüfen (Netz behalten, nicht die Gitter – die
 brauchen 275–475 MB).
 
+**Stand 0.431.0 – was sich in Manuels Abläufen noch lohnt (Stichproben 2026-11-29, Geist im
+4-Achs-Assistenten und Testteil im Assistenten „Bearbeitung“):** Kollision (`kollision.py`), Hinterschnitt
+und Abstandsrechnung kommen nicht nennenswert vor (0,2 s), die Abfragen am Materialstand 2,5 s am Testteil.
+Punkt 4 (Rest) und 6 lohnen derzeit nicht. Der größte verbleibende Posten ist FreeCADs Adaptiv-Kern
+(Punkt 10, Manuel: „später“). Vor jedem weiteren Umzug an einem neuen Teil oder Ablauf messen
+(`CAMADDON_PROBEN`, `CAMADDON_AUFTRAEGE`, `CAMADDON_KERN_MITSCHRIFT`) – etwa 3+2 (`raum_material.py`),
+Simultan, Prüffenster (`restmaterial.teilradien`, braucht `nur_vorne`).
+
 **Als Nächstes, in dieser Reihenfolge**
 
    Gemessen an der Rechnung selbst (Geist, 200 000 Stellungen in 20 000 Richtungen – der Fall
