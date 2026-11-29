@@ -13,6 +13,7 @@
 //! Framing in server mode: each request and each reply is preceded by its length as a
 //! little-endian u64. End of input ends the server.
 
+use crate::capsules::CapsuleBase;
 use crate::poses::PoseBase;
 use crate::stock::HeightField;
 use crate::{capsules, dropcutter, poses, raster, section, voxelbar, wire};
@@ -90,6 +91,8 @@ pub struct Server {
     order: VecDeque<u64>,
     meshes: HashMap<u64, PoseBase>,
     mesh_order: VecDeque<u64>,
+    capsule_meshes: HashMap<u64, CapsuleBase>,
+    capsule_order: VecDeque<u64>,
 }
 
 impl Server {
@@ -143,6 +146,26 @@ impl Server {
                     Some(b) => {
                         let heights = poses::run_on(b, &list, &profile);
                         wire::reply_grid(list.len(), 1, &heights)
+                    }
+                }
+            }
+            Some(Ok(wire::StateRequest::StoreCapsuleMesh { key, points, triangles })) => {
+                self.capsule_meshes.insert(key, capsules::base(&points, &triangles));
+                self.capsule_order.retain(|&k| k != key);
+                self.capsule_order.push_back(key);
+                while self.capsule_order.len() > MESHES_KEPT {
+                    if let Some(old) = self.capsule_order.pop_front() {
+                        self.capsule_meshes.remove(&old);
+                    }
+                }
+                wire::reply_grid(1, 1, &[key as f64])
+            }
+            Some(Ok(wire::StateRequest::CapsulesStored { key, segments, reach, stop })) => {
+                match self.capsule_meshes.get(&key) {
+                    None => wire::reply_error("unknown mesh"),
+                    Some(b) => {
+                        let distances = capsules::run_on(b, &segments, reach, stop);
+                        wire::reply_grid(segments.len(), 1, &distances)
                     }
                 }
             }

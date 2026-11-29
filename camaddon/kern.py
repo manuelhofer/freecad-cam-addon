@@ -35,6 +35,8 @@ _OP_FELD_ABLEGEN = 9
 _OP_FELD_ABTRAGEN = 10
 _OP_NETZ_ABLEGEN = 11
 _OP_STELLUNGEN_ABGELEGT = 12
+_OP_KAPSELNETZ_ABLEGEN = 13
+_OP_KAPSELN_ABGELEGT = 14
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -513,6 +515,7 @@ def _dauerlaeufer():
     except OSError:
         _dauer = None
     _netze_abgelegt.clear()  # ein neuer Dauerläufer hat noch kein Netz
+    _kapselnetze_abgelegt.clear()
     return _dauer
 
 
@@ -651,6 +654,64 @@ def _stellungen_im_dauerlaeufer(punkte, dreiecke, profil, stellungen):
         # „unknown mesh“: der Kern hat es nicht mehr (oder ist neu) – noch einmal ablegen.
         if schluessel in _netze_abgelegt:
             _netze_abgelegt.remove(schluessel)
+        dauer = _dauerlaeufer()
+        if dauer is None:
+            return None
+    return None
+
+
+_kapselnetze_abgelegt = []
+
+
+def kapsel_abstaende_abgelegt(schluessel, ecken, von, nach, radien, flach, reichweite):
+    """Wie kapsel_abstaende(), aber am Netz im Dauerläufer (Rechnung 13 und 14): Das Netz
+    (`ecken`, (m, 3, 3)) geht nur beim ersten Mal unter `schluessel` hin, danach je Abfrage nur die
+    Kapseln – für die Kollisionsprüfung, die je Stellung wenige Kapseln fragt. None, wenn es nicht
+    ging."""
+    dauer = _dauerlaeufer()
+    if dauer is None:
+        return None
+    von = np.asarray(von, dtype=float).reshape(-1, 3)
+    nach = np.asarray(nach, dtype=float).reshape(-1, 3)
+    strecken = np.ascontiguousarray(
+        np.column_stack(
+            [von, nach, np.broadcast_to(np.asarray(radien, float), len(von)),
+             np.broadcast_to(np.asarray(flach, bool), len(von)).astype(float)]
+        ),
+        dtype="<f8",
+    )  # fmt: skip
+    if not np.isfinite(strecken).all() or not reichweite > 0:
+        return None
+    frage = b"".join(
+        (
+            _MAGIC_HIN,
+            struct.pack("<4I", _OP_KAPSELN_ABGELEGT, 0, 0, 0),
+            struct.pack("<2Q2d", schluessel, len(strecken), float(reichweite), -np.inf),
+            strecken.tobytes(),
+        )
+    )
+    for _versuch in range(2):
+        if schluessel not in _kapselnetze_abgelegt:
+            punkte = np.ascontiguousarray(np.asarray(ecken, float).reshape(-1, 3), dtype="<f8")
+            dreiecke = np.ascontiguousarray(np.arange(len(punkte)).reshape(-1, 3), dtype="<u4")
+            ablegen = b"".join(
+                (
+                    _MAGIC_HIN,
+                    struct.pack("<4I", _OP_KAPSELNETZ_ABLEGEN, 0, 0, 0),
+                    struct.pack("<3Q", schluessel, len(punkte), len(dreiecke)),
+                    punkte.tobytes(),
+                    dreiecke.tobytes(),
+                )
+            )
+            if _antwort_feld(dauer.rufen(ablegen)) is None:
+                return None
+            _kapselnetze_abgelegt.append(schluessel)
+            del _kapselnetze_abgelegt[:-2]  # der Kern behält höchstens zwei (MESHES_KEPT)
+        werte = _antwort_feld(dauer.rufen(frage))
+        if werte is not None and werte.shape == (len(strecken), 1):
+            return werte[:, 0].copy()
+        if schluessel in _kapselnetze_abgelegt:
+            _kapselnetze_abgelegt.remove(schluessel)
         dauer = _dauerlaeufer()
         if dauer is None:
             return None

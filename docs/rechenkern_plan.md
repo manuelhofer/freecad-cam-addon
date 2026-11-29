@@ -52,6 +52,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 8 | `kernel/src/stock.rs`, `cut_measured` | Abtrag Stück für Stück mit Volumen je Stück (Lastmessung des Räumens) |
 | Rechnung 9, 10 | `kernel/src/service.rs` | Dauerläufer (`cam-kernel --serve`): Höhenfeld ablegen, daran Satz für Satz abtragen (Freiwege) |
 | Rechnung 11, 12 | `kernel/src/service.rs`, `poses.rs` | Dauerläufer: Netz ablegen, Stellungen daran (4-Achs-Hüllflächen) |
+| Rechnung 13, 14 | `kernel/src/service.rs`, `capsules.rs` | Dauerläufer: Netz ablegen, Kapselabstände daran (Kollision Werkzeug/Halter, 3+2) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
@@ -241,6 +242,8 @@ Gitter braucht am Geist 275–475 MB je Prozess; stattdessen bekommen dünn bese
 ohne 127 s, längste Pause 1,4 statt 4,75 s. Rechenzeit der Nebenrechner: `raeumen_bahn.variante_rechnen` 56 s
 (FreeCADs Adaptiv-Kern – nicht unser), `bearbeitung_vorschau.raeumen` 37 s, `raeumen_bahn.last_abschnitt` 37 s
 (erledigt mit Rechnung 8), `freiwege.abfahren_stueck` 30 s, `raeumen_genau` 30 s. Nach Rechnung 8: 103 s.
+
+**Kollision am Schwenkteil – erledigt mit dem Dauerläufer (0.433.0):** `netzabstand.Netz.kapseln` legt das Netz einmal im Kern ab (Rechnung 13) und fragt danach nur noch Kapseln an (Rechnung 14); vorher baute jeder Aufruf das Gitter neu. Szenario Schwenkteil 50 → 46 s, Rechensekunden 81,8 → 58,8, davon Kapseln 20,5 → 5,3 s. Gleich bis 1e-6 (test_kern).
 
 **Freiwege – erledigt mit dem Dauerläufer (0.429.0):** am Testteil 29,9 → 13,3 Rechensekunden, alle sieben
 Programme Byte für Byte gleich. Der Dauerläufer hält je Python-Prozess einen Kern offen; das Feld im Kern ist

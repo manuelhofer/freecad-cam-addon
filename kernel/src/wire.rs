@@ -162,6 +162,26 @@
 //! ```
 //! Reply: as op 4. Error "unknown mesh" when the key is not (or no longer) stored.
 //!
+//! **op 13 – store a mesh for capsules** (server mode only). flags: 0.
+//! ```text
+//! key        u64
+//! n_points   u64
+//! n_tris     u64
+//! points     f64 × 3 × n_points
+//! triangles  u32 × 3 × n_tris
+//! ```
+//! Reply: grid 1 × 1 (the key).
+//!
+//! **op 14 – capsule distances on the stored mesh** (server mode only). flags: 0.
+//! ```text
+//! key        u64
+//! n_segments u64
+//! reach      f64
+//! stop       f64
+//! segments   f64 × 8 × n_segments
+//! ```
+//! Reply: as op 5. Error "unknown mesh" when the key is not (or no longer) stored.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -220,6 +240,8 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_CUT_STORED, "cut-stored-field"),
     (OP_STORE_MESH, "store-mesh"),
     (OP_POSES_STORED, "dropcutter-poses-stored"),
+    (OP_STORE_CAPSULE_MESH, "store-capsule-mesh"),
+    (OP_CAPSULES_STORED, "capsule-distance-stored"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -233,6 +255,8 @@ const OP_STORE_FIELD: u32 = 9;
 const OP_CUT_STORED: u32 = 10;
 const OP_STORE_MESH: u32 = 11;
 const OP_POSES_STORED: u32 = 12;
+const OP_STORE_CAPSULE_MESH: u32 = 13;
+const OP_CAPSULES_STORED: u32 = 14;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -345,7 +369,8 @@ impl Request {
                 let measured = r.take(job.moves.len())?.iter().map(|&b| b != 0).collect();
                 Ok(Request::StockMeasured(job, measured))
             }
-            OP_STORE_FIELD | OP_CUT_STORED | OP_STORE_MESH | OP_POSES_STORED => Err("this operation needs the server mode (--serve)".into()),
+            OP_STORE_FIELD | OP_CUT_STORED | OP_STORE_MESH | OP_POSES_STORED | OP_STORE_CAPSULE_MESH
+            | OP_CAPSULES_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -511,6 +536,8 @@ pub enum StateRequest {
     CutStored { key: u64, moves: Vec<Move>, profile: Profile, substep: f64 },
     StoreMesh { key: u64, points: Vec<[f64; 3]>, triangles: Vec<[u32; 3]> },
     PosesStored { key: u64, poses: Vec<[f64; 3]>, profile: Profile },
+    StoreCapsuleMesh { key: u64, points: Vec<[f64; 3]>, triangles: Vec<[u32; 3]> },
+    CapsulesStored { key: u64, segments: Vec<[f64; 8]>, reach: f64, stop: f64 },
 }
 
 impl StateRequest {
@@ -521,7 +548,11 @@ impl StateRequest {
             return None;
         }
         let op = r.u32().ok()?;
-        if ![OP_STORE_FIELD, OP_CUT_STORED, OP_STORE_MESH, OP_POSES_STORED].contains(&op) {
+        let state = [
+            OP_STORE_FIELD, OP_CUT_STORED, OP_STORE_MESH, OP_POSES_STORED, OP_STORE_CAPSULE_MESH,
+            OP_CAPSULES_STORED,
+        ];
+        if !state.contains(&op) {
             return None;
         }
         let _threads = r.u32().ok()?;
@@ -531,7 +562,14 @@ impl StateRequest {
             OP_STORE_FIELD => parse_store_field(&mut r),
             OP_CUT_STORED => parse_cut_stored(&mut r),
             OP_STORE_MESH => parse_store_mesh(&mut r),
-            _ => parse_poses_stored(&mut r),
+            OP_POSES_STORED => parse_poses_stored(&mut r),
+            OP_STORE_CAPSULE_MESH => parse_store_mesh(&mut r).map(|s| match s {
+                StateRequest::StoreMesh { key, points, triangles } => {
+                    StateRequest::StoreCapsuleMesh { key, points, triangles }
+                }
+                other => other,
+            }),
+            _ => parse_capsules_stored(&mut r),
         })
     }
 }
@@ -572,6 +610,22 @@ fn parse_poses_stored(r: &mut Reader) -> Result<StateRequest, String> {
     let poses = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     let profile = r.profile(n_pieces)?;
     Ok(StateRequest::PosesStored { key, poses, profile })
+}
+
+fn parse_capsules_stored(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let n_segments = r.count()?;
+    let reach = r.f64()?;
+    let stop = r.f64()?;
+    let flat = r.f64s(n_segments.checked_mul(8).ok_or("request too large")?)?;
+    if flat.iter().any(|v| !v.is_finite()) || !(reach > 0.0) || stop.is_nan() {
+        return Err("segments and reach must be finite, reach positive".into());
+    }
+    let segments = flat
+        .chunks_exact(8)
+        .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
+        .collect();
+    Ok(StateRequest::CapsulesStored { key, segments, reach, stop })
 }
 
 fn parse_cut_stored(r: &mut Reader) -> Result<StateRequest, String> {

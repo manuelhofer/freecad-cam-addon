@@ -524,15 +524,31 @@ if kern.pfad() is not None:
     radien = zufall.uniform(0.5, 8.0, k)
     for flach in (False, True):
         flach_je = np.full(k, flach)
-        python = np.concatenate(
-            [
-                abstandsnetz.kapseln(
-                    von[i : i + 8], nach[i : i + 8], 12.0, radien[i : i + 8], flach_je[i : i + 8]
-                )
-                for i in range(0, k, 8)
-            ]
-        )
+        os.environ["CAMADDON_KERN"] = "aus"  # kapseln() fragt sonst selbst den Kern
+        try:
+            python = np.concatenate(
+                [
+                    abstandsnetz.kapseln(
+                        von[i : i + 8],
+                        nach[i : i + 8],
+                        12.0,
+                        radien[i : i + 8],
+                        flach_je[i : i + 8],
+                    )
+                    for i in range(0, k, 8)
+                ]
+            )
+        finally:
+            os.environ.pop("CAMADDON_KERN")
+            if KERN_VORHER is not None:
+                os.environ["CAMADDON_KERN"] = KERN_VORHER
         im_kern = kern.kapsel_abstaende(abstandsnetz.ecken, von, nach, radien, flach_je, 12.0)
+        # Dasselbe über den Dauerläufer (Rechnung 13/14, kapseln() selbst): gleich wie Python.
+        abgelegt = abstandsnetz.kapseln(von, nach, 12.0, radien, flach_je)
+        pruefe(
+            float(np.abs(abgelegt - python).max()) <= 1e-6,
+            f"Kapseln (flach {flach}) im Dauerläufer: weicht {float(np.abs(abgelegt - python).max()):.2e} ab",
+        )
         if im_kern is None:
             pruefe(False, f"Kapseln (flach {flach}): der Kern gibt nichts zurück")
             continue

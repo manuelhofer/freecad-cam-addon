@@ -22,6 +22,7 @@ Status: twelve operations exist and the addon uses them through the bridge
 | 8 | stock cut move by move, removed volume per move | `src/stock.rs` (`cut_measured`) | `raeumen_bahn._last_volumen` (load of a clearing path) |
 | 9, 10 | store a height field, cut it move by move (server mode) | `src/service.rs` | `freiwege._abfahren` (free-move check) |
 | 11, 12 | store a mesh, poses on it (server mode) | `src/service.rs`, `src/poses.rs` (`PoseBase`) | `vierachs_huelle.je_stellung` and the envelopes around the axis |
+| 13, 14 | store a mesh, capsule distances to it (server mode) | `src/service.rs`, `src/capsules.rs` (`CapsuleBase`) | `netzabstand.Netz.kapseln` (collision of tool and holder, 3+2) |
 
 `cam-kernel --operations` lists what a given build knows.
 

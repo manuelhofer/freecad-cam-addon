@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-34 Kollision im Dauerlaeufer: Netz einmal ablegen, Kapseln daran (0.433.0)
+
+- Rechenkern: neue Rechnungen 13 (Kapselnetz ablegen) und 14 (Kapselabstände am abgelegten Netz); `capsules.rs` getrennt in `CapsuleBase` (Netz und Gitter) und `run_on`.
+- `netzabstand.Netz.kapseln` nutzt ab 2000 Dreiecken den Dauerläufer; Schlüssel aus den Ecken, Python bleibt Rückfall.
+- Gemessen am Szenario Schwenkteil: 50 → 46 s, Kapseln 20,5 → 5,3 Rechensekunden.
+- Prüfung: test_kern vergleicht Python-Weg (Kern aus) mit dem Dauerläufer bis 1e-6; test_kollision grün.
 ## P-2026-11-29-33 geist-fuenfachs-ringgrenze-und-fensterpausen
 
 ### EINGELESEN

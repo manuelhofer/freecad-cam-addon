@@ -21,6 +21,8 @@ STAPEL = 4096  # so viele Paare (Strecke, Dreieck) rechnet `kapseln` höchstens 
 STAPEL_ERSTER = 256  # der erste Stapel (die nächsten Paare) – oft entscheidet er schon
 # Mehr Paare als das: zu teuer, die Abfrage gibt auf (die Kollision fragt dann OpenCascade).
 PAARE_HOECHSTENS = 60000
+# Ab so vielen Dreiecken fragt kapseln() den Rechenkern (darunter ist Python schnell genug).
+KERN_AB_DREIECKE = 2000
 # So viele Paare (Dreieck, Dreieck) rechnet `zu_dreiecken` je Stapel genau – am Geist gegen den
 # Revolver am schnellsten (64: 18 ms, 256: 14 ms, 1024: 15 ms je Abfrage).
 STAPEL_DREIECKE = 256
@@ -133,6 +135,26 @@ class Netz:
         lauf = np.arange(int(laengen.sum())) - np.repeat(np.cumsum(laengen) - laengen, laengen)
         return self.index[np.repeat(anfang, laengen) + lauf]
 
+    def _kapseln_im_kern(self, von, nach, reichweite, radien, flach):
+        """kapseln() im Rechenkern (Rechnung 13/14 im Dauerläufer: das Netz einmal, je Abfrage nur
+        die Kapseln) – ohne die Toleranz; None ohne Kern oder bei kleinem Netz. Am Schwenkteil
+        kosteten die Abfragen der Kollisionsprüfung in Python 25 Rechensekunden (2026-11-29)."""
+        if not len(von) or len(self.ecken) < KERN_AB_DREIECKE:
+            return None
+        from . import kern
+
+        if not kern.bereit():
+            return None
+        schluessel = getattr(self, "_kern_schluessel", None)
+        if schluessel is None:
+            import hashlib
+
+            h = hashlib.blake2b(np.ascontiguousarray(self.ecken).tobytes(), digest_size=7)
+            schluessel = self._kern_schluessel = int.from_bytes(h.digest(), "little")
+        return kern.kapsel_abstaende_abgelegt(
+            schluessel, self.ecken, von, nach, radien, flach, reichweite
+        )
+
     def kapseln(self, von, nach, reichweite=None, radien=None, flach=None):
         """Je Strecke (von, nach: (k, 3)): so weit ist sie mindestens von der Oberfläche
         entfernt – wie `abstand`, für Strecken statt Punkte. Mit `radien` (k,) je Strecke der
@@ -146,7 +168,11 @@ class Netz:
         k = len(von)
         reichweite = self.zelle if reichweite is None else float(reichweite)
         radien = np.zeros(k) if radien is None else np.asarray(radien, dtype=np.float64)
+        radien = np.broadcast_to(radien, (k,)).astype(np.float64)
         flach = np.zeros(k, dtype=bool) if flach is None else np.asarray(flach, dtype=bool)
+        im_kern = self._kapseln_im_kern(von, nach, reichweite, radien, flach)
+        if im_kern is not None:
+            return im_kern - self.toleranz
         ergebnis = np.full(k, reichweite) - radien
         if k == 0 or len(self.ecken) == 0:
             return ergebnis - self.toleranz

@@ -302,12 +302,20 @@ fn box_gap(a_lo: V, a_hi: V, b_lo: V, b_hi: V) -> f64 {
     s.sqrt()
 }
 
-/// One value per segment.
-pub fn run(job: &CapsulesJob) -> Vec<f64> {
-    let corners: Vec<[V; 3]> = job
-        .triangles
+/// A triangle mesh prepared for capsule queries: corners, boxes and the grid. Owned, so
+/// that the server mode can keep it between requests (op 13, `service.rs`) – the collision
+/// check asks a few bodies per tool position, many positions in a row.
+pub struct CapsuleBase {
+    corners: Vec<[V; 3]>,
+    boxes: Vec<(V, V)>,
+    grid: Option<Grid>,
+}
+
+/// The base of a mesh for capsule queries.
+pub fn base(points: &[[f64; 3]], triangles: &[[u32; 3]]) -> CapsuleBase {
+    let corners: Vec<[V; 3]> = triangles
         .iter()
-        .map(|t| [job.points[t[0] as usize], job.points[t[1] as usize], job.points[t[2] as usize]])
+        .map(|t| [points[t[0] as usize], points[t[1] as usize], points[t[2] as usize]])
         .collect();
     let boxes: Vec<(V, V)> = corners
         .iter()
@@ -317,12 +325,24 @@ pub fn run(job: &CapsulesJob) -> Vec<f64> {
             (lo, hi)
         })
         .collect();
-    if corners.is_empty() {
-        return job.segments.iter().map(|s| job.reach - s[6]).collect();
-    }
-    let grid = build(&boxes);
+    let grid = if corners.is_empty() { None } else { Some(build(&boxes)) };
+    CapsuleBase { corners, boxes, grid }
+}
+
+/// One value per segment.
+pub fn run(job: &CapsulesJob) -> Vec<f64> {
+    run_on(&base(&job.points, &job.triangles), &job.segments, job.reach, job.stop)
+}
+
+/// One value per segment, on a base that may be kept between requests.
+pub fn run_on(base: &CapsuleBase, segments: &[[f64; 8]], reach: f64, stop: f64) -> Vec<f64> {
+    let (corners, boxes) = (&base.corners, &base.boxes);
+    let grid = match &base.grid {
+        None => return segments.iter().map(|s| reach - s[6]).collect(),
+        Some(g) => g,
+    };
     let m = corners.len();
-    job.segments
+    segments
         .par_iter()
         .map_init(
             || (vec![0u32; m], 0u32),
@@ -333,14 +353,14 @@ pub fn run(job: &CapsulesJob) -> Vec<f64> {
                     *stamp = 1;
                 }
                 let (p0, p1, radius, flat) = ([s[0], s[1], s[2]], [s[3], s[4], s[5]], s[6], s[7] != 0.0);
-                let mut best = job.reach - radius;
+                let mut best = reach - radius;
                 let seg_lo = [0, 1, 2].map(|k| p0[k].min(p1[k]));
                 let seg_hi = [0, 1, 2].map(|k| p0[k].max(p1[k]));
                 let axis = sub(p1, p0);
                 let length = norm(axis);
                 let unit = if length > 1e-12 { scale(axis, 1.0 / length) } else { [0.0; 3] };
-                let lo = [0, 1, 2].map(|k| grid.index([seg_lo[k] - job.reach; 3], k));
-                let hi = [0, 1, 2].map(|k| grid.index([seg_hi[k] + job.reach; 3], k));
+                let lo = [0, 1, 2].map(|k| grid.index([seg_lo[k] - reach; 3], k));
+                let hi = [0, 1, 2].map(|k| grid.index([seg_hi[k] + reach; 3], k));
                 'cells: for i in lo[0]..=hi[0] {
                     for j in lo[1]..=hi[1] {
                         for k in lo[2]..=hi[2] {
@@ -352,7 +372,7 @@ pub fn run(job: &CapsulesJob) -> Vec<f64> {
                                 }
                                 seen[t] = *stamp;
                                 let gap = box_gap(seg_lo, seg_hi, boxes[t].0, boxes[t].1);
-                                if gap >= job.reach || gap - radius >= best {
+                                if gap >= reach || gap - radius >= best {
                                     continue;
                                 }
                                 let [a, b, cc] = corners[t];
@@ -374,7 +394,7 @@ pub fn run(job: &CapsulesJob) -> Vec<f64> {
                                 }
                                 if d < best {
                                     best = d;
-                                    if best < job.stop {
+                                    if best < stop {
                                         break 'cells;
                                     }
                                 }
