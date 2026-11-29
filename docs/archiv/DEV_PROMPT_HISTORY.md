@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-22 kern-ausgeliefert-geist-60s
+
+### GEÄNDERT
+- Beiliegende Programme mit der Gitter-Schwelle nach Fräsergröße (scripts/kern_ausliefern.sh).
+
+### GEPRÜFT
+test_kern mit dem beiliegenden Kern grün. Geist bis „Anlegen“ 60 s (ohne Kern 440 s).
 ## P-2026-11-29-21 kern-gitter-schwelle-nach-fraesergroesse
 
 ### GEÄNDERT
