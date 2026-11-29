@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-16 kern-stellungen-schranke-je-sektor
+
+### EINGELESEN
+- Messung der Schruppvorschau am Geist (Stichproben der Aufrufstapel): 90 % der 63 s wartet sie auf den Kern;
+  196 Aufrufe von Rechnung 4. Eine einzelne Anfrage – Hülle eines flachen Körpers mit Radius 32 mm, 135 360
+  Stellungen – brauchte auch allein 12 s: Fast das ganze Teil liegt unter so einem Körper, jede Stellung las
+  fast jedes Element.
+- Werkzeuge zum Messen, bleiben drin: `CAMADDON_KERN_MITSCHRIFT=<Datei>` (je Aufruf Rechnung, Bytes, Sekunden),
+  `CAMADDON_KERN_ANFRAGEN=<Ordner>` (Anfragen über 0,5 s als Datei zum Nachspielen).
+
+### GEÄNDERT
+- **Rechnung 4: Schranke je Richtungssektor** (`kernel/src/poses.rs`): 60 Sektoren über die volle Drehung; je
+  Sektor und Element eine obere Schranke, wie hoch es aus diesem Blickwinkel reichen kann; die Zellen danach
+  sortiert, eine Stellung hört auf, eine Zelle zu lesen, sobald die Schranke unter ihrem besten Treffer liegt.
+
+### GEPRÜFT
+33 im Geist-Lauf gespeicherte langsame Anfragen allein abgespielt: zusammen 33,8 → 9,8 s, die große 12,1 →
+0,8 s, alle Antworten Byte für Byte gleich. test_kern, test_vierachs_huelle grün; `cargo test` 13 von 13.
+
+### OFFEN
+- Beiliegende Programme folgen aus dem GitHub-Lauf dieses Commits; danach Geist neu messen.
 ## P-2026-11-29-15 kern-schnitt-ausgeliefert-vorwaermen
 
 ### GEÄNDERT

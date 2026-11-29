@@ -11,11 +11,13 @@ Fehlt der Kern für dieses System oder scheitert er, gibt jede Funktion hier Non
 Aufrufer rechnet dann wie bisher in Python. Der Kern ist ein Beschleuniger, keine Voraussetzung.
 """
 
+import contextlib
 import os
 import platform
 import struct
 import subprocess
 import sys
+import time
 
 import numpy as np
 
@@ -164,6 +166,22 @@ def _ausfuehren(programm, anfrage):
     return prozess.returncode, ergebnis.get("aus", b"")
 
 
+def _mitschreiben(rechnung, groesse, dauer, anfrage=None):
+    """Mit CAMADDON_KERN_MITSCHRIFT=<Datei>: je Aufruf eine Zeile – Rechnung, Bytes der Anfrage,
+    Sekunden. Zum Messen, wo der Kern seine Zeit verbringt. Mit CAMADDON_KERN_ANFRAGEN=<Ordner>
+    dazu jede Anfrage, die länger als 0,5 s brauchte, als Datei – zum Nachspielen allein
+    (`cam-kernel < datei`)."""
+    pfad = os.environ.get("CAMADDON_KERN_MITSCHRIFT")
+    if pfad:
+        with contextlib.suppress(OSError), open(pfad, "a", encoding="utf-8") as datei:
+            datei.write(f"{os.getpid()} {rechnung} {groesse} {dauer:.4f}\n")
+    ordner = os.environ.get("CAMADDON_KERN_ANFRAGEN")
+    if ordner and anfrage is not None and dauer > 0.5:
+        name = f"anfrage_{rechnung}_{os.getpid()}_{time.monotonic_ns()}_{dauer:.2f}s.bin"
+        with contextlib.suppress(OSError), open(os.path.join(ordner, name), "wb") as datei:
+            datei.write(anfrage)
+
+
 def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     """Eine Anfrage an den Kern: die Nummer der Rechnung, ihre Schalter, ihr Kopf (schon
     gepackt) und ihre Felder (numpy, in der Reihenfolge des Protokolls – kernel/src/wire.rs).
@@ -178,10 +196,12 @@ def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
         (_MAGIC_HIN, struct.pack("<4I", rechnung, int(faeden), schalter, 0), kopf)
         + tuple(feld.tobytes() for feld in felder)
     )
+    beginn = time.monotonic()
     try:
         rueckgabe, antwort = _ausfuehren(programm, anfrage)
     except OSError:
         return None
+    _mitschreiben(rechnung, len(anfrage), time.monotonic() - beginn, anfrage)
     if rueckgabe != 0 or len(antwort) < 12 or antwort[:8] != _MAGIC_HER:
         return None
     if struct.unpack_from("<I", antwort, 8)[0] != 0:
