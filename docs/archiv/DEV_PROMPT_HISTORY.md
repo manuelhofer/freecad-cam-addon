@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-24 kern-mit-lastmessung-ausgeliefert
+
+### GEÄNDERT
+- Beiliegende Programme mit Rechnung 8 (Lastmessung des Räumens) – eingelegt mit scripts/kern_ausliefern.sh.
+
+### GEPRÜFT
+test_kern mit dem beiliegenden Kern grün.
 ## P-2026-11-29-23 rechenkern-lastmessung
 
 ### EINGELESEN
