@@ -1,0 +1,135 @@
+# cam-kernel
+
+A small native program that does the heavy number work of the FreeCAD CAM addon:
+one process, all CPU cores, one copy of the data in memory.
+
+It is written in Rust. The addon itself stays a Python addon; it starts this program,
+hands it numbers and gets numbers back. If the program is missing for a platform, the
+addon computes the same thing in Python as before, only slower.
+
+Status: **first experiment**. One operation exists (the drop cutter). Nothing in the
+addon calls it yet; `camaddon/kern.py` is the bridge that will.
+
+## Why this exists
+
+### The problem
+
+FreeCAD talks to addons through Python, and a Python program computes on one core at a
+time. The interpreter has a single global lock (the GIL): only the thread holding it may
+run Python code. That was a reasonable design in 1991 and is the reason Python cannot
+use a modern CPU on its own.
+
+The addon worked around it in two ways:
+
+1. **numpy** – array maths in C. Fast, but still one core for most operations, and the
+   algorithms have to be bent into array form ("spread every triangle onto the stations
+   it can reach, in blocks of 8192 pairs"), which makes them hard to read and to change.
+2. **A pool of FreeCADCmd processes** (`camaddon/nebenrechner.py`) – one full FreeCAD
+   per core. Every process has its own copy of the mesh and of FreeCAD itself. On a
+   24-thread machine that is 24 FreeCAD processes holding 1.5–2 GB together before any
+   work starts, plus the cost of sending the data to each of them.
+
+On 2026-11-28 a helper script that followed the same pattern (twelve Python processes,
+each loading the whole data set) used 25 GB within 20 seconds; the system's memory
+watchdog killed the whole desktop session four times that day. The root cause is not
+that script: it is that "use all cores" in Python always means "hold everything in
+memory several times".
+
+### The decision
+
+Move the pure number work out of Python into a program that can use threads:
+
+* **One process, shared memory.** All cores read the same mesh. Nothing is copied,
+  nothing is sent between processes.
+* **Plain algorithms.** A loop over lines, a loop over triangles. No array gymnastics.
+* **Not tied to FreeCAD's Python.** It is a separate executable, not a Python extension
+  module, so it does not have to match the Python version of each FreeCAD build. One
+  build per operating system is enough.
+* **Optional.** The Python path stays. A platform without a build of the kernel loses
+  speed, not function.
+
+### Measured (2026-11-29, 12 cores / 24 threads, mesh of 68 242 triangles, 647 592 stations)
+
+| Tool | cam-kernel | Python + 24 FreeCADCmd workers |
+|---|---|---|
+| end mill Ø 12 | 0.11 s | 5.43 s |
+| ball Ø 6 | 0.27 s | 0.46 s |
+| bull nose Ø 10 R 1 | 0.29 s | 7.46 s |
+| memory | 0.10 GB | 1.8 GB (the workers) |
+
+The kernel times include starting the process and passing the data through pipes.
+
+Results agree: identical for the end mill; for ball and bull nose 99.9 % of the stations
+differ by less than 0.07 µm, the largest difference is 1.9 µm. At the stations with the
+largest difference an independent brute-force check (dense sampling of the triangles)
+shows the Python result slightly too low and the kernel result above the check's lower
+bound – the kernel is the more exact of the two. Both are far inside the mesh tolerance
+(20 µm).
+
+### Why Rust and not C++
+
+Both are equally fast. Rust was chosen because:
+
+* The compiler rejects whole classes of mistakes that C++ accepts: use of freed memory,
+  reads past the end of an array, two threads writing the same data. For a program that
+  computes tool paths, a silently wrong number is worse than a crash; Rust rules out the
+  usual sources of both.
+* Spreading a loop over all cores is one line (`par_iter`), and the compiler checks
+  that it is safe.
+* Building the Windows program from Linux is a supported, routine step.
+* One static executable without runtime dependencies is the normal result.
+
+What speaks for C++: FreeCAD itself is C++, so FreeCAD developers can read it without
+learning a second language, and code could move into FreeCAD directly. The kernel is
+kept small and its algorithms are described in plain words in the source so that
+porting a piece to C++ is a mechanical job if someone wants to adopt it.
+
+### Why English here
+
+The addon's Python code uses German names. The kernel does not: its names, comments and
+this document are English, so that people from the FreeCAD project can read it and take
+from it what they like. `camaddon/kern.py` is the only place where the two meet.
+
+## What belongs in the kernel
+
+Yes: everything that is only numbers – tool envelope over a mesh (drop cutter), stock
+model, collision against a mesh, measuring air cuts, re-reading NC programs.
+
+No: anything that needs OpenCascade (cutting solids, recognising faces). That stays in
+FreeCAD.
+
+## The drop cutter
+
+Question: on a set of parallel lines over a triangle mesh, how deep may the tip of a
+tool go at each station so that the tool face just touches the mesh from above?
+
+The tool face is a profile `z = height(rho)` (`rho`: distance from the axis), made of
+flat, conical and circular pieces – exactly the addon's `fraeserform.Form`. For one
+station the answer is the highest of:
+
+* a mesh point under the tool: `z_point − height(distance)`
+* a mesh edge under the tool: the best point on the part of the edge under the tool
+  (closed form for a flat face, golden-section search otherwise – the function is
+  concave for a convex profile)
+* the inside of a triangle: the point where the tool face is parallel to the triangle
+
+Lines are independent, so they are computed in parallel. See `src/dropcutter.rs`.
+
+## Wire format
+
+One request on standard input, one reply on standard output, little-endian binary.
+The exact layout is documented at the top of `src/wire.rs`; the Python side is
+`camaddon/kern.py`.
+
+## Building
+
+```
+cargo build --release      # target/release/cam-kernel
+cargo test --release
+```
+
+To try it from the addon without installing: set `CAMADDON_KERN` to the path of the
+built program. `CAMADDON_KERN=aus` switches the kernel off.
+
+Shipped builds will live in `camaddon/bin/<system>-<machine>/` and are to be produced
+by a public CI job from this source, so that everyone can see what they are made from.

@@ -1,0 +1,17 @@
+[package]
+name = "cam-kernel"
+version = "0.1.0"
+edition = "2021"
+description = "Native compute worker for the FreeCAD CAM addon: heavy numeric work on all cores, one process, one copy of the data."
+license = "LGPL-2.1-or-later"
+publish = false
+
+[dependencies]
+rayon = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -12,6 +12,42 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-01 rechenkern-rust-erster-versuch
+
+### EINGELESEN
+- Sechster Sitzungsabbruch am 28.11., 20:26. Systemprotokoll und Mitschriften der Agenten: Vier der fünf Abbrüche
+  vom 28.11. (14:17, 18:08, 19:52, 20:26) kamen jeweils rund 20 s nach dem Start von `alle_vergleich.py` des
+  Siemens-Prüfers (Workflow pp-fehlerfrei) – zwölf Python-Prozesse, jeder mit allen Daten im Speicher, zusammen
+  über 25 GB. Die Diagnose aus P-2026-11-28-24 (viele FreeCAD-Läufe) stimmt nur für 06:46; die Wache dort
+  begrenzt nur FreeCAD und half deshalb nicht.
+- Manuel, 2026-11-29: „es muss doch machbar sein … eine sache starten .. diese mit allen kernen rechnen“; „das
+  eigentliche problem ist python“; „ich denke doch das man mit pyton EINEN anderen befehl aufrufen kann … der
+  dann eben die arbeit erledigt“; „wir bauen in rust“; englische Namen dort erlaubt, „wir brauchen aber auch
+  eine sehr gute dokumentation … und eine begründung warum wir das so machen“; „ich finde du solltest den
+  ersten test mal bauen !“
+
+### GEÄNDERT
+- **Neu: `kernel/` – der Rechenkern `cam-kernel` in Rust** (englisch): ein eigenständiges Programm, das das Addon
+  aufruft; ein Prozess, alle Kerne, die Daten einmal im Speicher. Erste Rechnung: die Hüllfläche je Zeile
+  (drop cutter) für jedes Profil aus ebenen, kegeligen und runden Stücken. `kernel/README.md`: Begründung,
+  Messwerte, Rust gegen C++, Protokoll, Bauen.
+- **Neu: `camaddon/kern.py`** – die Brücke: `huellflaeche()` wie `hoehenfeld.zeilen_stueck`; None, wenn der Kern
+  fehlt oder scheitert. Noch von nichts aufgerufen – am Verhalten des Addons ändert sich nichts.
+- arbeitsregeln.md, Abschnitt Sprache: Ausnahme „unter kernel/ englisch“.
+
+### GEPRÜFT
+Gemessen am Geist (68 242 Dreiecke, 647 592 Stellen), Kern gegen Python mit 24 Nebenrechnern: Schaft Ø 12
+0,11 s gegen 5,43 s, Kugel Ø 6 0,27 gegen 0,46 s, Torus Ø 10 R 1 0,29 gegen 7,46 s; Speicher 0,10 GB gegen
+1,8 GB. Ergebnisse: Schaft gleich; Kugel/Torus 99,9 % unter 0,07 µm, höchstens 1,9 µm – an der Stelle der
+größten Abweichung liegt Python unter einer unabhängigen Probe (Dreiecke dicht abgetastet), der Kern darüber.
+Testteil 3-Achs (6718 Dreiecke): gleich, höchstens 0,19 µm. `cargo test`: 2 von 2.
+
+### OFFEN
+- Der Kern ist nirgends eingehängt und wird nicht mitgeliefert (kein Programm unter camaddon/bin). Nächste
+  Schritte nach Manuels Ja: in `hoehenfeld._je_zeile` einhängen (mit Rückfall), Bau für Linux und Windows
+  über GitHub, dann die nächsten Rechnungen (Materialstand, Kollision am Netz).
+- Workflow pp-fehlerfrei bleibt gestoppt (Manuel: „du sollst das jetzt erstmal nicht starten“); vor einem
+  Neustart `siemens/alle_vergleich.py` entschärfen und eigene Skripte der Agenten begrenzen.
 ## P-2026-11-28-24 entgrater-als-fasenfraeser-und-pruefwache
 
 ### EINGELESEN

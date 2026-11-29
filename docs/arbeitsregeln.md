@@ -366,6 +366,11 @@ Nur was dafür zu groß ist (z. B. ganze Vorlagensätze), kommt als Datei unter
 - **Deutsch:** eigene Bezeichner, Kommentare, Dokumentation. Namen aus
   FreeCAD und Qt bleiben, wie sie sind. Texte der Oberfläche stehen **nie** im
   Code, sondern in den Sprachdateien (Abschnitt 8).
+- **Ausnahme Rechenkern (Manuel, 2026-11-29):** Alles unter `kernel/` (der Rechenkern
+  `cam-kernel`, Rust) ist englisch – Namen, Kommentare, `kernel/README.md` –, damit Leute aus dem
+  FreeCAD-Projekt es lesen und übernehmen können („dann muss sich wenn die was übernehmen wollen
+  die freecad jungs halt einlesen“). Die Begründung, warum es den Kern gibt, steht dort und muss
+  mit jeder neuen Rechnung im Kern aktuell bleiben. Deutsch bleibt die Brücke `camaddon/kern.py`.
 - **Umlaute schreiben, nicht umschreiben:** `ä ö ü ß` überall, wo Text für
   Menschen steht – Oberfläche, Kommentare, Dokumentation, Verlauf. Nie
   `ae oe ue ss`. Ausgenommen bleiben Bezeichner, Dateinamen,
