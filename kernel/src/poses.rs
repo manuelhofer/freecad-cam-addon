@@ -1,0 +1,434 @@
+//! Drop cutter for free tool poses around a rotary axis (4-axis work).
+//!
+//! The mesh is given in the frame of the bar: `a` along the rotary axis, `u` and `v`
+//! across it. A pose is `(phi, q, a)`: the tool comes from direction `phi` (radians,
+//! measured from `u` towards `v`), its axis is shifted sideways by `q`, and it stands at
+//! `a` along the bar. Looking from the tool, a mesh point has
+//!
+//! ```text
+//! x = u·cos(phi) + v·sin(phi)      height along the tool axis
+//! y = v·cos(phi) − u·sin(phi)      sideways
+//! ```
+//!
+//! and the question is the same as for the plain drop cutter (`dropcutter.rs`) at the
+//! single station `(a, q)` with `x` as the height: how far may the tip come in?
+//!
+//! Finding the few elements under the tool is most of the work. Two facts make an index
+//! possible that serves every direction:
+//!
+//! * the coordinate `a` does not change with the direction;
+//! * across the bar, an element is a circle (centre and radius in the u-v plane), and for
+//!   directions close to each other its sideways position `y` changes by at most
+//!   (distance from the axis) × (difference of the angles).
+//!
+//! So the directions are cut into sectors of a few degrees. For each sector that is
+//! actually used, the elements are filed once into a grid over (`a`, `y` at the middle of
+//! the sector), each widened by what the angle can shift it. A pose looks only at the
+//! grid cells under its tool. Sectors are built on first use, by whichever thread gets
+//! there first. Poses are independent – every thread takes its share and writes its own
+//! results.
+//!
+//! This is the addon's `vierachs_huelle.je_stellung`.
+
+use crate::profile::{golden_max, Profile};
+use rayon::prelude::*;
+
+pub const NO_HIT: f64 = f64::NEG_INFINITY;
+const SEAM: f64 = 1e-9;
+const INSIDE_SLACK: f64 = 1e-9;
+/// A triangle whose normal is closer than this to "across the tool axis" stands on edge
+/// for this pose: only its edges and points can touch.
+const UPRIGHT: f64 = 1e-9;
+/// Sectors over half a turn: directions half a turn apart see the same strip mirrored.
+const SECTORS: usize = 60;
+/// At most this many cells per grid direction.
+const MAX_CELLS: usize = 2048;
+
+pub struct PosesJob {
+    pub threads: u32,
+    /// Mesh points as (a, u, v).
+    pub points: Vec<[f64; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+    /// Poses as (phi, q, a).
+    pub poses: Vec<[f64; 3]>,
+    pub profile: Profile,
+}
+
+/// What an element is: a triangle (index into the triangles), an edge or a point.
+#[derive(Clone, Copy)]
+enum Element {
+    Triangle(u32),
+    Edge(u32, u32),
+    Point(u32),
+}
+
+/// Where an element lies: its extent along the bar and its circle across it.
+#[derive(Clone, Copy)]
+struct Place {
+    a_from: f64,
+    a_to: f64,
+    u: f64,
+    v: f64,
+    radius: f64,
+    /// Distance of the farthest point of the circle from the axis.
+    far: f64,
+}
+
+fn place(points: &[[f64; 3]], corners: &[u32]) -> Place {
+    let mut low = [f64::INFINITY; 3];
+    let mut high = [f64::NEG_INFINITY; 3];
+    for &i in corners {
+        let p = points[i as usize];
+        for k in 0..3 {
+            low[k] = low[k].min(p[k]);
+            high[k] = high[k].max(p[k]);
+        }
+    }
+    let (u, v) = ((low[1] + high[1]) / 2.0, (low[2] + high[2]) / 2.0);
+    let radius = (high[1] - low[1]).hypot(high[2] - low[2]) / 2.0;
+    Place { a_from: low[0], a_to: high[0], u, v, radius, far: u.hypot(v) + radius }
+}
+
+/// The grid of one sector: cells over (a, y); an element is listed in every cell its
+/// widened box overlaps. `first` remembers its first cell, so that a query that covers
+/// several of its cells takes it exactly once.
+struct Grid {
+    y_start: f64,
+    n_y: usize,
+    /// members[offsets[c]..offsets[c + 1]] are the elements of cell c = ia * n_y + iy.
+    offsets: Vec<u32>,
+    members: Vec<u32>,
+    first: Vec<(u16, u16)>,
+}
+
+struct Mesh<'a> {
+    points: &'a [[f64; 3]],
+    triangles: &'a [[u32; 3]],
+    elements: Vec<Element>,
+    places: Vec<Place>,
+    a_start: f64,
+    n_a: usize,
+    cell: f64,
+    /// Largest distance of any element from the axis.
+    far: f64,
+    sectors: Vec<std::sync::OnceLock<Grid>>,
+}
+
+impl<'a> Mesh<'a> {
+    #[inline]
+    fn a_cell(&self, a: f64) -> usize {
+        (((a - self.a_start) / self.cell).floor().max(0.0) as usize).min(self.n_a - 1)
+    }
+
+    /// Middle direction of a sector and half its width, in radians.
+    fn sector_angle(index: usize) -> (f64, f64) {
+        let width = std::f64::consts::PI / SECTORS as f64;
+        ((index as f64 + 0.5) * width, width / 2.0)
+    }
+
+    fn build(&self, sector: usize) -> Grid {
+        let (middle, half) = Self::sector_angle(sector);
+        let (sin, cos) = middle.sin_cos();
+        // Seen from any direction of the sector, y stays within ±(far + shift).
+        let reach = self.far * (1.0 + half) + self.cell;
+        let n_y = (((2.0 * reach) / self.cell).ceil() as usize).clamp(1, MAX_CELLS);
+        let y_start = -reach;
+        let y_cell = |y: f64| (((y - y_start) / self.cell).floor().max(0.0) as usize).min(n_y - 1);
+        let boxes: Vec<(usize, usize, usize, usize)> = self
+            .places
+            .iter()
+            .map(|p| {
+                let y = p.v * cos - p.u * sin;
+                let wide = p.radius + p.far * half;
+                (self.a_cell(p.a_from), self.a_cell(p.a_to), y_cell(y - wide), y_cell(y + wide))
+            })
+            .collect();
+        let mut sizes = vec![0u32; self.n_a * n_y + 1];
+        for &(a0, a1, y0, y1) in &boxes {
+            for ia in a0..=a1 {
+                for iy in y0..=y1 {
+                    sizes[ia * n_y + iy + 1] += 1;
+                }
+            }
+        }
+        for c in 0..self.n_a * n_y {
+            sizes[c + 1] += sizes[c];
+        }
+        let offsets = sizes.clone();
+        let mut next = sizes;
+        let mut members = vec![0u32; offsets[self.n_a * n_y] as usize];
+        let mut first = Vec::with_capacity(boxes.len());
+        for (index, &(a0, a1, y0, y1)) in boxes.iter().enumerate() {
+            first.push((a0 as u16, y0 as u16));
+            for ia in a0..=a1 {
+                for iy in y0..=y1 {
+                    let c = ia * n_y + iy;
+                    members[next[c] as usize] = index as u32;
+                    next[c] += 1;
+                }
+            }
+        }
+        Grid { y_start, n_y, offsets, members, first }
+    }
+}
+
+fn prepare<'a>(job: &'a PosesJob) -> Option<Mesh<'a>> {
+    let points = &job.points;
+    if points.is_empty() {
+        return None;
+    }
+    let mut edges: Vec<(u32, u32)> = Vec::with_capacity(job.triangles.len() * 3);
+    for t in &job.triangles {
+        for (p, q) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            if p != q {
+                edges.push((p.min(q), p.max(q)));
+            }
+        }
+    }
+    edges.par_sort_unstable();
+    edges.dedup();
+
+    // Triangles first: they lay down the surface, so that most edges and points of the
+    // same cell can be skipped.
+    let mut elements = Vec::with_capacity(job.triangles.len() + edges.len() + points.len());
+    let mut places = Vec::with_capacity(elements.capacity());
+    for (index, t) in job.triangles.iter().enumerate() {
+        elements.push(Element::Triangle(index as u32));
+        places.push(place(points, t));
+    }
+    for &(i, j) in &edges {
+        elements.push(Element::Edge(i, j));
+        places.push(place(points, &[i, j]));
+    }
+    for index in 0..points.len() as u32 {
+        elements.push(Element::Point(index));
+        places.push(place(points, &[index]));
+    }
+    let a_start = places.iter().map(|p| p.a_from).fold(f64::INFINITY, f64::min);
+    let a_end = places.iter().map(|p| p.a_to).fold(f64::NEG_INFINITY, f64::max);
+    let far = places.iter().map(|p| p.far).fold(0.0, f64::max);
+    // Cells half a tool radius wide: a tool covers about 5 × 5 of them.
+    let extent = (a_end - a_start).max(2.0 * far);
+    let cell = (job.profile.radius / 2.0).max(extent / MAX_CELLS as f64).max(1e-6);
+    let n_a = ((((a_end - a_start) / cell).floor() as usize) + 1).clamp(1, MAX_CELLS);
+    Some(Mesh {
+        points,
+        triangles: &job.triangles,
+        elements,
+        places,
+        a_start,
+        n_a,
+        cell,
+        far,
+        sectors: (0..SECTORS).map(|_| std::sync::OnceLock::new()).collect(),
+    })
+}
+
+/// One pose. Local coordinates of a mesh point: (along, side, height) =
+/// (a − a_pose, y − q, x).
+fn pose(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
+    let (sin, cos) = phi.sin_cos();
+    let reach = profile.radius + SEAM;
+    let r2 = reach * reach;
+    let local = |i: u32| -> [f64; 3] {
+        let p = mesh.points[i as usize];
+        [p[0] - a0, p[2] * cos - p[1] * sin - q, p[1] * cos + p[2] * sin]
+    };
+
+    // The sector of this direction. Half a turn further the strip is the same, mirrored:
+    // there y at the middle of the sector is −y, so the query looks at −q.
+    let turn = phi.rem_euclid(2.0 * std::f64::consts::PI);
+    let (folded, mirrored) = if turn >= std::f64::consts::PI {
+        (turn - std::f64::consts::PI, true)
+    } else {
+        (turn, false)
+    };
+    let sector = ((folded / std::f64::consts::PI * SECTORS as f64) as usize).min(SECTORS - 1);
+    let grid = mesh.sectors[sector].get_or_init(|| mesh.build(sector));
+    let centre = if mirrored { -q } else { q };
+    if a0 + reach < mesh.a_start || a0 - reach > mesh.a_start + mesh.cell * mesh.n_a as f64 {
+        return NO_HIT;
+    }
+    let (ia0, ia1) = (mesh.a_cell(a0 - reach), mesh.a_cell(a0 + reach));
+    let y_cell = |y: f64| (((y - grid.y_start) / mesh.cell).floor().max(0.0) as usize).min(grid.n_y - 1);
+    if centre - reach > grid.y_start + mesh.cell * grid.n_y as f64 || centre + reach < grid.y_start {
+        return NO_HIT;
+    }
+    let (iy0, iy1) = (y_cell(centre - reach), y_cell(centre + reach));
+
+    let mut best = NO_HIT;
+    for ia in ia0..=ia1 {
+        for iy in iy0..=iy1 {
+            let c = ia * grid.n_y + iy;
+            for &m in &grid.members[grid.offsets[c] as usize..grid.offsets[c + 1] as usize] {
+                // Listed in several cells: take it in the first one of this query.
+                let (fa, fy) = grid.first[m as usize];
+                if (fa as usize).max(ia0) != ia || (fy as usize).max(iy0) != iy {
+                    continue;
+                }
+                let place = &mesh.places[m as usize];
+                if place.a_from - a0 > reach || a0 - place.a_to > reach {
+                    continue;
+                }
+                if (place.v * cos - place.u * sin - q).abs() > place.radius + reach {
+                    continue;
+                }
+                let z = match mesh.elements[m as usize] {
+                    Element::Triangle(index) => {
+                        let t = mesh.triangles[index as usize];
+                        inside_of_triangle(profile, local(t[0]), local(t[1]), local(t[2]))
+                    }
+                    Element::Point(index) => {
+                        let p = local(index);
+                        if p[2] <= best {
+                            continue; // the tip never gets higher than the point itself
+                        }
+                        let d = p[0].hypot(p[1]);
+                        if d > reach {
+                            continue;
+                        }
+                        p[2] - profile.height(d)
+                    }
+                    Element::Edge(i, j) => along_edge(profile, local(i), local(j), r2, best),
+                };
+                if z > best {
+                    best = z;
+                }
+            }
+        }
+    }
+    best
+}
+
+/// Contact inside a triangle: the point where the tool face is parallel to its plane.
+#[inline]
+fn inside_of_triangle(profile: &Profile, a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+    let (e1, e2) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+    let det = e1[0] * e2[1] - e1[1] * e2[0];
+    // The normal's part along the tool axis is `det`; compare it with the whole normal.
+    let n0 = e1[1] * e2[2] - e1[2] * e2[1];
+    let n1 = e1[2] * e2[0] - e1[0] * e2[2];
+    let whole = (n0 * n0 + n1 * n1 + det * det).sqrt();
+    if det.abs() <= UPRIGHT * whole.max(1e-12) {
+        return NO_HIT;
+    }
+    let inv = 1.0 / det;
+    let g0 = (e1[2] * e2[1] - e2[2] * e1[1]) * inv;
+    let g1 = (e2[2] * e1[0] - e1[2] * e2[0]) * inv;
+    let slope = g0.hypot(g1);
+    let rho = profile.contact_rho(slope);
+    let (o0, o1) = if slope > 0.0 { (rho * g0 / slope, rho * g1 / slope) } else { (0.0, 0.0) };
+    // The contact point, relative to corner a.
+    let (d0, d1) = (o0 - a[0], o1 - a[1]);
+    let s = (d0 * e2[1] - d1 * e2[0]) * inv;
+    let t = (d1 * e1[0] - d0 * e1[1]) * inv;
+    if s < -INSIDE_SLACK || t < -INSIDE_SLACK || s + t > 1.0 + INSIDE_SLACK {
+        return NO_HIT;
+    }
+    a[2] + g0 * d0 + g1 * d1 - profile.height(rho)
+}
+
+/// Contact along an edge from `p` to `e`: the best point of the part under the tool.
+/// `best` is what the pose has reached so far – an edge that cannot beat it is skipped.
+#[inline]
+fn along_edge(profile: &Profile, p: [f64; 3], e: [f64; 3], r2: f64, best: f64) -> f64 {
+    let z_max = p[2].max(e[2]);
+    if z_max <= best {
+        return NO_HIT;
+    }
+    let (d0, d1, d2) = (e[0] - p[0], e[1] - p[1], e[2] - p[2]);
+    let len2 = d0 * d0 + d1 * d1;
+    if len2 < 1e-24 {
+        return NO_HIT; // along the tool axis: its two points say everything
+    }
+    let b = p[0] * d0 + p[1] * d1;
+    let c = p[0] * p[0] + p[1] * p[1] - r2;
+    let disc = b * b - len2 * c;
+    if disc < 0.0 {
+        return NO_HIT;
+    }
+    let root = disc.sqrt();
+    let t_from = ((-b - root) / len2).max(0.0);
+    let t_to = ((-b + root) / len2).min(1.0);
+    if t_to < t_from {
+        return NO_HIT;
+    }
+    if profile.flat_only {
+        return (p[2] + t_from * d2).max(p[2] + t_to * d2);
+    }
+    let t_near = (-b / len2).clamp(t_from, t_to);
+    let near = (p[0] + t_near * d0).hypot(p[1] + t_near * d1);
+    if z_max - profile.height(near) <= best {
+        return NO_HIT;
+    }
+    golden_max(t_from, t_to, |t| {
+        p[2] + t * d2 - profile.height((p[0] + t * d0).hypot(p[1] + t * d1))
+    })
+    .1
+}
+
+/// One height per pose.
+pub fn run(job: &PosesJob) -> Vec<f64> {
+    match prepare(job) {
+        None => vec![NO_HIT; job.poses.len()],
+        Some(mesh) => job
+            .poses
+            .par_iter()
+            .map(|p| pose(&mesh, &job.profile, p[0], p[1], p[2]))
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile::{Kind, Segment};
+
+    /// A square bar along a: 20 long, from -5 to 5 in u and v (only the four long sides).
+    fn bar() -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
+        let mut points = Vec::new();
+        for a in [0.0, 20.0] {
+            for (u, v) in [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)] {
+                points.push([a, u, v]);
+            }
+        }
+        let mut triangles = Vec::new();
+        for k in 0..4u32 {
+            let n = (k + 1) % 4;
+            triangles.push([k, n, n + 4]);
+            triangles.push([k, n + 4, k + 4]);
+        }
+        (points, triangles)
+    }
+
+    fn flat(radius: f64) -> Profile {
+        Profile::new(vec![Segment {
+            kind: Kind::Flat, rho_from: 0.0, rho_to: radius, z_from: 0.0, z_to: 0.0,
+            centre_rho: 0.0, centre_z: 0.0, radius: 0.0,
+        }])
+        .unwrap()
+    }
+
+    #[test]
+    fn square_bar_from_the_side_and_from_the_corner() {
+        let (points, triangles) = bar();
+        let quarter = std::f64::consts::FRAC_PI_4;
+        let job = PosesJob {
+            threads: 1,
+            points,
+            triangles,
+            poses: vec![
+                [0.0, 0.0, 10.0],     // onto a flat side: 5 above the axis
+                [quarter, 0.0, 10.0], // onto a corner: 5·√2
+                [0.0, 0.0, 40.0],     // beside the bar
+                [0.0, 7.0, 10.0],     // 7 sideways, radius 1: misses
+            ],
+            profile: flat(1.0),
+        };
+        let z = run(&job);
+        assert!((z[0] - 5.0).abs() < 1e-12, "{}", z[0]);
+        assert!((z[1] - 50f64.sqrt()).abs() < 1e-12, "{}", z[1]);
+        assert_eq!(z[2], NO_HIT);
+        assert_eq!(z[3], NO_HIT);
+    }
+}

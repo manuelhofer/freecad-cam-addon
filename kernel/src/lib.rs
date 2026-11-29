@@ -16,6 +16,7 @@
 
 pub mod dropcutter;
 pub mod ffi;
+pub mod poses;
 pub mod profile;
 pub mod raster;
 pub mod stock;

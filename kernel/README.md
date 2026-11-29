@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: three operations exist and the addon uses them through the bridge
+Status: four operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -15,6 +15,7 @@ Status: three operations exist and the addon uses them through the bridge
 | 1 | drop cutter: tool envelope over a triangle mesh | `src/dropcutter.rs` | `hoehenfeld.zeilen_stueck` |
 | 2 | cut stock: height field cut along tool moves | `src/stock.rs` | `restmaterial.Quader.fahre_stuecke` |
 | 3 | mesh heights: top of a triangle mesh on a grid | `src/raster.rs` | `hoehenfeld.hoehen` |
+| 4 | drop cutter for free poses around a rotary axis | `src/poses.rs` | `vierachs_huelle.je_stellung` |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -89,6 +90,10 @@ Smaller jobs, same mesh and machine:
 |---|---|---|
 | cut stock: 20 298 moves (10.3 m), ball Ø 6, field 183 × 123 | 0.01 s | 0.13 s (with the worker pool) |
 | mesh heights: 552 972 cells | 0.03 s | 0.08 s |
+| poses around the bar: 200 000 poses in 20 000 directions, end mill Ø 12 | 2.0 s | 20.6 s (with the worker pool) |
+| the same, ball Ø 6 | 1.1 s | 9.2 s |
+| the same, bull nose Ø 10 R 1 | 1.9 s | 24.9 s |
+| 200 000 poses in only 360 directions, end mill / ball / bull nose | 2.0 / 1.1 / 1.8 s | 4.7 / 1.2 / 6.0 s |
 
 Results agree: identical for the end mill; for ball and bull nose 99.9 % of the stations
 differ by less than 0.07 µm, the largest difference is 1.9 µm. At the stations with the
@@ -146,6 +151,17 @@ station the answer is the highest of:
 
 Lines are independent, so they are computed in parallel. See `src/dropcutter.rs`.
 
+## Poses around a rotary axis
+
+For 4-axis work the tool does not come from above but from any direction around the
+bar. The mesh is given in the frame of the bar (`a` along the axis, `u`, `v` across); a
+pose is a direction, a sideways shift and a position along the bar. Seen from the tool
+this is the plain drop cutter at one station. Finding the few elements under the tool is
+most of the work: directions are cut into sectors of a few degrees, and for each sector
+in use the mesh is filed once into a grid over (position along the bar, sideways
+position), widened by what the angle can shift an element. A pose looks only at the
+cells under its tool. See `src/poses.rs`.
+
 ## Cutting stock
 
 Stock is a height field: how high material still stands above each cell of a regular
@@ -176,7 +192,7 @@ What could be built on this next (the addon's own plan and order, in German:
 * the comparison "stock left above the finished part" (mesh heights are there, op 3)
 * air cuts and rapid moves through material, per tool-path block
 * holder and shank against part and stock (the drop cutter with the holder's profile)
-* the envelope around a rotary axis (drop cutter with the mesh turned per line)
+* the remaining envelopes around a rotary axis on a grid of angles (free poses are there, op 4)
 * stock as a bar (grid along the axis × angle) and for fixed tilted tool directions
 * waterline: contour lines of the envelope – with the drop cutter this is the pair that
   FreeCAD's own "3D Surface" and "Waterline" operations need

@@ -69,6 +69,22 @@ int32_t cam_kernel_mesh_heights(const double *points, size_t n_points,
                                 const double *x, size_t n_x, const double *y, size_t n_y,
                                 int32_t inside_only, uint32_t threads, double *out);
 
+/* Drop cutter for free tool poses around a rotary axis (4-axis work).
+ *
+ * points      3 * n_points doubles (a, u, v): along the rotary axis and across it
+ * triangles   3 * n_triangles indices into points
+ * poses       3 * n_poses doubles (phi, q, a): the tool comes from direction phi
+ *             (radians, from u towards v), its axis shifted sideways by q, at a along
+ * segments    the convex tool profile as above
+ * threads     worker threads, 0 = all cores
+ * out         n_poses doubles: height of the tip along the tool axis; -infinity where
+ *             the tool touches nothing */
+int32_t cam_kernel_drop_cutter_poses(const double *points, size_t n_points,
+                                     const uint32_t *triangles, size_t n_triangles,
+                                     const double *poses, size_t n_poses,
+                                     const double *segments, size_t n_segments,
+                                     uint32_t threads, double *out);
+
 #ifdef __cplusplus
 }
 #endif

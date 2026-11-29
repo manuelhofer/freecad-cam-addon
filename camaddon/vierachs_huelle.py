@@ -435,6 +435,24 @@ def je_versatz_stueck(netz, laengs, radial, form, phi0, a0, schritt, anzahl, q_w
     return r
 
 
+# je_stellung() im Rechenkern (cam-kernel, kernel/README.md) ab so viel Arbeit (Stellungen ×
+# Dreiecke) – darunter kostet sein Start mehr, als er spart. Am Geist war je_stellung der größte
+# Posten der Schrupp-Vorschau (2052 von 3100 CPU-Sekunden, gemessen 2026-10-25).
+KERN_AB_ARBEIT = 500_000
+
+
+def _je_stellung_im_kern(netz, laengs, radial, form, phi, q, a):
+    """je_stellung() im Rechenkern: ein Prozess, alle Kerne, das Netz einmal im Speicher. None,
+    wenn er aus ist, fehlt oder scheitert – dann rechnet je_stellung wie bisher."""
+    from . import kern
+
+    if not kern.an():
+        return None
+    l_, u_, v_ = rahmen(laengs, radial)
+    punkte = np.column_stack([netz.punkte @ l_, netz.punkte @ u_, netz.punkte @ v_])
+    return kern.huellflaeche_stellungen(punkte, netz.dreiecke, form, phi, q, a)
+
+
 def je_stellung(netz, laengs, radial, form, phi, q, a):
     """Die Hüllfläche eines Fräsers mit der Form `form` für beliebige Stellungen: je Stellung k
     kommt er aus der Richtung phi[k] (rad), seine Achse um q[k] (mm) quer versetzt, an der Stelle
@@ -447,6 +465,10 @@ def je_stellung(netz, laengs, radial, form, phi, q, a):
     phi = np.asarray(phi, dtype=float)
     q = np.asarray(q, dtype=float)
     a = np.asarray(a, dtype=float)
+    if len(a) * len(netz.dreiecke) >= KERN_AB_ARBEIT:
+        ergebnis = _je_stellung_im_kern(netz, laengs, radial, form, phi, q, a)
+        if ergebnis is not None:
+            return ergebnis
     if len(a) >= PARALLEL_AB_STELLUNGEN and len(a) * len(netz.dreiecke) >= PARALLEL_AB_ARBEIT:
         ergebnis = _je_stellung_verteilt(netz, laengs, radial, form, phi, q, a)
         if ergebnis is not None:

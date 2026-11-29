@@ -117,13 +117,40 @@ impl Profile {
     }
 
     /// The distance from the axis at which a plane with slope `gradient` (rise per mm)
-    /// touches the tool face: where `gradient * rho - height(rho)` is largest. That
-    /// expression is concave for a convex profile, so a golden-section search finds it.
+    /// touches the tool face: where `gradient * rho - height(rho)` is largest. For a
+    /// convex profile the slope of the face only grows outwards, so the contact is where
+    /// that slope reaches `gradient` – found piece by piece in closed form.
     pub fn contact_rho(&self, gradient: f64) -> f64 {
-        if self.flat_only {
-            return if gradient > 0.0 { self.radius } else { 0.0 };
+        if !(gradient > 0.0) {
+            return 0.0;
         }
-        golden_max(0.0, self.radius, |rho| gradient * rho - self.height(rho)).0
+        for s in &self.segments {
+            match s.kind {
+                Kind::Flat => {}
+                Kind::Line => {
+                    let width = s.rho_to - s.rho_from;
+                    if width > 1e-9 && (s.z_to - s.z_from) / width >= gradient {
+                        return s.rho_from;
+                    }
+                }
+                Kind::Arc | Kind::Hollow => {
+                    // Slope of the lower half of a circle at rho: d / sqrt(r² - d²).
+                    let slope = |rho: f64| {
+                        let d = rho - s.centre_rho;
+                        let under = (s.radius * s.radius - d * d).max(0.0).sqrt();
+                        if under > 0.0 { d / under } else if d > 0.0 { f64::INFINITY } else { 0.0 }
+                    };
+                    if slope(s.rho_from) >= gradient {
+                        return s.rho_from;
+                    }
+                    if slope(s.rho_to) > gradient {
+                        let rho = s.centre_rho + s.radius * gradient / (1.0 + gradient * gradient).sqrt();
+                        return rho.clamp(s.rho_from, s.rho_to);
+                    }
+                }
+            }
+        }
+        self.radius
     }
 }
 
@@ -161,4 +188,40 @@ pub fn golden_max(mut a: f64, mut b: f64, f: impl Fn(f64) -> f64) -> (f64, f64) 
         }
     }
     best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn piece(kind: Kind, from: f64, to: f64, z_from: f64, z_to: f64, c: (f64, f64), r: f64) -> Segment {
+        Segment { kind, rho_from: from, rho_to: to, z_from, z_to, centre_rho: c.0, centre_z: c.1, radius: r }
+    }
+
+    /// The closed form must agree with a plain search, for every kind of tool.
+    #[test]
+    fn contact_matches_a_search() {
+        let tools = vec![
+            vec![piece(Kind::Flat, 0.0, 6.0, 0.0, 0.0, (0.0, 0.0), 0.0)],
+            vec![piece(Kind::Arc, 0.0, 3.0, 0.0, 3.0, (0.0, 3.0), 3.0)],
+            vec![
+                piece(Kind::Flat, 0.0, 4.0, 0.0, 0.0, (0.0, 0.0), 0.0),
+                piece(Kind::Arc, 4.0, 5.0, 0.0, 1.0, (4.0, 1.0), 1.0),
+            ],
+            vec![
+                piece(Kind::Flat, 0.0, 0.5, 0.0, 0.0, (0.0, 0.0), 0.0),
+                piece(Kind::Line, 0.5, 4.0, 0.0, 3.5, (0.0, 0.0), 0.0),
+            ],
+        ];
+        for pieces in tools {
+            let profile = Profile::new(pieces).unwrap();
+            for step in 0..200 {
+                let g = step as f64 * 0.05;
+                let exact = profile.contact_rho(g);
+                let searched = golden_max(0.0, profile.radius, |rho| g * rho - profile.height(rho));
+                let value = g * exact - profile.height(exact);
+                assert!((value - searched.1).abs() < 1e-9, "slope {g}: {value} vs {}", searched.1);
+            }
+        }
+    }
 }

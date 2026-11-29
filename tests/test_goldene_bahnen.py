@@ -136,10 +136,48 @@ def vergleiche(name, bahn):
     pruefe(False, grund)
 
 
+# Die Referenzen gelten für den Python-Weg: Der Rechenkern (camaddon/kern.py) rechnet die
+# Hüllfläche je Stellung auf wenige Nanometer gleich (gemessen: höchstens 0,007 µm höher, nie
+# tiefer), aber schon das lässt beim Schlichten einen Punkt beim Runden auf 1 µm kippen – eine
+# Bahn kann nur für einen Rechenweg bitgleich feststehen. Unten folgt dafür der Vergleich
+# „mit Kern ≈ ohne Kern“.
+KERN_VORHER = os.environ.get("CAMADDON_KERN")
+os.environ["CAMADDON_KERN"] = "aus"
 vergleiche("welle_schruppen", schruppen(welle))
 vergleiche("welle_absatz_schruppen", schruppen(welle_absatz))
 vergleiche("welle_absatz_schlichten", schlichten(welle_absatz))
 vergleiche("welle_absatz_schlichten_linien", schlichten_linien(welle_absatz))
+
+
+def _zusammenfassung(bahn):
+    """(Anzahl, Weg in (a, r), kleinster und größter Radius) der Vorschubpunkte."""
+    werte = np.array([(p.a, p.r) for p in bahn.punkte if not p.eilgang])
+    weg = float(np.hypot(*np.diff(werte, axis=0).T).sum())
+    return len(werte), weg, float(werte[:, 1].min()), float(werte[:, 1].max())
+
+
+ohne = _zusammenfassung(schlichten(welle_absatz))
+os.environ.pop("CAMADDON_KERN")
+if KERN_VORHER is not None:
+    os.environ["CAMADDON_KERN"] = KERN_VORHER
+from camaddon import kern
+
+if kern.pfad() is not None and kern.an():
+    mit = _zusammenfassung(schlichten(welle_absatz))
+    pruefe(abs(mit[0] - ohne[0]) <= 0.002 * ohne[0], f"mit Kern {mit[0]} statt {ohne[0]} Punkte")
+    pruefe(
+        abs(mit[1] - ohne[1]) <= 0.001 * ohne[1],
+        f"mit Kern {mit[1]:.2f} statt {ohne[1]:.2f} mm Weg",
+    )
+    pruefe(
+        abs(mit[2] - ohne[2]) <= 2e-3 and abs(mit[3] - ohne[3]) <= 2e-3,
+        f"mit Kern Radien {mit[2]:.4f} … {mit[3]:.4f} statt {ohne[2]:.4f} … {ohne[3]:.4f}",
+    )
+    print(
+        ascii(
+            f"mit Kern: {mit[0]} Punkte, {mit[1]:.1f} mm; ohne: {ohne[0]} Punkte, {ohne[1]:.1f} mm"
+        )
+    )
 
 if fehler:
     raise AssertionError("\n".join(fehler))

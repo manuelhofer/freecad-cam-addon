@@ -12,6 +12,40 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-08 rechenkern-stellungen-4achs
+
+### EINGELESEN
+- Plan, Abschnitt 7: A2 (Vergleich Rest gegen Teil) gelesen und verworfen – in Python nur ein paar
+  Feld-Operationen. Die Messung vom 2026-10-25 nennt den größten Posten am Geist: `je_stellung_stueck`
+  (2052 von 3100 CPU-Sekunden der Schrupp-Vorschau). Plan danach neu geordnet.
+
+### GEÄNDERT
+- **Rechnung 4 im Kern: Hüllfläche für freie Stellungen rund um die Rundachse**
+  (`kernel/src/poses.rs`, ersetzt `vierachs_huelle.je_stellung` ab 500 000 Stellungen × Dreiecken, mit
+  Rückfall). Suchindex je Richtungssektor (60 über eine halbe Drehung, beim ersten Gebrauch gebaut): ein
+  Gitter über Längs- und Querlage, jedes Element um das verbreitert, was der Winkel es verschieben kann.
+  Brücke `kern.huellflaeche_stellungen`, C-Schnittstelle `cam_kernel_drop_cutter_poses`, Protokoll Nummer 4.
+- **Berührstelle Ebene/Profil als geschlossene Formel** (`Profile::contact_rho`) statt Suche – auch für
+  Rechnung 1.
+- **tests/test_goldene_bahnen.py:** Die Referenzen gelten für den Python-Weg (Kern dort aus); dahinter der
+  Vergleich „mit Kern ≈ ohne Kern“ (Punktzahl ±0,2 %, Weg ±0,1 %, Radien ±2 µm). Die Referenz selbst ist
+  unverändert.
+- Plan (docs/rechenkern_plan.md): Reihenfolge nach Messwerten, Lehre „nach dem Umzug immer messen“, neue
+  Stolpersteine.
+
+### GEPRÜFT
+test_kern (neu: 6000 zufällige Stellungen × 4 Fräserformen, Kern gegen Python; kein Treffer nur in Python),
+test_vierachs_huelle, test_vierachs_bahn, test_vierachs_schlichten, test_vierachs_plan,
+test_vierachs_operation, test_vierachs_geschwenkt, test_vierachs_wendel, test_goldene_bahnen – grün mit dem
+lokal gebauten Kern. In der Referenzprüfung über 3324 Stellungen: Kern nie tiefer als Python, höchstens
+0,007 µm höher. `cargo test`: 10 von 10.
+Gemessen am Geist (68 242 Dreiecke), 200 000 Stellungen in 20 000 Richtungen: Schaft Ø 12 2,0 s statt 20,6 s
+mit 24 Nebenrechnern, Kugel Ø 6 1,1 statt 9,2 s, Torus 1,9 statt 24,9 s; bei 360 Richtungen 2,0/1,1/1,8 s
+statt 4,7/1,2/6,0 s. Kern nirgends tiefer, höchstens 0,86 µm höher.
+
+### OFFEN
+- Der Gewinn im Fenster (Geist im 4-Achs-Assistenten) ist nicht gemessen – Plan, Abschnitt 7, Punkt 1.
+- Beiliegende Programme folgen aus dem GitHub-Lauf dieses Commits.
 ## P-2026-11-29-07 rechenkern-ausliefern-als-skript
 
 ### GEÄNDERT

@@ -8,6 +8,7 @@
 //!   `CAM_KERNEL_INTERNAL`
 
 use crate::dropcutter::{self, DropCutterJob};
+use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
 use crate::stock::{HeightField, Move};
@@ -198,6 +199,64 @@ pub unsafe extern "C" fn cam_kernel_mesh_heights(
     match result {
         Ok(Ok(heights)) => {
             std::slice::from_raw_parts_mut(out, n_x * n_y).copy_from_slice(&heights);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Drop cutter for free tool poses around a rotary axis.
+///
+/// * `points`: `3 * n_points` doubles (a, u, v) – along the rotary axis and across it
+/// * `triangles`: `3 * n_triangles` point indices
+/// * `poses`: `3 * n_poses` doubles (phi in radians, q sideways, a along)
+/// * `segments`: the convex tool profile as in `cam_kernel_drop_cutter`
+/// * `out`: `n_poses` doubles – the height of the tip along the tool axis; `-inf` where
+///   the tool touches nothing
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_drop_cutter_poses(
+    points: *const f64,
+    n_points: usize,
+    triangles: *const u32,
+    n_triangles: usize,
+    poses: *const f64,
+    n_poses: usize,
+    segments: *const f64,
+    n_segments: usize,
+    threads: u32,
+    out: *mut f64,
+) -> i32 {
+    if points.is_null() || triangles.is_null() || poses.is_null() || segments.is_null() || out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let points = std::slice::from_raw_parts(points, n_points * 3);
+        let triangles = std::slice::from_raw_parts(triangles, n_triangles * 3);
+        let poses = std::slice::from_raw_parts(poses, n_poses * 3);
+        if triangles.iter().any(|&i| i as usize >= n_points) || poses.iter().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        let pieces: Vec<Segment> = std::slice::from_raw_parts(segments, n_segments * 8)
+            .chunks_exact(8)
+            .map(Segment::from_wire)
+            .collect::<Result<_, _>>()
+            .map_err(|_| ())?;
+        let job = PosesJob {
+            threads,
+            points: points.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            triangles: triangles.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            poses: poses.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            profile: Profile::new(pieces).map_err(|_| ())?,
+        };
+        Ok(poses::run(&job))
+    });
+    match result {
+        Ok(Ok(heights)) => {
+            std::slice::from_raw_parts_mut(out, n_poses).copy_from_slice(&heights);
             CAM_KERNEL_OK
         }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,

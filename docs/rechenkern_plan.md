@@ -45,13 +45,15 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 1 | `kernel/src/dropcutter.rs` | Hüllfläche über einem Dreiecksnetz, je Zeile parallel |
 | Rechnung 2 | `kernel/src/stock.rs` | Restmaterial als Höhenfeld, Abtrag längs gerader Wege |
 | Rechnung 3 | `kernel/src/raster.rs` | Höhen des Netzes im Raster (Oberseite des Teils je Zelle) |
+| Rechnung 4 | `kernel/src/poses.rs` | Hüllfläche für freie Stellungen rund um die Rundachse (4-Achs) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
-| Brücke | `camaddon/kern.py` | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`, `netzhoehen()`; alles gibt None bei Fehlschlag |
+| Brücke | `camaddon/kern.py` | `an()`, `pfad()`, `huellflaeche()`, `abtragen()`, `netzhoehen()`, `huellflaeche_stellungen()`; alles gibt None bei Fehlschlag |
 | Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
+| Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_ARBEIT` Stellungen × Dreiecken |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
 | Ausliefern | `scripts/kern_ausliefern.sh` | Programme aus dem GitHub-Lauf ins Addon legen (Abschnitt 5) |
@@ -179,38 +181,55 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 
 ## 7. Was als Nächstes in den Kern soll
 
-Reihenfolge nach Nutzen für das Addon. Je Punkt steht, welcher Python-Weg ersetzt wird.
+**Erst messen, dann umziehen.** Nicht nach Gefühl ordnen: Die Messung am Geist vom 2026-10-25
+(STATUS_SNAPSHOT, „Wo die Rechenzeit am Geist hingeht“) zeigt die Schrupp-Vorschau des
+4-Achs-Assistenten mit gut 3100 CPU-Sekunden, davon `je_stellung_stueck` 2052 s, die
+Schaftfräser-Hülle 722 s, die Halterprüfung 587 s. Was in Python nur ein paar Feld-Operationen
+sind, lohnt nie (Beispiel: `restmaterial.vergleiche_quader` – gelesen, verworfen). Vor jeder
+neuen Rechnung den Python-Weg lesen und mit `CAMADDON_AUFTRAEGE`/`CAMADDON_PROBEN` oder einer
+Stoppuhr nachsehen, ob dort Zeit bleibt.
 
-**A. Restmaterial fertig machen** (Rechnung 2 und 3 sind der Anfang; **weiter bei Punkt 2**)
-1. ~~*Höhen des Teils im Raster*~~ – **erledigt (Rechnung 3, 2026-11-29):** `hoehenfeld.hoehen`
-   läuft im Kern, Zahl für Zahl gleich wie Python; `restmaterial.teilhoehen` und
-   `teilhoehen_kanten` rufen es fünfmal je Vergleich und haben es damit von selbst.
-2. *Vergleich Rest gegen Teil* – `restmaterial.vergleiche_quader`: je Zelle Rest über dem
-   Fertigteil, „im Teil“, Volumen. Danach kann die Durchsicht (`camaddon/durchsicht.py`)
-   ganz im Kern messen.
-3. *Abfragen am Feld* – `materialstand.Materialstand.hoechste_bei`, `maske_um_punkte`,
-   `trifft`: viele kleine Fragen je Bahnpunkt. Erst messen, ob sie Zeit kosten; wenn ja,
-   als eine Sammel-Rechnung („für diese Punkte und Radien: höchstes Material“), nie ein
-   Programmstart je Frage.
-4. *Luft im Vorschub, Eilgang im Material* – was `durchsicht.py` und
+**Erledigt**
+- Rechnung 1 – Hüllfläche je Zeile (`hoehenfeld.zeilen_stueck`).
+- Rechnung 2 – Abtrag im Höhenfeld (`restmaterial.Quader.fahre_stuecke`).
+- Rechnung 3 – Höhen des Netzes im Raster (`hoehenfeld.hoehen`; damit auch
+  `restmaterial.teilhoehen`, `teilhoehen_kanten`).
+- Rechnung 4 – Hüllfläche je Stellung, 4-Achs (`vierachs_huelle.je_stellung`): der größte
+  gemessene Posten.
+
+**Als Nächstes, in dieser Reihenfolge**
+
+   Gemessen an der Rechnung selbst (Geist, 200 000 Stellungen in 20 000 Richtungen – der Fall
+   der Schrupp-Vorschau, wenige Stellungen je Richtung): Schaft Ø 12 2,0 s statt 20,6 s mit
+   24 Nebenrechnern, Kugel 1,1 statt 9,2 s, Torus 1,9 statt 24,9 s. Bei nur 360 Richtungen
+   2- bis 3-mal schneller. Der erste Wurf (Index nur längs) war bloß 1,7-mal schneller –
+   erst der Index je Richtungssektor brachte es. **Lehre: nach dem Umzug immer messen.**
+
+1. **Rechnung 4 im Fenster messen:** Geist im 4-Achs-Assistenten bis „Anlegen“
+   (`szenario` am Geist, schwer: allein laufen lassen, SPEICHER=10G) mit Kern und mit
+   `CAMADDON_KERN=aus` – Wanduhr und `pausen.txt` vergleichen, Manuel Zahl und Bild schicken.
+   Bisher ist nur die Gleichheit mit Python geprüft, nicht der Gewinn im Fenster.
+2. **Schaftfräser-Hülle rundum** – `vierachs_huelle.schaftfraeser` / `schaftfraeser_stueck`
+   (722 s am Geist): die Hüllfläche des Schaftfräsers auf dem Raster a × φ. Im Kern ist das
+   Rechnung 4 mit einem Raster von Stellungen (q = 0); prüfen, ob es mit Rechnung 4 schon
+   geht (dann nur einhängen), sonst eine Raster-Fassung, die je Richtung das Netz einmal dreht.
+3. **Die übrigen Hüllflächen rundum** – `vierachs_huelle.je_winkel`, `je_versatz`: ebenso
+   Stellungen auf einem Raster.
+4. **Halterprüfung** (587 s am Geist) – `vierachs_halter.py`, dazu `wegkippen.py`,
+   `freiwege.py`: Halter und Schaft als Profil gegen das Netz – wieder Rechnung 1/4 mit einem
+   Profil, das weit nach oben geht. Vorher lesen: Notiz „Kollision messen mit
+   Job-Bibliothek“ – nur mit der Werkzeugbibliothek des Jobs nachmessen.
+5. **Rest der Stange** – `restmaterial.Stange.schnitte` (Raster a × φ) und `raum_material.py`
+   (räumlicher Rest für 3+2): das Gegenstück zu Rechnung 2 rundum.
+6. **Abfragen am Feld** – `materialstand.Materialstand.hoechste_bei`, `maske_um_punkte`,
+   `trifft`: viele kleine Fragen je Bahnpunkt. Nur wenn die Messung zeigt, dass sie Zeit
+   kosten; dann als eine Sammel-Rechnung („für diese Punkte und Radien: höchstes Material“),
+   nie ein Programmstart je Frage.
+7. **Luft im Vorschub, Eilgang im Material** – was `durchsicht.py` und
    `restmaterial._eilgaenge_im_material` je Satz ausrechnen: Bahn + Feld → je Satz
-   „schneidet / Luft / streift“.
+   „schneidet / Luft / streift“. Macht die Durchsicht großer Teile schnell.
 
-**B. Kollision am Netz**
-5. *Halter und Schaft gegen Teil und Rest* – heute verteilt über `vierachs_halter.py`,
-   `wegkippen.py`, `freiwege.py`. Im Kern: die Hüllfläche mit dem Profil von Halter und
-   Schaft (das Profil kann beliebig hoch gehen) gegen das Netz, und gegen das Höhenfeld des
-   Rests. Vorher lesen: Notiz „Kollision messen mit Job-Bibliothek“ – nur mit der
-   Werkzeugbibliothek des Jobs nachmessen.
-
-**C. 4-Achs und geschwenkt**
-6. *Hüllfläche rundum* – `vierachs_huelle.je_winkel`, `je_versatz`, `je_stellung`: dieselbe
-   Rechnung wie die Hüllfläche, das Netz je Winkel gedreht. Im Kern: Rechnung 1 mit einer
-   Drehung je Zeile. Größter Zeitgewinn am Geist im 4-Achs-Assistenten.
-7. *Rest der Stange* – `restmaterial.Stange.schnitte` (Raster a × φ) und
-   `raum_material.py` (räumlicher Rest für 3+2). Erst nach 6.
-
-**D. Später, eigene Vorhaben**
+**Später, eigene Vorhaben**
 8. *Höhenschnitt (Waterline)* aus der Hüllfläche – das Addon braucht ihn heute nicht; er
    wäre für FreeCAD selbst das Gegenstück zu „3D Surface/Waterline“.
 9. *Programme nachrechnen* – was die Prüfer der Postprozessoren in Python taten (NC-Text →
@@ -244,6 +263,14 @@ Reihenfolge nach Nutzen für das Addon. Je Punkt steht, welcher Python-Weg erset
   (mit hohlen Stücken). `kern._profil(form, huelle=…)` unterscheidet das.
 - **Die Hüllfläche des Kerns hebt das Netz nicht an.** Python hebt es über 0
   (`_UEBER_NULL`), weil seine Rechnung nur über 0 zählt; der Kern braucht das nicht.
+- **Rechnung 4 und Python sind sich an Rändern nicht immer einig** (genau ein Radius neben einer
+  Kante): Die Prüfung verlangt deshalb „kein Treffer nur in Python“ und lässt einzelne Treffer
+  nur im Kern zu (Grundsatz 3) – nie umgekehrt.
+- **Referenzbahnen gelten für den Python-Weg** (`tests/test_goldene_bahnen.py` schaltet den Kern
+  aus): Rechnung 4 weicht höchstens 0,007 µm ab, aber schon das lässt beim Runden auf 1 µm
+  einen Punkt kippen. Dahinter prüft die Datei „mit Kern ≈ ohne Kern“ (Punktzahl, Weg, Radien).
+  So bei jeder neuen Rechnung vorgehen, die eine bitgenaue Referenz berührt – die Referenz
+  nicht neu schreiben.
 - **Programmstart:** rund 10 ms. Deshalb die Schwellen `KERN_AB_ARBEIT` und
   `KERN_AB_TEILSCHRITTE`; nie in einer Schleife je Punkt aufrufen.
 - **Ausführ-Recht:** aus einem Zip entpackt fehlt es unter Linux; `kern.pfad()` setzt es.

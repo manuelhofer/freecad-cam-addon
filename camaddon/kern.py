@@ -24,6 +24,7 @@ _MAGIC_HER = b"CAMKOUT1"
 _OP_HUELLFLAECHE = 1  # die Nummern der Rechnungen: kernel/src/wire.rs, OPERATIONS
 _OP_ABTRAG = 2
 _OP_NETZHOEHEN = 3
+_OP_STELLUNGEN = 4
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -197,3 +198,27 @@ def netzhoehen(netz, x, y, innen=False, faeden=0):
     return _rufen(
         _OP_NETZHOEHEN, 1 if innen else 0, kopf, (punkte, dreiecke, x, y), len(x), len(y), faeden
     )
+
+
+def huellflaeche_stellungen(punkte_auv, dreiecke, form, phi, q, a, faeden=0):
+    """Die Hüllfläche für freie Stellungen rund um die Rundachse wie
+    vierachs_huelle.je_stellung_stueck: je Stellung k kommt der Fräser aus der Richtung phi[k]
+    (rad), seine Achse um q[k] quer versetzt, an der Stelle a[k] längs – zurück die Höhe der
+    Spitze längs seiner Achse, -inf, wo er nichts trifft. `punkte_auv`: die Punkte des Netzes im
+    Rahmen der Stange (längs, quer u, quer v). None, wenn der Kern fehlt oder scheitert."""
+    profil = _profil(form)
+    if profil is None:
+        return None
+    punkte = np.ascontiguousarray(punkte_auv, dtype="<f8")
+    dreiecke = np.ascontiguousarray(dreiecke, dtype="<u4")
+    stellungen = np.ascontiguousarray(
+        np.column_stack([np.asarray(phi, float), np.asarray(q, float), np.asarray(a, float)]),
+        dtype="<f8",
+    )
+    if not np.isfinite(stellungen).all():
+        return None
+    kopf = struct.pack("<4Q", len(punkte), len(dreiecke), len(stellungen), len(profil) // 8)
+    ergebnis = _rufen(
+        _OP_STELLUNGEN, 0, kopf, (punkte, dreiecke, stellungen, profil), len(stellungen), 1, faeden
+    )
+    return None if ergebnis is None else ergebnis[:, 0]

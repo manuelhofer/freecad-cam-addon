@@ -231,6 +231,52 @@ if kern.pfad() is not None:
         "hoehenfeld.hoehen: Kern nicht wie erwartet",
     )
 
+# Die Hüllfläche je Stellung (vierachs_huelle.je_stellung, 4-Achs): Kern gegen Python an
+# zufälligen Stellungen rund um den Körper – Richtungen, Versatz quer und Stelle längs.
+from camaddon import vierachs_huelle as vh
+
+if kern.pfad() is not None:
+    LAENGS, RADIAL = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)
+    zufall = np.random.default_rng(11)
+    n = 6000
+    # Wenige Richtungen mit vielen Stellungen und viele mit wenigen – wie Zeilen und Spiralen.
+    phi_s = np.concatenate(
+        [
+            zufall.choice(np.radians(np.arange(0, 360, 7.5)), n // 2),
+            zufall.uniform(0, 2 * np.pi, n // 2),
+        ]
+    )
+    q_s = zufall.uniform(-22.0, 22.0, n) + 0.0137
+    a_s = zufall.uniform(-6.0, 66.0, n) + 0.0071
+    for name, (form, toleranz) in FORMEN.items():
+        k = vh._je_stellung_im_kern(netz, LAENGS, RADIAL, form, phi_s, q_s, a_s)
+        p = vh.je_stellung_stueck(netz, LAENGS, RADIAL, form, phi_s, q_s, a_s)
+        if k is None:
+            pruefe(False, f"Stellungen {name}: der Kern gibt nichts zurück")
+            continue
+        anders = int((np.isfinite(k) != np.isfinite(p)).sum())
+        nur_python = int((~np.isfinite(k) & np.isfinite(p)).sum())
+        pruefe(nur_python == 0, f"Stellungen {name}: {nur_python} Treffer nur in Python")
+        pruefe(anders <= 3, f"Stellungen {name}: {anders} Stellungen mit anderem Treffer")
+        beide = np.isfinite(k) & np.isfinite(p)
+        pruefe(int(beide.sum()) > n // 4, f"Stellungen {name}: nur {int(beide.sum())} Treffer")
+        tiefer = float((p[beide] - k[beide]).max())  # > 0: der Kern liegt tiefer als Python
+        hoeher = float((k[beide] - p[beide]).max())
+        pruefe(
+            tiefer <= max(toleranz, 1e-6), f"Stellungen {name}: Kern {tiefer * 1000:.2f} µm tiefer"
+        )
+        pruefe(
+            hoeher <= max(toleranz, 1e-6), f"Stellungen {name}: Kern {hoeher * 1000:.2f} µm höher"
+        )
+    gerufen = []
+    echt = kern.huellflaeche_stellungen
+    kern.huellflaeche_stellungen = lambda *a, **k: gerufen.append(1) or echt(*a, **k)
+    try:
+        vh.je_stellung(netz, LAENGS, RADIAL, ff.kugel(3.0), phi_s, q_s, a_s)
+    finally:
+        kern.huellflaeche_stellungen = echt
+    pruefe(bool(gerufen), "vierachs_huelle.je_stellung nimmt den Kern nicht")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print("OK test_kern")

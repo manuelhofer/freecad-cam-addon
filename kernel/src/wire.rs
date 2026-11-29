@@ -59,6 +59,20 @@
 //! Reply: grid `n_x × n_y`, the top of the mesh above each centre; `-inf` where there is
 //! none.
 //!
+//! **op 4 – drop cutter for poses** (`poses.rs`). flags: 0.
+//! ```text
+//! n_points   u64
+//! n_tris     u64
+//! n_poses    u64
+//! n_pieces   u64
+//! points     f64 × 3 × n_points   (a, u, v): along the rotary axis and across it
+//! triangles  u32 × 3 × n_tris
+//! poses      f64 × 3 × n_poses    (phi in radians, q sideways, a along)
+//! profile    f64 × 8 × n_pieces
+//! ```
+//! Reply: grid `n_poses × 1`, the height of the tip along the tool axis; `-inf` where
+//! the tool touches nothing.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -89,6 +103,7 @@
 //! a new number. Old callers keep working with new kernels.
 
 use crate::dropcutter::DropCutterJob;
+use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
 use crate::stock::{HeightField, Move};
@@ -100,10 +115,12 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_DROPCUTTER, "dropcutter"),
     (OP_STOCK_CUT, "stock-cut"),
     (OP_MESH_HEIGHTS, "mesh-heights"),
+    (OP_POSES, "dropcutter-poses"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
 const OP_MESH_HEIGHTS: u32 = 3;
+const OP_POSES: u32 = 4;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -117,6 +134,7 @@ pub enum Request {
     DropCutter(DropCutterJob),
     StockCut(StockCutJob),
     MeshHeights(MeshHeightsJob),
+    Poses(PosesJob),
 }
 
 struct Reader<'a> {
@@ -202,6 +220,7 @@ impl Request {
             OP_DROPCUTTER => parse_drop_cutter(&mut r, threads, flags).map(Request::DropCutter),
             OP_STOCK_CUT => parse_stock_cut(&mut r, threads).map(Request::StockCut),
             OP_MESH_HEIGHTS => parse_mesh_heights(&mut r, threads, flags).map(Request::MeshHeights),
+            OP_POSES => parse_poses(&mut r, threads).map(Request::Poses),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -284,6 +303,21 @@ fn parse_mesh_heights(r: &mut Reader, threads: u32, flags: u32) -> Result<MeshHe
         y,
         inside_only: flags & 1 != 0,
     })
+}
+
+fn parse_poses(r: &mut Reader, threads: u32) -> Result<PosesJob, String> {
+    let n_points = r.count()?;
+    let n_tris = r.count()?;
+    let n_poses = r.count()?;
+    let n_pieces = r.count()?;
+    let (points, triangles) = r.mesh(n_points, n_tris)?;
+    let flat = r.f64s(n_poses.checked_mul(3).ok_or("request too large")?)?;
+    if flat.iter().any(|v| !v.is_finite()) {
+        return Err("a pose is not finite".into());
+    }
+    let poses: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let profile = r.profile(n_pieces)?;
+    Ok(PosesJob { threads, points, triangles, poses, profile })
 }
 
 pub fn reply_grid(count: usize, rows: usize, heights: &[f64]) -> Vec<u8> {
