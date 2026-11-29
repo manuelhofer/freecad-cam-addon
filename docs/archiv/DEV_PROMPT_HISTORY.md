@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-41 Voller Szenario-Lauf nach drei Tagen ohne: zwei Fehler behoben, Prüfungen nachgezogen; Rechnung 17 Höhenlinien (0.436.0)
+
+- Voller Lauf aller 219 Szenarien (eingefrorener Stand, über die Prüfwache): 204 grün, 15 rot; am 27.11. waren es 2. Jedes rote per Bisect auf seinen Commit zurückgeführt und nachgeprüft (zwei Suchen unter Last lagen daneben – gezielt an Commit und Vorgänger wiederholt).
+- **Fehler behoben:** „Schlichten danach“ kam vor eine Nut ohne Aufmaß (passender Fräser, seit 0.413.0): die Wände wurden vor dem Nutfräsen geschlichtet (szenario_ring_vorn). Jetzt steht es hinter jeder angehakten Nut. Dazu die Bogennut am C-Ring (0.435.2).
+- **Prüfungen nachgezogen** (gewollte Änderungen vom 27./28.11.): Leergang vor dem Messstopp und Messmerkmal (nut, nut_offen, messstopp_einmal, zweiter_lauf, raeumen_schlichten); Planfräsen nimmt den Planfräser (zielzeit); Frage „Wie soll die Schräge werden?“ (schraeg_anlegen); Bohrung fräsen nur bis 0,75 × Ø (hobeln: Bohrer anlegen, nur_senkung: die Kontur); „Anderer Fräser …“ in der Liste (restschlichten, magazin_bearbeitung); offene Schrägen von oben (bearbeitung_aufspannung); Bodenrunde von selbst an (unterkante); „Weiter“ wartet auf die Vorab-Rechnung (neun 4-Achs-Szenarien).
+- Rechenkern: Rechnung 17 `contour-lines` (Marching Squares samt Verketten, `kernel/src/contour.rs`) über den Dauerläufer für `raeumen_bahn._hoehenlinien` – dieselben Linien, Punkte und Reihenfolge (test_kern, 24 Fälle mit Sattelpunkten, ±inf, NaN, Sperre), etwa doppelt so schnell.
 ## P-2026-11-29-40 Werkzeugkataloge ein Drittel schneller eingelesen (0.435.3)
 
 - Gemessen am Szenario Durchsicht: Fehlt der Zwischenspeicher (erster Start, Sprachwechsel, Änderung am Code der Werkzeugkiste), lesen Fenster und Nebenrechner die mitgelieferten Kataloge (11 150 Reihen) – 36 Rechensekunden, 19 davon im Fenster.
