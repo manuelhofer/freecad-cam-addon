@@ -282,7 +282,9 @@ brauchen 275–475 MB).
    (mit `zylinder_schranke`); dort `stop` auf −inf lassen. Je Stelle vorher prüfen, ob sie
    Zeit kostet.
 5. **Rest der Stange** – `restmaterial.Stange.schnitte` (Raster a × φ) und `raum_material.py`
-   (räumlicher Rest für 3+2): das Gegenstück zu Rechnung 2 rundum.
+   (räumlicher Rest für 3+2): das Gegenstück zu Rechnung 2 rundum. **Gemessen 2026-11-29: am Geist
+   über alle Prozesse etwa 2,5 s – lohnt den Umzug derzeit nicht.** `raum_material.py` nicht gemessen
+   (kein 3+2-Szenario im Zeitvergleich); vorher messen.
 6. **Abfragen am Feld** – `materialstand.Materialstand.hoechste_bei`, `maske_um_punkte`,
    `trifft`: viele kleine Fragen je Bahnpunkt. Nur wenn die Messung zeigt, dass sie Zeit
    kosten; dann als eine Sammel-Rechnung („für diese Punkte und Radien: höchstes Material“),
