@@ -260,6 +260,10 @@ processEvents in den Stichproben suchen – sie sehen aus wie Rechnen.** Übrig:
 (distToShape je Spitze, ~14 s, OpenCascade), Kollision (~20 s), Werkzeugkiste lesen nach Updates (~17 s
 im Hintergrund).
 
+**Ringgrenze mit dem ganzen Netz im Kern – verworfen (2026-11-29):** statt des Teilnetzes je Lage
+(`_ueber`) das ganze, einmal abgelegte Netz – gleiche Programme, aber STL im Assistenten 122 statt 109 s:
+Der Kern rechnet dann mehr Dreiecke, als das Neuablegen kostete.
+
 **Kollision je Stelle – gemessen, offen (2026-11-29):** Am Schwenkteil 49 Paare, 14 Körper, aber
 47 604 Stellen; je Stelle ~170 µs Python (Lagen der Glieder als FreeCAD-Placement, einsum über die
 Paare), zusammen ~8 Rechensekunden in Nebenrechnern. Lohnt erst als ganzes Abfahren im Kern
