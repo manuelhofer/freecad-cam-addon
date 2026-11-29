@@ -33,6 +33,8 @@ _OP_VOXELSTANGE = 7
 _OP_ABTRAG_GEMESSEN = 8
 _OP_FELD_ABLEGEN = 9
 _OP_FELD_ABTRAGEN = 10
+_OP_NETZ_ABLEGEN = 11
+_OP_STELLUNGEN_ABGELEGT = 12
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -343,6 +345,9 @@ def huellflaeche_stellungen(punkte_auv, dreiecke, form, phi, q, a, faeden=0):
     )
     if not np.isfinite(stellungen).all():
         return None
+    im_dauerlaeufer = _stellungen_im_dauerlaeufer(punkte, dreiecke, profil, stellungen)
+    if im_dauerlaeufer is not None:
+        return im_dauerlaeufer
     kopf = struct.pack("<4Q", len(punkte), len(dreiecke), len(stellungen), len(profil) // 8)
     ergebnis = _rufen(
         _OP_STELLUNGEN, 0, kopf, (punkte, dreiecke, stellungen, profil), len(stellungen), 1, faeden
@@ -443,7 +448,28 @@ class _Dauerlaeufer:
         return self._prozess.poll() is None
 
     def rufen(self, anfrage):
-        """Die Antwort (Bytes) auf `anfrage`, oder None – dann ist der Dauerläufer beendet."""
+        """Die Antwort (Bytes) auf `anfrage`, oder None – dann ist der Dauerläufer beendet. Im
+        Fenster wartet ein Hilfsfaden auf die Antwort, und das Fenster zeichnet derweil neu (wie
+        _ausfuehren)."""
+        if not _im_fenster():
+            return self._rufen(anfrage)
+        import threading
+
+        from . import nebenrechner as nr
+
+        ergebnis = {}
+        faden = threading.Thread(
+            target=lambda: ergebnis.setdefault("a", self._rufen(anfrage)),
+            name="cam-kernel-dauer",
+            daemon=True,
+        )
+        faden.start()
+        while faden.is_alive():
+            faden.join(FENSTER_TAKT)
+            nr.ereignisse_ohne_eingaben()
+        return ergebnis.get("a")
+
+    def _rufen(self, anfrage):
         with self._sperre:
             try:
                 self._prozess.stdin.write(struct.pack("<Q", len(anfrage)) + anfrage)
@@ -486,6 +512,7 @@ def _dauerlaeufer():
         _dauer = _Dauerlaeufer(programm)
     except OSError:
         _dauer = None
+    _netze_abgelegt.clear()  # ein neuer Dauerläufer hat noch kein Netz
     return _dauer
 
 
@@ -570,3 +597,61 @@ def feld_abtragen(schluessel, von, nach, fraeser, teilschritt):
     if len(hoehen) != (i1 - i0) * (j1 - j0):
         return None
     return i0, i1, j0, j1, hoehen.reshape(i1 - i0, j1 - j0)
+
+
+# Netze, die der Dauerläufer dieses Prozesses schon hat (Schlüssel), der zuletzt gebrauchte hinten.
+_netze_abgelegt = []
+
+
+def _netz_schluessel(punkte, dreiecke):
+    """Ein Schlüssel aus dem Inhalt des Netzes (8 Bytes blake2b) – derselbe für dasselbe Netz,
+    gleich welches Python-Objekt es trägt."""
+    import hashlib
+
+    h = hashlib.blake2b(digest_size=8)
+    h.update(punkte.tobytes())
+    h.update(dreiecke.tobytes())
+    return int.from_bytes(h.digest(), "little") & 0xFFFFFFFFFFFFFF
+
+
+def _stellungen_im_dauerlaeufer(punkte, dreiecke, profil, stellungen):
+    """Rechnung 4 am Netz im Dauerläufer (Rechnung 11 und 12): Das Netz geht nur beim ersten Mal
+    hin, danach nur die Stellungen. None, wenn es nicht ging."""
+    dauer = _dauerlaeufer()
+    if dauer is None:
+        return None
+    schluessel = _netz_schluessel(punkte, dreiecke)
+    frage = b"".join(
+        (
+            _MAGIC_HIN,
+            struct.pack("<4I", _OP_STELLUNGEN_ABGELEGT, 0, 0, 0),
+            struct.pack("<3Q", schluessel, len(stellungen), len(profil) // 8),
+            stellungen.tobytes(),
+            profil.tobytes(),
+        )
+    )
+    for _versuch in range(2):
+        if schluessel not in _netze_abgelegt:
+            ablegen = b"".join(
+                (
+                    _MAGIC_HIN,
+                    struct.pack("<4I", _OP_NETZ_ABLEGEN, 0, 0, 0),
+                    struct.pack("<3Q", schluessel, len(punkte), len(dreiecke)),
+                    punkte.tobytes(),
+                    dreiecke.tobytes(),
+                )
+            )
+            if _antwort_feld(dauer.rufen(ablegen)) is None:
+                return None
+            _netze_abgelegt.append(schluessel)
+            del _netze_abgelegt[:-2]  # der Kern behält höchstens zwei (MESHES_KEPT)
+        werte = _antwort_feld(dauer.rufen(frage))
+        if werte is not None and werte.shape == (len(stellungen), 1):
+            return werte[:, 0].copy()
+        # „unknown mesh“: der Kern hat es nicht mehr (oder ist neu) – noch einmal ablegen.
+        if schluessel in _netze_abgelegt:
+            _netze_abgelegt.remove(schluessel)
+        dauer = _dauerlaeufer()
+        if dauer is None:
+            return None
+    return None

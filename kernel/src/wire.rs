@@ -142,6 +142,26 @@
 //! changed, then its heights row by row. Error "unknown field" when the key is not
 //! (or no longer) stored – the caller stores it again.
 //!
+//! **op 11 – store a mesh for poses** (server mode only). flags: 0.
+//! ```text
+//! key        u64      chosen by the caller
+//! n_points   u64
+//! n_tris     u64
+//! points     f64 × 3 × n_points   (a, u, v) as for op 4
+//! triangles  u32 × 3 × n_tris
+//! ```
+//! Reply: grid 1 × 1 (the key).
+//!
+//! **op 12 – drop cutter for poses on the stored mesh** (server mode only). flags: 0.
+//! ```text
+//! key        u64
+//! n_poses    u64
+//! n_pieces   u64
+//! poses      f64 × 3 × n_poses
+//! profile    f64 × 8 × n_pieces
+//! ```
+//! Reply: as op 4. Error "unknown mesh" when the key is not (or no longer) stored.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -198,6 +218,8 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_STOCK_MEASURED, "stock-cut-measured"),
     (OP_STORE_FIELD, "store-field"),
     (OP_CUT_STORED, "cut-stored-field"),
+    (OP_STORE_MESH, "store-mesh"),
+    (OP_POSES_STORED, "dropcutter-poses-stored"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -209,6 +231,8 @@ const OP_VOXEL_BAR: u32 = 7;
 const OP_STOCK_MEASURED: u32 = 8;
 const OP_STORE_FIELD: u32 = 9;
 const OP_CUT_STORED: u32 = 10;
+const OP_STORE_MESH: u32 = 11;
+const OP_POSES_STORED: u32 = 12;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -321,7 +345,7 @@ impl Request {
                 let measured = r.take(job.moves.len())?.iter().map(|&b| b != 0).collect();
                 Ok(Request::StockMeasured(job, measured))
             }
-            OP_STORE_FIELD | OP_CUT_STORED => Err("this operation needs the server mode (--serve)".into()),
+            OP_STORE_FIELD | OP_CUT_STORED | OP_STORE_MESH | OP_POSES_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -485,6 +509,8 @@ fn parse_voxel_bar(r: &mut Reader, flags: u32) -> Result<VoxelBarJob, String> {
 pub enum StateRequest {
     StoreField { key: u64, field: HeightField },
     CutStored { key: u64, moves: Vec<Move>, profile: Profile, substep: f64 },
+    StoreMesh { key: u64, points: Vec<[f64; 3]>, triangles: Vec<[u32; 3]> },
+    PosesStored { key: u64, poses: Vec<[f64; 3]>, profile: Profile },
 }
 
 impl StateRequest {
@@ -495,13 +521,18 @@ impl StateRequest {
             return None;
         }
         let op = r.u32().ok()?;
-        if op != OP_STORE_FIELD && op != OP_CUT_STORED {
+        if ![OP_STORE_FIELD, OP_CUT_STORED, OP_STORE_MESH, OP_POSES_STORED].contains(&op) {
             return None;
         }
         let _threads = r.u32().ok()?;
         let _flags = r.u32().ok()?;
         let _reserved = r.u32().ok()?;
-        Some(if op == OP_STORE_FIELD { parse_store_field(&mut r) } else { parse_cut_stored(&mut r) })
+        Some(match op {
+            OP_STORE_FIELD => parse_store_field(&mut r),
+            OP_CUT_STORED => parse_cut_stored(&mut r),
+            OP_STORE_MESH => parse_store_mesh(&mut r),
+            _ => parse_poses_stored(&mut r),
+        })
     }
 }
 
@@ -517,6 +548,30 @@ fn parse_store_field(r: &mut Reader) -> Result<StateRequest, String> {
         return Err("step must be positive".into());
     }
     Ok(StateRequest::StoreField { key, field: HeightField { x, y, step, heights } })
+}
+
+fn parse_store_mesh(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let n_points = r.count()?;
+    let n_tris = r.count()?;
+    let (points, triangles) = r.mesh(n_points, n_tris)?;
+    if points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("a point is not finite".into());
+    }
+    Ok(StateRequest::StoreMesh { key, points, triangles })
+}
+
+fn parse_poses_stored(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let n_poses = r.count()?;
+    let n_pieces = r.count()?;
+    let flat = r.f64s(n_poses.checked_mul(3).ok_or("request too large")?)?;
+    if flat.iter().any(|v| !v.is_finite()) {
+        return Err("a pose is not finite".into());
+    }
+    let poses = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let profile = r.profile(n_pieces)?;
+    Ok(StateRequest::PosesStored { key, poses, profile })
 }
 
 fn parse_cut_stored(r: &mut Reader) -> Result<StateRequest, String> {

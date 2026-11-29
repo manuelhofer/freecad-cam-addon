@@ -109,17 +109,18 @@ struct Grid {
     bound: Vec<f32>,
 }
 
-struct Mesh<'a> {
-    points: &'a [[f64; 3]],
-    triangles: &'a [[u32; 3]],
+/// What a mesh needs for the poses, whatever the tool: its points and triangles, every
+/// element (triangle, edge, point) with its place, and a list sorted along the bar. Owned,
+/// so that the server mode can keep it between requests (op 11, `service.rs`).
+pub struct PoseBase {
+    points: Vec<[f64; 3]>,
+    triangles: Vec<[u32; 3]>,
     elements: Vec<Element>,
     places: Vec<Place>,
     a_start: f64,
-    n_a: usize,
-    cell: f64,
+    a_end: f64,
     /// Largest distance of any element from the axis.
     far: f64,
-    sectors: Vec<std::sync::OnceLock<Grid>>,
     /// All elements sorted by where they start along the bar, and the longest extent –
     /// for poses in sectors that get no grid (`pose_scan`).
     by_a: std::sync::OnceLock<(Vec<u32>, f64)>,
@@ -127,7 +128,24 @@ struct Mesh<'a> {
     longest: f64,
 }
 
-impl<'a> Mesh<'a> {
+/// The base seen with a tool of a given size: the cell size of the sector grids and the
+/// grids themselves, built on demand and dropped with the view (they take 275–475 MB on a
+/// 68 000-triangle mesh – too much to keep).
+struct Mesh<'a> {
+    base: &'a PoseBase,
+    n_a: usize,
+    cell: f64,
+    sectors: Vec<std::sync::OnceLock<Grid>>,
+}
+
+impl std::ops::Deref for Mesh<'_> {
+    type Target = PoseBase;
+    fn deref(&self) -> &PoseBase {
+        self.base
+    }
+}
+
+impl Mesh<'_> {
     #[inline]
     fn a_cell(&self, a: f64) -> usize {
         (((a - self.a_start) / self.cell).floor().max(0.0) as usize).min(self.n_a - 1)
@@ -206,13 +224,13 @@ impl<'a> Mesh<'a> {
     }
 }
 
-fn prepare<'a>(job: &'a PosesJob) -> Option<Mesh<'a>> {
-    let points = &job.points;
+/// The base of a mesh (see `PoseBase`); None for a mesh without points.
+pub fn base(points: Vec<[f64; 3]>, triangles: Vec<[u32; 3]>) -> Option<PoseBase> {
     if points.is_empty() {
         return None;
     }
-    let mut edges: Vec<(u32, u32)> = Vec::with_capacity(job.triangles.len() * 3);
-    for t in &job.triangles {
+    let mut edges: Vec<(u32, u32)> = Vec::with_capacity(triangles.len() * 3);
+    for t in &triangles {
         for (p, q) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             if p != q {
                 edges.push((p.min(q), p.max(q)));
@@ -224,41 +242,48 @@ fn prepare<'a>(job: &'a PosesJob) -> Option<Mesh<'a>> {
 
     // Triangles first: they lay down the surface, so that most edges and points of the
     // same cell can be skipped.
-    let mut elements = Vec::with_capacity(job.triangles.len() + edges.len() + points.len());
+    let mut elements = Vec::with_capacity(triangles.len() + edges.len() + points.len());
     let mut places = Vec::with_capacity(elements.capacity());
-    for (index, t) in job.triangles.iter().enumerate() {
+    for (index, t) in triangles.iter().enumerate() {
         elements.push(Element::Triangle(index as u32));
-        places.push(place(points, t));
+        places.push(place(&points, t));
     }
     for &(i, j) in &edges {
         elements.push(Element::Edge(i, j));
-        places.push(place(points, &[i, j]));
+        places.push(place(&points, &[i, j]));
     }
     for index in 0..points.len() as u32 {
         elements.push(Element::Point(index));
-        places.push(place(points, &[index]));
+        places.push(place(&points, &[index]));
     }
     let a_start = places.iter().map(|p| p.a_from).fold(f64::INFINITY, f64::min);
     let a_end = places.iter().map(|p| p.a_to).fold(f64::NEG_INFINITY, f64::max);
     let far = places.iter().map(|p| p.far).fold(0.0, f64::max);
-    // Cells half a tool radius wide: a tool covers about 5 × 5 of them.
-    let extent = (a_end - a_start).max(2.0 * far);
-    let cell = (job.profile.radius / 2.0).max(extent / MAX_CELLS as f64).max(1e-6);
-    let n_a = ((((a_end - a_start) / cell).floor() as usize) + 1).clamp(1, MAX_CELLS);
     let longest = places.iter().map(|p| p.a_to - p.a_from).fold(0.0, f64::max);
-    Some(Mesh {
+    Some(PoseBase {
         points,
-        triangles: &job.triangles,
+        triangles,
         elements,
         places,
         a_start,
-        n_a,
-        cell,
+        a_end,
         far,
-        sectors: (0..SECTORS).map(|_| std::sync::OnceLock::new()).collect(),
         by_a: std::sync::OnceLock::new(),
         longest,
     })
+}
+
+fn view(base: &PoseBase, radius: f64) -> Mesh<'_> {
+    // Cells half a tool radius wide: a tool covers about 5 × 5 of them.
+    let extent = (base.a_end - base.a_start).max(2.0 * base.far);
+    let cell = (radius / 2.0).max(extent / MAX_CELLS as f64).max(1e-6);
+    let n_a = ((((base.a_end - base.a_start) / cell).floor() as usize) + 1).clamp(1, MAX_CELLS);
+    Mesh {
+        base,
+        n_a,
+        cell,
+        sectors: (0..SECTORS).map(|_| std::sync::OnceLock::new()).collect(),
+    }
 }
 
 /// One pose. Local coordinates of a mesh point: (along, side, height) =
@@ -466,30 +491,34 @@ fn sector_of(phi: f64) -> usize {
 
 /// One height per pose.
 pub fn run(job: &PosesJob) -> Vec<f64> {
-    match prepare(job) {
+    match base(job.points.clone(), job.triangles.clone()) {
         None => vec![NO_HIT; job.poses.len()],
-        Some(mesh) => {
-            let mut count = [0usize; SECTORS];
-            for p in &job.poses {
-                count[sector_of(p[0])] += 1;
-            }
-            // Share of the elements a scanned pose looks at: its window along the bar.
-            let length = (mesh.a_start + mesh.cell * mesh.n_a as f64 - mesh.a_start).max(1e-9);
-            let reach = job.profile.radius + SEAM;
-            let share = ((2.0 * reach + mesh.longest) / length).min(1.0);
-            let from = ((GRID_FROM_SCANS / share).ceil() as usize).max(GRID_FROM_POSES);
-            job.poses
-                .par_iter()
-                .map(|p| {
-                    if count[sector_of(p[0])] >= from {
-                        pose(&mesh, &job.profile, p[0], p[1], p[2])
-                    } else {
-                        pose_scan(&mesh, &job.profile, p[0], p[1], p[2])
-                    }
-                })
-                .collect()
-        }
+        Some(b) => run_on(&b, &job.poses, &job.profile),
     }
+}
+
+/// One height per pose, on a base that may be kept between requests.
+pub fn run_on(base: &PoseBase, poses: &[[f64; 3]], profile: &Profile) -> Vec<f64> {
+    let mesh = view(base, profile.radius);
+    let mut count = [0usize; SECTORS];
+    for p in poses {
+        count[sector_of(p[0])] += 1;
+    }
+    // Share of the elements a scanned pose looks at: its window along the bar.
+    let length = (mesh.cell * mesh.n_a as f64).max(1e-9);
+    let reach = profile.radius + SEAM;
+    let share = ((2.0 * reach + mesh.longest) / length).min(1.0);
+    let from = ((GRID_FROM_SCANS / share).ceil() as usize).max(GRID_FROM_POSES);
+    poses
+        .par_iter()
+        .map(|p| {
+            if count[sector_of(p[0])] >= from {
+                pose(&mesh, profile, p[0], p[1], p[2])
+            } else {
+                pose_scan(&mesh, profile, p[0], p[1], p[2])
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

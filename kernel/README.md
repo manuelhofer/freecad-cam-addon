@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: ten operations exist and the addon uses them through the bridge
+Status: twelve operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -21,6 +21,7 @@ Status: ten operations exist and the addon uses them through the bridge
 | 7 | bar as voxels, cut in order along 4-axis moves | `src/voxelbar.rs` | `voxelstange.Voxelstange.fahre` |
 | 8 | stock cut move by move, removed volume per move | `src/stock.rs` (`cut_measured`) | `raeumen_bahn._last_volumen` (load of a clearing path) |
 | 9, 10 | store a height field, cut it move by move (server mode) | `src/service.rs` | `freiwege._abfahren` (free-move check) |
+| 11, 12 | store a mesh, poses on it (server mode) | `src/service.rs`, `src/poses.rs` (`PoseBase`) | `vierachs_huelle.je_stellung` and the envelopes around the axis |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -226,7 +227,7 @@ What could be built on this next (the addon's own plan and order, in German:
   with the drop cutter this is the pair that FreeCAD's own "3D Surface" and "Waterline"
   operations need
 * re-reading NC programs into tool paths and comparing them with the job
-* keeping a mesh in the server too (the height field is there, ops 9 and 10)
+* other operations on the stored mesh (drop cutter, capsules) – the store is there (op 11)
 
 ## Wire format
 

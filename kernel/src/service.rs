@@ -3,7 +3,9 @@
 //!
 //! The server mode keeps state between requests: a height field stored under a key (op 9)
 //! can then be cut move by move (op 10) without sending the field each time – only the
-//! window that may have changed comes back. This is for callers that ask many small
+//! window that may have changed comes back; a mesh stored for poses (op 11) serves many
+//! pose requests (op 12) without being sent and prepared again (the sector grids are still
+//! built per request – kept, they would take hundreds of MB). This is for callers that ask many small
 //! questions in a row, like the free-move check of the addon (`freiwege._abfahren`), where
 //! one sub-step in Python costs 0.2–2.5 ms but one fresh kernel process with the field
 //! sent both ways 3.3 ms.
@@ -11,6 +13,7 @@
 //! Framing in server mode: each request and each reply is preceded by its length as a
 //! little-endian u64. End of input ends the server.
 
+use crate::poses::PoseBase;
 use crate::stock::HeightField;
 use crate::{capsules, dropcutter, poses, raster, section, voxelbar, wire};
 use std::collections::{HashMap, VecDeque};
@@ -18,6 +21,8 @@ use std::io::{self, Read, Write};
 
 /// At most this many height fields are kept; the oldest goes first.
 const FIELDS_KEPT: usize = 4;
+/// At most this many meshes for poses (about 20 MB each for 68 000 triangles).
+const MESHES_KEPT: usize = 2;
 
 /// Answers one request that needs no state.
 pub fn answer(input: &[u8]) -> Vec<u8> {
@@ -83,6 +88,8 @@ pub fn threads(count: u32) {
 pub struct Server {
     fields: HashMap<u64, HeightField>,
     order: VecDeque<u64>,
+    meshes: HashMap<u64, PoseBase>,
+    mesh_order: VecDeque<u64>,
 }
 
 impl Server {
@@ -111,6 +118,31 @@ impl Server {
                             values.extend_from_slice(&field.heights[i * n_y + window.2..i * n_y + window.3]);
                         }
                         wire::reply_grid(values.len(), 1, &values)
+                    }
+                }
+            }
+            Some(Ok(wire::StateRequest::StoreMesh { key, points, triangles })) => {
+                match poses::base(points, triangles) {
+                    None => wire::reply_error("empty mesh"),
+                    Some(b) => {
+                        self.meshes.insert(key, b);
+                        self.mesh_order.retain(|&k| k != key);
+                        self.mesh_order.push_back(key);
+                        while self.mesh_order.len() > MESHES_KEPT {
+                            if let Some(old) = self.mesh_order.pop_front() {
+                                self.meshes.remove(&old);
+                            }
+                        }
+                        wire::reply_grid(1, 1, &[key as f64])
+                    }
+                }
+            }
+            Some(Ok(wire::StateRequest::PosesStored { key, poses: list, profile })) => {
+                match self.meshes.get(&key) {
+                    None => wire::reply_error("unknown mesh"),
+                    Some(b) => {
+                        let heights = poses::run_on(b, &list, &profile);
+                        wire::reply_grid(list.len(), 1, &heights)
                     }
                 }
             }

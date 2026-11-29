@@ -51,6 +51,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 7 | `kernel/src/voxelbar.rs` | Voxelstange: Abtrag der 4-Achs-Sätze der Reihe nach (Rest nach dem Schruppen) |
 | Rechnung 8 | `kernel/src/stock.rs`, `cut_measured` | Abtrag Stück für Stück mit Volumen je Stück (Lastmessung des Räumens) |
 | Rechnung 9, 10 | `kernel/src/service.rs` | Dauerläufer (`cam-kernel --serve`): Höhenfeld ablegen, daran Satz für Satz abtragen (Freiwege) |
+| Rechnung 11, 12 | `kernel/src/service.rs`, `poses.rs` | Dauerläufer: Netz ablegen, Stellungen daran (4-Achs-Hüllflächen) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
@@ -244,8 +245,7 @@ ohne 127 s, längste Pause 1,4 statt 4,75 s. Rechenzeit der Nebenrechner: `raeum
 **Freiwege – erledigt mit dem Dauerläufer (0.429.0):** am Testteil 29,9 → 13,3 Rechensekunden, alle sieben
 Programme Byte für Byte gleich. Der Dauerläufer hält je Python-Prozess einen Kern offen; das Feld im Kern ist
 eine Kopie – wer es anders als über `feld_abtragen` ändert, muss neu ablegen (`freiwege._abfahren` lässt den
-Kern fallen, sobald ein Satz in Python abgetragen wird). Nächster Kandidat dafür: das Netz für Rechnung 4
-behalten (nicht die Gitter). Die Messung davor: 91 % davon
+Kern fallen, sobald ein Satz in Python abgetragen wird). Das Netz für Rechnung 4 behält er seit 0.430.0 auch (nicht die Gitter): Geist 60 → 57 s, Programme gleich. Die Messung davor: 91 % davon
 ist der Abtrag je Satz (`_abtragen` → `Quader.schnitte`). Ein Satz kostet in Python 0,2–2,5 ms, ein Aufruf
 des Kerns schon 3,3 ms (Start, Höhenfeld 401 × 301 hin und zurück) – je Satz lohnt der Kern nicht. Zwei Wege:
 (a) der Kern als Dauerläufer, der das Höhenfeld behält (Anfragen „abtragen“, „ist der Weg frei“ an das

@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-29 dauerlaeufer-netz-fuer-stellungen
+
+### EINGELESEN
+- Manuel, 2026-11-29: „und du machst das nicht weil ???“ – nach einem Zwischenstand angehalten; weitergebaut.
+
+### GEÄNDERT
+- **Der Dauerläufer behält auch das Netz für die Hüllfläche je Stellung** (Rechnung 11 „Netz ablegen“, 12
+  „Stellungen am abgelegten Netz“): Rechnung 4 aufgeteilt in eine Netz-Basis (`PoseBase`, ohne Fräser) und eine
+  Sicht je Fräsergröße mit den Gittern, die je Anfrage gebaut und wieder verworfen werden. Die Brücke legt ein
+  Netz einmal ab (Schlüssel aus seinem Inhalt) und schickt danach nur die Stellungen; der Kern behält höchstens
+  zwei Netze. Im Fenster wartet ein Hilfsfaden auf den Dauerläufer, das Fenster zeichnet weiter.
+
+### GEPRÜFT
+test_kern, test_vierachs_bahn grün; zwölf gespeicherte Anfragen nach dem Umbau gleich. szenario_vierachs_stl
+(Geist): 57 s (vorher 60 s), Schruppvorschau 21 s (vorher 23,5 s), alle drei Programme Byte für Byte gleich.
 ## P-2026-11-29-28 kern-dauerlaeufer-ausgeliefert
 
 ### GEÄNDERT
