@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-35 Simultan-Vergleich: Deckung der Flächenzellen im Rechenkern (0.434.0)
+
+- Rechenkern: neue Rechnung 15 `capsule-coverage` (`kernel/src/coverage.rs`) – je Flächenzelle, ob eine Kapsel der Kugelbahn sie ganz hält, sonst vierteln bis Tiefe 6; dasselbe Gitter der Kandidaten wie `simultan_abtrag.deckung_stueck`.
+- `simultan_abtrag.deckung` rechnet ab 500 Zellen im Kern (in 8 Stücken für Fortschritt und Abbrechen), Python und Nebenrechner bleiben Rückfall.
+- Gemessen: Szenario Simultan-Planung 298 → 125 s, Rechensekunden 986 → 183.
+- test_kern vergleicht je Zelle mit `deckung_stueck` (drei Zeilenabstände, 14/71/221 offene Zellen, alle gleich).
+- test_simultan_planung und test_simultan_folge: Referenz exakt für den Python-Weg, mit Kern gleich bis auf Toleranz (wie test_goldene_bahnen) – die Hüllfläche im Kern wich schon vorher um Bruchteile ab.
 ## P-2026-11-29-34 Kollision im Dauerlaeufer: Netz einmal ablegen, Kapseln daran (0.433.0)
 
 - Rechenkern: neue Rechnungen 13 (Kapselnetz ablegen) und 14 (Kapselabstände am abgelegten Netz); `capsules.rs` getrennt in `CapsuleBase` (Netz und Gitter) und `run_on`.

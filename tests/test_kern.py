@@ -589,6 +589,50 @@ if kern.pfad() is not None:
         np.array_equal(mit, ohne), f"Halter: {int((mit != ohne).sum())} Stellen anders entschieden"
     )
 
+# Rechnung 15: Deckung der Flächenzellen durch die Kapseln einer Kugelbahn – dieselbe Zahl und
+# dieselben Zellen wie simultan_abtrag.deckung_stueck (gleiches Gitter der Kandidaten).
+if kern.bereit():
+    from camaddon import simultan_abtrag as sa
+
+    gx, gy = np.meshgrid(np.linspace(0, 20, 21), np.linspace(0, 16, 17), indexing="ij")
+    gz = 0.6 * np.sin(gx / 3.0) * np.cos(gy / 4.0)
+    ecke = np.stack([gx, gy, gz], axis=-1)
+    a_, b_, c_, d_ = ecke[:-1, :-1], ecke[1:, :-1], ecke[1:, 1:], ecke[:-1, 1:]
+    flaeche = np.concatenate(
+        [np.stack([a_, b_, c_], axis=-2).reshape(-1, 3, 3),
+         np.stack([a_, c_, d_], axis=-2).reshape(-1, 3, 3)]
+    )  # fmt: skip
+    r_kugel, grat = 2.0, 0.02
+    for zeile in (0.35, 0.5, 0.62):
+        xs = np.linspace(-1, 21, 89)
+        von_l, nach_l = [], []
+        for y in np.arange(-1, 17.01, zeile):
+            mitte = np.column_stack(
+                [xs, np.full_like(xs, y), 0.6 * np.sin(xs / 3.0) * np.cos(y / 4.0) + r_kugel]
+            )
+            von_l.append(mitte[:-1])
+            nach_l.append(mitte[1:])
+        von_k, nach_k = np.concatenate(von_l), np.concatenate(nach_l)
+        breite = max(sa.ZELLE_FEIN, r_kugel / 4.0)
+        gedeckt_r = r_kugel - sa.NETZ - sa.SEHNENFEHLER
+        im_kern = kern.kapsel_deckung(flaeche, von_k, nach_k, breite, r_kugel, gedeckt_r, grat, 6)
+        python = sa.deckung_stueck(flaeche, von_k, nach_k, r_kugel, grat)
+        pruefe(im_kern is not None, "Deckung: Kern antwortet nicht")
+        if im_kern is None:
+            break
+        pruefe(
+            int(im_kern.sum()) == python,
+            f"Deckung bei Zeilen {zeile}: Kern {int(im_kern.sum())}, Python {python} Zellen offen",
+        )
+        einzeln = np.array(
+            [sa.deckung_stueck(flaeche[i : i + 1], von_k, nach_k, r_kugel, grat) for i in range(0, len(flaeche), 7)]
+        )  # fmt: skip
+        pruefe(
+            np.array_equal(einzeln > 0, im_kern[::7]),
+            f"Deckung bei Zeilen {zeile}: {int(((einzeln > 0) != im_kern[::7]).sum())} Zellen anders",
+        )
+        print(f"Deckung bei Zeilen {zeile}: {python} von {len(flaeche)} Zellen offen")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

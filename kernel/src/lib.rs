@@ -16,6 +16,7 @@
 //! See `README.md` for the reasons behind the design.
 
 pub mod capsules;
+pub mod coverage;
 pub mod dropcutter;
 pub mod ffi;
 pub mod poses;

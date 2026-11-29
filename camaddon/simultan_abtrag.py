@@ -35,6 +35,8 @@ NETZ = 0.001  # mm, unabhängig von der Vernetzung der Bahn
 HOEHEN_MERKEN = 3  # so viele Soll-Höhenfelder bleiben gemerkt (Teil, Flächen, Raster)
 _hoehen_gemerkt = {}
 SEHNENFEHLER = 0.001  # mm, nur für konservative Zusammenfassung der Prüfkapseln
+KERN_AB_ZELLEN = 500  # ab so vielen Zellen rechnet deckung() im Rechenkern (Start ~2 ms)
+KERN_STUECKE = 8  # in so vielen Aufrufen – für Fortschritt und Abbrechen
 ZELLE_FEIN = 0.5  # mm – Gitterzellen der Deckung (deckung_stueck), höchstens r/4
 NAH_FAKTOR = (
     1.5  # deckung: erst Kapseln näher als so viel mal √(2 r h) (mehr als der halbe Zeilenabstand)
@@ -570,11 +572,40 @@ def deckung(dreiecke, punkte, radius, hoehe, unsicherheit=NETZ, fortschritt=None
         return len(dreiecke)
     von = np.array([a for a, _b in strecken])
     nach = np.array([b for _a, b in strecken])
+    if len(dreiecke) >= KERN_AB_ZELLEN:
+        ungedeckt = _deckung_im_kern(dreiecke, von, nach, radius, hoehe, unsicherheit, fortschritt)
+        if ungedeckt is not None:
+            return ungedeckt
     if len(dreiecke) >= PARALLEL_AB_ZELLEN:
         ungedeckt = _deckung_verteilt(dreiecke, von, nach, radius, hoehe, unsicherheit, fortschritt)
         if ungedeckt is not None:
             return ungedeckt
     return deckung_stueck(dreiecke, von, nach, radius, hoehe, unsicherheit, fortschritt)
+
+
+def _deckung_im_kern(dreiecke, von, nach, radius, hoehe, unsicherheit, fortschritt):
+    """deckung_stueck() im Rechenkern (Rechnung 15, kernel/src/coverage.rs) – dasselbe Gitter,
+    dieselbe Zahl; auf allen Kernen in einem Prozess statt in Stücken auf den Nebenrechnern (am
+    Freiformbeispiel der Simultan-Planung rund 590 von 990 Rechensekunden). In Stücken, damit der
+    Fortschritt weiterläuft und Abbrechen wirkt. None, wenn der Kern fehlt oder scheitert."""
+    from . import kern
+
+    if not kern.bereit():
+        return None
+    dreiecke = np.asarray(dreiecke, dtype=float)
+    breite = max(ZELLE_FEIN, radius / 4.0)
+    gedeckt = radius - unsicherheit - SEHNENFEHLER
+    stuecke = max(1, min(KERN_STUECKE, len(dreiecke) // KERN_AB_ZELLEN))
+    grenzen = np.linspace(0, len(dreiecke), stuecke + 1).astype(int)
+    ungedeckt = 0
+    for nummer, (a, b) in enumerate(zip(grenzen[:-1], grenzen[1:], strict=True)):
+        if fortschritt is not None and not fortschritt(nummer / stuecke):
+            raise ValueError(tr("s5p.fehler.unvollstaendig"))
+        teil = kern.kapsel_deckung(dreiecke[a:b], von, nach, breite, radius, gedeckt, hoehe, 6)
+        if teil is None:
+            return None
+        ungedeckt += int(np.count_nonzero(teil))
+    return ungedeckt
 
 
 def _deckung_verteilt(dreiecke, von, nach, radius, hoehe, unsicherheit, fortschritt):

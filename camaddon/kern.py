@@ -37,6 +37,7 @@ _OP_NETZ_ABLEGEN = 11
 _OP_STELLUNGEN_ABGELEGT = 12
 _OP_KAPSELNETZ_ABLEGEN = 13
 _OP_KAPSELN_ABGELEGT = 14
+_OP_DECKUNG = 15
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -383,6 +384,28 @@ def kapsel_abstaende(ecken, von, nach, radien, flach, reichweite, stop=-np.inf, 
     )
     ergebnis = _rufen(_OP_KAPSELN, 0, kopf, (punkte, dreiecke, strecken), len(strecken), 1, faeden)
     return None if ergebnis is None else ergebnis[:, 0]
+
+
+def kapsel_deckung(dreiecke, von, nach, zelle, reichweite, gedeckt, anheben, tiefe, faeden=0):
+    """Je Flächenzelle (Dreiecke (m, 3, 3)), ob die Kapseln von → nach (Kugelmitten, (k, 3)) sie
+    nicht decken – wie simultan_abtrag.deckung_stueck, mit demselben Gitter der Kandidaten
+    (Zellen `zelle` in XY, jede Kapsel um `reichweite` aufgeweitet): Die drei um `anheben`
+    gehobenen Ecken müssen in einer Kapsel vom Radius `gedeckt` liegen; liegt jede Ecke in
+    irgendeiner, wird die Zelle bis `tiefe`-mal geviertelt. Zurück ein Feld bool (m,), True =
+    nicht gedeckt; None, wenn der Kern fehlt oder scheitert."""
+    zellen = np.ascontiguousarray(np.asarray(dreiecke, dtype=float).reshape(-1, 9), dtype="<f8")
+    strecken = np.ascontiguousarray(
+        np.column_stack([np.asarray(von, float).reshape(-1, 3), np.asarray(nach, float).reshape(-1, 3)]),
+        dtype="<f8",
+    )  # fmt: skip
+    if not len(zellen):
+        return np.zeros(0, dtype=bool)
+    kopf = struct.pack(
+        "<2Q4dQ", len(zellen), len(strecken), float(zelle), float(reichweite), float(gedeckt),
+        float(anheben), int(tiefe),
+    )  # fmt: skip
+    ergebnis = _rufen(_OP_DECKUNG, 0, kopf, (zellen, strecken), len(zellen), 1, faeden)
+    return None if ergebnis is None else ergebnis[:, 0] > 0.5
 
 
 def schnitte(punkte, dreiecke, ebenen, faeden=0):

@@ -214,10 +214,22 @@ def pruefung():
         doc.saveAs(os.environ["SIMULTAN_TEST_DOKUMENT"])
     if not schreiben:
         soll = json.loads(golden.read_text())
-        assert ist["sha256"] == soll["sha256"], "Gespeicherte Referenzbahn verändert"
-        assert (
-            ist["befehle_sha256"] == soll["befehle_sha256"]
-        ), "Gespeicherte Referenzbefehle verändert"
+        from camaddon import kern
+
+        if not kern.bereit():
+            assert ist["sha256"] == soll["sha256"], "Gespeicherte Referenzbahn verändert"
+            assert (
+                ist["befehle_sha256"] == soll["befehle_sha256"]
+            ), "Gespeicherte Referenzbefehle verändert"
+        else:
+            # Die Referenz gilt für den Python-Weg (CAMADDON_KERN=aus). Mit dem Rechenkern
+            # weicht die Hüllfläche um Bruchteile ab (test_goldene_bahnen) – am Kuppelteil
+            # 2026-11-29: Spitzen bis 0,021 mm längs der Bahn, 0,0002 mm in der Höhe, Achsen
+            # bis 0,0035; gleich viele Punkte, gleicher Rest.
+            assert ist["punkte"] == soll["punkte"], "Mit Kern: andere Zahl der Punkte"
+            abw = np.abs(np.array(ist["stichprobe"]) - np.array(soll["stichprobe"])).max(axis=0)
+            assert abw[:3].max() < 0.05 and abw[3:6].max() < 0.01 and abw[6] == 0, abw
+            assert abs(ist["rest_mm"] - soll["rest_mm"]) < 1e-3, (ist["rest_mm"], soll["rest_mm"])
         assert ist["zeit_s"] <= soll["zeit_s"] * 1.005, "Zeitbestmarke überschritten"
         # Die Rechenzeit ist Information (MESSUNG unten), keine Prüfung: Sie hängt am Rechner
         # und an der Last (hier 4 Kerne unter Volllast: 2 × die Referenz reicht nicht).

@@ -182,6 +182,20 @@
 //! ```
 //! Reply: as op 5. Error "unknown mesh" when the key is not (or no longer) stored.
 //!
+//! **op 15 – coverage of surface cells by capsules** (`src/coverage.rs`). flags: 0.
+//! ```text
+//! n_cells    u64
+//! n_segments u64
+//! cell       f64      size of the candidate grid in XY
+//! reach      f64      how far a capsule reaches for the grid (ball radius)
+//! covered    f64      radius a corner must lie within
+//! lift       f64      corners are lifted by this in z
+//! max_depth  u64      how often a cell may be split into four
+//! cells      f64 × 9 × n_cells      three corners each
+//! segments   f64 × 6 × n_segments   from, to
+//! ```
+//! Reply: grid n_cells × 1 – 1 where the cell is not covered, else 0.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -216,6 +230,7 @@
 //! a new number. Old callers keep working with new kernels.
 
 use crate::capsules::CapsulesJob;
+use crate::coverage::CoverageJob;
 use crate::dropcutter::DropCutterJob;
 use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
@@ -242,6 +257,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_POSES_STORED, "dropcutter-poses-stored"),
     (OP_STORE_CAPSULE_MESH, "store-capsule-mesh"),
     (OP_CAPSULES_STORED, "capsule-distance-stored"),
+    (OP_COVERAGE, "capsule-coverage"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -257,6 +273,7 @@ const OP_STORE_MESH: u32 = 11;
 const OP_POSES_STORED: u32 = 12;
 const OP_STORE_CAPSULE_MESH: u32 = 13;
 const OP_CAPSULES_STORED: u32 = 14;
+const OP_COVERAGE: u32 = 15;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -275,6 +292,7 @@ pub enum Request {
     Section(SectionJob),
     VoxelBar(VoxelBarJob),
     StockMeasured(StockCutJob, Vec<bool>),
+    Coverage(CoverageJob),
 }
 
 struct Reader<'a> {
@@ -369,6 +387,7 @@ impl Request {
                 let measured = r.take(job.moves.len())?.iter().map(|&b| b != 0).collect();
                 Ok(Request::StockMeasured(job, measured))
             }
+            OP_COVERAGE => parse_coverage(&mut r, threads).map(Request::Coverage),
             OP_STORE_FIELD | OP_CUT_STORED | OP_STORE_MESH | OP_POSES_STORED | OP_STORE_CAPSULE_MESH
             | OP_CAPSULES_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
@@ -486,6 +505,39 @@ fn parse_capsules(r: &mut Reader, threads: u32) -> Result<CapsulesJob, String> {
         .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
         .collect();
     Ok(CapsulesJob { threads, points, triangles, segments, reach, stop })
+}
+
+fn parse_coverage(r: &mut Reader, threads: u32) -> Result<CoverageJob, String> {
+    let n_cells = r.count()?;
+    let n_segments = r.count()?;
+    let cell = r.f64()?;
+    let reach = r.f64()?;
+    let covered = r.f64()?;
+    let lift = r.f64()?;
+    let max_depth = u32::try_from(r.u64()?).map_err(|_| "max_depth too large".to_string())?;
+    let flat = r.f64s(n_cells.checked_mul(9).ok_or("request too large")?)?;
+    let cells: Vec<[[f64; 3]; 3]> = flat
+        .chunks_exact(9)
+        .map(|c| [[c[0], c[1], c[2]], [c[3], c[4], c[5]], [c[6], c[7], c[8]]])
+        .collect();
+    let seg = r.f64s(n_segments.checked_mul(6).ok_or("request too large")?)?;
+    if flat.iter().chain(seg.iter()).any(|v| !v.is_finite())
+        || !(cell > 0.0)
+        || !(reach >= 0.0)
+        || !covered.is_finite()
+        || !lift.is_finite()
+        || max_depth > 12
+    {
+        return Err("cells and capsules must be finite, cell positive, max_depth at most 12".into());
+    }
+    // A capsule spanning too many grid cells would blow up the grid.
+    let span = |a: f64, b: f64| ((a - b).abs() + 2.0 * reach) / cell + 2.0;
+    if seg.chunks_exact(6).any(|s| span(s[0], s[3]) * span(s[1], s[4]) > 1.0e6) {
+        return Err("a capsule spans more than a million grid cells".into());
+    }
+    let segments: Vec<[f64; 6]> =
+        seg.chunks_exact(6).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect();
+    Ok(CoverageJob { threads, cells, segments, cell, reach, covered, lift, max_depth })
 }
 
 fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {
