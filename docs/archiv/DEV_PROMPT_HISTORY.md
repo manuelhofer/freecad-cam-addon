@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-05 rechenkern-programme-mit-abtrag
+
+### GEÄNDERT
+- Die beiliegenden Programme (Linux, Windows) aus dem GitHub-Lauf 46219139180 kennen jetzt Rechnung 2 – der
+  Abtrag im Höhenfeld läuft damit bei jedem Nutzer über den Kern. Herkunft und Prüfsummen:
+  camaddon/bin/README.md.
+
+### GEPRÜFT
+Dieselbe Abtrag-Anfrage (200 Wege, Kugel): lokal gebaut und GitHub-Linux byteweise gleich, GitHub-Windows unter
+Wine ohne Abweichung. `--operations` nennt bei beiden 1 und 2. test_kern mit dem beiliegenden Kern grün.
 ## P-2026-11-29-04 rechenkern-abtrag-und-uebergabeplan
 
 ### EINGELESEN

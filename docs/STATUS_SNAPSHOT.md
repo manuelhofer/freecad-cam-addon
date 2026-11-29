@@ -532,7 +532,7 @@ aus** für alles seit 0.100.0; zuletzt hat er am 2026-10-02 die Schritte des Ass
 
 ## Nächster Schritt (konkret)
 
-**Stand 2026-11-29 (0.417.0) – neuer Weg: Rechenkern in Rust. Wer daran weiterbaut, liest zuerst
+**Stand 2026-11-29 (0.418.0) – neuer Weg: Rechenkern in Rust. Wer daran weiterbaut, liest zuerst
 docs/rechenkern_plan.md ganz** (`kernel/`, englisch, Begründung in kernel/README.md; Brücke `camaddon/kern.py`): schwere Zahlenarbeit in einem Prozess auf allen Kernen. Die
 Hüllfläche läuft darüber (am Geist 26–49× schneller, 0,1 statt 1,8 GB); die Programme für Linux und Windows liegen bei
 (aus `.github/workflows/kernel.yml`, Herkunft in camaddon/bin/README.md). Rechnung 2 (Abtrag im Höhenfeld) ist drin. Als Nächstes: rechenkern_plan.md, Abschnitt 7.
