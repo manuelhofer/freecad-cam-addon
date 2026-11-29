@@ -12,6 +12,17 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-21 kern-gitter-schwelle-nach-fraesergroesse
+
+### GEÄNDERT
+- **Rechnung 4: ob ein Richtungssektor sein Gitter bekommt, hängt von der Fräsergröße ab** (`GRID_FROM_SCANS`):
+  Ein Gitter kostet am Geist etwa 20 ms Aufbau, die einfache Liste etwa 0,1 µs je angesehenem Element – mit
+  kleinem Fräser lohnt das Gitter erst ab einigen tausend Stellungen je Sektor, mit dem großen Halter schon ab
+  einigen hundert.
+
+### GEPRÜFT
+33 gespeicherte langsame Anfragen: Antworten gleich, 9,3 → 7,6 s. Geist bis „Anlegen“ mit dem neuen Kern 60 s
+(vorher 69 s); Kernzeit der Schruppvorschau 23,8 → 15,5 s (131 mittlere Aufrufe 96 → 47 ms). `cargo test` grün.
 ## P-2026-11-29-20 kern-ausgeliefert-geist-69s
 
 ### GEÄNDERT

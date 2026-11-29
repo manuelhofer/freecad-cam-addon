@@ -28,10 +28,9 @@
 //! cells under its tool and stops reading a cell as soon as that bound falls below the
 //! best contact it already has – with a large tool (a holder, radius 32 mm) this took one
 //! request from 12 s to 0.8 s with the same result. Sectors are built on first use, by
-//! whichever thread gets there first – but only for sectors with at least
-//! `GRID_FROM_POSES` poses: a few poses are cheaper with a plain list of the elements sorted
-//! along the bar (`pose_scan`) than with a grid built for them (17 instead of 155 ms for 300
-//! poses in 300 directions). Poses are independent – every thread takes its share and writes
+//! whichever thread gets there first – but only for sectors with enough poses to pay for
+//! it (`GRID_FROM_SCANS`, depending on the tool's size): the others use a plain list of the
+//! elements sorted along the bar (`pose_scan`), which costs no building at all. Poses are independent – every thread takes its share and writes
 //! its own results.
 //!
 //! This is the addon's `vierachs_huelle.je_stellung`.
@@ -124,6 +123,8 @@ struct Mesh<'a> {
     /// All elements sorted by where they start along the bar, and the longest extent –
     /// for poses in sectors that get no grid (`pose_scan`).
     by_a: std::sync::OnceLock<(Vec<u32>, f64)>,
+    /// The longest extent of any element along the bar.
+    longest: f64,
 }
 
 impl<'a> Mesh<'a> {
@@ -244,6 +245,7 @@ fn prepare<'a>(job: &'a PosesJob) -> Option<Mesh<'a>> {
     let extent = (a_end - a_start).max(2.0 * far);
     let cell = (job.profile.radius / 2.0).max(extent / MAX_CELLS as f64).max(1e-6);
     let n_a = ((((a_end - a_start) / cell).floor() as usize) + 1).clamp(1, MAX_CELLS);
+    let longest = places.iter().map(|p| p.a_to - p.a_from).fold(0.0, f64::max);
     Some(Mesh {
         points,
         triangles: &job.triangles,
@@ -255,6 +257,7 @@ fn prepare<'a>(job: &'a PosesJob) -> Option<Mesh<'a>> {
         far,
         sectors: (0..SECTORS).map(|_| std::sync::OnceLock::new()).collect(),
         by_a: std::sync::OnceLock::new(),
+        longest,
     })
 }
 
@@ -446,9 +449,13 @@ fn along_edge(profile: &Profile, p: [f64; 3], e: [f64; 3], r2: f64, best: f64) -
     .1
 }
 
-/// A sector gets its grid only when at least this many poses look its way; fewer are
-/// cheaper with `pose_scan` (building a grid costs about as much as 70 scanned poses on a
-/// 68 000-triangle mesh, and its memory).
+/// When a sector gets its grid. Measured on a 68 000-triangle mesh: building a sector's
+/// grid costs about 20 ms; `pose_scan` costs about 7 µs per pose with a small tool, whose
+/// window along the bar holds 8 % of the elements – about 0.1 µs per element looked at.
+/// A sector gets its grid when its poses would look at more than this many times the
+/// elements of the whole mesh: poses × window share > GRID_FROM_SCANS.
+const GRID_FROM_SCANS: f64 = 200.0;
+/// Never fewer poses than this for a grid.
 const GRID_FROM_POSES: usize = 100;
 
 #[inline]
@@ -466,10 +473,15 @@ pub fn run(job: &PosesJob) -> Vec<f64> {
             for p in &job.poses {
                 count[sector_of(p[0])] += 1;
             }
+            // Share of the elements a scanned pose looks at: its window along the bar.
+            let length = (mesh.a_start + mesh.cell * mesh.n_a as f64 - mesh.a_start).max(1e-9);
+            let reach = job.profile.radius + SEAM;
+            let share = ((2.0 * reach + mesh.longest) / length).min(1.0);
+            let from = ((GRID_FROM_SCANS / share).ceil() as usize).max(GRID_FROM_POSES);
             job.poses
                 .par_iter()
                 .map(|p| {
-                    if count[sector_of(p[0])] >= GRID_FROM_POSES {
+                    if count[sector_of(p[0])] >= from {
                         pose(&mesh, &job.profile, p[0], p[1], p[2])
                     } else {
                         pose_scan(&mesh, &job.profile, p[0], p[1], p[2])
