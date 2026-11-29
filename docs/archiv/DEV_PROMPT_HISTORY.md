@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-28 kern-dauerlaeufer-ausgeliefert
+
+### GEÄNDERT
+- Beiliegende Programme (Lauf 46233746496) mit dem Dauerläufer (Rechnung 9, 10).
+
+### GEPRÜFT
+test_kern mit dem beiliegenden Kern grün; der Windows-Kern unter Wine nennt die Rechnungen 1 bis 10 und
+antwortet als Dauerläufer (Feld ablegen, abtragen, Fenster zurück).
 ## P-2026-11-29-27 rechenkern-dauerlaeufer-freiwege
 
 ### EINGELESEN
