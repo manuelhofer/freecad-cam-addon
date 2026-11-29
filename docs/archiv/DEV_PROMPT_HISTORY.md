@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-30 kern-mit-netz-im-dauerlaeufer-ausgeliefert
+
+### GEÄNDERT
+- Beiliegende Programme mit den Rechnungen 11 und 12.
+
+### GEPRÜFT
+test_kern mit dem beiliegenden Kern grün.
 ## P-2026-11-29-29 dauerlaeufer-netz-fuer-stellungen
 
 ### EINGELESEN
