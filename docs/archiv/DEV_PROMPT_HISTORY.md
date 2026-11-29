@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-11-29-20 kern-ausgeliefert-geist-69s
+
+### GEÄNDERT
+- Beiliegende Programme (Lauf 46231450078) mit der Suche ohne Gitter für dünn besetzte Richtungssektoren.
+
+### GEPRÜFT
+test_kern mit dem beiliegenden Kern grün. szenario_vierachs_stl (Geist bis „Anlegen“): 69 s (vorher 82 s, ohne
+Kern 440 s), höchstens 5,4 GB; Schruppvorschau 42 → 31 s.
 ## P-2026-11-29-19 kern-stellungen-wenige-je-sektor
 
 ### EINGELESEN

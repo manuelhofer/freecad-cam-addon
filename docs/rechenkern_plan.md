@@ -229,6 +229,11 @@ Wartezeit auf Rechnung 4 – viele mittelgroße Aufrufe), `werkzeugkiste_datei.v
 frischem Profil, bei Nutzern zwischengespeichert), `vierachs_vorschau.schlichten` 11 s,
 `vierachs_bahn.zusammen_quer_kette` 9 s.
 
+**Stand 0.426.0:** Geist 69 s, Schruppvorschau 31 s (davon noch der größte Teil Rechnung 4 in vielen
+Aufrufen), `werkzeugkiste_datei.vorbereiten` 24 s (frisches Profil), Schlichtvorschau 9 s,
+`zusammen_quer_kette` 9 s. Den Kern als Dauerläufer mit zwischengespeicherten Gittern verworfen: ein Satz
+Gitter braucht am Geist 275–475 MB je Prozess; stattdessen bekommen dünn besetzte Sektoren gar kein Gitter.
+
 **Als Nächstes, in dieser Reihenfolge**
 
    Gemessen an der Rechnung selbst (Geist, 200 000 Stellungen in 20 000 Richtungen – der Fall
