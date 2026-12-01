@@ -31,6 +31,10 @@ der Vertiefung hobeln.“
   seitlich versetzt. An den Schmalseiten laufen die Riefen quer über die Dichtung. Im Beispiel
   18 Züge, 5,1 min.
 
+So verstehe ich es (bitte berichtigen, wenn nicht): Im Teil ist die Erhöhung schon auf Endmaß
+gezeichnet; die Vertiefung rundum ist der Auslauf für die Klinge. Gehobelt wird die Oberseite der
+Erhöhung auf ihr Maß im Teil – das Fräsen davor lässt dort den Rest stehen.
+
 Mein Vorschlag: A als Vorgabe (für eine Dichtfläche dicht, und schneller), B im Assistenten wählbar
 – je Weg ein Satz und die Vorschau. Davor fräst es die Erhöhung wie bei der Dichtnut bis auf den
 Rest (0,2 mm) herunter.
