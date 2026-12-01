@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-01-04 Hobeln: Stoßwerkzeug b 4, Ändern per Doppelklick, Programm fünfmal kleiner (0.438.0)
+
+- Manuel, 2026-12-01: „ich kann in der Operation keine neuen Werkzeuge anlegen … Und der Standart hobel sollte 4mm haben keine 17!“ – Der Doppelklick auf „Dichtnut hobeln“ öffnete den 4-Achs-Assistenten (gui_vierachs_operation._ist_eben kannte das Hobeln nicht, auch Tauchfräsen nicht). Jetzt eine Liste für beide (gui_bearbeitung.ist_bearbeitung, Entgraten 3D ergänzt): es geht „Bearbeitung“ auf, mit „Anderer Fräser …“. Vorgeschlagen wird b 4 (hobeln.BREITE_STANDARD), schmaler nur für schmalere Nuten.
+- Manuel mit Bildern: Anlegen und „Programm schreiben“ dauerten Minuten auf einem Kern, das Programm 140 MB, 1,34 Mio. Sätze, 2,7 Mio. rote „Auffälligkeiten“. Ursache: je Satz (alle 0,25–0,5 mm) eine Spindelorientierung, auch auf Geraden. hobeln_bahn._ausduennen lässt Stellen weg, die höchstens 0,001 mm neben der Geraden und 0,05° neben dem Winkel liegen (133 000 → 22 700 Sätze an seiner Nut); der Postprozessor orientiert nur neu ab 0,02° Änderung (pp.WINKEL_GLEICH). Geschätzt für sein Programm: 248 000 Sätze, ~26 MB; die Orientierungen bleiben in den Ecken, wo die Klinge drehen muss.
+- Nachlesen: M19 heißt Spindel orientiert – Hobeln im Stehen ist kein Befund, „L M19“ kein Weg (klartext.pruefe, programm_pruefen).
+- Geprüft: test_hobeln, test_programm_pruefen, test_postprozessor, szenario_hobeln_breit (jetzt mit Anlegen und Doppelklick).
 ## P-2026-12-01-03 Hobeln bei wechselnder Breite: mit jeder Klinge geprüft
 
 - Manuel, 2026-12-01: „Die Klingenbreite ist egal!! Es muss mit allen Klingenbreiten gehen“. Die Spuren richten sich nach der Klinge im Werkzeug; der Vorschlag (b = schmalste Stelle − 0,1) gilt nur, wenn noch keins da ist.
