@@ -80,6 +80,15 @@ class Hobelnut:
     r_min: float  # ihr kleinster Radius; inf: nur Geraden
     geschlossen: bool = True
     grund: str = ""  # warum sie nicht geht – leer: geht
+    # Nicht überall gleich breit (Manuel, 2026-12-01: „Dann muss man halt die Schnittbreite etwas
+    # variieren“): je Stelle der Mittellinie (x, y, nx, ny, Breite) – der Punkt an der Innenwand,
+    # quer zu ihr zur Außenwand (Einheitsvektor) und wie weit es dort bis zur Außenwand ist. Stelle i
+    # liegt am Anfang von segmente[i]. `breite` ist dann die schmalste Stelle. Leer: überall gleich.
+    strahlen: tuple = ()
+
+    @property
+    def breite_max(self):
+        return max((s[4] for s in self.strahlen), default=self.breite)
 
     @property
     def tiefe(self):
@@ -94,9 +103,12 @@ class Hobelnut:
             if not math.isfinite(self.r_min)
             else tr("hn.radius", r=einheiten.text(self.r_min, einheiten.LAENGE))
         )
+        breite = einheiten.text(self.breite, einheiten.LAENGE)
+        if self.strahlen:
+            breite = f"{breite}–{einheiten.text(self.breite_max, einheiten.LAENGE)}"
         return tr(
             "hn.text",
-            breite=einheiten.text(self.breite, einheiten.LAENGE),
+            breite=breite,
             tiefe=einheiten.text(self.tiefe, einheiten.LAENGE),
             laenge=einheiten.text(self.laenge, einheiten.LAENGE, 0),
             radius=radius,
@@ -167,28 +179,32 @@ def _nuten(form):
         name = f"Face{nummer + 1}"
         breite, schwankung = _breite(aussen, innen)
         grund = ""
-        segmente, laenge, r_min = (), 0.0, math.inf
-        if schwankung > BREITE_GLEICH:
-            grund = tr(
-                "hn.grund.breite",
-                von=_mm(breite - schwankung / 2),
-                bis=_mm(breite + schwankung / 2),
-            )
-        else:
-            ecke = _ecke(aussen) or _ecke(innen)
-            if ecke is not None:
-                grund = tr("hn.grund.ecke", x=_mm(ecke[0]), y=_mm(ecke[1]))
+        segmente, laenge, r_min, strahlen = (), 0.0, math.inf, ()
+        ecke = _ecke(aussen) or _ecke(innen)
+        if ecke is not None:
+            grund = tr("hn.grund.ecke", x=_mm(ecke[0]), y=_mm(ecke[1]))
+        elif schwankung > BREITE_GLEICH:
+            # Wechselnde Breite: die Spuren teilen sie je Stelle anteilig (_spurlagen_wechselnd).
+            segmente, strahlen = _mittellinie_wechselnd(aussen, innen)
+            if not segmente:
+                grund = tr(
+                    "hn.grund.breite",
+                    von=_mm(breite - schwankung / 2),
+                    bis=_mm(breite + schwankung / 2),
+                )
             else:
-                segmente = _mittellinie(aussen, breite)
-                if not segmente:
-                    grund = tr("hn.grund.mittellinie")
-                else:
-                    laenge = sum(s.laenge for s in segmente)
-                    r_min = _kleinster_radius(segmente)
+                breite = min(s[4] for s in strahlen)
+        else:
+            segmente = _mittellinie(aussen, breite)
+            if not segmente:
+                grund = tr("hn.grund.mittellinie")
+        if segmente and not grund:
+            laenge = sum(s.laenge for s in segmente)
+            r_min = _kleinster_radius(segmente)
         ergebnis.append(
             Hobelnut(
                 name, (name, *waende), breite, z_boden, z_oben, tuple(segmente), laenge, r_min,
-                True, grund,
+                True, grund, tuple(strahlen),
             )  # fmt: skip
         )
     return ergebnis
@@ -283,6 +299,77 @@ def _mittellinie(aussen, breite):
     if flaeche < 0:
         segmente = [s.umgekehrt() for s in reversed(segmente)]
     return segmente
+
+
+def _mittellinie_wechselnd(aussen, innen):
+    """(Segmente der Mittellinie gegen den Uhrzeigersinn, Strahlen) einer Nut, die nicht überall
+    gleich breit ist (Hobelnut.strahlen): je PROBEN mm an der Innenwand quer zu ihr bis zur
+    Außenwand gemessen, auf halbem Weg die Mitte. Quer, nicht zum nächsten Punkt: Vom Innenradius
+    aus ist die nächste Außenwand die gerade daneben, quer zeigt er in die Außenecke – dorthin
+    müssen die Spuren (Manuels Nut innen R 8, außen R 2: 27,9 statt 20,2 breit). ((), ()) wenn
+    daraus kein geschlossener Zug wird."""
+    import FreeCAD
+    import numpy as np
+    import Part
+
+    # Die Außenwand fein als Strecken; je Strahl der nächste Schnitt davor.
+    aussen_pkt = aussen.discretize(Deflection=NETZ * 10)
+    ax = np.array([p.x for p in aussen_pkt])
+    ay = np.array([p.y for p in aussen_pkt])
+
+    def treffer(ix, iy, nx, ny):
+        """Je Strahl der Weg bis zur Außenwand (inf: kein Schnitt)."""
+        return _strahl_schnitt(ix, iy, nx, ny, ax, ay)
+
+    # So dicht, dass die Strahlen auch an der Außenwand höchstens PROBEN auseinander liegen: In einer
+    # Ecke fächern sie auf (am Innenradius 8 alle 0,5 mm → an der Außenwand bis 3 mm), und so lang
+    # würden die Sätze der äußeren Spuren – die Spindel drehte in großen Stufen.
+    # Nur dort Zwischenstrahlen, wo es nötig ist – auf den Geraden bleibt es bei PROBEN.
+    anzahl = max(24, int(innen.Length / PROBEN))
+    punkte = innen.discretize(Number=anzahl + 1)[:-1]
+    ix = np.array([p.x for p in punkte])
+    iy = np.array([p.y for p in punkte])
+    # Gegen den Uhrzeigersinn: Dann liegt die Nut rechts der Innenwand.
+    if float((ix * np.roll(iy, -1) - np.roll(ix, -1) * iy).sum()) < 0:
+        ix, iy = ix[::-1].copy(), iy[::-1].copy()
+    tx, ty = np.roll(ix, -1) - np.roll(ix, 1), np.roll(iy, -1) - np.roll(iy, 1)
+    lang = np.hypot(tx, ty)
+    nx, ny = ty / lang, -tx / lang
+    breiten = treffer(ix, iy, nx, ny)
+    if np.isfinite(breiten).all():
+        hx, hy = ix + nx * breiten, iy + ny * breiten
+        weit = np.hypot(np.roll(hx, -1) - hx, np.roll(hy, -1) - hy)
+        teile = np.minimum(
+            np.ceil(weit / PROBEN - 1e-9).astype(int), 40
+        )  # je Lücke so viele Stücke
+        if teile.max() > 1:
+            j = np.repeat(np.arange(len(ix)), np.maximum(teile, 1))
+            f = np.concatenate([np.arange(k) / k for k in np.maximum(teile, 1)])
+            j1 = (j + 1) % len(ix)
+            ix2, iy2 = ix[j] + f * (ix[j1] - ix[j]), iy[j] + f * (iy[j1] - iy[j])
+            nx2, ny2 = nx[j] + f * (nx[j1] - nx[j]), ny[j] + f * (ny[j1] - ny[j])
+            lang = np.hypot(nx2, ny2)
+            ix, iy, nx, ny = ix2, iy2, nx2 / lang, ny2 / lang
+            breiten = treffer(ix, iy, nx, ny)
+    z = float(innen.Vertexes[0].Point.z)
+    if not np.isfinite(breiten).all():
+        return (), ()
+    mx, my = ix + nx * breiten / 2.0, iy + ny * breiten / 2.0
+    try:
+        zug = Part.makePolygon([FreeCAD.Vector(float(x), float(y), z) for x, y in zip(mx, my, strict=True)]
+                               + [FreeCAD.Vector(float(mx[0]), float(my[0]), z)])  # fmt: skip
+        segmente = kb._segmente(zug, NETZ)
+    except Exception:  # noqa: BLE001 – OpenCascade: kein Zug
+        return (), ()
+    # Stelle i am Anfang von segmente[i]: 1 : 1, sonst taugt der Zug nicht.
+    if len(segmente) != len(mx):
+        return (), ()
+    erster = int(np.argmin((mx - segmente[0].von[0]) ** 2 + (my - segmente[0].von[1]) ** 2))
+    folge = [(erster + i) % len(mx) for i in range(len(mx))]
+    strahlen = tuple(
+        (float(ix[i]), float(iy[i]), float(nx[i]), float(ny[i]), float(breiten[i])) for i in folge
+    )
+    return tuple(segmente), strahlen
 
 
 def _kleinster_radius(segmente):
@@ -739,13 +826,14 @@ def _kruemmung(stellen, laenge):
     return ergebnis
 
 
-def _weich(stellen, versaetze, d_spur):
+def _weich(stellen, versaetze, d_spur, schraeg=SPUR_SCHRAEG):
     """Die Versätze je Stelle so geglättet, dass die Spur höchstens um SPUR_SCHRAEG seitlich
     ausweicht – nur in die sichere Richtung (weiter weg von d_spur), nie zurück: Sonst spränge die
     Klinge am Anfang einer Kurve quer (am Rechteck R 10 um 19°)."""
     n = len(versaetze)
-    s = [d - d_spur for d in versaetze]
-    k = math.tan(SPUR_SCHRAEG)
+    basis = d_spur if isinstance(d_spur, list) else [d_spur] * n  # je Stelle: wechselnde Breite
+    s = [d - b for d, b in zip(versaetze, basis, strict=True)]
+    k = math.tan(schraeg)
     wege = _weg(stellen)
     for _ in range(4 * n):
         geaendert = False
@@ -758,7 +846,7 @@ def _weich(stellen, versaetze, d_spur):
                     geaendert = True
         if not geaendert:
             break
-    return [d_spur + v for v in s]
+    return [b + v for b, v in zip(basis, s, strict=True)]
 
 
 # _versatz_erlaubt: (Nutbreite, Klingenbreite, Länge, |Radius|, Schritt, Freiwinkel) → Versatz. Die
@@ -885,6 +973,12 @@ def _spurlagen(nut, w):
     if gemerkt is not None:
         _SPURLAGEN.move_to_end(schluessel)
         return gemerkt
+    if nut.strahlen:
+        ergebnis = _spurlagen_wechselnd(nut, w)
+        _SPURLAGEN[schluessel] = ergebnis
+        while len(_SPURLAGEN) > SPURLAGEN_GEMERKT:
+            _SPURLAGEN.popitem(last=False)
+        return ergebnis
     stellen = _stellen_je_stueck(nut, max(w.schritt, 0.05))
     if w.rund > 0:
         # Die Mittellinie läuft gegen den Uhrzeigersinn, die Außenwand liegt rechts. Ist die linke
@@ -901,6 +995,355 @@ def _spurlagen(nut, w):
     while len(_SPURLAGEN) > SPURLAGEN_GEMERKT:
         _SPURLAGEN.popitem(last=False)
     return ergebnis
+
+
+# --- Wechselnde Breite --------------------------------------------------------------------------------
+# Manuel, 2026-12-01, an einer Nut 18 breit mit Innenradius 8 und Außenradius 2 (in den Ecken 27,9):
+# „Dann muss man halt die Schnittbreite etwas variieren“. Jede Spur liegt auf den Strahlen quer zur
+# Innenwand (Hobelnut.strahlen) im selben Anteil der freien Breite: die äußerste SPIEL vor der
+# Außenwand, die innerste SPIEL vor der Innenwand, die übrigen gleich weit dazwischen – wo die Nut
+# breiter wird, rücken sie auseinander. Die Spindel folgt der Spur selbst (die Klinge fährt immer
+# längs ihrer Schneide), geprüft wird gegen die echten Wände (_klinge_luft_waende).
+# Die Richtung kommt aus der Spur ohne Korrektur (glatt); muss die Klinge irgendwo von einer Wand
+# weg, rückt sie auf ihrem Strahl und kehrt höchstens so schräg zurück – so weit schneidet sie dabei
+# seitlich (mit 20° zackte die Spur, die Klinge stand auf der Geraden 20° schräg und stieß an).
+SPUR_SCHRAEG_WECHSELND = math.radians(5.0)
+
+
+def _richtung_der_spur(lage):
+    """Die Spur mit der Richtung, in der sie selbst fährt (Mittel aus dem Weg davor und danach) –
+    nie andersherum als zuvor (die Fahrtrichtung bleibt, auch wo die Spur still steht)."""
+    n = len(lage)
+    ergebnis = []
+    for i in range(n):
+        x0, y0, _r = lage[i - 1]
+        x1, y1, _r = lage[(i + 1) % n]
+        if math.hypot(x1 - x0, y1 - y0) < 1e-9:
+            ergebnis.append(lage[i])
+            continue
+        r = math.atan2(y1 - y0, x1 - x0)
+        if math.cos(r - lage[i][2]) < 0:
+            r += math.pi
+        ergebnis.append((lage[i][0], lage[i][1], r))
+    return ergebnis
+
+
+WAND_SCHRITT = (
+    0.25  # mm – so dicht liegen die Punkte der Wände in den Prüfungen der wechselnden Breite
+)
+_WAENDE = OrderedDict()
+
+
+def _waende_gleichmaessig(nut):
+    """(Innenwand x, y, Außenwand x, y, je Strahl der Index an der Innen- und Außenwand) – beide
+    Wände in gleichen Abständen (WAND_SCHRITT) gegen den Uhrzeigersinn, unabhängig davon, wie dicht
+    die Strahlen liegen: Ein Fenster über eine feste Zahl von Strahlen war, wo sie dicht liegen
+    (Ecken), kürzer als die Klinge."""
+    import numpy as np
+
+    eintrag = _WAENDE.get(id(nut.strahlen))
+    if eintrag is not None and eintrag[0] is nut.strahlen:
+        return eintrag[1]
+    st = np.array(nut.strahlen)
+    ix, iy, nx, ny, wb = st[:, 0], st[:, 1], st[:, 2], st[:, 3], st[:, 4]
+
+    def gleich(x, y):
+        s = np.concatenate(
+            [[0.0], np.cumsum(np.hypot(np.diff(np.append(x, x[0])), np.diff(np.append(y, y[0]))))]
+        )
+        gesamt = s[-1]
+        u = np.arange(0.0, gesamt, WAND_SCHRITT)
+        gx = np.interp(u, s, np.append(x, x[0]))
+        gy = np.interp(u, s, np.append(y, y[0]))
+        return gx, gy, np.floor(s[:-1] / WAND_SCHRITT).astype(int) % len(u)
+
+    innen = gleich(ix, iy)
+    aussen = gleich(ix + nx * wb, iy + ny * wb)
+    ergebnis = (innen[0], innen[1], aussen[0], aussen[1], innen[2], aussen[2])
+    _WAENDE[id(nut.strahlen)] = (nut.strahlen, ergebnis)
+    while len(_WAENDE) > FORMEN_GEMERKT:
+        _WAENDE.popitem(last=False)
+    return ergebnis
+
+
+def _zur_wand(qx, qy, wx, wy, links, start, fenster):
+    """Je Zeile von (qx, qy) die kleinste vorzeichenbehaftete Entfernung der Punkte zur Wand (wx, wy,
+    gegen den Uhrzeigersinn, geschlossen) im Fenster ± `fenster` um `start`: + auf der Seite der
+    Nut (`links`: sie liegt links der Wand)."""
+    import numpy as np
+
+    anzahl = len(wx)
+    j = (start[:, None] + np.arange(-fenster, fenster + 1)[None]) % anzahl
+    j1 = (j + 1) % anzahl
+    ax, ay = wx[j][:, None, :], wy[j][:, None, :]
+    bx, by = wx[j1][:, None, :] - ax, wy[j1][:, None, :] - ay
+    qx3, qy3 = qx[:, :, None], qy[:, :, None]
+    laenge2 = np.maximum(bx * bx + by * by, 1e-18)
+    t = np.clip(((qx3 - ax) * bx + (qy3 - ay) * by) / laenge2, 0.0, 1.0)
+    dx, dy = qx3 - (ax + t * bx), qy3 - (ay + t * by)
+    d = np.hypot(dx, dy)
+    wo = d.argmin(axis=2)
+    d_min = np.take_along_axis(d, wo[:, :, None], 2)[:, :, 0]
+    kx = np.take_along_axis(bx, wo[:, :, None], 2)[:, :, 0]
+    ky = np.take_along_axis(by, wo[:, :, None], 2)[:, :, 0]
+    ex = np.take_along_axis(dx, wo[:, :, None], 2)[:, :, 0]
+    ey = np.take_along_axis(dy, wo[:, :, None], 2)[:, :, 0]
+    seite = np.sign(kx * ey - ky * ex)  # + links der Wand
+    if not links:
+        seite = -seite
+    return (d_min * np.where(seite == 0, 1.0, seite)).min(axis=1)
+
+
+def _klinge_luft_waende(nut, lage, idx, breite, laenge, freiwinkel=0.0, rund=0.0):
+    """Wie _klinge_luft, aber gegen die echten Wände einer Nut mit wechselnder Breite (_waende_gleichmaessig) – je
+    Stelle der Spur `lage` (Strahl `idx`) die kleinste Luft der Klinge, weniger SPIEL, in jeder
+    Stellung, die eine Steuerung fährt (± WINKEL_FEHLER, unterwegs), und welche Wand am engsten ist
+    (+1 die Innenwand, −1 die Außenwand)."""
+    import numpy as np
+
+    inx, iny, aux, auy, in_start, au_start = _waende_gleichmaessig(nut)
+    n = len(lage)
+    px = np.array([p[0] for p in lage])
+    py = np.array([p[1] for p in lage])
+    pr = np.unwrap(np.array([p[2] for p in lage]))
+    idx = np.asarray(idx, dtype=int)
+    vor = np.roll(np.arange(n), 1)
+    dr = (pr - pr[vor] + math.pi) % (2 * math.pi) - math.pi
+    mitte_r = pr[vor] + dr / 2.0
+    e = WINKEL_FEHLER
+    teile = (
+        (px, py, pr + e), (px, py, pr - e),
+        (px[vor], py[vor], mitte_r + e), (px[vor], py[vor], mitte_r - e),
+        ((px + px[vor]) / 2, (py + py[vor]) / 2, mitte_r + e),
+        ((px + px[vor]) / 2, (py + py[vor]) / 2, mitte_r - e),
+        (px, py, mitte_r + e), (px, py, mitte_r - e),
+    )  # fmt: skip
+    sx = np.concatenate([t[0] for t in teile])
+    sy = np.concatenate([t[1] for t in teile])
+    sr = np.concatenate([t[2] for t in teile])
+    stelle = np.tile(np.arange(n), len(teile))
+    lg = max(laenge, 0.0)
+    lokal = klingen_umriss(breite, lg, freiwinkel, rund=rund)
+    lu = np.array([u for u, _v in lokal])
+    lv = np.array([v for _u, v in lokal])
+    # Die Klinge reicht lg + b/2 vom Punkt weg; der Strahl kann an der Außenwand seitlich versetzt
+    # treffen – das Fenster in mm, nicht in Strahlen.
+    fenster = int(math.ceil((lg + breite + 2.0) / WAND_SCHRITT))
+    luft = np.empty(len(sx))
+    wand = np.empty(len(sx))
+    for k in range(0, len(sx), 256):
+        sl = slice(k, k + 256)
+        c, s = np.cos(sr[sl])[:, None], np.sin(sr[sl])[:, None]
+        qx = sx[sl][:, None] + c * lu[None] - s * lv[None]
+        qy = sy[sl][:, None] + s * lu[None] + c * lv[None]
+        j = idx[stelle[sl]]
+        # Gegen den Uhrzeigersinn liegt die Nut rechts der Innenwand und links der Außenwand.
+        innen = _zur_wand(qx, qy, inx, iny, False, in_start[j], fenster)
+        aussen = _zur_wand(qx, qy, aux, auy, True, au_start[j], fenster)
+        luft[sl] = np.minimum(innen, aussen) - SPIEL
+        wand[sl] = np.where(innen <= aussen, 1.0, -1.0)
+    je_stelle = np.full(n, np.inf)
+    wand_je = np.zeros(n)
+    for i in np.argsort(-luft):  # zuletzt die engste: sie bleibt stehen
+        if luft[i] <= je_stelle[stelle[i]]:
+            je_stelle[stelle[i]] = luft[i]
+            wand_je[stelle[i]] = wand[i]
+    return je_stelle, wand_je
+
+
+def _aeusserste_lage(nut, abstand):
+    """Je Strahl, wie weit hinaus (ab der Innenwand) die Mitte einer Spur darf, damit sie überall
+    wenigstens `abstand` vor der Außenwand bleibt – in einer engen Außenecke weniger weit als bis
+    `abstand` vor dem Treffpunkt des Strahls: Dort berühren die Enden der Klinge sonst beide Wände,
+    bevor ihre Mitte in die Spitze kommt."""
+    import numpy as np
+
+    st = np.array(nut.strahlen)
+    ix, iy, nx, ny, wb = st[:, 0], st[:, 1], st[:, 2], st[:, 3], st[:, 4]
+    _inx, _iny, aux, auy, _in_start, au_start = _waende_gleichmaessig(nut)
+    fenster = int(math.ceil((3.0 * abstand + 2.0) / WAND_SCHRITT))
+    anzahl = len(ix)
+
+    def frei(d):
+        ergebnis = np.empty(anzahl)
+        for k in range(0, anzahl, 512):
+            sl = slice(k, k + 512)
+            cx, cy = (ix[sl] + nx[sl] * d[sl])[:, None], (iy[sl] + ny[sl] * d[sl])[:, None]
+            ergebnis[sl] = _zur_wand(cx, cy, aux, auy, True, au_start[sl], fenster)
+        return ergebnis
+
+    unten = np.zeros(anzahl)
+    oben = np.maximum(wb - abstand, 0.0)
+    gut = frei(oben) >= abstand - 1e-9
+    for _ in range(30):  # halbieren: die weiteste Lage, die noch `abstand` Luft hat
+        mitte = (unten + oben) / 2.0
+        ok = frei(mitte) >= abstand - 1e-9
+        unten = np.where(ok, mitte, unten)
+        oben = np.where(ok, oben, mitte)
+    return np.where(gut, np.maximum(wb - abstand, 0.0), unten)
+
+
+ECKE_UEBERSTAND = (
+    0.5  # mm – so weit darf das hintere Ende der Klinge in einer gerundeten Ecke überstehen
+)
+
+
+def _eckradius(w):
+    """Der Radius, mit dem die äußerste Spur eine enge Außenecke rundet: Auf einem Bogen steht das
+    hintere Ende der Klinge (Länge L hinter der Schneide) um etwa L² ÷ 2(r + b/2) nach außen über –
+    höchstens ECKE_UEBERSTAND; den Rest gleicht die Prüfung aus (_spurlagen_wechselnd)."""
+    return max(w.laenge**2 / (2.0 * ECKE_UEBERSTAND) - w.breite / 2.0, 0.5)
+
+
+def _gerundet(nut, aussen_d, radius):
+    """Die äußerste Lage je Strahl (aussen_d), ihr Zug in engen Ecken mit `radius` gerundet – ein
+    Kreis mit dem Radius rollt in der Ecke: je Strahl erst, wo sein Mittelpunkt wenigstens `radius`
+    vom Zug weg liegt, dann je Strahl, wie weit hinaus ihn diese Kreise reichen lassen. Ohne Rundung
+    knickte die Spur in der Ecke von Manuels Nut (außen R 2) um 90°, die Klinge schwenkte mit ihrem
+    hinteren Ende in die Wand, und der Rückzug zog sich 45 mm die Wände entlang."""
+    import numpy as np
+
+    st = np.array(nut.strahlen)
+    ix, iy, nx, ny = st[:, 0], st[:, 1], st[:, 2], st[:, 3]
+    anzahl = len(ix)
+    zx, zy = ix + nx * aussen_d, iy + ny * aussen_d  # der Zug der äußersten Lage
+    # Der Zug in gleichen Abständen, je Strahl sein Index (wie _waende_gleichmaessig).
+    s = np.concatenate(
+        [[0.0], np.cumsum(np.hypot(np.diff(np.append(zx, zx[0])), np.diff(np.append(zy, zy[0]))))]
+    )
+    u = np.arange(0.0, s[-1], WAND_SCHRITT)
+    gx, gy = np.interp(u, s, np.append(zx, zx[0])), np.interp(u, s, np.append(zy, zy[0]))
+    start = np.floor(s[:-1] / WAND_SCHRITT).astype(int) % len(u)
+    fenster = int(math.ceil((3.0 * radius + 2.0) / WAND_SCHRITT))
+
+    def abstand_zum_zug(d):
+        ergebnis = np.empty(anzahl)
+        for k in range(0, anzahl, 512):
+            sl = slice(k, k + 512)
+            cx, cy = (ix[sl] + nx[sl] * d[sl])[:, None], (iy[sl] + ny[sl] * d[sl])[:, None]
+            ergebnis[sl] = _zur_wand(cx, cy, gx, gy, True, start[sl], fenster)
+        return ergebnis
+
+    # 1. Je Strahl der Mittelpunkt, der gerade `radius` vom Zug weg liegt (halbieren).
+    unten, oben = np.zeros(anzahl), np.asarray(aussen_d, dtype=float).copy()
+    for _ in range(30):
+        mitte = (unten + oben) / 2.0
+        ok = abstand_zum_zug(mitte) >= radius - 1e-9
+        unten = np.where(ok, mitte, unten)
+        oben = np.where(ok, oben, mitte)
+    cx, cy = ix + nx * unten, iy + ny * unten
+    passt = abstand_zum_zug(unten) >= radius - 1e-6  # wo gar kein Kreis passt: nichts runden
+    # 2. Je Strahl, wie weit ihn die Kreise um die Mittelpunkte in der Nähe hinaus reichen lassen.
+    ergebnis = np.asarray(aussen_d, dtype=float).copy()
+    nah = int(math.ceil(4 * anzahl * radius / max(s[-1], 1e-9))) + 8  # Strahlen über ± 4 Radien
+    versatz = np.arange(-nah, nah + 1)
+    for k in range(0, anzahl, 256):
+        sl = np.arange(k, min(k + 256, anzahl))
+        j = (sl[:, None] + versatz[None]) % anzahl
+        wx, wy = cx[j] - ix[sl, None], cy[j] - iy[sl, None]  # Mittelpunkt relativ zum Strahl
+        laengs = wx * nx[sl, None] + wy * ny[sl, None]
+        quer2 = wx * wx + wy * wy - laengs * laengs
+        rest = radius * radius - quer2
+        weit = np.where((rest >= 0) & passt[j], laengs + np.sqrt(np.maximum(rest, 0.0)), -np.inf)
+        bis = weit.max(axis=1)
+        ergebnis[sl] = np.where(np.isfinite(bis), np.minimum(ergebnis[sl], bis), ergebnis[sl])
+    return ergebnis
+
+
+def _strahl_schnitt(ix, iy, nx, ny, ax, ay):
+    """Je Strahl (ix, iy) + t·(nx, ny) das kleinste t > 0, an dem er den geschlossenen Zug (ax, ay)
+    schneidet – inf ohne Schnitt."""
+    import numpy as np
+
+    bx, by = np.roll(ax, -1) - ax, np.roll(ay, -1) - ay
+    ergebnis = np.full(len(ix), np.inf)
+    for k in range(0, len(ix), 256):
+        sl = slice(k, k + 256)
+        # Strahl p + t·n gegen Strecke a + u·b: t = ((a−p)×b) / (n×b), u = ((a−p)×n) / (n×b).
+        rx, ry = nx[sl, None], ny[sl, None]
+        kreuz = rx * by[None] - ry * bx[None]
+        dx, dy = ax[None] - ix[sl, None], ay[None] - iy[sl, None]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = (dx * by[None] - dy * bx[None]) / kreuz
+            u = (dx * ry - dy * rx) / kreuz
+        treffer = (np.abs(kreuz) > 1e-12) & (t > 1e-9) & (u >= -1e-9) & (u <= 1 + 1e-9)
+        ergebnis[sl] = np.where(treffer, t, np.inf).min(axis=1)
+    return ergebnis
+
+
+def _spurlagen_wechselnd(nut, w):
+    """_spurlagen für eine Nut mit wechselnder Breite (Hobelnut.strahlen): je Spur der Abstand von
+    der Innenwand längs der Strahlen anteilig, so viele Spuren, wie die breiteste Stelle braucht.
+    ValueError, wenn die Klinge an einer Stelle nicht in die Nut passt."""
+    st = nut.strahlen
+    anzahl = len(st)
+    mx = [x + nx_ * b / 2.0 for x, _y, nx_, _ny, b in st]
+    my = [y + ny_ * b / 2.0 for _x, y, _nx, ny_, b in st]
+    stellen, idx = [], []
+    for i in range(anzahl):
+        richtung = math.atan2(my[(i + 1) % anzahl] - my[i - 1], mx[(i + 1) % anzahl] - mx[i - 1])
+        stellen.append((mx[i], my[i], richtung, i))
+        idx.append(i)
+    if w.rund > 0:  # andersherum, damit die runde Seite nach außen zeigt (wie _spurlagen)
+        stellen = [(x, y, richtung + math.pi, nr) for x, y, richtung, nr in reversed(stellen)]
+        idx = list(reversed(idx))
+    c, m, gerade = _anfang(nut, stellen)
+    stellen = stellen[c:] + stellen[:c]
+    idx = idx[c:] + idx[:c]
+    # Die innerste Spur SPIEL vor der Innenwand, die äußerste so weit hinaus, wie die Klinge passt
+    # (_aeusserste_lage); die übrigen anteilig dazwischen.
+    innen = SPIEL + w.breite / 2.0
+    aussen_d = _gerundet(nut, _aeusserste_lage(nut, SPIEL + w.breite / 2.0), _eckradius(w))
+    frei_je = [max(float(aussen_d[i]) - innen, 0.0) for i in range(anzahl)]
+    frei_max = max(frei_je)
+    abstand = w.breite * (1.0 - SPUR_UEBERLAPP)
+    spuren = (
+        1 if frei_max <= 2 * SPUR_REST + 1e-9 else int(math.ceil(frei_max / abstand - 1e-9)) + 1
+    )
+    reihen = []
+    for k in range(spuren):
+        anteil = 0.5 if spuren == 1 else k / (spuren - 1)
+        basis = []
+        for i in idx:
+            if frei_je[i] <= 0:  # die Klinge füllt die Nut hier: in der Mitte
+                basis.append(st[i][4] / 2.0)
+            else:
+                basis.append(innen + anteil * frei_je[i])
+        reihe = list(basis)
+        # Die Richtung der Spur ohne Korrektur: Sie folgt der Aufweitung in den Ecken, bleibt glatt.
+        richtung = [
+            r
+            for _x, _y, r in _richtung_der_spur(
+                [
+                    (st[i][0] + st[i][2] * d, st[i][1] + st[i][3] * d, s[2])
+                    for i, d, s in zip(idx, basis, stellen, strict=True)
+                ]
+            )
+        ]
+        for _versuch in range(24):
+            lage = [
+                (st[i][0] + st[i][2] * d, st[i][1] + st[i][3] * d, r)
+                for i, d, r in zip(idx, reihe, richtung, strict=True)
+            ]
+            luft, wand = _klinge_luft_waende(
+                nut, lage, idx, w.breite, w.laenge, w.freiwinkel, w.rund
+            )
+            zu_nah = [i for i in range(anzahl) if luft[i] < -1e-4]
+            if not zu_nah:
+                break
+            for i in zu_nah:  # auf dem Strahl weg von der Wand, an der es eng ist
+                schub = (-luft[i] + 0.002) * wand[i]
+                for j in (i, (i - 1) % anzahl):
+                    reihe[j] += schub
+            reihe = _weich(stellen, reihe, basis, SPUR_SCHRAEG_WECHSELND)
+        else:
+            i = min(range(anzahl), key=lambda j: luft[j])
+            raise ValueError(
+                tr("hn.grund.klinge_wand", x=_mm(lage[i][0]), y=_mm(lage[i][1]),
+                   mm=_mm(-luft[i]), laenge=_mm(w.laenge))
+            )  # fmt: skip
+        reihen.append(lage)
+    return stellen, m, gerade, list(range(spuren)), reihen
 
 
 def geplant():

@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-01-01 Dichtnut hobeln auch bei wechselnder Breite (0.437.0)
+
+- Manuel, 2026-12-01, an einer breiten Nut (innen 200 × 40 mit R 8, außen R 2, an den Seiten 18 breit, in den Ecken 27,9): „wo war das mit dem Aufschaben?“ – die Nut stand unter „Passt nicht“ („nicht überall gleich breit“). Sein Vorschlag: „Dann muss man halt die Schnittbreite etwas variieren.“
+- Erkennen (`hobeln_bahn._mittellinie_wechselnd`): je Stelle ein Strahl quer zur Innenwand bis zur Außenwand (`Hobelnut.strahlen`) – quer, nicht zum nächsten Punkt, sonst sähe man die Außenecke nie; in den Ecken, wo die Strahlen auffächern, Zwischenstrahlen. `breite` ist die schmalste Stelle.
+- Planen (`_spurlagen_wechselnd`): jede Spur auf den Strahlen im selben Anteil der freien Breite – die innerste an der Innenwand, die äußerste so weit hinaus, wie die Klinge passt, in engen Außenecken mit dem Radius gerundet, den die Klinge fahren kann (`_gerundet`, `_eckradius`); die Spindel folgt der Spur (die Klinge fährt immer längs); Prüfung gegen die echten Wände (`_klinge_luft_waende`). Gleich breite Nuten unverändert (eigener Weg).
+- Prüfung: test_hobeln – Manuels Nut nachgebaut: erkannt 18 bis 27,94, 5 Spuren, die Klinge überall in der Nut, der Grund überall gehobelt bis auf die vier Außenecken (Zwickel hinter der Rundung); neues `szenario_hobeln_breit` (Angebot, Knopf, angehakt, Vorschau); `szenario_hobeln` unverändert grün. Hilfe de/en ergänzt.
 ## P-2026-11-29-42 Issues #9 und #10: Minus im Nullpunkt, Rohteil-Quader sichtbar (0.436.1)
 
 - **#9** (Hamsterberg): In den drei Feldern des Nullpunkt-Versatzes ließ sich kein Minus tippen – der Zahlenprüfer war ohne `mit_minus`. `_zahlenfeld(..., mit_minus=True)` für die Nullpunktfelder; `szenario_bearbeitung` prüft den Prüfer mit „-“ und „-5,5“ und dass der Versatz ankommt.

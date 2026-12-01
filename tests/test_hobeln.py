@@ -262,8 +262,14 @@ gruende = [n.grund for n in hb.alle_hobelnuten(spitz)]
 print(ascii(f"spitze Ecken: {gruende}"))
 pruefe(not hb.hobelnuten(spitz) and len(gruende) == 1 and gruende[0], f"spitze Ecken: {gruende}")
 ungleich = Part.Face(rechteck(73, 53, 11.5)).cut(Part.Face(Part.Wire([Part.makeCircle(20.0)])))
-gruende = [n.grund for n in hb.alle_hobelnuten(deckel(ungleich))]
-pruefe(len(gruende) == 1 and "gleich breit" in gruende[0], f"wechselnde Breite: {gruende}")
+# Nicht überall gleich breit: seit 2026-12-01 hobelbar, die Breite je Stelle (Manuel: „Dann muss
+# man halt die Schnittbreite etwas variieren“) – `breite` ist die schmalste Stelle.
+wechsel = hb.alle_hobelnuten(deckel(ungleich))
+pruefe(
+    len(wechsel) == 1 and not wechsel[0].grund and wechsel[0].strahlen
+    and wechsel[0].breite < wechsel[0].breite_max - 1.0,
+    f"wechselnde Breite: {[(n.grund, n.breite, n.breite_max) for n in wechsel]}",
+)  # fmt: skip
 # Ein Zapfen auf einem Absatz (der Grund hat zwei Ränder, aber außen keine Wand) und eine Tasche.
 absatz = Part.makeBox(100, 80, 8, V(-50, -40, 0)).fuse(Part.makeCylinder(20, 2, V(0, 0, 8)))
 pruefe(not hb.alle_hobelnuten(absatz.removeSplitter()), "ein Absatz gilt als Nut")
@@ -890,6 +896,80 @@ for _wk in (_w, _w36):
     ]  # fmt: skip
     pruefe(_lang and all(b.eilgang and b.z >= nut_r10.z_oben + hb.UEBER_MATERIAL - 1e-9 for _a, b in _lang),
            f"Überfahrt zwischen den Spuren unter der Oberkante: {[round(b.z, 2) for _a, b in _lang]}")  # fmt: skip
+
+# --- Manuels breite Nut (2026-12-01): innen 200 × 40 mit R 8, 18 breit, außen Radius 2 ---------
+# In den Ecken bis 27,9 breit (Mittelpunkte 33,94 auseinander + 2 − 8). Die Spuren teilen die
+# Breite je Stelle; die Klinge bleibt überall in der Nut, der Grund ist überall gehobelt – bis auf
+# die vier Außenecken mit Radius 2, in die keine Klinge kommt.
+_innen = rechteck(200, 40, 8)
+_aussen = rechteck(236, 76, 2)
+_breit_teil = (
+    Part.makeBox(260, 100, 10, V(-130, -50, 0))
+    .cut(Part.Face(_aussen).cut(Part.Face(_innen)).extrude(V(0, 0, 5)).translated(V(0, 0, 5)))
+    .removeSplitter()
+)
+_nb = hb.alle_hobelnuten(_breit_teil)
+print(
+    ascii(
+        f"breite Nut: {[(n.name, n.grund, round(n.breite, 3), round(n.breite_max, 3)) for n in _nb]}"
+    )
+)
+pruefe(
+    len(_nb) == 1 and not _nb[0].grund and abs(_nb[0].breite - 18.0) < 0.05
+    and abs(_nb[0].breite_max - 27.94) < 0.3,
+    f"breite Nut erkannt: {[(n.grund, n.breite, n.breite_max) for n in _nb]}",
+)  # fmt: skip
+if _nb and not _nb[0].grund:
+    _n = _nb[0]
+    _hw = hb.Hobelwerte(breite=6.0, laenge=4.0, versatz=0.0, zustellung=0.5, rest=0.5,
+                        sicher=20.0, vorschub=3000.0)  # fmt: skip
+    try:
+        _hb = hb.planen(_n, _hw)
+    except ValueError as _f:
+        _hb = None
+        pruefe(False, f"breite Nut: planen ging nicht: {_f}")
+    if _hb is not None:
+        print(f"breite Nut: {_hb.spuren} Spuren, {_hb.zeit:.1f} min")
+        pruefe(_hb.spuren >= 5, f"breite Nut: nur {_hb.spuren} Spuren")
+        # Gedeckt: jeder Punkt des Grunds liegt höchstens eine halbe Klinge neben einem Satz auf
+        # Endtiefe (quer zur Fahrt reicht die Klinge breite/2 weit).
+        import numpy as _np
+
+        # Die Strecken zwischen zwei Sätzen derselben Spur auf Endtiefe (die Klinge fährt dazwischen).
+        _strecken = [
+            (a.x, a.y, b.x, b.y)
+            for a, b, sa, sb in zip(_hb.punkte, _hb.punkte[1:], _hb.spur, _hb.spur[1:], strict=False)
+            if sa is not None and sa == sb and abs(a.z - _n.z_boden) < 1e-6
+            and abs(b.z - _n.z_boden) < 1e-6
+        ]  # fmt: skip
+        _ax = _np.array([s[0] for s in _strecken])
+        _ay = _np.array([s[1] for s in _strecken])
+        _bx = _np.array([s[2] for s in _strecken]) - _ax
+        _by = _np.array([s[3] for s in _strecken]) - _ay
+        _l2 = _np.maximum(_bx * _bx + _by * _by, 1e-18)
+        _grund = _breit_teil.getElement(_n.name)
+        _bb = _grund.BoundBox
+        _offen = []
+        for _x in _np.arange(_bb.XMin + 0.25, _bb.XMax, 1.0):
+            for _y in _np.arange(_bb.YMin + 0.25, _bb.YMax, 1.0):
+                if not _grund.isInside(V(_x, _y, _n.z_boden), 1e-6, True):
+                    continue
+                _t = _np.clip(((_x - _ax) * _bx + (_y - _ay) * _by) / _l2, 0.0, 1.0)
+                _d = _np.hypot(_x - (_ax + _t * _bx), _y - (_ay + _t * _by)).min()
+                if _d > _hw.breite / 2.0 + 0.05:
+                    _offen.append((float(_x), float(_y)))
+        # Nur in den Außenecken (Mittelpunkte der Radien 2 bei ±116, ±36): Dort rundet die äußerste
+        # Spur mit dem Radius, den die Klinge fahren kann (hb._eckradius) – der Zwickel dahinter
+        # bleibt stehen; eine Klinge 6 × 4 kommt nicht in eine Ecke mit Radius 2.
+        _zone = hb._eckradius(_hw) + _hw.breite + 6.0
+        _ausserhalb = [q for q in _offen if math.hypot(abs(q[0]) - 116.0, abs(q[1]) - 36.0) > _zone]
+        pruefe(len(_offen) < 4 * 120, f"breite Nut: zu viel Rest in den Ecken: {len(_offen)} mm²")
+        _ecken = sorted({round(math.hypot(abs(q[0]) - 116.0, abs(q[1]) - 36.0)) for q in _offen})
+        print(f"breite Nut: Abstand der offenen Punkte zur Außenecke (mm): {_ecken}")
+        print(
+            f"breite Nut: {len(_offen)} Punkte offen, außerhalb der Außenecken {len(_ausserhalb)}"
+        )
+        pruefe(not _ausserhalb, f"breite Nut: Grund nicht gehobelt bei {_ausserhalb[:5]}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))
