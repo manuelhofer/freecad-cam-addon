@@ -4298,11 +4298,18 @@
     "ba.sb.hals_geschaetzt": "Neck assumed {lang} mm long – enter it.",
     "ba.sb.vorarbeit_anhaken": "Tick pre-drill and pre-machine",
     "ba.sb.vorarbeit_fehlt": "The inclined hole is finished only after pre-drilling and pre-machining.",
-    "hf.text": "{name}: sketch {skizze}, {a} × {b}{loecher_text}",
+    "hf.text": "sketch {skizze}, {a} × {b}{loecher_text}",
     "hf.grund.offen": "The sketch {skizze} is not closed – it must enclose an area.",
     "hf.grund.schraeg": "The sketch {skizze} is not horizontal – planing only works on a horizontal face.",
     "hf.grund.keine_flaeche": "The sketch {skizze} does not lie on a face of the part (height {z}) – it must lie on the finished face.",
     "hf.grund.darueber": "The sketch {skizze} extends beyond face {name} – there the blade would have no material beneath it.",
     "hf.grund.zu_schmal": "The face is too narrow for blade w {b} – it cannot turn tighter than R {r}.",
-    "hf.text_loecher": ", {n} cut out inside"
+    "hf.text_loecher": ", {n} cut out inside",
+    "ho.eigenschaft.skizze": "Plane face: the sketch on the finished face – it encloses what is planed (instead of the grooves)",
+    "ho.fehler.skizze_fehlt": "The sketch {skizze} no longer exists.",
+    "ho.name_flaeche": "Plane face {werkzeug}",
+    "ba.hobeln_flaeche": "Plane face",
+    "ba.hobeln_flaeche.text": "Plane the area enclosed by the sketch with the shaping tool and the spindle stopped – track by track from the outside inwards, the marks run all the way round. The milling before leaves the rest standing there.",
+    "ba.flaeche.hobelflaeche": "{name}: planed as far as the sketch {skizze} reaches",
+    "ba.hobeln_flaeche.angebot": "The face under the sketch can be planed – a shaping tool is missing for that."
 }

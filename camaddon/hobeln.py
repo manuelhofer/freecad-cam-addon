@@ -32,6 +32,7 @@ import Path.Op.Base as PathOp
 
 from . import bahn as bn
 from . import hobeln_bahn as hb
+from . import hobeln_flaeche as hf
 from . import namen
 from . import planfraesen as pf
 from . import vierachs_bahn as vb
@@ -104,6 +105,8 @@ class DichtnutHobeln(PathOp.ObjectOp):
             ("App::PropertyLength", "Satzlaenge", tr("ho.eigenschaft.satzlaenge")),
             ("App::PropertyLength", "Sicherheitsabstand", tr("pf.eigenschaft.sicherheit")),
             ("App::PropertyInteger", "Nuten", tr("ho.eigenschaft.nuten")),
+            # Fläche hobeln (hobeln_flaeche): die Skizze auf der Fertigfläche – dann statt der Nuten
+            ("App::PropertyLink", "Skizze", tr("ho.eigenschaft.skizze")),
         ):
             if name not in obj.PropertiesList:
                 obj.addProperty(typ, name, GRUPPE, text)
@@ -211,6 +214,15 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
     if werkzeug is None:
         raise ValueError(tr("ho.fehler.werkzeug"))
     form_teil = vs._teil(modell)
+    skizze = getattr(obj, "Skizze", None)
+    if skizze is not None:
+        w = werte_fuer(
+            werkzeug, float(obj.SafeHeight), vorschub or 1000.0, eintauchen,
+            float(obj.Zustellung), float(obj.Rest), float(obj.Aufmass), int(obj.Leerumlaeufe),
+            float(obj.Satzlaenge), float(obj.Sicherheitsabstand),
+        )  # fmt: skip
+        fl = flaeche_der_skizze(form_teil, skizze, job)
+        return hf.planen(fl, w, mit_zeit=False).punkte, 1
     nuten = hb.hobelnuten(form_teil, list(obj.Flaechen) or None)
     if not nuten:
         raise ValueError(tr("ho.fehler.keine"))
@@ -247,6 +259,29 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
     if not gehobelt:
         raise ValueError(gruende[0])
     return punkte, gehobelt
+
+
+def skizze_im_job(skizze, job):
+    """Die Form der Skizze `skizze`, wie sie im Job liegt: Der Modell-Klon des Jobs ist das Teil in
+    der Lage des Jobs (Klon = Lage · Original, vierachs_rohteil.richte_ein) – die Skizze liegt am
+    Original und kommt mit derselben Lage dorthin."""
+    import Part
+
+    from . import vierachs_rohteil as vr
+
+    form = Part.getShape(skizze).copy()
+    with contextlib.suppress(Exception):  # ohne Modell-Klon: wie sie ist
+        klon = vr.modell(job)
+        teil = vr.original(klon)
+        if klon is not teil:
+            form.transformShape(klon.Placement.multiply(teil.Placement.inverse()).toMatrix())
+    return form
+
+
+def flaeche_der_skizze(form_teil, skizze, job):
+    """Die Hobelfläche (hobeln_flaeche.Hobelflaeche) der Skizze `skizze` am Teil im Job.
+    ValueError mit einem Satz, wenn es nicht geht."""
+    return hf.aus_skizze(form_teil, skizze_im_job(skizze, job), skizze.Label)
 
 
 def oberkante(obj, job):
@@ -391,7 +426,7 @@ class Hobelvorschau:
 
 def vorschau(job, werkzeug, flaechen, zustellung=ZUSTELLUNG, rest=REST, leerumlaeufe=1,
              vorschub=0.0, eintauchen=0.0, wand_aufmass=0.0, vorgefraest=None, oben=None,
-             aus_dem_vollen=True, drehmaschine=None):  # fmt: skip
+             aus_dem_vollen=True, drehmaschine=None, skizze=None):  # fmt: skip
     """Die Hobelbahn für den Assistenten (gui_bearbeitung) – je gewählte Nut planen(), mehrere
     gleichzeitig (_nuten_verteilt); im Fenster in einem Nebenrechner (bearbeitung_vorschau.hobeln),
     die Nuten dann als Unteraufträge. Nuten, die nicht gehen, mit ihrem Satz in `nicht_passend`;
@@ -400,8 +435,15 @@ def vorschau(job, werkzeug, flaechen, zustellung=ZUSTELLUNG, rest=REST, leerumla
     Grund, und `vorgefraest` sind die Gründe, die ein Block davor bis auf den Rest fräst (None:
     nicht prüfen) – die anderen gehen nicht; `wand_aufmass` zählt nur dann. `drehmaschine`: an
     der Stirn der Drehmaschine {rahmen, haupt, werkzeug} (gui_bearbeitung._hobel_drehmaschine) –
-    dann sagt `weg`, wie sie die Nuten fährt (hobeln_drehmaschine.weg_waehlen)."""
+    dann sagt `weg`, wie sie die Nuten fährt (hobeln_drehmaschine.weg_waehlen). `skizze`: der
+    Name einer Skizze auf der Fertigfläche – dann die Fläche, die sie umschließt (Fläche hobeln,
+    hobeln_flaeche), statt der Nuten, immer nur der Rest über ihr."""
     form_teil = vs._teil(job.Model.Group)
+    if skizze:
+        return _vorschau_flaeche(
+            job, form_teil, werkzeug, skizze, zustellung, rest, leerumlaeufe, vorschub,
+            eintauchen,
+        )  # fmt: skip
     gewaehlt = list(flaechen)
     alle = [n for n in hb.alle_hobelnuten(form_teil) if set(n.flaechen) & set(gewaehlt)]
     if not alle:
@@ -458,6 +500,37 @@ def vorschau(job, werkzeug, flaechen, zustellung=ZUSTELLUNG, rest=REST, leerumla
         punkte, je_nut, nicht, namen_, zeit, zeit_mit=(w.vorschub, w.eintauchen),
         weg=_weg_text(punkte, drehmaschine),
     )  # fmt: skip
+
+
+@dataclass
+class _Text:
+    """Was der Assistent von einer Hobelfläche braucht: ihre Zeile (Hobelflaeche.text)."""
+
+    zeile: str
+
+    def text(self):
+        return self.zeile
+
+
+def _vorschau_flaeche(job, form_teil, werkzeug, skizze, zustellung, rest, leerumlaeufe, vorschub,
+                      eintauchen):  # fmt: skip
+    """vorschau() für eine Fläche, die die Skizze `skizze` (ihr Name) umschließt."""
+    objekt = job.Document.getObject(skizze)
+    if objekt is None:
+        raise ValueError(tr("ho.fehler.skizze_fehlt", skizze=skizze))
+    *_rohteil, z_oben = pf.rohteil_von_oben(job)
+    w = werte_fuer(
+        werkzeug, z_oben + vb.SICHERHEIT + 3.0, vorschub or 1000.0, eintauchen, zustellung,
+        rest, 0.0, leerumlaeufe,
+    )  # fmt: skip
+    fl = flaeche_der_skizze(form_teil, objekt, job)
+    bahn = hf.planen(fl, w)
+    # „nut“: nur ihr Text – die Fläche (eine OCC-Form) ginge nicht aus dem Nebenrechner zurück
+    je = {"name": fl.name, "nut": _Text(fl.text()), "umlaeufe": bahn.umlaeufe,
+          "spuren": bahn.spuren, "zeit": bahn.zeit}  # fmt: skip
+    return Hobelvorschau(
+        bahn.punkte, [je], [], [fl.name], bahn.zeit, zeit_mit=(w.vorschub, w.eintauchen)
+    )
 
 
 def _weg_text(punkte, drehmaschine):
@@ -563,6 +636,20 @@ def werkzeug_vorschlag(nuten, tiefe=None):
     )  # fmt: skip
 
 
+def werkzeug_vorschlag_flaeche(rest=REST):
+    """Ein Stoßwerkzeug (werkzeuge.Werkzeug, ohne Nummer) für „Fläche hobeln“ (hobeln_flaeche):
+    die Schneide BREITE_STANDARD, die Klinge LAENGE_HOECHSTENS lang (auf einer Fläche ohne Wände
+    stört ihr hinteres Ende nicht), die Stechtiefe der Rest + 1, aufgerundet."""
+    from . import werkzeuge as wz
+
+    b = BREITE_STANDARD
+    return wz.Werkzeug(
+        art=wz.STOSSWERKZEUG, name=tr("ho.werkzeug_name", b=hb._mm(b)), schneidenbreite=b,
+        klingenlaenge=LAENGE_HOECHSTENS, stechtiefe=float(math.ceil(float(rest) + 1.0)),
+        spindelwinkel=0.0, gesamtlaenge=60.0, schaft=10.0, schneidstoff=wz.VHM,
+    )  # fmt: skip
+
+
 def _laenge_fuer(nuten, b):
     """Die längste Klinge (auf 0,1 abgerundet, höchstens LAENGE_HOECHSTENS) der Breite `b`, mit
     der jede Nut geht (hobeln_bahn.kleinster_radius_fuer ≤ ihr kleinster Radius); 0: keine."""
@@ -577,7 +664,7 @@ def _laenge_fuer(nuten, b):
 
 
 def lege_an(job, tc, flaechen=(), name=None, zustellung=None, rest=REST, aufmass=0.0,
-            leerumlaeufe=1, aufmass_wand=0.0, vorgefraest=False, oben=None):  # fmt: skip
+            leerumlaeufe=1, aufmass_wand=0.0, vorgefraest=False, oben=None, skizze=None):  # fmt: skip
     """Legt „Dichtnut hobeln“ im Job an – ohne eigene Transaktion. Gibt die Operation zurück.
     Ohne `zustellung` die des Stoßwerkzeugs (zustellung_fuer, für den Werkstoff des Jobs).
     `vorgefraest`: nur den Rest hobeln (sonst aus dem Vollen); `oben`: die Oberkante des Materials
@@ -607,6 +694,10 @@ def lege_an(job, tc, flaechen=(), name=None, zustellung=None, rest=REST, aufmass
     obj.Aufmass = float(aufmass)
     obj.AufmassWand = float(aufmass_wand)
     obj.Leerumlaeufe = int(leerumlaeufe)
+    if skizze is not None:  # Fläche hobeln: die Skizze statt der Nuten, nur der Rest
+        obj.Skizze = skizze
+        obj.Vorgefraest = True
+        name = name or tr("ho.name_flaeche", werkzeug=f"T{tc.ToolNumber}")
     try:
         liste = hb.hobelnuten(vs._teil(job.Model.Group), list(flaechen) or None)
     except ValueError:
@@ -614,6 +705,10 @@ def lege_an(job, tc, flaechen=(), name=None, zustellung=None, rest=REST, aufmass
     if liste:
         obj.setExpression("FinalDepth", None)
         obj.FinalDepth = min(n.z_boden for n in liste)
+    if skizze is not None:
+        with contextlib.suppress(ValueError):
+            obj.setExpression("FinalDepth", None)
+            obj.FinalDepth = flaeche_der_skizze(vs._teil(job.Model.Group), skizze, job).z
     obj.Label = namen.eindeutig(dokument, name or tr("ho.name", werkzeug=f"T{tc.ToolNumber}"), obj)
     if FreeCAD.GuiUp:
         from . import gui_vierachs_operation

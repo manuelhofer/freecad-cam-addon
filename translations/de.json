@@ -4298,11 +4298,18 @@
     "ba.sb.hals_geschaetzt": "Hals {lang} mm lang angenommen – eintragen.",
     "ba.sb.vorarbeit_anhaken": "Vorbohren und vorarbeiten anhaken",
     "ba.sb.vorarbeit_fehlt": "Die schräge Bohrung wird erst nach Vorbohren und Vorarbeiten fertig.",
-    "hf.text": "{name}: Skizze {skizze}, {a} × {b}{loecher_text}",
+    "hf.text": "Skizze {skizze}, {a} × {b}{loecher_text}",
     "hf.grund.offen": "Die Skizze {skizze} ist nicht geschlossen – sie muss eine Fläche umschließen.",
     "hf.grund.schraeg": "Die Skizze {skizze} liegt nicht waagrecht – hobeln geht nur auf einer waagrechten Fläche.",
     "hf.grund.keine_flaeche": "Die Skizze {skizze} liegt auf keiner Fläche des Teils (Höhe {z}) – sie muss auf der Fertigfläche liegen.",
     "hf.grund.darueber": "Die Skizze {skizze} ragt über die Fläche {name} hinaus – dort hätte die Klinge kein Material unter sich.",
     "hf.grund.zu_schmal": "Für die Klinge b {b} ist die Fläche zu schmal – sie dreht nicht enger als R {r}.",
-    "hf.text_loecher": ", innen {n} ausgespart"
+    "hf.text_loecher": ", innen {n} ausgespart",
+    "ho.eigenschaft.skizze": "Fläche hobeln: die Skizze auf der Fertigfläche – sie umschließt, was gehobelt wird (statt der Nuten)",
+    "ho.fehler.skizze_fehlt": "Die Skizze {skizze} gibt es nicht mehr.",
+    "ho.name_flaeche": "Fläche hobeln {werkzeug}",
+    "ba.hobeln_flaeche": "Fläche hobeln",
+    "ba.hobeln_flaeche.text": "Die Fläche, die die Skizze umschließt, mit dem Stoßwerkzeug bei stehender Spindel hobeln – Spur für Spur von außen nach innen, die Riefen laufen rundum. Das Fräsen davor lässt dort den Rest stehen.",
+    "ba.flaeche.hobelflaeche": "{name}: wird gehobelt, soweit die Skizze {skizze} reicht",
+    "ba.hobeln_flaeche.angebot": "Die Fläche unter der Skizze lässt sich hobeln – dafür fehlt ein Stoßwerkzeug."
 }

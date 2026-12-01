@@ -1353,6 +1353,22 @@ class BefehlBearbeitung:
                 return
             FreeCADGui.Control.showDialog(self.panel(dokument, (teil, None), angeklickt=teil))
             return
+        skizze = gewaehlte_skizze(dokument)
+        if skizze is not None:
+            # Eine Skizze auf der Fertigfläche: „Fläche hobeln“ steht schon da (hobeln_flaeche).
+            objekt, teil, flaeche = skizze
+            if teil is None:
+                QtGui.QMessageBox.information(
+                    FreeCADGui.getMainWindow(), tr("ba.titel"), str(flaeche)
+                )
+                return
+            FreeCADGui.Control.showDialog(
+                self.panel(
+                    dokument, (teil, flaeche.name), angeklickt=teil,
+                    skizze=(objekt.Name, flaeche.name),
+                )  # fmt: skip
+            )
+            return
         wahl, angeklickt = gewaehlte_flaeche(dokument), angeklicktes_teil(dokument)
         if wahl is not None:
             teil = teil_hinter_link(wahl[0])
@@ -1399,6 +1415,57 @@ def gewaehlte_operation(dokument):
             gefunden = [o for o in js.operationen(job) if ist_bearbeitung(o)]
             if gefunden:
                 return gefunden[0]
+    return None
+
+
+def gewaehlte_skizze(dokument):
+    """(Skizze, Teil, Hobelfläche) für eine gewählte Skizze, die auf einer waagrechten Fläche
+    eines Teils liegt (hobeln_flaeche.aus_skizze) – (Skizze, None, Grund), wenn sie auf keiner
+    liegt; None ohne gewählte Skizze. Gesucht wird zuerst am Teil, an dem sie hängt, dann an allen
+    Körpern des Dokuments; ein Körper in einem Body zählt als der Body."""
+    import Part
+
+    from . import hobeln_flaeche as hf
+
+    for objekt in FreeCADGui.Selection.getSelection(dokument.Name):
+        if not objekt.isDerivedFrom("Part::Part2DObject"):
+            continue
+        kandidaten = []
+        for eigenschaft in ("AttachmentSupport", "Support"):
+            for eintrag in getattr(objekt, eigenschaft, None) or ():
+                kandidaten.append(eintrag[0] if isinstance(eintrag, tuple) else eintrag)
+        kandidaten += [
+            o for o in dokument.Objects
+            if o is not objekt and not o.isDerivedFrom("Part::Part2DObject")
+            and getattr(o, "Shape", None) is not None and not o.Shape.isNull()
+            and o.Shape.Solids and not hasattr(o, "Path")
+        ]  # fmt: skip
+        form_skizze = Part.getShape(objekt)
+        grund = None
+        gesehen = set()
+        for kandidat in kandidaten:
+            teil = vr.original(kandidat)
+            koerper = (
+                teil.getParentGeoFeatureGroup()
+                if hasattr(teil, "getParentGeoFeatureGroup")
+                else None
+            )
+            if koerper is not None and koerper.isDerivedFrom("PartDesign::Body"):
+                teil = koerper
+            if teil.Name in gesehen:
+                continue
+            gesehen.add(teil.Name)
+            try:
+                return objekt, teil, hf.aus_skizze(Part.getShape(teil), form_skizze, objekt.Label)
+            except ValueError as fehler:
+                grund = grund or fehler
+            except Exception:  # noqa: BLE001 – ein Objekt ohne brauchbare Form
+                continue
+        return (
+            objekt,
+            None,
+            grund or ValueError(tr("hf.grund.keine_flaeche", skizze=objekt.Label, z="?")),
+        )
     return None
 
 
@@ -5655,15 +5722,18 @@ class _Hobeln(_Strategie):
 
     kennung = "hobeln"
     gemerkt = GEMERKT_STOSSWERKZEUG
+    # Fläche hobeln (Manuel, 2026-12-01: „die Skizze auswählt und dann bearbeiten drückt und dann
+    # als Hobeln sozusagen schon dasteht“): (Name der Skizze, Fläche darunter) – BearbeitungPanel
+    skizze = None
     zaehler = ("leerumlaeufe",)
     einsatz_reihenfolge = (wz.HOBELN,)
     bevorzugt = wz.STOSSWERKZEUG
 
     def titel(self):
-        return tr("ba.hobeln")
+        return tr("ba.hobeln_flaeche") if self.skizze else tr("ba.hobeln")
 
     def text(self):
-        return tr("ba.hobeln.text")
+        return tr("ba.hobeln_flaeche.text") if self.skizze else tr("ba.hobeln.text")
 
     def fraeser_tooltip(self):
         return tr("ba.hobeln.werkzeug.tooltip")
@@ -5697,10 +5767,15 @@ class _Hobeln(_Strategie):
         return werkzeug.art == wz.STOSSWERKZEUG
 
     def passt(self, form, name):
+        if self.skizze:  # Fläche hobeln: die Fläche unter der Skizze
+            return name == self.skizze[1]
         return bool(hbn.hobelnuten(form, [name]))
 
     def flaechen_fuer(self, form, gewaehlte):
-        """Je gewählte Nut ihr Grund – eine Wand meint die ganze Nut."""
+        """Je gewählte Nut ihr Grund – eine Wand meint die ganze Nut. Mit Skizze: die Fläche
+        unter ihr."""
+        if self.skizze:
+            return [self.skizze[1]] if self.skizze[1] in gewaehlte else []
         namen = []
         for nut in hbn.hobelnuten(form, [n for n in gewaehlte if self.passt(form, n)]):
             if nut.name not in namen:
@@ -5708,7 +5783,9 @@ class _Hobeln(_Strategie):
         return namen
 
     def vorgeschlagen(self, form, gewaehlte):
-        return False  # ob gehobelt wird, entscheidet man selbst (Strategiewahl nur von Hand)
+        # Ob gehobelt wird, entscheidet man selbst (Strategiewahl nur von Hand) – mit einer Skizze
+        # hat man es entschieden.
+        return bool(self.skizze) and self.skizze[1] in gewaehlte
 
     def unmoeglich_text(self):
         return tr("ba.hobeln.keine")
@@ -5745,6 +5822,7 @@ class _Hobeln(_Strategie):
             "oben": werte.get("oben"),
             "aus_dem_vollen": not werte.get("vorfraesen"),
             "drehmaschine": werte.get("drehmaschine"),
+            "skizze": self.skizze[0] if self.skizze else None,
         }
 
     def vorschau(self, job, werkzeug, werte, flaechen):
@@ -5798,6 +5876,7 @@ class _Hobeln(_Strategie):
             aufmass_wand=float(werte.get("wand_aufmass", 0.0) or 0.0),
             vorgefraest=bool(werte.get("vorfraesen")),
             oben=werte.get("oben"),
+            skizze=job.Document.getObject(self.skizze[0]) if self.skizze else None,
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -7721,10 +7800,17 @@ class BearbeitungPanel:
 
     def __init__(
         self, dokument, wahl=None, operation=None, neu=False, angeklickt=None, flaechen=None,
-        folge=None,
+        folge=None, skizze=None,
     ):  # fmt: skip
         BearbeitungPanel.offen = self
         self.doc = dokument
+        # Fläche hobeln (hobeln_flaeche): (Name der Skizze, Fläche darunter) – die Skizze war
+        # gewählt (gewaehlte_skizze) oder die Operation, die man ändert, hat eine.
+        if skizze is None and operation is not None and hop.ist_hobeln(operation):
+            gesetzt = getattr(operation, "Skizze", None)
+            if gesetzt is not None:
+                skizze = (gesetzt.Name, (list(operation.Flaechen) or [""])[0])
+        self.skizze = skizze
         # Aus „Alles aus dieser Aufspannung“ (_ebenen_der_aufspannung): die Flächen dieser Ebene,
         # gewählt zu Beginn, und der Satz „Ebene 1 von 2 …“ – nach „Anlegen“ kommt die nächste.
         self._vorwahl = list(flaechen) if flaechen else None
@@ -7820,6 +7906,13 @@ class BearbeitungPanel:
         )
         self.schraeg_fertig = next(b for b in self.bloecke if b.s.kennung == "schraeg_fertig")
         self.hobeln = next(b for b in self.bloecke if b.s.kennung == "hobeln")
+        if self.skizze is not None:
+            self.hobeln.s.skizze = self.skizze
+            self.hobeln.titel.setText(self.hobeln.s.titel())
+            self.hobeln.haken.setText(self.hobeln.s.titel())
+            kasten = self.hobeln.haken_felder.get("vorfraesen")
+            if kasten is not None:  # die Fläche: das Fräsen lässt den Rest stehen
+                kasten.setChecked(True)
         self.schlichten3d = next(b for b in self.bloecke if b.s.kennung == "schlichten3d")
         self.flanke = next(b for b in self.bloecke if b.s.kennung == "flanke")
         self.schruppen3d = next(b for b in self.bloecke if b.s.kennung == "schruppen3d")
@@ -11611,6 +11704,9 @@ class BearbeitungPanel:
             elif self.schraeg_fertig.s.passt(form, name):
                 b = sbb.schraege_bohrungen(form, [name])[0]
                 text, farbe = tr("ba.flaeche.schraeg_bohrung", name=name, bohrung=b.text()), GRUEN
+            elif self.hobeln.s.skizze and self.hobeln.s.passt(form, name):
+                text = tr("ba.flaeche.hobelflaeche", name=name, skizze=self.hobeln.s.skizze[0])
+                farbe = GRUEN
             elif self.hobeln.s.passt(form, name):
                 nut = hbn.hobelnuten(form, [name])[0]
                 text, farbe = tr("ba.flaeche.hobelnut", name=name, nut=nut.text()), GRUEN
@@ -14067,6 +14163,15 @@ class BearbeitungPanel:
         3D-Schlichtens (_vorschlichten_zusatz) – ohne: ihre Vorschau."""
         if block is self.gewindefraesen:
             return {"werkzeug": block.fraeser()}  # Steigung und Zähne kennt CAM nicht
+        if block is self.plan and self.hobeln.s.skizze:
+            # Fläche hobeln: Fräst das Planfräsen die Fläche unter der Skizze, lässt es den Rest
+            # darauf stehen (Manuel, 2026-12-01: „auf der Fläche sind jetzt natürlich da erstmal
+            # 2 Zehntel Aufmaß“).
+            reste = dict(self._hobel_reste(form))
+            if set(reste) & set(self._eigene(block, form)):
+                aufmass = float(block.werte().get("aufmass", 0.0) or 0.0)
+                return {"aufmass": max(aufmass, max(reste.values()))}
+            return None
         if block is self.raeumen:
             # Enge Gebiete lässt es dem kleineren Fräser von „Rest räumen“ (W-034) – nur, wenn die
             # Kiste einen hat; sonst räumt es sie selbst (wie bisher, mit Helix). Dazu der Bohrer
@@ -15075,6 +15180,8 @@ class BearbeitungPanel:
         nicht in die 3,6 breite Nut, die Klinge stieße bei stehender Spindel 2,5 mm in volles
         Material (Zweifler 14.11.)."""
         gruende = {n.name for n in self._hobelnuten(form)}
+        if self.hobeln.s.skizze:  # Fläche hobeln: die Fläche unter der Skizze
+            gruende = set(self._eigene(self.hobeln, form))
         if not gruende:
             return set()
         fertig = set()
@@ -15099,11 +15206,35 @@ class BearbeitungPanel:
         rest = float(block.wert("rest"))
         if rest <= 0:
             return ()
+        if block.s.skizze:  # Fläche hobeln: auf der ganzen Fläche unter der Skizze
+            return tuple((name, rest) for name in self._eigene(block, form))
         aufmass = self._hobel_wand_aufmass(form)
         return tuple(
             (n.name, rest)
             for n in self._hobelnuten(form)
             if not hop.klinge_grund(n, werkzeug, aufmass, self._hobel_tiefe(form, n))
+        )
+
+    def _hobeln_angebot_flaeche(self, form):
+        """_hobeln_angebot für „Fläche hobeln“: Ist kein Stoßwerkzeug in der Werkzeugverwaltung,
+        der Knopf, der eins anlegt (hobeln.werkzeug_vorschlag_flaeche: b 4)."""
+        if not self._eigene(self.hobeln, form) or self.hobeln._fraeser:
+            return None
+        vorhandene = [w for w in self.bibliothek.werkzeuge if w.art == wz.STOSSWERKZEUG]
+        for w in vorhandene:
+            if w.nummer > 0:  # da, aber ohne Schnittwerte („Hobeln“): öffnen
+                return (
+                    tr("ba.hobeln.ohne_werte", werkzeug=f"T{w.nummer}"),
+                    tr("rw.werkzeug_oeffnen", werkzeug=f"T{w.nummer}"),
+                    lambda n=w.nummer: self.werkzeugverwaltung(n),
+                )
+        vorschlag = hop.werkzeug_vorschlag_flaeche(float(self.hobeln.wert("rest") or hop.REST))
+        b = groesse_zeigen(vorschlag.schneidenbreite, einheiten.LAENGE, 2) or "0"
+        laenge = groesse_zeigen(vorschlag.klingenlaenge, einheiten.LAENGE, 2) or "0"
+        return (
+            tr("ba.hobeln_flaeche.angebot"),
+            tr("ba.hobeln.anlegen", b=b, l=laenge),
+            lambda: self._stosswerkzeug_anlegen(vorschlag),
         )
 
     def _hobelwerkzeug_waehlen(self, form):
@@ -15139,6 +15270,8 @@ class BearbeitungPanel:
         (hobeln.werkzeug_vorschlag)."""
         if self.bibliothek is None or self.zu_aendern is not None:
             return None
+        if self.hobeln.s.skizze:
+            return self._hobeln_angebot_flaeche(form)
         nuten = self._hobelnuten(form)
         if not nuten:
             return None
