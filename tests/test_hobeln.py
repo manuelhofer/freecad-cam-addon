@@ -980,6 +980,68 @@ if _nb and not _nb[0].grund:
         )
         pruefe(not _ausserhalb, f"breite Nut: Grund nicht gehobelt bei {_ausserhalb[:5]}")
 
+# Jede Klingenbreite (Manuel, 2026-12-01: „Die Klingenbreite ist egal!! Es muss mit allen
+# Klingenbreiten gehen“): an derselben Nut von 1 bis 17,9 breit – die Bahn geht, außen zuerst, so
+# viele Spuren wie nötig (schmaler: mehr), der Grund überall gehobelt bis auf den Eckrest: hinter
+# der Rundung (hb._eckradius) und ihrem Auslauf – dort muss das hintere Ende der Klinge bis
+# ECKE_UEBERSTAND von der Wand weg und kehrt mit SPUR_SCHRAEG_WECHSELND zurück.
+if _nb and not _nb[0].grund:
+    import numpy as _np
+
+    _n = _nb[0]
+    _grund = _breit_teil.getElement(_n.name)
+    _bb = _grund.BoundBox
+    _gitter = [
+        (float(_x), float(_y))
+        for _x in _np.arange(_bb.XMin + 0.25, _bb.XMax, 1.0)
+        for _y in _np.arange(_bb.YMin + 0.25, _bb.YMax, 1.0)
+        if _grund.isInside(V(_x, _y, _n.z_boden), 1e-6, True)
+    ]
+    _anzahl_vorher = math.inf
+    for _b, _lg in (
+        (1.0, 0.5),
+        (2.0, 1.0),
+        (3.5, 0.9),
+        (3.5, 3.0),
+        (6.0, 4.0),
+        (10.0, 4.0),
+        (17.9, 0.9),
+    ):
+        _hw = hb.Hobelwerte(breite=_b, laenge=_lg, versatz=0.0, zustellung=0.5, rest=0.5,
+                            sicher=20.0, vorschub=3000.0)  # fmt: skip
+        try:
+            _hb = hb.planen(_n, _hw)
+        except ValueError as _f:
+            pruefe(False, f"Klinge {_b} × {_lg}: geht nicht: {_f}")
+            continue
+        _st = [
+            (a.x, a.y, c.x, c.y)
+            for a, c, sa, sc in zip(_hb.punkte, _hb.punkte[1:], _hb.spur, _hb.spur[1:], strict=False)
+            if sa is not None and sa == sc and abs(a.z - _n.z_boden) < 1e-6
+            and abs(c.z - _n.z_boden) < 1e-6
+        ]  # fmt: skip
+        _ax = _np.array([s[0] for s in _st])
+        _ay = _np.array([s[1] for s in _st])
+        _bx = _np.array([s[2] for s in _st]) - _ax
+        _by = _np.array([s[3] for s in _st]) - _ay
+        _l2 = _np.maximum(_bx * _bx + _by * _by, 1e-18)
+        _zone = (
+            hb._eckradius(_hw) + _b + 6.0
+            + hb.ECKE_UEBERSTAND / math.tan(hb.SPUR_SCHRAEG_WECHSELND)
+        )  # fmt: skip
+        _ausserhalb = []
+        for _x, _y in _gitter:
+            _t = _np.clip(((_x - _ax) * _bx + (_y - _ay) * _by) / _l2, 0.0, 1.0)
+            _d = _np.hypot(_x - (_ax + _t * _bx), _y - (_ay + _t * _by)).min()
+            if _d > _b / 2.0 + 0.05 and math.hypot(abs(_x) - 116.0, abs(_y) - 36.0) > _zone:
+                _ausserhalb.append((_x, _y))
+        print(
+            f"Klinge {_b} × {_lg}: {_hb.spuren} Spuren, {_hb.zeit:.1f} min, offen {len(_ausserhalb)}"
+        )
+        pruefe(not _ausserhalb, f"Klinge {_b} × {_lg}: Grund nicht gehobelt bei {_ausserhalb[:4]}")
+        pruefe(_hb.spuren <= _anzahl_vorher, f"Klinge {_b}: mehr Spuren als die schmalere")
+        _anzahl_vorher = min(_anzahl_vorher, _hb.spuren)
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

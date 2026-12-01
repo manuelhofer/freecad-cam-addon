@@ -12,6 +12,10 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-01-03 Hobeln bei wechselnder Breite: mit jeder Klinge geprüft
+
+- Manuel, 2026-12-01: „Die Klingenbreite ist egal!! Es muss mit allen Klingenbreiten gehen“. Die Spuren richten sich nach der Klinge im Werkzeug; der Vorschlag (b = schmalste Stelle − 0,1) gilt nur, wenn noch keins da ist.
+- test_hobeln plant seine breite Nut (18 bis 27,9) mit sieben Klingen von 1 × 0,5 bis 17,9 × 0,9: 35, 18, 10, 9, 5, 3, 2 Spuren, 20 bis 1,1 min, je 2–5 s Rechnen; der Grund überall gehobelt bis auf den Eckrest – hinter der Rundung und ihrem Auslauf (das hintere Ende der Klinge muss dort bis ECKE_UEBERSTAND von der Wand weg und kehrt mit 5° zurück). Wie viel Rest in den Ecken bleibt, hängt an der Länge der Klinge hinter der Schneide.
 ## P-2026-12-01-02 Hobeln: außen anfangen, nach innen weiter (0.437.1)
 
 - Manuel, 2026-12-01, zum Ablauf: „Du fängst an der äußeren Seite an … mit dem minimalen möglichen Radius, wenn der Radius zu klein ist … dann kommt die nächste nebendran … so lange bis du an der engen Kante angekommen bist. Immer in die gleiche Richtung. Eintauchen immer auf der längsten Geraden … wenn es im Kreis ist, dann halt im Kreis.“
