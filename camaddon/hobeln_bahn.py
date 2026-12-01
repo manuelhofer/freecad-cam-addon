@@ -177,37 +177,42 @@ def _nuten(form):
         if not waende or z_oben <= z_boden + kb.NAH:
             continue  # kein Grund zwischen zwei Wänden: eine Stufe, ein Absatz
         name = f"Face{nummer + 1}"
-        breite, schwankung = _breite(aussen, innen)
-        grund = ""
-        segmente, laenge, r_min, strahlen = (), 0.0, math.inf, ()
-        ecke = _ecke(aussen) or _ecke(innen)
-        if ecke is not None:
-            grund = tr("hn.grund.ecke", x=_mm(ecke[0]), y=_mm(ecke[1]))
-        elif schwankung > BREITE_GLEICH:
-            # Wechselnde Breite: die Spuren teilen sie je Stelle anteilig (_spurlagen_wechselnd).
-            segmente, strahlen = _mittellinie_wechselnd(aussen, innen)
-            if not segmente:
-                grund = tr(
-                    "hn.grund.breite",
-                    von=_mm(breite - schwankung / 2),
-                    bis=_mm(breite + schwankung / 2),
-                )
-            else:
-                breite = min(s[4] for s in strahlen)
-        else:
-            segmente = _mittellinie(aussen, breite)
-            if not segmente:
-                grund = tr("hn.grund.mittellinie")
-        if segmente and not grund:
-            laenge = sum(s.laenge for s in segmente)
-            r_min = _kleinster_radius(segmente)
-        ergebnis.append(
-            Hobelnut(
-                name, (name, *waende), breite, z_boden, z_oben, tuple(segmente), laenge, r_min,
-                True, grund, tuple(strahlen),
-            )  # fmt: skip
-        )
+        ergebnis.append(nut_aus_draehten(name, (name, *waende), aussen, innen, z_boden, z_oben))
     return ergebnis
+
+
+def nut_aus_draehten(name, flaechen, aussen, innen, z_boden, z_oben):
+    """Die Hobelnut (Hobelnut) zwischen dem Draht `aussen` und dem Draht `innen` (waagrecht, in
+    der Höhe z_boden) – auch ein Band einer Fläche (hobeln_flaeche), dessen Kanten keine Wände
+    sind. Geht sie nicht, steht in `grund` warum."""
+    breite, schwankung = _breite(aussen, innen)
+    grund = ""
+    segmente, laenge, r_min, strahlen = (), 0.0, math.inf, ()
+    ecke = _ecke(aussen) or _ecke(innen)
+    if ecke is not None:
+        grund = tr("hn.grund.ecke", x=_mm(ecke[0]), y=_mm(ecke[1]))
+    elif schwankung > BREITE_GLEICH:
+        # Wechselnde Breite: die Spuren teilen sie je Stelle anteilig (_spurlagen_wechselnd).
+        segmente, strahlen = _mittellinie_wechselnd(aussen, innen)
+        if not segmente:
+            grund = tr(
+                "hn.grund.breite",
+                von=_mm(breite - schwankung / 2),
+                bis=_mm(breite + schwankung / 2),
+            )
+        else:
+            breite = min(st[4] for st in strahlen)
+    else:
+        segmente = _mittellinie(aussen, breite)
+        if not segmente:
+            grund = tr("hn.grund.mittellinie")
+    if segmente and not grund:
+        laenge = sum(sg.laenge for sg in segmente)
+        r_min = _kleinster_radius(segmente)
+    return Hobelnut(
+        name, tuple(flaechen), breite, z_boden, z_oben, tuple(segmente), laenge, r_min, True,
+        grund, tuple(strahlen),
+    )  # fmt: skip
 
 
 def _mm(wert):
@@ -1476,8 +1481,20 @@ def planen(nut, werte, mit_zeit=True):
     if z_oben_material < z_ende:
         z_oben_material = z_ende
     stellen, m, gerade, spuren, reihen = _spurlagen(nut, w)
-    n = len(stellen)
-    hoch = max(nut.z_oben, z_oben_material + UEBER_MATERIAL) + w.sicherheit
+    return umlaeufe_fahren(
+        [(reihe, m, gerade) for reihe in reihen], w, z_ende, z_oben_material, nut.z_oben, mit_zeit
+    )
+
+
+def umlaeufe_fahren(spuren, w, z_ende, z_oben_material, z_kante, mit_zeit=True):
+    """Die Hobelbahn (Hobelbahn) aus den Spuren `spuren` [(Reihe, m, gerade)] – je Spur die
+    geschlossene Folge [(x, y, Richtung rad)] mit Stelle 0 dort, wo die Klinge ins Material kommt,
+    wie viele Stellen davor die Rampe in der Luft beginnt und ob das auf einer Geraden ist
+    (_anfang). Die Spuren dürfen verschieden lang sein (hobeln_flaeche). `z_kante`: die Oberkante
+    neben den Spuren (bei der Nut ihre Kante) – darüber geht es zwischen zwei Spuren zurück. Der
+    Ablauf steht bei planen()."""
+    reihen = [r for r, _m, _g in spuren]
+    hoch = max(z_kante, z_oben_material + UEBER_MATERIAL) + w.sicherheit
     punkte, winkel_, spur_, stelle_ = [], [], [], []
     letzter_winkel = None
 
@@ -1502,6 +1519,7 @@ def planen(nut, werte, mit_zeit=True):
     gesamt = umlaeufe + 1 + max(int(w.leerumlaeufe), 0)
     wege = []  # je Spur: der Weg vom Anfang (Stelle 0) bis zur Stelle i, [n] = ein Umlauf
     for reihe in reihen:
+        n = len(reihe)
         weg, summe = [0.0], 0.0
         for i in range(1, n + 1):
             summe += math.hypot(
@@ -1514,13 +1532,14 @@ def planen(nut, werte, mit_zeit=True):
         """z der Spur j nach dem Weg u ab dem Anfang: das stetige Gefälle, nicht unter z_ende."""
         if tiefe <= 1e-9:
             return z_ende
-        return max(z_ende, z_oben_material - w.zustellung * u / wege[j][n])
+        return max(z_ende, z_oben_material - w.zustellung * u / wege[j][-1])
 
     # Je Spur die Stellen, die ein Umlauf braucht (_ausduennen) – die Rampe in der Luft und der
     # Anfang bleiben ganz.
-    duenn = [_ausduennen(reihe, range(n - m, n + 1)) for reihe in reihen]
+    duenn = [_ausduennen(r, range(len(r) - m, len(r) + 1)) for r, m, _g in spuren]
     lage = None  # wo die Klinge gerade ist (x, y, z) – None: oben
-    for j, reihe in enumerate(reihen):
+    for j, (reihe, m, gerade) in enumerate(spuren):
+        n = len(reihe)
         for k in range(1, gesamt + 1):
             weg = wege[j]
             umlauf = weg[n]
@@ -1536,8 +1555,8 @@ def planen(nut, werte, mit_zeit=True):
                     # dem Material im Vorschub. Vorgefräst läge das zwischen den Wänden, und die
                     # Klinge führe dort schräg quer von Spur zu Spur (mit ± 0,5° kratzte ihre
                     # hintere Ecke die Innenwand an) – dann im Eilgang über der Oberkante der Nut.
-                    frei = nut.z_oben <= z_oben_material + 1e-9
-                    ueber_allem = max(z_oben_material, nut.z_oben) + UEBER_MATERIAL
+                    frei = z_kante <= z_oben_material + 1e-9
+                    ueber_allem = max(z_oben_material, z_kante) + UEBER_MATERIAL
                     setze((True, lage[0], lage[1], ueber_allem, False), None)
                     setze((not frei, x0, y0, ueber_allem, False), winkel_bei(r0))
                     if oben < ueber_allem - 1e-9:
@@ -1562,4 +1581,5 @@ def planen(nut, werte, mit_zeit=True):
     setze((True, lage[0], lage[1], w.sicher, False), None)  # senkrecht hinaus
     laenge = bn.laenge(punkte)
     zeit = bn.zeit(punkte, w.vorschub, w.eintauchen or None) if mit_zeit else math.nan
-    return Hobelbahn(punkte, winkel_, len(spuren), gesamt, laenge, zeit, spur_, stelle_, gerade)
+    return Hobelbahn(punkte, winkel_, len(spuren), gesamt, laenge, zeit, spur_, stelle_,
+                     all(g for _r, _m, g in spuren))  # fmt: skip

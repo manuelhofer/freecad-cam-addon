@@ -4297,5 +4297,12 @@
     "sb.grund.an_der_wand": "Die eigene Prüfung findet das Werkzeug {tief} mm an der Wand.",
     "ba.sb.hals_geschaetzt": "Hals {lang} mm lang angenommen – eintragen.",
     "ba.sb.vorarbeit_anhaken": "Vorbohren und vorarbeiten anhaken",
-    "ba.sb.vorarbeit_fehlt": "Die schräge Bohrung wird erst nach Vorbohren und Vorarbeiten fertig."
+    "ba.sb.vorarbeit_fehlt": "Die schräge Bohrung wird erst nach Vorbohren und Vorarbeiten fertig.",
+    "hf.text": "{name}: Skizze {skizze}, {a} × {b}{loecher_text}",
+    "hf.grund.offen": "Die Skizze {skizze} ist nicht geschlossen – sie muss eine Fläche umschließen.",
+    "hf.grund.schraeg": "Die Skizze {skizze} liegt nicht waagrecht – hobeln geht nur auf einer waagrechten Fläche.",
+    "hf.grund.keine_flaeche": "Die Skizze {skizze} liegt auf keiner Fläche des Teils (Höhe {z}) – sie muss auf der Fertigfläche liegen.",
+    "hf.grund.darueber": "Die Skizze {skizze} ragt über die Fläche {name} hinaus – dort hätte die Klinge kein Material unter sich.",
+    "hf.grund.zu_schmal": "Für die Klinge b {b} ist die Fläche zu schmal – sie dreht nicht enger als R {r}.",
+    "hf.text_loecher": ", innen {n} ausgespart"
 }

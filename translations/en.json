@@ -4297,5 +4297,12 @@
     "sb.grund.an_der_wand": "The own check finds the tool {tief} mm at the wall.",
     "ba.sb.hals_geschaetzt": "Neck assumed {lang} mm long – enter it.",
     "ba.sb.vorarbeit_anhaken": "Tick pre-drill and pre-machine",
-    "ba.sb.vorarbeit_fehlt": "The inclined hole is finished only after pre-drilling and pre-machining."
+    "ba.sb.vorarbeit_fehlt": "The inclined hole is finished only after pre-drilling and pre-machining.",
+    "hf.text": "{name}: sketch {skizze}, {a} × {b}{loecher_text}",
+    "hf.grund.offen": "The sketch {skizze} is not closed – it must enclose an area.",
+    "hf.grund.schraeg": "The sketch {skizze} is not horizontal – planing only works on a horizontal face.",
+    "hf.grund.keine_flaeche": "The sketch {skizze} does not lie on a face of the part (height {z}) – it must lie on the finished face.",
+    "hf.grund.darueber": "The sketch {skizze} extends beyond face {name} – there the blade would have no material beneath it.",
+    "hf.grund.zu_schmal": "The face is too narrow for blade w {b} – it cannot turn tighter than R {r}.",
+    "hf.text_loecher": ", {n} cut out inside"
 }
