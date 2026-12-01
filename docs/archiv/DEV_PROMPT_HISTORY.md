@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-01-05/-06 Fläche hobeln über eine Skizze (0.439.0)
+
+- Manuel, 2026-12-01: eine Erhöhung (Dichtfläche) auf das Maß hobeln. Frage 1 (Weg) beantwortet: umlaufend; „dass man eine Skizze zeichnet … die Skizze auswählt und dann bearbeiten drückt und dann als Hobeln sozusagen schon dasteht … auf der Fläche sind jetzt natürlich da erstmal 2 Zehntel Aufmaß. Wo die Skizze drauf liegt, ist das mal eine Fertigfläche.“
+- Bahn (hobeln_flaeche): Spuren als versetzte Kontur von außen nach innen, Ecken nicht enger als die Klinge dreht. Der erste Ansatz (voller Spurabstand) ließ innen diagonale Grate stehen: An den Ecken der inneren Spuren (alle mit dem kleinsten Radius) lagen zwei Spuren √2-mal so weit auseinander. Jetzt liegt jede Spur nirgends weiter als der Spurabstand von der vorigen (an der Erhöhung 120 × 60 R 10 mit b 4: 12 statt 10 Spuren, lückenlos). Ein Band mit Aussparung rechnet als Nut mit wechselnder Breite; ohne Wand neben der Skizze darf die Klinge 0,5 mm hinaus (sonst blieb an den äußeren Bögen ein Streifen bis 0,47 mm).
+- Oberfläche: Skizze wählen, „Bearbeitung“ – der Block heißt „Fläche hobeln“, ist angehakt, Vorfräsen an; Räumen/Planfräsen lassen 0,2 stehen; Knopf für ein Stoßwerkzeug b 4 × 2; die Operation hängt an der Skizze; Doppelklick öffnet sie wieder.
+- Noch nicht: Liegt die Skizze nur auf einem Teil der Fläche, bleiben die 0,2 auf der ganzen Fläche stehen (das Fräsen kennt den Rest nur je Fläche).
+- Geprüft: test_hobeln_flaeche, test_hobeln, szenario_hobeln_flaeche, szenario_hobeln, test_sprache, test_hilfe.
 ## P-2026-12-01-04 Hobeln: Stoßwerkzeug b 4, Ändern per Doppelklick, Programm fünfmal kleiner (0.438.0)
 
 - Manuel, 2026-12-01: „ich kann in der Operation keine neuen Werkzeuge anlegen … Und der Standart hobel sollte 4mm haben keine 17!“ – Der Doppelklick auf „Dichtnut hobeln“ öffnete den 4-Achs-Assistenten (gui_vierachs_operation._ist_eben kannte das Hobeln nicht, auch Tauchfräsen nicht). Jetzt eine Liste für beide (gui_bearbeitung.ist_bearbeitung, Entgraten 3D ergänzt): es geht „Bearbeitung“ auf, mit „Anderer Fräser …“. Vorgeschlagen wird b 4 (hobeln.BREITE_STANDARD), schmaler nur für schmalere Nuten.
