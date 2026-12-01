@@ -4311,5 +4311,6 @@
     "ba.hobeln_flaeche": "Plane face",
     "ba.hobeln_flaeche.text": "Plane the area enclosed by the sketch with the shaping tool and the spindle stopped – track by track from the outside inwards, the marks run all the way round. The milling before leaves the rest standing there.",
     "ba.flaeche.hobelflaeche": "{name}: planed as far as the sketch {skizze} reaches",
-    "ba.hobeln_flaeche.angebot": "The face under the sketch can be planed – a shaping tool is missing for that."
+    "ba.hobeln_flaeche.angebot": "The face under the sketch can be planed – a shaping tool is missing for that.",
+    "vo.bearbeiten_fehler": "“{name}” could not be opened: {fehler} – the details are in the report view."
 }

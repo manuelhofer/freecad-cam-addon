@@ -150,6 +150,18 @@ def schritte(h):
     yield 800
     h.bild("5_aendern", panel.form)
     panel.reject()
+    yield 1000
+    # FreeCADs eigenes „Bearbeiten“ (setEdit) – an Manuels FreeCAD 26.3 stürzte es ab („setEdit:
+    # Access violation“): öffnet jetzt unser Fenster gleich danach.
+    Gui.getDocument(doc.Name).setEdit(op.Name)
+    yield 2000
+    panel = gui_bearbeitung.BearbeitungPanel.offen
+    h.pruefe(
+        panel is not None and panel.zu_aendern is op, "„Bearbeiten“ öffnet nicht „Bearbeitung“"
+    )
+    if panel is not None:
+        yield from h.warte_auf(fertig_gerechnet, 300000)
+        panel.reject()
     yield 500
     Gui.getDocument(doc.Name).Modified = False
     FreeCAD.closeDocument(doc.Name)

@@ -4311,5 +4311,6 @@
     "ba.hobeln_flaeche": "Fläche hobeln",
     "ba.hobeln_flaeche.text": "Die Fläche, die die Skizze umschließt, mit dem Stoßwerkzeug bei stehender Spindel hobeln – Spur für Spur von außen nach innen, die Riefen laufen rundum. Das Fräsen davor lässt dort den Rest stehen.",
     "ba.flaeche.hobelflaeche": "{name}: wird gehobelt, soweit die Skizze {skizze} reicht",
-    "ba.hobeln_flaeche.angebot": "Die Fläche unter der Skizze lässt sich hobeln – dafür fehlt ein Stoßwerkzeug."
+    "ba.hobeln_flaeche.angebot": "Die Fläche unter der Skizze lässt sich hobeln – dafür fehlt ein Stoßwerkzeug.",
+    "vo.bearbeiten_fehler": "„{name}“ ließ sich nicht öffnen: {fehler} – die Einzelheiten stehen im Ausgabefenster."
 }

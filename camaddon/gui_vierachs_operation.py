@@ -22,7 +22,36 @@ def _ist_eben(objekt):
 
 
 def bearbeiten(objekt):
-    """Öffnet den Assistenten, der zu dieser Operation gehört, zum Ändern."""
+    """Öffnet den Assistenten, der zu dieser Operation gehört, zum Ändern. Geht das nicht, steht
+    der Grund im Ausgabefenster und in einer Meldung – nie ein Fehler zurück an FreeCAD: Dessen
+    Baum versucht dann sein eigenes „setEdit“, und das stürzte an Manuels FreeCAD 26.3 ab
+    („setEdit: Access violation“, 2026-12-01)."""
+    try:
+        _bearbeiten(objekt)
+    except Exception as fehler:  # noqa: BLE001 – siehe oben
+        import traceback
+
+        import FreeCAD
+
+        FreeCAD.Console.PrintError(
+            f"CAM-Addon: {getattr(objekt, 'Label', '?')} ändern: {fehler}\n{traceback.format_exc()}"
+        )
+        try:
+            import FreeCADGui
+            from PySide import QtGui
+
+            from .sprache import tr
+
+            QtGui.QMessageBox.warning(
+                FreeCADGui.getMainWindow(),
+                tr("vo.bearbeiten"),
+                tr("vo.bearbeiten_fehler", name=getattr(objekt, "Label", "?"), fehler=str(fehler)),
+            )
+        except Exception:  # noqa: BLE001 – ohne Oberfläche: nur das Ausgabefenster
+            pass
+
+
+def _bearbeiten(objekt):
     if _ist_eben(objekt):
         from . import gui_bearbeitung
 
@@ -55,6 +84,21 @@ class Ansicht:
     def doubleClicked(self, ansicht):
         bearbeiten(ansicht.Object)
         return True
+
+    def setEdit(self, ansicht, modus=0):
+        """FreeCADs „Bearbeiten“ (etwa aus dem Menü): unser Assistent – gleich nach diesem Aufruf,
+        nicht darin. False: FreeCAD selbst bearbeitet nichts (sein eigenes Fenster für eine
+        CAM-Operation kennt diese nicht). Andere Arten (Transformieren): FreeCAD."""
+        if modus != 0:
+            return None
+        from . import uhren
+
+        objekt = ansicht.Object
+        uhren.gleich(lambda: bearbeiten(objekt))
+        return False
+
+    def unsetEdit(self, _ansicht, modus=0):
+        return None if modus != 0 else True
 
     def setupContextMenu(self, ansicht, menue):
         from PySide import QtGui
