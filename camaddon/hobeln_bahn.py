@@ -988,6 +988,11 @@ def _spurlagen(nut, w):
     c, m, gerade = _anfang(nut, stellen)
     stellen = stellen[c:] + stellen[:c]  # die Stelle, an der die Klinge ins Material kommt, zuerst
     spuren = _spuren(nut, w.breite)
+    # Außen anfangen (Manuel, 2026-12-01: „Du fängst an der äußeren Seite an … dann die nächste
+    # … so lange bis du an der engen Kante angekommen bist. Immer in die gleiche Richtung“): Gegen den
+    # Uhrzeigersinn liegt die Außenwand rechts (−); fährt die Klinge andersherum, links.
+    if w.rund > 0:
+        spuren = list(reversed(spuren))
     kruemmung = _kruemmung(stellen, w.laenge) if len(spuren) > 1 else None
     reihen = [_spur_planen(nut, w, stellen, d, kruemmung, len(spuren) > 1) for d in spuren]
     ergebnis = (stellen, m, gerade, spuren, reihen)
@@ -1302,7 +1307,7 @@ def _spurlagen_wechselnd(nut, w):
     )
     reihen = []
     for k in range(spuren):
-        anteil = 0.5 if spuren == 1 else k / (spuren - 1)
+        anteil = 0.5 if spuren == 1 else 1.0 - k / (spuren - 1)  # außen zuerst (wie _spurlagen)
         basis = []
         for i in idx:
             if frei_je[i] <= 0:  # die Klinge füllt die Nut hier: in der Mitte

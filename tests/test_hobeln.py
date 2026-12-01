@@ -964,6 +964,15 @@ if _nb and not _nb[0].grund:
         _zone = hb._eckradius(_hw) + _hw.breite + 6.0
         _ausserhalb = [q for q in _offen if math.hypot(abs(q[0]) - 116.0, abs(q[1]) - 36.0) > _zone]
         pruefe(len(_offen) < 4 * 120, f"breite Nut: zu viel Rest in den Ecken: {len(_offen)} mm²")
+        # Außen anfangen, nach innen weiter (Manuel, 2026-12-01): an der Geraden oben (x ≈ 0) liegt
+        # die erste Spur an der Außenwand, die letzte an der Innenwand.
+        _oben = {}
+        for _p, _s in zip(_hb.punkte, _hb.spur, strict=True):
+            if _s is not None and abs(_p.x) < 1.0 and _p.y > 0:
+                _oben.setdefault(_s, _p.y)
+        _folge = [round(_oben[k], 2) for k in sorted(_oben)]
+        print(f"breite Nut: Spuren oben bei x 0: {_folge}")
+        pruefe(_folge == sorted(_folge, reverse=True), f"breite Nut: nicht außen zuerst: {_folge}")
         _ecken = sorted({round(math.hypot(abs(q[0]) - 116.0, abs(q[1]) - 36.0)) for q in _offen})
         print(f"breite Nut: Abstand der offenen Punkte zur Außenecke (mm): {_ecken}")
         print(

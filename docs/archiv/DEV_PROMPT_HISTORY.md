@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-01-02 Hobeln: außen anfangen, nach innen weiter (0.437.1)
+
+- Manuel, 2026-12-01, zum Ablauf: „Du fängst an der äußeren Seite an … mit dem minimalen möglichen Radius, wenn der Radius zu klein ist … dann kommt die nächste nebendran … so lange bis du an der engen Kante angekommen bist. Immer in die gleiche Richtung. Eintauchen immer auf der längsten Geraden … wenn es im Kreis ist, dann halt im Kreis.“
+- Die Reihenfolge der Spuren: Bei wechselnder Breite fing die Bahn innen an – jetzt außen. Bei gleich breiten Nuten lag die erste Spur schon außen, außer wenn die Klinge wegen ihrer runden Seite andersherum fährt – auch dort jetzt außen.
+- Der Rest seines Ablaufs galt schon: jede Spur ganz hinab, dann die nächste; alle in dieselbe Richtung; Eintauchen auf der längsten Geraden, ohne Gerade an der flachsten Stelle; zu enge Außenecken mit dem Radius, den die Klinge fährt.
+- test_hobeln prüft die Reihenfolge (oben bei x 0: 34,92 → 23,08).
 ## P-2026-12-01-01 Dichtnut hobeln auch bei wechselnder Breite (0.437.0)
 
 - Manuel, 2026-12-01, an einer breiten Nut (innen 200 × 40 mit R 8, außen R 2, an den Seiten 18 breit, in den Ecken 27,9): „wo war das mit dem Aufschaben?“ – die Nut stand unter „Passt nicht“ („nicht überall gleich breit“). Sein Vorschlag: „Dann muss man halt die Schnittbreite etwas variieren.“
