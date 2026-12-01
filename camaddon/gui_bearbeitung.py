@@ -1280,10 +1280,16 @@ def ist_bearbeitung(op):
         or bo.ist_bohrungsfraesen(op)
         or ko.ist_kontur(op)
         or eg.ist_entgraten(op)
+        or e3op.ist_entgraten3d(op)
         or fa.ist_fase_op(op)
         or gf.ist_gewindefraesen(op)
         or rnop.ist_ringnut(op)
         or sbop.ist_schraege_bohrung(op)
+        # Fehlten bis 0.437: ein Doppelklick öffnete den 4-Achs-Assistenten, der kein
+        # Stoßwerkzeug kennt (Manuel, 01.12.: „ich kann in der Operation keine neuen Werkzeuge
+        # anlegen“).
+        or hop.ist_hobeln(op)
+        or tfr.ist_tauchfraesen(op)
     )
 
 

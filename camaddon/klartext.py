@@ -832,6 +832,10 @@ def pruefe(text):
             spindel = drehzahl > 0
         if 5 in ms:
             spindel = False
+        if 19 in ms:
+            # Spindel orientiert (Dichtnut hobeln): Die Klinge schneidet im Vorschub bei stehender
+            # Spindel – gewollt, kein Befund (Manuel, 01.12.: 2,7 Mio. „Auffälligkeiten“).
+            spindel = True
         if 30 in ms or 2 in ms:
             ende = True
         if satz.startswith("CC "):
@@ -843,6 +847,8 @@ def pruefe(text):
         if not (ist_l or ist_c or ist_cp):
             continue
         werte = {a: float(w) for a, w in re.findall(r"\b([XYZABC])([-+]\d+\.?\d*)", satz)}
+        if ist_l and not werte:
+            continue  # „L M19“: nur eine Zusatzfunktion, kein Weg
         if ist_cp:
             # Die Schraubenlinie um den Pol: das Ende aus dem Winkel IPA und IZ.
             ipa = re.search(r"\bIPA([-+]\d+\.?\d*)", satz)

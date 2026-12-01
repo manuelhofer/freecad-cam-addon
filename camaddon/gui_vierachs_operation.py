@@ -13,42 +13,12 @@ from . import symbol
 
 
 def _ist_eben(objekt):
-    """Eine Operation im Quader (Planfräsen, Räumen, Nut, Bohrung fräsen, Kontur, Fase, Entgraten,
-    Gewinde fräsen, 3D-Schruppen, 3D-Schlichten, Bleistift) – ihr Assistent ist „Bearbeitung
-    (Fräsen)“."""
-    from . import bleistift as bst
-    from . import bohrung as bo
-    from . import entgraten as eg
-    from . import entgraten3d as e3op
-    from . import fase as fa
-    from . import flanke as fl
-    from . import gewindefraesen as gf
-    from . import kontur as ko
-    from . import nut as nu
-    from . import planfraesen as pf
-    from . import raeumen as ra
-    from . import ringnut as rn
-    from . import schlichten3d as s3op
-    from . import schraege_bohrung as sbop
-    from . import schruppen3d as r3op
+    """Eine Operation des Assistenten „Bearbeitung (Fräsen)“ (gui_bearbeitung.ist_bearbeitung –
+    eine Liste für beide, damit keine neue Strategie beim 4-Achs-Assistenten landet: so ging es
+    „Dichtnut hobeln“ bis 0.437)."""
+    from . import gui_bearbeitung
 
-    return (
-        pf.ist_planfraesen(objekt)
-        or ko.ist_kontur(objekt)
-        or ra.ist_raeumen(objekt)
-        or nu.ist_nut(objekt)
-        or s3op.ist_schlichten3d(objekt)
-        or fl.ist_flanke(objekt)
-        or r3op.ist_schruppen3d(objekt)
-        or bst.ist_bleistift(objekt)
-        or bo.ist_bohrungsfraesen(objekt)
-        or rn.ist_ringnut(objekt)
-        or sbop.ist_schraege_bohrung(objekt)
-        or eg.ist_entgraten(objekt)
-        or e3op.ist_entgraten3d(objekt)
-        or fa.ist_fase_op(objekt)
-        or gf.ist_gewindefraesen(objekt)
-    )
+    return gui_bearbeitung.ist_bearbeitung(objekt)
 
 
 def bearbeiten(objekt):

@@ -513,9 +513,25 @@ unten = next(
 pruefe(si[erster].startswith("G0") and erster < unten, f"erster Winkel: {si[erster]}, {si[unten]}")
 # Steuerungen, die vor dem Satz drehen, drehen am alten Punkt: auf die Mitte zwischen dem Winkel
 # davor und dem des Satzes (LinuxCNC M19 R) – Siemens dreht im Satz (SPOS), auf den Winkel selbst.
-si_w = [float(z.split("SPOS=DC(")[1].split(")")[0]) for z in si if "SPOS=DC(" in z]
-lc_w = [float(z.split("M19 R")[1].split()[0]) for z in programme["linuxcnc"].zeilen
-        if z.startswith("M19 R")]  # fmt: skip
+# Seit 0.438 orientiert es nur neu, wenn sich der Winkel ändert (pp.WINKEL_GLEICH) – verglichen
+# wird darum der Winkel, der je Bewegungssatz gilt.
+
+
+def _wirksam(zeilen, siemens):
+    w, je_satz = None, []
+    for z in zeilen[max(i for i, x in enumerate(zeilen) if {"M0", "M00"} & set(x.split())):]:
+        if siemens and "SPOS=DC(" in z:
+            w = float(z.split("SPOS=DC(")[1].split(")")[0])
+        if not siemens and z.startswith("M19 R"):
+            w = float(z.split("M19 R")[1].split()[0])
+            continue
+        if z.split()[:1] and z.split()[0] in ("G0", "G1", "G2", "G3") and w is not None:
+            je_satz.append(w)
+    return je_satz
+
+
+si_w = _wirksam(si, True)
+lc_w = _wirksam(programme["linuxcnc"].zeilen, False)
 pruefe(
     len(si_w) == len(lc_w) and len(si_w) > 100, f"Winkel: Siemens {len(si_w)}, LinuxCNC {len(lc_w)}"
 )
@@ -524,7 +540,7 @@ for k in range(1, min(len(si_w), len(lc_w))):
     d = (si_w[k] - si_w[k - 1] + 180.0) % 360.0 - 180.0
     soll = (si_w[k - 1] + d / 2.0) % 360.0
     mitte_abw = max(mitte_abw, abs((lc_w[k] - soll + 180.0) % 360.0 - 180.0))
-pruefe(mitte_abw < 0.002, f"LinuxCNC nicht auf der Mitte zweier Winkel: {mitte_abw:.4f} Grad")
+pruefe(mitte_abw < 2 * pp.WINKEL_GLEICH, f"LinuxCNC nicht auf der Mitte zweier Winkel: {mitte_abw:.4f} Grad")
 
 # „Spindel als Rundachse mitführen (ohne Halt je Satz)“ – der Haken, vorbelegt aus (Manuel,
 # 2026-11-14: die Funktionen „als option beim generieren des programs“). Siemens: M70, je Satz
@@ -541,7 +557,7 @@ for kennung in ("siemens", "fanuc", "linuxcnc", "heidenhain", "grbl"):
 si_a = achse["siemens"].zeilen
 halt_a = max(i for i, z in enumerate(si_a) if {"M0", "M00"} & set(z.split()))
 c_si = [(i, z) for i, z in enumerate(si_a) if "C=DC(" in z]
-pruefe(len(c_si) == len(spos) and not any("SPOS" in z for z in si_a[halt_a:]),
+pruefe(len(c_si) >= len(spos) and not any("SPOS" in z for z in si_a[halt_a:]),
        f"Siemens mit Achse: {len(c_si)} Sätze mit C, {len(spos)} mit SPOS")  # fmt: skip
 m70 = [i for i, z in enumerate(si_a) if z == "M70"]
 m5_nach = [i for i, z in enumerate(si_a) if z == "M5" and c_si and i > c_si[-1][0]]
@@ -890,9 +906,12 @@ for _wk in (_w, _w36):
         continue
     if _bahn.spuren < 2:
         continue
+    # Die langen Wege außerhalb der Spuren (seit 0.438 sind auch Sätze in einer Spur und der
+    # erste nach der Rampe auf einer Geraden lang – hb._ausduennen).
     _lang = [
-        (a, b) for a, b in zip(_bahn.punkte, _bahn.punkte[1:], strict=False)
-        if math.hypot(b.x - a.x, b.y - a.y) > 5.0
+        (a, b) for a, b, sa, sb in zip(_bahn.punkte, _bahn.punkte[1:], _bahn.spur, _bahn.spur[1:],
+                                       strict=False)
+        if math.hypot(b.x - a.x, b.y - a.y) > 5.0 and sb is None
     ]  # fmt: skip
     pruefe(_lang and all(b.eilgang and b.z >= nut_r10.z_oben + hb.UEBER_MATERIAL - 1e-9 for _a, b in _lang),
            f"Überfahrt zwischen den Spuren unter der Oberkante: {[round(b.z, 2) for _a, b in _lang]}")  # fmt: skip
@@ -967,9 +986,11 @@ if _nb and not _nb[0].grund:
         # Außen anfangen, nach innen weiter (Manuel, 2026-12-01): an der Geraden oben (x ≈ 0) liegt
         # die erste Spur an der Außenwand, die letzte an der Innenwand.
         _oben = {}
-        for _p, _s in zip(_hb.punkte, _hb.spur, strict=True):
-            if _s is not None and abs(_p.x) < 1.0 and _p.y > 0:
-                _oben.setdefault(_s, _p.y)
+        for _a, _p, _sa, _s in zip(_hb.punkte, _hb.punkte[1:], _hb.spur, _hb.spur[1:],
+                                   strict=False):  # fmt: skip
+            # der Satz der Spur, der oben x = 0 kreuzt (seit 0.438 lang: hb._ausduennen)
+            if _s is not None and _s == _sa and _p.y > 0 and (_a.x < 0) != (_p.x < 0):
+                _oben.setdefault(_s, _a.y + (_p.y - _a.y) * (0 - _a.x) / (_p.x - _a.x))
         _folge = [round(_oben[k], 2) for k in sorted(_oben)]
         print(f"breite Nut: Spuren oben bei x 0: {_folge}")
         pruefe(_folge == sorted(_folge, reverse=True), f"breite Nut: nicht außen zuerst: {_folge}")

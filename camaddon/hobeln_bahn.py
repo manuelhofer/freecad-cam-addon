@@ -643,6 +643,8 @@ def _klinge_luft(nut, reihe, breite, laenge, freiwinkel=0.0, rund=0.0):
 # Rampe ins Bauteil also 0.3 mm vor Oberkante anfangen und in Richtung der Nut fahren“ – und: „man
 # kann die Zustellung auch über die komplette Nut machen ist sinnvoller ja auch die erste Zustellung
 # einfach so machen .... Das es sozusagen eine stetiges gefallen durch die Nut geht“.
+DUENN_XY = 0.001  # mm – so weit darf ein ausgelassener Punkt einer Spur von der Geraden liegen
+DUENN_WINKEL = 0.05  # Grad – und sein Spindelwinkel von dem, der dort zwischen den Nachbarn wäre
 UEBER_MATERIAL = 0.3  # mm – so hoch über dem Material endet das senkrechte Hinab
 GERADE_MIN = 2.0  # mm – so lang muss ein gerades Stück der Mittellinie sein, um dort anzufangen
 LUFT_BOGEN = 5.0  # mm – ohne gerades Stück: so lang die Rampe in der Luft vor dem Material
@@ -1374,6 +1376,60 @@ def gemerkt_fuer(nut, werte):
     return [] if gemerkt is None else [(schluessel, gemerkt)]
 
 
+def _ausduennen(reihe, fest=()):
+    """Die Stellen 1 … n einer Spur `reihe` [(x, y, Richtung rad)] (geschlossen, n = Stelle 0
+    wieder), die ein Umlauf braucht: Auf einer Geraden mit gleichem Spindelwinkel genügt ihr Ende
+    (Manuel, 01.12.: mit der Klinge b 4 wurden es 693 Umläufe zu je ~2000 Sätzen, jeder mit
+    eigener Spindelorientierung – Anlegen und Programm schreiben dauerten Minuten). Weggelassen
+    wird eine Stelle nur, wenn sie höchstens DUENN_XY neben der Strecke zwischen den behaltenen
+    liegt und ihr Winkel höchstens DUENN_WINKEL von dem gleichmäßig dazwischen; z fällt längs des
+    Weges gleichmäßig (planen) und bleibt so auch auf der Strecke. `fest`: Stellen, die bleiben."""
+    import numpy as np
+
+    n = len(reihe)
+    if n < 3:
+        return list(range(1, n + 1))
+    idx = np.arange(n + 1) % n
+    xs = np.array([reihe[i][0] for i in idx])
+    ys = np.array([reihe[i][1] for i in idx])
+    ws = np.degrees(np.unwrap(np.array([reihe[i][2] for i in idx])))
+    fest = set(fest) | {n}
+    behalten = []
+
+    def geht(a, c):
+        if c - a < 2:
+            return True
+        dx, dy = xs[c] - xs[a], ys[c] - ys[a]
+        lang = math.hypot(dx, dy)
+        if lang < 1e-9:
+            return False
+        mx, my = xs[a + 1 : c] - xs[a], ys[a + 1 : c] - ys[a]
+        if np.max(np.abs(mx * dy - my * dx)) / lang > DUENN_XY:
+            return False
+        t = (mx * dx + my * dy) / (lang * lang)
+        if np.any(t < -1e-9) or np.any(t > 1 + 1e-9):  # nicht zurück
+            return False
+        soll = ws[a] + (ws[c] - ws[a]) * t
+        return bool(np.max(np.abs(ws[a + 1 : c] - soll)) <= DUENN_WINKEL)
+
+    a = 0
+    while a < n:
+        # So weit wie möglich: verdoppeln, dann halbieren – höchstens bis zur nächsten festen.
+        grenze = min([f for f in fest if f > a] or [n])
+        c, schritt = a + 1, 1
+        while c < grenze and geht(a, min(c + schritt, grenze)):
+            c = min(c + schritt, grenze)
+            schritt *= 2
+        schritt //= 2
+        while schritt >= 1:
+            if c + schritt <= grenze and geht(a, c + schritt):
+                c += schritt
+            schritt //= 2
+        behalten.append(c)
+        a = c
+    return behalten
+
+
 def planen_stueck(nut, werte, gemerkt=None):
     """Eine Nut für hobeln.vorschau in einem Nebenrechner: (Punkte, Umläufe, Spuren, Zeit, None,
     Spurlagen, [s je Satz]) oder (None, …, Satz, …), wenn sie nicht geht. `gemerkt`: ihre
@@ -1460,6 +1516,9 @@ def planen(nut, werte, mit_zeit=True):
             return z_ende
         return max(z_ende, z_oben_material - w.zustellung * u / wege[j][n])
 
+    # Je Spur die Stellen, die ein Umlauf braucht (_ausduennen) – die Rampe in der Luft und der
+    # Anfang bleiben ganz.
+    duenn = [_ausduennen(reihe, range(n - m, n + 1)) for reihe in reihen]
     lage = None  # wo die Klinge gerade ist (x, y, z) – None: oben
     for j, reihe in enumerate(reihen):
         for k in range(1, gesamt + 1):
@@ -1495,7 +1554,7 @@ def planen(nut, werte, mit_zeit=True):
                     x, y, richtung = reihe[i % n]
                     t = (weg[i] - weg[n - m]) / luft_weg if luft_weg > 1e-12 else 1.0
                     setze((False, x, y, oben + (z_anfang - oben) * t, False), winkel_bei(richtung))
-            for i in range(1, n + 1):
+            for i in duenn[j]:
                 x, y, richtung = reihe[i % n]
                 z = z_bei(j, (k - 1) * umlauf + weg[i])
                 setze((False, x, y, z, False), winkel_bei(richtung), j, i % n)

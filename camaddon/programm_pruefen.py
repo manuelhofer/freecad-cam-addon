@@ -153,6 +153,8 @@ def pruefe(text, siemens=False, drehmaschine=False, laenge_mit_wechsel=False, nu
                 spindel = True
             elif code in ("5", "135"):
                 spindel = False
+            elif code == "19":  # orientiert (Dichtnut hobeln): schneidet gewollt im Stehen
+                spindel = True
             elif code == "6":
                 laenge = siemens or laenge_mit_wechsel
             elif code in ("30", "2"):

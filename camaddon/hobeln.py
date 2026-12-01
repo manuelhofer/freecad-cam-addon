@@ -56,6 +56,8 @@ LAENGE_MINDESTENS = 0.5  # mm – kürzer schlägt es keine Klinge vor (eine Kli
 # mm – so viel Luft je Seite lässt die vorgeschlagene Schneide wenigstens, über SPIEL hinaus: In
 # einer Nut 3,01 blieb mit 3,0 keine, und es gab keinen Vorschlag, obwohl 2,9 × 1,0 ginge.
 LUFT_MINDESTENS = 0.02
+BREITE_STANDARD = 4.0  # mm – breiter schlägt es keine Klinge vor (Manuel, 01.12.: „Und der Standart
+# hobel sollte 4mm haben keine 17!“); breitere Nuten fährt es in mehreren Spuren
 # Nach dem Hobeln fährt der Fräser der Wände sie unten im Rest nach (gui_bearbeitung
 # ._hobeln_wand_unten): bis so hoch über dem gehobelten Grund – er berührt ihn nicht; so breit
 # neben der Wand (die Klinge lässt dort höchstens SPIEL + ihren Schwenk, am Deckel ≤ 0,05).
@@ -529,9 +531,9 @@ def _nuten_verteilt(zu_planen):
 
 
 def werkzeug_vorschlag(nuten, tiefe=None):
-    """Ein Stoßwerkzeug (werkzeuge.Werkzeug, ohne Nummer) für die Nuten `nuten`: die Schneide so
-    breit, dass sie in die schmalste passt (Nutbreite − 2 · (SPIEL + LUFT_MINDESTENS), auf 0,1
-    abgerundet), die Klinge so lang, dass sie den kleinsten Radius jeder Nut fährt
+    """Ein Stoßwerkzeug (werkzeuge.Werkzeug, ohne Nummer) für die Nuten `nuten`: die Schneide
+    BREITE_STANDARD (4 mm) breit, schmaler nur, wenn sie sonst nicht in die schmalste passt
+    (Nutbreite − 2 · (SPIEL + LUFT_MINDESTENS), auf 0,1 abgerundet), die Klinge so lang, dass sie den kleinsten Radius jeder Nut fährt
     (hobeln_bahn.kleinster_radius_fuer), höchstens LAENGE_HOECHSTENS. Wird sie kürzer als
     LAENGE_MINDESTENS, die Schneide 0,1 schmaler (bis zu fünfmal); None, wenn nichts passt. Die
     Stechtiefe: `tiefe` (ab der Oberkante des Materials; ohne: die tiefste Nut) + 1, aufgerundet."""
@@ -541,6 +543,7 @@ def werkzeug_vorschlag(nuten, tiefe=None):
         return None
     schmal = min(nuten, key=lambda n: n.breite)
     b0 = math.floor((schmal.breite - 2 * (hb.SPIEL + LUFT_MINDESTENS)) * 10.0 + 1e-6) / 10.0
+    b0 = min(b0, BREITE_STANDARD)
     for k in range(6):
         b = round(b0 - 0.1 * k, 1)
         if b <= 0:

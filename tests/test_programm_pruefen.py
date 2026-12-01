@@ -239,6 +239,20 @@ z_haas = pp.programm([welle, links], pp.steuerung("haas"), dreh, "W").zeilen
 pruefe(
     "M133 P3000" in z_haas and "M134 P1200" in z_haas, f"Haas: {[x for x in z_haas if 'M13' in x]}"
 )
+# Dichtnut hobeln: Die Spindel steht orientiert (M19), die Klinge schneidet im Vorschub – gewollt
+# (Manuel, 01.12.: 2,7 Mio. „Vorschub bei stehender Spindel“ an der TNC); „L M19“ ist kein Weg.
+from camaddon import klartext as kt  # noqa: E402
+
+hobel_tnc = "\n".join(f"{i} {z}" for i, z in enumerate([
+    "BEGIN PGM H MM", "TOOL CALL 5 Z", "CYCL DEF 13.0 ORIENTIERUNG", "CYCL DEF 13.1 WINKEL 270.0",
+    "L M19", "L X+0.000 Y+0.000 Z+3.000 R0 FMAX", "L Z+0.300 R0 F1980", "L X+10.000 Z+0.200 R0",
+    "M30", "END PGM H MM",
+]))  # fmt: skip
+befunde_tnc = [(b.art, b.satz) for b in kt.pruefe(hobel_tnc).befunde]
+pruefe(not befunde_tnc, f"Hobeln TNC: {befunde_tnc}")
+hobel_g = "T5 M6\nG43 H5\nM19 R270\nG0 X0 Y0 Z3\nG1 Z0.3 F1980\nG1 X10 Z0.2\nM30"
+pruefe(arten(hobel_g) == [], f"Hobeln G-Code: {arten(hobel_g)}")
+
 # Der Satz fürs Fenster.
 text = pp.nachgelesen_text([prp.Befund(prp.LAENGE, 12, "G0 Z5.000")], 40)
 pruefe(text.startswith("Nachgelesen") and "Zeile 12" in text and "G0 Z5.000" in text, text)

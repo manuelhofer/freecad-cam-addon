@@ -6,7 +6,7 @@
 # Unten steht das Angebot „Stoßwerkzeug … anlegen“ (bis 0.436 stand die Nut unter „Passt nicht“ –
 # „nicht überall gleich breit“). Der Knopf legt eins an, „Dichtnut hobeln“ ist angehakt und fährt
 # mehrere Spuren. Bilder: 1_angebot, 2_hobeln (der Block),
-# 3_vorschau (die Spuren im Teil).
+# 3_vorschau (die Spuren im Teil). Dann angelegt und per Doppelklick geändert: 5_aendern.
 # ZEITLIMIT: 900
 import FreeCAD
 import FreeCADGui as Gui
@@ -94,9 +94,12 @@ def schritte(h):
     je_nut = getattr(block.vorschau, "je_nut", None) or []
     spuren = je_nut[0].get("spuren") if je_nut else None
     print(ascii(f"BREIT je_nut {[{k: v for k, v in e.items() if k != 'punkte'} for e in je_nut]}"))
-    # Mit dem vorgeschlagenen Stoßwerkzeug (b 17,9 – die schmalste Stelle der Nut) zwei Spuren:
-    # an den Seiten deckt eine die Nut, in den Ecken braucht es die zweite.
-    h.pruefe(spuren is not None and spuren >= 2, f"Spuren: {spuren}")
+    # Vorgeschlagen ist ein Stoßwerkzeug b 4 (Manuel, 01.12.: „der Standart hobel sollte 4mm haben
+    # keine 17!“) – in der 18 bis 27,9 breiten Nut also viele Spuren.
+    stoss = block.fraeser()
+    print(ascii(f"BREIT Werkzeug {stoss.name if stoss else None}"), flush=True)
+    h.pruefe(stoss is not None and abs(stoss.schneidenbreite - 4.0) < 1e-9, f"Klinge: {stoss}")
+    h.pruefe(spuren is not None and spuren >= 5, f"Spuren: {spuren}")
     panel.seite_zeigen(beta.abschnitt(block) + beta.ERSTER_ABSCHNITT)
     yield 800
     h.bild("2_hobeln", panel.form)
@@ -110,6 +113,42 @@ def schritte(h):
     Gui.SendMsgToActiveView("ViewFit")
     yield 800
     h.bild("4_von_oben")
+
+    # --- Anlegen, dann per Doppelklick ändern: es geht „Bearbeitung“ auf (bis 0.437 der
+    # 4-Achs-Assistent – Manuel: „ich kann in der Operation keine neuen Werkzeuge anlegen“), mit
+    # dem Stoßwerkzeug gewählt und „Anderer Fräser …“ als letztem Eintrag.
+    from camaddon import hobeln as hop
+
+    job = panel.job
+    panel.seite_zeigen(beta.UEBERSICHT)
+    yield 1000
+    h.pruefe(panel.accept() is True, "„Anlegen“ ging nicht")
+    yield 3000
+    yield from h.warte_auf(lambda: not doc.isTouched(), 300000)
+    ops = [o for o in job.Operations.Group if hop.ist_hobeln(o)]
+    h.pruefe(len(ops) == 1, f"Operationen: {[o.Label for o in job.Operations.Group]}")
+    if not ops:
+        return
+    op = ops[0]
+    op.ViewObject.Proxy.doubleClicked(op.ViewObject)
+    yield 1500
+    panel = gui_bearbeitung.BearbeitungPanel.offen
+    h.pruefe(panel is not None and panel.zu_aendern is op, "Doppelklick öffnet nicht „Bearbeitung“")
+    if panel is None:
+        return
+    yield from h.warte_auf(fertig_gerechnet, 300000)
+    block = panel.hobeln
+    h.pruefe(panel.block_zu_aendern is block, "beim Ändern: nicht der Block Dichtnut hobeln")
+    eintraege = [block.wahl_fraeser.itemText(i) for i in range(block.wahl_fraeser.count())]
+    print(ascii(f"BREIT Aendern {eintraege}"), flush=True)
+    h.pruefe(block.fraeser() is not None and block.fraeser().art == wz.STOSSWERKZEUG,
+             f"beim Ändern: Werkzeug {block.fraeser()}")  # fmt: skip
+    h.pruefe(eintraege and eintraege[-1] == gui_bearbeitung.tr("ba.fraeser.anderer"),
+             f"beim Ändern kein „Anderer Fräser“: {eintraege}")  # fmt: skip
+    if isinstance(panel, beta.BetaPanel):
+        panel.seite_zeigen(beta.abschnitt(block) + beta.ERSTER_ABSCHNITT)
+    yield 800
+    h.bild("5_aendern", panel.form)
     panel.reject()
     yield 500
     Gui.getDocument(doc.Name).Modified = False

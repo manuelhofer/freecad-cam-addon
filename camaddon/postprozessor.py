@@ -1227,6 +1227,10 @@ for _kennung, (_vor, _satz) in _SPINDEL_WINKEL.items():
         STEUERUNGEN[_kennung], spindel_winkel_vor=_vor, spindel_winkel_satz=_satz
     )
 SPINDEL_WINKEL_NIE = ("grbl", "woodwop", "woodwop_weeke")  # ohne Spindelorientierung
+# Grad – so wenig darf sich der Winkel der stehenden Spindel ändern, ohne neu zu orientieren (an
+# einer Klinge 2 mm lang 0,0007 mm; Manuel, 01.12.: 140 MB, je Satz eine Orientierung – „Wenn sich
+# nichts ändert … muss doch der Winkel auch gar nicht mehr fahren“).
+WINKEL_GLEICH = 0.02
 SPINDEL_NOTIZ = "SPINDEL "  # der Kommentar mit dem Winkel vor einem Satz (hobeln_bahn.SPINDEL)
 # Die Spindel als Rundachse beim Hobeln – ohne Halt je Satz (Spezifikation Strategien 13.10,
 # Schritt 5b; Recherche vom 15.11., gelesen):
@@ -2737,6 +2741,7 @@ def programm(
             ebene = "G17"
         messstopp = False  # nach dem Kommentar des Messstopps: sein „G0 Z…“ kommt noch
         spindel_winkel = None  # beim Hobeln: der Winkel der stehenden Spindel für den nächsten Satz
+        orientiert = None  # der zuletzt ausgegebene Winkel der stehenden Spindel
         spindel_davor = None  # … der Winkel (fortlaufend, Grad) aus der Notiz davor
         # Mit dem Haken „Spindel als Rundachse“: der Winkel als Achswort im Satz, ohne Halt.
         # An der Drehmaschine der Werkzeugantrieb mit seiner Nummer und Achse (_werkzeug_hobeln).
@@ -3142,7 +3147,15 @@ def programm(
                     )
                 achse_davor = spindel_winkel
                 spindel_winkel = None
+            if (
+                spindel_winkel is not None
+                and bewegung
+                and orientiert is not None
+                and abs((spindel_winkel - orientiert + 180.0) % 360.0 - 180.0) < WINKEL_GLEICH
+            ):
+                spindel_winkel = None  # steht schon so: nicht noch einmal orientieren
             if spindel_winkel is not None and bewegung:
+                orientiert = spindel_winkel
                 w_text = _zahl(spindel_winkel, 3)
                 w_ganz = str(int(round(spindel_winkel)) % 360)
                 extra = {"n": hobeln["n"], "achse": hobeln["achse"]} if hobeln else {}
