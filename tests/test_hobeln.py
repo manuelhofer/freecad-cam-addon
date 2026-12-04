@@ -492,6 +492,20 @@ spos = [z for z in si if "SPOS=DC(" in z]
 pruefe(len(spos) > 100 and all(z.split()[0] in ("G0", "G1") for z in spos), f"Siemens: {spos[:3]}")
 hh = programme["heidenhain"].zeilen
 pruefe(sum("CYCL DEF 13.1 WINKEL " in z for z in hh) > 100, "Heidenhain: kein Zyklus 13")
+# Haken „Spindel mit M20 orientieren“: jedes „L M19“ wird „L M20“, sonst dieselben Zeilen; an einer
+# G-Code-Steuerung ändert der Haken nichts.
+pruefe(sum(z.endswith("L M19") for z in hh) > 100, "Heidenhain: kein L M19")
+hh20 = pp.programm(
+    pp.abschnitte(job), pp.steuerung("heidenhain").ersetzt(spindel_m20=True), None, "Hobeln"
+).zeilen
+pruefe(
+    hh20 == [re.sub(r"L M19$", "L M20", z) for z in hh] and hh20 != hh,
+    "Heidenhain mit Haken: nicht M20 statt M19",
+)
+li20 = pp.programm(
+    pp.abschnitte(job), pp.steuerung("linuxcnc").ersetzt(spindel_m20=True), None, "Hobeln"
+).zeilen
+pruefe(li20 == programme["linuxcnc"].zeilen, "LinuxCNC: der M20-Haken ändert das Programm")
 pruefe(sum("M19 R" in z for z in programme["linuxcnc"].zeilen) > 100, "LinuxCNC: kein M19 R")
 hinweise = " ".join(programme["grbl"].hinweise)
 pruefe("hobeln geht damit nicht" in hinweise, f"GRBL ohne Hinweis: {hinweise[:200]}")
@@ -519,7 +533,7 @@ pruefe(si[erster].startswith("G0") and erster < unten, f"erster Winkel: {si[erst
 
 def _wirksam(zeilen, siemens):
     w, je_satz = None, []
-    for z in zeilen[max(i for i, x in enumerate(zeilen) if {"M0", "M00"} & set(x.split())):]:
+    for z in zeilen[max(i for i, x in enumerate(zeilen) if {"M0", "M00"} & set(x.split())) :]:
         if siemens and "SPOS=DC(" in z:
             w = float(z.split("SPOS=DC(")[1].split(")")[0])
         if not siemens and z.startswith("M19 R"):
@@ -540,7 +554,10 @@ for k in range(1, min(len(si_w), len(lc_w))):
     d = (si_w[k] - si_w[k - 1] + 180.0) % 360.0 - 180.0
     soll = (si_w[k - 1] + d / 2.0) % 360.0
     mitte_abw = max(mitte_abw, abs((lc_w[k] - soll + 180.0) % 360.0 - 180.0))
-pruefe(mitte_abw < 2 * pp.WINKEL_GLEICH, f"LinuxCNC nicht auf der Mitte zweier Winkel: {mitte_abw:.4f} Grad")
+pruefe(
+    mitte_abw < 2 * pp.WINKEL_GLEICH,
+    f"LinuxCNC nicht auf der Mitte zweier Winkel: {mitte_abw:.4f} Grad",
+)
 
 # „Spindel als Rundachse mitführen (ohne Halt je Satz)“ – der Haken, vorbelegt aus (Manuel,
 # 2026-11-14: die Funktionen „als option beim generieren des programs“). Siemens: M70, je Satz

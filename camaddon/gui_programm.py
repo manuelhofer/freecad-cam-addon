@@ -141,6 +141,7 @@ GRUPPEN = (
         (
             "spindel_winkel_vor",
             "spindel_winkel_satz",
+            "spindel_m20",
             "spindel_achse",
             "spindel_achse_ein",
             "spindel_achse_satz",
@@ -846,6 +847,8 @@ class ProgrammDialog(QtGui.QDialog):
                 return False
             if feld != "spindel_achse" and feld.startswith("spindel_") == drehen:
                 return False
+            if feld == "spindel_m20":
+                return s.dialekt == "klartext"  # M19 oder M20: nur Heidenhain (Zyklus 13)
             if feld.endswith(("_achse_ein", "_achse_satz", "_achse_aus")):
                 return not pp.spindel_achse_grund(s)  # wo es nicht geht: nur der graue Haken
             return True

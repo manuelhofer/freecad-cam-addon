@@ -149,6 +149,10 @@ class Steuerung:
     # Winkel 0 … 360 (Grad, drei Stellen). Leer beides: die Steuerung kann es nicht (Hinweis).
     spindel_winkel_vor: str = ""
     spindel_winkel_satz: str = ""
+    # Heidenhain: Ob M19 oder M20 den Winkel aus Zyklus 13 anfährt, legt der Maschinenhersteller
+    # fest (Manuel, 2026-12-04, Kao Ming mit iTNC 530: mit M19 „zuckt“ die Spindel nur auf 0°).
+    # Haken an: „M20“ statt „M19“ in `spindel_winkel_vor`.
+    spindel_m20: bool = False
     # … oder ohne Halt je Satz (Manuel, 2026-11-14: „die vorschläge … mit den funktionen … als
     # option beim generieren des programs“): die Spindel als Rundachse im Bewegungssatz – mit dem
     # Haken `spindel_achse` (vorbelegt aus) `spindel_achse_ein` vor dem ersten Satz mit Winkel,
@@ -549,6 +553,7 @@ HAKEN = (
     "bohrzyklen",
     "gewinde_synchron",
     "spindel_achse",
+    "spindel_m20",
 )
 
 # G94 im Kopf: Stand vom Programm davor G95 (Vorschub je Umdrehung), hieße F187 sonst 187 mm je
@@ -1301,6 +1306,15 @@ STEUERUNGEN["siemens"] = dataclasses.replace(
 )
 
 
+def spindel_winkel_vor(s):
+    """Die Zeilen, die die Spindel vor dem Satz orientieren – mit dem Haken `spindel_m20` (nur
+    Heidenhain) M20 statt M19."""
+    vor = s.spindel_winkel_vor
+    if s.spindel_m20 and s.dialekt == "klartext":
+        vor = re.sub(r"\bM19\b", "M20", vor)
+    return vor
+
+
 def spindel_achse_grund(s):
     """Warum die Spindel an dieser Steuerung nicht als Rundachse mitfahren kann – "" wenn sie es
     kann (mit den Befehlen, die eingetragen sind oder einzutragen sind)."""
@@ -1687,6 +1701,7 @@ def haken_text(feld):
             tr("pp.haken.gewinde_synchron.erklaerung"),
         ),
         "spindel_achse": (tr("pp.haken.spindel_achse"), tr("pp.haken.spindel_achse.erklaerung")),
+        "spindel_m20": (tr("pp.haken.spindel_m20"), tr("pp.haken.spindel_m20.erklaerung")),
     }.get(feld, (feld, ""))
 
 
@@ -2796,7 +2811,7 @@ def programm(
                         grund = spindel_achse_grund(s) or fehlt
                         hinweise.append(grund)
                     spindel_winkel = None if roh is None else roh % 360.0
-                    winkel_vor = hobeln["vor"] if hobeln else s.spindel_winkel_vor
+                    winkel_vor = hobeln["vor"] if hobeln else spindel_winkel_vor(s)
                     winkel_satz = hobeln["satz"] if hobeln else s.spindel_winkel_satz
                     if roh is not None and winkel_vor and spindel_davor is not None:
                         # Wer vor dem Satz dreht, dreht am alten Punkt: auf die Mitte zwischen dem
@@ -3159,7 +3174,7 @@ def programm(
                 w_text = _zahl(spindel_winkel, 3)
                 w_ganz = str(int(round(spindel_winkel)) % 360)
                 extra = {"n": hobeln["n"], "achse": hobeln["achse"]} if hobeln else {}
-                vor_ = hobeln["vor"] if hobeln else s.spindel_winkel_vor
+                vor_ = hobeln["vor"] if hobeln else spindel_winkel_vor(s)
                 satz_ = hobeln["satz"] if hobeln else s.spindel_winkel_satz
                 if vor_:
                     zeilen.extend(_zeilen(_fuellen(vor_, w=w_text, w0=w_ganz, **extra)))

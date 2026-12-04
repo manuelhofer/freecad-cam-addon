@@ -832,7 +832,7 @@ def pruefe(text):
             spindel = drehzahl > 0
         if 5 in ms:
             spindel = False
-        if 19 in ms:
+        if 19 in ms or 20 in ms:  # M20: wie M19, je Maschine (postprozessor.spindel_m20)
             # Spindel orientiert (Dichtnut hobeln): Die Klinge schneidet im Vorschub bei stehender
             # Spindel – gewollt, kein Befund (Manuel, 01.12.: 2,7 Mio. „Auffälligkeiten“).
             spindel = True
@@ -848,7 +848,7 @@ def pruefe(text):
             continue
         werte = {a: float(w) for a, w in re.findall(r"\b([XYZABC])([-+]\d+\.?\d*)", satz)}
         if ist_l and not werte:
-            continue  # „L M19“: nur eine Zusatzfunktion, kein Weg
+            continue  # „L M19“/„L M20“: nur eine Zusatzfunktion, kein Weg
         if ist_cp:
             # Die Schraubenlinie um den Pol: das Ende aus dem Winkel IPA und IZ.
             ipa = re.search(r"\bIPA([-+]\d+\.?\d*)", satz)

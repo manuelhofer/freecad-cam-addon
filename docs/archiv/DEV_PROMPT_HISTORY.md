@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-04-01 Heidenhain: Spindel beim Hobeln mit M19 oder M20 orientieren (0.440.0)
+
+- Manuel, 2026-12-04, nach dem Test an der Kao Ming (3 Achsen, iTNC 530): „leider dreht sich so wie es aktuell gemacht ist die spindel nicht mit … die spindel zeigt immer an das sie kurz zuckt aber eben nur auf S1 0 grad“ und „es ruckelt extrem“; „einen Switch … Macht man M19 oder macht man M20“. Ob M19 oder M20 den Winkel aus Zyklus 13 anfährt, legt der Maschinenhersteller fest.
+- Neu: Haken „Spindel mit M20 orientieren (statt M19)“ in „Programm schreiben“, Gruppe „Dichtnut hobeln“, nur bei Heidenhain (Klartext), Vorgabe aus (`Steuerung.spindel_m20`, `postprozessor.spindel_winkel_vor`). Mit Haken steht je Orientierung „L M20“ statt „L M19“, sonst dieselben Zeilen; klartext.pruefe wertet M20 wie M19 (Hobeln im Stehen ist kein Befund).
+- Akzeptanz: Job mit „Dichtnut hobeln“, „Programm schreiben“, Steuerung „Heidenhain iTNC 530 (Klartext)“, in der Gruppe „Dichtnut hobeln“ den Haken setzen → rechts steht nach jedem „CYCL DEF 13.1 WINKEL …“ „L M20“.
+- Nicht gemacht: das Ruckeln. Jede Orientierung ist ein Halt (am Deckel 17 441 je Programm); ohne Halt geht es an der iTNC 530 nur, wenn Kao Ming die Spindel als C-Achse eingerichtet hat (PLC/Maschinenparameter) – offen, Manuel fragt bzw. probiert M19/M20 zuerst.
+- Geprüft: test_hobeln im Wochen-Build vom 02.12. (27.1 dev, am selben Tag geholt) grün – M20 statt M19 in jeder Zeile, LinuxCNC unverändert. Kein Szenario gelaufen (das Fenster hat nur eine Hakenzeile mehr). In der alten Testumgebung `fcenv` (16.09.) bricht test_hobeln in Zeile 849 ab („Unorientable shape“) – die nicht mehr nehmen.
 ## P-2026-12-01-05/-06 Fläche hobeln über eine Skizze (0.439.0)
 
 - Manuel, 2026-12-01: eine Erhöhung (Dichtfläche) auf das Maß hobeln. Frage 1 (Weg) beantwortet: umlaufend; „dass man eine Skizze zeichnet … die Skizze auswählt und dann bearbeiten drückt und dann als Hobeln sozusagen schon dasteht … auf der Fläche sind jetzt natürlich da erstmal 2 Zehntel Aufmaß. Wo die Skizze drauf liegt, ist das mal eine Fertigfläche.“

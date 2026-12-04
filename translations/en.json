@@ -2684,6 +2684,8 @@
     "pp.feld.gewinde_vorher.tooltip": "Before the first G84/G74 of a cycle – {s} the spindle speed. Fanuc “M29 S…”: rigid tapping. Empty: nothing.",
     "pp.haken.gewinde_synchron": "Rigid tapping (no compensating chuck)",
     "pp.haken.gewinde_synchron.erklaerung": "On: the spindle drives Z while tapping – the tap sits rigidly in the holder (Siemens CYCLE84, Heidenhain cycle 207, Fanuc M29 before G84, Mazak G84.2 with F = pitch, LinuxCNC G33.1 – needs an encoder). Off: for a compensating (floating) chuck (Siemens CYCLE840, Heidenhain cycle 206, Fanuc and LinuxCNC G84, Mazak G84 … H0, each with F = pitch · speed). The wrong choice breaks the tap or strips the thread.",
+    "pp.haken.spindel_m20": "Orient the spindle with M20 (instead of M19)",
+    "pp.haken.spindel_m20.erklaerung": "Cycle 13 sets the angle, M19 or M20 moves to it – which of the two is up to the machine builder. If the spindle only ever turns to 0° with M19 when planing instead of following the groove: tick this, the program then says “L M20”. Check the machine’s list of M functions first to make sure M20 is not assigned to something else.",
     "pp.haken.spindel_achse": "Carry the spindle as a rotary axis (no stop per block)",
     "pp.haken.spindel_achse.erklaerung": "On: when planing, the spindle moves as an axis in the block (Siemens M70 and C=DC(…), Fanuc Cs axis) – the path does not stop at every block. Needs a position-controlled spindle that your machine releases as an axis. Off: the spindle angle per block, the path waits each time.",
     "pp.haken.spindel_achse.klartext": "Not possible here: the TNC does not drive the tool spindle as an axis in Klartext (not found in the manual); cycle 291 couples it to a circle only.",
