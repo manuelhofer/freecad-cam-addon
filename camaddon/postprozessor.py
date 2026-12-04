@@ -2771,8 +2771,11 @@ def programm(
         korrigiert = None  # die Werkzeugnummer, deren Radius der Messzyklus korrigiert („KORR…“)
         im_messstopp = bool(abschnitt.messstopp)  # … und sein Halt (M0): Tür auf und zu
         erst_oben = gewechselt and abschnitt.von_oben and not info.drehmaschine
-        if erst_oben and _wechselpunkt_oben(s, info):  # nach dem Wechselpunkt oben (Z ganz oben)
-            befehle = _erst_ueber_den_punkt(befehle)
+        if erst_oben:
+            # Nach jedem Werkzeugwechsel erst X/Y, dann Z – auch ohne Wechselpunkt an der Maschine
+            # (GitHub-Issue 6, 2026-11-30: „Problem besteht weiterhin“ – seine Fräse hatte keinen).
+            # Mit der Rundachse im Satz nur, wenn Z sicher ganz oben steht (_wechselpunkt_oben).
+            befehle = _erst_ueber_den_punkt(befehle, oben=_wechselpunkt_oben(s, info))
         folge = befehle
         if boegen_fassbar(s, abschnitt, info) and not any(
             n.startswith("(" + ROHZEILE) for n, _p in befehle  # mit Radiuskorrektur: die Kontur
@@ -3635,7 +3638,7 @@ def _wechselpunkt_oben(s, info):
     return not info.wechsel_wks and "Z" in info.wechselpunkt
 
 
-def _erst_ueber_den_punkt(befehle):
+def _erst_ueber_den_punkt(befehle, oben=True):
     """Die Befehle einer 4-Achs-Operation, die vom Wechselpunkt oben kommt: Beginnt sie mit
     „G0 Z…“ allein und dann dem Eilgang an ihren ersten Punkt, fährt der erste Satz stattdessen
     X, Y und die Rundachse dorthin – Z bleibt oben –, der zweite dann Z hinunter (ohne die
@@ -3653,10 +3656,16 @@ def _erst_ueber_den_punkt(befehle):
         return befehle
     if "Z" not in werte_i or not set(werte_i) <= {"Z", "F"}:
         return befehle
-    if "Z" not in werte_j and set(werte_j) & {"X", "Y"}:
+    if (
+        "Z" not in werte_j
+        and set(werte_j) & {"X", "Y"}
+        and (oben or not set(werte_j) & set(ROTATION))
+    ):
         # Die Bahnen der Fräse (bahn.befehle): „G0 Z“ und dann „G0 X Y“ auf dieser Höhe – nach dem
-        # Wechselpunkt oben andersherum: erst hinüber, dann hinab (GitHub-Issue 6: mit Z auf 3 mm
-        # über dem Teil ging es sonst quer über Spannmittel und Messeinrichtung).
+        # Werkzeugwechsel andersherum: erst hinüber, dann hinab (GitHub-Issue 6: mit Z auf 3 mm
+        # über dem Teil ging es sonst quer über Spannmittel und Messeinrichtung). Das gilt auch
+        # ohne Wechselpunkt (`oben` False): Der Wechsel lässt die Spindel oben stehen, und so
+        # schreibt es jedes CAM – „T M6“, „G0 X Y“, „G43 H Z“.
         return [
             *befehle[:i],
             (name_j, dict(werte_j)),
@@ -3664,7 +3673,7 @@ def _erst_ueber_den_punkt(befehle):
             (name_i, dict(werte_i)),
             *befehle[j + 1 :],
         ]
-    if "Z" not in werte_j or not set(werte_j) & {"X", "Y"}:
+    if not oben or "Z" not in werte_j or not set(werte_j) & {"X", "Y"}:
         return befehle
     ueber = {b: w for b, w in werte_j.items() if b not in ("Z", "F")}
     # Die Rundachse steht danach schon: im Satz hinunter nicht noch einmal (ein A-Wort je Satz der

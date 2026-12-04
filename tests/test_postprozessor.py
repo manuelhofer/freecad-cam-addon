@@ -102,10 +102,20 @@ for kennung in ("fanuc", "linuxcnc", "haas", "mach", "siemens", "mazak"):
         and " X" not in fahrt[1],
         f"{kennung}: nach dem Wechsel erst X/Y, dann Z: {fahrt[:3]}",
     )
-# Ohne Wechselpunkt mit Z in MKS weiß niemand, wo Z steht: dort bleibt es, wie die Bahn es sagt.
-z6 = pp.programm([wie_bahn], pp.steuerung("fanuc"), pp.Maschineninfo("Fräse"), "I6").zeilen
-fahrt = [x for x in z6 if x.startswith("G0 ")]
-pruefe("Z3.000" in fahrt[0] and " X" not in fahrt[0], f"ohne Wechselpunkt: {fahrt[:2]}")
+# Auch ohne Wechselpunkt an der Maschine (Issue 6, 2026-11-30: „Problem besteht weiterhin“ – im
+# Bild „T1 M6 / M3 S4775 / G0 G43 H1 Z6.000 / G0 X16.957 Y-11.000“, Haas): nach dem Wechsel erst
+# X/Y, dann Z mit der Werkzeuglänge.
+for kennung in ("fanuc", "haas", "linuxcnc", "siemens"):
+    z6 = pp.programm([wie_bahn], pp.steuerung(kennung), pp.Maschineninfo("Fräse"), "I6").zeilen
+    fahrt = [x for x in z6 if x.startswith("G0 ")]
+    pruefe(
+        len(fahrt) >= 2
+        and "X28.204" in fahrt[0]
+        and " Z" not in fahrt[0]
+        and "Z3.000" in fahrt[1]
+        and " X" not in fahrt[1],
+        f"{kennung} ohne Wechselpunkt: erst X/Y, dann Z: {fahrt[:3]}",
+    )
 ohne = pp.programm([tasche], pp.steuerung("linuxcnc"), None, "Platte")
 pruefe(ohne.hinweise and "Ohne Maschine" in ohne.hinweise[0], f"ohne Maschine: {ohne.hinweise}")
 # Die Werkzeuglänge (P-2026-10-04-51): Der Kopf hebt sie mit G49 auf – nach dem Wechsel schaltet

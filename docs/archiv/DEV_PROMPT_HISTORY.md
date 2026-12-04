@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-04-02 Issue 6: nach dem Werkzeugwechsel erst X/Y, dann Z – auch ohne Wechselpunkt (0.440.1)
+
+- GitHub-Issue 6, Kommentar des Melders vom 2026-11-30 auf dem geschlossenen Issue: „Problem besteht weiterhin.“ Im Bild (0.436.1, Haas, Maschine „3-Achs-Fräse“): „T1 M6 / M3 S4775 / G0 G43 H1 Z6.000 / G0 X16.957 Y-11.000“ – kein Satz zum Wechselpunkt davor. Die Korrektur aus P-2026-11-28-17 galt nur mit Wechselpunkt (Z in MKS) an der Maschine; ohne ihn blieb „erst Z, dann X/Y“. Der Kommentar lag vier Tage, weil das Issue als geschlossen in der Liste stand (gefunden bei Manuels „schau mal, ob es was Neues gibt“, 2026-12-04).
+- Geändert (postprozessor, `_erst_ueber_den_punkt(befehle, oben)`): Nach jedem Werkzeugwechsel an der Fräse kommt der Eilgang in X/Y vor dem „G0 Z“ der Bahn, auch ohne Wechselpunkt. Mit einer Rundachse im Satz (4. Achse rundum) weiter nur, wenn Z sicher ganz oben steht (`_wechselpunkt_oben`).
+- Bewusst in Kauf genommen: Ohne Wechselpunkt kennt das Programm Z nach dem Wechsel nicht. Wer von Hand an Ort und Stelle mit tief stehender Spindel wechselt, fährt X/Y jetzt auf dieser Höhe; mit Werkzeugwechsler (M6 lässt Z oben) ist es die sichere Reihenfolge. Sicher in beiden Fällen ist nur ein eingetragener Wechselpunkt.
+- Akzeptanz: Maschine ohne Werkzeugwechselpunkt, „Programm schreiben“ (Haas, Fanuc, LinuxCNC, Siemens) → nach „T1 M6“ steht erst „G0 X… Y…“, dann „G0 G43 H1 Z…“.
+- Nicht geklärt: warum an der Maschine des Melders kein Wechselpunkt steht – die Beispielfräse des Addons hat einen (Z 380), mit ihr kam die Reihenfolge schon seit 0.407.1 richtig.
+- Geprüft: test_postprozessor (neuer Fall ohne Wechselpunkt: Fanuc, Haas, LinuxCNC, Siemens) und test_postprozessor_nachfahren im Wochen-Build vom 02.12. und in 1.1.4 (Version des Melders); test_postprozessor_zufall, test_postprozessor_grbl, test_programmkopf, test_programm_pruefen im Wochen-Build – grün. Kein Szenario (keine Änderung an einem Fenster).
 ## P-2026-12-04-01 Heidenhain: Spindel beim Hobeln mit M19 oder M20 orientieren (0.440.0)
 
 - Manuel, 2026-12-04, nach dem Test an der Kao Ming (3 Achsen, iTNC 530): „leider dreht sich so wie es aktuell gemacht ist die spindel nicht mit … die spindel zeigt immer an das sie kurz zuckt aber eben nur auf S1 0 grad“ und „es ruckelt extrem“; „einen Switch … Macht man M19 oder macht man M20“. Ob M19 oder M20 den Winkel aus Zyklus 13 anfährt, legt der Maschinenhersteller fest.
