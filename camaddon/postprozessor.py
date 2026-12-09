@@ -526,6 +526,10 @@ ZYKLUS_FELDER = {
     "G74": "gewinde",
 }
 GEWINDE = ("G84", "G74")  # Gewindebohren rechts, links
+# Kühlung an und aus, wie FreeCAD (seit 1.1, Path/Op/Base.py) sie in die Bahn einer Operation mit
+# CoolantMode setzt: M8/M7 vor den ersten Vorschub, M9 nach den letzten. Das Programm schaltet die
+# Kühlung selbst (nach der Spindel an, am Ende aus, Haken „kuehlung“) und lässt sie dort weg.
+KUEHLUNG_IN_DER_BAHN = ("M7", "M07", "M8", "M08", "M9", "M09")
 AUSGESCHRIEBEN = ("G81", "G82", "G83", "G73", "G85")  # was zyklen_ausschreiben in G0/G1 schreibt
 
 # Die Haken – (Name, Typ) wie in Steuerung; im Fenster je eine Zeile mit Erklärung.
@@ -2876,6 +2880,11 @@ def programm(
                     steigung = -steigung  # Linksgewinde
             if gross in BEWEGUNG or gross == "G80":
                 gewinde_folge = False
+            if gross in KUEHLUNG_IN_DER_BAHN and not im_messstopp:
+                # GitHub-Issue 12 (2026-12-09): mit „Flood“ an der Operation stand M8 zweimal im
+                # Programm – einmal vom Programm, einmal aus der Bahn –, und mit ausgeschaltetem
+                # Haken „Kühlung“ kam es aus der Bahn trotzdem. Der Messstopp schaltet sie selbst.
+                continue
             if im_messstopp and gross in ("M5", "M05"):
                 # Spindel aus – die, die läuft: an der Drehmaschine mit angetriebenem Werkzeug
                 # dessen Befehl (Siemens „M3=5“), nicht M5 der Hauptspindel, die als C-Achse

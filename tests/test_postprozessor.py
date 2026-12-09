@@ -68,6 +68,21 @@ pruefe("G1 Z-2.000 F300.000" in z, f"F mal 60: {[x for x in z if x.startswith('G
 pruefe("G2 X20.000 Y5.000 I5.000 J0.000 F600.000" in z, "Bogen")
 pruefe(z[-4:] == ["M5", "M9", "M30", "%"], f"Ende: {z[-4:]}")
 pruefe(prog.saetze == 3 and not prog.hinweise, f"Sätze {prog.saetze}, Hinweise {prog.hinweise}")
+# Die Bahn, wie FreeCAD (seit 1.1) sie mit „Flood“ an der Operation rechnet: M8 vor dem ersten
+# Vorschub, M9 nach dem letzten (GitHub-Issue 12, 2026-12-09: im Programm stand M8 zweimal). Das
+# Programm schaltet die Kühlung selbst: dasselbe Programm wie ohne sie in der Bahn – M8 einmal nach
+# der Spindel; mit dem Haken „Kühlung“ aus kein M8 (M9 bleibt im festen Ende „M5 M9 M30“).
+mit_m8 = dataclasses.replace(
+    tasche,
+    befehle=[tasche.befehle[0], tasche.befehle[1], C("M8"), *tasche.befehle[2:], C("M9")],
+)
+for kennung in ("linuxcnc", "haas", "fanuc", "siemens"):
+    for aenderung in (None, {"kuehlung": False}):
+        s12 = pp.steuerung(kennung, aenderung)
+        z12 = pp.programm([mit_m8], s12, pp.Maschineninfo("Fräse"), "I12").zeilen
+        ohne_m8 = pp.programm([tasche], s12, pp.Maschineninfo("Fräse"), "I12").zeilen
+        pruefe(z12 == ohne_m8, f"{kennung} {aenderung}: Kühlung aus der Bahn im Programm: {z12}")
+        pruefe(z12.count("M8") == (0 if aenderung else 1), f"{kennung} {aenderung} M8: {z12}")
 # Nach dem Werkzeugwechsel oben erst X/Y, dann Z (GitHub-Issue 6, 2026-11-17: „Werkzeug führt eine
 # Bewegung in Z aus und danach in der X-Y-Ebene … Gefahr, dass das in Z zugestellte Werkzeug mit
 # Messeinrichtungen oder Aufspannungsteilen kollidiert“ – im Programm stand „G53 G0 Z380 / T1 M6 /

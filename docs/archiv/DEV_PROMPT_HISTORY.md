@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-09-02 Issue 12: Kühlung aus der Bahn nicht doppelt ins Programm (0.440.3)
+
+- GitHub-Issue 12 (Hamsterberg, 2026-12-09, FreeCAD 26.3 unter Windows laut Bild, Haas, 3-Achs-Fräse): Haken „Kühlung“ an, aber kein M8. Erst mit „Coolant Mode: Flood“ an der Operation (Eigenschaften, von Hand) kam M8 – im dritten Bild zweimal: nach „M3 S2255“ und noch einmal vor dem ersten G1.
+- Ursache des doppelten M8: FreeCAD setzt seit 1.1 (Path/Op/Base.py, in 1.1.3 und 26.3) bei einer Operation mit CoolantMode selbst M8/M7 vor den ersten Vorschub und M9 nach den letzten in die Bahn. Der Postprozessor des Addons schaltet die Kühlung zusätzlich selbst (nach der Spindel an, am Ende aus) und reichte die Befehle der Bahn als Text durch – mit ausgeschaltetem Haken „Kühlung“ kam M8 so trotzdem.
+- Geändert (postprozessor, `KUEHLUNG_IN_DER_BAHN`): M7/M8/M9 aus der Bahn einer Operation fallen weg; nur der Messstopp behält seine (M9 vor dem Halt, M8 nach dem Start). `test_postprozessor`: die Tasche mit M8/M9 in der Bahn gibt dasselbe Programm wie ohne, mit und ohne Haken (LinuxCNC, Haas, Fanuc, Siemens) – rot ohne die Änderung.
+- Nicht in diesem Patch, Manuels Entscheidung: Das Addon fragt die Kühlung nirgends ab. Seine Operationen übernehmen `CoolantMode` aus dem Einrichtblatt des Jobs, das steht bei FreeCAD auf „None“ – darum ohne Handgriff in den Eigenschaften nie M8, auch mit Haken.
+- Geprüft: test_postprozessor in 26.3 (Version des Melders) – grün, ohne die Änderung rot.
+
 ## P-2026-12-09-01 Issue 6: „erst X/Y, dann Z“ greift jetzt auch in echten Jobs (0.440.2)
 
 - GitHub-Issue 6, Kommentar des Melders vom 2026-12-09 mit 0.440.1: „der Fehler ist hier immer noch vorhanden“ (Zip mit Testteil und Beispielfräse – aus dieser Sitzung nicht ladbar, die Sitzung erreicht nur die Repository-Endpunkte von GitHub).
