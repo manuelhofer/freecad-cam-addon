@@ -31,7 +31,7 @@ patch_naming:
 - Geändert: `postprozessor` (Felder `kuehlung_innen`, `kuehlung_innen_aus`, `kuehlung_luft`, `kuehlung_luft_aus`; Haas M88/M89 und M83/M84; `kuehlart`, `kuehlbefehle`; `Abschnitt.kuehlung` ist die Kühlart – aus dem Magazin, sonst aus `CoolantMode`; ein und aus je Art; ohne Befehl für innen oder Luft ein Satz `pp.hinweis.kuehlung_fehlt`), `gui_programm` (die vier Felder unter dem Haken „Kühlung“), Übersetzungen (auch die Erklärung des Hakens), `test_postprozessor_nachfahren` (Kühlung je Vorschubsatz über `kuehlart`). Spezifikation Steuerung 35.
 - Nicht vorbelegt: innen und Luft an Fanuc, Siemens, LinuxCNC, Mach, Mazak, Heidenhain, GRBL – dafür gibt es keinen allgemeinen Befehl; das Programm sagt, wohin er gehört. Haas-Nebel bleibt M7 wie bisher (an Haas-Fräsen heißt M7 „Shower Coolant“ – nicht in diesem Patch geprüft).
 - Akzeptanz: Im Fenster „Magazine“ ein Werkzeug auf „innen“ stellen, an einer Haas-Maschine „Programm schreiben“ → nach `M3 S…` steht `M88`, am Ende der Bearbeitung `M89`; an Fanuc steht keiner, oben im Fenster der Satz, unter welchem Feld er einzutragen ist.
-- Geprüft in 26.3: test_postprozessor, test_sprache, szenario_programm (Bild: „Kühlung innen“ und „Kühlung innen aus“ bei Fanuc leer). test_postprozessor_nachfahren: Nachtrag folgt.
+- Geprüft in 26.3: test_postprozessor, test_sprache, szenario_programm (Bild: „Kühlung innen“ und „Kühlung innen aus“ bei Fanuc leer); test_postprozessor_nachfahren – Platte und 4-Achs-Körper grün, auch Kühlung und Spindel je Vorschubsatz gemischt über sieben Steuerungen; rot nur der C-Ring (Maschine im frischen Profil nicht lesbar, wie vor diesem Patch, P-2026-12-09-01).
 
 ## P-2026-12-09-03 Kühlart je Magazinplatz: Spalte „Kühlung“ im Fenster „Magazine“ (0.441.0)
 
