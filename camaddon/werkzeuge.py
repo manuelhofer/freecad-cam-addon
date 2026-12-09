@@ -1729,6 +1729,32 @@ class BeschaedigteDatei(Exception):
 # (ihre Datei aus dem Maschinenspeicher); es gibt beliebig viele, je Maschine gilt eins.
 
 
+# Wie ein Werkzeug an seinem Platz gekühlt wird (Manuel, 2026-12-09, nach GitHub-Issue 12: „Wenn
+# ich das Werkzeug belade auf der Maschine, muss ich ja entscheiden, ob ich Innenkühlung,
+# Außenkühlung, Luftkühlung usw. habe“): keine, außen (Kühlschmierstoff aus Düsen, CAM „Flood“),
+# innen (durch Spindel und Werkzeug), Luft (Druckluft), Nebel (Minimalmenge, CAM „Mist“). Leer:
+# wie an der Bearbeitung (FreeCADs CoolantMode) – so lesen sich ältere Magazine.
+KUEHLARTEN = ("keine", "aussen", "innen", "luft", "nebel")
+
+
+def kuehlart_text(art):
+    """Die Kühlart in Worten – „wie an der Bearbeitung“ ohne."""
+    return {
+        "keine": tr("kuehlart.keine"),
+        "aussen": tr("kuehlart.aussen"),
+        "innen": tr("kuehlart.innen"),
+        "luft": tr("kuehlart.luft"),
+        "nebel": tr("kuehlart.nebel"),
+    }.get(art, tr("kuehlart.wie_bearbeitung"))
+
+
+def kuehlart_vorschlag(werkzeug):
+    """Die Kühlart, mit der ein Werkzeug ins Magazin kommt: innen, wenn es laut Werkzeugliste
+    Innenkühlung hat, sonst außen."""
+    faehig = getattr(werkzeug, "faehigkeiten", None) or {}
+    return "innen" if faehig.get("kuehlung_innen") else "aussen"
+
+
 @dataclass
 class MagazinEintrag:
     """Ein Werkzeug, das in der Steuerung einer Maschine angelegt ist."""
@@ -1746,12 +1772,15 @@ class MagazinEintrag:
     # extra dafür ein wert“) – zwei Exemplare desselben Fräsers schauen meist verschieden weit
     # heraus.
     heraus: float = 0.0
+    # Die Kühlung an diesem Platz (KUEHLARTEN); leer: wie an der Bearbeitung.
+    kuehlung: str = ""
 
     def als_dict(self):
         return dataclasses.asdict(self)
 
     @classmethod
     def aus_dict(cls, daten):
+        kuehlung = str(daten.get("kuehlung") or "")
         return cls(
             _zahl(daten.get("nummer"), int, 0),
             str(daten.get("werkzeug") or ""),
@@ -1759,6 +1788,7 @@ class MagazinEintrag:
             _zahl(daten.get("platz"), int, 0),
             str(daten.get("halter") or ""),
             max(_zahl(daten.get("heraus"), float, 0.0), 0.0),
+            kuehlung if kuehlung in KUEHLARTEN else "",
         )
 
 
@@ -1814,7 +1844,11 @@ class Magazin:
         Eintrag, wie er ist."""
         eintrag = self.eintrag_von(werkzeug)
         if eintrag is None:
-            eintrag = MagazinEintrag(nummer or self.naechste_nummer(), werkzeug.kennung)
+            eintrag = MagazinEintrag(
+                nummer or self.naechste_nummer(),
+                werkzeug.kennung,
+                kuehlung=kuehlart_vorschlag(werkzeug),
+            )
             self.eintraege.append(eintrag)
         return eintrag
 

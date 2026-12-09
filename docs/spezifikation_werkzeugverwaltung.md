@@ -585,6 +585,26 @@ Grundloch, dann ebenenweise mit voller Schneidenlänge).
    Revolver steckt – Spezifikation Simulation, 4c. Eine Rüstliste für mehrere Jobs (ein
    Auftrag mit mehreren Aufspannungen) gibt es nicht – je Job eine.
 
+   **H5 Kühlart beim Beladen** (Manuel, 2026-12-09, nach GitHub-Issue 12: „Wenn ich das Werkzeug
+   belade auf der Maschine, muss ich ja entscheiden, ob ich Innenkühlung, Außenkühlung,
+   Luftkühlung usw. habe … Und im Postprozessor muss dann für die jeweilige Kühlart ein M-Befehl
+   einstellbar sein und die Standard-M-Befehle, die es so gibt, vorbelegt sein“).
+   - Je Magazineintrag `kuehlung` (`werkzeuge.KUEHLARTEN`): keine, außen (Kühlschmierstoff aus den
+     Düsen, CAM „Flood“), innen (durch Spindel und Werkzeug), Luft, Nebel (Minimalmenge, CAM
+     „Mist“). Leer: wie an der Bearbeitung (FreeCADs `CoolantMode`) – so lesen sich ältere
+     Magazine, und so bleibt es ohne Magazin.
+   - Ein neuer Eintrag (`Magazin.hinzufuegen`, auch „ins Magazin übernehmen“) kommt mit außen, ein
+     Werkzeug mit Innenkühlung laut Werkzeugliste (`faehigkeiten["kuehlung_innen"]`, aus den
+     Herstellerkatalogen) mit innen.
+   - Fenster „Magazine“: Spalte „Kühlung“ je Zeile.
+   - Programm (Schritt 2, Spezifikation Steuerung): je Kühlart ein Befehl zum Einschalten und
+     einer zum Ausschalten unter „Spindel und Kühlung“; vorbelegt die üblichen (außen M8, Nebel
+     M7, aus M9; bei Haas innen M88/M89, Luft M83/M84). Wo es keinen allgemeinen gibt (innen und
+     Luft an Fanuc, Siemens …), bleibt das Feld leer, und das Programm sagt, dass er an der
+     Maschine nachzusehen und einzutragen ist. Die Kühlart eines Abschnitts: die des Werkzeugs im
+     Magazin der Maschine, sonst die der Bearbeitung.
+   - **Gebaut Schritt 1** (P-2026-12-09-03, 0.441.0): Modell, Vorbelegung, Spalte.
+
 ## 11. Entscheidungen (Claude, zur Besprechung)
 
 Je Entscheidung: was gewählt ist, die Alternative, und was sie kostet.

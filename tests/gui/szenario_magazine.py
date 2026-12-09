@@ -93,6 +93,14 @@ def schritte(h):
     m.tabelle.cellWidget(1, gui_magazine.SPALTE_NAME).setText("ANBOHRER_D10")
     m.tabelle.cellWidget(1, gui_magazine.SPALTE_NAME).textEdited.emit("ANBOHRER_D10")
     yield 300
+    # Die Kühlung je Platz (Manuel, 2026-12-09: „wenn ich das Werkzeug belade … muss ich ja
+    # entscheiden“): „wie an der Bearbeitung“ und die fünf Arten; T1 mit Luft.
+    kuehlung = m.tabelle.cellWidget(0, gui_magazine.SPALTE_KUEHLUNG)
+    arten = [kuehlung.itemData(i) for i in range(kuehlung.count())]
+    h.pruefe(arten == ["", "keine", "aussen", "innen", "luft", "nebel"], f"Kühlarten: {arten}")
+    kuehlung.setCurrentIndex(kuehlung.findData("luft"))
+    yield 200
+    h.pruefe(t1.kuehlung == "luft", f"Kühlung am Platz: {t1.kuehlung!r}")
     # Jede Spalte lässt sich mit der Maus ziehen (Manuel, 2026-10-18: „warum kann ich die spalte
     # Werkzeug … nicht in der länge … ziehen“), die Breite merkt sich das Fenster.
     from PySide import QtGui as _qg

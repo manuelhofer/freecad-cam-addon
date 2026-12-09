@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-09-03 Kühlart je Magazinplatz: Spalte „Kühlung“ im Fenster „Magazine“ (0.441.0)
+
+- Manuel, 2026-12-09, nach GitHub-Issue 12: „Also die Geschichte mit der Kühlung ist so … Wenn ich das Werkzeug beladen auf der Maschine muss ich ja entscheiden ob ich innen kühlung außen kühlung Luft kühlung usw habe... Das muss irgendwie eingebaut werden.... Und im Postprozessor muss dann für die jeweilige kuehlart ein m Befehl einstellbar sein und die Standart m Befehle die es so gibt vorbelegt sein...“
+- Entschieden (Claude): Die Kühlart gehört an den Magazineintrag – dort stehen schon Platz, Halter und Ausspannlänge des beladenen Werkzeugs (Spezifikation Werkzeugverwaltung, Stufe H5). Fünf Arten: keine, außen, innen, Luft, Nebel; leer heißt wie an der Bearbeitung (ältere Magazine, Jobs ohne Magazin). Ein neuer Eintrag kommt mit außen, ein Werkzeug mit Innenkühlung laut Werkzeugliste mit innen.
+- Geändert: `werkzeuge` (`KUEHLARTEN`, `kuehlart_text`, `kuehlart_vorschlag`, `MagazinEintrag.kuehlung`, `Magazin.hinzufuegen`), `gui_magazine` (Spalte „Kühlung“; das Fenster beim ersten Öffnen 1180 statt 1000 breit, die gemerkten Spaltenbreiten neu), Übersetzungen.
+- Akzeptanz: Werkzeugverwaltung → „Magazine …“, ein Magazin wählen → je Werkzeug eine Spalte „Kühlung“ mit „wie an der Bearbeitung“, keine, außen, innen, Luft, Nebel; die Wahl bleibt nach OK gespeichert.
+- Noch ohne Wirkung im Programm – das ist Schritt 2 (P-2026-12-09-04).
+- Geprüft: test_magazin, test_sprache, szenario_magazine (Bild: Spalte „Kühlung“, T1 auf Luft) in 26.3.
+
 ## P-2026-12-09-02 Issue 12: Kühlung aus der Bahn nicht doppelt ins Programm (0.440.3)
 
 - GitHub-Issue 12 (Hamsterberg, 2026-12-09, FreeCAD 26.3 unter Windows laut Bild, Haas, 3-Achs-Fräse): Haken „Kühlung“ an, aber kein M8. Erst mit „Coolant Mode: Flood“ an der Operation (Eigenschaften, von Hand) kam M8 – im dritten Bild zweimal: nach „M3 S2255“ und noch einmal vor dem ersten G1.

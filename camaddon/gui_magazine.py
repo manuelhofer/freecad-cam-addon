@@ -31,17 +31,18 @@ from .gui_teile import GRAU, fenster_merken, knopf, ruhiges_mausrad
 from .gui_zahlen import groesse_lesen, groesse_zeigen
 from .sprache import tr
 
-FENSTER_GROESSE = (1000, 620)
+FENSTER_GROESSE = (1180, 620)  # mit der Spalte „Kühlung“ (P-2026-12-09-03) breiter
 LISTE_BREITE = 260
 GROESSTE_NUMMER = 9999
 GROESSTE_PLATZ = 999
 ROT = farben.ROT
 SPALTE_T, SPALTE_WERKZEUG, SPALTE_NAME, SPALTE_PLATZ, SPALTE_HERAUS, SPALTE_HALTER = range(6)
+SPALTE_KUEHLUNG = 6
 # Die Anteile der Spalten an der Breite der Tabelle am Anfang (sie füllen sie immer ganz, Manuel,
 # 2026-10-18: „das komplette fenster ausgefüllt wird wenn wir es von der größe her verziehen aber
 # halt auch einzeln“); mit der Maus ziehen, gemerkt in SPALTEN_GEMERKT.
-SPALTEN_ANTEILE = (90, 330, 170, 110, 170, 220)
-SPALTEN_GEMERKT = "MagazinSpalten3"
+SPALTEN_ANTEILE = (90, 330, 170, 110, 170, 220, 170)
+SPALTEN_GEMERKT = "MagazinSpalten4"  # mit der Spalte „Kühlung“ (P-2026-12-09-03)
 SPALTE_MINDESTENS = 40  # Pixel – schmaler wird keine Spalte
 ROLLE = (
     QtCore.Qt.UserRole
@@ -220,7 +221,7 @@ class MagazinDialog(QtGui.QDialog):
         plaetze.addWidget(self.plaetze_text, 1)
         formular.addRow(tr("mg.plaetze"), plaetze)
         aufbau.addLayout(formular)
-        self.tabelle = QtGui.QTableWidget(0, 6)
+        self.tabelle = QtGui.QTableWidget(0, 7)
         self.tabelle.setHorizontalHeaderLabels(
             [
                 tr("mg.spalte.t"),
@@ -229,6 +230,7 @@ class MagazinDialog(QtGui.QDialog):
                 tr("mg.spalte.platz"),
                 tr("mg.spalte.heraus"),
                 tr("mg.spalte.halter"),
+                tr("mg.spalte.kuehlung"),
             ]
         )
         # Jede Spalte mit der Maus breiter oder schmaler (Manuel, 2026-10-18: „warum kann ich die
@@ -507,6 +509,17 @@ class MagazinDialog(QtGui.QDialog):
                 lambda _i, e=eintrag, w=halter: self._setze(e, "halter", w.currentData() or "")
             )
             self.tabelle.setCellWidget(zeile, SPALTE_HALTER, halter)
+            # Wie es an diesem Platz gekühlt wird (Manuel, 2026-12-09: „wenn ich das Werkzeug
+            # belade … muss ich ja entscheiden“); leer heißt wie an der Bearbeitung.
+            kuehlung = QtGui.QComboBox()
+            kuehlung.setToolTip(tr("mg.kuehlung.tooltip"))
+            for art in ("", *wz.KUEHLARTEN):
+                kuehlung.addItem(wz.kuehlart_text(art), art)
+            kuehlung.setCurrentIndex(max(kuehlung.findData(eintrag.kuehlung), 0))
+            kuehlung.currentIndexChanged.connect(
+                lambda _i, e=eintrag, w=kuehlung: self._setze(e, "kuehlung", w.currentData() or "")
+            )
+            self.tabelle.setCellWidget(zeile, SPALTE_KUEHLUNG, kuehlung)
 
     def _heraus_standard(self, werkzeug):
         """Grau im leeren Feld „Schaut heraus“: der Wert aus der Werkzeugliste – eingetragen,

@@ -312,6 +312,21 @@ pruefe(
     abs(zwilling_bib.laenge_ab_spindelnase(d12) - (radial_h.laenge + 45.0)) < 1e-9,
     f"Länge am Platz: {zwilling_bib.laenge_ab_spindelnase(d12)}",
 )
+# Die Kühlung je Platz (Manuel, 2026-12-09: „wenn ich das Werkzeug belade … muss ich ja
+# entscheiden, ob ich Innenkühlung, Außenkühlung, Luftkühlung usw. habe“): gespeichert und gelesen;
+# ältere Magazine und Unbekanntes lesen sich als „wie an der Bearbeitung“; ein neuer Eintrag kommt
+# mit außen, ein Werkzeug mit Innenkühlung (Werkzeugliste) mit innen.
+erster.kuehlung = "luft"
+pruefe(wz.MagazinEintrag.aus_dict(erster.als_dict()).kuehlung == "luft", "Kühlung gespeichert")
+pruefe(wz.MagazinEintrag.aus_dict({"nummer": 1, "werkzeug": "x"}).kuehlung == "", "alt: leer")
+pruefe(wz.MagazinEintrag.aus_dict({"kuehlung": "Wasser"}).kuehlung == "", "unbekannt: leer")
+neu_mag = wz.Magazin("Kühlung")
+pruefe(neu_mag.hinzufuegen(d12).kuehlung == "aussen", "neu: außen")
+ikz = wz.Werkzeug.aus_dict(d12.als_dict())
+ikz.kennung, ikz.faehigkeiten = "ikz", {"kuehlung_innen": True}
+pruefe(neu_mag.hinzufuegen(ikz).kuehlung == "innen", "mit Innenkühlung: innen")
+texte = [wz.kuehlart_text(a) for a in ("", "aussen")]
+pruefe(texte == ["wie an der Bearbeitung", "außen (Kühlschmierstoff)"], f"Texte: {texte}")
 from camaddon import reichweite as rw  # noqa: E402
 
 laenge_platz, quelle = rw.laenge_des_werkzeugs(d12, zwilling_bib)
