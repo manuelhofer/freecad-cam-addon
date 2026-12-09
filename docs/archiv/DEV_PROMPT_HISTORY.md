@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-09-06 Szenario Kühlart vom Einstieg des Benutzers aus
+
+- Manuel, 2026-12-09: „Wie kann man verhindern, das unsere Tests an Sachen vorbei schlidern“ – bei Issue 6 hatte der Prüffall seinen Abschnitt von Hand gebaut und den Weg aus dem Job nie betreten. Darum für die Kühlart ein Szenario, das den Weg des Benutzers geht: 3-Achs-Fräse gespeichert, Magazin mit VHM 12 als T1 auf P1 „innen“, Block mit Planfräsen an dieser Fräse, „Magazine …“, dann „Programm schreiben“.
+- Neu: `tests/gui/szenario_kuehlart.py` – die Spalte zeigt „innen“; Haas: „M88“ direkt nach „M3 S…“, kein M8, das Feld „Kühlung innen“ M88; Fanuc: kein Kühlbefehl, oben der Satz mit dem Feld. Die Bilder sind zugleich die für die Antwort auf Issue 12.
+- Geprüft: szenario_kuehlart in 26.3 – ok (Bilder angesehen).
+
 ## P-2026-12-09-05 Einrichtblatt und Messstopp nach der Kühlart des Werkzeugs (0.442.1)
 
 - Folge aus P-2026-12-09-03/-04 (Manuel, 2026-12-09: Kühlart beim Beladen): Das Einrichtblatt las die Kühlung noch aus FreeCADs CoolantMode, und nach einem Messstopp kam das rohe M8 aus seinen Zeilen (die Kühlung des Einrichtblatts des Jobs) – an einer Haas mit innen stünde dort M8 statt M88.
