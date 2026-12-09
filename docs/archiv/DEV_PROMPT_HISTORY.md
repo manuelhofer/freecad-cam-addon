@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-09-05 Einrichtblatt und Messstopp nach der Kühlart des Werkzeugs (0.442.1)
+
+- Folge aus P-2026-12-09-03/-04 (Manuel, 2026-12-09: Kühlart beim Beladen): Das Einrichtblatt las die Kühlung noch aus FreeCADs CoolantMode, und nach einem Messstopp kam das rohe M8 aus seinen Zeilen (die Kühlung des Einrichtblatts des Jobs) – an einer Haas mit innen stünde dort M8 statt M88.
+- Geändert: `einrichtblatt._kuehlung_text` – die Kühlart des Werkzeugs im Magazin (das Blatt holt es sich ohnehin für die Halter), sonst die der Bearbeitung; Wörter wie im Programm: außen, innen, Luft, Nebel (`eb.kuehlung.flut` „Flut“ ersetzt durch `eb.kuehlung.aussen` „außen“, neu `eb.kuehlung.innen`). `postprozessor`: nach dem Messstopp kein M7/M8 aus der Bahn – wie schon die Spindel schaltet die nächste Bearbeitung ihre Kühlart selbst ein.
+- Akzeptanz: Werkzeug im Magazin auf „innen“, „Einrichtblatt“ öffnen → in der Spalte „Kühlung“ steht „innen“; ein Job mit Messstopp an einer Haas → nach M0 kein M8, die Bearbeitung danach mit M88.
+- Geprüft in 26.3: test_einrichtblatt (Kühlart aus dem Magazin, „wie an der Bearbeitung“), test_postprozessor (Messstopp mit „Flood“, danach Haas innen), test_sprache.
+
 ## P-2026-12-09-04 Programm: der Kühlbefehl der Kühlart, je Art einstellbar (0.442.0)
 
 - Manuel, 2026-12-09: „Und im Postprozessor muss dann für die jeweilige kuehlart ein m Befehl einstellbar sein und die Standart m Befehle die es so gibt vorbelegt sein...“

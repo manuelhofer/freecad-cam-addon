@@ -103,10 +103,12 @@ def blatt(job, datum, version, bibliothek=None):
             bibliothek = wz.Bibliothek.laden()
         except Exception:  # noqa: BLE001 – ohne Werkzeugverwaltung: was CAM weiß
             bibliothek = None
+    magazin_ = None
     if bibliothek is not None:
         from . import magazin as mg
 
-        mg.des_jobs(job, bibliothek)  # die Halter aus dem Magazin der Maschine (W-024)
+        # die Halter aus dem Magazin der Maschine (W-024), die Kühlart je Werkzeug (H5)
+        magazin_ = mg.des_jobs(job, bibliothek)
     grund = grundjob(job)
     pfad = magazin.maschine_von(grund)
     eintrag = msp.finde(msp.laden(), pfad) if pfad else None
@@ -156,7 +158,7 @@ def blatt(job, datum, version, bibliothek=None):
                     werte=_messen_text(op, tr) or _werte(op, tc),
                     minuten=minuten(op, tc, dynamik),
                     lage=lage,
-                    kuehlung=_kuehlung_text(op, tr),
+                    kuehlung=_kuehlung_text(op, tr, tc, bibliothek, magazin_),
                 )
             )
             knapp = _knapp(aufjob, op, tc, bibliothek, ebene is not None)
@@ -239,15 +241,25 @@ def _werkstoff_text(job, bibliothek, tr):
     return ws.anzeige(werkstoff) if werkstoff is not None else tr("eb.werkstoff.keiner")
 
 
-def _kuehlung_text(op, tr):
-    """Die Kühlung der Operation in Worten – "" ohne (CAM: CoolantMode None)."""
-    art = str(getattr(op, "CoolantMode", "None") or "None")
+def _kuehlung_text(op, tr, tc=None, bibliothek=None, magazin=None):
+    """Die Kühlung der Bearbeitung in Worten – wie im Programm: die Kühlart ihres Werkzeugs im
+    Magazin der Maschine (Spezifikation Werkzeugverwaltung H5), sonst FreeCADs CoolantMode; ""
+    ohne."""
+    from . import job_schnittwerte as js
+    from . import postprozessor as pp
+
+    art = pp.kuehlart(getattr(op, "CoolantMode", "None"))
+    werkzeug = js.werkzeug_von(tc, bibliothek) if tc is not None and bibliothek else None
+    eintrag = magazin.eintrag_von(werkzeug) if magazin is not None and werkzeug else None
+    if eintrag is not None and eintrag.kuehlung:
+        art = eintrag.kuehlung
     texte = {
-        "Flood": tr("eb.kuehlung.flut"),
-        "Mist": tr("eb.kuehlung.nebel"),
-        "Air": tr("eb.kuehlung.luft"),
+        "aussen": tr("eb.kuehlung.aussen"),
+        "innen": tr("eb.kuehlung.innen"),
+        "nebel": tr("eb.kuehlung.nebel"),
+        "luft": tr("eb.kuehlung.luft"),
     }
-    return texte.get(art, "" if art == "None" else art)
+    return texte.get(art, "")
 
 
 def _werkzeug(tc, bibliothek):

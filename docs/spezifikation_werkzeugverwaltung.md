@@ -606,6 +606,9 @@ Grundloch, dann ebenenweise mit voller Schneidenlänge).
    - **Gebaut Schritt 1** (P-2026-12-09-03, 0.441.0): Modell, Vorbelegung, Spalte.
    - **Gebaut Schritt 2** (P-2026-12-09-04, 0.442.0): das Programm schreibt den Befehl der Kühlart –
      Spezifikation Steuerung, Abschnitt 35.
+   - **Gebaut Schritt 3** (P-2026-12-09-05, 0.442.1): Das Einrichtblatt nennt dieselbe Kühlart wie
+     das Programm (außen, innen, Luft, Nebel; vorher „Flut“), und nach einem Messstopp schaltet die
+     nächste Bearbeitung ihre Kühlart selbst ein – das rohe M8 der Messstopp-Zeilen fällt weg.
 
 ## 11. Entscheidungen (Claude, zur Besprechung)
 

@@ -1190,6 +1190,15 @@ pruefe(
     not any(x == "M3" or x.startswith("M3 ") for x in z_lcnc[k:]), f"Messstopp, M3: {z_lcnc[k:]}"
 )
 pruefe(ms.zeilen(25.0, 900.0, kuehlung="Flood")[-1] == "M8", "Messstopp: Kühlung wieder an")
+# … im Programm aber nicht roh: Die nächste Bearbeitung schaltet ihre Kühlart selbst ein (H5) – an
+# der Haas mit innen M88, kein M8 aus dem Einrichtblatt dazwischen.
+messen_k = dataclasses.replace(
+    messen, befehle=[C(z) for z in ms.zeilen(25.0, 900.0, kuehlung="Flood")]
+)
+danach = dataclasses.replace(tasche, werkzeug=2, kuehlung="innen")
+z_mk = pp.programm([bohren, messen_k, danach], pp.steuerung("haas"), mit_wp, "M").zeilen
+k = z_mk.index("M0") if "M0" in z_mk else -1
+pruefe(k > 0 and "M8" not in z_mk[k:] and "M88" in z_mk[k:], f"nach dem Messstopp: {z_mk[k:]}")
 # Tür auf und zu je Steuerung (W-023; Manuel: „es muss variabel bleiben“): vor M0 auf, danach zu.
 mit_tuer = pp.steuerung("linuxcnc", {"tuer_auf": "M80\nM81", "tuer_zu": "M82"})
 z_tuer = pp.programm([bohren, messen], mit_tuer, fraese, "M").zeilen

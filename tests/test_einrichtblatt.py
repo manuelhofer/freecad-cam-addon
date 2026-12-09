@@ -149,9 +149,18 @@ pruefe(
 job.Operations.Group[0].CoolantMode = "Flood"
 b2 = eb.blatt(job, "2026-10-16", "0.0.0", bibliothek)
 pruefe(
-    [s.kuehlung for s in b2.aufspannungen[0].schritte] == ["Flut", ""],
+    [s.kuehlung for s in b2.aufspannungen[0].schritte] == ["außen", ""],
     f"Kühlung: {[s.kuehlung for s in b2.aufspannungen[0].schritte]}",
 )
+# Wie im Programm: die Kühlart des Werkzeugs im Magazin der Maschine (Spezifikation
+# Werkzeugverwaltung H5), sonst die der Bearbeitung.
+op_k = job.Operations.Group[0]
+w_k = js.werkzeug_von(op_k.ToolController, bibliothek)
+mag_k = wz.Magazin("Kühlung")
+mag_k.hinzufuegen(w_k).kuehlung = "innen"
+pruefe(eb._kuehlung_text(op_k, tr, op_k.ToolController, bibliothek, mag_k) == "innen", "innen")
+mag_k.eintraege[0].kuehlung = ""
+pruefe(eb._kuehlung_text(op_k, tr, op_k.ToolController, bibliothek, mag_k) == "außen", "wie Op.")
 job.Operations.Group[0].CoolantMode = "None"
 pruefe(b.werkstoff == "nicht eingetragen", f"Werkstoff: {b.werkstoff!r}")
 pruefe(

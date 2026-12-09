@@ -2968,6 +2968,10 @@ def programm(
                 # ihrem Antrieb und ihrer Drehzahl (spindel_an ist dann None); roh hieße es an der
                 # Drehmaschine: die Hauptspindel an.
                 continue
+            if im_messstopp and gross in ("M7", "M07", "M8", "M08"):
+                # … und die Kühlung auch, mit der Kühlart ihres Werkzeugs (H5) – das rohe M8 der
+                # Messstopp-Zeilen war die Kühlung aus dem Einrichtblatt des Jobs.
+                continue
             if im_messstopp and gross in ("M0", "M00"):
                 taster = _messen_saetze(s, gemessen, info, messungen + 1, korrigiert, abschnitte)
                 if taster:
