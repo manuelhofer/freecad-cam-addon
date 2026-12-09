@@ -120,6 +120,22 @@ def schritte(h):
     yield 500
     h.pruefe("M18 (C EIN)" in d.vorschau.toPlainText(), "geänderter Befehl nicht in der Vorschau")
     h.bild("2_fanuc_befehle", d)
+    # Je Kühlart ein Befehl an und aus (Spezifikation Werkzeugverwaltung H5): Fanuc kennt für innen
+    # und Luft keinen allgemeinen – die Felder leer, zum Eintragen.
+    kuehl = ("kuehlung_innen", "kuehlung_innen_aus", "kuehlung_luft", "kuehlung_luft_aus")
+    h.pruefe(set(kuehl) <= set(d.felder), f"Kühlfelder: {sorted(d.felder)}")
+    h.pruefe(
+        all(not d.felder[f][1].text() for f in kuehl),
+        f"Fanuc innen/Luft: {[d.felder[f][1].text() for f in kuehl]}",
+    )
+    feld_k = d.felder["kuehlung_innen"][1]
+    eltern = feld_k.parent()
+    while eltern is not None and not hasattr(eltern, "ensureWidgetVisible"):
+        eltern = eltern.parent()
+    if eltern is not None:
+        eltern.ensureWidgetVisible(feld_k)
+    yield 300
+    h.bild("2a_fanuc_kuehlung", d)
     # Die Programmnummer je Job: bei Fanuc ein Feld neben der Datei, „O1234“ im Kopf, am Job gemerkt.
     h.pruefe(d.feld_nummer.isVisible(), "Fanuc: kein Feld Programmnummer")
     d.feld_nummer.setValue(1234)

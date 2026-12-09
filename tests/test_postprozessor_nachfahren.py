@@ -100,7 +100,7 @@ def vorschubsaetze_job(abschnitte, info, spindel=None, werkzeuge=None):
                 )
             aus.append((name, pos["X"], pos["Y"], pos["Z"], *mitte, f, *rund.values()))
             if spindel is not None:
-                kuehl = abschnitt.kuehlung in ("Flood", "Mist")
+                kuehl = pp.kuehlart(abschnitt.kuehlung) in ("aussen", "nebel")
                 spindel.append((round(abschnitt.drehzahl), bool(abschnitt.rueckwaerts), kuehl))
             if werkzeuge is not None:
                 werkzeuge.append((int(abschnitt.werkzeug), g93))

@@ -121,6 +121,15 @@ class Steuerung:
     kuehlung_flut: str = "M8"
     kuehlung_nebel: str = "M7"
     kuehlung_aus: str = "M9"
+    # Kühlung innen (durch Spindel und Werkzeug) und Luft, wie das Werkzeug im Magazin beladen ist
+    # (Spezifikation Werkzeugverwaltung H5; Manuel, 2026-12-09: „im Postprozessor muss dann für
+    # die jeweilige Kühlart ein M-Befehl einstellbar sein und die Standard-M-Befehle vorbelegt“).
+    # Einen allgemeinen Befehl gibt es dafür nicht – leer, wo ihn der Hersteller festlegt (das
+    # Programm sagt es dann); aus leer: kuehlung_aus.
+    kuehlung_innen: str = ""
+    kuehlung_innen_aus: str = ""
+    kuehlung_luft: str = ""
+    kuehlung_luft_aus: str = ""
     # Beim Messstopp (W-010, W-023): die Tür auf vor dem Halt (M0) und zu nach dem Start – je
     # Steuerung und Maschine ihre eigenen Befehle (Manuel, 2026-10-17: „es geht um alle maschinen,
     # es muss variabel bleiben“); leer: nichts, der Bediener öffnet von Hand.
@@ -471,6 +480,10 @@ BEFEHLSFELDER = (
     "kuehlung_flut",
     "kuehlung_nebel",
     "kuehlung_aus",
+    "kuehlung_innen",
+    "kuehlung_innen_aus",
+    "kuehlung_luft",
+    "kuehlung_luft_aus",
     "tuer_auf",
     "tuer_zu",
     "meldung",
@@ -526,6 +539,30 @@ ZYKLUS_FELDER = {
     "G74": "gewinde",
 }
 GEWINDE = ("G84", "G74")  # Gewindebohren rechts, links
+# FreeCADs CoolantMode als Kühlart (werkzeuge.KUEHLARTEN).
+KUEHLART_AUS_CAM = {"None": "keine", "Flood": "aussen", "Mist": "nebel", "Air": "luft"}
+
+
+def kuehlart(wert):
+    """Die Kühlart eines Abschnitts – aus einer Kühlart oder FreeCADs CoolantMode; keine sonst."""
+    from . import werkzeuge as wz
+
+    wert = str(wert or "None")
+    return KUEHLART_AUS_CAM.get(wert, wert if wert in wz.KUEHLARTEN else "keine")
+
+
+def kuehlbefehle(s, art):
+    """(ein, aus) der Steuerung `s` für die Kühlart `art` – ("", "") ohne Kühlung; aus leer:
+    kuehlung_aus."""
+    ein, aus = {
+        "aussen": (s.kuehlung_flut, s.kuehlung_aus),
+        "nebel": (s.kuehlung_nebel, s.kuehlung_aus),
+        "innen": (s.kuehlung_innen, s.kuehlung_innen_aus),
+        "luft": (s.kuehlung_luft, s.kuehlung_luft_aus),
+    }.get(kuehlart(art), ("", ""))
+    return ein, (aus or s.kuehlung_aus) if ein else ""
+
+
 # Kühlung an und aus, wie FreeCAD (seit 1.1, Path/Op/Base.py) sie in die Bahn einer Operation mit
 # CoolantMode setzt: M8/M7 vor den ersten Vorschub, M9 nach den letzten. Das Programm schaltet die
 # Kühlung selbst (nach der Spindel an, am Ende aus, Haken „kuehlung“) und lässt sie dort weg.
@@ -1043,6 +1080,12 @@ STEUERUNGEN = {
         tcpm_aus="G49",
         tcpm_bei_null=True,
         g90_drehen=False,
+        # Kühlung durch die Spindel (Through-Spindle Coolant, TSC) M88/M89, die Luftdüse (Auto Air
+        # Jet) M83/M84 – Haas-Fräsen, Liste der M-Codes.
+        kuehlung_innen="M88",
+        kuehlung_innen_aus="M89",
+        kuehlung_luft="M83",
+        kuehlung_luft_aus="M84",
         # Drehmaschine: metrisch, ohne Schneidenradiuskorrektur und Zyklus, feste Drehzahl,
         # Vorschub je Minute – ohne G90 (Längsdrehzyklus) und G49.
         kopf_drehmaschine="%\nO{nummer:05d} {kommentar_name}\nG21 G40 G80 G97 G98",
@@ -1443,7 +1486,9 @@ class Abschnitt:
     werkzeug: int  # T-Nummer; 0: keins
     drehzahl: float
     rueckwaerts: bool  # Spindel links (M4)
-    kuehlung: str = "None"  # FreeCADs CoolantMode: None, Flood, Mist
+    # Die Kühlart (werkzeuge.KUEHLARTEN) – die des Werkzeugs im Magazin, sonst aus FreeCADs
+    # CoolantMode der Operation; auch dessen Werte (None, Flood, Mist) gelten (kuehlart).
+    kuehlung: str = "None"
     befehle: list = field(default_factory=list)
     werkzeugname: str = ""
     # 3+2: die Schwenkung des Jobs (schwenken.Schwenkung) – die Befehle in Koordinaten der Ebene.
@@ -1577,6 +1622,16 @@ def feld_text(feld):
         "kuehlung_flut": (tr("pp.feld.kuehlung_flut"), tr("pp.feld.kuehlung_flut.tooltip")),
         "kuehlung_nebel": (tr("pp.feld.kuehlung_nebel"), tr("pp.feld.kuehlung_nebel.tooltip")),
         "kuehlung_aus": (tr("pp.feld.kuehlung_aus"), tr("pp.feld.kuehlung_aus.tooltip")),
+        "kuehlung_innen": (tr("pp.feld.kuehlung_innen"), tr("pp.feld.kuehlung_innen.tooltip")),
+        "kuehlung_innen_aus": (
+            tr("pp.feld.kuehlung_innen_aus"),
+            tr("pp.feld.kuehlung_innen_aus.tooltip"),
+        ),
+        "kuehlung_luft": (tr("pp.feld.kuehlung_luft"), tr("pp.feld.kuehlung_luft.tooltip")),
+        "kuehlung_luft_aus": (
+            tr("pp.feld.kuehlung_luft_aus"),
+            tr("pp.feld.kuehlung_luft_aus.tooltip"),
+        ),
         "tuer_auf": (tr("pp.feld.tuer_auf"), tr("pp.feld.tuer_auf.tooltip")),
         "tuer_zu": (tr("pp.feld.tuer_zu"), tr("pp.feld.tuer_zu.tooltip")),
         "meldung": (tr("pp.feld.meldung"), tr("pp.feld.meldung.tooltip")),
@@ -2747,11 +2802,24 @@ def programm(
                     hinweis = tr("pp.hinweis.hochlauf_fehlt", maschine=info.name, steuerung=s.name)
                     if hinweis not in hinweise:
                         hinweise.append(hinweis)
-        kuehlung = {"Flood": s.kuehlung_flut, "Mist": s.kuehlung_nebel}.get(abschnitt.kuehlung)
-        if not s.kuehlung:
-            kuehlung = None
+        # Die Kühlart des Werkzeugs (H5): ihr Befehl an, am Ende der Bearbeitung ihr Befehl aus.
+        kuehlung, kuehlung_aus = kuehlbefehle(s, abschnitt.kuehlung) if s.kuehlung else ("", "")
+        art = kuehlart(abschnitt.kuehlung)
+        if s.kuehlung and not kuehlung and art in ("innen", "luft"):
+            from . import werkzeuge as wz
+
+            hinweis = tr(
+                "pp.hinweis.kuehlung_fehlt",
+                art=wz.kuehlart_text(art),
+                feld=feld_text("kuehlung_" + art)[0],
+                steuerung=s.name,
+            )
+            if hinweis not in hinweise:
+                hinweise.append(hinweis)
+                if s.kommentare:
+                    zeilen.append(_kommentar(s, hinweis))
         if kuehlung:
-            zeilen.append(kuehlung)
+            zeilen.extend(_zeilen(kuehlung))
         if transmit:
             if info.x_durchmesser and s.radius_ein:
                 zeilen.extend(_zeilen(s.radius_ein))  # unter TRANSMIT X im Radius, wie Y
@@ -3220,7 +3288,7 @@ def programm(
             if info.x_durchmesser and s.durchmesser_ein:
                 zeilen.extend(_zeilen(s.durchmesser_ein))
         if kuehlung:
-            zeilen.append(s.kuehlung_aus)
+            zeilen.extend(_zeilen(kuehlung_aus))
         if abschnitt.fest is not None:
             fest_stand = abschnitt.fest
     schon_aus = []  # die Zeilen „Spindel aus“ vom Ende der letzten Operation
@@ -3920,11 +3988,14 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
         richtung = str(getattr(tc, "SpindleDir", "Forward")) if tc is not None else "Forward"
         werkzeug = getattr(tc, "Tool", None) if tc is not None else None
         name_steuerung, ruesten_art, ruesten = "", "", ""
+        kuehlung = kuehlart(getattr(op, "CoolantMode", "None"))
         if magazin is not None and tc is not None and nummer:
             aus_verwaltung = js.werkzeug_von(tc, bibliothek)
             im = magazin.eintrag_von(aus_verwaltung) if aus_verwaltung is not None else None
             name_steuerung = im.name if im is not None else ""
             ruesten_art, ruesten = mg.ruesten(aus_verwaltung, magazin, nummer, revolver)
+            if im is not None and im.kuehlung:
+                kuehlung = im.kuehlung  # wie das Werkzeug beladen ist (H5)
         drehsinn = getattr(op, "Drehsinn", None)
         rundachse = str(getattr(op, "Rundachse", "") or "")
         rundum = vo.ist_rundum(op) and drehsinn in (1, -1) and rundachse
@@ -3943,7 +4014,7 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
                 nummer,
                 drehzahl if richtung != "None" else 0.0,
                 richtung == "Reverse",
-                str(getattr(op, "CoolantMode", "None")),
+                kuehlung,
                 befehle,
                 getattr(werkzeug, "Label", "") if werkzeug is not None else "",
                 schwenkung,

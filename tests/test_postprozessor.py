@@ -83,6 +83,40 @@ for kennung in ("linuxcnc", "haas", "fanuc", "siemens"):
         ohne_m8 = pp.programm([tasche], s12, pp.Maschineninfo("Fräse"), "I12").zeilen
         pruefe(z12 == ohne_m8, f"{kennung} {aenderung}: Kühlung aus der Bahn im Programm: {z12}")
         pruefe(z12.count("M8") == (0 if aenderung else 1), f"{kennung} {aenderung} M8: {z12}")
+# Die Kühlart des Werkzeugs, wie es im Magazin beladen ist (Spezifikation Werkzeugverwaltung H5;
+# Manuel, 2026-12-09: „für die jeweilige Kühlart ein M-Befehl einstellbar … und die Standard-M-Befehle
+# vorbelegt“): Haas innen M88/M89, Luft M83/M84; LinuxCNC kennt dafür keinen – nichts im Programm,
+# ein Satz im Fenster; ein eigener Befehl gilt, „aus“ leer heißt M9. FreeCADs CoolantMode gilt weiter.
+pruefe(
+    [pp.kuehlart(k) for k in ("Flood", "Mist", "None", "innen", "Wasser", "")]
+    == ["aussen", "nebel", "keine", "innen", "keine", "keine"],
+    "Kühlart aus CoolantMode",
+)
+
+
+def mit_kuehlung(art, kennung, aenderung=None):
+    a = dataclasses.replace(tasche, kuehlung=art)
+    return pp.programm([a], pp.steuerung(kennung, aenderung), pp.Maschineninfo("Fräse"), "K")
+
+
+z_k = mit_kuehlung("innen", "haas").zeilen
+pruefe("M88" in z_k and z_k.index("M88") < z_k.index("(Tasche)"), f"Haas innen an: {z_k}")
+bogen = next(i for i, x in enumerate(z_k) if x.startswith("G2 "))
+pruefe("M89" in z_k and z_k.index("M89") > bogen, f"Haas innen aus: {z_k}")
+z_k = mit_kuehlung("luft", "haas").zeilen
+pruefe("M83" in z_k and "M84" in z_k and "M8" not in z_k, f"Haas Luft: {z_k}")
+p_k = mit_kuehlung("innen", "linuxcnc")
+pruefe(
+    not any(x in p_k.zeilen for x in ("M7", "M8", "M88"))
+    and any("Kühlung innen" in h for h in p_k.hinweise),
+    f"LinuxCNC innen: {p_k.zeilen} {p_k.hinweise}",
+)
+z_k = mit_kuehlung("innen", "linuxcnc", {"kuehlung_innen": "M50"}).zeilen
+pruefe("M50" in z_k and z_k.count("M9") == 2, f"eigener Befehl innen, aus M9: {z_k}")
+z_k = mit_kuehlung("keine", "haas").zeilen
+pruefe(not any(x in z_k for x in ("M8", "M88", "M83")), f"keine: {z_k}")
+z_k = mit_kuehlung("innen", "haas", {"kuehlung": False}).zeilen
+pruefe("M88" not in z_k and "M89" not in z_k, f"ohne Haken: {z_k}")
 # Nach dem Werkzeugwechsel oben erst X/Y, dann Z (GitHub-Issue 6, 2026-11-17: „Werkzeug führt eine
 # Bewegung in Z aus und danach in der X-Y-Ebene … Gefahr, dass das in Z zugestellte Werkzeug mit
 # Messeinrichtungen oder Aufspannungsteilen kollidiert“ – im Programm stand „G53 G0 Z380 / T1 M6 /
@@ -560,6 +594,16 @@ op = vo.lege_an(job, tc, achse, zustellung=2.0, steigung=4.8, aufmass=0.3)
 doc.recompute()
 teile = pp.abschnitte(job)
 pruefe(len(teile) == 1 and teile[0].werkzeug == 1, f"Abschnitte: {[a.name for a in teile]}")
+# Die Kühlart kommt aus dem Magazin, wo das Werkzeug beladen ist (H5); ohne Eintrag oder mit
+# „wie an der Bearbeitung“ aus FreeCADs CoolantMode der Operation.
+pruefe(teile[0].kuehlung == pp.kuehlart(op.CoolantMode), f"ohne Magazin: {teile[0].kuehlung}")
+magazin_k = wz.Magazin("Kühlung")
+magazin_k.hinzufuegen(schaft).kuehlung = "innen"
+mit_mag = pp._abschnitte_des_jobs(job, None, wz.Bibliothek([schaft]), magazin_k)
+pruefe(mit_mag[0].kuehlung == "innen", f"aus dem Magazin: {mit_mag[0].kuehlung}")
+magazin_k.eintraege[0].kuehlung = ""
+mit_mag = pp._abschnitte_des_jobs(job, None, wz.Bibliothek([schaft]), magazin_k)
+pruefe(mit_mag[0].kuehlung == pp.kuehlart(op.CoolantMode), f"wie Operation: {mit_mag[0].kuehlung}")
 p_job = pp.programm(teile, pp.steuerung("siemens"), dreh, job.Label)
 saetze_g93 = [x for x in p_job.zeilen if x.startswith("G1") and "C4=" in x]
 pruefe(saetze_g93 and all(" F" in x for x in saetze_g93), "G93-Sätze ohne F oder ohne C4")

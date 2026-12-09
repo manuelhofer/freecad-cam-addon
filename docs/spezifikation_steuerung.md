@@ -1021,3 +1021,27 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
   1 268 auf etwa 540 Sätze; Klartext kennt die Schraubenlinie nur mit gleichem Abstand von Anfang
   und Ende. Die Zacken aus dem Raster an der Wand (3D-Schruppen, Räumen in engen Taschen) glättet
   das nicht – das gehört in die Bahn, nicht ins Programm.
+
+## 35. Kühlart je Werkzeug (P-2026-12-09-04; Werkzeugverwaltung H5)
+
+Manuel, 2026-12-09, nach GitHub-Issue 12: „Und im Postprozessor muss dann für die jeweilige
+Kühlart ein M-Befehl einstellbar sein und die Standard-M-Befehle, die es so gibt, vorbelegt sein.“
+
+- **Kühlart eines Abschnitts** (`Abschnitt.kuehlung`, `kuehlart`): die des Werkzeugs im Magazin der
+  Maschine des Jobs (`MagazinEintrag.kuehlung`); ohne Magazin, ohne Eintrag oder mit „wie an der
+  Bearbeitung“ aus FreeCADs `CoolantMode` der Operation (None → keine, Flood → außen, Mist →
+  Nebel). Von Hand gebaute Abschnitte dürfen weiter die CAM-Werte tragen.
+- **Befehle je Art** (`kuehlbefehle`, Gruppe „Spindel und Kühlung“, alle unter dem Haken
+  „Kühlung“): außen `kuehlung_flut` (M8), Nebel `kuehlung_nebel` (M7), beide aus `kuehlung_aus`
+  (M9); neu innen `kuehlung_innen`/`kuehlung_innen_aus` und Luft `kuehlung_luft`/`kuehlung_luft_aus`.
+  Vorbelegt nur, wo es einen festen Befehl gibt: Haas innen M88/M89 (Through-Spindle Coolant), Luft
+  M83/M84 (Auto Air Jet). Sonst leer – innen und Luft legt der Maschinenhersteller fest. Ein leerer
+  Aus-Befehl heißt `kuehlung_aus`.
+- **Fehlt der Befehl** für innen oder Luft: Das Programm schaltet diese Kühlung nicht, sagt es einmal
+  im Fenster und als Kommentar (`pp.hinweis.kuehlung_fehlt`) – mit dem Feld, in das er gehört.
+- **Ein, aus:** an wie bisher nach der Spindel, aus am Ende der Bearbeitung mit dem Aus-Befehl ihrer
+  Art; das feste Ende „M5 M9 M30“ bleibt.
+- **Geprüft:** `test_postprozessor` (Haas innen und Luft, LinuxCNC ohne Befehl mit Satz, eigener
+  Befehl mit M9 als Aus, keine, ohne Haken, Kühlart aus dem Magazin und „wie an der Bearbeitung“
+  am echten Job), `szenario_programm` (Felder bei Fanuc leer, Bild).
+

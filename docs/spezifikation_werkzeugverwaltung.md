@@ -604,6 +604,8 @@ Grundloch, dann ebenenweise mit voller Schneidenlänge).
      Maschine nachzusehen und einzutragen ist. Die Kühlart eines Abschnitts: die des Werkzeugs im
      Magazin der Maschine, sonst die der Bearbeitung.
    - **Gebaut Schritt 1** (P-2026-12-09-03, 0.441.0): Modell, Vorbelegung, Spalte.
+   - **Gebaut Schritt 2** (P-2026-12-09-04, 0.442.0): das Programm schreibt den Befehl der Kühlart –
+     Spezifikation Steuerung, Abschnitt 35.
 
 ## 11. Entscheidungen (Claude, zur Besprechung)
 
