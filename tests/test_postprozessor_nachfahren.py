@@ -184,13 +184,17 @@ def vorschubsaetze_programm(text, siemens=False, spindel=None, werkzeuge=None):
 
 def eilgaenge_job(abschnitte, info):
     """[(X, Y, Z, A, B, C)] der Eilgänge im Job, die etwas fahren – ohne den Zug nach oben nach
-    einem Messstopp (dort fährt der Postprozessor zum Wechselpunkt)."""
+    einem Messstopp (dort fährt der Postprozessor zum Wechselpunkt) und ohne das „G0 Z“ allein am
+    Anfang einer Operation, die von oben kommt: Nach einem Werkzeugwechsel fährt das Programm
+    erst X/Y, dann Z (postprozessor._erst_ueber_den_punkt, GitHub-Issue 6) – Z an der alten
+    Stelle gibt es dann nicht."""
     aus = []
     pos = {"X": None, "Y": None, "Z": None}
     rund = dict.fromkeys(RUND)
     for abschnitt in abschnitte:
         umdrehen = pp._rund_umdrehen(abschnitt, info)
         nach_messstopp = False
+        erste = abschnitt.von_oben
         for befehl in abschnitt.befehle:
             name, werte = (befehl.Name, befehl.Parameters) if hasattr(befehl, "Name") else befehl
             if name == ms.KOMMENTAR:
@@ -207,7 +211,8 @@ def eilgaenge_job(abschnitte, info):
             for a in RUND:
                 if a in werte:
                     rund[a] = -float(werte[a]) if a in umdrehen else float(werte[a])
-            if name != "G0" or None in pos.values():
+            nur_z, erste = erste and name == "G0" and set(werte) <= {"Z", "F"}, False
+            if name != "G0" or None in pos.values() or nur_z:
                 continue
             if nach_messstopp and set(werte) <= {"Z", "F"}:
                 nach_messstopp = False

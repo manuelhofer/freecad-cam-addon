@@ -116,6 +116,26 @@ for kennung in ("fanuc", "haas", "linuxcnc", "siemens"):
         and " X" not in fahrt[1],
         f"{kennung} ohne Wechselpunkt: erst X/Y, dann Z: {fahrt[:3]}",
     )
+# Aus einem echten Job (Issue 6, 2026-12-09: „der Fehler ist hier immer noch vorhanden“): Die Fälle
+# oben bauen ihren Abschnitt von Hand mit von_oben=True; abschnitte() setzte es für keine
+# 3-Achs-Operation (sie galt als Stirnseite). Die Platte mit Planfräsen und Kontur auf der Fräse.
+platte = FreeCAD.openDocument(os.path.join(ADDON, "beispiele", "platte_zapfen_tasche.FCStd"))
+teile_platte = pp.abschnitte(next(o for o in platte.Objects if hasattr(o, "Operations")))
+pruefe(all(a.von_oben for a in teile_platte), f"von oben: {[a.von_oben for a in teile_platte]}")
+for info_i6 in (pp.Maschineninfo("Fräse"), hoch):
+    for kennung in ("fanuc", "haas", "linuxcnc", "siemens"):
+        z6 = pp.programm(teile_platte, pp.steuerung(kennung), info_i6, "Platte").zeilen
+        m6 = next(i for i, x in enumerate(z6) if "M6" in x.split())
+        fahrt = [x for x in z6[m6:] if x.startswith("G0 ") and "G53" not in x and "SUPA" not in x]
+        pruefe(
+            len(fahrt) >= 2
+            and " X" in fahrt[0]
+            and " Z" not in fahrt[0]
+            and " Z" in fahrt[1]
+            and " X" not in fahrt[1],
+            f"Platte {kennung}, Wechselpunkt {info_i6.wechselpunkt}: erst X/Y, dann Z: {fahrt[:3]}",
+        )
+FreeCAD.closeDocument(platte.Name)
 ohne = pp.programm([tasche], pp.steuerung("linuxcnc"), None, "Platte")
 pruefe(ohne.hinweise and "Ohne Maschine" in ohne.hinweise[0], f"ohne Maschine: {ohne.hinweise}")
 # Die Werkzeuglänge (P-2026-10-04-51): Der Kopf hebt sie mit G49 auf – nach dem Wechsel schaltet

@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-09-01 Issue 6: „erst X/Y, dann Z“ greift jetzt auch in echten Jobs (0.440.2)
+
+- GitHub-Issue 6, Kommentar des Melders vom 2026-12-09 mit 0.440.1: „der Fehler ist hier immer noch vorhanden“ (Zip mit Testteil und Beispielfräse – aus dieser Sitzung nicht ladbar, die Sitzung erreicht nur die Repository-Endpunkte von GitHub).
+- Ursache: `abschnitte()` setzte `von_oben` nur mit `not stirn`, und `stirnseite.ist_stirn` gilt für jede Bahn ohne Rundachse – also für jede gewöhnliche 3-Achs-Operation. Damit kam „von oben“ aus keinem echten Job, und die Umstellung aus P-2026-11-28-17 und P-2026-12-04-02 griff nie. Die Prüffälle dazu bauten ihren Abschnitt von Hand mit `von_oben=True` und trafen diesen Weg nicht.
+- Gefunden mit einer Sonde über alle Beispiele, jede G-Code-Steuerung, mit und ohne Wechselpunkt: Z vor X/Y nach dem Wechsel an der „Platte mit Zapfen und Tasche“ (Planfräsen, Kontur) in jeder Steuerung; nach der Korrektur an keinem Beispiel mehr.
+- Geändert (postprozessor): `von_oben` ohne `not stirn`; ob die Stirnseite wirklich umgerechnet wird (nur mit einer Spindel-C-Achse, `info.stirn`), entscheidet `erst_oben` im Programm. `test_postprozessor`: ein Fall aus dem echten Job (Platte, Fanuc, Haas, LinuxCNC, Siemens, mit und ohne Wechselpunkt) – rot ohne die Korrektur („von oben: [False, False, False]“). `test_postprozessor_nachfahren`: Das „G0 Z“ allein am Anfang einer Operation von oben gibt es im Programm nicht mehr an der alten Stelle – nicht mehr als Eilgang erwartet.
+- Offen: Die Abfahrt in „Auf der Maschine prüfen“ (`abfahren._von_oben`) fährt eine 3-Achs-Operation weiter „erst Z, dann X/Y“ – geprüft wird dort also noch die alte Reihenfolge. Eigener Patch.
+- Geprüft: test_postprozessor in 1.1.3 (conda-forge hat kein 1.1.4) und 26.3 – grün, ohne die Korrektur rot; Sonde über alle Beispiele im Wochen-Build. test_postprozessor_nachfahren in 1.1.3: Nachtrag folgt.
+
 ## P-2026-12-04-02 Issue 6: nach dem Werkzeugwechsel erst X/Y, dann Z – auch ohne Wechselpunkt (0.440.1)
 
 - GitHub-Issue 6, Kommentar des Melders vom 2026-11-30 auf dem geschlossenen Issue: „Problem besteht weiterhin.“ Im Bild (0.436.1, Haas, Maschine „3-Achs-Fräse“): „T1 M6 / M3 S4775 / G0 G43 H1 Z6.000 / G0 X16.957 Y-11.000“ – kein Satz zum Wechselpunkt davor. Die Korrektur aus P-2026-11-28-17 galt nur mit Wechselpunkt (Z in MKS) an der Maschine; ohne ihn blieb „erst Z, dann X/Y“. Der Kommentar lag vier Tage, weil das Issue als geschlossen in der Liste stand (gefunden bei Manuels „schau mal, ob es was Neues gibt“, 2026-12-04).

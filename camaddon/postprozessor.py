@@ -2770,7 +2770,14 @@ def programm(
         gemessen = None  # (messen.Merkmal, Toleranz) aus seiner Zeile „(MESSEN …)“
         korrigiert = None  # die Werkzeugnummer, deren Radius der Messzyklus korrigiert („KORR…“)
         im_messstopp = bool(abschnitt.messstopp)  # … und sein Halt (M0): Tür auf und zu
-        erst_oben = gewechselt and abschnitt.von_oben and not info.drehmaschine
+        # An der Stirnseite der Drehmaschine rechnet das Programm die Bahn erst um (stirnseite):
+        # dort nicht umstellen. Auf der Fräse gibt es diese Umrechnung nicht (info.stirn None).
+        erst_oben = (
+            gewechselt
+            and abschnitt.von_oben
+            and not info.drehmaschine
+            and not (abschnitt.stirn and info.stirn is not None)
+        )
         if erst_oben:
             # Nach jedem Werkzeugwechsel erst X/Y, dann Z – auch ohne Wechselpunkt an der Maschine
             # (GitHub-Issue 6, 2026-11-30: „Problem besteht weiterhin“ – seine Fräse hatte keinen).
@@ -3947,10 +3954,13 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
                 # Auch jede gewöhnliche Fräsoperation (GitHub-Issue 6, 2026-11-17: nach dem Wechsel
                 # ging Z auf 3 mm über das Teil, dann erst X/Y – quer über Spannmittel und
                 # Messeinrichtung); nicht in einer geschwenkten Ebene, die stellt sich erst ein.
+                # Ohne „not stirn“ (Issue 6, 2026-12-09: „der Fehler ist hier immer noch
+                # vorhanden“): ist_stirn gilt für jede Bahn ohne Rundachse, also für jede
+                # 3-Achs-Operation – so kam „von oben“ aus einem echten Job nie. Ob die Stirnseite
+                # wirklich umgerechnet wird, weiß erst das Programm (erst_oben, info.stirn).
                 von_oben=bool(
                     schwenkung is None
                     and fest is None
-                    and not stirn
                     and (not vo.ist_rundum(op) or not vo.schwenk(op))
                 ),
                 mantel=mantel,
