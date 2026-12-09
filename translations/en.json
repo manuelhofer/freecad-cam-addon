@@ -2241,6 +2241,8 @@
     "ba.schritt.aufspannung": "Setup",
     "ba.schritt.was": "What comes off?",
     "ba.schritt.einstellungen": "Settings",
+    "ba.kuehlung": "Coolant",
+    "ba.kuehlung.tooltip": "How the cutter is cooled in this job – the program switches on the command entered under “Write program” for this coolant type. Default: as loaded in the machine's magazine, otherwise flood (through-spindle for a tool with internal coolant). Can be changed later in the “Tool loading” window.",
     "ba.einstellungen.leer": "No strategy is ticked in step 2.",
     "ba.fraeser.anderer": "Another cutter … (tool manager)",
     "ba.weiter": "Next →",

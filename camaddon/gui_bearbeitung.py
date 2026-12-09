@@ -57,6 +57,7 @@ from . import hoehenfeld as hf
 from . import job_schnittwerte as js
 from . import kontur as ko
 from . import kontur_bahn as kb
+from . import kuehlung as kl
 from . import magazin as mg
 from . import maschinenspeicher as msp
 from . import materialstand as mst
@@ -6089,6 +6090,13 @@ class _Block:
         self.reihen.reihe(tr("va.einsatz"), strategie.einsatz_tooltip(), self.wahl_einsatz)
         self.schnittwerte = _grau()
         self.reihen.ganz(self.schnittwerte)
+        # Die Kühlart des Fräsers in diesem Job (kuehlung): zuerst die Vorgabe – wie im Magazin
+        # beladen, sonst außen (Manuel, 2026-12-09: „Ja, Vorgabe außen, bau das so“).
+        self.wahl_kuehlung = QtGui.QComboBox()
+        self.wahl_kuehlung.addItem(tr("bs.kuehlung.vorgabe", art=wz.kuehlart_text("aussen")), "")
+        for art in wz.KUEHLARTEN:
+            self.wahl_kuehlung.addItem(wz.kuehlart_text(art), art)
+        self.reihen.reihe(tr("ba.kuehlung"), tr("ba.kuehlung.tooltip"), self.wahl_kuehlung)
         # Steht der Fräser nicht im Magazin der Maschine (W-002 Stufe H2, E3 a): gelb, was das
         # heißt, und ein Knopf, der ihn dort einträgt.
         self.magazin_zeile = QtGui.QWidget()
@@ -6601,9 +6609,25 @@ class _Block:
         self.panel.werkzeugverwaltung()
         return True
 
+    def kuehlung(self):
+        """Die gewählte Kühlart (werkzeuge.KUEHLARTEN); "" die Vorgabe."""
+        return self.wahl_kuehlung.currentData() or ""
+
+    def kuehlung_zeigen(self):
+        """„Vorgabe: …“ nach dem gewählten Fräser (wie im Magazin beladen, sonst außen); beim
+        Ändern die Kühlart, die am Werkzeug im Job gewählt ist."""
+        art = kl.vorgabe(None, self.panel.bibliothek, self.panel.magazin(), self.fraeser())
+        self.wahl_kuehlung.setItemText(0, tr("bs.kuehlung.vorgabe", art=wz.kuehlart_text(art)))
+        if self.tc_vorher is not None and not getattr(self, "_kuehlung_gesetzt", False):
+            self._kuehlung_gesetzt = True
+            gewaehlt = kl.gewaehlt(self.tc_vorher)
+            index = self.wahl_kuehlung.findData(gewaehlt) if gewaehlt else 0
+            self.wahl_kuehlung.setCurrentIndex(max(index, 0))
+
     def _fraeser_gewaehlt(self):
         if self.anderer_fraeser(self.wahl_fraeser.currentIndex()):
             return
+        self.kuehlung_zeigen()
         if not self.panel._fuellt:
             self._fraeser_stand = self.wahl_fraeser.currentIndex()
         self.haken_pruefen()
@@ -16920,24 +16944,27 @@ class BearbeitungPanel:
                 # und Nut T3 je einen „T3 VHM 6 – Schruppen“ an).
                 controller = {}
 
-                def controller_fuer(werkzeug, einsatz):
+                def controller_fuer(werkzeug, einsatz, kuehlung=""):
                     schluessel = (
                         getattr(werkzeug, "kennung", None),
                         getattr(werkzeug, "magazin_nummer", None),  # sein Platz (je_platz)
                         repr(einsatz),
                         self.werkstoff(),
+                        kuehlung,  # eine andere Kühlart: ein eigener Controller
                     )
                     tc = controller.get(schluessel)
                     if tc is None:
                         tc = js.controller_ohne_transaktion(
                             self.doc, self.job, werkzeug, einsatz, self.werkstoff()
                         )
+                        if kuehlung:
+                            kl.setze([tc], kuehlung)
                         if schluessel[0] is not None:
                             controller[schluessel] = tc
                     return tc
 
                 for block in aktive:
-                    tc = controller_fuer(block.fraeser(), block.einsatz())
+                    tc = controller_fuer(block.fraeser(), block.einsatz(), block.kuehlung())
                     flaechen = self._flaechen(block, form)
                     werte = dict(block.werte(), **(self._zusatz(block, form) or {}))
                     werte["eintauchwinkel"] = _eintauchwinkel(block.fraeser())
@@ -17382,6 +17409,8 @@ class BearbeitungPanel:
                 tc = js.controller_fuer(
                     self.doc, self.job, block.fraeser(), block.einsatz(), self.werkstoff(), op
                 )
+                if block.kuehlung() or kl.gewaehlt(tc):
+                    kl.setze([tc], block.kuehlung())  # die Kühlart am Werkzeug im Job
                 block.s.aendere(op, tc, werte, flaechen)
                 au.setze(op, werte.get("aufloesung", 0.0))
                 frei = bisher is not None and not js.operationen_mit(bisher, self.job)

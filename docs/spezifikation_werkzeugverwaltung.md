@@ -621,6 +621,10 @@ Grundloch, dann ebenenweise mit voller Schneidenlänge).
      **Gebaut** (P-2026-12-09-08, 0.443.1): Fenster „Bestückung“ – Abschnitt „Kühlung je Werkzeug“,
      je Werkzeug des Jobs eine Auswahl, zuerst „Vorgabe: …“ (ein alter Controller: „wie an der
      Bearbeitung“), auch an der Fräse ohne Revolver; ein Schritt Rückgängig.
+     **Gebaut** (P-2026-12-09-09, 0.443.2): Assistent „Bearbeitung“ – je Block unter „Einsatz“ die
+     Zeile „Kühlung“ (zuerst „Vorgabe: …“ nach dem gewählten Fräser); beim Anlegen am Controller,
+     eine andere Kühlart gibt einen eigenen Controller; beim Ändern vorbelegt mit der am Werkzeug
+     im Job gewählten.
 
 ## 11. Entscheidungen (Claude, zur Besprechung)
 

@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-09-09 Assistent „Bearbeitung“: Kühlung neben dem Fräser (0.443.2)
+
+- Manuel, 2026-12-09: „Ja, Vorgabe außen, bau das so“ – der zweite Ort der Wahl: im Assistenten neben dem Werkzeug.
+- Geändert: `gui_bearbeitung` – je Block unter „Einsatz“ die Zeile „Kühlung“: zuerst „Vorgabe: …“ (nach dem gewählten Fräser wie im Magazin beladen, sonst außen; `kuehlung.vorgabe`), dann keine, außen, innen, Luft, Nebel. Anlegen: die Kühlart kommt in den Schlüssel der gemeinsamen Controller (sonst teilten sich zwei Blöcke mit verschiedener Kühlung einen) und an den neuen Controller (`kuehlung.setze`). Ändern: vorbelegt mit der am Werkzeug im Job gewählten; geschrieben nur, wenn eine gewählt ist oder war – ein alter Controller bleibt sonst, wie er ist.
+- Akzeptanz: Block mit „Bearbeitung“ öffnen, Planfräsen → unter „Einsatz“ steht „Kühlung: Vorgabe: außen …“; „Nebel“ gewählt und angelegt → im Fenster „Bestückung“ steht beim Fräser „Nebel“, das Programm schreibt `M7`.
+- Geprüft in 26.3: szenario_magazin_bearbeitung (Vorgabe „außen“, Nebel gewählt → am Controller; Bild „2_uebernommen“), szenario_bearbeitung (mit Ändern), test_sprache.
+
 ## P-2026-12-09-08 Fenster „Bestückung“: Kühlung je Werkzeug (0.443.1)
 
 - Manuel, 2026-12-09: „Ja, Vorgabe außen, bau das so“ – gewählt wird die Kühlart im Fenster „Bestückung“ und im Assistenten neben dem Werkzeug (dieser Patch: Bestückung).

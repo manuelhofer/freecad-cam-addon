@@ -116,6 +116,11 @@ def schritte(h):
     )
     zeile = plan.wahl_fraeser.currentText()
     h.pruefe(zeile.startswith("T1  VHM 12"), f"Zeile nach dem Übernehmen: {zeile!r}")
+    # Die Kühlung neben dem Fräser (P-2026-12-09-09; Manuel: „Ja, Vorgabe außen, bau das so“):
+    # zuerst die Vorgabe – der VHM 12 kam mit außen ins Magazin; gewählt wird Nebel.
+    vorgabe = plan.wahl_kuehlung.itemText(0)
+    h.pruefe(vorgabe.startswith("Vorgabe: außen"), f"Kühlung, Vorgabe: {vorgabe!r}")
+    plan.wahl_kuehlung.setCurrentIndex(plan.wahl_kuehlung.findData("nebel"))
     h.bild("2_uebernommen", panel.form)
 
     # Anlegen: Der Controller ruft den VHM 12 als T1 auf – die Nummer aus dem Magazin.
@@ -128,6 +133,14 @@ def schritte(h):
         if js.werkzeug_von(tc, wz.Bibliothek.laden()) is not None
     }
     h.pruefe(nummern.get(vhm12.kennung) == 1, f"Nummern im Job: {nummern}")
+    from camaddon import kuehlung as kl
+
+    nebel = [
+        kl.gewaehlt(tc)
+        for tc in job.Tools.Group
+        if (js.werkzeug_von(tc, wz.Bibliothek.laden()) or vhm10).kennung == vhm12.kennung
+    ]
+    h.pruefe(nebel == ["nebel"], f"Kühlung am Werkzeug im Job: {nebel}")
 
     # --- Die Rüstliste (Stufe H3): An der Steuerung heißt der VHM 12 jetzt T8 -----------------
     bibliothek = wz.Bibliothek.laden()
