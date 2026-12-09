@@ -609,6 +609,15 @@ Grundloch, dann ebenenweise mit voller Schneidenlänge).
    - **Gebaut Schritt 3** (P-2026-12-09-05, 0.442.1): Das Einrichtblatt nennt dieselbe Kühlart wie
      das Programm (außen, innen, Luft, Nebel; vorher „Flut“), und nach einem Messstopp schaltet die
      nächste Bearbeitung ihre Kühlart selbst ein – das rohe M8 der Messstopp-Zeilen fällt weg.
+   - **Auch ohne Magazin** (Manuel, 2026-12-09: „Aber ist nicht immer ein Magazin vorhanden …
+     irgendein Werkzeug und irgendein Halter ist doch so oder so vorhanden??“ – ein Magazin gibt es
+     nur, wenn jemand eins anlegt; Hamsterberg aus Issue 12 hat keins. Dann: „Ja, Vorgabe außen,
+     bau das so“): Die Kühlart steht auch am Werkzeug im Job, seinem Werkzeug-Controller
+     (`kuehlung.EIGENSCHAFT`). Es gilt (`kuehlung.kuehlart`): am Werkzeug im Job gewählt, sonst wie
+     im Magazin beladen, sonst außen (innen bei Innenkühlung). Ein Controller von vor 0.443 – ohne
+     die Eigenschaft – nimmt statt der Vorgabe den CoolantMode der Operation; alte Jobs bleiben,
+     wie sie waren. Gewählt wird im Fenster „Bestückung“ und im Assistenten neben dem Werkzeug.
+     **Gebaut** (P-2026-12-09-07, 0.443.0): Modell, Vorgabe, Programm und Einrichtblatt.
 
 ## 11. Entscheidungen (Claude, zur Besprechung)
 

@@ -616,6 +616,7 @@
     "kuehlart.innen": "through-spindle",
     "kuehlart.luft": "air",
     "kuehlart.nebel": "mist (minimum quantity)",
+    "kuehl.eigenschaft": "The coolant type of this tool in the job (flood, through-spindle, air, mist, none) – empty: as loaded in the machine's magazine, otherwise flood. Chosen in the “Tool loading” window.",
     "mg.dazu": "Add tool",
     "mg.dazu.tooltip": "A row with the next tool that is not yet in the magazine and the next free T number – choose the tool in the row.",
     "mg.entfernen": "Remove",

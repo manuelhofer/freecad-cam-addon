@@ -664,6 +664,9 @@ def controller_ohne_transaktion(dokument, job, werkzeug, einsatz, werkstoff="", 
     job.Proxy.addToolController(tc)
     _setze_werte(tc, werkzeug, einsatz, werkstoff)
     _setze_drehrichtung(tc, werkzeug)
+    from . import kuehlung as kl
+
+    kl.vorgabe_setzen(tc)  # die Kühlart: Vorgabe – aus dem Magazin, sonst außen (Issue 12)
     return tc
 
 

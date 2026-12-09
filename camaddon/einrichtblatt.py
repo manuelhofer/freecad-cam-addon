@@ -242,17 +242,10 @@ def _werkstoff_text(job, bibliothek, tr):
 
 
 def _kuehlung_text(op, tr, tc=None, bibliothek=None, magazin=None):
-    """Die Kühlung der Bearbeitung in Worten – wie im Programm: die Kühlart ihres Werkzeugs im
-    Magazin der Maschine (Spezifikation Werkzeugverwaltung H5), sonst FreeCADs CoolantMode; ""
-    ohne."""
-    from . import job_schnittwerte as js
-    from . import postprozessor as pp
+    """Die Kühlung der Bearbeitung in Worten – wie im Programm (kuehlung.kuehlart); "" ohne."""
+    from . import kuehlung as kl
 
-    art = pp.kuehlart(getattr(op, "CoolantMode", "None"))
-    werkzeug = js.werkzeug_von(tc, bibliothek) if tc is not None and bibliothek else None
-    eintrag = magazin.eintrag_von(werkzeug) if magazin is not None and werkzeug else None
-    if eintrag is not None and eintrag.kuehlung:
-        art = eintrag.kuehlung
+    art = kl.kuehlart(op, tc, bibliothek, magazin)
     texte = {
         "aussen": tr("eb.kuehlung.aussen"),
         "innen": tr("eb.kuehlung.innen"),

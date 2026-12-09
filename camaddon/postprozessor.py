@@ -539,16 +539,14 @@ ZYKLUS_FELDER = {
     "G74": "gewinde",
 }
 GEWINDE = ("G84", "G74")  # Gewindebohren rechts, links
-# FreeCADs CoolantMode als Kühlart (werkzeuge.KUEHLARTEN).
-KUEHLART_AUS_CAM = {"None": "keine", "Flood": "aussen", "Mist": "nebel", "Air": "luft"}
 
 
 def kuehlart(wert):
-    """Die Kühlart eines Abschnitts – aus einer Kühlart oder FreeCADs CoolantMode; keine sonst."""
-    from . import werkzeuge as wz
+    """Die Kühlart eines Abschnitts – aus einer Kühlart oder FreeCADs CoolantMode; keine sonst
+    (kuehlung.aus_wert)."""
+    from . import kuehlung as kl
 
-    wert = str(wert or "None")
-    return KUEHLART_AUS_CAM.get(wert, wert if wert in wz.KUEHLARTEN else "keine")
+    return kl.aus_wert(wert)
 
 
 def kuehlbefehle(s, art):
@@ -3864,6 +3862,7 @@ def abschnitte(job, maschine=None, mit_ebenen=True):
 
 def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False):
     from . import job_schnittwerte as js
+    from . import kuehlung as kl
     from . import magazin as mg
     from . import maschinenzugang as mz
     from . import reichweite as rw
@@ -3992,14 +3991,14 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
         richtung = str(getattr(tc, "SpindleDir", "Forward")) if tc is not None else "Forward"
         werkzeug = getattr(tc, "Tool", None) if tc is not None else None
         name_steuerung, ruesten_art, ruesten = "", "", ""
-        kuehlung = kuehlart(getattr(op, "CoolantMode", "None"))
+        # Die Kühlart (kuehlung.kuehlart): am Werkzeug im Job gewählt, sonst wie im Magazin
+        # beladen, sonst außen – alte Controller wie an der Operation.
+        kuehlung = kl.kuehlart(op, tc, bibliothek, magazin)
         if magazin is not None and tc is not None and nummer:
             aus_verwaltung = js.werkzeug_von(tc, bibliothek)
             im = magazin.eintrag_von(aus_verwaltung) if aus_verwaltung is not None else None
             name_steuerung = im.name if im is not None else ""
             ruesten_art, ruesten = mg.ruesten(aus_verwaltung, magazin, nummer, revolver)
-            if im is not None and im.kuehlung:
-                kuehlung = im.kuehlung  # wie das Werkzeug beladen ist (H5)
         drehsinn = getattr(op, "Drehsinn", None)
         rundachse = str(getattr(op, "Rundachse", "") or "")
         rundum = vo.ist_rundum(op) and drehsinn in (1, -1) and rundachse

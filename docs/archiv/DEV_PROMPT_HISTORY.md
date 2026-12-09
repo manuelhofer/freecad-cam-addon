@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-09-07 Kühlart am Werkzeug im Job, Vorgabe außen – auch ohne Magazin (0.443.0)
+
+- Manuel, 2026-12-09: „Aber ist nicht immer ein Magazin vorhanden irgen ein Werkzeug und irgend ein Halter ist doch so oder so vorhanden??“ – Nein: Ein Magazin entsteht nur über „Magazine … → Neu“. Hamsterberg (Issue 12) hat keins – in seinem Programmkopf steht kein „beladen auf P1“ –, die Spalte aus P-2026-12-09-03 erreichte ihn also nicht. Vorschlag: die Kühlart auch am Werkzeug-Controller, Vorgabe ohne Magazin außen. Manuel: „Ja, Vorgabe außen, bau das so“.
+- Neu `camaddon/kuehlung.py`: `kuehlart(op, tc, bibliothek, magazin)` – am Werkzeug im Job gewählt (Eigenschaft `CamAddonKuehlung`, ausgeblendet), sonst wie im Magazin beladen, sonst außen (innen bei Innenkühlung); ein Controller ohne die Eigenschaft (von vor 0.443) wie an der Operation. `aus_wert` (CoolantMode → Kühlart; `postprozessor.kuehlart` ruft es), `vorgabe_setzen`, `setze`, `gewaehlt`, `vorgabe`.
+- Geändert: `job_schnittwerte.controller_ohne_transaktion` gibt jedem neuen Controller die Eigenschaft (leer: die Vorgabe); `postprozessor` und `einrichtblatt` bestimmen die Kühlart über `kuehlung.kuehlart`.
+- Folge: Jedes Programm eines neuen Jobs schaltet nach dem Spindelstart `M8` ein und am Ende `M9` aus. Die NC-Referenzen (Freiformbeispiel) öffnen gespeicherte Dokumente mit alten Controllern – sie bleiben gleich.
+- Akzeptanz: Neuer Job ohne Magazin, eine Bearbeitung anlegen, „Programm schreiben“ → nach `M3 S…` steht `M8`, am Ende der Bearbeitung `M9`.
+- Geprüft in 26.3: test_postprozessor (ohne Magazin außen, Magazin innen, im Job gewählt Luft gegen das Magazin, alter Controller wie die Operation), test_einrichtblatt, test_sprache, dazu test_schwenken, test_programmkopf, test_hobeln (sie prüfen Satzfolgen um Spindel und Wechsel in Programmen neuer Jobs) – grün.
+
 ## P-2026-12-09-06 Szenario Kühlart vom Einstieg des Benutzers aus
 
 - Manuel, 2026-12-09: „Wie kann man verhindern, das unsere Tests an Sachen vorbei schlidern“ – bei Issue 6 hatte der Prüffall seinen Abschnitt von Hand gebaut und den Weg aus dem Job nie betreten. Darum für die Kühlart ein Szenario, das den Weg des Benutzers geht: 3-Achs-Fräse gespeichert, Magazin mit VHM 12 als T1 auf P1 „innen“, Block mit Planfräsen an dieser Fräse, „Magazine …“, dann „Programm schreiben“.

@@ -23,6 +23,7 @@ from Path.Tool.camassets import user_asset_store
 from camaddon import einrichtblatt as eb
 from camaddon import halter as hl
 from camaddon import job_schnittwerte as js
+from camaddon import kuehlung as kl
 from camaddon import n_eck, spannung, sprache
 from camaddon import reichweite as rw
 from camaddon import schwenken as sw
@@ -146,22 +147,26 @@ pruefe(
     b_p.aufspannungen[0].programm == "W.nc · O1234 · Fanuc",
     f"Programm: {b_p.aufspannungen[0].programm!r}",
 )
-job.Operations.Group[0].CoolantMode = "Flood"
+# Wie im Programm (kuehlung.kuehlart): am Werkzeug im Job gewählt, sonst wie im Magazin beladen,
+# sonst außen (Manuel, 2026-12-09: „Ja, Vorgabe außen“); ein Controller von vor 0.443 (ohne die
+# Eigenschaft) wie an der Operation.
 b2 = eb.blatt(job, "2026-10-16", "0.0.0", bibliothek)
 pruefe(
-    [s.kuehlung for s in b2.aufspannungen[0].schritte] == ["außen", ""],
+    [s.kuehlung for s in b2.aufspannungen[0].schritte] == ["außen", "außen"],
     f"Kühlung: {[s.kuehlung for s in b2.aufspannungen[0].schritte]}",
 )
-# Wie im Programm: die Kühlart des Werkzeugs im Magazin der Maschine (Spezifikation
-# Werkzeugverwaltung H5), sonst die der Bearbeitung.
 op_k = job.Operations.Group[0]
 w_k = js.werkzeug_von(op_k.ToolController, bibliothek)
 mag_k = wz.Magazin("Kühlung")
 mag_k.hinzufuegen(w_k).kuehlung = "innen"
-pruefe(eb._kuehlung_text(op_k, tr, op_k.ToolController, bibliothek, mag_k) == "innen", "innen")
-mag_k.eintraege[0].kuehlung = ""
-pruefe(eb._kuehlung_text(op_k, tr, op_k.ToolController, bibliothek, mag_k) == "außen", "wie Op.")
-job.Operations.Group[0].CoolantMode = "None"
+pruefe(eb._kuehlung_text(op_k, tr, op_k.ToolController, bibliothek, mag_k) == "innen", "Magazin")
+kl.setze([op_k.ToolController], "keine")
+pruefe(eb._kuehlung_text(op_k, tr, op_k.ToolController, bibliothek, mag_k) == "", "im Job: keine")
+op_k.ToolController.removeProperty(kl.EIGENSCHAFT)
+op_k.CoolantMode = "Mist"
+pruefe(eb._kuehlung_text(op_k, tr, op_k.ToolController, bibliothek, None) == "Nebel", "alt: Op.")
+op_k.CoolantMode = "None"
+kl.vorgabe_setzen(op_k.ToolController)
 pruefe(b.werkstoff == "nicht eingetragen", f"Werkstoff: {b.werkstoff!r}")
 pruefe(
     any("„Tief“" in h and "knapp" not in h and "26" in h for h in b.hinweise),

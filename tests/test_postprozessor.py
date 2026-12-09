@@ -25,6 +25,7 @@ from Path.Tool.camassets import user_asset_store
 
 from camaddon import beispielmaschine as bm
 from camaddon import job_schnittwerte as js
+from camaddon import kuehlung as kl
 from camaddon import postprozessor as pp
 from camaddon import sprache
 from camaddon import uebergabe_werkzeuge as ue
@@ -594,16 +595,27 @@ op = vo.lege_an(job, tc, achse, zustellung=2.0, steigung=4.8, aufmass=0.3)
 doc.recompute()
 teile = pp.abschnitte(job)
 pruefe(len(teile) == 1 and teile[0].werkzeug == 1, f"Abschnitte: {[a.name for a in teile]}")
-# Die Kühlart kommt aus dem Magazin, wo das Werkzeug beladen ist (H5); ohne Eintrag oder mit
-# „wie an der Bearbeitung“ aus FreeCADs CoolantMode der Operation.
-pruefe(teile[0].kuehlung == pp.kuehlart(op.CoolantMode), f"ohne Magazin: {teile[0].kuehlung}")
+# Die Kühlart (kuehlung.kuehlart): ohne Magazin die Vorgabe außen (Manuel, 2026-12-09: „Ja,
+# Vorgabe außen, bau das so“ – ein Magazin gibt es nicht immer, ein Werkzeug im Job schon); wie im
+# Magazin beladen; am Werkzeug im Job gewählt auch gegen das Magazin; ein Controller von vor 0.443
+# (ohne die Eigenschaft) wie an der Operation.
+pruefe(teile[0].kuehlung == "aussen", f"ohne Magazin: {teile[0].kuehlung}")
+bib_k = wz.Bibliothek([schaft])
 magazin_k = wz.Magazin("Kühlung")
 magazin_k.hinzufuegen(schaft).kuehlung = "innen"
-mit_mag = pp._abschnitte_des_jobs(job, None, wz.Bibliothek([schaft]), magazin_k)
+mit_mag = pp._abschnitte_des_jobs(job, None, bib_k, magazin_k)
 pruefe(mit_mag[0].kuehlung == "innen", f"aus dem Magazin: {mit_mag[0].kuehlung}")
+kl.setze([tc], "luft")
+mit_mag = pp._abschnitte_des_jobs(job, None, bib_k, magazin_k)
+pruefe(mit_mag[0].kuehlung == "luft", f"am Werkzeug im Job gewählt: {mit_mag[0].kuehlung}")
+kl.setze([tc], "")
 magazin_k.eintraege[0].kuehlung = ""
-mit_mag = pp._abschnitte_des_jobs(job, None, wz.Bibliothek([schaft]), magazin_k)
-pruefe(mit_mag[0].kuehlung == pp.kuehlart(op.CoolantMode), f"wie Operation: {mit_mag[0].kuehlung}")
+mit_mag = pp._abschnitte_des_jobs(job, None, bib_k, magazin_k)
+pruefe(mit_mag[0].kuehlung == "aussen", f"Magazin ohne Wahl: {mit_mag[0].kuehlung}")
+tc.removeProperty(kl.EIGENSCHAFT)
+alt = pp._abschnitte_des_jobs(job, None, bib_k, None)
+pruefe(alt[0].kuehlung == pp.kuehlart(op.CoolantMode), f"alter Controller: {alt[0].kuehlung}")
+kl.vorgabe_setzen(tc)
 p_job = pp.programm(teile, pp.steuerung("siemens"), dreh, job.Label)
 saetze_g93 = [x for x in p_job.zeilen if x.startswith("G1") and "C4=" in x]
 pruefe(saetze_g93 and all(" F" in x for x in saetze_g93), "G93-Sätze ohne F oder ohne C4")
