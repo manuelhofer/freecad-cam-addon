@@ -27,6 +27,7 @@ from . import bestueckung as bs
 from . import gui_abfahren, gui_reichweite, symbol
 from . import job_schnittwerte as js
 from . import kette as kette_modul
+from . import kuehlung as kl
 from . import magazin as mg
 from . import maschine as m
 from . import reichweite as rw
@@ -186,6 +187,7 @@ class BestueckungsPanel:
         self.plaetze = m.revolverplaetze(maschine, kette_modul.lies_kette(assembly))
         self.eintraege = []  # bestueckung.Eintrag des Jobs, in der Reihenfolge der Auswahlen
         self.wahlen = {}  # Platz → QComboBox
+        self.kuehlwahlen = []  # je Werkzeug des Jobs die Auswahl der Kühlart (kuehlung)
         self.bild = None
         self.form = self._baue()
         self.wahl_job.setCurrentIndex(jobs.index(job))
@@ -256,6 +258,18 @@ class BestueckungsPanel:
         aufbau.addWidget(self.doppelt)
         self.ohne_platz = _satz(ROT)
         aufbau.addWidget(self.ohne_platz)
+        # Die Kühlart je Werkzeug im Job (kuehlung; Manuel, 2026-12-09: „Wenn ich das Werkzeug
+        # belade auf der Maschine, muss ich ja entscheiden …“) – auch an der Fräse ohne Revolver.
+        self.kuehl_titel = QtGui.QLabel(tr("bs.kuehlung.titel"))
+        schrift = self.kuehl_titel.font()
+        schrift.setBold(True)
+        self.kuehl_titel.setFont(schrift)
+        aufbau.addWidget(self.kuehl_titel)
+        self.kuehl_bereich = QtGui.QWidget()
+        self.kuehl_gitter = QtGui.QGridLayout(self.kuehl_bereich)
+        self.kuehl_gitter.setContentsMargins(0, 0, 0, 0)
+        self.kuehl_gitter.setColumnStretch(0, 1)
+        aufbau.addWidget(self.kuehl_bereich)
         # Die Rüstliste (W-002 Stufe H3): je Werkzeug, was an der Maschine zu tun ist – mit dem
         # Magazin der Maschine; „Nummern aus dem Magazin“ nummeriert den Job danach (E4).
         self.ruest_titel = QtGui.QLabel()
@@ -357,8 +371,60 @@ class BestueckungsPanel:
         ]
         self.ohne_platz.setText(tr("bs.nicht_im_revolver", werkzeuge=", ".join(ohne)))
         self.ohne_platz.setVisible(bool(ohne))
+        self._kuehlung_fuellen()
         self._ruestliste_fuellen()
         self._bild_neu(auf)
+
+    # --- Kühlung je Werkzeug -------------------------------------------------------------
+
+    def _kuehlung_fuellen(self):
+        """Je Werkzeug des Jobs eine Auswahl der Kühlart: zuerst die Vorgabe (wie im Magazin
+        beladen, sonst außen), dann die Arten; ein Controller von vor 0.443 zeigt zuerst „wie an
+        der Bearbeitung“."""
+        while self.kuehl_gitter.count():
+            element = self.kuehl_gitter.takeAt(0).widget()
+            if element is not None:
+                element.deleteLater()
+        self.kuehlwahlen = []
+        magazin = self.magazin()
+        for zeile, eintrag in enumerate(self.eintraege):
+            tc = eintrag.controller[0] if eintrag.controller else None
+            gewaehlt = kl.gewaehlt(tc)
+            wahl = QtGui.QComboBox()
+            wahl.setToolTip(tr("bs.kuehlung.tooltip"))
+            if gewaehlt is None:
+                wahl.addItem(tr("kuehlart.wie_bearbeitung"), None)
+            else:
+                art = kl.vorgabe(tc, self.bibliothek, magazin, eintrag.werkzeug)
+                wahl.addItem(tr("bs.kuehlung.vorgabe", art=wz.kuehlart_text(art)), "")
+            for art in wz.KUEHLARTEN:
+                wahl.addItem(wz.kuehlart_text(art), art)
+            index = wahl.findData(gewaehlt) if gewaehlt else 0
+            wahl.setCurrentIndex(max(index, 0))
+            wahl.activated.connect(
+                lambda i, e=eintrag, w=wahl: self.kuehlung_setzen(e, w.itemData(i))
+            )
+            name = QtGui.QLabel(f"T{eintrag.nummer}  {dezimal(bs.text(eintrag))}")
+            self.kuehl_gitter.addWidget(name, zeile, 0)
+            self.kuehl_gitter.addWidget(ruhiges_mausrad(wahl), zeile, 1)
+            self.kuehlwahlen.append(wahl)
+        self.kuehl_titel.setVisible(bool(self.eintraege))
+        self.kuehl_bereich.setVisible(bool(self.eintraege))
+
+    def kuehlung_setzen(self, eintrag, art):
+        """Die Kühlart für alle Controller des Werkzeugs – ein Schritt Rückgängig. `art` None
+        („wie an der Bearbeitung“ eines alten Controllers): bleibt, wie es ist."""
+        if art is None:
+            return
+        dokument = self.job.Document
+        dokument.openTransaction(tr("bs.kuehlung.schritt"))
+        try:
+            kl.setze(eintrag.controller, art)
+        except Exception:
+            dokument.abortTransaction()
+            raise
+        dokument.commitTransaction()
+        self._kuehlung_fuellen()
 
     # --- Rüstliste (W-002 Stufe H3) ------------------------------------------------------
 

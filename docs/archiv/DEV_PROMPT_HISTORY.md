@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-09-08 Fenster „Bestückung“: Kühlung je Werkzeug (0.443.1)
+
+- Manuel, 2026-12-09: „Ja, Vorgabe außen, bau das so“ – gewählt wird die Kühlart im Fenster „Bestückung“ und im Assistenten neben dem Werkzeug (dieser Patch: Bestückung).
+- Geändert: `gui_bestueckung` – unter den Plätzen „Kühlung je Werkzeug“: je Werkzeug des Jobs „T1  VHM 12 …“ und eine Auswahl – „Vorgabe: innen …“ (wie im Magazin beladen, sonst außen; ein Controller von vor 0.443: „wie an der Bearbeitung“, Wahl ändert ihn dann nicht), dann keine, außen, innen, Luft, Nebel. Wählen setzt die Kühlart an allen Controllern des Werkzeugs (`kuehlung.setze`), ein Schritt Rückgängig. Das Fenster ist auf Revolverplätze gebaut – der Abschnitt hängt nicht an ihnen, er steht auch an der Fräse ohne Revolver.
+- Akzeptanz: Job mit Maschine, „Bestückung“ → „Kühlung je Werkzeug“ mit einer Zeile je Werkzeug; „Luft“ gewählt → an der Haas schreibt „Programm schreiben“ nach `M3 S…` `M83`.
+- Geprüft in 26.3: szenario_kuehlart (Vorgabe aus dem Magazin „innen“, „Luft“ gewählt gilt gegen das Magazin, Haas `M83`; Bild „4_bestueckung_kuehlung“), test_sprache.
+
 ## P-2026-12-09-07 Kühlart am Werkzeug im Job, Vorgabe außen – auch ohne Magazin (0.443.0)
 
 - Manuel, 2026-12-09: „Aber ist nicht immer ein Magazin vorhanden irgen ein Werkzeug und irgend ein Halter ist doch so oder so vorhanden??“ – Nein: Ein Magazin entsteht nur über „Magazine … → Neu“. Hamsterberg (Issue 12) hat keins – in seinem Programmkopf steht kein „beladen auf P1“ –, die Spalte aus P-2026-12-09-03 erreichte ihn also nicht. Vorschlag: die Kühlart auch am Werkzeug-Controller, Vorgabe ohne Magazin außen. Manuel: „Ja, Vorgabe außen, bau das so“.

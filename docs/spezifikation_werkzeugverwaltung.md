@@ -618,6 +618,9 @@ Grundloch, dann ebenenweise mit voller Schneidenlänge).
      die Eigenschaft – nimmt statt der Vorgabe den CoolantMode der Operation; alte Jobs bleiben,
      wie sie waren. Gewählt wird im Fenster „Bestückung“ und im Assistenten neben dem Werkzeug.
      **Gebaut** (P-2026-12-09-07, 0.443.0): Modell, Vorgabe, Programm und Einrichtblatt.
+     **Gebaut** (P-2026-12-09-08, 0.443.1): Fenster „Bestückung“ – Abschnitt „Kühlung je Werkzeug“,
+     je Werkzeug des Jobs eine Auswahl, zuerst „Vorgabe: …“ (ein alter Controller: „wie an der
+     Bearbeitung“), auch an der Fräse ohne Revolver; ein Schritt Rückgängig.
 
 ## 11. Entscheidungen (Claude, zur Besprechung)
 

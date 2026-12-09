@@ -7,7 +7,10 @@
 # P1 mit „innen“; ein Block mit Planfräsen an dieser Fräse. „Magazine …“ zeigt in der Spalte
 # „Kühlung“ „innen“. „Programm schreiben“ mit Haas: nach „M3 S…“ steht „M88“, am Ende der
 # Bearbeitung „M89“, das Feld „Kühlung innen“ zeigt M88. Mit Fanuc kein Kühlbefehl, oben der Satz,
-# unter welchem Feld er einzutragen ist.
+# unter welchem Feld er einzutragen ist. Dann „Bestückung“ (P-2026-12-09-08; Manuel: „ein Magazin …
+# irgendein Werkzeug ist doch so oder so vorhanden“): Der VHM 12 steht unter „Kühlung je
+# Werkzeug“ mit „Vorgabe: innen …“ (aus dem Magazin); „Luft“ gewählt gilt im Job gegen das Magazin
+# – an der Haas „M83“ statt „M88“.
 import os
 import tempfile
 
@@ -27,9 +30,16 @@ def schritte(h):
 
     import Path.Main.Job as PathJob
 
-    from camaddon import beispielmaschine, gui_magazine, gui_programm, gui_werkzeuge
+    from camaddon import (
+        beispielmaschine,
+        gui_bestueckung,
+        gui_magazine,
+        gui_programm,
+        gui_werkzeuge,
+    )
     from camaddon import hoehenfeld as hf
     from camaddon import job_schnittwerte as js
+    from camaddon import kuehlung as kl
     from camaddon import maschinenspeicher as msp
     from camaddon import planfraesen as pf
     from camaddon import reichweite as rw
@@ -130,5 +140,45 @@ def schritte(h):
         f"Fanuc-Hinweis: {p.hinweise.text()!r}",
     )
     h.bild("3_fanuc_ohne_befehl", p)
+    p.reject()
+    yield 300
+
+    # Die Kühlart am Werkzeug im Job, im Fenster „Bestückung“ – auch ohne Revolver.
+    FreeCAD.setActiveDocument(doc.Name)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, job.Name)
+    Gui.runCommand("CamAddon_Bestueckung")
+    yield 1500
+    b = gui_bestueckung.BestueckungsPanel.offen
+    h.pruefe(b is not None and len(b.kuehlwahlen) == 1, "„Bestückung“ ohne Kühlung je Werkzeug")
+    if b is None or not b.kuehlwahlen:
+        return
+    wahl = b.kuehlwahlen[0]
+    h.pruefe(
+        wahl.currentText().startswith("Vorgabe: innen"),
+        f"Vorgabe aus dem Magazin: {wahl.currentText()!r}",
+    )
+    luft = wahl.findData("luft")
+    wahl.setCurrentIndex(luft)
+    wahl.activated.emit(luft)
+    yield 500
+    h.pruefe(kl.gewaehlt(tc) == "luft", f"am Werkzeug im Job: {kl.gewaehlt(tc)!r}")
+    h.bild("4_bestueckung_kuehlung", b.form)
+    Gui.Control.closeDialog()
+    yield 800
+    FreeCAD.setActiveDocument(doc.Name)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, job.Name)
+    Gui.runCommand("CamAddon_ProgrammSchreiben")
+    yield 1500
+    p = gui_programm.ProgrammDialog.offen
+    if p is None:
+        h.pruefe(False, "„Programm schreiben“ öffnet kein zweites Mal")
+        return
+    p.wahl_steuerung.setCurrentIndex(p.wahl_steuerung.findData("haas"))
+    yield 1000
+    zeilen = p.vorschau.toPlainText().splitlines()
+    m3 = next((i for i, z in enumerate(zeilen) if z.startswith("M3 S")), -1)
+    h.pruefe(m3 >= 0 and zeilen[m3 + 1 : m3 + 2] == ["M83"], f"Haas Luft: {zeilen[m3:m3 + 3]}")
     p.reject()
     yield 300
