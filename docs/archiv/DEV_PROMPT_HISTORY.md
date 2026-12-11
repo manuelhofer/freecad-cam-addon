@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-11-08 Rechenkern mit Rechnung 18–24 ausgeliefert (0.445.0)
+
+- Die Programme für Linux und Windows (x86_64) aus dem GitHub-Lauf 48861191561 (Commit 176a8cac) liegen bei; beide nennen 24 Rechnungen (Windows unter wine). Damit wirken die sieben Rechnungen aus P-2026-12-11-02: schräger Abtrag, Abtrag an der Stange, Netzabstand, Felder der Flusslinien, Bogenfit, Netz aus Höhen, Hüllfläche an Lagen – in einem Prozess auf allen Kernen statt in Python.
+- Geprüft im Wochen-Build 27.1 dev (09.12.) mit den beiliegenden Programmen: test_kern, test_goldene_bahnen, test_schraeg_abtrag – grün. Unter echtem Windows nicht gelaufen.
+
 ## P-2026-12-11-02 Rechenkern: Rechnung 18–24 aus Geminis Fassung übernommen und repariert (Quelltext; Programme folgen)
 
 - Manuel, 2026-12-11: „das eine was nicht fertig gebaut wurde fertig bauen“; dazu „generell sollten wir so viel wie möglich auf Rust umstellen“. Gemini hatte sieben Rechnungen in den Kern gebracht (schräger Abtrag, Stange, Netzabstand, Flusslinien-Felder, Bogenfit, Netz aus Höhen, Hüllfläche an Lagen), die Programme aber nie neu gebaut – in seiner Fassung wirkungslos.
