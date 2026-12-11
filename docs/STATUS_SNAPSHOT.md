@@ -27,13 +27,10 @@ Neueste zuerst. Jeder Punkt ist offen oder angefangen.
 
 - **Beta seit 0.444.0:** CAM-Begleiter, Werkstatt, kompaktes Fenster zur Bearbeitung – Manuel probiert sie aus;
   offene Kleinigkeiten im Verlauf P-2026-12-11-03.
-- **Acht rote Prüfdateien** (voller Lauf 2026-12-11 im Wochen-Build 09.12., 158 von 166 grün; rot auch im
-  Build der Vorwoche, also nicht vom neuen Build): `test_beispiele` (daten/beispiele.json passt nicht zu
-  beispiele/), `test_werkzeugkiste` (ohne Beispiel: entgrater), `test_cam_formen` (ohne Form: T24, T26,
-  T27), `test_hobeln_drehmaschine` (SPOS springt, 0,0124 in Wand), `test_simultan_bereiche`,
-  `test_simultan_export_referenz`, `test_simultan_nc` (Referenzen verändert – vermutlich das M8 der
-  Kühlart, erst prüfen, dann neu schreiben), `test_simultan_gesamt`. Protokolle:
-  `~/freecad_cam/wip/laeufe/2026-12-11-weekly/`.
+- **Acht rote Prüfdateien** aus dem vollen Lauf vom 11.12. sind behoben (P-2026-12-11-04, -05, -07). Offen daraus:
+  `test_simultan_folge` mit `CAMADDON_KERN=aus` rot; mit Kern vergleicht keine Simultan-Prüfung das Programm Zeichen
+  für Zeichen (im vollen Lauf `test_simultan_gesamt` und `_folge` einmal mit `CAMADDON_KERN=aus` laufen lassen);
+  `freiform_simultan_gesamt_nc.json` ist veraltet.
 - **Geminis Fassung** (`~/Projekte/freecad_addon_agy`, 112 Commits auf 01687cd7) ist durchgesehen und
   nachgemessen; was übernehmenswert ist und was nicht, mit Messskripten: `~/freecad_cam/wip/agy_vergleich/`.
   Dabei gefunden, in unserer Fassung: `raum_material.schaftschnitt` rechnet bei fast liegender

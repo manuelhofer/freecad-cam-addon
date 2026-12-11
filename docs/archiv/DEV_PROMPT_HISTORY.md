@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-11-07 Vier Simultan-Prüfungen wieder grün: Referenzen an gewollte Programmänderungen nachgezogen
+
+- Anlass: voller Lauf im Wochen-Build 09.12. – `test_simultan_bereiche`, `_export_referenz`, `_nc`, `_gesamt` rot. Je Prüfung durch Halbieren die Ursache gesucht; eine ungewollte Bahnänderung fand sich nirgends, nur das Programm hat sich gewollt geändert und die Referenzen waren nie nachgezogen.
+- bereiche: seit P-2026-12-09-07 (Kühlart) stehen `M8`/`M9` im Programm. export_referenz und nc: seit P-2026-12-09-01 (Issue 6) nach dem Wechsel erst XY, dann Z. gesamt: seit 28.11. (Freiwege außen herum, im Freien hinab im Freivorschub – Schruppteil 104 statt 106 Sätze, Eilgang 13,8 statt 40,1 mm), seit 29.11. zusätzlich Bruchteile durch den Rechenkern, dazu die beiden Änderungen vom 09.12.
+- Geändert: Prüfsummen in `tests/golden/simultan_bereiche.json`, `freiform_simultan_nc.json`, `kuppel_simultan_gesamt_nc.json` (dort auch 3712 → 3710 Sätze; die Bahn-Prüfsummen darin unverändert). `tests/test_simultan_nc.py`: In der Kette mit frisch gerechneter Bahn gelten mit Rechenkern die Grenzen aus `test_simultan_planung` und das Programm wird nur in der Satzzahl verglichen (wie `test_simultan_folge`); ohne Kern bleibt alles genau. Die Asserts nennen jetzt, was abweicht.
+- Offen: `test_simultan_folge` ist mit `CAMADDON_KERN=aus` rot (Programm-Prüfsumme, vermutlich dieselben Ursachen, nicht halbiert). Mit Kern vergleicht keine Simultan-Prüfung das Programm Zeichen für Zeichen – im vollen Lauf sollten `test_simultan_gesamt` und `_folge` einmal mit `CAMADDON_KERN=aus` laufen. `freiform_simultan_gesamt_nc.json` (über eine Stunde, nur von Hand) ist sicher veraltet. Am Programmende steht `M9` zweimal (harmlos).
+- Geprüft im Wochen-Build 27.1 dev (09.12.): die vier Prüfdateien, dazu test_simultan_planung und test_simultan_folge – grün; test_simultan_gesamt auch mit `CAMADDON_KERN=aus`.
+
 ## P-2026-12-11-03 Beta: CAM-Begleiter, Werkstatt und kompaktes Fenster zur Bearbeitung (0.444.0)
 
 - Manuel, 2026-12-11, zu Geminis Fassung des Addons (`~/Projekte/freecad_addon_agy`, 112 Commits auf 01687cd7): „Was ich ganz cool finde, sind so ein paar Bildchen … vielleicht kann man da was übernehmen“; nach der Durchsicht: „das andere als beta implementieren“.
