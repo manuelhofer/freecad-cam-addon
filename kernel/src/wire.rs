@@ -42,7 +42,8 @@
 //! moves      f64 × 6 × n_moves    (from x, y, z, to x, y, z)
 //! profile    f64 × 8 × n_pieces
 //! ```
-//! Reply: grid `n_x × n_y`, the heights after cutting.
+//! Reply: grid `n_x × n_y`, the heights after cutting. An error when the moves ask for more
+//! than `stock::MAX_SUBSTEPS` pressed positions in total (so do ops 8, 10, 21 and 24).
 //!
 //! **op 3 – mesh heights** (`raster.rs`). flags bit 0: a centre on an edge counts for no
 //! triangle (inside only).
@@ -227,6 +228,103 @@
 //! Reply: grid `k × 1` – the number of lines, then per line: number of points, closed
 //! (0/1), x0, y0, x1, y1, …
 //!
+//! **op 18 – harmonic field** (`src/harmonic.rs`). flags: 0.
+//! ```text
+//! nx         u64
+//! ny         u64
+//! max_iter   u64      0 = 8 * max(nx, ny)
+//! tol        f64      convergence tolerance (<= 0 = 1e-6)
+//! values     f64 × nx × ny       initial values (fixed outside unknown)
+//! unknown    u8 × nx × ny        non-zero = solve here
+//! ```
+//! Reply: grid `nx × ny`, the solved harmonic field.
+//!
+//! **op 19 – 3D surface distance field** (`src/distance.rs`). flags: 0.
+//! ```text
+//! nx         u64
+//! ny         u64
+//! rounds     u64      0 = default (12)
+//! sx         f64      grid spacing along x (> 0)
+//! sy         f64      grid spacing along y (> 0)
+//! z          f64 × nx × ny       surface heights (non-finite = flat step)
+//! mask       u8 × nx × ny        non-zero = measure here, 0 = seed (distance 0)
+//! ```
+//! Reply: grid `nx × ny`, shortest 3D surface distance from outside `mask`.
+//!
+//! **op 20 – 2D geodesic distance field** (`src/geodesic.rs`). flags: 0.
+//! ```text
+//! nx         u64
+//! ny         u64
+//! rounds     u64      0 = default (16)
+//! step       f64      grid spacing (> 0)
+//! start      f64 × nx × ny       initial distances (+inf = not a seed)
+//! free       u8 × nx × ny        non-zero = passable, 0 = obstacle
+//! ```
+//! Reply: grid `nx × ny`, shortest octagonal distance through `free` cells.
+//!
+//! **op 21 – tilted-tool stock cut** (`src/tilted_stock.rs`). flags bit 0: ball-end cutter.
+//! ```text
+//! nx         u64
+//! ny         u64
+//! n_moves    u64
+//! z_min      f64      floor of the stock
+//! substep    f64      max tip / flute-end travel per sub-step (> 0)
+//! radius     f64      tool radius (> 0)
+//! length     f64      flute length (>= 0)
+//! x          f64 × nx            cell centres, ascending
+//! y          f64 × ny
+//! heights    f64 × nx × ny       current heights (row-major)
+//! p0         f64 × 3 × n_moves   move start tips
+//! p1         f64 × 3 × n_moves   move end tips
+//! a0         f64 × 3 × n_moves   move start unit axes (towards spindle, z > 0)
+//! a1         f64 × 3 × n_moves   move end unit axes
+//! ```
+//! Reply: grid `nx × ny`, heights after cutting (never below `z_min`). The number of
+//! sub-steps of a move is `max(|p1 − p0|, length · angle between a0 and a1) / substep`,
+//! rounded up; an error when all moves together ask for more than `stock::MAX_SUBSTEPS`.
+//!
+//! **op 22 – line & circular-arc fitting** (`src/arcfit.rs`). flags: 0.
+//! ```text
+//! n_points   u64
+//! tol        f64      maximum deviation from original polyline (> 0)
+//! points     f64 × 3 × n_points
+//! ```
+//! Reply: grid `n_pieces × 4`, each row `[end_index, kind, mx, my]` (`kind`: 0 = line, -1 = CW, 1 = CCW).
+//!
+//! **op 23 – closed mesh from a height field** (`src/height_mesh.rs`). flags: 0.
+//! ```text
+//! n_x        u64
+//! n_y        u64
+//! bottom     f64      z of the bottom plane
+//! eps        f64      heights closer than this count as equal (>= 0)
+//! x          f64 × n_x           cell centres, evenly spaced
+//! y          f64 × n_y
+//! heights    f64 × n_x × n_y     heights[i * n_y + j]; not above `bottom + eps`: no column
+//! ```
+//! Reply: status 2 – grid `n_points × 3` (the corners x, y, z) followed by the triangles as
+//! bytes: `i64 × 3 × n_triangles`, little-endian point indices, outward orientation. One
+//! column per cell (the cell centre ± half a step), its top at the cell's height; walls where
+//! neighbours differ; the bottom at `bottom`.
+//!
+//! **op 24 – cut round bar stock** (`src/bar_stock.rs`). flags bit 0: the profile is convex
+//! (no hollow piece) – the search for the contact may then use Newton steps.
+//! ```text
+//! n_a        u64      rows along the bar
+//! n_phi      u64      rays around it (evenly spaced over 360°, the first at 0)
+//! n_moves    u64
+//! n_pieces   u64
+//! bar_radius f64      a tool tip at or beyond this radius cuts nothing
+//! substep    f64      largest way between two pressed tool positions (> 0)
+//! a          f64 × n_a           positions along the bar, ascending
+//! radii      f64 × n_a × n_phi   radii[i * n_phi + j]: how far stock stands along ray j
+//! moves      f64 × 8 × n_moves   (from a, r, phi in degrees, q, to a, r, phi, q) of the tip;
+//!                                q: offset of the tool axis across the ray
+//! profile    f64 × 8 × n_pieces  the true tool face (hollow pieces as they are)
+//! ```
+//! Reply: grid `n_a × n_phi`, the radii after cutting. The way of a move is the longer of its
+//! arc (`|Δphi| · max(r)`) and its straight part (`max(|Δa|, |Δr|, |Δq|)`); an error when all
+//! moves together ask for more than `stock::MAX_SUBSTEPS` sub-steps.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -253,23 +351,30 @@
 //! 1. Write the computation as a module of the library (plain Rust, no I/O).
 //! 2. Give it the next free number in `OPERATIONS`, describe its body above, add a
 //!    variant to `Request` and a `parse_…` function below.
-//! 3. Answer it in `src/main.rs` (one `match` arm).
+//! 3. Answer it in `src/service.rs`, function `answer` (one `match` arm).
 //! 4. Offer it in `ffi.rs` and `include/cam_kernel.h` for C and C++ callers.
 //! 5. Add the Python side in `camaddon/kern.py` and a comparison test in `tests/`.
 //!
 //! Numbers of operations and the layout of existing bodies never change; a new need gets
 //! a new number. Old callers keep working with new kernels.
 
+use crate::arcfit::ArcFitJob;
+use crate::bar_stock::BarStockJob;
 use crate::capsules::CapsulesJob;
 use crate::contour::ContourJob;
 use crate::coverage::CoverageJob;
+use crate::distance::SurfaceDistanceJob;
 use crate::dropcutter::DropCutterJob;
+use crate::geodesic::GeodesicJob;
+use crate::harmonic::HarmonicJob;
+use crate::height_mesh::HeightMeshJob;
 use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
 use crate::section::SectionJob;
 use crate::stock::{HeightField, Move};
 use crate::sweep::SweepJob;
+use crate::tilted_stock::TiltedStockJob;
 use crate::voxelbar::VoxelBarJob;
 
 pub const MAGIC_IN: &[u8; 8] = b"CAMKERN1";
@@ -293,6 +398,13 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_COVERAGE, "capsule-coverage"),
     (OP_SWEEP, "sweep-cut"),
     (OP_CONTOUR, "contour-lines"),
+    (OP_HARMONIC, "harmonic"),
+    (OP_SURFACE_DISTANCE, "surface-distance"),
+    (OP_GEODESIC, "geodesic-2d"),
+    (OP_TILTED_STOCK_CUT, "tilted-stock-cut"),
+    (OP_ARC_FIT, "arc-fit"),
+    (OP_HEIGHT_MESH, "height-mesh"),
+    (OP_BAR_STOCK_CUT, "bar-stock-cut"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -311,6 +423,13 @@ const OP_CAPSULES_STORED: u32 = 14;
 const OP_COVERAGE: u32 = 15;
 const OP_SWEEP: u32 = 16;
 const OP_CONTOUR: u32 = 17;
+const OP_HARMONIC: u32 = 18;
+const OP_SURFACE_DISTANCE: u32 = 19;
+const OP_GEODESIC: u32 = 20;
+const OP_TILTED_STOCK_CUT: u32 = 21;
+const OP_ARC_FIT: u32 = 22;
+const OP_HEIGHT_MESH: u32 = 23;
+const OP_BAR_STOCK_CUT: u32 = 24;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -332,6 +451,13 @@ pub enum Request {
     Coverage(CoverageJob),
     Sweep(SweepJob),
     Contour(ContourJob),
+    Harmonic(HarmonicJob),
+    SurfaceDistance(SurfaceDistanceJob),
+    Geodesic(GeodesicJob),
+    TiltedStockCut(TiltedStockJob),
+    ArcFit(ArcFitJob),
+    HeightMesh(HeightMeshJob),
+    BarStockCut(BarStockJob),
 }
 
 struct Reader<'a> {
@@ -368,12 +494,51 @@ impl<'a> Reader<'a> {
             .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
             .collect())
     }
-    fn u32s(&mut self, n: usize) -> Result<Vec<u32>, String> {
-        let bytes = self.take(n.checked_mul(4).ok_or("request too large")?)?;
-        Ok(bytes
-            .chunks_exact(4)
-            .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
-            .collect())
+    fn f64_arrays<const K: usize>(&mut self, n: usize) -> Result<Vec<[f64; K]>, String> {
+        let stride = K * 8;
+        let bytes = self.take(n.checked_mul(stride).ok_or("request too large")?)?;
+        let mut out = Vec::with_capacity(n);
+        for chunk in bytes.chunks_exact(stride) {
+            let mut item = [0.0_f64; K];
+            for (slot, b) in item.iter_mut().zip(chunk.chunks_exact(8)) {
+                *slot = f64::from_le_bytes(b.try_into().unwrap());
+            }
+            out.push(item);
+        }
+        Ok(out)
+    }
+    fn u32_arrays<const K: usize>(&mut self, n: usize) -> Result<Vec<[u32; K]>, String> {
+        let stride = K * 4;
+        let bytes = self.take(n.checked_mul(stride).ok_or("request too large")?)?;
+        let mut out = Vec::with_capacity(n);
+        for chunk in bytes.chunks_exact(stride) {
+            let mut item = [0u32; K];
+            for (slot, b) in item.iter_mut().zip(chunk.chunks_exact(4)) {
+                *slot = u32::from_le_bytes(b.try_into().unwrap());
+            }
+            out.push(item);
+        }
+        Ok(out)
+    }
+    fn moves(&mut self, n: usize) -> Result<(Vec<Move>, bool), String> {
+        let bytes = self.take(n.checked_mul(48).ok_or("request too large")?)?;
+        let mut out = Vec::with_capacity(n);
+        let mut all_finite = true;
+        for chunk in bytes.chunks_exact(48) {
+            let mut v = [0.0_f64; 6];
+            for (slot, b) in v.iter_mut().zip(chunk.chunks_exact(8)) {
+                let x = f64::from_le_bytes(b.try_into().unwrap());
+                if !x.is_finite() {
+                    all_finite = false;
+                }
+                *slot = x;
+            }
+            out.push(Move {
+                from: [v[0], v[1], v[2]],
+                to: [v[3], v[4], v[5]],
+            });
+        }
+        Ok((out, all_finite))
     }
 }
 
@@ -388,10 +553,8 @@ impl<'a> Reader<'a> {
         n_points: usize,
         n_tris: usize,
     ) -> Result<(Vec<[f64; 3]>, Vec<[u32; 3]>), String> {
-        let flat = self.f64s(n_points.checked_mul(3).ok_or("request too large")?)?;
-        let points: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-        let flat = self.u32s(n_tris.checked_mul(3).ok_or("request too large")?)?;
-        let triangles: Vec<[u32; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+        let points = self.f64_arrays::<3>(n_points)?;
+        let triangles = self.u32_arrays::<3>(n_tris)?;
         if let Some(bad) = triangles
             .iter()
             .flatten()
@@ -439,6 +602,17 @@ impl Request {
             OP_COVERAGE => parse_coverage(&mut r, threads).map(Request::Coverage),
             OP_SWEEP => parse_sweep(&mut r, threads, flags).map(Request::Sweep),
             OP_CONTOUR => parse_contour(&mut r, flags).map(Request::Contour),
+            OP_HARMONIC => parse_harmonic(&mut r, threads).map(Request::Harmonic),
+            OP_SURFACE_DISTANCE => parse_surface_distance(&mut r).map(Request::SurfaceDistance),
+            OP_GEODESIC => parse_geodesic(&mut r).map(Request::Geodesic),
+            OP_TILTED_STOCK_CUT => {
+                parse_tilted_stock_cut(&mut r, threads, flags).map(Request::TiltedStockCut)
+            }
+            OP_ARC_FIT => parse_arc_fit(&mut r).map(Request::ArcFit),
+            OP_HEIGHT_MESH => parse_height_mesh(&mut r, threads).map(Request::HeightMesh),
+            OP_BAR_STOCK_CUT => {
+                parse_bar_stock_cut(&mut r, threads, flags).map(Request::BarStockCut)
+            }
             OP_STORE_FIELD
             | OP_CUT_STORED
             | OP_STORE_MESH
@@ -487,19 +661,12 @@ fn parse_stock_cut(r: &mut Reader, threads: u32) -> Result<StockCutJob, String> 
     let x = r.f64s(n_x)?;
     let y = r.f64s(n_y)?;
     let heights = r.f64s(n_x.checked_mul(n_y).ok_or("request too large")?)?;
-    let flat = r.f64s(n_moves.checked_mul(6).ok_or("request too large")?)?;
-    let moves: Vec<Move> = flat
-        .chunks_exact(6)
-        .map(|c| Move {
-            from: [c[0], c[1], c[2]],
-            to: [c[3], c[4], c[5]],
-        })
-        .collect();
+    let (moves, moves_finite) = r.moves(n_moves)?;
     let profile = r.profile(n_pieces)?;
     if !(step > 0.0) || !(substep > 0.0) {
         return Err("step and substep must be positive".into());
     }
-    if flat.iter().any(|v| !v.is_finite()) {
+    if !moves_finite {
         return Err("a move is not finite".into());
     }
     Ok(StockCutJob {
@@ -543,11 +710,10 @@ fn parse_poses(r: &mut Reader, threads: u32) -> Result<PosesJob, String> {
     let n_poses = r.count()?;
     let n_pieces = r.count()?;
     let (points, triangles) = r.mesh(n_points, n_tris)?;
-    let flat = r.f64s(n_poses.checked_mul(3).ok_or("request too large")?)?;
-    if flat.iter().any(|v| !v.is_finite()) {
+    let poses = r.f64_arrays::<3>(n_poses)?;
+    if poses.iter().flatten().any(|v| !v.is_finite()) {
         return Err("a pose is not finite".into());
     }
-    let poses: Vec<[f64; 3]> = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     let profile = r.profile(n_pieces)?;
     Ok(PosesJob {
         threads,
@@ -565,14 +731,10 @@ fn parse_capsules(r: &mut Reader, threads: u32) -> Result<CapsulesJob, String> {
     let reach = r.f64()?;
     let stop = r.f64()?;
     let (points, triangles) = r.mesh(n_points, n_tris)?;
-    let flat = r.f64s(n_segments.checked_mul(8).ok_or("request too large")?)?;
-    if flat.iter().any(|v| !v.is_finite()) || !(reach > 0.0) || stop.is_nan() {
+    let segments = r.f64_arrays::<8>(n_segments)?;
+    if segments.iter().flatten().any(|v| !v.is_finite()) || !(reach > 0.0) || stop.is_nan() {
         return Err("segments and reach must be finite, reach positive".into());
     }
-    let segments: Vec<[f64; 8]> = flat
-        .chunks_exact(8)
-        .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
-        .collect();
     Ok(CapsulesJob {
         threads,
         points,
@@ -591,13 +753,25 @@ fn parse_coverage(r: &mut Reader, threads: u32) -> Result<CoverageJob, String> {
     let covered = r.f64()?;
     let lift = r.f64()?;
     let max_depth = u32::try_from(r.u64()?).map_err(|_| "max_depth too large".to_string())?;
-    let flat = r.f64s(n_cells.checked_mul(9).ok_or("request too large")?)?;
-    let cells: Vec<[[f64; 3]; 3]> = flat
-        .chunks_exact(9)
-        .map(|c| [[c[0], c[1], c[2]], [c[3], c[4], c[5]], [c[6], c[7], c[8]]])
-        .collect();
-    let seg = r.f64s(n_segments.checked_mul(6).ok_or("request too large")?)?;
-    if flat.iter().chain(seg.iter()).any(|v| !v.is_finite())
+    let cell_bytes = r.take(n_cells.checked_mul(72).ok_or("request too large")?)?;
+    let mut cells = Vec::with_capacity(n_cells);
+    let mut all_finite = true;
+    for chunk in cell_bytes.chunks_exact(72) {
+        let mut c = [[0.0_f64; 3]; 3];
+        for (corner, cb) in c.iter_mut().zip(chunk.chunks_exact(24)) {
+            for (slot, b) in corner.iter_mut().zip(cb.chunks_exact(8)) {
+                let x = f64::from_le_bytes(b.try_into().unwrap());
+                if !x.is_finite() {
+                    all_finite = false;
+                }
+                *slot = x;
+            }
+        }
+        cells.push(c);
+    }
+    let segments = r.f64_arrays::<6>(n_segments)?;
+    if !all_finite
+        || segments.iter().flatten().any(|v| !v.is_finite())
         || !(cell > 0.0)
         || !(reach >= 0.0)
         || !covered.is_finite()
@@ -610,16 +784,12 @@ fn parse_coverage(r: &mut Reader, threads: u32) -> Result<CoverageJob, String> {
     }
     // A capsule spanning too many grid cells would blow up the grid.
     let span = |a: f64, b: f64| ((a - b).abs() + 2.0 * reach) / cell + 2.0;
-    if seg
-        .chunks_exact(6)
+    if segments
+        .iter()
         .any(|s| span(s[0], s[3]) * span(s[1], s[4]) > 1.0e6)
     {
         return Err("a capsule spans more than a million grid cells".into());
     }
-    let segments: Vec<[f64; 6]> = seg
-        .chunks_exact(6)
-        .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]])
-        .collect();
     Ok(CoverageJob {
         threads,
         cells,
@@ -642,17 +812,20 @@ fn parse_sweep(r: &mut Reader, threads: u32, flags: u32) -> Result<SweepJob, Str
     let x = r.f64s(nx)?;
     let y = r.f64s(ny)?;
     let heights = r.f64s(nx.checked_mul(ny).ok_or("request too large")?)?;
-    let flat = r.f64s(n_points.checked_mul(3).ok_or("request too large")?)?;
+    let points = r.f64_arrays::<3>(n_points)?;
     if !(radius > 0.0) || !(step > 0.0) || z_from.is_nan() {
         return Err("radius and step must be positive".into());
     }
-    if x.iter().chain(&y).chain(&flat).any(|v| !v.is_finite()) {
+    if x.iter()
+        .chain(&y)
+        .chain(points.iter().flatten())
+        .any(|v| !v.is_finite())
+    {
         return Err("grid lines and points must be finite".into());
     }
     if x.windows(2).any(|w| w[0] > w[1]) || y.windows(2).any(|w| w[0] > w[1]) {
         return Err("grid lines must ascend".into());
     }
-    let points = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     Ok(SweepJob {
         threads,
         x,
@@ -691,23 +864,208 @@ fn parse_contour(r: &mut Reader, flags: u32) -> Result<ContourJob, String> {
     })
 }
 
+fn parse_harmonic(r: &mut Reader, threads: u32) -> Result<HarmonicJob, String> {
+    let nx = r.count()?;
+    let ny = r.count()?;
+    let max_iter = r.count()?;
+    let tol = r.f64()?;
+    let cells = nx.checked_mul(ny).ok_or("request too large")?;
+    let values = r.f64s(cells)?;
+    let unknown = r.take(cells)?.to_vec();
+    if tol.is_nan() || values.iter().any(|v| !v.is_finite()) {
+        return Err("values and tol must be finite".into());
+    }
+    Ok(HarmonicJob {
+        nx,
+        ny,
+        values,
+        unknown,
+        tol,
+        max_iter,
+        threads,
+    })
+}
+
+fn parse_surface_distance(r: &mut Reader) -> Result<SurfaceDistanceJob, String> {
+    let nx = r.count()?;
+    let ny = r.count()?;
+    let rounds = r.count()?;
+    let sx = r.f64()?;
+    let sy = r.f64()?;
+    let cells = nx.checked_mul(ny).ok_or("request too large")?;
+    let z = r.f64s(cells)?;
+    let mask = r.take(cells)?.to_vec();
+    if !(sx > 0.0) || !(sy > 0.0) || !sx.is_finite() || !sy.is_finite() {
+        return Err("sx and sy must be positive and finite".into());
+    }
+    Ok(SurfaceDistanceJob {
+        nx,
+        ny,
+        sx,
+        sy,
+        z,
+        mask,
+        rounds,
+    })
+}
+
+fn parse_geodesic(r: &mut Reader) -> Result<GeodesicJob, String> {
+    let nx = r.count()?;
+    let ny = r.count()?;
+    let rounds = r.count()?;
+    let step = r.f64()?;
+    let cells = nx.checked_mul(ny).ok_or("request too large")?;
+    let start = r.f64s(cells)?;
+    let free = r.take(cells)?.to_vec();
+    if !(step > 0.0) || !step.is_finite() {
+        return Err("step must be positive and finite".into());
+    }
+    Ok(GeodesicJob {
+        nx,
+        ny,
+        step,
+        start,
+        free,
+        rounds,
+    })
+}
+
+fn parse_tilted_stock_cut(
+    r: &mut Reader,
+    threads: u32,
+    flags: u32,
+) -> Result<TiltedStockJob, String> {
+    let nx = r.count()?;
+    let ny = r.count()?;
+    let n_moves = r.count()?;
+    let z_min = r.f64()?;
+    let substep = r.f64()?;
+    let radius = r.f64()?;
+    let length = r.f64()?;
+    let x = r.f64s(nx)?;
+    let y = r.f64s(ny)?;
+    let cells = nx.checked_mul(ny).ok_or("request too large")?;
+    let heights = r.f64s(cells)?;
+    let p0 = r.f64_arrays::<3>(n_moves)?;
+    let p1 = r.f64_arrays::<3>(n_moves)?;
+    let a0 = r.f64_arrays::<3>(n_moves)?;
+    let a1 = r.f64_arrays::<3>(n_moves)?;
+    if !z_min.is_finite()
+        || !(substep > 0.0)
+        || !substep.is_finite()
+        || !(radius > 0.0)
+        || !radius.is_finite()
+        || !(length >= 0.0)
+        || !length.is_finite()
+    {
+        return Err("tilted stock parameters must be finite and valid".into());
+    }
+    if x.iter().chain(&y).chain(&heights).any(|v| !v.is_finite())
+        || p0
+            .iter()
+            .chain(&p1)
+            .chain(&a0)
+            .chain(&a1)
+            .flatten()
+            .any(|v| !v.is_finite())
+    {
+        return Err("grid and moves must be finite".into());
+    }
+    Ok(TiltedStockJob {
+        x,
+        y,
+        heights,
+        z_min,
+        substep,
+        radius,
+        length,
+        ball: flags & 1 != 0,
+        p0,
+        p1,
+        a0,
+        a1,
+        threads,
+    })
+}
+
+fn parse_arc_fit(r: &mut Reader) -> Result<ArcFitJob, String> {
+    let n_points = r.count()?;
+    let tol = r.f64()?;
+    let points = r.f64_arrays::<3>(n_points)?;
+    if !(tol > 0.0) || !tol.is_finite() {
+        return Err("tol must be positive and finite".into());
+    }
+    if points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("points must be finite".into());
+    }
+    Ok(ArcFitJob { points, tol })
+}
+
+fn parse_height_mesh(r: &mut Reader, threads: u32) -> Result<HeightMeshJob, String> {
+    let n = r.count()?;
+    let m = r.count()?;
+    let bottom = r.f64()?;
+    let eps = r.f64()?;
+    let x = r.f64s(n)?;
+    let y = r.f64s(m)?;
+    let nm = n.checked_mul(m).ok_or("grid too large")?;
+    let heights = r.f64s(nm)?;
+    if !bottom.is_finite() || !(eps >= 0.0) || !eps.is_finite() {
+        return Err("bottom and eps must be finite, eps non-negative".into());
+    }
+    if x.iter().any(|v| !v.is_finite()) || y.iter().any(|v| !v.is_finite()) {
+        return Err("grid axes must be finite".into());
+    }
+    Ok(HeightMeshJob {
+        threads,
+        x,
+        y,
+        heights,
+        bottom,
+        eps,
+    })
+}
+
+fn parse_bar_stock_cut(r: &mut Reader, threads: u32, flags: u32) -> Result<BarStockJob, String> {
+    let na = r.count()?;
+    let nphi = r.count()?;
+    let n_moves = r.count()?;
+    let n_pieces = r.count()?;
+    let bar_radius = r.f64()?;
+    let substep = r.f64()?;
+    let a = r.f64s(na)?;
+    let n_cells = na.checked_mul(nphi).ok_or("bar grid too large")?;
+    let radii = r.f64s(n_cells)?;
+    let moves = r.f64_arrays::<8>(n_moves)?;
+    let profile = r.profile(n_pieces)?;
+    if !bar_radius.is_finite() || !(substep > 0.0) || !substep.is_finite() {
+        return Err("bar_radius must be finite, substep positive and finite".into());
+    }
+    if a.iter().any(|v| !v.is_finite()) || moves.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("bar axes and moves must be finite".into());
+    }
+    Ok(BarStockJob {
+        threads,
+        a,
+        nphi,
+        bar_radius,
+        r: radii,
+        moves,
+        substep,
+        profile,
+        convex: (flags & 1) != 0,
+    })
+}
+
 fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {
     let n_points = r.count()?;
     let n_tris = r.count()?;
     let n_planes = r.count()?;
     let (points, triangles) = r.mesh(n_points, n_tris)?;
-    let flat = r.f64s(n_planes.checked_mul(12).ok_or("request too large")?)?;
-    if flat.iter().any(|v| !v.is_finite()) {
+    let planes = r.f64_arrays::<12>(n_planes)?;
+    if planes.iter().flatten().any(|v| !v.is_finite()) {
         return Err("a plane is not finite".into());
     }
-    let planes: Vec<[f64; 12]> = flat
-        .chunks_exact(12)
-        .map(|c| {
-            let mut p = [0.0; 12];
-            p.copy_from_slice(c);
-            p
-        })
-        .collect();
     Ok(SectionJob {
         threads,
         points,
@@ -729,17 +1087,13 @@ fn parse_voxel_bar(r: &mut Reader, flags: u32) -> Result<VoxelBarJob, String> {
         .and_then(|v| v.checked_mul(ny))
         .ok_or("request too large")?;
     let material = r.take(cells)?.to_vec();
-    let flat = r.f64s(n_moves.checked_mul(4).ok_or("request too large")?)?;
+    let moves = r.f64_arrays::<4>(n_moves)?;
     if !(h > 0.0) || !(radius > 0.0) || !(tool_radius > 0.0) || !a_from.is_finite() {
         return Err("bar and tool sizes must be positive".into());
     }
-    if flat.iter().any(|v| !v.is_finite()) {
+    if moves.iter().flatten().any(|v| !v.is_finite()) {
         return Err("a move is not finite".into());
     }
-    let moves: Vec<[f64; 4]> = flat
-        .chunks_exact(4)
-        .map(|c| [c[0], c[1], c[2], c[3]])
-        .collect();
     Ok(VoxelBarJob {
         radius,
         a_from,
@@ -874,11 +1228,10 @@ fn parse_poses_stored(r: &mut Reader) -> Result<StateRequest, String> {
     let key = r.u64()?;
     let n_poses = r.count()?;
     let n_pieces = r.count()?;
-    let flat = r.f64s(n_poses.checked_mul(3).ok_or("request too large")?)?;
-    if flat.iter().any(|v| !v.is_finite()) {
+    let poses = r.f64_arrays::<3>(n_poses)?;
+    if poses.iter().flatten().any(|v| !v.is_finite()) {
         return Err("a pose is not finite".into());
     }
-    let poses = flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
     let profile = r.profile(n_pieces)?;
     Ok(StateRequest::PosesStored {
         key,
@@ -892,14 +1245,10 @@ fn parse_capsules_stored(r: &mut Reader) -> Result<StateRequest, String> {
     let n_segments = r.count()?;
     let reach = r.f64()?;
     let stop = r.f64()?;
-    let flat = r.f64s(n_segments.checked_mul(8).ok_or("request too large")?)?;
-    if flat.iter().any(|v| !v.is_finite()) || !(reach > 0.0) || stop.is_nan() {
+    let segments = r.f64_arrays::<8>(n_segments)?;
+    if segments.iter().flatten().any(|v| !v.is_finite()) || !(reach > 0.0) || stop.is_nan() {
         return Err("segments and reach must be finite, reach positive".into());
     }
-    let segments = flat
-        .chunks_exact(8)
-        .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
-        .collect();
     Ok(StateRequest::CapsulesStored {
         key,
         segments,
@@ -913,17 +1262,10 @@ fn parse_cut_stored(r: &mut Reader) -> Result<StateRequest, String> {
     let n_moves = r.count()?;
     let n_pieces = r.count()?;
     let substep = r.f64()?;
-    let flat = r.f64s(n_moves.checked_mul(6).ok_or("request too large")?)?;
-    if flat.iter().any(|v| !v.is_finite()) || !(substep > 0.0) {
+    let (moves, moves_finite) = r.moves(n_moves)?;
+    if !moves_finite || !(substep > 0.0) {
         return Err("moves must be finite, substep positive".into());
     }
-    let moves = flat
-        .chunks_exact(6)
-        .map(|c| Move {
-            from: [c[0], c[1], c[2]],
-            to: [c[3], c[4], c[5]],
-        })
-        .collect();
     let profile = r.profile(n_pieces)?;
     Ok(StateRequest::CutStored {
         key,
@@ -934,8 +1276,14 @@ fn parse_cut_stored(r: &mut Reader) -> Result<StateRequest, String> {
 }
 
 pub fn reply_grid_bytes(count: usize, rows: usize, values: &[f64], bytes: &[u8]) -> Vec<u8> {
-    let mut out = reply_grid(count, rows, values);
-    out[8..12].copy_from_slice(&2u32.to_le_bytes());
+    let mut out = Vec::with_capacity(28 + values.len() * 8 + 8 + bytes.len());
+    out.extend_from_slice(MAGIC_OUT);
+    out.extend_from_slice(&2u32.to_le_bytes());
+    out.extend_from_slice(&(count as u64).to_le_bytes());
+    out.extend_from_slice(&(rows as u64).to_le_bytes());
+    for v in values {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
     out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
     out.extend_from_slice(bytes);
     out

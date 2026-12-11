@@ -78,6 +78,34 @@ impl Segment {
             }
         }
     }
+
+    #[inline]
+    fn height_and_slope(&self, rho: f64) -> (f64, f64) {
+        match self.kind {
+            Kind::Flat => (self.z_from, 0.0),
+            Kind::Line => {
+                let width = self.rho_to - self.rho_from;
+                if width <= 1e-9 {
+                    (self.z_from, 0.0)
+                } else {
+                    let slope = (self.z_to - self.z_from) / width;
+                    (self.z_from + (rho - self.rho_from) * slope, slope)
+                }
+            }
+            Kind::Arc => {
+                let d = rho - self.centre_rho;
+                let h = (self.radius * self.radius - d * d).max(0.0).sqrt();
+                let slope = if h > 1e-12 { d / h } else { 1e12 };
+                (self.centre_z - h, slope)
+            }
+            Kind::Hollow => {
+                let d = rho - self.centre_rho;
+                let h = (self.radius * self.radius - d * d).max(0.0).sqrt();
+                let slope = if h > 1e-12 { -d / h } else { -1e12 };
+                (self.centre_z + h, slope)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +114,15 @@ pub struct Profile {
     pub radius: f64,
     /// Only one flat disc: the plain end mill. Its edge contact has a closed form.
     pub flat_only: bool,
+    /// Only one full ball arc centred on the axis: the ball-end mill (the addon's
+    /// `Form.nur_kugel`). The bar stock (`bar_stock.rs`) cuts it as a sphere, like the
+    /// addon does. The drop cutter does not use it: a closed form for the ball's edge
+    /// contact was tried and removed, because at a tie (edge exactly one radius beside the
+    /// axis) it left the result of the search every other tool shape goes through.
+    pub ball_only: bool,
+    /// Radius of an initial flat disc (0.0 if the tip is not flat), plus its height.
+    pub flat_radius: f64,
+    pub flat_z: f64,
 }
 
 impl Profile {
@@ -96,10 +133,22 @@ impl Profile {
             return Err("tool radius must be positive".into());
         }
         let flat_only = segments.len() == 1 && matches!(segments[0].kind, Kind::Flat);
+        let ball_only = segments.len() == 1
+            && matches!(segments[0].kind, Kind::Arc)
+            && segments[0].centre_rho.abs() < 1e-12
+            && (segments[0].radius - radius).abs() < 1e-12;
+        let (flat_radius, flat_z) = if matches!(segments[0].kind, Kind::Flat) {
+            (segments[0].rho_to, segments[0].z_from)
+        } else {
+            (0.0, 0.0)
+        };
         Ok(Profile {
             segments,
             radius,
             flat_only,
+            ball_only,
+            flat_radius,
+            flat_z,
         })
     }
 
@@ -114,6 +163,21 @@ impl Profile {
             }
         }
         self.segments[self.segments.len() - 1].height(rho)
+    }
+
+    /// Height and radial derivative `dz/drho` at distance `rho` from the axis.
+    /// Returns `(f64::INFINITY, 0.0)` when `rho > self.radius`.
+    #[inline]
+    pub fn height_and_slope(&self, rho: f64) -> (f64, f64) {
+        if rho > self.radius {
+            return (f64::INFINITY, 0.0);
+        }
+        for segment in &self.segments {
+            if rho <= segment.rho_to {
+                return segment.height_and_slope(rho);
+            }
+        }
+        self.segments[self.segments.len() - 1].height_and_slope(rho)
     }
 
     /// The distance from the axis at which a plane with slope `gradient` (rise per mm)

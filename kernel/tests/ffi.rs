@@ -183,3 +183,303 @@ fn bad_arguments_are_refused() {
     };
     assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
 }
+
+#[test]
+fn harmonic_matches_the_program() {
+    let (nx, ny) = (40, 40);
+    let mut values = vec![0.5; nx * ny];
+    let mut unknown = vec![1u8; nx * ny];
+    for i in 0..nx {
+        for j in 0..ny {
+            if i == 0 || i + 1 == nx || j == 0 || j + 1 == ny {
+                values[i * ny + j] = 1.0;
+                unknown[i * ny + j] = 0;
+            } else if (15..25).contains(&i) && (15..25).contains(&j) {
+                values[i * ny + j] = 0.0;
+                unknown[i * ny + j] = 0;
+            }
+        }
+    }
+    let mut body = Vec::new();
+    for n in [nx, ny, 0usize] {
+        body.extend_from_slice(&(n as u64).to_le_bytes());
+    }
+    put(&mut body, &[1e-7]);
+    put(&mut body, &values);
+    body.extend_from_slice(&unknown);
+    let wire = request(18, 0, &body);
+
+    let mut out = values.clone();
+    let status =
+        unsafe { ffi::cam_kernel_harmonic(nx, ny, out.as_mut_ptr(), unknown.as_ptr(), 1e-7, 0, 0) };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, out);
+    assert!((out[0] - 1.0).abs() < 1e-12);
+    assert!(out[20 * ny + 20].abs() < 1e-12);
+}
+
+#[test]
+fn surface_distance_matches_the_program() {
+    let (nx, ny) = (35, 35);
+    let mut z = vec![0.0; nx * ny];
+    let mut mask = vec![1u8; nx * ny];
+    for i in 0..nx {
+        for j in 0..ny {
+            z[i * ny + j] = 2.0 * ((i as f64) * 0.2).sin() * ((j as f64) * 0.2).cos();
+            if i == 0
+                || i + 1 == nx
+                || j == 0
+                || j + 1 == ny
+                || ((12..18).contains(&i) && (12..18).contains(&j))
+            {
+                mask[i * ny + j] = 0;
+            }
+        }
+    }
+    let mut body = Vec::new();
+    for n in [nx, ny, 0usize] {
+        body.extend_from_slice(&(n as u64).to_le_bytes());
+    }
+    put(&mut body, &[0.25, 0.25]);
+    put(&mut body, &z);
+    body.extend_from_slice(&mask);
+    let wire = request(19, 0, &body);
+
+    let mut out = vec![0.0; nx * ny];
+    let status = unsafe {
+        ffi::cam_kernel_surface_distance(
+            nx,
+            ny,
+            0.25,
+            0.25,
+            z.as_ptr(),
+            mask.as_ptr(),
+            0,
+            out.as_mut_ptr(),
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, out);
+    assert!(out[0].abs() < 1e-12);
+    assert!(out[7 * ny + 17] > 1.0);
+}
+
+#[test]
+fn geodesic_2d_matches_the_program() {
+    let (nx, ny) = (30, 30);
+    let mut start = vec![f64::INFINITY; nx * ny];
+    let mut free = vec![1u8; nx * ny];
+    start[..ny].fill(0.0);
+    for i in 10..20 {
+        for j in 5..25 {
+            free[i * ny + j] = 0;
+        }
+    }
+    let mut body = Vec::new();
+    for n in [nx, ny, 0usize] {
+        body.extend_from_slice(&(n as u64).to_le_bytes());
+    }
+    put(&mut body, &[0.5]);
+    put(&mut body, &start);
+    body.extend_from_slice(&free);
+    let wire = request(20, 0, &body);
+
+    let mut out = vec![0.0; nx * ny];
+    let status = unsafe {
+        ffi::cam_kernel_geodesic_2d(
+            nx,
+            ny,
+            0.5,
+            start.as_ptr(),
+            free.as_ptr(),
+            0,
+            out.as_mut_ptr(),
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, out);
+    assert!(out[15 * ny + 15].is_infinite());
+    assert!(out[25 * ny + 15].is_finite() && out[25 * ny + 15] > 12.5);
+}
+
+#[test]
+fn tilted_stock_cut_matches_the_program() {
+    let x: Vec<f64> = (0..41).map(|i| i as f64 * 0.5).collect();
+    let y: Vec<f64> = (0..41).map(|i| i as f64 * 0.5).collect();
+    let nx = x.len();
+    let ny = y.len();
+    let heights = vec![25.0; nx * ny];
+    let tilt = 0.4_f64;
+    let p0 = [5.0, 10.0, 8.0];
+    let p1 = [15.0, 10.0, 8.0];
+    let a0 = [tilt.sin(), 0.0, tilt.cos()];
+    let a1 = [0.0, tilt.sin(), tilt.cos()];
+
+    let mut body = Vec::new();
+    for n in [nx, ny, 1usize] {
+        body.extend_from_slice(&(n as u64).to_le_bytes());
+    }
+    put(&mut body, &[0.0, 0.25, 3.0, 18.0]);
+    put(&mut body, &x);
+    put(&mut body, &y);
+    put(&mut body, &heights);
+    put(&mut body, &p0);
+    put(&mut body, &p1);
+    put(&mut body, &a0);
+    put(&mut body, &a1);
+    let wire = request(21, 1, &body);
+
+    let mut out = heights.clone();
+    let status = unsafe {
+        ffi::cam_kernel_tilted_stock_cut(
+            nx,
+            ny,
+            x.as_ptr(),
+            y.as_ptr(),
+            out.as_mut_ptr(),
+            0.0,
+            0.25,
+            3.0,
+            18.0,
+            1,
+            1,
+            p0.as_ptr(),
+            p1.as_ptr(),
+            a0.as_ptr(),
+            a1.as_ptr(),
+            0,
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, out);
+    assert!(out[20 * ny + 20] < 10.0);
+    assert!((out[0] - 25.0).abs() < 1e-12);
+}
+
+#[test]
+fn arc_fit_matches_the_program() {
+    let n = 121usize;
+    let mut pts = Vec::with_capacity(n * 3);
+    for k in 0..n {
+        let a = std::f64::consts::TAU * k as f64 / (n - 1) as f64;
+        pts.extend_from_slice(&[12.0 * a.cos(), 12.0 * a.sin(), -1.5]);
+    }
+    let mut body = Vec::new();
+    body.extend_from_slice(&(n as u64).to_le_bytes());
+    put(&mut body, &[0.005]);
+    put(&mut body, &pts);
+    let wire = request(22, 0, &body);
+
+    let mut out = vec![0.0; n * 4];
+    let mut count = 0usize;
+    let status =
+        unsafe { ffi::cam_kernel_arc_fit(n, pts.as_ptr(), 0.005, out.as_mut_ptr(), &mut count) };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(count, 2);
+    assert_eq!(wire, out[..count * 4]);
+}
+
+#[test]
+fn height_mesh_matches_the_program() {
+    let x = [0.5, 1.5, 2.5];
+    let y = [0.5, 1.5];
+    let h = [4.0, 4.0, 2.0, f64::NEG_INFINITY, 3.0, 3.0];
+    let mut body = Vec::new();
+    body.extend_from_slice(&(x.len() as u64).to_le_bytes());
+    body.extend_from_slice(&(y.len() as u64).to_le_bytes());
+    body.extend_from_slice(&0.0f64.to_le_bytes());
+    body.extend_from_slice(&1e-6f64.to_le_bytes());
+    for &v in x.iter().chain(y.iter()).chain(h.iter()) {
+        body.extend_from_slice(&v.to_le_bytes());
+    }
+    let mut req = Vec::with_capacity(24 + body.len());
+    req.extend_from_slice(b"CAMKERN1");
+    req.extend_from_slice(&23u32.to_le_bytes());
+    req.extend_from_slice(&0u32.to_le_bytes());
+    req.extend_from_slice(&0u32.to_le_bytes());
+    req.extend_from_slice(&0u32.to_le_bytes());
+    req.extend_from_slice(&body);
+    let reply = cam_kernel::service::answer(&req);
+    assert_eq!(&reply[0..8], b"CAMKOUT1");
+    assert_eq!(u32::from_le_bytes(reply[8..12].try_into().unwrap()), 2);
+    let n_pts = u64::from_le_bytes(reply[12..20].try_into().unwrap()) as usize;
+    let cols = u64::from_le_bytes(reply[20..28].try_into().unwrap()) as usize;
+    assert_eq!(cols, 3);
+    let pts_end = 28 + n_pts * 3 * 8;
+    let wire_pts: Vec<f64> = reply[28..pts_end]
+        .chunks_exact(8)
+        .map(|b| f64::from_le_bytes(b.try_into().unwrap()))
+        .collect();
+    let n_tri_bytes = u64::from_le_bytes(reply[pts_end..pts_end + 8].try_into().unwrap()) as usize;
+    let wire_tris: Vec<i64> = reply[pts_end + 8..pts_end + 8 + n_tri_bytes]
+        .chunks_exact(8)
+        .map(|b| i64::from_le_bytes(b.try_into().unwrap()))
+        .collect();
+
+    let mut pts_out = vec![0.0; n_pts * 3];
+    let mut tris_out = vec![0i64; wire_tris.len()];
+    let mut out_n_pts = 0usize;
+    let mut out_n_tris = 0usize;
+    let status = unsafe {
+        ffi::cam_kernel_height_mesh(
+            x.len(),
+            y.len(),
+            x.as_ptr(),
+            y.as_ptr(),
+            h.as_ptr(),
+            0.0,
+            1e-6,
+            pts_out.as_mut_ptr(),
+            n_pts,
+            &mut out_n_pts,
+            tris_out.as_mut_ptr(),
+            wire_tris.len() / 3,
+            &mut out_n_tris,
+            0,
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(out_n_pts, n_pts);
+    assert_eq!(out_n_tris, wire_tris.len() / 3);
+    assert_eq!(wire_pts, pts_out);
+    assert_eq!(wire_tris, tris_out);
+}
+
+#[test]
+fn bar_stock_cut_matches_the_program() {
+    let a = [0.0, 5.0, 10.0, 15.0, 20.0];
+    let nphi = 36usize;
+    let radii = vec![10.0; a.len() * nphi];
+    let moves = [10.0, 7.0, 0.0, 0.0, 10.0, 7.0, 180.0, 0.0];
+    let piece = [0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let mut body = Vec::new();
+    for v in [a.len() as u64, nphi as u64, 1u64, 1u64] {
+        body.extend_from_slice(&v.to_le_bytes());
+    }
+    put(&mut body, &[10.0, 0.25]);
+    put(&mut body, &a);
+    put(&mut body, &radii);
+    put(&mut body, &moves);
+    put(&mut body, &piece);
+    let wire = request(24, 1, &body);
+
+    let mut out = radii.clone();
+    let status = unsafe {
+        ffi::cam_kernel_bar_stock_cut(
+            a.len(),
+            nphi,
+            a.as_ptr(),
+            10.0,
+            out.as_mut_ptr(),
+            1,
+            moves.as_ptr(),
+            0.25,
+            1,
+            piece.as_ptr(),
+            1,
+            0,
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, out);
+}

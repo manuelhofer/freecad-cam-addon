@@ -159,6 +159,106 @@ int32_t cam_kernel_sweep_cut(const double *x, size_t n_x, const double *y, size_
                              const double *points, size_t n_points, double radius,
                              int32_t ball, uint32_t threads, double *volumes);
 
+/* Harmonic field on a regular grid: solves Δu = 0 on `unknown` cells with fixed values
+ * on all other cells (red-black SOR).
+ *
+ * nx, ny              grid dimensions
+ * values              nx * ny doubles, values[i * ny + j]; updated in place
+ * unknown             nx * ny bytes, non-zero = solve here
+ * tol                 convergence tolerance (<= 0 uses 1e-6)
+ * max_iter            iteration limit (0 uses 8 * max(nx, ny))
+ * threads             worker threads, 0 = all cores */
+int32_t cam_kernel_harmonic(size_t nx, size_t ny, double *values, const uint8_t *unknown,
+                            double tol, size_t max_iter, uint32_t threads);
+
+/* 3D surface distance field on a regular grid (16-direction chamfer sweep): shortest
+ * distance along z(x, y) from outside `mask` to every cell inside `mask`.
+ *
+ * nx, ny              grid dimensions
+ * sx, sy              grid spacings along x and y (> 0)
+ * z                   nx * ny doubles, surface heights (non-finite = flat step)
+ * mask                nx * ny bytes, non-zero = measure here, 0 = seed (distance 0)
+ * rounds              maximum sweep rounds (0 uses 12)
+ * out                 nx * ny doubles receiving the distances */
+int32_t cam_kernel_surface_distance(size_t nx, size_t ny, double sx, double sy,
+                                    const double *z, const uint8_t *mask, size_t rounds,
+                                    double *out);
+
+/* 2D octagonal geodesic distance field on a regular grid with obstacles.
+ *
+ * nx, ny              grid dimensions
+ * step                grid spacing (> 0)
+ * start               nx * ny doubles, initial distances (+infinity = not a seed)
+ * free                nx * ny bytes, non-zero = passable, 0 = obstacle
+ * rounds              maximum sweep rounds (0 uses 16)
+ * out                 nx * ny doubles receiving the distances */
+int32_t cam_kernel_geodesic_2d(size_t nx, size_t ny, double step, const double *start,
+                               const uint8_t *free, size_t rounds, double *out);
+
+/* Tilted-tool stock cut on a regular height field (5-axis / 3+2 simulation).
+ *
+ * nx, ny              grid dimensions
+ * x, y                cell centres, ascending (nx and ny doubles)
+ * heights             nx * ny doubles, updated in place
+ * z_min               floor of the stock
+ * substep             max tip / flute-end travel per sub-step (> 0)
+ * radius, length      tool radius (> 0) and flute length (>= 0)
+ * ball                non-zero for ball-end cutter, 0 for flat cylinder
+ * n_moves             number of moves
+ * p0, p1              n_moves * 3 doubles: start and end tip positions
+ * a0, a1              n_moves * 3 doubles: start and end unit tool axes (z > 0)
+ * threads             worker threads, 0 = all cores */
+int32_t cam_kernel_tilted_stock_cut(size_t nx, size_t ny, const double *x, const double *y,
+                                    double *heights, double z_min, double substep, double radius,
+                                    double length, int32_t ball, size_t n_moves, const double *p0,
+                                    const double *p1, const double *a0, const double *a1,
+                                    uint32_t threads);
+
+/* Line and XY circular-arc fitting of a 3D polyline.
+ *
+ * n_points            number of polyline vertices
+ * points              n_points * 3 doubles (x, y, z)
+ * tol                 positive maximum deviation from original segments
+ * out                 caller buffer of at least n_points * 4 doubles:
+ *                     [end_index, kind, mx, my] per piece (kind: 0 line, -1 CW, 1 CCW)
+ * out_count           receives the number of fitted pieces written to `out` */
+int32_t cam_kernel_arc_fit(size_t n_points, const double *points, double tol, double *out,
+                           size_t *out_count);
+
+/* Closed, watertight triangle mesh from a 2D heightfield (fertigteil.netz_aus_hoehen).
+ *
+ * nx, ny              grid dimensions
+ * x, y                cell centers (nx, ny doubles)
+ * heights             nx * ny row-major cell heights (-inf or <= bottom + eps: empty)
+ * bottom, eps         bottom Z plane and non-negative comparison tolerance
+ * points_out          caller buffer for points_cap * 3 doubles; out_n_points receives count
+ * tris_out            caller buffer for tris_cap * 3 int64s; out_n_tris receives count
+ * threads             worker count, 0 for all cores */
+int32_t cam_kernel_height_mesh(size_t nx, size_t ny, const double *x, const double *y,
+                               const double *heights, double bottom, double eps,
+                               double *points_out, size_t points_cap, size_t *out_n_points,
+                               int64_t *tris_out, size_t tris_cap, size_t *out_n_tris,
+                               uint32_t threads);
+
+/* Bar stock cut along 4-axis moves, in place (restmaterial.Stange.fahre_stuecke).
+ *
+ * na, nphi            grid: stations along the bar axis × angles (phi_k = 2 pi k / nphi)
+ * a                   na ascending stations along the axis
+ * bar_radius          radius of the uncut bar
+ * radii_inout         na * nphi doubles, radii[i * nphi + k]; changed in place
+ * moves               8 * n_moves doubles, as in wire.rs, op 24
+ * substep             largest way between two pressed tool positions (> 0)
+ * pieces              tool face, 8 * n_pieces doubles (as in wire.rs, op 24)
+ * convex              non-zero: the face is convex (restmaterial `Form.konvex`)
+ * threads             worker count, 0 for all cores
+ *
+ * Like cam_kernel_stock_cut and cam_kernel_tilted_stock_cut it answers
+ * CAM_KERNEL_BAD_ARGUMENT when the moves ask for more than 1e8 sub-steps. */
+int32_t cam_kernel_bar_stock_cut(size_t na, size_t nphi, const double *a, double bar_radius,
+                                 double *radii_inout, size_t n_moves, const double *moves,
+                                 double substep, size_t n_pieces, const double *pieces,
+                                 int32_t convex, uint32_t threads);
+
 #ifdef __cplusplus
 }
 #endif

@@ -7,15 +7,22 @@
 //! * a panic inside the library never crosses into the caller: it becomes
 //!   `CAM_KERNEL_INTERNAL`
 
+use crate::arcfit::{self, ArcFitJob};
+use crate::bar_stock::{self, BarStockJob};
 use crate::capsules::{self, CapsulesJob};
 use crate::coverage::{self, CoverageJob};
+use crate::distance::{self, SurfaceDistanceJob};
 use crate::dropcutter::{self, DropCutterJob};
+use crate::geodesic::{self, GeodesicJob};
+use crate::harmonic::{self, HarmonicJob};
+use crate::height_mesh::{self, HeightMeshJob};
 use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
 use crate::section::{self, SectionJob};
 use crate::stock::{HeightField, Move};
 use crate::sweep::{self, SweepJob};
+use crate::tilted_stock::{self, TiltedStockJob};
 use crate::voxelbar::{self, VoxelBarJob};
 use std::os::raw::c_char;
 
@@ -160,7 +167,7 @@ pub unsafe extern "C" fn cam_kernel_stock_cut(
             step,
             heights: cells.to_vec(),
         };
-        field.cut(&moves, &profile, substep);
+        field.cut(&moves, &profile, substep).map_err(|_| ())?;
         cells.copy_from_slice(&field.heights);
         Ok::<(), ()>(())
     });
@@ -645,6 +652,528 @@ pub unsafe extern "C" fn cam_kernel_sweep_cut(
             std::slice::from_raw_parts_mut(heights, n_x * n_y).copy_from_slice(&h);
             if n_points > 1 {
                 std::slice::from_raw_parts_mut(volumes, n_points - 1).copy_from_slice(&v);
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Harmonic field on a regular grid (`harmonic.rs`): solves Δu = 0 on `unknown` cells with
+/// fixed values on all other cells (red-black SOR).
+///
+/// * `values`: `nx * ny` doubles, `values[i * ny + j]`; initial guess on `unknown` cells,
+///   fixed boundary values elsewhere; updated in place
+/// * `unknown`: `nx * ny` bytes, non-zero = solve here
+/// * `tol`: convergence tolerance (`<= 0` uses `1e-6`)
+/// * `max_iter`: iteration limit (`0` uses `8 * max(nx, ny)`)
+/// * `threads`: worker threads (`0` = all cores)
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_harmonic(
+    nx: usize,
+    ny: usize,
+    values: *mut f64,
+    unknown: *const u8,
+    tol: f64,
+    max_iter: usize,
+    threads: u32,
+) -> i32 {
+    if values.is_null() || unknown.is_null() || tol.is_nan() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let Some(cells) = nx.checked_mul(ny) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    crate::service::threads(threads);
+    let result = std::panic::catch_unwind(|| {
+        let vals = std::slice::from_raw_parts(values, cells);
+        let unk = std::slice::from_raw_parts(unknown, cells);
+        if vals.iter().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        let job = HarmonicJob {
+            nx,
+            ny,
+            values: vals.to_vec(),
+            unknown: unk.to_vec(),
+            tol,
+            max_iter,
+            threads,
+        };
+        Ok(harmonic::run(&job))
+    });
+    match result {
+        Ok(Ok(solved)) => {
+            std::slice::from_raw_parts_mut(values, cells).copy_from_slice(&solved);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// 3D surface distance field on a regular grid (`distance.rs`): shortest distance along the
+/// surface `z(x, y)` from outside `mask` to every cell inside `mask` (16-direction chamfer).
+///
+/// * `nx`, `ny`: grid dimensions; `sx`, `sy`: positive grid spacings
+/// * `z`: `nx * ny` doubles, surface heights (non-finite treated as flat step)
+/// * `mask`: `nx * ny` bytes, non-zero = measure here, 0 = seed (distance 0)
+/// * `rounds`: sweep limit (`0` uses 12)
+/// * `out`: `nx * ny` doubles receiving the distances
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_surface_distance(
+    nx: usize,
+    ny: usize,
+    sx: f64,
+    sy: f64,
+    z: *const f64,
+    mask: *const u8,
+    rounds: usize,
+    out: *mut f64,
+) -> i32 {
+    if z.is_null() || mask.is_null() || out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !(sx > 0.0) || !(sy > 0.0) || !sx.is_finite() || !sy.is_finite() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let Some(cells) = nx.checked_mul(ny) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let result = std::panic::catch_unwind(|| {
+        let job = SurfaceDistanceJob {
+            nx,
+            ny,
+            sx,
+            sy,
+            z: std::slice::from_raw_parts(z, cells).to_vec(),
+            mask: std::slice::from_raw_parts(mask, cells).to_vec(),
+            rounds,
+        };
+        distance::run(&job)
+    });
+    match result {
+        Ok(distances) => {
+            std::slice::from_raw_parts_mut(out, cells).copy_from_slice(&distances);
+            CAM_KERNEL_OK
+        }
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// 2D octagonal geodesic distance field on a regular grid with obstacles (`geodesic.rs`).
+///
+/// * `nx`, `ny`: grid dimensions; `step`: positive grid spacing
+/// * `start`: `nx * ny` doubles, initial distances (`+infinity` = not a seed)
+/// * `free`: `nx * ny` bytes, non-zero = passable, 0 = obstacle
+/// * `rounds`: sweep limit (`0` uses 16)
+/// * `out`: `nx * ny` doubles receiving the distances
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_geodesic_2d(
+    nx: usize,
+    ny: usize,
+    step: f64,
+    start: *const f64,
+    free: *const u8,
+    rounds: usize,
+    out: *mut f64,
+) -> i32 {
+    if start.is_null() || free.is_null() || out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !(step > 0.0) || !step.is_finite() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let Some(cells) = nx.checked_mul(ny) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let result = std::panic::catch_unwind(|| {
+        let job = GeodesicJob {
+            nx,
+            ny,
+            step,
+            start: std::slice::from_raw_parts(start, cells).to_vec(),
+            free: std::slice::from_raw_parts(free, cells).to_vec(),
+            rounds,
+        };
+        geodesic::run(&job)
+    });
+    match result {
+        Ok(distances) => {
+            std::slice::from_raw_parts_mut(out, cells).copy_from_slice(&distances);
+            CAM_KERNEL_OK
+        }
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Tilted-tool stock cut on a regular height field (`tilted_stock.rs`).
+///
+/// * `nx`, `ny`: grid dimensions; `x` (`nx`), `y` (`ny`): ascending cell centres
+/// * `heights`: `nx * ny` doubles, updated in place
+/// * `z_min`: floor of the stock; `substep`: positive max travel per sub-step
+/// * `radius`, `length`: tool radius (> 0) and flute length (>= 0); `ball`: non-zero for ball end
+/// * `p0`, `p1`, `a0`, `a1`: `n_moves * 3` doubles each (start/end tips and unit tool axes)
+/// * `threads`: worker threads (`0` = all cores)
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_tilted_stock_cut(
+    nx: usize,
+    ny: usize,
+    x: *const f64,
+    y: *const f64,
+    heights: *mut f64,
+    z_min: f64,
+    substep: f64,
+    radius: f64,
+    length: f64,
+    ball: i32,
+    n_moves: usize,
+    p0: *const f64,
+    p1: *const f64,
+    a0: *const f64,
+    a1: *const f64,
+    threads: u32,
+) -> i32 {
+    if x.is_null()
+        || y.is_null()
+        || heights.is_null()
+        || (n_moves > 0 && (p0.is_null() || p1.is_null() || a0.is_null() || a1.is_null()))
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !z_min.is_finite()
+        || !(substep > 0.0)
+        || !substep.is_finite()
+        || !(radius > 0.0)
+        || !radius.is_finite()
+        || !(length >= 0.0)
+        || !length.is_finite()
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let Some(cells) = nx.checked_mul(ny) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let Some(move_floats) = n_moves.checked_mul(3) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let result = std::panic::catch_unwind(|| {
+        let xs = std::slice::from_raw_parts(x, nx).to_vec();
+        let ys = std::slice::from_raw_parts(y, ny).to_vec();
+        let hs = std::slice::from_raw_parts(heights, cells).to_vec();
+        let to_vec3 = |ptr: *const f64| -> Vec<[f64; 3]> {
+            if n_moves == 0 {
+                return Vec::new();
+            }
+            std::slice::from_raw_parts(ptr, move_floats)
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect()
+        };
+        let p0_v = to_vec3(p0);
+        let p1_v = to_vec3(p1);
+        let a0_v = to_vec3(a0);
+        let a1_v = to_vec3(a1);
+        if xs.iter().chain(&ys).chain(&hs).any(|v| !v.is_finite())
+            || p0_v
+                .iter()
+                .chain(&p1_v)
+                .chain(&a0_v)
+                .chain(&a1_v)
+                .flatten()
+                .any(|v| !v.is_finite())
+        {
+            return Err(());
+        }
+        crate::service::threads(threads);
+        let mut job = TiltedStockJob {
+            x: xs,
+            y: ys,
+            heights: hs,
+            z_min,
+            substep,
+            radius,
+            length,
+            ball: ball != 0,
+            p0: p0_v,
+            p1: p1_v,
+            a0: a0_v,
+            a1: a1_v,
+            threads,
+        };
+        tilted_stock::run(&mut job).map_err(|_| ())?;
+        Ok(job.heights)
+    });
+    match result {
+        Ok(Ok(out)) => {
+            std::slice::from_raw_parts_mut(heights, cells).copy_from_slice(&out);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Line and circular-arc fitting of a 3D polyline (`arcfit.rs`).
+///
+/// * `points`: `n_points * 3` doubles (`x, y, z`)
+/// * `tol`: positive maximum deviation from original segments
+/// * `out`: caller buffer of at least `n_points * 4` doubles (each fitted piece is
+///   `[end_index, kind, mx, my]`, with `kind` = 0 line, -1 CW arc, 1 CCW arc)
+/// * `out_count`: receives the number of fitted pieces written to `out`
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_arc_fit(
+    n_points: usize,
+    points: *const f64,
+    tol: f64,
+    out: *mut f64,
+    out_count: *mut usize,
+) -> i32 {
+    if out_count.is_null() || (n_points > 0 && (points.is_null() || out.is_null())) {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !(tol > 0.0) || !tol.is_finite() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let Some(floats) = n_points.checked_mul(3) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let result = std::panic::catch_unwind(|| {
+        let pts: Vec<[f64; 3]> = if n_points == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(points, floats)
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect()
+        };
+        if pts.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        Ok(arcfit::run(&ArcFitJob { points: pts, tol }))
+    });
+    match result {
+        Ok(Ok(pieces)) => {
+            *out_count = pieces.len();
+            if !pieces.is_empty() {
+                let dst = std::slice::from_raw_parts_mut(out, pieces.len() * 4);
+                for (i, piece) in pieces.iter().enumerate() {
+                    dst[i * 4..i * 4 + 4].copy_from_slice(piece);
+                }
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Builds a closed, watertight triangle mesh from a 2D heightfield (`fertigteil.netz_aus_hoehen`).
+///
+/// * `nx`, `ny`: grid dimensions
+/// * `x`, `y`: cell centers (`nx`, `ny` doubles)
+/// * `heights`: `nx * ny` row-major cell heights (`-inf` or `<= bottom + eps` means empty)
+/// * `bottom`: bottom Z plane; `eps`: height comparison tolerance (`>= 0`)
+/// * `points_out`: caller buffer for `points_cap * 3` doubles; `out_n_points`: receives count
+/// * `tris_out`: caller buffer for `tris_cap * 3` int64s; `out_n_tris`: receives count
+/// * `threads`: worker count, `0` for all cores
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_height_mesh(
+    nx: usize,
+    ny: usize,
+    x: *const f64,
+    y: *const f64,
+    heights: *const f64,
+    bottom: f64,
+    eps: f64,
+    points_out: *mut f64,
+    points_cap: usize,
+    out_n_points: *mut usize,
+    tris_out: *mut i64,
+    tris_cap: usize,
+    out_n_tris: *mut usize,
+    threads: u32,
+) -> i32 {
+    if out_n_points.is_null() || out_n_tris.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if (nx > 0 && x.is_null()) || (ny > 0 && y.is_null()) || (nx > 0 && ny > 0 && heights.is_null())
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !bottom.is_finite() || !(eps >= 0.0) || !eps.is_finite() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let Some(nm) = nx.checked_mul(ny) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let result = std::panic::catch_unwind(|| {
+        let xv = if nx == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(x, nx).to_vec()
+        };
+        let yv = if ny == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(y, ny).to_vec()
+        };
+        let hv = if nm == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(heights, nm).to_vec()
+        };
+        if xv.iter().any(|v| !v.is_finite()) || yv.iter().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        crate::service::threads(threads);
+        Ok(height_mesh::run(&HeightMeshJob {
+            threads,
+            x: xv,
+            y: yv,
+            heights: hv,
+            bottom,
+            eps,
+        }))
+    });
+    match result {
+        Ok(Ok(res)) => {
+            let n_pts = res.points.len() / 3;
+            let n_tris = res.triangles.len() / 3;
+            *out_n_points = n_pts;
+            *out_n_tris = n_tris;
+            if n_pts > points_cap || n_tris > tris_cap {
+                return CAM_KERNEL_BAD_ARGUMENT;
+            }
+            if n_pts > 0 {
+                if points_out.is_null() {
+                    return CAM_KERNEL_BAD_ARGUMENT;
+                }
+                std::slice::from_raw_parts_mut(points_out, res.points.len())
+                    .copy_from_slice(&res.points);
+            }
+            if n_tris > 0 {
+                if tris_out.is_null() {
+                    return CAM_KERNEL_BAD_ARGUMENT;
+                }
+                std::slice::from_raw_parts_mut(tris_out, res.triangles.len())
+                    .copy_from_slice(&res.triangles);
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Cuts 4-axis cylindrical bar stock in place (`restmaterial.Stange.fahre_stuecke`).
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_bar_stock_cut(
+    na: usize,
+    nphi: usize,
+    a: *const f64,
+    bar_radius: f64,
+    radii_inout: *mut f64,
+    n_moves: usize,
+    moves: *const f64,
+    substep: f64,
+    n_pieces: usize,
+    pieces: *const f64,
+    convex: i32,
+    threads: u32,
+) -> i32 {
+    if (na > 0 && a.is_null())
+        || (na > 0 && nphi > 0 && radii_inout.is_null())
+        || (n_moves > 0 && moves.is_null())
+        || pieces.is_null()
+        || n_pieces == 0
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    if !bar_radius.is_finite() || !(substep > 0.0) || !substep.is_finite() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let Some(n_cells) = na.checked_mul(nphi) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let Some(n_move_floats) = n_moves.checked_mul(8) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let Some(n_piece_floats) = n_pieces.checked_mul(8) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let result = std::panic::catch_unwind(|| {
+        let av = if na == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(a, na).to_vec()
+        };
+        let rv = if n_cells == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(radii_inout, n_cells).to_vec()
+        };
+        let mv: Vec<[f64; 8]> = if n_moves == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(moves, n_move_floats)
+                .chunks_exact(8)
+                .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])
+                .collect()
+        };
+        if av.iter().any(|v| !v.is_finite()) || mv.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        let segs: Result<Vec<Segment>, String> = std::slice::from_raw_parts(pieces, n_piece_floats)
+            .chunks_exact(8)
+            .map(Segment::from_wire)
+            .collect();
+        let profile = segs.and_then(Profile::new).map_err(|_| ())?;
+        crate::service::threads(threads);
+        let mut job = BarStockJob {
+            threads,
+            a: av,
+            nphi,
+            bar_radius,
+            r: rv,
+            moves: mv,
+            substep,
+            profile,
+            convex: convex != 0,
+        };
+        bar_stock::run(&mut job).map_err(|_| ())?;
+        Ok(job.r)
+    });
+    match result {
+        Ok(Ok(out)) => {
+            if n_cells > 0 {
+                std::slice::from_raw_parts_mut(radii_inout, n_cells).copy_from_slice(&out);
             }
             CAM_KERNEL_OK
         }

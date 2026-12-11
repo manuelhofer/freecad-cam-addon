@@ -22,11 +22,17 @@
 //   `as_chunks` gives the same code and would only churn every parser.
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::chunks_exact_to_as_chunks)]
 
+pub mod arcfit;
+pub mod bar_stock;
 pub mod capsules;
 pub mod contour;
 pub mod coverage;
+pub mod distance;
 pub mod dropcutter;
 pub mod ffi;
+pub mod geodesic;
+pub mod harmonic;
+pub mod height_mesh;
 pub mod poses;
 pub mod profile;
 pub mod raster;
@@ -34,6 +40,7 @@ pub mod section;
 pub mod service;
 pub mod stock;
 pub mod sweep;
+pub mod tilted_stock;
 pub mod voxelbar;
 pub mod wire;
 

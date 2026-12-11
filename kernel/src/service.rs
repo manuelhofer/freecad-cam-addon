@@ -17,7 +17,8 @@ use crate::capsules::CapsuleBase;
 use crate::poses::PoseBase;
 use crate::stock::HeightField;
 use crate::{
-    capsules, contour, coverage, dropcutter, poses, raster, section, sweep, voxelbar, wire,
+    arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, geodesic, harmonic,
+    height_mesh, poses, raster, section, sweep, tilted_stock, voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -37,8 +38,12 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
         }
         Ok(wire::Request::StockCut(mut job)) => {
             threads(job.threads);
-            job.field.cut(&job.moves, &job.profile, job.substep);
-            wire::reply_grid(job.field.x.len(), job.field.y.len(), &job.field.heights)
+            match job.field.cut(&job.moves, &job.profile, job.substep) {
+                Ok(()) => {
+                    wire::reply_grid(job.field.x.len(), job.field.y.len(), &job.field.heights)
+                }
+                Err(message) => wire::reply_error(&message),
+            }
         }
         Ok(wire::Request::MeshHeights(job)) => {
             threads(job.threads);
@@ -67,12 +72,18 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
             wire::reply_grid_bytes(values.len(), 1, &values, &job.material)
         }
         Ok(wire::Request::StockMeasured(mut job, measured)) => {
-            let volumes = job
+            match job
                 .field
-                .cut_measured(&job.moves, &measured, &job.profile, job.substep);
-            let mut values = job.field.heights.clone();
-            values.extend_from_slice(&volumes);
-            wire::reply_grid(values.len(), 1, &values)
+                .cut_measured(&job.moves, &measured, &job.profile, job.substep)
+            {
+                Ok(volumes) => {
+                    // The field is not needed again: its heights become the reply.
+                    let mut values = std::mem::take(&mut job.field.heights);
+                    values.extend_from_slice(&volumes);
+                    wire::reply_grid(values.len(), 1, &values)
+                }
+                Err(message) => wire::reply_error(&message),
+            }
         }
         Ok(wire::Request::Coverage(job)) => {
             threads(job.threads);
@@ -95,6 +106,47 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
                 values.extend(line.points.iter().flatten());
             }
             wire::reply_grid(values.len(), 1, &values)
+        }
+        Ok(wire::Request::Harmonic(job)) => {
+            threads(job.threads);
+            let values = harmonic::run(&job);
+            wire::reply_grid(job.nx, job.ny, &values)
+        }
+        Ok(wire::Request::SurfaceDistance(job)) => {
+            let distances = distance::run(&job);
+            wire::reply_grid(job.nx, job.ny, &distances)
+        }
+        Ok(wire::Request::Geodesic(job)) => {
+            let distances = geodesic::run(&job);
+            wire::reply_grid(job.nx, job.ny, &distances)
+        }
+        Ok(wire::Request::TiltedStockCut(mut job)) => {
+            threads(job.threads);
+            match tilted_stock::run(&mut job) {
+                Ok(()) => wire::reply_grid(job.x.len(), job.y.len(), &job.heights),
+                Err(message) => wire::reply_error(&message),
+            }
+        }
+        Ok(wire::Request::ArcFit(job)) => {
+            let pieces = arcfit::run(&job);
+            let flat: Vec<f64> = pieces.iter().flatten().copied().collect();
+            wire::reply_grid(pieces.len(), 4, &flat)
+        }
+        Ok(wire::Request::HeightMesh(job)) => {
+            threads(job.threads);
+            let res = height_mesh::run(&job);
+            let mut tri_bytes = Vec::with_capacity(res.triangles.len() * 8);
+            for &idx in &res.triangles {
+                tri_bytes.extend_from_slice(&idx.to_le_bytes());
+            }
+            wire::reply_grid_bytes(res.points.len() / 3, 3, &res.points, &tri_bytes)
+        }
+        Ok(wire::Request::BarStockCut(mut job)) => {
+            threads(job.threads);
+            match bar_stock::run(&mut job) {
+                Ok(()) => wire::reply_grid(job.a.len(), job.nphi, &job.r),
+                Err(message) => wire::reply_error(&message),
+            }
         }
         Err(message) => wire::reply_error(&message),
     }
@@ -144,7 +196,10 @@ impl Server {
             })) => match self.fields.get_mut(&key) {
                 None => wire::reply_error("unknown field"),
                 Some(field) => {
-                    let window = field.cut_window(&moves, &profile, substep);
+                    let window = match field.cut_window(&moves, &profile, substep) {
+                        Ok(window) => window,
+                        Err(message) => return wire::reply_error(&message),
+                    };
                     let mut values = vec![
                         window.0 as f64,
                         window.1 as f64,
@@ -223,13 +278,18 @@ impl Server {
     }
 }
 
+/// Requests up to this size reuse the server's input buffer; larger ones shrink back afterwards
+/// so one huge mesh upload does not pin megabytes of idle RAM forever.
+const REUSE_REQUEST_MAX: usize = 4 * 1024 * 1024;
+
 /// The server loop: length-prefixed requests until the input ends.
 pub fn serve() -> io::Result<()> {
     let mut server = Server::default();
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut input = stdin.lock();
-    let mut output = stdout.lock();
+    let mut output = io::BufWriter::new(stdout.lock());
+    let mut request = Vec::new();
     loop {
         let mut length = [0u8; 8];
         match input.read_exact(&mut length) {
@@ -238,9 +298,12 @@ pub fn serve() -> io::Result<()> {
             Err(error) => return Err(error),
         }
         let length = u64::from_le_bytes(length) as usize;
-        let mut request = vec![0u8; length];
+        request.resize(length, 0);
         input.read_exact(&mut request)?;
         let reply = server.answer(&request);
+        if request.capacity() > REUSE_REQUEST_MAX {
+            request = Vec::new();
+        }
         output.write_all(&(reply.len() as u64).to_le_bytes())?;
         output.write_all(&reply)?;
         output.flush()?;
