@@ -551,3 +551,62 @@ fn load_window_matches_the_program() {
         "{head:?} {marked:?} {block_load:?}"
     );
 }
+
+#[test]
+fn stencil_count_matches_the_program() {
+    let (nx, ny, side) = (9usize, 7usize, 5usize);
+    // A mask with a pattern, a stencil with a hole in a row (two runs).
+    let mask: Vec<u8> = (0..nx * ny).map(|k| u8::from(k % 3 != 0)).collect();
+    let mut stencil = vec![1u8; side * side];
+    stencil[2 * side + 2] = 0;
+    stencil[0] = 0;
+    let cells: Vec<i64> = vec![4, 3, 0, 0, 8, 6, -2, 3, 4, 30, 2, 5];
+    let mut body = Vec::new();
+    for v in [nx, ny, side, cells.len() / 2] {
+        body.extend_from_slice(&(v as u64).to_le_bytes());
+    }
+    put(
+        &mut body,
+        &cells.iter().map(|&c| c as f64).collect::<Vec<_>>(),
+    );
+    body.extend_from_slice(&mask);
+    body.extend_from_slice(&stencil);
+    let wire = request(26, 0, &body);
+
+    let mut counts = vec![-1.0; cells.len() / 2];
+    let status = unsafe {
+        ffi::cam_kernel_stencil_count(
+            nx,
+            ny,
+            mask.as_ptr(),
+            side,
+            stencil.as_ptr(),
+            counts.len(),
+            cells.as_ptr(),
+            counts.as_mut_ptr(),
+            0,
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, counts);
+    // In the middle 23 stencil cells lie on the grid; a third of the mask is clear.
+    assert!(
+        counts[0] > 10.0 && counts[0] < 23.0 && counts[4] == 0.0,
+        "{counts:?}"
+    );
+    // An even stencil is refused, not counted.
+    let status = unsafe {
+        ffi::cam_kernel_stencil_count(
+            nx,
+            ny,
+            mask.as_ptr(),
+            4,
+            stencil.as_ptr(),
+            counts.len(),
+            cells.as_ptr(),
+            counts.as_mut_ptr(),
+            0,
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
+}

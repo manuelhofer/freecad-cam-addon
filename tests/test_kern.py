@@ -1322,6 +1322,219 @@ if kern.bereit():
     print("Aus ist aus: kein Dauerläufer antwortet nach dem Abschalten")
 
 
+# Rechnung 26: was unter der Stirn noch steht (raeumen_bahn._Feld.ungeschnitten), viele Stellen in
+# einer Frage – der Kern zählt Zellen (ganze Zahlen), also Bit für Bit wie die Schleife in Python.
+# Dazu die Sammelfrage der Eingangssuche (_Lage.frei_viele, _eingang_gesammelt) gegen den Weg
+# Stelle für Stelle (frei, _eingang_einzeln), der ohne Kern läuft.
+import types
+
+
+def feld_26(zufall_f, r_f, schritt_f, breite_f, tiefe_f):
+    """Ein Feld ohne Teil mit zufällig gefahrenen Flecken und einem Rohteil mit Löchern."""
+    leer_f = vh.Netz(np.zeros((0, 3)), np.zeros((0, 3), dtype=int), 0.05)
+    feld_f = rbh._Feld(
+        leer_f, None, 0.0, r_f, 0.0, breite_f, 0.0, tiefe_f, schritt_f,
+        (2.0, breite_f - 2.0, 2.0, tiefe_f - 2.0), r_f,
+    )  # fmt: skip
+    for _ in range(12):
+        feld_f.merke(
+            zufall_f.uniform(-3.0, breite_f + 3.0, 5), zufall_f.uniform(-3.0, tiefe_f + 3.0, 5)
+        )
+    feld_f.rohteil_zellen = feld_f.rohteil_zellen & (zufall_f.random(feld_f.frei.shape) > 0.03)
+    return feld_f
+
+
+if kern.bereit():
+    zufall_u = np.random.default_rng(26)
+    zellen_je_stelle_u = rbh.KERN_STEMPEL_ZELLEN_JE_STELLE
+    # Erst alles mit Kern rechnen, dann alles ohne (ein Abschalten beendet den Dauerläufer, der
+    # nächste Aufruf startet ihn neu – einmal je Abschnitt statt je Fall).
+    faelle_u = []  # (Name, Feld, x, y, direkt vom Kern, ungeschnitten() mit Kern)
+    for r_u, schritt_u, breite_u, tiefe_u in (
+        (6.0, 0.5, 60.0, 40.0),
+        (3.0, 0.25, 30.0, 22.0),
+        (10.0, 0.7, 25.0, 90.0),
+        (1.0, 0.5, 12.0, 9.0),
+        (8.0, 0.5, 6.0, 5.0),  # der Stempel ist größer als das Feld
+        (0.4, 0.5, 20.0, 20.0),  # der Stempel ist eine Zelle
+    ):
+        feld_u = feld_26(zufall_u, r_u, schritt_u, breite_u, tiefe_u)
+        stellen_je_u = {
+            "Zufall": (
+                zufall_u.uniform(-9, breite_u + 9, 700),
+                zufall_u.uniform(-9, tiefe_u + 9, 700),
+            ),
+            "eine Stelle": (np.array([breite_u / 2]), np.array([tiefe_u / 2])),
+            "Ecken": (
+                np.array([-50.0, breite_u + 50.0, -50.0, breite_u + 50.0] * 10),
+                np.array([-50.0, -50.0, tiefe_u + 50.0, tiefe_u + 50.0] * 10),
+            ),
+            "dieselbe Stelle": (np.full(64, 5.0137), np.full(64, 4.0071)),
+            "eine Zeile": (np.linspace(-2.0, breite_u + 2.0, 300), np.full(300, tiefe_u / 3)),
+        }
+        for name_u, (x_u, y_u) in stellen_je_u.items():
+            faelle_u.append([f"Stempel R {r_u} Raster {schritt_u} {name_u}", feld_u, x_u, y_u])
+    # Leeres und volles Feld.
+    for name_u, roh_u, frei_u in (("alles gefahren", 1, 1), ("kein Rohteil", 0, 0), ("voll", 1, 0)):
+        feld_u = feld_26(zufall_u, 4.0, 0.5, 30.0, 30.0)
+        feld_u.rohteil_zellen = np.full(feld_u.frei.shape, bool(roh_u))
+        feld_u.frei = np.full(feld_u.frei.shape, bool(frei_u))
+        faelle_u.append(
+            [
+                f"Stempel {name_u}",
+                feld_u,
+                zufall_u.uniform(5, 25, 200),
+                zufall_u.uniform(5, 25, 200),
+            ]
+        )
+    for fall_u in faelle_u:
+        _name_u, feld_u, x_u, y_u = fall_u
+        i_u, j_u = feld_u.zellen(x_u, y_u)
+        rbh.KERN_STEMPEL_ZELLEN_JE_STELLE = 10**12  # hier auch die weit verstreuten Stellen
+        try:
+            fall_u.append(feld_u._ungeschnitten_im_kern(i_u, j_u))
+        finally:
+            rbh.KERN_STEMPEL_ZELLEN_JE_STELLE = zellen_je_stelle_u
+        fall_u.append(feld_u.ungeschnitten(x_u, y_u))
+    stellen_u = 0
+    kennt_26 = kennt(26)
+    with ohne_kern():
+        pruefe(
+            faelle_u[0][1]._ungeschnitten_im_kern(*faelle_u[0][1].zellen(*faelle_u[0][2:4]))
+            is None,
+            "Stempel: _ungeschnitten_im_kern rechnet trotz CAMADDON_KERN=aus",
+        )
+        for name_u, feld_u, x_u, y_u, direkt_u, mit_u in faelle_u:
+            ohne_u = feld_u.ungeschnitten(x_u, y_u)
+            pruefe(np.array_equal(mit_u, ohne_u), f"{name_u}: ungeschnitten() mit Kern anders")
+            pruefe(
+                (direkt_u is not None) == kennt_26,
+                f"{name_u}: der Kern {'kennt' if kennt_26 else 'kennt nicht'} Rechnung 26, gibt aber"
+                f" {'nichts' if direkt_u is None else 'etwas'}",
+            )
+            if direkt_u is not None:
+                zahl_u = float(feld_u._stempel.sum())
+                pruefe(np.array_equal(direkt_u / zahl_u, ohne_u), f"{name_u}: Kern zählt anders")
+                stellen_u += len(x_u)
+            if name_u.endswith("Zufall") and "R 8.0" not in name_u:
+                pruefe(0.0 < float(ohne_u.max()) <= 1.0, f"{name_u}: die Probe trifft nichts")
+            if name_u in ("Stempel alles gefahren", "Stempel kein Rohteil", "Stempel voll"):
+                soll_u = 1.0 if name_u == "Stempel voll" else 0.0
+                pruefe(
+                    float(ohne_u.min()) == float(ohne_u.max()) == soll_u,
+                    f"{name_u}: Anteil {float(ohne_u.min())} … {float(ohne_u.max())}",
+                )
+    pruefe(len(feld_u.ungeschnitten([], [])) == 0, "Stempel: eine Frage ohne Stellen gibt etwas")
+    if kennt_26:
+        pruefe(stellen_u > 5000, f"Stempel: nur {stellen_u} Stellen verglichen")
+        kaputt_u = {
+            "Stempel mit gerader Seite": kern.stempel_zaehlen(
+                np.ones((5, 5), bool), np.ones((4, 4), bool), np.array([1]), np.array([1])
+            ),
+            "Stelle keine Zahl": kern.stempel_zaehlen(
+                np.ones((5, 5), bool), np.ones((3, 3), bool), np.array([np.nan]), np.array([1])
+            ),
+        }
+        for name_u, wert_u in kaputt_u.items():
+            pruefe(wert_u is None, f"Stempel, {name_u}: müsste eine Fehlermeldung geben")
+        # Eine Stelle weit außerhalb der Maske ist kein Fehler: Unter dem Stempel liegt dort nichts.
+        fern_u = kern.stempel_zaehlen(
+            np.ones((5, 5), bool), np.ones((3, 3), bool), np.array([1e15, 2]), np.array([1, -7])
+        )
+        pruefe(
+            fern_u is not None and list(fern_u) == [0.0, 0.0], f"Stempel: weit außerhalb {fern_u}"
+        )
+
+    # Die Sammelfrage: eine Lage mit zufälligem Erlaubten, ohne und mit genauer Grenze (hier eine
+    # feste Regel statt der Rechnung am Netz), viele zufällige Wege – je Weg wie frei().
+    class Grenze26:
+        gefragt = 0
+
+        def erlaubt_an(self, x, y):
+            Grenze26.gefragt += 1
+            return (np.floor(np.asarray(x) * 3.0) + np.floor(np.asarray(y) * 3.0)) % 5 != 0
+
+    lagen_u = []  # (Name, Lage, Wege, Urteil, gesammelt, Ringe mit (x, y, Orte, Stelle, Fragen))
+    for r_u, schritt_u, mit_grenze_u in ((6.0, 0.5, False), (6.0, 0.5, True), (2.0, 0.25, True)):
+        feld_u = feld_26(zufall_u, r_u, schritt_u, 60.0, 40.0)
+        feld_u.grenze = Grenze26() if mit_grenze_u else None
+        lage_u = object.__new__(rbh._Lage)
+        lage_u.feld, lage_u.r, lage_u.schritt = feld_u, r_u, schritt_u
+        gx_u, gy_u = np.meshgrid(feld_u.xs, feld_u.ys, indexing="ij")
+        lage_u.erlaubt = (np.hypot(gx_u - 30.0, gy_u - 20.0) > 7.0) & (gx_u < 55.0)
+        lage_u._gesperrt = None
+        lage_u.schwelle = 0.12
+        lage_u.r_ein, lage_u.gerade, lage_u.frei_rechts = 0.5 * r_u, 1.0, False
+        lage_u.w = types.SimpleNamespace(zeilenabstand=0.4 * r_u)
+        wege_u = []
+        for _ in range(600):
+            anzahl_u = int(zufall_u.integers(1, 20))
+            von_u, nach_u = zufall_u.uniform(-3, 63, 2), zufall_u.uniform(-3, 43, 2)
+            if zufall_u.random() < 0.7:  # kurze Wege, wie das Ein- und Ausfahren
+                nach_u = von_u + zufall_u.uniform(-r_u, r_u, 2)
+            wege_u.append(
+                (
+                    np.linspace(von_u[0], nach_u[0], anzahl_u),
+                    np.linspace(von_u[1], nach_u[1], anzahl_u),
+                )
+            )
+        urteil_u = lage_u.frei_viele(wege_u)
+        gesammelt_u = [
+            bool(u == 1 or (u == 2 and lage_u._erlaubt_bei(qx, qy)))
+            for u, (qx, qy) in zip(urteil_u, wege_u, strict=True)
+        ]
+        ringe_u = []
+        for _ in range(12):
+            mitte_u = (zufall_u.uniform(10, 50), zufall_u.uniform(8, 32))
+            halb_u = zufall_u.uniform(3.0, 16.0)
+            winkel_u = np.linspace(
+                0.0, 2 * np.pi, int(2 * np.pi * halb_u / schritt_u), endpoint=False
+            )
+            x_u = mitte_u[0] + halb_u * np.cos(winkel_u)
+            y_u = mitte_u[1] + 0.7 * halb_u * np.sin(winkel_u)
+            weite_u = max(1, int(round(1.0 / schritt_u)))
+            orte_u = [int(m) for m in zufall_u.permutation(len(x_u)) if not int(m) % weite_u]
+            Grenze26.gefragt = 0
+            m_mit = lage_u._eingang_gesammelt(x_u, y_u, len(x_u), orte_u)
+            ringe_u.append((x_u, y_u, orte_u, m_mit, Grenze26.gefragt))
+        name_u = f"Sammelfrage R {r_u}{' mit Grenze' if mit_grenze_u else ''}"
+        lagen_u.append((name_u, lage_u, wege_u, urteil_u, gesammelt_u, ringe_u))
+    ohne_eingang_u = 0
+    with ohne_kern():
+        for name_u, lage_u, wege_u, urteil_u, gesammelt_u, ringe_u in lagen_u:
+            einzeln_u = [bool(lage_u.frei(qx, qy)) for qx, qy in wege_u]
+            anders_u = sum(a != b for a, b in zip(gesammelt_u, einzeln_u, strict=True))
+            pruefe(anders_u == 0, f"{name_u}: {anders_u} von {len(wege_u)} Wegen anders als frei()")
+            pruefe(
+                np.array_equal(urteil_u, lage_u.frei_viele(wege_u)),
+                f"{name_u}: frei_viele ohne Kern anders",
+            )
+            pruefe(
+                20 < sum(einzeln_u) < len(wege_u) - 20,
+                f"{name_u}: die Probe ist einseitig ({sum(einzeln_u)} frei)",
+            )
+            pruefe(
+                lage_u.feld.grenze is None or (urteil_u == 2).any(),
+                f"{name_u}: die Grenze wurde nie gefragt",
+            )
+            # Die Suche auf Ringen: dieselbe Stelle wie Stelle für Stelle – und die genaue Grenze
+            # wird gleich oft gefragt (sie zählt mit und merkt sich, was sie gerechnet hat).
+            gefunden_u = 0
+            for x_u, y_u, orte_u, m_mit, fragen_mit in ringe_u:
+                Grenze26.gefragt = 0
+                m_ohne = lage_u._eingang_einzeln(x_u, y_u, len(x_u), orte_u)
+                pruefe(m_mit == m_ohne, f"{name_u}: Eingang an Stelle {m_mit} statt {m_ohne}")
+                pruefe(
+                    fragen_mit == Grenze26.gefragt,
+                    f"{name_u}: die Grenze {fragen_mit}-mal gefragt statt {Grenze26.gefragt}-mal",
+                )
+                gefunden_u += m_ohne is not None
+            pruefe(gefunden_u > 0, f"{name_u}: auf keinem der Ringe ein Eingang")
+            ohne_eingang_u += len(ringe_u) - gefunden_u
+        pruefe(ohne_eingang_u > 0, "Sammelfrage: jeder Ring hat einen Eingang (nie ganz gesucht)")
+    print("Rechnung 26: ungeschnitten und die Sammelfrage der Eingangssuche wie in Python")
+
+
 # Die Schwellen der Einhängungen (P-2026-12-12-03, nachgemessen über den Dauerläufer): Kleine Fragen,
 # die bis 0.447.0 in Python blieben, gehen jetzt an den Kern – und was er dafür gibt, ist dasselbe
 # wie der Python-Weg (CAMADDON_KERN=aus).

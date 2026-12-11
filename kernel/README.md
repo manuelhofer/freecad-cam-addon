@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: twenty-five operations exist and the addon uses them through the bridge
+Status: twenty-six operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -34,6 +34,7 @@ Status: twenty-five operations exist and the addon uses them through the bridge
 | 23 | closed triangle mesh from a height field | `src/height_mesh.rs` | `fertigteil.netz_aus_hoehen` (finished part as a mesh) |
 | 24 | bar stock (grid along the axis × angle) cut along 4-axis moves | `src/bar_stock.rs` | `restmaterial.Stange.fahre_stuecke` |
 | 25 | cutting load of a path in a sliding window | `src/load_window.rs` | `raeumen_bahn._last_auswerten` (does a clearing path keep its load?) |
+| 26 | set cells of a mask under a stencil, at many places | `src/stencil.rs` | `raeumen_bahn._Feld.ungeschnitten` (uncut stock under the tool face – may a lead-in go here?) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -262,6 +263,33 @@ an error answer instead of a long wait.
 
 Measured (2026-12-11, test part of the 3-axis mill, `tests/test_testteil.py`, 41 calls):
 2.54 s → 0.29 s under the profiler in one process; the whole test 16.7 s → 16.2 s.
+
+## Stock under the tool face
+
+Before the clearing lets the tool enter a ring it asks, for every sample of the lead-in it
+tries: how much uncut stock lies under the tool face here? That is a count – cells of the
+mask "stock and not yet cut" under a round stencil – and Python did it one window at a
+time. One such question is cheap (3 µs); but a ring around an island that has no free
+entrance anywhere tries up to eight lead-ins at every millimetre, each with 14 to 40
+samples: 108 000 questions for one 3D roughing.
+
+Operation 26 (`src/stencil.rs`) counts for many places in one call: runs per stencil row,
+running sums per mask row, one subtraction per run. The answer is a whole number, so the
+decision made from it (`count / cells of the stencil <= limit`, done by the caller) is the
+one Python makes, bit for bit.
+
+The mask is **not** stored in the server. The addon changes it all the time and in many
+places (every pass marks what it cut; the stock state and the rounds of 3D roughing rewrite
+it); a stored copy would have to follow every one of them. The caller sends the window
+around the places instead – that is always the state of now, and it is small.
+
+On the Python side the search for an entrance (`_Lage._eingang_irgendwo`) therefore
+collects the lead-ins of many places of the ring into one question (`_Lage.frei_viele`)
+instead of asking them one by one; the checks that are not a count (inside the grid,
+allowed cells, the exact limit of the layer) stay in Python, in the same order as before.
+
+Measured (2026-12-11): 200 places 0.67 ms → 0.07 ms, 2000 places 6.6 ms → 0.18 ms; a
+single lead-in (13 places) is as fast in Python and stays there.
 
 ## Extending the kernel
 

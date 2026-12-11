@@ -49,6 +49,7 @@ _OP_BOGENFIT = 22
 _OP_HOEHEN_NETZ = 23
 _OP_STANGE_ABTRAG = 24
 _OP_LASTFENSTER = 25
+_OP_STEMPEL_ZAEHLEN = 26
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1292,3 +1293,37 @@ def lastfenster(
         return None
     werte = ergebnis[:, 0]
     return float(werte[0]), float(werte[1]), werte[2 : 2 + n] != 0.0, werte[2 + n :]
+
+
+def stempel_zaehlen(maske, stempel, i, j):
+    """Je Stelle, wie viele gesetzte Zellen der `maske` (nx, ny, bool) unter den gesetzten Zellen
+    des `stempel` (s, s, bool, s ungerade) liegen, wenn seine Mitte auf der Zelle (i[k], j[k])
+    steht (Rechnung 26, kernel/src/stencil.rs) – wie die Schleife in
+    `raeumen_bahn._Feld.ungeschnitten`: Was vom Stempel über den Rand der Maske ragt, zählt
+    nichts. Ganze Zahlen, also ohne jede Rundung gleich. Immer über den Dauerläufer und ohne
+    vorgegebene Fadenzahl (die gälte dort für die ganze Sitzung, siehe _rufen). Gibt die Zahlen
+    (len(i),) zurück oder None ohne Kern."""
+    dauer = _dauer_fuer(_OP_STEMPEL_ZAEHLEN)
+    if dauer is None:
+        return None
+    maske = np.ascontiguousarray(maske, dtype=np.uint8)
+    stempel = np.ascontiguousarray(stempel, dtype=np.uint8)
+    zellen = np.empty((len(i), 2), dtype="<f8")
+    zellen[:, 0] = i
+    zellen[:, 1] = j
+    if maske.ndim != 2 or stempel.ndim != 2 or stempel.shape[0] != stempel.shape[1]:
+        return None
+    if not len(zellen):
+        return np.zeros(0)
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_STEMPEL_ZAEHLEN, 0, 0, 0),
+        struct.pack("<4Q", maske.shape[0], maske.shape[1], stempel.shape[0], len(zellen)),
+        zellen,
+        maske,
+        stempel,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != (len(zellen), 1):
+        return None
+    return ergebnis[:, 0]

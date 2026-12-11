@@ -347,6 +347,22 @@
 //! do not ascend, `ae · depth` of a counting block is 0, or the windows need more than
 //! `load_window::MAX_WINDOW_WORK` additions.
 //!
+//! **op 26 – set cells of a mask under a stencil** (`src/stencil.rs`).
+//! ```text
+//! nx         u64
+//! ny         u64
+//! side       u64      edge length of the stencil in cells (odd)
+//! n_places   u64
+//! cells      f64 × 2 × n_places  (i, j) of the cell under the middle of the stencil, whole
+//!                                numbers; may lie outside the grid
+//! mask       u8 × nx × ny        row i first (cell (i, j) at i · ny + j); not 0: set
+//! stencil    u8 × side × side    row first; not 0: set
+//! ```
+//! Reply: grid `n_places × 1` – per place the number of set mask cells under set stencil
+//! cells (what hangs over the edge of the grid counts nothing). An error for an even
+//! `side`, a cell index that is not a whole number, or more than
+//! `stencil::MAX_ROW_VISITS` row visits (`n_places · side`).
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -395,6 +411,7 @@ use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
 use crate::section::SectionJob;
+use crate::stencil::{self, StencilCountJob};
 use crate::stock::{HeightField, Move};
 use crate::sweep::SweepJob;
 use crate::tilted_stock::TiltedStockJob;
@@ -429,6 +446,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_HEIGHT_MESH, "height-mesh"),
     (OP_BAR_STOCK_CUT, "bar-stock-cut"),
     (OP_LOAD_WINDOW, "load-window"),
+    (OP_STENCIL_COUNT, "stencil-count"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -455,6 +473,7 @@ const OP_ARC_FIT: u32 = 22;
 const OP_HEIGHT_MESH: u32 = 23;
 const OP_BAR_STOCK_CUT: u32 = 24;
 const OP_LOAD_WINDOW: u32 = 25;
+const OP_STENCIL_COUNT: u32 = 26;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -484,6 +503,7 @@ pub enum Request {
     HeightMesh(HeightMeshJob),
     BarStockCut(BarStockJob),
     LoadWindow(LoadWindowJob, u32),
+    StencilCount(StencilCountJob, u32),
 }
 
 struct Reader<'a> {
@@ -641,6 +661,9 @@ impl Request {
             }
             OP_LOAD_WINDOW => {
                 parse_load_window(&mut r, flags).map(|job| Request::LoadWindow(job, threads))
+            }
+            OP_STENCIL_COUNT => {
+                parse_stencil_count(&mut r).map(|job| Request::StencilCount(job, threads))
             }
             OP_STORE_FIELD
             | OP_CUT_STORED
@@ -1131,6 +1154,39 @@ fn parse_load_window(r: &mut Reader, flags: u32) -> Result<LoadWindowJob, String
         compensated: (flags & 1) != 0,
     };
     load_window::check(&job)?;
+    Ok(job)
+}
+
+fn parse_stencil_count(r: &mut Reader) -> Result<StencilCountJob, String> {
+    let nx = r.count()?;
+    let ny = r.count()?;
+    let side = r.count()?;
+    let n_places = r.count()?;
+    let rows = r.f64_arrays::<2>(n_places)?;
+    let mask = r
+        .take(nx.checked_mul(ny).ok_or("request too large")?)?
+        .to_vec();
+    let stencil = r
+        .take(side.checked_mul(side).ok_or("request too large")?)?
+        .to_vec();
+    let mut cells = Vec::with_capacity(n_places);
+    for row in &rows {
+        // Cell indices travel as doubles: whole numbers, small enough to be exact.
+        let whole = |v: f64| v.fract() == 0.0 && v.abs() <= 9.0e15;
+        if !whole(row[0]) || !whole(row[1]) {
+            return Err(format!("a place names the cell ({}, {})", row[0], row[1]));
+        }
+        cells.push([row[0] as i64, row[1] as i64]);
+    }
+    let job = StencilCountJob {
+        nx,
+        ny,
+        mask,
+        side,
+        stencil,
+        cells,
+    };
+    stencil::check(&job)?;
     Ok(job)
 }
 

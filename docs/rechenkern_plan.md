@@ -65,6 +65,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 23 | `kernel/src/height_mesh.rs` | Geschlossenes Dreiecksnetz aus einem Höhenfeld – `fertigteil.netz_aus_hoehen` |
 | Rechnung 24 | `kernel/src/bar_stock.rs` | Rest an der Stange (Raster längs × Winkel), Abtrag längs 4-Achs-Wegen – `restmaterial.Stange.fahre_stuecke` |
 | Rechnung 25 | `kernel/src/load_window.rs` | Last einer Bahn im gleitenden Fenster (größte Last, längste Strecke darüber, Stellen, Last je Satz) – `raeumen_bahn._last_auswerten`; Bit für Bit wie Python |
+| Rechnung 26 | `kernel/src/stencil.rs` | Gesetzte Zellen einer Maske unter einem Stempel, viele Stellen in einer Frage – `raeumen_bahn._Feld.ungeschnitten` (was steht unter der Stirn noch); ganze Zahlen, Bit für Bit wie Python |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
@@ -202,6 +203,44 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-11 (P-2026-12-12-03): Rechnung 26, die Eingangssuche als Sammelfrage.** Punkt 1 der
+Liste unten (`_Lage.frei` mit `ungeschnitten`/`bei`). Wo die Fragen herkommen: fast alle aus
+`_eingang_irgendwo` – ein ganzer Ring, an dessen Anfang kein Eingang passt, probiert an jeder Stelle im
+Abstand von 1 mm bis zu acht Wege (vier tangentiale, vier quer), und an einem Ring um eine Insel passt
+oft nirgends einer.
+- **Rechnung 26** (`stencil.rs`, `kern.stempel_zaehlen`): zählt für viele Stellen auf einmal die
+  gesetzten Zellen der Maske „Rohteil und noch nicht gefahren“ unter dem Stempel der Stirn. Ganze
+  Zahlen – das Teilen und der Vergleich mit der Schwelle bleiben in Python, die Entscheidung fällt
+  deshalb Bit für Bit gleich. 200 Stellen 0,67 → 0,07 ms, 2000 Stellen 6,6 → 0,18 ms; ein einzelner Weg
+  (13 Stellen) ist in Python gleich schnell und bleibt dort (`KERN_AB_STEMPELSTELLEN` 40, höchstens 600
+  Zellen Ausschnitt je Stelle).
+- **Kein abgelegtes Feld** (anders als bei Rechnung 9/10 und als zuerst geplant): `feld.frei` und
+  `feld.rohteil_zellen` werden an rund 15 Stellen direkt geändert (`merke`, `material_setzen`,
+  `ganzes_rohteil`, die Runden in `schruppen3d_bahn`, die Felder des adaptiven Räumens) – ein Feld im
+  Kern müsste jede davon nachführen, und eine vergessene gäbe still falsche Bahnen. Stattdessen geht je
+  Frage der Ausschnitt um die Stellen hin (1,7 µs je 1000 Zellen): immer der Stand von jetzt.
+- **Sammelfrage** (`_Lage.frei_viele`, `_Lage._eingang_gesammelt`): die Wege vieler Stellen des Rings
+  in einer Frage – erst 8 Stellen, dann je Frage doppelt so viele bis 256 (meist passt eine der
+  nächsten). Im Raster, erlaubt und „unter der Stirn“ werden für alle zusammen gerechnet; die genaue
+  Grenze (`_erlaubt_bei`, sie zählt mit und merkt sich Gerechnetes) wird wie bisher der Reihe nach und
+  nur für die Wege gefragt, die bis zu ihr kommen. Die Wege selbst baut derselbe Code wie vorher
+  (`kontur_bahn._anfahrt_kandidaten`, `_Lage._seitlich_kandidaten`). Ohne Kern läuft der alte Weg
+  Stelle für Stelle (`_eingang_einzeln`); mit einem Kern ohne Rechnung 26 die Sammelfrage mit der
+  Python-Schleife dahinter.
+- **Gleich:** An vier ganzen Prüfungen jede Eingangssuche doppelt gerechnet (Sammelfrage mit Kern gegen
+  Stelle für Stelle in Python, `wip/rust26_skripte/eingang.py`): test_materialstand 89 Suchen an
+  11 818 Stellen, test_schruppen3d 532 an 68 702, test_raeumen 216 an 7382, test_testteil 11 an 1623 –
+  keine einzige andere Stelle. Die Suche selbst: 6,5 → 1,4 s, 39,3 → 7,8 s, 2,9 → 0,8 s, 0,40 → 0,17 s
+  (ein Prozess).
+- **Ganze Prüfungen** (Sekunden, vorher → nachher, alle Kerne / auf sechs begrenzt): test_schruppen3d
+  48,4 → 32,8 / 50,3 → 34,6; test_materialstand 21,0 → 19,2 / 21,6 → 20,0; test_raeumen 29,8 → 28,2 /
+  29,7 → 28,0; test_testteil 16,4 → 16,0 / 16,1 → 15,9.
+- **Was davon noch übrig ist:** In der Sammelfrage kostet jetzt das Bauen der Wege in Python am meisten
+  (`_anfahrt_kandidaten`: `np.linspace` und `_einheit` je Weg, rund 110 µs je Stelle des Rings – die
+  7,8 s in test_schruppen3d). Das ließe sich über alle Stellen eines Rings auf einmal in numpy rechnen
+  (dieselben Formeln, Bit für Bit prüfbar gegen `_anfahrt_kandidaten`). `_Feld.merke` (1,4 von 58 s im
+  Profil von test_materialstand) wäre eine „Rechnung 27: Stempel setzen“ – nicht gebaut, zu wenig.
 
 **Nachtrag 2026-12-11 (P-2026-12-12-03): die übrigen Schwellen nachgemessen.** Je Einhängung Kern
 gegen Python über die Größe der Frage (Skript und Protokolle: `wip/rust26_skripte/schwellen.py`,
