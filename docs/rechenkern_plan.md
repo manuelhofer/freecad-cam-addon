@@ -57,16 +57,23 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 15 | `kernel/src/coverage.rs` | Deckung der Flächenzellen durch die Kapseln einer Kugelbahn (Simultan-Vergleich) |
 | Rechnung 16 | `kernel/src/sweep.rs` | genauer Abtrag einer Kugel/Schaftstirn längs Strecken im Höhenfeld (Simultan-Vergleich) |
 | Rechnung 17 | `kernel/src/contour.rs` | Höhenlinien eines Rasterfelds (Räumen, Ringgrenze, 3D-Schruppen) – über den Dauerläufer, etwa doppelt so schnell |
+| Rechnung 18 | `kernel/src/harmonic.rs` | Harmonisches Feld auf einem Raster (rot-schwarz, dieselbe Reihenfolge wie Python – bitgleich) – `raeumen_bahn._harmonisch` |
+| Rechnung 19 | `kernel/src/distance.rs` | Abstand längs der Oberfläche im Raster (16 Richtungen) – `schlichten3d_bahn._abstandsfeld` |
+| Rechnung 20 | `kernel/src/geodesic.rs` | Abstand in der Ebene um Hindernisse herum – `raeumen_bahn._geodaetisch` |
+| Rechnung 21 | `kernel/src/tilted_stock.rs` | Abtrag mit schräg stehendem Werkzeug (Zylinder, Kugel) im Höhenfeld – `schraeg_abtrag._abtragen` |
+| Rechnung 22 | `kernel/src/arcfit.rs` | Geraden und Bögen durch eine Punktfolge – `bogenfit.stuecke` (gleiche Stücke; Bogenmitte bis etwa 1e-7 mm neben Python) |
+| Rechnung 23 | `kernel/src/height_mesh.rs` | Geschlossenes Dreiecksnetz aus einem Höhenfeld – `fertigteil.netz_aus_hoehen` |
+| Rechnung 24 | `kernel/src/bar_stock.rs` | Rest an der Stange (Raster längs × Winkel), Abtrag längs 4-Achs-Wegen – `restmaterial.Stange.fahre_stuecke` |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
-| Brücke | `camaddon/kern.py` | je Rechnung eine Funktion: `huellflaeche`, `abtragen`, `abtragen_gemessen`, `netzhoehen`, `huellflaeche_stellungen`, `kapsel_abstaende`, `kapsel_abstaende_abgelegt`, `schnitte`, `voxelstange`, `feld_ablegen`, `feld_abtragen`, `kapsel_deckung`, `strecken_abtragen`, `hoehenlinien`; dazu `an()`, `pfad()`, `bereit()`, der Dauerläufer (`_Dauerlaeufer`, `_dauerlaeufer()`); alles gibt None bei Fehlschlag |
+| Brücke | `camaddon/kern.py` | je Rechnung eine Funktion: `huellflaeche`, `abtragen`, `abtragen_gemessen`, `netzhoehen`, `huellflaeche_stellungen`, `kapsel_abstaende`, `kapsel_abstaende_abgelegt`, `schnitte`, `voxelstange`, `feld_ablegen`, `feld_abtragen`, `kapsel_deckung`, `strecken_abtragen`, `hoehenlinien`; dazu `an()`, `pfad()`, `bereit()`, der Dauerläufer (`_Dauerlaeufer`, `_dauerlaeufer()`); alles gibt None bei Fehlschlag; ab Rechnung 18: `harmonisch`, `abstandsfeld`, `geodaetisch`, `abtragen_schraeg`, `boegen_fassen`, `netz_aus_hoehen`, `stange_abtragen` – sie fragen vorher mit `_dauer_fuer`, ob das Programm die Rechnung kennt (ein älteres beiliegendes Programm kostet dann nichts) |
 | Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_ARBEIT` Stellungen × Dreiecken |
 | Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern`; `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
-| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei |
+| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14) |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
 | Ausliefern | `scripts/kern_ausliefern.sh` | Programme aus dem GitHub-Lauf ins Addon legen (Abschnitt 5) |
@@ -194,6 +201,12 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-11 (P-2026-12-11-02):** Rechnung 18–24 sind dazugekommen (Tabelle in Abschnitt 2),
+übernommen aus einer fremden Fassung und nachgeprüft: je Rechnung ein Vergleich gegen den Python-Weg in
+`tests/test_kern.py`. Das beiliegende Programm kennt sie erst nach dem nächsten Ausliefern (Abschnitt 5);
+bis dahin rechnet dort Python, ohne Startversuch. Zeiten sind dafür noch **nicht** an Manuels Abläufen
+gemessen – vor jeder Aussage „x-mal schneller“ erst messen.
 
 **Stand 0.436.0 (2026-11-29 abends) – Übergabe in Kürze.** 17 Rechnungen, alle mit Vergleich gegen den
 Python-Weg in `tests/test_kern.py`, ausgeliefert für Linux und Windows. Gemessen gegen den Stand ohne Kern:
@@ -420,6 +433,29 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
   gelten für den Python-Weg; mit Kern „gleich bis auf Toleranz“. Und am Tagesende ein voller
   Szenario-Lauf (`voll_szenarien_w.sh`, über die Wache) – drei Tage ohne ihn ließen am 29.11.
   15 Szenarien rot werden, darunter zwei Fehler am Teil.
+- **Gleichstand an der Stange (Rechnung 24):** Berührt die Kugel einen Strahl gerade so, entscheidet
+  die Reihenfolge der Rechnung (`r² − d² − quer²` gegen `r² − quer² − d²`) über „trifft“ oder „trifft
+  nicht“ – das waren 3 mm Unterschied am Rest. Der Kern rechnet in der Reihenfolge von Python
+  (`bar_stock.rs`, Prüfung `ball_that_only_touches_a_ray_leaves_it`). Ebenso beim Netz aus Höhen
+  (Rechnung 23): Ebenen erst runden, dann vergleichen, wie `fertigteil.netz_aus_hoehen`.
+- **Keine geschlossene Formel statt der Suche, ohne Beweis der Gleichheit:** Eine Abkürzung für die
+  Kugel in Rechnung 4 wich an Gleichständen bis 0,008 mm von der bisherigen Suche ab und ist wieder
+  heraus. Alt gegen neu muss für Rechnung 1 und 4 auf 1e-12 gleich bleiben.
+- **Eine Anfrage darf den Kern nicht aufhängen:** Die Zahl der Teilschritte kommt aus der Anfrage.
+  Rechnung 2, 8, 10, 21 und 24 zählen sie vorher und lehnen über `stock::MAX_SUBSTEPS` (1e8) mit
+  einer Fehlerantwort ab; gerechnet wird in Blöcken, der Speicher wächst nicht mit der Anfrage.
+  Neue Abtrag-Rechnungen genauso bauen. Rechnung 7 und 16 haben die Grenze noch nicht.
+- **Antwort ohne Kopie nur, wenn sie ausgerichtet liegt:** Die Zahlen beginnen 28 Bytes hinter dem
+  Anfang der Antwort – das ist nie durch 8 teilbar. `kern._Dauerlaeufer._lesen` legt die Antwort
+  deshalb mit `_VORLAUF` (4 Bytes) in den Puffer, und `kern._zahlen` kopiert, falls das Feld doch
+  nicht ausgerichtet oder nicht beschreibbar ist.
+- **Start scheitert → für die Sitzung abgemeldet:** Lässt sich das Programm nicht starten (OSError,
+  Rückgabe ≠ 0, Ende vor der ersten Antwort – etwa ein Virenscanner), meldet `kern._abmelden` es
+  ab: `bereit()` ist dann falsch, die Aufrufer verteilen wieder auf die Nebenrechner, eine Warnung
+  nennt die Datei. Eine Fehlerantwort des Kerns (Status 1) ist **kein** gescheiterter Start.
+- **SIGPIPE in FreeCAD:** FreeCADs Python lässt SIGPIPE auf „beenden“ – ein Schreiben an einen
+  schon beendeten Kern beendete FreeCAD kommentarlos (Rückgabe 141, gemessen mit freecadcmd).
+  `kern._leitung_darf_enden` stellt es vor dem ersten Start auf „überhören“.
 - **Programmstart:** rund 10 ms. Deshalb die Schwellen `KERN_AB_ARBEIT` und
   `KERN_AB_TEILSCHRITTE`; nie in einer Schleife je Punkt aufrufen.
 - **Ausführ-Recht:** aus einem Zip entpackt fehlt es unter Linux; `kern.pfad()` setzt es.
