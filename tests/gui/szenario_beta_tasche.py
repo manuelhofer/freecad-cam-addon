@@ -93,10 +93,14 @@ def schritte(h):
     h.pruefe(seite.beta_an.isChecked(), "der Haken „Beta-Funktionen zeigen“ ist nicht gesetzt")
     gui_start.beta_umgeschaltet()
     yield 500
-    # Seit 0.350.0 sind die Schritte „Bearbeitung“: Ihre Befehle stehen in der gewohnten Leiste,
-    # die Beta-Leiste bleibt leer und weg.
+    # Seit 0.350.0 sind die Schritte „Bearbeitung“: Ihre Befehle stehen in der gewohnten Leiste.
+    # Die Beta-Leiste trägt seit P-2026-12-11-03 den CAM-Begleiter und die Werkstatt.
     leisten = Gui.getWorkbench("CAMWorkbench").listToolbars()
-    h.pruefe(beta.WERKZEUGLEISTE_NAME not in leisten, f"Beta-Leiste da: {leisten}")
+    h.pruefe(beta.WERKZEUGLEISTE_NAME in leisten, f"Beta-Leiste fehlt: {leisten}")
+    h.pruefe(
+        not set(beta.WERKZEUGLEISTE) & set(gui_start.WERKZEUGLEISTE),
+        "ein Beta-Befehl steht in der gewohnten Leiste",
+    )
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(doc.Name, teil.Name, wand)
     yield 500

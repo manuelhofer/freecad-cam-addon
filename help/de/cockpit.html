@@ -1,0 +1,37 @@
+<h2>CAM-Begleiter (Beta)</h2>
+<p>Der <b>CAM-Begleiter</b> ist ein Seitenpanel neben dem 3D-Modell. Er zeigt, bei welchem der vier
+Schritte vom Teil zum Programm du gerade bist, und bietet genau einen Hauptknopf für das, was als
+Nächstes dran ist. Er rechnet und ändert nichts selbst – jeder Knopf ruft den gewohnten Befehl
+des Addons.</p>
+<p><i>Beta:</i> Den Befehl gibt es nur mit dem Haken <b>Beta-Funktionen zeigen</b>
+(Bearbeiten → Einstellungen → CAM-Addon), dann in der Werkzeugleiste „CAM-Addon Beta“ und im Menü
+CAM-Addon → Beta. Die gewohnten Fenster bleiben, wie sie sind.</p>
+
+<h3>1. Vier Schritte</h3>
+<ol>
+<li><b>Teil:</b> Bauteil öffnen oder ein Beispielteil laden; „Bearbeitung“ legt den Job mit Rohteil
+und Aufspannung an.</li>
+<li><b>Fräsen:</b> Flächen am Teil wählen oder alle Bearbeitungen vorschlagen lassen.</li>
+<li><b>Prüfen:</b> die Bahnen einzeln im 3D durchgehen und <a href="reichweite.html">auf der
+Maschine prüfen</a> (Verfahrwege, Kollision).</li>
+<li><b>NC:</b> das <a href="programm.html">Programm für deine Steuerung schreiben</a>; danach
+öffnet der Hauptknopf den Ordner mit der Datei.</li>
+</ol>
+<p>Ein erledigter Schritt bekommt einen Haken (✓). Der Begleiter springt von selbst zum nächsten
+offenen Schritt, bis du einen Schritt selbst anklickst. Unter der Karte steht, was noch fehlt
+(keine Maschine gewählt, Bearbeitungen ohne Bahn) – mit dem Knopf, der es behebt.</p>
+
+<h3>2. Die Bearbeitungen und ihre Zeit</h3>
+<p>Die Liste zeigt je Bearbeitung das Werkzeug und die Zeit. Die Zeit ist dieselbe wie im
+Einrichtblatt: aus den Sätzen der Bahn, mit dem Vorschub jedes Satzes, dem Eilgang und der
+Beschleunigung der Maschine des Jobs. „…“ heißt: wird noch gerechnet; die Summe in der Überschrift
+zählt die aktiven Bearbeitungen (ohne Werkzeugwechsel).</p>
+<ul>
+<li><b>Klick</b> oder <b>◀ Zurück / Nächste ▶</b>: Im 3D-Modell ist nur die Bahn dieser Bearbeitung
+zu sehen, ihre Flächen sind am Teil markiert (Haken „Nur gewählte Bahn im 3D zeigen“).</li>
+<li><b>Doppelklick:</b> öffnet die Bearbeitung im Assistenten.</li>
+<li><b>Rechtsklick:</b> Reihenfolge ändern, pausieren, entfernen (Strg+Z holt alles zurück) oder
+das Werkzeug in der <a href="werkstatt.html">Werkstatt</a> öffnen.</li>
+<li><b>Rohteil, Durchsichtig, Alle Bahnen, Einpassen:</b> Schalter für die 3D-Ansicht. Beim
+Schließen des Begleiters ist die Ansicht wieder wie vorher.</li>
+</ul>

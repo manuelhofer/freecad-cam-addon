@@ -733,6 +733,14 @@ class HalterDialog(QtGui.QDialog):
 
     def accept(self):
         """Übernimmt die Halter in die Werkzeugverwaltung; das Werkzeug bekommt den gewählten."""
+        self.uebernehmen()
+        HalterDialog.offen = None
+        super().accept()
+
+    def uebernehmen(self):
+        """Was accept() in die Bibliothek der Werkzeugverwaltung schreibt – ohne das Fenster zu
+        schließen (die Werkstatt, gui_werkstatt, bettet es ein und ruft das beim Wechsel der
+        Seite)."""
         self._spanntiefe_uebernehmen()
         self._spann_d_uebernehmen()
         for feld in self.felder_gewinkelt:
@@ -747,8 +755,6 @@ class HalterDialog(QtGui.QDialog):
             )
             if original is not None:
                 original.halter = self.gewaehlt.kennung if self.gewaehlt is not None else ""
-        HalterDialog.offen = None
-        super().accept()
 
     def reject(self):
         HalterDialog.offen = None

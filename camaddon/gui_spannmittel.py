@@ -640,6 +640,15 @@ class SpannmittelDialog(QtGui.QDialog):
 
     def accept(self):
         """Speichert die Sammlung und trägt geänderte Aufspannungen an den Jobs ein."""
+        if not self.speichern():
+            return
+        SpannmittelDialog.offen = None
+        super().accept()
+
+    def speichern(self):
+        """Was accept() speichert und an den Jobs einträgt – ohne das Fenster zu schließen (die
+        Werkstatt, gui_werkstatt, bettet es ein). False, wenn die Sammlung sich nicht speichern
+        ließ (die Meldung ist dann schon gezeigt)."""
         from . import reichweite as rw
 
         try:
@@ -648,7 +657,8 @@ class SpannmittelDialog(QtGui.QDialog):
             QtGui.QMessageBox.warning(
                 self, tr("sm.titel"), tr("sm.fehler.speichern", fehler=fehler)
             )
-            return
+            return False
+        self._gespeichert = self.sammlung.kopie()
         geaendert = []
         for job in self.jobs:
             neu = self._aufspannungen.get(job.Name)
@@ -662,8 +672,7 @@ class SpannmittelDialog(QtGui.QDialog):
             geaendert.append(job)
         for dokument in {job.Document for job in geaendert}:
             dokument.recompute()
-        SpannmittelDialog.offen = None
-        super().accept()
+        return True
 
     def reject(self):
         SpannmittelDialog.offen = None

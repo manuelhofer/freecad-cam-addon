@@ -39,6 +39,9 @@ THEMEN = [
     "schwenken",
     "simultan_planung",
     "programm",
+    # Beta (Haken „Beta-Funktionen zeigen“): CAM-Begleiter und Werkstatt
+    "cockpit",
+    "werkstatt",
 ]
 
 

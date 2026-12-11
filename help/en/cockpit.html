@@ -1,0 +1,36 @@
+<h2>CAM Guide (beta)</h2>
+<p>The <b>CAM Guide</b> is a side panel next to the 3D view. It shows which of the four steps from
+part to program you are at and offers exactly one main button for what comes next. It computes
+and changes nothing by itself – every button calls the familiar command of the addon.</p>
+<p><i>Beta:</i> the command only exists with <b>Show beta functions</b> ticked
+(Edit → Preferences → CAM Addon); it then sits in the toolbar “CAM-Addon Beta” and in the menu
+CAM-Addon → Beta. The familiar windows stay as they are.</p>
+
+<h3>1. Four steps</h3>
+<ol>
+<li><b>Part:</b> open a part or load an example; “Machining” creates the job with stock and
+workholding.</li>
+<li><b>Mill:</b> pick faces on the part or have all operations suggested.</li>
+<li><b>Check:</b> walk through the paths one by one in 3D and <a href="reichweite.html">check on
+the machine</a> (travel limits, collision).</li>
+<li><b>NC:</b> <a href="programm.html">write the program for your control</a>; afterwards the main
+button opens the folder with the file.</li>
+</ol>
+<p>A finished step gets a tick (✓). The guide moves to the next open step by itself until you
+click a step yourself. Below the card it says what is still missing (no machine chosen, operations
+without a path) – with the button that fixes it.</p>
+
+<h3>2. The operations and their time</h3>
+<p>The list shows the tool and the time of each operation. The time is the same as on the setup
+sheet: from the moves of the path, with the feed of each move and the rapid rate and acceleration
+of the job's machine. “…” means it is still being computed; the total in the heading counts the
+active operations (without tool changes).</p>
+<ul>
+<li><b>Click</b> or <b>◀ Previous / Next ▶</b>: the 3D view shows only this operation's path and
+its faces are marked on the part (tick “Show only selected path in 3D”).</li>
+<li><b>Double-click:</b> opens the operation in the wizard.</li>
+<li><b>Right-click:</b> change the order, pause, remove (Ctrl+Z brings everything back) or open
+the tool in the <a href="werkstatt.html">Workshop</a>.</li>
+<li><b>Stock, See-through, All paths, Fit view:</b> switches for the 3D view. When the guide is
+closed, the view is as it was before.</li>
+</ul>
