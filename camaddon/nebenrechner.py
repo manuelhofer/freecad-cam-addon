@@ -961,6 +961,27 @@ class Nebenrechner:
         """Läuft oder wartet noch ein Auftrag?"""
         return bool(self._laufend or self._warteschlange)
 
+    @property
+    def verbunden(self):
+        """So viele Arbeiter haben sich gemeldet und nehmen Aufträge (für „Rechnen prüfen“)."""
+        return sum(1 for a in self._arbeiter if a.verbindung is not None)
+
+    @property
+    def takt(self):
+        """Wie der Pool im Fenster geweckt wird (takt_art) – "uhr_schnell", wenn der Wecker
+        ausgefallen ist (für „Rechnen prüfen“)."""
+        art = takt_art()
+        if art == "wecker" and self._wecker is not None and self._wecker.kaputt:
+            return "uhr_schnell"
+        return art
+
+    def warum_nicht(self):
+        """Warum es gerade keine Nebenrechner gibt: "freecadcmd" (nicht gefunden), "start" (die
+        Arbeiter melden sich nicht) – oder "", wenn es sie gibt. Fragt nur, ändert nichts."""
+        if self._freecadcmd is None:
+            return "freecadcmd"
+        return "start" if self._fehlgeschlagen else ""
+
     # --- Starten und Verbinden ----------------------------------------------------------
 
     def _grund(self):

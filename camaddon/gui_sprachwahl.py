@@ -224,7 +224,18 @@ class Einstellungsseite:
         self.wahl_nebenrechner.setValue(kerne)
         self.wahl_nebenrechner.setSuffix(tr("einstellungen.rechnen.von", kerne=kerne))
         rechnen_aufbau = QtGui.QFormLayout()
-        rechnen_aufbau.addRow(tr("einstellungen.rechnen.feld"), self.wahl_nebenrechner)
+        # Daneben „Rechnen prüfen …“: misst, wie viele wirklich rechnen (gui_rechnen_pruefen) – ein
+        # Knopf in der Zeile, keine neue Zeile: Die Seite ist voll.
+        from . import gui_rechnen_pruefen
+        from .gui_teile import knopf
+
+        self.rechnen_pruefen = knopf(
+            tr("rp.knopf"), tr("rp.knopf.tooltip"), gui_rechnen_pruefen.oeffnen
+        )
+        zeile = QtGui.QHBoxLayout()
+        zeile.addWidget(self.wahl_nebenrechner, 1)
+        zeile.addWidget(self.rechnen_pruefen)
+        rechnen_aufbau.addRow(tr("einstellungen.rechnen.feld"), zeile)
         self.rechnen_hinweis = einleitung(
             tr("einstellungen.rechnen.hinweis")
         )  # der Rest ist der Tooltip

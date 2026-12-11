@@ -135,7 +135,8 @@ def schritte(h):
     if menue is not None:
         eintraege = [a.text() for a in menue.actions() if not a.isSeparator()]
         h.pruefe(
-            len(eintraege) == 23
+            len(eintraege) == 24
+            and eintraege[-3] == "Rechnen prüfen …"  # P-2026-12-11-06
             and "Weiter bearbeiten" in eintraege
             and eintraege[:2] == ["So geht’s", "Maschinen …"]
             and eintraege[-2:] == ["Nach Updates suchen", "Über das CAM-Addon"]
@@ -185,6 +186,21 @@ def schritte(h):
     seite.form.show()
     yield 300
     h.bild("5_einstellungsseite", seite.form)
+    # „Rechnen prüfen …“ neben dem Feld „Nebenrechner“ – ganz zu sehen, in derselben Zeile.
+    pruefknopf, feld_nr = seite.rechnen_pruefen, seite.wahl_nebenrechner
+    rechts = pruefknopf.mapTo(seite.form, pruefknopf.rect().bottomRight())
+    h.pruefe(
+        pruefknopf.isVisible()
+        and pruefknopf.text() == "Rechnen prüfen …"
+        and rechts.x() <= seite.form.width()
+        and pruefknopf.width() >= pruefknopf.sizeHint().width()
+        and abs(
+            pruefknopf.mapTo(seite.form, QtCore.QPoint(0, 0)).y()
+            - feld_nr.mapTo(seite.form, QtCore.QPoint(0, 0)).y()
+        )
+        <= 4,
+        f"„Rechnen prüfen …“ auf der Einstellungsseite: {pruefknopf.geometry()}",
+    )
     # Der Satz unter „Zahlen“ endet über der Gruppe „Updates“ und hat die Höhe seines Umbruchs
     # (Durchsicht 3, D-50 – vorher lief er in die nächste Gruppe).
     satz = seite.zahlen_hinweis

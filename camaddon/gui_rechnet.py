@@ -13,6 +13,8 @@ weiter unten steht –, und neben „Anlegen“ oben und unten dreht sich ein Ra
 grau (Manuel, 2026-10-12: „Anlegen oben und unten sollte ausgegraut werden, solange“).
 """
 
+import html
+
 import FreeCADGui
 from PySide import QtCore, QtGui
 
@@ -69,6 +71,9 @@ class Anzeige:
         self._balken = None
         etikett.setStyleSheet(f"color: {farben.GRAU};")
         etikett.hide()
+        # Rechnet nur ein Kern, weil es keine Nebenrechner gibt, steht das hinter „rechnet …“ –
+        # mit dem nächsten Schritt zum Anklicken („Rechnen prüfen …“, gui_rechnen_pruefen).
+        etikett.linkActivated.connect(self._pruefen)
         self._uhr = QtCore.QTimer()
         self._uhr.setInterval(TAKT_MS)
         self._uhr.timeout.connect(self._takt)
@@ -92,7 +97,11 @@ class Anzeige:
             self._zeichen = (self._zeichen + 1) % len(ZEICHEN)
             weniger = nebenrechner.weniger_kerne_text()  # weniger Kerne eingestellt: es dauert
             text = f"{ZEICHEN[self._zeichen]}  {tr('re.rechnet')}"
-            self.etikett.setText(f"{text}  {weniger}" if weniger else text)
+            ein_kern = self._ein_kern()
+            if ein_kern:  # mit Verweis, also als HTML
+                self.etikett.setText(f"{html.escape(text)} &nbsp;{ein_kern}")
+            else:
+                self.etikett.setText(f"{text}  {weniger}" if weniger else text)
             self.etikett.setToolTip(tr("re.rechnet.tooltip"))
             self.etikett.show()
             for rad in self._raeder:
@@ -106,6 +115,19 @@ class Anzeige:
                 rad.hide()
             self._balken_zeigen(False)
             self._wechsel(False)
+
+    def _ein_kern(self):
+        try:
+            from . import gui_rechnen_pruefen
+
+            return gui_rechnen_pruefen.hinweis_ein_kern()
+        except Exception:  # noqa: BLE001 – ein Fehler hier darf das Fenster nicht stören
+            return ""
+
+    def _pruefen(self, _ziel):
+        from . import gui_rechnen_pruefen
+
+        gui_rechnen_pruefen.oeffnen()
 
     def _wechsel(self, an):
         if an != self.an:
