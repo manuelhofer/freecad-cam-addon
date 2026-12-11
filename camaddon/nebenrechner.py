@@ -679,6 +679,7 @@ class Nebenrechner:
         self._melder = {}  # Arbeiter -> QSocketNotifier (_melder_abgleichen)
         self._wecker = None  # unter Windows statt der Melder (_wecker_abgleichen)
         self._wecksignal = None
+        self._wecker_geht_nicht = False  # er ließ sich nicht anlegen – dann die schnelle Uhr
         self._wartet_selbst = 0  # so tief steckt der Aufrufer in warten() – dann ruht der Wecker
         self._laden = []  # Module, die jeder Arbeiter gleich nach dem Start lädt (vorwaermen)
         self._unterwegs = []  # (Zeit, Pfad, Bytes): Kopien, die ein Arbeiter gerade öffnet
@@ -971,9 +972,11 @@ class Nebenrechner:
         """Wie der Pool im Fenster geweckt wird (takt_art) – "uhr_schnell", wenn der Wecker
         ausgefallen ist (für „Rechnen prüfen“)."""
         art = takt_art()
-        if art == "wecker" and self._wecker is not None and self._wecker.kaputt:
-            return "uhr_schnell"
-        return art
+        return "uhr_schnell" if art == "wecker" and self._wecker_kaputt() else art
+
+    def _wecker_kaputt(self):
+        """Ist der Wecker ausgefallen (nicht anzulegen, oder sein Warten scheiterte)?"""
+        return self._wecker_geht_nicht or (self._wecker is not None and self._wecker.kaputt)
 
     def warum_nicht(self):
         """Warum es gerade keine Nebenrechner gibt: "freecadcmd" (nicht gefunden), "start" (die
@@ -1655,7 +1658,7 @@ class Nebenrechner:
                 self._uhr.timeout.connect(self.abfragen)
             # Fällt der Wecker aus, fragt die Uhr schnell – sonst bleibt sie das ruhige Netz
             # darunter (ein Arbeiter, der sich nicht meldet; einer im Leerlauf).
-            schnell = art == "wecker" and self._wecker is not None and self._wecker.kaputt
+            schnell = art == "wecker" and self._wecker_kaputt()
             takt = UHR_SCHNELL_MS if schnell else UHR_MS
             if not self._uhr.isActive() or self._uhr.interval() != takt:
                 self._uhr.setTimerType(QtCore.Qt.PreciseTimer if schnell else QtCore.Qt.CoarseTimer)
@@ -1714,7 +1717,7 @@ class Nebenrechner:
         etwas läuft, und stößt abfragen() an – nicht, während abgefragt wird (dann liest der Pool
         selbst) und nicht in warten() (dann wartet der Aufrufer selbst)."""
         wecker = self._wecker
-        if not an or (wecker is not None and wecker.kaputt):
+        if not an or self._wecker_kaputt():
             self._wecker_anhalten()
             return
         sollen = []
@@ -1723,8 +1726,18 @@ class Nebenrechner:
         if wecker is None:
             if not sollen:
                 return
-            self._wecksignal = _wecksignal(QtCore, self._geweckt)
-            wecker = self._wecker = _Wecker(self._wecksignal.wecken)
+            try:
+                self._wecksignal = _wecksignal(QtCore, self._geweckt)
+                wecker = self._wecker = _Wecker(self._wecksignal.wecken)
+            except Exception as fehler:  # noqa: BLE001 – nie darf daran ein Auftrag scheitern
+                self._wecksignal = None
+                self._wecker_geht_nicht = True
+                FreeCAD.Console.PrintWarning(
+                    f"CAM-Addon: Der Wecker der Nebenrechner geht nicht ({fehler!r}) – "
+                    "stattdessen fragt eine schnelle Uhr.\n"
+                )
+                self._uhren()  # die Uhr gleich schnell stellen
+                return
         gestellt = wecker.gestellt
         if [id(v) for v in gestellt] == [id(v) for v in sollen]:
             return  # wartet schon auf genau diese – je Auftrag neu stellen kostete nur Zeit

@@ -141,6 +141,7 @@ assert schnell <= uhr[0], f"schnelle Uhr {schnell:.2f} s, alte Uhr {uhr[0]:.2f} 
 drehen(lambda: auftrag.erledigt)
 drehen(lambda: not pool.offen())
 assert pool._uhr is None, "die Uhr läuft im Leerlauf weiter"
+assert pool.takt == "uhr_schnell"
 
 # Abbrechen, während der Wecker wartet: Der Arbeiter endet, der Wecker hält vorher an.
 pool._wecker.kaputt = False
@@ -157,6 +158,26 @@ assert not pool.offen() and not pool._wecker.gestellt
 assert pool.warten([pool.auftrag("nebenrechner", "_probe", 5)]) == [25]
 pool.beenden()
 assert pool._wecker is None
+
+# Lässt sich der Wecker gar nicht anlegen, scheitert daran kein Auftrag: die schnelle Uhr fragt.
+echter_wecker = nr._Wecker
+
+
+def kein_wecker(_wecken):
+    raise OSError("kein Wecker")
+
+
+nr._Wecker = kein_wecker
+try:
+    ohne = flach()
+    assert pool._wecker is None and pool.takt == "uhr_schnell", pool.takt
+    print(
+        f"ohne Wecker, schnelle Uhr ({nr.UHR_SCHNELL_MS} ms): {ohne:.2f} s (mit: {wecker[0]:.2f} s)"
+    )
+    assert ohne <= uhr[0], f"schnelle Uhr {ohne:.2f} s, alte Uhr {uhr[0]:.2f} s"
+finally:
+    nr._Wecker = echter_wecker
+pool.beenden()
 nr.Nebenrechner.abfragen = original
 os.environ.pop("CAMADDON_WIE_WINDOWS")
 
