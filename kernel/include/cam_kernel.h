@@ -281,6 +281,25 @@ int32_t cam_kernel_load_window(size_t n_pieces, const double *lengths, const dou
                                int32_t compensated, double *out_largest_longest,
                                double *marked_out, double *block_load_out, uint32_t threads);
 
+/* Set cells of a mask under a stencil, at many places (raeumen_bahn._Feld.ungeschnitten:
+ * how much uncut stock lies under the tool face?).
+ *
+ * nx, ny      size of the grid
+ * mask        nx * ny bytes, cell (i, j) at i * ny + j; not 0: set
+ * side        edge length of the stencil in cells (odd)
+ * stencil     side * side bytes, row first; not 0: set
+ * n_places    places to count at
+ * cells       2 * n_places whole numbers: (i, j) of the cell under the middle of the
+ *             stencil; may lie outside the grid (what hangs over counts nothing)
+ * counts_out  n_places doubles: set mask cells under set stencil cells
+ * threads     worker count, 0 for all cores
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for an even side or more than 4e9 row visits
+ * (n_places * side). */
+int32_t cam_kernel_stencil_count(size_t nx, size_t ny, const uint8_t *mask, size_t side,
+                                 const uint8_t *stencil, size_t n_places,
+                                 const int64_t *cells, double *counts_out, uint32_t threads);
+
 #ifdef __cplusplus
 }
 #endif

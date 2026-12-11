@@ -236,7 +236,7 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
     dieser Stelle; danach trägt der Satz ab. `punkte` und `quader` werden verändert. Mit
     `im_stueck` (in einem Nebenrechner) verteilt das Abtragen nicht weiter."""
     saetze = []
-    im_kern = _feld_im_kern(quader)
+    im_kern = _feld_im_kern(quader, len(punkte) - 1)
     i = 0
     while i < len(punkte) - 1:
         _unten_bleiben(punkte, i, quader, weite)
@@ -422,19 +422,27 @@ def _schmaler(form):
     return form
 
 
-# Ab so vielen Zellen hält der Kern das Höhenfeld beim Abfahren (_feld_im_kern) – darunter kostet
-# das Ablegen mehr, als es spart.
-KERN_AB_ZELLEN = 20_000
+# Der Kern hält das Höhenfeld beim Abfahren (_feld_im_kern), wenn auf höchstens so viele Zellen ein
+# Satz der Bahn kommt, und ab so vielen Sätzen. Bis 0.447.0 galt „ab 20 000 Zellen“ – verkehrt
+# herum: Das Ablegen kostet umso weniger, je kleiner das Feld ist (gemessen 2026-12-11: 0,02 ms
+# bei 1681 Zellen, 0,3 ms bei 90 601, 2,3 ms bei 641 601), und jeder Satz spart danach 0,03 bis
+# 0,4 ms. Es lohnt ab einem Satz je 8000 Zellen (kurze Sätze, Schaft – der ungünstigste Fall);
+# die Schwelle mit Faktor 3 darunter. Teile unter 70 × 70 mm rechneten ihre Freiwege bisher immer
+# in Python (test_raeumen: 9 Bahnen, 4,4 von 40 s).
+KERN_ZELLEN_JE_SATZ = 3000
+KERN_AB_SAETZE = 8
 
 
-def _feld_im_kern(quader):
+def _feld_im_kern(quader, saetze):
     """Legt das Höhenfeld des Quaders im Kern ab (kern.feld_ablegen) – der Schlüssel, oder None
-    ohne Kern oder bei kleinem Feld. Beim Abfahren trägt dann der Kern Satz für Satz ab und gibt
-    nur das geänderte Fenster zurück (_im_kern_abtragen): Ein Satz kostete in Python 0,2–2,5 ms,
-    am Testteil zusammen 30 Rechensekunden (2026-11-29)."""
+    ohne Kern oder wenn die Bahn für das Feld zu wenige `saetze` hat. Beim Abfahren trägt dann der
+    Kern Satz für Satz ab und gibt nur das geänderte Fenster zurück (_im_kern_abtragen): Ein Satz
+    kostete in Python 0,2–2,5 ms, am Testteil zusammen 30 Rechensekunden (2026-11-29)."""
     from . import kern
 
-    if quader.h.size < KERN_AB_ZELLEN or not kern.bereit():
+    if saetze < KERN_AB_SAETZE or saetze * KERN_ZELLEN_JE_SATZ < quader.h.size:
+        return None
+    if not kern.bereit():
         return None
     return kern.feld_ablegen(quader.x, quader.y, quader._schritt, quader.h)
 

@@ -65,14 +65,15 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 23 | `kernel/src/height_mesh.rs` | Geschlossenes Dreiecksnetz aus einem Höhenfeld – `fertigteil.netz_aus_hoehen` |
 | Rechnung 24 | `kernel/src/bar_stock.rs` | Rest an der Stange (Raster längs × Winkel), Abtrag längs 4-Achs-Wegen – `restmaterial.Stange.fahre_stuecke` |
 | Rechnung 25 | `kernel/src/load_window.rs` | Last einer Bahn im gleitenden Fenster (größte Last, längste Strecke darüber, Stellen, Last je Satz) – `raeumen_bahn._last_auswerten`; Bit für Bit wie Python |
+| Rechnung 26 | `kernel/src/stencil.rs` | Gesetzte Zellen einer Maske unter einem Stempel, viele Stellen in einer Frage – `raeumen_bahn._Feld.ungeschnitten` (was steht unter der Stirn noch); ganze Zahlen, Bit für Bit wie Python |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
 | Brücke | `camaddon/kern.py` | je Rechnung eine Funktion: `huellflaeche`, `abtragen`, `abtragen_gemessen`, `netzhoehen`, `huellflaeche_stellungen`, `kapsel_abstaende`, `kapsel_abstaende_abgelegt`, `schnitte`, `voxelstange`, `feld_ablegen`, `feld_abtragen`, `kapsel_deckung`, `strecken_abtragen`, `hoehenlinien`; dazu `an()`, `pfad()`, `bereit()`, der Dauerläufer (`_Dauerlaeufer`, `_dauerlaeufer()`); alles gibt None bei Fehlschlag; ab Rechnung 18: `harmonisch`, `abstandsfeld`, `geodaetisch`, `abtragen_schraeg`, `boegen_fassen`, `netz_aus_hoehen`, `stange_abtragen`, `lastfenster` (Rechnung 25) – sie fragen vorher mit `_dauer_fuer`, ob das Programm die Rechnung kennt (ein älteres beiliegendes Programm kostet dann nichts) |
-| Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
-| Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
+| Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_STELLEN` Stellen oder `KERN_AB_ARBEIT` Stellen × Dreiecken |
+| Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `Quader._kern_ab()`: ein Teilschritt je 300 Zellen, mindestens 64, höchstens `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
-| Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_ARBEIT` Stellungen × Dreiecken |
+| Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_STELLUNGEN` Stellungen oder `KERN_AB_ARBEIT` Stellungen × Dreiecken; die Raster (`_raster_im_kern`) ab `KERN_AB_ARBEIT_RASTER` |
 | Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern`; `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
 | Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14); seit P-2026-12-12-01: `raeumen_bahn._last_auswerten` (Rechnung 25, ab `KERN_AB_LASTSTUECKE`), und `ringgrenze.Nachrechner.hoehe` fragt den Kern schon ab `ringgrenze.KERN_AB_ARBEIT` (20 000 statt 500 000) |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
@@ -202,6 +203,81 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-11 (P-2026-12-12-03): Rechnung 26, die Eingangssuche als Sammelfrage.** Punkt 1 der
+Liste unten (`_Lage.frei` mit `ungeschnitten`/`bei`). Wo die Fragen herkommen: fast alle aus
+`_eingang_irgendwo` – ein ganzer Ring, an dessen Anfang kein Eingang passt, probiert an jeder Stelle im
+Abstand von 1 mm bis zu acht Wege (vier tangentiale, vier quer), und an einem Ring um eine Insel passt
+oft nirgends einer.
+- **Rechnung 26** (`stencil.rs`, `kern.stempel_zaehlen`): zählt für viele Stellen auf einmal die
+  gesetzten Zellen der Maske „Rohteil und noch nicht gefahren“ unter dem Stempel der Stirn. Ganze
+  Zahlen – das Teilen und der Vergleich mit der Schwelle bleiben in Python, die Entscheidung fällt
+  deshalb Bit für Bit gleich. 200 Stellen 0,67 → 0,07 ms, 2000 Stellen 6,6 → 0,18 ms; ein einzelner Weg
+  (13 Stellen) ist in Python gleich schnell und bleibt dort (`KERN_AB_STEMPELSTELLEN` 40, höchstens 600
+  Zellen Ausschnitt je Stelle).
+- **Kein abgelegtes Feld** (anders als bei Rechnung 9/10 und als zuerst geplant): `feld.frei` und
+  `feld.rohteil_zellen` werden an rund 15 Stellen direkt geändert (`merke`, `material_setzen`,
+  `ganzes_rohteil`, die Runden in `schruppen3d_bahn`, die Felder des adaptiven Räumens) – ein Feld im
+  Kern müsste jede davon nachführen, und eine vergessene gäbe still falsche Bahnen. Stattdessen geht je
+  Frage der Ausschnitt um die Stellen hin (1,7 µs je 1000 Zellen): immer der Stand von jetzt.
+- **Sammelfrage** (`_Lage.frei_viele`, `_Lage._eingang_gesammelt`): die Wege vieler Stellen des Rings
+  in einer Frage – erst 8 Stellen, dann je Frage doppelt so viele bis 256 (meist passt eine der
+  nächsten). Im Raster, erlaubt und „unter der Stirn“ werden für alle zusammen gerechnet; die genaue
+  Grenze (`_erlaubt_bei`, sie zählt mit und merkt sich Gerechnetes) wird wie bisher der Reihe nach und
+  nur für die Wege gefragt, die bis zu ihr kommen. Die Wege selbst baut derselbe Code wie vorher
+  (`kontur_bahn._anfahrt_kandidaten`, `_Lage._seitlich_kandidaten`). Ohne Kern läuft der alte Weg
+  Stelle für Stelle (`_eingang_einzeln`); mit einem Kern ohne Rechnung 26 die Sammelfrage mit der
+  Python-Schleife dahinter.
+- **Gleich:** An vier ganzen Prüfungen jede Eingangssuche doppelt gerechnet (Sammelfrage mit Kern gegen
+  Stelle für Stelle in Python, `wip/rust26_skripte/eingang.py`): test_materialstand 89 Suchen an
+  11 818 Stellen, test_schruppen3d 532 an 68 702, test_raeumen 216 an 7382, test_testteil 11 an 1623 –
+  keine einzige andere Stelle. Die Suche selbst: 6,5 → 1,4 s, 39,3 → 7,8 s, 2,9 → 0,8 s, 0,40 → 0,17 s
+  (ein Prozess).
+- **Ganze Prüfungen** (Sekunden, vorher → nachher, alle Kerne / auf sechs begrenzt): test_schruppen3d
+  48,4 → 32,8 / 50,3 → 34,6; test_materialstand 21,0 → 19,2 / 21,6 → 20,0; test_raeumen 29,8 → 28,2 /
+  29,7 → 28,0; test_testteil 16,4 → 16,0 / 16,1 → 15,9.
+- **Was davon noch übrig ist:** In der Sammelfrage kostet jetzt das Bauen der Wege in Python am meisten
+  (`_anfahrt_kandidaten`: `np.linspace` und `_einheit` je Weg, rund 110 µs je Stelle des Rings – die
+  7,8 s in test_schruppen3d). Das ließe sich über alle Stellen eines Rings auf einmal in numpy rechnen
+  (dieselben Formeln, Bit für Bit prüfbar gegen `_anfahrt_kandidaten`). `_Feld.merke` (1,4 von 58 s im
+  Profil von test_materialstand) wäre eine „Rechnung 27: Stempel setzen“ – nicht gebaut, zu wenig.
+
+**Nachtrag 2026-12-11 (P-2026-12-12-03): die übrigen Schwellen nachgemessen.** Je Einhängung Kern
+gegen Python über die Größe der Frage (Skript und Protokolle: `wip/rust26_skripte/schwellen.py`,
+`wip/rust26_logs/k24_kurz.txt` und `k6_kurz.txt`; 24 Fäden und mit `taskset -c 0-5` auf sechs Kerne
+begrenzt), dazu an zehn Prüfdateien mitgeschrieben, welche Fragen wirklich wie groß sind und wohin sie
+gehen (`auftr.py`). **Wichtigste Erkenntnis: Ein Aufruf über den Dauerläufer kostet 0,02–0,03 ms, nicht
+1 ms – teuer ist nur, was jedes Mal über die Leitung geht** (das Netz, das Höhenfeld). Die alten
+Schwellen maßen „Arbeit“ (Stellen × Dreiecke); der Schnittpunkt liegt aber dort, wo Python mehr kostet
+als die Übertragung, und das hat oft eine andere Form. Auf sechs Kernen rechnet der Kern große Fragen
+etwa halb so schnell; kein Schnittpunkt verschiebt sich dadurch nennenswert.
+
+| Schwelle | alt | neu | Schnittpunkt (gemessen) |
+|---|---|---|---|
+| `hoehenfeld._je_zeile` (Rechnung 1) | Stellen × Dreiecke ≥ 2 000 000 | zusätzlich: Stellen ≥ 2000 (`KERN_AB_STELLEN`) | 200 Stellen (Schaft, Torus) bis 500 (Kugel, 71 442 Dreiecke); ab 2000 überall 3- bis 50-mal |
+| `vierachs_huelle.je_stellung` (4, 11, 12) | Stellungen × Dreiecke ≥ 500 000 | zusätzlich: Stellungen ≥ 16 (`KERN_AB_STELLUNGEN`) | Python gewinnt nur bei 1–4 Stellungen an großen Netzen |
+| `vierachs_huelle._raster_im_kern` | 500 000 | 50 000 (`KERN_AB_ARBEIT_RASTER`) | Kern ab 500 schneller, ab 40 000 mindestens 2,6-mal |
+| `restmaterial.Quader` (2) | 2000 Teilschritte | 1 je 300 Zellen, mindestens 64, höchstens 2000 | 1 Teilschritt je 1000 Zellen (Kugel) |
+| `restmaterial.Stange` (24) | 64 Teilschritte | 1 je 100 Zellen, mindestens 64 | je 150 Zellen (Kugel), je 500 (Schaft); 64 war an der Kugel bis sechsmal zu früh |
+| `netzabstand.Netz.kapseln` (13, 14) | 2000 Dreiecke | 12 (`KERN_AB_DREIECKE_KAPSELN`) | Kern überall 2- bis 47-mal schneller |
+| `netzabstand.Netz.abstand` | 2000 Dreiecke | bleibt | etwa gleich schnell (0,4- bis 3-mal) |
+| `freiwege._feld_im_kern` (9, 10) | Feld ≥ 20 000 Zellen | Sätze × 3000 ≥ Zellen, mindestens 8 Sätze | 1 Satz je 8000 Zellen – die alte Regel schloss gerade die kleinen Felder aus, an denen es am meisten lohnt |
+| `simultan_abtrag.deckung` (15) | 500 Zellen | 150 (Stückelung weiter je 500) | Kern schon bei 50 Zellen schneller |
+| `simultan_restbild` (16) | 16 Strecken | 48 | 10 Strecken (14 641 Zellen) bis 25 (90 601) – 16 lag auf dem Schnittpunkt |
+| `simultan_abtrag.fahren` (16) | 200 Segmente | bleibt | 1 Segment je 3600 Zellen; die Felder dort haben ≥ 100 000 Zellen |
+| `hoehenfeld.hoehen` (3) | 1000 Dreiecke und 10 000 Zellen | bleibt | 10 000 Zellen (6 Kerne) bis 90 000 (24 Fäden: der Kern verteilt zu früh) |
+| `bogenfit` (22) | 16 Punkte | bleibt | 4 Punkte |
+| `raeumen_bahn.KERN_AB_KNOTEN` (17, 18, 20), `schlichten3d_bahn.KERN_AB_ZELLEN` (19) | 400 | bleibt | Kern schon ab 36 Knoten 2,5- bis 100-mal schneller – in den zehn Prüfdateien lag aber keine einzige Frage unter 400; ohne Wirkung kein Grund, an den nicht bitgleichen Rechnungen zu drehen |
+| `raeumen_bahn.KERN_AB_LASTSTUECKE` (25), `ringgrenze.KERN_AB_ARBEIT`, `rundgewinde.KERN_AB_FLAECHEN` | 200 / 20 000 / 2000 | bleibt | am 2026-12-11 gemessen bzw. keine Frage der Leitung (gegen OpenCascade) |
+
+Wirkung an ganzen Prüfungen (Sekunden, vorher → nachher, alle Kerne / auf sechs begrenzt):
+test_vierachs_bahn 10,9 → 8,1 / 12,2 → 9,5; test_raeumen 31,4 → 29,8 / 31,3 → 29,7; test_testteil,
+test_pruefstand, test_schlichten3d, test_schruppen3d, test_materialstand, test_restmaterial,
+test_kollision unverändert im Rahmen der Streuung (±0,5 s). **Die Schwellen waren also nicht der große
+Hebel:** Was in diesen Prüfungen noch in Python rechnet, sind einzelne Fragen (`pruefstand.messen`:
+316 410 Sätze einzeln, 20 s; `schlichten3d_bahn._Genau._an`: 61 611 Stellen einzeln, 13,6 s; die
+Grenze mit 1–8 Stellen je Frage) – die brauchen eine Sammelfrage, keine Schwelle. Alle
+Referenzprüfungen blieben grün, mit neuem und mit beiliegendem Kern; keine Referenz neu geschrieben.
 
 **Nachtrag 2026-12-11 (P-2026-12-12-01): gemessen, Rechnung 25, Schwelle der Grenze.** Anlass: Auf
 Manuels Arbeitsrechner (Windows, 6 Kerne) dauert alles lang. Gemessen mit cProfile in einem Prozess
@@ -509,8 +585,11 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
 - **SIGPIPE in FreeCAD:** FreeCADs Python lässt SIGPIPE auf „beenden“ – ein Schreiben an einen
   schon beendeten Kern beendete FreeCAD kommentarlos (Rückgabe 141, gemessen mit freecadcmd).
   `kern._leitung_darf_enden` stellt es vor dem ersten Start auf „überhören“.
-- **Programmstart:** rund 10 ms. Deshalb die Schwellen `KERN_AB_ARBEIT` und
-  `KERN_AB_TEILSCHRITTE`; nie in einer Schleife je Punkt aufrufen.
+- **Programmstart:** rund 10 ms – nur noch für Rechnungen mit eigener Fadenzahl. Über den Dauerläufer
+  kostet ein Aufruf 0,02–0,03 ms **plus die Daten**, die hin- und zurückgehen (ein Netz 0,13 µs je
+  Dreieck, ein Höhenfeld 7 µs je 1000 Zellen). Eine Schwelle gehört deshalb an das, was Python kostet,
+  im Verhältnis zu dem, was jedes Mal über die Leitung muss (Nachtrag P-2026-12-12-03 in Abschnitt 7) –
+  und weiter: nie in einer Schleife je Punkt aufrufen.
 - **Ausführ-Recht:** aus einem Zip entpackt fehlt es unter Linux; `kern.pfad()` setzt es.
 - **Windows:** bisher nur unter Wine gelaufen. Offen: echtes Windows, Virenscanner, Start
   aus FreeCAD heraus ohne aufblitzendes Fenster (`CREATE_NO_WINDOW` ist gesetzt).

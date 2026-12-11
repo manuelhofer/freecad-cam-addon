@@ -1663,6 +1663,42 @@ print(ascii(f"spitze Ecke: Luecke {luecke:.3f} (ohne {luecke_aus:.2f}), Wand {na
             f"voll {k_k.voll:.1f}; Nut 6,7: voll {k_n.voll:.1f}, Eingriff {k_n.eingriff_max:.2f} "
             f"(ohne {k_n_aus.eingriff_max:.2f})"))  # fmt: skip
 
+# Die Stücke der Lastmessung (_sehnen_geteilt, seit P-2026-12-12-03 für alle Sehnen auf einmal in
+# numpy): Bit für Bit dieselben Zahlen wie die Schleife je Stück davor – an Zufallssehnen mit
+# krummen Zahlen, an Sehnen der Länge 0, mit großen Koordinaten und ganzen Zahlen.
+zufall_s = np.random.default_rng(1203)
+a_s = [tuple(float(v) for v in zufall_s.uniform(-300.0, 300.0, 3)) for _ in range(3000)]
+b_s = [
+    tuple(a[i] + float(d) for i, d in enumerate(zufall_s.uniform(-9.0, 9.0, 3) * (k % 7 != 0)))
+    for k, a in enumerate(a_s)
+]
+a_s += [(0, 0, 5), (1e6 + 0.1, -1e6 - 0.3, 2.0), (-0.0, 0.1, 0.2), (3.0, 4.0, 5.0)]
+b_s += [(10, 0, 5), (1e6 + 7.3, -1e6 + 4.1, -1.0), (0.3, 0.1 + 0.2, 0.2), (3.0, 4.0, 5.0)]
+n_s = [
+    max(1, int(math.ceil(math.dist(a[:2], b[:2]) / rb.LAST_SEHNE)))
+    for a, b in zip(a_s, b_s, strict=True)
+]
+von_alt, nach_alt = [], []
+for a, b, n in zip(a_s, b_s, n_s, strict=True):
+    for k in range(n):
+        von_alt.append(tuple(a[i] + (b[i] - a[i]) * k / n for i in range(3)))
+        nach_alt.append(tuple(a[i] + (b[i] - a[i]) * (k + 1) / n for i in range(3)))
+von_neu, nach_neu = rb._sehnen_geteilt(a_s, b_s, n_s)
+pruefe(
+    len(von_neu) == len(von_alt) > 10000 and max(n_s) >= 5 and min(n_s) == 1,
+    f"Stuecke der Last: {len(von_neu)} statt {len(von_alt)} Stuecke",
+)
+gleich_s = all(
+    np.array(neu).tobytes() == np.array(alt, dtype=float).tobytes()
+    for neu, alt in ((von_neu, von_alt), (nach_neu, nach_alt))
+)
+pruefe(gleich_s, "Stuecke der Last: numpy rechnet nicht Bit fuer Bit wie die Schleife")
+pruefe(
+    isinstance(von_neu, list) and isinstance(von_neu[0], tuple) and type(von_neu[0][0]) is float,
+    "Stuecke der Last: nicht mehr Listen von (x, y, z)",
+)
+pruefe(rb._sehnen_geteilt([], [], []) == ([], []), "Stuecke der Last: leer gibt etwas")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

@@ -14,8 +14,10 @@ from . import restmaterial as rm
 from . import simultan_abtrag as sa
 
 # Ab so vielen Strecken hintereinander mit demselben Werkzeug rechnet der Rechenkern
-# (Rechnung 16, wie simultan_abtrag._volumina_im_kern).
-KERN_AB_STRECKEN = 16
+# (Rechnung 16, wie simultan_abtrag._volumina_im_kern). Gemessen 2026-12-11: Das Feld geht jedes
+# Mal hin und zurück – bei 14 641 Zellen liegt der Schnittpunkt bei 10 Strecken, bei 90 601 bei
+# 25 (15 Strecken: Kern 0,84 statt 0,54 ms). 16 lag also auf dem Schnittpunkt; mit Abstand: 48.
+KERN_AB_STRECKEN = 48
 
 
 class SimultanRestbild(rm.QuaderAbtrag):

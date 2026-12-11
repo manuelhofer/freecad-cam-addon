@@ -203,6 +203,19 @@ KERN_AB_KNOTEN = 400
 # Ab so vielen Stücken wertet _last_auswerten im Rechenkern aus (Rechnung 25): Eine Frage an den
 # Dauerläufer kostet rund 0,1 ms, ein Stück hier 3 µs.
 KERN_AB_LASTSTUECKE = 200
+# Ab so vielen Stellen zählt der Rechenkern, was unter der Stirn noch steht (_Feld.ungeschnitten,
+# Rechnung 26). Gemessen 2026-12-11 (Stempel 13 … 41 Zellen breit, Felder 26 569 … 363 609 Zellen):
+# Die Schleife in Python kostet 0,010–0,027 ms und 3,3 µs je Stelle, der Kern 0,055 ms, 0,05 µs je
+# Stelle und 1,7 µs je 1000 Zellen des Ausschnitts, der hingeht. Schnittpunkt bei 13 Stellen
+# nebeneinander (ein Ein- oder Ausfahren – das bleibt in Python), bei verstreuten Stellen bei einer
+# je 1900 Zellen Ausschnitt; die Schwellen mit Faktor 3 darüber. 200 Stellen: 10-mal, 2000: 30- bis
+# 45-mal schneller.
+KERN_AB_STEMPELSTELLEN = 40
+KERN_STEMPEL_ZELLEN_JE_STELLE = 600
+# Die Suche nach einem Eingang auf einem ganzen Ring (_eingang_irgendwo) fragt mit Kern so viele
+# Stellen des Rings auf einmal – erst wenige (meist passt schon eine der nächsten), dann je Frage
+# doppelt so viele.
+EINGANG_JE_FRAGE = (8, 256)
 # Der genaue Ring an der Wand einer Tasche auch, wo der aus dem Raster eine spitze Ecke abschneidet
 # (_genau, _Nachpruefen) – abschaltbar zum Vergleich. An Manuels Testteil lag der Ring aus dem
 # Raster in der dreieckigen Tasche (Ecken 60°) 0,72 … 1,19 mm vor der Wand statt 0,3.
@@ -430,8 +443,12 @@ class _Feld:
         """Je Stelle der Anteil der Stirn, unter dem noch ungeschnittenes Rohteil liegt (0 … 1)."""
         i, j = self.zellen(x, y)
         m = self._m
-        roh = self.rohteil_zellen & ~self.frei
         zahl = float(self._stempel.sum())
+        if len(i) >= KERN_AB_STEMPELSTELLEN:
+            gezaehlt = self._ungeschnitten_im_kern(i, j)
+            if gezaehlt is not None:
+                return gezaehlt / zahl
+        roh = self.rohteil_zellen & ~self.frei
         ergebnis = np.zeros(len(i))
         for k, (ci, cj) in enumerate(zip(i, j, strict=True)):
             i0, j0 = ci - m, cj - m
@@ -442,6 +459,27 @@ class _Feld:
             fenster = roh[a0:a1, b0:b1] & self._stempel[a0 - i0 : a1 - i0, b0 - j0 : b1 - j0]
             ergebnis[k] = fenster.sum() / zahl
         return ergebnis
+
+    def _ungeschnitten_im_kern(self, i, j):
+        """Je Zelle (i, j) die Zahl der ungeschnittenen Rohteil-Zellen unter dem Stempel – im
+        Rechenkern (Rechnung 26), None ohne ihn. Hin geht nur der Ausschnitt um die Stellen, nicht
+        das Feld: `frei` und `rohteil_zellen` ändern sich laufend und an vielen Stellen (merke,
+        Materialstand, die Runden des 3D-Schruppens) – ein im Kern abgelegtes Feld müsste jede
+        davon nachführen, der Ausschnitt ist immer der Stand von jetzt. Ganze Zahlen: Die
+        Teilung durch die Zellen des Stempels macht der Aufrufer wie die Schleife, Bit für Bit."""
+        from . import kern
+
+        if not kern.bereit():
+            return None
+        m = self._m
+        a0, a1 = max(int(i.min()) - m, 0), min(int(i.max()) + m + 1, self.nx)
+        b0, b1 = max(int(j.min()) - m, 0), min(int(j.max()) + m + 1, self.ny)
+        if (a1 - a0) * (b1 - b0) > KERN_STEMPEL_ZELLEN_JE_STELLE * len(i):
+            return (
+                None  # wenige Stellen weit verstreut: der Ausschnitt kostet mehr als die Schleife
+            )
+        roh = self.rohteil_zellen[a0:a1, b0:b1] & ~self.frei[a0:a1, b0:b1]
+        return kern.stempel_zaehlen(roh, self._stempel, i - a0, j - b0)
 
     def eingriff(self):
         """(nx, ny): je Zelle der Anteil der Stirn über ungeschnittenem Rohteil, wenn die Mitte
@@ -1083,6 +1121,38 @@ class _Lage:
             if not (self.feld.ungeschnitten(qx[:-1], qy[:-1]) <= grenze).all():
                 return False
         return not nachrechnen or self._erlaubt_bei(qx, qy)
+
+    def frei_viele(self, wege):
+        """frei() für viele Wege [(qx, qy), …] in einer Frage: je Weg 0 (nein), 1 (ja) oder 2 –
+        ja, wenn ihn die genaue Grenze erlaubt (`_erlaubt_bei(qx, qy)`: das fragt der Aufrufer
+        der Reihe nach selbst und nur für die Wege, die er wirklich braucht, wie frei() es täte).
+        Dieselben Entscheidungen wie frei() je Weg: Jede Stelle wird gleich gerechnet, nur alle
+        zusammen – der Blick aufs Material (ungeschnitten) in einem Aufruf des Rechenkerns."""
+        ergebnis = np.zeros(len(wege), dtype=int)
+        if not len(wege):
+            return ergebnis
+        x = np.concatenate([np.asarray(qx, dtype=float) for qx, _qy in wege])
+        y = np.concatenate([np.asarray(qy, dtype=float) for _qx, qy in wege])
+        laenge = np.array([len(qx) for qx, _qy in wege])
+        if int(laenge.min()) < 1:
+            raise ValueError("frei_viele: ein Weg ohne Stellen")
+        anfang = np.concatenate([[0], np.cumsum(laenge)[:-1]])
+        drin = np.logical_and.reduceat(self.feld.im_raster(x, y), anfang)
+        erlaubt = np.logical_and.reduceat(self.feld.bei(self.erlaubt, x, y), anfang)
+        offen = drin & (erlaubt | (self.feld.grenze is not None))
+        # Der Blick aufs Material: alle Stellen bis auf die letzte jedes Weges, der noch offen ist.
+        mit = offen & (laenge >= 2)
+        if mit.any():
+            nummer = np.repeat(np.arange(len(wege)), laenge)
+            letzte = np.zeros(len(x), dtype=bool)
+            letzte[anfang + laenge - 1] = True
+            waehlen = mit[nummer] & ~letzte
+            zu_viel = self.feld.ungeschnitten(x[waehlen], y[waehlen]) > self.schwelle
+            schlecht = np.zeros(len(wege), dtype=bool)
+            schlecht[nummer[waehlen][zu_viel]] = True
+            offen &= ~schlecht
+        ergebnis[offen] = np.where(erlaubt[offen], 1, 2)
+        return ergebnis
 
     def _erlaubt_bei(self, qx, qy, geschlossen=False):
         """Darf die Spitze auf dieser Lage den Weg durch die Stellen (qx, qy) fahren? Im Raster:
@@ -1976,10 +2046,16 @@ class _Lage:
         else:
             reihenfolge = np.argsort(np.hypot(x - self.ort[0], y - self.ort[1]))
         schrittweite = max(1, int(round(1.0 / self.schritt)))  # alle 1 mm nachsehen
-        for m in reihenfolge:
-            m = int(m)
-            if m % schrittweite:
-                continue
+        orte = [int(m) for m in reihenfolge if not int(m) % schrittweite]
+        from . import kern
+
+        if kern.bereit():
+            return self._eingang_gesammelt(x, y, n, orte)
+        return self._eingang_einzeln(x, y, n, orte)
+
+    def _eingang_einzeln(self, x, y, n, orte):
+        """_eingang_irgendwo ohne Rechenkern: Stelle für Stelle, Weg für Weg."""
+        for m in orte:
             p = (float(x[m]), float(y[m]))
             k = (m + 1) % n
             t = kb._einheit(float(x[k] - x[m]), float(y[k] - y[m]))
@@ -1987,6 +2063,37 @@ class _Lage:
                 return m
             if self._seitlich(p, t) is not None:
                 return m
+        return None
+
+    def _eingang_gesammelt(self, x, y, n, orte):
+        """_eingang_irgendwo mit Rechenkern: Statt je Stelle des Rings bis zu acht Wege einzeln
+        zu fragen (an einem Ring um eine Insel passt oft nirgends einer: 11 800 Stellen mit
+        108 000 Fragen in test_materialstand, 9,6 von 58 s im Profil), gehen die Wege vieler
+        Stellen in eine Frage (frei_viele). Dieselbe Stelle wie Stelle für Stelle: dieselben Wege
+        in derselben Reihenfolge, dieselbe Entscheidung je Weg, und die genaue Grenze wird wie
+        dort nur für die Wege gefragt, die bis zu ihr kommen."""
+        je_frage, hoechstens = EINGANG_JE_FRAGE
+        anfang = 0
+        while anfang < len(orte):
+            wege, je_ort = [], []
+            for m in orte[anfang : anfang + je_frage]:
+                p = (float(x[m]), float(y[m]))
+                k = (m + 1) % n
+                t = kb._einheit(float(x[k] - x[m]), float(y[k] - y[m]))
+                erster = len(wege)
+                for qx, qy, _masse in kb._anfahrt_kandidaten(
+                    p, t, self.r_ein, self.gerade, True, self.frei_rechts
+                ):
+                    wege.append((qx, qy))
+                wege.extend(self._seitlich_kandidaten(p, t))
+                je_ort.append((m, erster, len(wege)))
+            urteil = self.frei_viele(wege)
+            for m, erster, ende in je_ort:
+                for k in range(erster, ende):
+                    if urteil[k] == 1 or (urteil[k] == 2 and self._erlaubt_bei(*wege[k])):
+                        return m
+            anfang += je_frage
+            je_frage = min(2 * je_frage, hoechstens)
         return None
 
     def reste_fahren(self):
@@ -2015,6 +2122,13 @@ class _Lage:
         """Der Punkt neben dem Anfang auf der freien Seite (links im Gleichlauf, rechts im
         Gegenlauf), von dem aus der Fräser quer in die Bahn fährt: so weit wie möglich bis
         R + ae, mindestens ae, und der Weg frei."""
+        for qx, qy in self._seitlich_kandidaten(p0, t0):
+            if self.frei(qx, qy):
+                return (float(qx[0]), float(qy[0]))
+        return None
+
+    def _seitlich_kandidaten(self, p0, t0):
+        """Die Wege quer, die _seitlich der Reihe nach versucht: je (qx, qy)."""
         rechts = (t0[1], -t0[0]) if self.frei_rechts else (-t0[1], t0[0])
         for weite in (self.r + self.w.zeilenabstand, self.r, self.r / 2, self.w.zeilenabstand):
             if weite <= _WINZIG:
@@ -2022,9 +2136,7 @@ class _Lage:
             anzahl = max(2, int(math.ceil(weite / self.schritt)) + 1)
             qx = p0[0] + rechts[0] * np.linspace(weite, 0.0, anzahl)
             qy = p0[1] + rechts[1] * np.linspace(weite, 0.0, anzahl)
-            if self.frei(qx, qy):
-                return (float(qx[0]), float(qy[0]))
-        return None
+            yield qx, qy
 
     def _rampe_rundum(self, ring, stellen, oben_hier):
         """Die Rampe rundum auf einem geschlossenen Ring: mit dem Eintauchwinkel längs des
@@ -4097,23 +4209,44 @@ def _last_stuecke(st, w):
     Ende; die Tiefe seiner Lage, None, wo er nicht zählt; ae; Vorschubanteil)."""
     from . import materialstand as mst  # erst hier: es bringt den Job mit
 
-    von, nach, saetze = [], [], []
+    anfaenge, enden, teile, saetze = [], [], [], []  # je Sehne: Anfang, Ende, Zahl ihrer Stücke
+    stuecke = 0
     breit = getattr(st, "breit", {})
     for satz, (p, q) in enumerate(zip(st.punkte, st.punkte[1:], strict=False), 1):
-        anfang = len(von)
+        anfang = stuecke
         for a, b in mst.sehnen(p, q):
             n = max(1, int(math.ceil(math.dist(a[:2], b[:2]) / LAST_SEHNE)))
-            for k in range(n):
-                von.append(tuple(a[i] + (b[i] - a[i]) * k / n for i in range(3)))
-                nach.append(tuple(a[i] + (b[i] - a[i]) * (k + 1) / n for i in range(3)))
+            anfaenge.append(a)
+            enden.append(b)
+            teile.append(n)
+            stuecke += n
         eben = not q.eilgang and not q.eintauchen and abs(q.z - p.z) <= GLEICH
         tiefe = st.tiefen.get(round(q.z, 4)) if eben else None
         if not tiefe or tiefe <= GLEICH:
             tiefe = None
         ae = breit.get(round(q.z, 4), w.zeilenabstand)
-        saetze.append((satz, anfang, len(von), tiefe, ae, float(q.anteil)))
+        saetze.append((satz, anfang, stuecke, tiefe, ae, float(q.anteil)))
         uhren.atmen()  # an der Platte 200 × 200 0,14 s – das Fenster zeichnet neu
+    von, nach = _sehnen_geteilt(anfaenge, enden, teile)
     return von, nach, saetze
+
+
+def _sehnen_geteilt(anfaenge, enden, teile):
+    """Jede Sehne (a, b) in ihre n gleichen Stücke geteilt: (von, nach) als Listen von (x, y, z).
+    Für alle Sehnen auf einmal in numpy – bis 0.447.0 eine Python-Schleife je Stück (am Testteil
+    1,7 von 30 s im Profil). Dieselben Zahlen Bit für Bit: je Zahl dieselben Rechenschritte in
+    derselben Reihenfolge, a + (b − a) · k / n (mal, geteilt, plus – nichts zusammengefasst)."""
+    if not teile:
+        return [], []
+    a = np.array(anfaenge, dtype=float).reshape(-1, 3)
+    b = np.array(enden, dtype=float).reshape(-1, 3)
+    n = np.asarray(teile, dtype=np.int64)
+    sehne = np.repeat(np.arange(len(n)), n)
+    k = (np.arange(len(sehne)) - np.repeat(np.cumsum(n) - n, n))[:, None]
+    anfang, strecke, geteilt = a[sehne], (b - a)[sehne], n[sehne][:, None]
+    von = anfang + strecke * k / geteilt
+    nach = anfang + strecke * (k + 1) / geteilt
+    return list(map(tuple, von.tolist())), list(map(tuple, nach.tolist()))
 
 
 def _gemessen(saetze, anzahl):

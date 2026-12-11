@@ -36,8 +36,13 @@ NETZ = 0.001  # mm, unabhängig von der Vernetzung der Bahn
 HOEHEN_MERKEN = 3  # so viele Soll-Höhenfelder bleiben gemerkt (Teil, Flächen, Raster)
 _hoehen_gemerkt = {}
 SEHNENFEHLER = 0.001  # mm, nur für konservative Zusammenfassung der Prüfkapseln
-KERN_AB_ZELLEN = 500  # ab so vielen Zellen rechnet deckung() im Rechenkern (Start ~2 ms)
-KERN_STUECKE = 8  # in so vielen Aufrufen – für Fortschritt und Abbrechen
+# Ab so vielen Zellen rechnet deckung() im Rechenkern. Bis 0.447.0 ab 500 (aus der Zeit des
+# Programmstarts, ~2 ms). Gemessen 2026-12-11 (1600 Bahnpunkte): Schon bei 50 Zellen ist der Kern
+# schneller (der Python-Weg kostet 10 bis 70 ms für sein Gitter, der Kern unter 2 ms); die
+# Schwelle mit Abstand darüber. Die Zahl ist in beiden Wegen dieselbe (test_kern).
+KERN_AB_ZELLEN = 150
+KERN_STUECKE = 8  # in höchstens so vielen Aufrufen – für Fortschritt und Abbrechen
+KERN_ZELLEN_JE_STUECK = 500  # und je Aufruf mindestens so viele Zellen
 ZELLE_FEIN = 0.5  # mm – Gitterzellen der Deckung (deckung_stueck), höchstens r/4
 NAH_FAKTOR = (
     1.5  # deckung: erst Kapseln näher als so viel mal √(2 r h) (mehr als der halbe Zeilenabstand)
@@ -250,7 +255,11 @@ def schaftschnitt(xs, ys, von, nach, radius):
 # (P-2026-10-11-105): Was ein Segment nimmt, hängt nur vom Stand derselben Zelle davor ab – jeder
 # Streifen fährt alle Segmente in ihrer Reihenfolge über seinen Zellen, die Volumina addieren sich.
 STREIFEN_AB = 3000
-# Ab so vielen Segmenten trägt fahren() im Rechenkern ab (Start und Feld hin und zurück ~5 ms).
+# Ab so vielen Segmenten trägt fahren() im Rechenkern ab. Nachgemessen 2026-12-11 über den
+# Dauerläufer: Der Schnittpunkt wächst mit dem Feld, das jedes Mal hin und zurück geht – 5 Segmente
+# bei 2601 Zellen, 25 bei 90 601, also etwa eines je 3600 Zellen. Die Felder der Simultan-Planung
+# haben RASTER 0,1 mm und damit 100 000 Zellen und mehr: Dort liegt 200 mit dem gewohnten Abstand
+# über dem Schnittpunkt – die Schwelle bleibt.
 KERN_AB_SEGMENTE = 200
 
 
@@ -619,7 +628,7 @@ def _deckung_im_kern(dreiecke, von, nach, radius, hoehe, unsicherheit, fortschri
     dreiecke = np.asarray(dreiecke, dtype=float)
     breite = max(ZELLE_FEIN, radius / 4.0)
     gedeckt = radius - unsicherheit - SEHNENFEHLER
-    stuecke = max(1, min(KERN_STUECKE, len(dreiecke) // KERN_AB_ZELLEN))
+    stuecke = max(1, min(KERN_STUECKE, len(dreiecke) // KERN_ZELLEN_JE_STUECK))
     grenzen = np.linspace(0, len(dreiecke), stuecke + 1).astype(int)
     ungedeckt = 0
     for nummer, (a, b) in enumerate(zip(grenzen[:-1], grenzen[1:], strict=True)):

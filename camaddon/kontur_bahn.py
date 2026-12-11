@@ -2151,6 +2151,16 @@ def _anfahrt(p, t, r_ein, gerade, frei, hinein, frei_rechts=False):
     rechts (`frei_rechts`: Gegenlauf) –, die Gerade davor bzw. danach quer von der Wand
     weg. Passt es nicht (`frei` sagt nein), ohne Gerade, dann halb und viertel so groß; None,
     wenn gar nichts passt – dann senkrecht."""
+    for qx, qy, masse in _anfahrt_kandidaten(p, t, r_ein, gerade, hinein, frei_rechts):
+        if frei(qx, qy):
+            return _anfahrt_aus(p, hinein, masse)
+    return None
+
+
+def _anfahrt_kandidaten(p, t, r_ein, gerade, hinein, frei_rechts=False):
+    """Die Wege, die _anfahrt der Reihe nach versucht: je (qx, qy, masse) – die Stellen der
+    Geraden und des Viertelkreises und was _anfahrt_aus daraus braucht. Einzeln, damit die Suche
+    nach einem Eingang (raeumen_bahn._eingang_irgendwo) viele Wege in einer Frage prüfen kann."""
     rechts = (t[1], -t[0]) if frei_rechts else (-t[1], t[0])
     richtung = -1.0 if hinein else 1.0
     for r_e, lang in ((r_ein, gerade), (r_ein, 0.0), (r_ein / 2, 0.0), (r_ein / 4, 0.0)):
@@ -2168,12 +2178,15 @@ def _anfahrt(p, t, r_ein, gerade, frei, hinein, frei_rechts=False):
             )
             bogen_x.append(c[0] + ex * r_e)
             bogen_y.append(c[1] + ey * r_e)
-        if not frei(np.array(xs + bogen_x), np.array(ys + bogen_y)):
-            continue
         durch = (bogen_x[4], bogen_y[4])
-        uhr = bn.im_uhrzeigersinn(a, p, durch) if hinein else bn.im_uhrzeigersinn(p, a, durch)
-        return _Anfahrt(b, a, p, c, uhr, r_e, lang)
-    return None
+        yield np.array(xs + bogen_x), np.array(ys + bogen_y), (b, a, c, durch, r_e, lang)
+
+
+def _anfahrt_aus(p, hinein, masse):
+    """Die Anfahrt zu einem Weg aus _anfahrt_kandidaten, der frei ist."""
+    b, a, c, durch, r_e, lang = masse
+    uhr = bn.im_uhrzeigersinn(a, p, durch) if hinein else bn.im_uhrzeigersinn(p, a, durch)
+    return _Anfahrt(b, a, p, c, uhr, r_e, lang)
 
 
 def _anfahrt_punkte(punkte, an, lage, hinein):

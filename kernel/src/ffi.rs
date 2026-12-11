@@ -21,6 +21,7 @@ use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
 use crate::section::{self, SectionJob};
+use crate::stencil::{self, StencilCountJob};
 use crate::stock::{HeightField, Move};
 use crate::sweep::{self, SweepJob};
 use crate::tilted_stock::{self, TiltedStockJob};
@@ -1269,6 +1270,81 @@ pub unsafe extern "C" fn cam_kernel_load_window(
             if n_blocks > 0 {
                 std::slice::from_raw_parts_mut(block_load_out, n_blocks)
                     .copy_from_slice(&found.block_load);
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Set cells of a mask under a stencil, at many places (`stencil.rs`,
+/// `raeumen_bahn._Feld.ungeschnitten`).
+///
+/// * `mask`: `nx * ny` bytes, cell `(i, j)` at `i * ny + j`; not 0: set
+/// * `stencil`: `side * side` bytes (`side` odd), row first; not 0: set
+/// * `cells`: `n_places * 2` whole numbers (i, j) – the cell under the middle of the stencil
+/// * `counts_out`: `n_places` doubles
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_stencil_count(
+    nx: usize,
+    ny: usize,
+    mask: *const u8,
+    side: usize,
+    stencil: *const u8,
+    n_places: usize,
+    cells: *const i64,
+    counts_out: *mut f64,
+    threads: u32,
+) -> i32 {
+    let (Some(n_mask), Some(n_stencil), Some(n_cells)) = (
+        nx.checked_mul(ny),
+        side.checked_mul(side),
+        n_places.checked_mul(2),
+    ) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    if (n_mask > 0 && mask.is_null())
+        || (n_stencil > 0 && stencil.is_null())
+        || (n_places > 0 && (cells.is_null() || counts_out.is_null()))
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let bytes = |p: *const u8, n: usize| -> Vec<u8> {
+            if n == 0 {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(p, n).to_vec()
+            }
+        };
+        let places = if n_places == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(cells, n_cells)
+                .chunks_exact(2)
+                .map(|c| [c[0], c[1]])
+                .collect()
+        };
+        let job = StencilCountJob {
+            nx,
+            ny,
+            mask: bytes(mask, n_mask),
+            side,
+            stencil: bytes(stencil, n_stencil),
+            cells: places,
+        };
+        crate::service::threads(threads);
+        stencil::run(&job).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(counts)) => {
+            if n_places > 0 {
+                std::slice::from_raw_parts_mut(counts_out, n_places).copy_from_slice(&counts);
             }
             CAM_KERNEL_OK
         }

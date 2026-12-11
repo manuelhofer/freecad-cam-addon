@@ -74,12 +74,27 @@ TEILSCHRITTE_JE_BLOCK = 50000  # so viele Teilschritte rechnet fahre_stuecke() a
 TEILSCHRITTE_IM_TAKT = 10000  # so viele zwischen zwei yield in fahre_stuecke_schritte()
 # Ab so vielen Teilschritten fährt fahre_stuecke_schritte() in Streifen auf den Nebenrechnern.
 VERTEILT_AB_TEILSCHRITTE = 100000
-# Ab so vielen Teilschritten fährt der Rechenkern (cam-kernel) den Quader ab – darunter kostet
-# sein Start mehr, als er spart.
+# Ab so vielen Teilschritten fährt der Rechenkern (cam-kernel) den Quader ab – immer.
 KERN_AB_TEILSCHRITTE = 2000
+# Darunter, wenn das Feld klein genug ist (Quader._kern_ab): Über den Dauerläufer kostet der Weg
+# zum Kern nur noch, das Feld hin und zurück zu schicken (gemessen 2026-12-11: 0,09 ms bei 2601
+# Zellen, 0,8 ms bei 90 601, 4,5 ms bei 641 601 – etwa 7 µs je 1000 Zellen), ein Teilschritt in
+# Python 6 bis 20 µs. Der Schnittpunkt liegt bei einem Teilschritt je 1000 Zellen (Kugel, am
+# ungünstigsten) – die Schwelle mit Faktor 3 darüber: ein Teilschritt je KERN_ZELLEN_JE_TEILSCHRITT
+# Zellen, nie unter KERN_AB_TEILSCHRITTE_MINDESTENS. Dort ist der Kern an jedem gemessenen Feld 2-
+# bis 20-mal schneller (auf 6 Kerne begrenzt gleich). Einzelne kurze Sätze (pruefstand.messen,
+# Freiwege Satz für Satz) bleiben in Python – für die lohnt nur ein Feld, das im Kern liegt.
+KERN_ZELLEN_JE_TEILSCHRITT = 300
+KERN_AB_TEILSCHRITTE_MINDESTENS = 64
 # Ab so vielen Teilschritten fährt der Rechenkern die Stange ab (Rechnung 24, im Dauerläufer –
-# ohne Programmstart, deshalb schon bei wenigen).
+# ohne Programmstart, deshalb schon bei wenigen) …
 KERN_AB_TEILSCHRITTE_STANGE = 64
+# … an einer großen Stange aber erst ab einem Teilschritt je so vielen Zellen (Stange._kern_ab):
+# Auch hier geht das ganze Feld hin und zurück (0,33 ms bei 29 160 Zellen, 1,2 ms bei 144 360).
+# Gemessen 2026-12-11: Schnittpunkt für den Schaft bei einem Teilschritt je 500 Zellen, für die
+# Kugel je 150 (ihr Python-Weg ist der schnellste), für den Torus je 2000. Mit 64 allein war der
+# Kern an der Kugel bis zu sechsmal langsamer (0,19 statt 1,2 ms).
+KERN_ZELLEN_JE_TEILSCHRITT_STANGE = 100
 STATIONEN_JE_SCHRITT = 4000  # so viele Stationen zwischen zwei yield in bis_station_schritte()
 GENAU = 1e-3  # mm – mit einer so kleinen Scheibe liest der Vergleich das Teil auf dem Strahl
 SUCHSCHRITTE = 30  # so oft rückt ein Strahl höchstens an die Stirn heran
@@ -121,6 +136,11 @@ class Stange:
             math.degrees(self._schritt_phi),
         )  # fmt: skip
 
+    def _kern_ab(self):
+        """Ab so vielen Teilschritten fährt der Rechenkern diese Stange ab – je größer das Feld,
+        desto mehr (KERN_ZELLEN_JE_TEILSCHRITT_STANGE)."""
+        return max(KERN_AB_TEILSCHRITTE_STANGE, self.r.size // KERN_ZELLEN_JE_TEILSCHRITT_STANGE)
+
     def fahre(self, von, nach, fraeser):
         """Der Fräser fährt von `von` nach `nach` – je (a, r, φ in Grad am Teil) – und nimmt
         weg, was er dabei trifft (den Anfang nicht: der kam mit dem Stück davor). `fraeser`:
@@ -144,7 +164,7 @@ class Stange:
         weg = np.maximum(bogen, gerade)
         anzahl = np.maximum(1, np.ceil(weg / TEILSCHRITT)).astype(np.int64)
         summe = np.cumsum(anzahl)
-        if summe[-1] >= KERN_AB_TEILSCHRITTE_STANGE:
+        if summe[-1] >= self._kern_ab():
             from . import kern
 
             if kern.bereit():  # Rechnung 24: dieselben Teilschritte, dieselben Strahlen
@@ -1134,7 +1154,7 @@ class Quader:
         weg = np.linalg.norm(nach - von, axis=1)
         anzahl = np.maximum(1, np.ceil(weg / TEILSCHRITT)).astype(np.int64)
         summe = np.cumsum(anzahl)
-        if summe[-1] >= KERN_AB_TEILSCHRITTE and self._im_kern_fahren(von, nach, fraeser):
+        if summe[-1] >= self._kern_ab() and self._im_kern_fahren(von, nach, fraeser):
             yield
             return
         if (
@@ -1156,6 +1176,12 @@ class Quader:
             self.schnitte(punkte[:, 0], punkte[:, 1], punkte[:, 2], fraeser)
             start = ende
             yield
+
+    def _kern_ab(self):
+        """Ab so vielen Teilschritten fährt der Rechenkern diesen Quader ab: an einem kleinen Feld
+        schon bei wenigen (KERN_ZELLEN_JE_TEILSCHRITT), spätestens ab KERN_AB_TEILSCHRITTE."""
+        je_feld = max(KERN_AB_TEILSCHRITTE_MINDESTENS, self.h.size // KERN_ZELLEN_JE_TEILSCHRITT)
+        return min(KERN_AB_TEILSCHRITTE, je_feld)
 
     def _im_kern_fahren(self, von, nach, fraeser):
         """fahre_stuecke() im Rechenkern (kern.abtragen: ein Prozess, alle Kerne, dieselben
