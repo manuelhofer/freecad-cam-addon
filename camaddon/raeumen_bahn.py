@@ -200,6 +200,9 @@ GLEICH = vb.GLEICH
 _WINZIG = 1e-9
 # Ab so vielen Knoten rechnet _hoehenlinien im Rechenkern (über den Dauerläufer, ~0,3 ms je Frage).
 KERN_AB_KNOTEN = 400
+# Ab so vielen Stücken wertet _last_auswerten im Rechenkern aus (Rechnung 25): Eine Frage an den
+# Dauerläufer kostet rund 0,1 ms, ein Stück hier 3 µs.
+KERN_AB_LASTSTUECKE = 200
 # Der genaue Ring an der Wand einer Tasche auch, wo der aus dem Raster eine spitze Ecke abschneidet
 # (_genau, _Nachpruefen) – abschaltbar zum Vergleich. An Manuels Testteil lag der Ring aus dem
 # Raster in der dreieckigen Tasche (Ecken 60°) 0,72 … 1,19 mm vor der Wand statt 0,3.
@@ -4196,7 +4199,58 @@ def _last_volumen(q, von, nach, gemessen, form):
 
 def _last_auswerten(von, nach, saetze, volumen, w, stellen=None, saetze_last=None):
     """last() aus dem Volumen je Stück (_last_volumen): über LAST_FENSTER mm gemittelt, je Satz
-    mit seinem ae, seiner Lagentiefe und seinem Vorschubanteil."""
+    mit seinem ae, seiner Lagentiefe und seinem Vorschubanteil. Ab KERN_AB_LASTSTUECKE Stücken im
+    Rechenkern (Rechnung 25) – Bit für Bit dasselbe; sonst, oder ohne ihn, hier."""
+    if len(von) >= KERN_AB_LASTSTUECKE:
+        im_kern = _last_auswerten_im_kern(von, nach, saetze, volumen, w, stellen, saetze_last)
+        if im_kern is not None:
+            return im_kern
+    return _last_auswerten_hier(von, nach, saetze, volumen, w, stellen, saetze_last)
+
+
+def _last_auswerten_im_kern(von, nach, saetze, volumen, w, stellen, saetze_last):
+    """_last_auswerten im Rechenkern (kern.lastfenster, Rechnung 25): die Schleife über alle
+    Stücke mit dem Fenster dort – am Testteil kostete sie hier 2,5 von 30 Rechensekunden des
+    Räumens (gemessen 2026-12-11). Die Länge je Stück misst weiter math.dist hier, und der Kern
+    summiert wie Pythons sum(): Ob ein Stück das Fenster verlässt, entscheidet bei gleich langen
+    Stücken das letzte Bit. None ohne den Kern – oder wenn die Sätze nicht der Reihe nach durch
+    die Stücke gehen (dann rechnet _last_auswerten_hier)."""
+    from . import kern
+
+    if not kern.bereit():
+        return None
+    uhren.atmen()
+    laengen = [math.dist(a[:2], b[:2]) for a, b in zip(von, nach, strict=True)]
+    zeilen = [
+        (anfang, ende, math.nan if tiefe is None else tiefe, ae, anteil)
+        for _satz, anfang, ende, tiefe, ae, anteil in saetze
+    ]
+    ergebnis = kern.lastfenster(
+        laengen,
+        volumen,
+        zeilen,
+        LAST_FENSTER,
+        LAST_FENSTER * 0.999,
+        _WINZIG,
+        bn.LAST_DAUERND,
+        bn.LAST_KURZ * LAST_SPIEL,
+        2.0 * float(w.form.radius),
+    )
+    if ergebnis is None:
+        return None
+    groesste, lang, marken, je_satz = ergebnis
+    if stellen is not None:
+        stellen.extend((float(nach[i][0]), float(nach[i][1])) for i in np.flatnonzero(marken))
+    if saetze_last is not None:
+        for k in np.flatnonzero(~np.isnan(je_satz)):
+            satz = saetze[k][0]
+            saetze_last[satz] = max(saetze_last.get(satz, 0.0), float(je_satz[k]))
+    return groesste, lang
+
+
+def _last_auswerten_hier(von, nach, saetze, volumen, w, stellen=None, saetze_last=None):
+    """_last_auswerten in Python – der Weg ohne Rechenkern, und der Maßstab für ihn
+    (tests/test_kern.py)."""
     groesste = lang = ueber = 0.0
     fenster = []  # [(Weg, Volumen, Satz, Last ohne Anteil)] der letzten Stücke, ≥ LAST_FENSTER
     for satz, anfang, ende, tiefe, ae, anteil in saetze:

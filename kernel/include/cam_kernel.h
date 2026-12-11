@@ -259,6 +259,28 @@ int32_t cam_kernel_bar_stock_cut(size_t na, size_t nphi, const double *a, double
                                  double substep, size_t n_pieces, const double *pieces,
                                  int32_t convex, uint32_t threads);
 
+/* Cutting load of a path, averaged over a sliding window (raeumen_bahn._last_auswerten).
+ *
+ * n_pieces            pieces of the path, in order
+ * lengths             n_pieces doubles: length of each piece in the plane (mm)
+ * volumes             n_pieces doubles: volume each piece removed (NaN: skip the piece)
+ * blocks              5 * n_blocks doubles per move: first piece, end piece, depth of the
+ *                     layer (NaN: the move does not count), ae, feed share
+ * limits              6 doubles: window, window_min, tiny, sustained, peak, long
+ *                     (as in wire.rs, op 25)
+ * compensated         non-zero: sums like Python 3.12+ (compensated), else plain
+ * out_largest_longest 2 doubles: largest load, longest run above `sustained` (mm)
+ * marked_out          n_pieces doubles: 1 where the load breaks the limits
+ * block_load_out      n_blocks doubles: largest raw load in such a window, NaN: none
+ * threads             worker count, 0 for all cores
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for blocks that do not ascend, ae * depth == 0 in a counting
+ * block, or windows that need more than 2e9 additions. */
+int32_t cam_kernel_load_window(size_t n_pieces, const double *lengths, const double *volumes,
+                               size_t n_blocks, const double *blocks, const double *limits,
+                               int32_t compensated, double *out_largest_longest,
+                               double *marked_out, double *block_load_out, uint32_t threads);
+
 #ifdef __cplusplus
 }
 #endif

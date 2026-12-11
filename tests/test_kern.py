@@ -278,6 +278,43 @@ if kern.pfad() is not None:
         kern.huellflaeche_stellungen = echt
     pruefe(bool(gerufen), "vierachs_huelle.je_stellung nimmt den Kern nicht")
 
+    # Die genaue Grenze des Räumens (ringgrenze.Nachrechner.hoehe) stellt viele kleine Fragen –
+    # ab ringgrenze.KERN_AB_ARBEIT gehen auch sie an den Kern: dieselben Höhen wie in Python
+    # (CAMADDON_KERN=aus), und ein Treffer nie nur in Python (Grundsatz 3).
+    from camaddon import ringgrenze as rg
+
+    zufall_rg = np.random.default_rng(12)
+    x_rg = zufall_rg.uniform(-5.0, 65.0, 60) + 0.0137
+    y_rg = zufall_rg.uniform(-5.0, 45.0, 60) + 0.0071
+    pruefe(
+        rg.KERN_AB_ARBEIT <= len(x_rg) * len(netz.dreiecke) < vh.KERN_AB_ARBEIT,
+        "Grenze: die Frage ist nicht klein (unter der Schwelle von je_stellung)",
+    )
+    gerufen_rg = []
+    for name, (form, toleranz) in FORMEN.items():
+        rechner = rg.Nachrechner(None, netz, form)
+        gerufen_rg.clear()
+        kern.huellflaeche_stellungen = lambda *a, **k: gerufen_rg.append(1) or echt(*a, **k)
+        try:
+            k = rechner.hoehe(x_rg, y_rg)
+        finally:
+            kern.huellflaeche_stellungen = echt
+        pruefe(bool(gerufen_rg), f"Grenze {name}: die kleine Frage geht nicht an den Kern")
+        os.environ["CAMADDON_KERN"] = "aus"
+        try:
+            p = rechner.hoehe(x_rg, y_rg)
+        finally:
+            os.environ.pop("CAMADDON_KERN")
+            if KERN_VORHER is not None:
+                os.environ["CAMADDON_KERN"] = KERN_VORHER
+        nur_python = int((~np.isfinite(k) & np.isfinite(p)).sum())
+        pruefe(nur_python == 0, f"Grenze {name}: {nur_python} Treffer nur in Python")
+        beide = np.isfinite(k) & np.isfinite(p)
+        pruefe(int(beide.sum()) > 20, f"Grenze {name}: nur {int(beide.sum())} Treffer")
+        ab_rg = float(np.abs(k[beide] - p[beide]).max())
+        pruefe(ab_rg <= max(toleranz, 1e-6), f"Grenze {name}: Kern {ab_rg * 1000:.2f} µm anders")
+        print(f"Grenze {name}: Kern gegen Python {ab_rg:.3g} mm, {int(beide.sum())} Treffer")
+
 # Die Hüllflächen auf einem Raster rundum (vierachs_huelle.schaftfraeser, je_winkel, je_versatz)
 # gehen über Rechnung 4: Kern gegen Python (CAMADDON_KERN=aus) gleich.
 if kern.pfad() is not None:
@@ -711,7 +748,7 @@ if kern.bereit():
     rbh.KERN_AB_KNOTEN = vorher_ab
     print(f"Höhenlinien: {faelle} Fälle verglichen")
 
-# --- Rechnung 18–24: je ein kleiner Vergleich Kern gegen den Python-Weg --------------------------
+# --- Rechnung 18–25: je ein kleiner Vergleich Kern gegen den Python-Weg --------------------------
 # Der Python-Weg läuft mit abgeschaltetem Kern (ohne_kern); der Kern wird direkt gefragt
 # (kern.<funktion>), damit kein Vergleich still Kern gegen Kern oder Python gegen Python prüft.
 # Kennt der Kern eine Rechnung nicht (ein älterer beiliegender), muss seine Funktion None geben,
@@ -754,7 +791,7 @@ def vom_kern(rechnung, name, ergebnis):
 
 
 if kern.bereit():
-    NEUE = [n for n in range(18, 25) if kennt(n)]
+    NEUE = [n for n in range(18, 26) if kennt(n)]
     print(
         f"Neue Rechnungen im geprüften Kern: {NEUE or 'keine (älterer Kern: Rückfall auf Python)'}"
     )
@@ -1032,6 +1069,159 @@ if kern.bereit():
                 f"Stange {name_st}: fahre_stuecke mit Kern anders als ohne",
             )
 
+    # Rechnung 25: die Last im gleitenden Fenster (raeumen_bahn._last_auswerten). Verglichen wird
+    # ohne Toleranz – größte Last, längste Strecke, die Stellen und die Last je Satz müssen Bit für
+    # Bit dieselben sein: Ob ein Stück das Fenster (3 mm) verlässt, entscheidet ein „>=“ an einer
+    # Summe von Längen, und Bahnen bestehen aus gleich langen Stücken (0,25/0,5/1 mm – die Summe
+    # trifft die 3 mm genau). Ein letztes Bit anders, und ein Stück mehr oder weniger liegt im
+    # Fenster: Das ändert die Last um Prozente, nicht um 1e-15. Der Kern rechnet deshalb in
+    # derselben Reihenfolge und summiert wie Pythons sum() (seit 3.12 mit Ausgleich).
+    import math
+    from types import SimpleNamespace
+
+    w_l = SimpleNamespace(form=ff.scheibe(6.0))
+
+    def last_fall(zufall, saetze_n, art):
+        """Eine zufällige Messung wie aus _last_stuecke/_last_volumen: (von, nach, Sätze,
+        Volumen). `art`: wie lang die Stücke sind."""
+        von, nach, saetze, volumen = [], [], [], []
+        x = y = 0.0
+        for satz in range(1, saetze_n + 1):
+            anfang = len(von)
+            zaehlt = zufall.random() > 0.15
+            tiefe = float(zufall.choice([2.0, 5.0, 7.5])) if zaehlt else None
+            ae = float(zufall.choice([1.2, 3.0, 4.8]))
+            anteil = float(zufall.choice([1.0, 1.0, 0.6, 0.3, 1.4]))
+            winkel = float(zufall.uniform(0.0, 2.0 * math.pi))
+            if art == "gleich":  # genau darstellbare Längen: die Summe trifft 3,0 genau
+                winkel = float(zufall.choice([0.0, 0.5, 1.0, 1.5])) * math.pi
+                lang = float(zufall.choice([0.25, 0.5, 1.0]))
+            elif art == "null":
+                lang = float(zufall.choice([0.0, 0.0, 1e-10, 0.75]))
+            else:  # wie _last_stuecke teilt: ein Satz in n gleiche Stücke
+                lang = float(zufall.uniform(0.05, 1.0))
+            dx, dy = math.cos(winkel) * lang, math.sin(winkel) * lang
+            if art == "gleich":
+                dx, dy = round(dx, 6), round(dy, 6)
+            for _ in range(int(zufall.integers(0, 9))):
+                a = (x, y, 0.0)
+                x, y = x + dx, y + dy
+                von.append(a)
+                nach.append((x, y, 0.0))
+                if not zaehlt or zufall.random() < 0.05:
+                    volumen.append(math.nan)  # nicht gemessen, oder neben dem Raster
+                else:
+                    spitze = 4.0 if zufall.random() < 0.08 else 1.0
+                    menge = lang * ae * (tiefe or 1.0) * spitze * zufall.uniform(0.6, 1.3)
+                    volumen.append(float(menge))
+            saetze.append((satz, anfang, len(von), tiefe, ae, anteil))
+        return von, nach, saetze, np.asarray(volumen, dtype=float)
+
+    def last_beide(fall, vorher=None):
+        """((größte, lang, Stellen, je Satz) in Python, dasselbe aus dem Kern oder None)."""
+        von, nach, saetze, volumen = fall
+        s_py, d_py = [], dict(vorher or {})
+        py = rbh._last_auswerten_hier(von, nach, saetze, volumen, w_l, s_py, d_py)
+        s_rk, d_rk = [], dict(vorher or {})
+        rk = rbh._last_auswerten_im_kern(von, nach, saetze, volumen, w_l, s_rk, d_rk)
+        return (py, s_py, d_py), (None if rk is None else (rk, s_rk, d_rk))
+
+    pruefe(
+        kern.summe_gleicht_aus() == (sys.version_info >= (3, 12)),
+        "summe_gleicht_aus(): Pythons sum() rechnet anders, als seine Version sagt",
+    )
+    zufall_l = np.random.default_rng(25)
+    faelle_l = stellen_l = saetze_l = 0
+    groesste_l = 0.0
+    for nummer_l in range(400):
+        art_l = ("gleich", "frei", "null")[nummer_l % 3]
+        fall_l = last_fall(zufall_l, int(zufall_l.integers(1, 80)), art_l)
+        py_l, rk_l = last_beide(fall_l)
+        if not vom_kern(25, f"Lastfenster {nummer_l}", rk_l):
+            break
+        faelle_l += 1
+        stellen_l += len(py_l[1])
+        saetze_l += len(py_l[2])
+        groesste_l = max(groesste_l, py_l[0][0])
+        pruefe(
+            rk_l[0] == py_l[0],
+            f"Lastfenster {nummer_l} ({art_l}): {rk_l[0]} statt {py_l[0]}",
+        )
+        pruefe(rk_l[1] == py_l[1], f"Lastfenster {nummer_l} ({art_l}): andere Stellen")
+        pruefe(
+            list(rk_l[2].items()) == list(py_l[2].items()),
+            f"Lastfenster {nummer_l} ({art_l}): andere Last je Satz",
+        )
+    if faelle_l:
+        pruefe(
+            stellen_l > 500 and saetze_l > 500 and groesste_l > 2.0,
+            f"Lastfenster: die Fälle sprengen den Rahmen kaum ({stellen_l} Stellen, {saetze_l} Sätze)",
+        )
+        print(
+            f"Lastfenster: {faelle_l} Fälle Bit für Bit gleich ({stellen_l} Stellen, "
+            f"{saetze_l} Sätze mit Last, größte {groesste_l:.2f})"
+        )
+    # Randfälle: nichts, kein Satz zählt, nur Stücke ohne Volumen, ein Fenster, das nie voll wird,
+    # und Sätze, für die schon eine größere Last vermerkt ist (die bleibt).
+    lang_l = last_fall(np.random.default_rng(251), 3000, "frei")  # eine lange Bahn
+    rand_l = {
+        "leer": ([], [], [], np.zeros(0)),
+        "kein Satz zählt": (
+            [(0.0, 0.0, 0.0)] * 300,
+            [(1.0, 0.0, 0.0)] * 300,
+            [(1, 0, 300, None, 3.0, 1.0)],
+            np.full(300, math.nan),
+        ),
+        "ohne Volumen": (
+            [(0.0, 0.0, 0.0)] * 300,
+            [(1.0, 0.0, 0.0)] * 300,
+            [(1, 0, 300, 5.0, 3.0, 1.0)],
+            np.full(300, math.nan),
+        ),
+        "Fenster nie voll": (
+            [(0.0, 0.0, 0.0)] * 300,
+            [(0.5, 0.0, 0.0)] * 300,
+            [(k + 1, 4 * k, 4 * k + 4, 5.0 if k % 2 else None, 3.0, 1.0) for k in range(75)],
+            np.full(300, 500.0),
+        ),
+        "lange Bahn": lang_l,
+    }
+    for name_l, fall_l in rand_l.items():
+        vorher_l = {2: 99.0, 5: 0.0} if name_l == "lange Bahn" else None
+        py_l, rk_l = last_beide(fall_l, vorher_l)
+        if name_l == "leer":
+            pruefe(rk_l is None or rk_l == py_l, "Lastfenster leer: anders als Python")
+            continue
+        if vom_kern(25, f"Lastfenster {name_l}", rk_l):
+            pruefe(rk_l == py_l, f"Lastfenster {name_l}: Kern {rk_l[0]} statt {py_l[0]}")
+    pruefe(len(lang_l[0]) > 5000, "Lastfenster: die lange Bahn ist kurz")
+    # Die Einhängung: _last_auswerten nimmt den Kern ab KERN_AB_LASTSTUECKE und gibt dasselbe wie
+    # ohne ihn (CAMADDON_KERN=aus) – auch mit einem Kern, der die Rechnung nicht kennt.
+    s_mit, d_mit, s_ohne, d_ohne = [], {}, [], {}
+    mit_l = rbh._last_auswerten(*lang_l, w_l, s_mit, d_mit)
+    with ohne_kern():
+        ohne_l = rbh._last_auswerten(*lang_l, w_l, s_ohne, d_ohne)
+        pruefe(
+            rbh._last_auswerten_im_kern(*lang_l, w_l, None, None) is None,
+            "Lastfenster: _last_auswerten_im_kern rechnet trotz CAMADDON_KERN=aus",
+        )
+    pruefe(
+        mit_l == ohne_l and s_mit == s_ohne and list(d_mit.items()) == list(d_ohne.items()),
+        f"_last_auswerten mit Kern {mit_l} anders als ohne {ohne_l}",
+    )
+    pruefe(len(s_ohne) > 20 and len(d_ohne) > 20, "Lastfenster: die lange Bahn hat keine Stellen")
+    # Sätze, die nicht der Reihe nach durch die Stücke gehen, rechnet der Kern nicht (None) –
+    # Python schon, und _last_auswerten gibt dann dessen Ergebnis.
+    rueckwaerts_l = (lang_l[0], lang_l[1], lang_l[2][::-1], lang_l[3])
+    pruefe(
+        rbh._last_auswerten_im_kern(*rueckwaerts_l, w_l, None, None) is None,
+        "Lastfenster: Sätze rückwärts müssten im Kern eine Fehlermeldung geben",
+    )
+    pruefe(
+        rbh._last_auswerten(*rueckwaerts_l, w_l) == rbh._last_auswerten_hier(*rueckwaerts_l, w_l),
+        "Lastfenster: Sätze rückwärts – _last_auswerten anders als der Python-Weg",
+    )
+
     # Kaputte Anfragen an die Abtrag-Rechnungen: eine Fehlermeldung (None), kein Hänger und kein
     # Griff nach Gigabytes – Koordinaten wie 1e300 oder ein Teilschritt von 1e-300.
     q_k = rm.Quader(0.0, 20.0, 0.0, 20.0, 0.0, 10.0)
@@ -1056,6 +1246,17 @@ if kern.bereit():
         ),
         "24, Teilschritt": lambda: kern.stange_abtragen(
             st_rk.a, st_rk.r, 12.0, [(4.0, 8.0, 0.0, 0.0)], [(9.0, 8.0, 0.0, 0.0)], 4.0, 1e-300
+        ),
+        # Stücke der Länge 0 verlassen das Fenster nie: je Stück eine Summe über alle davor.
+        "25, Fenster leert sich nie": lambda: kern.lastfenster(
+            np.zeros(70_000), np.ones(70_000), [(0, 70_000, 5.0, 3.0, 1.0)], 3.0, 2.997, 1e-9,
+            1.25, 1.8, 12.0,
+        ),  # fmt: skip
+        "25, ae 0": lambda: kern.lastfenster(
+            np.ones(8), np.ones(8), [(0, 8, 5.0, 0.0, 1.0)], 3.0, 2.997, 1e-9, 1.25, 1.8, 12.0
+        ),
+        "25, Stück außerhalb": lambda: kern.lastfenster(
+            np.ones(8), np.ones(8), [(0, 9, 5.0, 3.0, 1.0)], 3.0, 2.997, 1e-9, 1.25, 1.8, 12.0
         ),
     }
     for name_k, frage_k in kaputt_k.items():
@@ -1086,6 +1287,9 @@ if kern.bereit():
             "netz_aus_hoehen": kern.netz_aus_hoehen(x_n, y_n, ft.ohne_ueber_eck(h_n, 1.0), 1.0),
             "stange_abtragen": kern.stange_abtragen(
                 st_rk.a, st_rk.r, 12.0, von_st, nach_st, 4.0, rm.TEILSCHRITT
+            ),
+            "lastfenster": kern.lastfenster(
+                np.ones(8), np.ones(8), [(0, 8, 5.0, 3.0, 1.0)], 3.0, 2.997, 1e-9, 1.25, 1.8, 12.0
             ),
         }
 

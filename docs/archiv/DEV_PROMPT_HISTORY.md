@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-01 Rechenkern: Rechnung 25 (Last im gleitenden Fenster); Grenze des Räumens schon ab 20 000 an den Kern
+
+- Manuel, 2026-12-11: „generell sollten wir so viel wie möglich auf Rust umstellen“. Zuerst gemessen (cProfile, ein Prozess, Kern an; Testteil 29,8 s, Materialstand 58,1 s, Prüfstand 60,9 s): Es gibt keinen einzelnen großen Python-Posten mehr. Reichweite (0,10 s), Abfahren (0,39 s) und Einrichtblatt sind am Testteil schon schnell; die Kollision braucht 3,55 s (hängt an OpenCascade-Schranken). Nicht verschiebbar: FreeCADs Adaptiv-Kern (am Testteil der größte Posten), `Shape.common`, `tessellate`, `distToShape`.
+- Rechnung 25 `load-window`: `raeumen_bahn._last_auswerten` im Kern, ab 200 Stücken; Python bleibt als `_last_auswerten_hier`. Bitgleich nötig (ein „>=“ an einer Summe entscheidet, ob ein Stück das Fenster verlässt) – der Kern summiert wie Pythons `sum()` (ab 3.12 mit Ausgleich nach Neumaier). 400 Zufallsbahnen und Randfälle ohne Toleranz gleich. Obergrenze 2e9 Additionen. Gewinn klein: test_testteil 16,7 → 16,2 s.
+- Grenze des Räumens (`ringgrenze.Nachrechner.hoehe`): 2560 von 4408 Fragen rechneten in Python, weil sie unter der Schwelle 500 000 lagen – die stammt aus der Zeit vor dem Dauerläufer. Neue Schwelle 20 000. Bahnen am 3D-Schruppen Punkt für Punkt gleich; test_schruppen3d 54,2 → 48,5 s (auf 6 Kernen 55,2 → 50,2 s), test_materialstand 22,5 → 21,0 s.
+- Als Nächstes lohnt (gemessen/geschätzt): die übrigen `KERN_AB_…`-Schwellen nachmessen; `raeumen_bahn.frei` als Sammelfrage (10,4 von 58 s am 3D-Teil); `pruefstand.messen` (nur Prüfläufe); `_last_stuecke` in numpy.
+- Geprüft im Wochen-Build 27.1 dev (09.12.) mit neu gebautem und mit beiliegendem Kern (Rückfall still): test_kern, test_goldene_bahnen, test_testteil, test_pruefstand, test_raeumen, test_schruppen3d, test_materialstand – grün, keine Referenz neu geschrieben; cargo test 46 + 11, clippy, fmt.
+
 ## P-2026-12-11-06 Windows: Nebenrechner werden geweckt statt alle 30 ms abgefragt; „Rechnen prüfen …“ (0.446.0)
 
 - Manuel, 2026-12-11: Am Arbeitsrechner (Windows, alter 6-Kerner, 32 GB, nur FreeCAD) „nur eine CPU-Auslastung von 25 % … dauert auch alles ewig“. Unter Windows ist das Addon nie geprüft worden.

@@ -18,7 +18,7 @@ use crate::poses::PoseBase;
 use crate::stock::HeightField;
 use crate::{
     arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, geodesic, harmonic,
-    height_mesh, poses, raster, section, sweep, tilted_stock, voxelbar, wire,
+    height_mesh, load_window, poses, raster, section, sweep, tilted_stock, voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -145,6 +145,18 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
             threads(job.threads);
             match bar_stock::run(&mut job) {
                 Ok(()) => wire::reply_grid(job.a.len(), job.nphi, &job.r),
+                Err(message) => wire::reply_error(&message),
+            }
+        }
+        Ok(wire::Request::LoadWindow(job, count)) => {
+            threads(count);
+            match load_window::run(&job) {
+                Ok(result) => {
+                    let mut values = vec![result.largest, result.longest];
+                    values.extend_from_slice(&result.marked);
+                    values.extend_from_slice(&result.block_load);
+                    wire::reply_grid(values.len(), 1, &values)
+                }
                 Err(message) => wire::reply_error(&message),
             }
         }

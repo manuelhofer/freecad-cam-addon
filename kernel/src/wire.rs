@@ -325,6 +325,28 @@
 //! arc (`|Δphi| · max(r)`) and its straight part (`max(|Δa|, |Δr|, |Δq|)`); an error when all
 //! moves together ask for more than `stock::MAX_SUBSTEPS` sub-steps.
 //!
+//! **op 25 – load in a sliding window** (`src/load_window.rs`). flags bit 0: the caller's
+//! Python sums floats compensated (Python 3.12 and newer), otherwise plainly.
+//! ```text
+//! n_pieces   u64
+//! n_blocks   u64
+//! window     f64      length of the window in mm
+//! window_min f64      a shorter window is not evaluated yet (> 0)
+//! tiny       f64      a piece not longer than this has no raw load
+//! sustained  f64      above this load the run of "too much" grows
+//! peak       f64      above this load a piece is marked
+//! long       f64      a run longer than this (mm) marks the piece
+//! lengths    f64 × n_pieces      length of each piece in the plane, as the caller measures it
+//! volumes    f64 × n_pieces      volume each piece removed; NaN: skip the piece
+//! blocks     f64 × 5 × n_blocks  (first piece, end piece, depth, ae, feed share) per move, in
+//!                                the order of the path; depth NaN: the move does not count
+//! ```
+//! Reply: grid `(2 + n_pieces + n_blocks) × 1` – the largest load, the longest run above
+//! `sustained` (mm), per piece 1 where the load breaks the limits (else 0), per block the
+//! largest raw load it had in such a window (NaN: it was in none). An error when the blocks
+//! do not ascend, `ae · depth` of a counting block is 0, or the windows need more than
+//! `load_window::MAX_WINDOW_WORK` additions.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -368,6 +390,7 @@ use crate::dropcutter::DropCutterJob;
 use crate::geodesic::GeodesicJob;
 use crate::harmonic::HarmonicJob;
 use crate::height_mesh::HeightMeshJob;
+use crate::load_window::{self, Block, LoadWindowJob};
 use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
@@ -405,6 +428,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_ARC_FIT, "arc-fit"),
     (OP_HEIGHT_MESH, "height-mesh"),
     (OP_BAR_STOCK_CUT, "bar-stock-cut"),
+    (OP_LOAD_WINDOW, "load-window"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -430,6 +454,7 @@ const OP_TILTED_STOCK_CUT: u32 = 21;
 const OP_ARC_FIT: u32 = 22;
 const OP_HEIGHT_MESH: u32 = 23;
 const OP_BAR_STOCK_CUT: u32 = 24;
+const OP_LOAD_WINDOW: u32 = 25;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -458,6 +483,7 @@ pub enum Request {
     ArcFit(ArcFitJob),
     HeightMesh(HeightMeshJob),
     BarStockCut(BarStockJob),
+    LoadWindow(LoadWindowJob, u32),
 }
 
 struct Reader<'a> {
@@ -612,6 +638,9 @@ impl Request {
             OP_HEIGHT_MESH => parse_height_mesh(&mut r, threads).map(Request::HeightMesh),
             OP_BAR_STOCK_CUT => {
                 parse_bar_stock_cut(&mut r, threads, flags).map(Request::BarStockCut)
+            }
+            OP_LOAD_WINDOW => {
+                parse_load_window(&mut r, flags).map(|job| Request::LoadWindow(job, threads))
             }
             OP_STORE_FIELD
             | OP_CUT_STORED
@@ -1055,6 +1084,54 @@ fn parse_bar_stock_cut(r: &mut Reader, threads: u32, flags: u32) -> Result<BarSt
         profile,
         convex: (flags & 1) != 0,
     })
+}
+
+fn parse_load_window(r: &mut Reader, flags: u32) -> Result<LoadWindowJob, String> {
+    let n_pieces = r.count()?;
+    let n_blocks = r.count()?;
+    let window = r.f64()?;
+    let window_min = r.f64()?;
+    let tiny = r.f64()?;
+    let sustained = r.f64()?;
+    let peak = r.f64()?;
+    let long = r.f64()?;
+    let lengths = r.f64s(n_pieces)?;
+    let volumes = r.f64s(n_pieces)?;
+    let rows = r.f64_arrays::<5>(n_blocks)?;
+    let mut blocks = Vec::with_capacity(n_blocks);
+    for row in &rows {
+        // Piece indices travel as doubles: whole, not negative, inside the pieces.
+        let index = |v: f64| -> Result<usize, String> {
+            if v >= 0.0 && v <= n_pieces as f64 && v.fract() == 0.0 {
+                Ok(v as usize)
+            } else {
+                Err(format!(
+                    "a block refers to piece {v}, but there are {n_pieces}"
+                ))
+            }
+        };
+        blocks.push(Block {
+            first: index(row[0])?,
+            end: index(row[1])?,
+            depth: row[2],
+            ae: row[3],
+            feed_share: row[4],
+        });
+    }
+    let job = LoadWindowJob {
+        lengths,
+        volumes,
+        blocks,
+        window,
+        window_min,
+        tiny,
+        sustained,
+        peak,
+        long,
+        compensated: (flags & 1) != 0,
+    };
+    load_window::check(&job)?;
+    Ok(job)
 }
 
 fn parse_section(r: &mut Reader, threads: u32) -> Result<SectionJob, String> {

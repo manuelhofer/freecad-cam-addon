@@ -48,6 +48,7 @@ _OP_ABTRAG_SCHRAEG = 21
 _OP_BOGENFIT = 22
 _OP_HOEHEN_NETZ = 23
 _OP_STANGE_ABTRAG = 24
+_OP_LASTFENSTER = 25
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1244,3 +1245,50 @@ def stange_abtragen(a, radien, stangenradius, von, nach, fraeser, teilschritt, k
     if ergebnis is None or ergebnis.shape != (na, nphi):
         return None
     return ergebnis
+
+
+def summe_gleicht_aus():
+    """Addiert Pythons `sum()` Kommazahlen mit Ausgleich (Neumaier, seit Python 3.12) oder schlicht
+    von links? Am Ergebnis gefragt, nicht an der Versionsnummer – für Rechnung 25, die Pythons
+    Summe Bit für Bit nachrechnet."""
+    return sum([1e100, 1.0, -1e100]) == 1.0
+
+
+def lastfenster(
+    laengen, volumen, saetze, fenster, mindestens, winzig, dauernd, kurz, lang, faeden=0
+):
+    """Die Last einer Bahn im gleitenden Fenster (Rechnung 25, kernel/src/load_window.rs): wie
+    `raeumen_bahn._last_auswerten`, Bit für Bit. `laengen`, `volumen` je Stück (NaN: das Stück
+    zählt nicht); `saetze` (m, 5): je Satz erstes Stück, Ende, Tiefe der Lage (NaN: der Satz
+    zählt nicht und leert das Fenster), ae, Vorschubanteil – aufsteigend, ohne Überschneidung;
+    `fenster` mm lang, ausgewertet ab `mindestens`; `winzig`: so kurze Stücke haben keine eigene
+    Last; über `dauernd` wächst die Strecke „zu viel“; über `kurz` oder nach mehr als `lang` mm
+    zählt eine Stelle. Gibt (größte Last, längste Strecke, je Stück wahr = Stelle, je Satz seine
+    größte Last in einem solchen Fenster oder NaN) zurück oder None ohne Kern."""
+    dauer = _dauer_fuer(_OP_LASTFENSTER)
+    if dauer is None:
+        return None
+    wege = np.ascontiguousarray(laengen, dtype="<f8")
+    mengen = np.ascontiguousarray(volumen, dtype="<f8")
+    zeilen = np.ascontiguousarray(saetze, dtype="<f8").reshape(-1, 5)
+    if wege.ndim != 1 or mengen.shape != wege.shape:
+        return None
+    n, m = len(wege), len(zeilen)
+    if not n or not m:
+        return None  # nichts zu rechnen: Das ist in Python sofort fertig
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_LASTFENSTER, int(faeden), 1 if summe_gleicht_aus() else 0, 0),
+        struct.pack(
+            "<2Q6d", n, m, float(fenster), float(mindestens), float(winzig), float(dauernd),
+            float(kurz), float(lang),
+        ),  # fmt: skip
+        wege,
+        mengen,
+        zeilen,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != (2 + n + m, 1):
+        return None
+    werte = ergebnis[:, 0]
+    return float(werte[0]), float(werte[1]), werte[2 : 2 + n] != 0.0, werte[2 + n :]

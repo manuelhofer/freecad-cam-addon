@@ -6,7 +6,7 @@ Begründung nach außen) und den Kopf von `kernel/src/wire.rs` (das Protokoll).
 
 **Stand:** 2026-11-29, angelegt von Claude Fable 5.2 auf Manuels Anweisung („plan das mal so
 das opus die arbeit weiter machen kann und das so macht wie du das willst“); weitergeführt von
-Claude Opus 5.5 bis 0.436.0 (Rechnung 17). **Wo es heute steht: Abschnitt 7, „Stand 0.436.0“.**
+Claude Opus 5.5 bis 0.436.0 (Rechnung 17). **Wo es heute steht: Abschnitt 7, die Nachträge oben.**
 
 ---
 
@@ -64,16 +64,17 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 22 | `kernel/src/arcfit.rs` | Geraden und Bögen durch eine Punktfolge – `bogenfit.stuecke` (gleiche Stücke; Bogenmitte bis etwa 1e-7 mm neben Python) |
 | Rechnung 23 | `kernel/src/height_mesh.rs` | Geschlossenes Dreiecksnetz aus einem Höhenfeld – `fertigteil.netz_aus_hoehen` |
 | Rechnung 24 | `kernel/src/bar_stock.rs` | Rest an der Stange (Raster längs × Winkel), Abtrag längs 4-Achs-Wegen – `restmaterial.Stange.fahre_stuecke` |
+| Rechnung 25 | `kernel/src/load_window.rs` | Last einer Bahn im gleitenden Fenster (größte Last, längste Strecke darüber, Stellen, Last je Satz) – `raeumen_bahn._last_auswerten`; Bit für Bit wie Python |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
-| Brücke | `camaddon/kern.py` | je Rechnung eine Funktion: `huellflaeche`, `abtragen`, `abtragen_gemessen`, `netzhoehen`, `huellflaeche_stellungen`, `kapsel_abstaende`, `kapsel_abstaende_abgelegt`, `schnitte`, `voxelstange`, `feld_ablegen`, `feld_abtragen`, `kapsel_deckung`, `strecken_abtragen`, `hoehenlinien`; dazu `an()`, `pfad()`, `bereit()`, der Dauerläufer (`_Dauerlaeufer`, `_dauerlaeufer()`); alles gibt None bei Fehlschlag; ab Rechnung 18: `harmonisch`, `abstandsfeld`, `geodaetisch`, `abtragen_schraeg`, `boegen_fassen`, `netz_aus_hoehen`, `stange_abtragen` – sie fragen vorher mit `_dauer_fuer`, ob das Programm die Rechnung kennt (ein älteres beiliegendes Programm kostet dann nichts) |
+| Brücke | `camaddon/kern.py` | je Rechnung eine Funktion: `huellflaeche`, `abtragen`, `abtragen_gemessen`, `netzhoehen`, `huellflaeche_stellungen`, `kapsel_abstaende`, `kapsel_abstaende_abgelegt`, `schnitte`, `voxelstange`, `feld_ablegen`, `feld_abtragen`, `kapsel_deckung`, `strecken_abtragen`, `hoehenlinien`; dazu `an()`, `pfad()`, `bereit()`, der Dauerläufer (`_Dauerlaeufer`, `_dauerlaeufer()`); alles gibt None bei Fehlschlag; ab Rechnung 18: `harmonisch`, `abstandsfeld`, `geodaetisch`, `abtragen_schraeg`, `boegen_fassen`, `netz_aus_hoehen`, `stange_abtragen`, `lastfenster` (Rechnung 25) – sie fragen vorher mit `_dauer_fuer`, ob das Programm die Rechnung kennt (ein älteres beiliegendes Programm kostet dann nichts) |
 | Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_ARBEIT` Stellen × Dreiecken |
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_ARBEIT` Stellungen × Dreiecken |
 | Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern`; `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
-| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14) |
+| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14); seit P-2026-12-12-01: `raeumen_bahn._last_auswerten` (Rechnung 25, ab `KERN_AB_LASTSTUECKE`), und `ringgrenze.Nachrechner.hoehe` fragt den Kern schon ab `ringgrenze.KERN_AB_ARBEIT` (20 000 statt 500 000) |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
 | Ausliefern | `scripts/kern_ausliefern.sh` | Programme aus dem GitHub-Lauf ins Addon legen (Abschnitt 5) |
@@ -201,6 +202,49 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-11 (P-2026-12-12-01): gemessen, Rechnung 25, Schwelle der Grenze.** Anlass: Auf
+Manuels Arbeitsrechner (Windows, 6 Kerne) dauert alles lang. Gemessen mit cProfile in einem Prozess
+(`CAMADDON_ARBEITER=1` in der Umgebung des Skripts: dann verteilt nichts, und der Profiler sieht alles)
+mit dem Kern an: test_testteil 29,8 s, test_materialstand 58,1 s, test_pruefstand 60,9 s; dazu eine Last
+für „Auf der Maschine prüfen“ (Testteil auf der Beispiel-Fräse, 12 002 Sätze).
+- **Es gibt keinen einzelnen großen Posten mehr.** Die Bahnrechnung ist ein Geflecht vieler kleiner
+  Funktionen; der größte reine Zahlen-Posten je Lauf liegt bei 5–18 %.
+- **Rechnung 25** – `_last_auswerten` (Schleife je Stück, Fenster als Liste): am Testteil 2,54 → 0,29 s
+  im Profil, die ganze Prüfung 16,7 → 16,2 s (ohne Profiler zählt die Schleife weniger). Bit für Bit
+  gleich (400 Zufallsbahnen, test_kern).
+- **Schwelle der Grenze** – `ringgrenze.Nachrechner.hoehe` rechnete 2560 von 4408 Fragen in Python
+  (`je_stellung_stueck`, 7,5 s im Profil), weil sie unter `vierachs_huelle.KERN_AB_ARBEIT` lagen. Mit
+  eigener Schwelle 20 000: test_materialstand in einem Prozess 42,3 → 37,4 s; als ganze Prüfung mit
+  Nebenrechnern 22,5 → 21,0 s, test_schruppen3d 54,2 → 48,5 s (auf 6 Kerne begrenzt 55,2 → 50,2 s; ganz
+  ohne Kern 82,2 s). Die Bahnen an Kuppel und Schale (Schaft Ø 12) sind mit alter und neuer Schwelle
+  Punkt für Punkt gleich (Abweichung 0), gegen „Kern aus“ höchstens 6e-14 mm. **Lehre: die Schwellen
+  stammen aus der Zeit vor dem Dauerläufer (Programmstart ~10 ms); über ihn kostet eine Frage ~1 ms.
+  Die übrigen `KERN_AB_…` mit einer Messung nachziehen** (`hoehenfeld.KERN_AB_ARBEIT` 2 000 000,
+  `vierachs_huelle.KERN_AB_ARBEIT` 500 000, `restmaterial.KERN_AB_TEILSCHRITTE` 2000).
+- **Was danach am meisten bringt** (cProfile, ein Prozess; Python-Schleifen wiegen im Profil zwei- bis
+  dreimal so schwer wie ohne):
+  1. `raeumen_bahn._Lage.frei` mit `_Feld.ungeschnitten`/`bei` – 10,4 von 58 s in test_materialstand
+     (108 513 kleine Fragen „darf das Ein-/Ausfahren hier hin“, aus `kontur_bahn._anfahrt` und
+     `_seitlich`). Je Frage lohnt der Kern nicht (~95 µs in Python, ~50 µs die Leitung); es lohnt als
+     Sammelfrage: alle Kandidaten eines Rings in einem Aufruf, das Feld (`frei`, `erlaubt`) im
+     Dauerläufer abgelegt und mit `merke` nachgeführt. Mittlerer Umbau.
+  2. `pruefstand.messen` – 33 von 61 s in test_pruefstand (316 410 Aufrufe von `Quader.schnitte`, je Satz
+     einer). Nur Prüfungen, kein Fenster von Manuel; als „Rechnung 8 mit Schnitttiefe je Stück“ ein
+     kleiner Umbau, der die Prüfläufe halbiert.
+  3. `raeumen_bahn._last_stuecke` – 1,7 von 30 s am Testteil: Sätze in Stücke teilen, reine
+     Python-Schleife. Die Sehnen der Bögen rechnen mit sin/cos (im Kern nicht Bit für Bit gleich);
+     das Teilen selbst (`a + (b − a) · k / n`) ginge in numpy bitgleich – kein Kern nötig.
+  4. `kollision._stelle` – 145 µs je Stelle (12 002 Sätze: 3,5 s; 100 000 Sätze: ~30 Rechensekunden,
+     verteilt auf die Nebenrechner). Der Zahlenteil (Lagen der Glieder, Hüllquader, Lücken je Paar)
+     ließe sich für alle Stationen vorab im Kern rechnen; die Schrittweite hängt aber an Schranken,
+     die OpenCascade (`distToShape`) und die Netzschranke unterwegs setzen – das ganze Abfahren müsste
+     umgebaut werden. Großer Umbau, wie schon am 2026-11-29 notiert.
+  5. `einrichtblatt._minuten` (12 µs je Satz) und `reichweite`/`abfahren` (8 bzw. 32 µs je Satz):
+     bei 100 000 Sätzen 1–3 s. Lohnt derzeit nicht.
+- **Geht nicht in den Kern (OpenCascade):** FreeCADs Adaptiv-Kern (`_adaptiv_rechnen`, 5,8 von 30 s am
+  Testteil – der größte Einzelposten), `raum_material.strahlen_stueck` (`Shape.common`, 19 von 23 s in
+  test_raum_material), `tessellate`, `distToShape` in Kollision und Flanke.
 
 **Nachtrag 2026-12-11 (P-2026-12-11-02):** Rechnung 18–24 sind dazugekommen (Tabelle in Abschnitt 2),
 übernommen aus einer fremden Fassung und nachgeprüft: je Rechnung ein Vergleich gegen den Python-Weg in
@@ -445,6 +489,15 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
   Rechnung 2, 8, 10, 21 und 24 zählen sie vorher und lehnen über `stock::MAX_SUBSTEPS` (1e8) mit
   einer Fehlerantwort ab; gerechnet wird in Blöcken, der Speicher wächst nicht mit der Anfrage.
   Neue Abtrag-Rechnungen genauso bauen. Rechnung 7 und 16 haben die Grenze noch nicht.
+- **Pythons `sum()` ist seit 3.12 eine ausgeglichene Summe (Neumaier):** `sum([0.1] * 10)` ist dort
+  genau 1,0, davor 0,9999999999999999. Wo eine Schwelle an einer solchen Summe hängt (das Fenster der
+  Last: `weg − erstes >= LAST_FENSTER` bei gleich langen Stücken), entscheidet das letzte Bit über ein
+  Stück mehr oder weniger. Rechnung 25 summiert deshalb genau wie das Python, das sie ruft
+  (`kern.summe_gleicht_aus()` fragt es am Ergebnis, nicht an der Versionsnummer), und die Längen misst
+  weiter `math.dist` in Python. Eine Rechnung mit solchen Gleichständen ohne Toleranz vergleichen.
+- **Zahlen aus cProfile sind keine Uhrzeiten:** Reine Python-Schleifen wiegen unter dem Profiler zwei-
+  bis dreimal so schwer (Rechnung 25: 2,25 s im Profil gespart, 0,5 s auf der Uhr). Den Gewinn an der
+  ganzen Prüfung ohne Profiler messen.
 - **Antwort ohne Kopie nur, wenn sie ausgerichtet liegt:** Die Zahlen beginnen 28 Bytes hinter dem
   Anfang der Antwort – das ist nie durch 8 teilbar. `kern._Dauerlaeufer._lesen` legt die Antwort
   deshalb mit `_VORLAUF` (4 Bytes) in den Puffer, und `kern._zahlen` kopiert, falls das Feld doch

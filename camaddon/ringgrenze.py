@@ -55,6 +55,13 @@ GLATT = 0.03  # mm
 PRUEFEN = 0.2  # mm
 GLEICH = rb.GLEICH
 _NAH = 0.05  # mm – so nah beieinander zählen zwei Punkte der Grenze als einer (je Kante ≥ 0,5 mm)
+# Nachrechner.hoehe rechnet ab so viel Arbeit (Stellen × Dreiecke) im Rechenkern. Niedriger als
+# vierachs_huelle.KERN_AB_ARBEIT (500 000, aus der Zeit, als jede Frage ein Programmstart war,
+# ~10 ms): Die Grenze stellt viele kleine Fragen, und über den Dauerläufer kostet eine rund 1 ms.
+# Gemessen 2026-12-11 an test_materialstand (ein Prozess): 2560 von 4408 Fragen lagen unter der
+# alten Schwelle und rechneten in Python 7,5 s – mit 20 000 läuft die Prüfung 37,4 statt 42,3 s
+# (mit Schwelle 1: 36,4 s – darunter ist nichts mehr zu holen).
+KERN_AB_ARBEIT = 20_000
 
 
 @dataclass
@@ -113,7 +120,7 @@ class Nachrechner:
         # sonst auf die Nebenrechner, und die Grenze rechnet oft schon in einem.
         laengs, radial, phi = (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), np.zeros(len(x))
         roh = None
-        if len(x) * len(netz.dreiecke) >= vh.KERN_AB_ARBEIT:
+        if len(x) * len(netz.dreiecke) >= KERN_AB_ARBEIT:
             roh = vh._je_stellung_im_kern(netz, laengs, radial, self.form, phi, x, y)
         if roh is None:
             roh = vh.je_stellung_stueck(netz, laengs, radial, self.form, phi, x, y)
