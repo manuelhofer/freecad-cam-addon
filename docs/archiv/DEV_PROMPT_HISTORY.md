@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-02 Rechenkern mit Rechnung 25 ausgeliefert (0.447.0)
+
+- Programme für Linux und Windows aus dem GitHub-Lauf 48869724217 (Commit 87cf60e1); beide nennen 25 Rechnungen (Windows unter wine).
+- Geprüft im Wochen-Build 27.1 dev (09.12.) mit den beiliegenden Programmen: test_kern, test_goldene_bahnen, test_testteil, test_rechnen_pruefen – grün.
+
 ## P-2026-12-12-01 Rechenkern: Rechnung 25 (Last im gleitenden Fenster); Grenze des Räumens schon ab 20 000 an den Kern
 
 - Manuel, 2026-12-11: „generell sollten wir so viel wie möglich auf Rust umstellen“. Zuerst gemessen (cProfile, ein Prozess, Kern an; Testteil 29,8 s, Materialstand 58,1 s, Prüfstand 60,9 s): Es gibt keinen einzelnen großen Python-Posten mehr. Reichweite (0,10 s), Abfahren (0,39 s) und Einrichtblatt sind am Testteil schon schnell; die Kollision braucht 3,55 s (hängt an OpenCascade-Schranken). Nicht verschiebbar: FreeCADs Adaptiv-Kern (am Testteil der größte Posten), `Shape.common`, `tessellate`, `distToShape`.
