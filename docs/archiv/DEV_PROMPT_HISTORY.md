@@ -12,6 +12,18 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-11-06 Windows: Nebenrechner werden geweckt statt alle 30 ms abgefragt; „Rechnen prüfen …“ (0.446.0)
+
+- Manuel, 2026-12-11: Am Arbeitsrechner (Windows, alter 6-Kerner, 32 GB, nur FreeCAD) „nur eine CPU-Auslastung von 25 % … dauert auch alles ewig“. Unter Windows ist das Addon nie geprüft worden.
+- Gefunden und unter Linux nachgestellt: Unter Windows fragte der Pool die Nebenrechner im Fenster nur per Uhr alle 30 ms ab (`_melder_abgleichen` stieg dort aus). Bei kleinen Stücken standen die Arbeiter: 480 Aufträge je 5 ms mit Rückruf 1,22 s bei 16 % Auslastung statt 0,23 s bei 87 %; 100 Runden zu 12 Unteraufträgen 91 statt 6 ms je Runde.
+- Neu in `nebenrechner.py`: ein Wecker-Faden wartet mit `connection.wait` auf alle Verbindungen und stößt `abfragen()` über ein Qt-Signal im Faden des Fensters an (er liest nie selbst; vor jedem Abfragen hält der Pool ihn an). Fällt er aus: Uhr alle 2 ms mit Warnung. Schalter `CAMADDON_WIE_WINDOWS=1` nimmt den Windows-Weg unter Linux (`=uhr` den alten Stand). Mit Wecker: dieselben Zeiten wie der Linux-Melder (0,23 s, 87 %; 6 ms je Runde); `abfragen()` kostet im Leerlauf 0,4 % eines Kerns.
+- Dazu: Pipe-Puffer unter Windows 1 MiB statt 8 KiB (nur gelesen, nicht messbar); Startzeit der Arbeiter unter Windows 180 s; nach einem Fehlstart wird nach 60 s neu versucht (höchstens dreimal) statt für die Sitzung aufzugeben; zuerst starten zwei Arbeiter, dann die übrigen; fehlt FreeCADCmd, steht eine Warnung im Ausgabefenster. Behoben: Die Warnung „Ausgabe des Arbeiters“ zeigte immer „keine“.
+- Neu: Menü CAM-Addon → „Rechnen prüfen …“ (auch als Knopf neben „Nebenrechner“ in den Einstellungen): misst im Hintergrund und zeigt zehn Zeilen zum Kopieren – System, FreeCADCmd, Nebenrechner eingestellt/erlaubt, Startzeit, Durchsatz gewartet und mit Rückruf (samt „geweckt durch“), Rechenkern (Pfad, antwortet, kleiner Aufruf, ein Faden gegen alle) – Auffälliges gelb mit Klartext. Im Fenster „rechnet …“ steht „nur auf einem Kern: …“ mit Verweis dorthin, wenn keine Nebenrechner laufen.
+- Beim Zusammenführen gefunden: Seit P-2026-12-11-02 läuft jede Rechnung über den Dauerläufer; der legt seine Fäden beim ersten Aufruf fest. Eine vorgegebene Fadenzahl geht deshalb jetzt in einen eigenen Lauf (`kern._rufen`) – sonst maß die Diagnose „ein Faden = alle Fäden“. Kein Aufrufer im Addon gibt eine Fadenzahl vor.
+- Unter Windows ist nichts davon gelaufen. Dort zu klären (zeigt der Bericht): ob der Wecker weckt, wie lange 12 FreeCADCmd starten, ob ein Virenscanner `cam-kernel.exe` bremst oder blockiert – und ob die 25 % überhaupt am Takt lagen.
+- Akzeptanz: Menü CAM-Addon → Rechnen prüfen … → nach kurzer Zeit „Fertig“; in der Rückruf-Zeile steht unter Windows „geweckt durch: Wecker“ und eine ähnliche Prozentzahl wie in der Zeile darüber.
+- Geprüft im Wochen-Build 27.1 dev (09.12.): test_nebenrechner, test_nebenrechner_systeme, test_nebenrechner_takt, test_rechnen_pruefen, test_sprache, test_kollision, test_kern, szenario_erster_start (Bild der Einstellungsseite angesehen), szenario_rechnen_pruefen, szenario_bearbeitung_standard, szenario_vierachs_schruppen, szenario_cockpit – grün; die Nebenrechner-Prüfungen und Szenarien auch mit `CAMADDON_WIE_WINDOWS=1`.
+
 ## P-2026-12-11-08 Rechenkern mit Rechnung 18–24 ausgeliefert (0.445.0)
 
 - Die Programme für Linux und Windows (x86_64) aus dem GitHub-Lauf 48861191561 (Commit 176a8cac) liegen bei; beide nennen 24 Rechnungen (Windows unter wine). Damit wirken die sieben Rechnungen aus P-2026-12-11-02: schräger Abtrag, Abtrag an der Stange, Netzabstand, Felder der Flusslinien, Bogenfit, Netz aus Höhen, Hüllfläche an Lagen – in einem Prozess auf allen Kernen statt in Python.

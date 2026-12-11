@@ -295,7 +295,11 @@ def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     beginn = time.monotonic()
     antwort = None
     mit_dump = bool(os.environ.get("CAMADDON_KERN_ANFRAGEN"))
-    dauer = None if mit_dump else _dauerlaeufer()
+    # Eine vorgegebene Fadenzahl gilt nur in einem eigenen Lauf: Der Kern legt seine Fäden beim
+    # ersten Aufruf fest und behält sie – im Dauerläufer bliebe die Vorgabe wirkungslos oder, käme
+    # sie zuerst, für die ganze Sitzung stehen (gemessen: „Rechnen prüfen“ sah mit einem Faden und
+    # mit allen dieselbe Zeit).
+    dauer = None if mit_dump or faeden else _dauerlaeufer()
     if dauer is not None:
         antwort = dauer.rufen_teile(teile)
     if antwort is None:

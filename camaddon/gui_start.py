@@ -32,6 +32,7 @@ from . import (
     gui_materialstand,
     gui_neue_maschine,
     gui_programm,
+    gui_rechnen_pruefen,
     gui_reichweite,
     gui_schwenken,
     gui_simultan_planung,
@@ -107,6 +108,7 @@ MENUE = [
     "CamAddon_Fertigteil",
     "Separator",
     "CamAddon_BeispieleLaden",
+    "CamAddon_RechnenPruefen",
     "CamAddon_UpdateSuchen",
     "CamAddon_Ueber",
 ]
@@ -138,6 +140,7 @@ def starten():
             "CamAddon_Ueber": BefehlUeber(),
             "CamAddon_UpdateSuchen": gui_aktualisierung.BefehlUpdateSuchen(),
             "CamAddon_BeispieleLaden": gui_beispiele.BefehlBeispieleLaden(),
+            "CamAddon_RechnenPruefen": gui_rechnen_pruefen.BefehlRechnenPruefen(),
         }
     )
     from . import gui_bearbeitung_beta
