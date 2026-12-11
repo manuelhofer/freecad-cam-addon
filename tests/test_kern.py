@@ -278,6 +278,44 @@ if kern.pfad() is not None:
         kern.huellflaeche_stellungen = echt
     pruefe(bool(gerufen), "vierachs_huelle.je_stellung nimmt den Kern nicht")
 
+    # Die genaue Grenze des Räumens (ringgrenze.Nachrechner.hoehe) stellt viele kleine Fragen –
+    # ab ringgrenze.KERN_AB_ARBEIT gehen auch sie an den Kern: dieselben Höhen wie in Python
+    # (CAMADDON_KERN=aus), und ein Treffer nie nur in Python (Grundsatz 3).
+    from camaddon import ringgrenze as rg
+
+    zufall_rg = np.random.default_rng(12)
+    x_rg = zufall_rg.uniform(-5.0, 65.0, 60) + 0.0137
+    y_rg = zufall_rg.uniform(-5.0, 45.0, 60) + 0.0071
+    pruefe(
+        rg.KERN_AB_ARBEIT <= len(x_rg) * len(netz.dreiecke) < vh.KERN_AB_ARBEIT,
+        "Grenze: die Frage ist nicht klein (unter der Schwelle von je_stellung)",
+    )
+    gerufen_rg = []
+    for name, (form, toleranz) in FORMEN.items():
+        rechner = rg.Nachrechner(None, netz, form)
+        gerufen_rg.clear()
+        kern.huellflaeche_stellungen = lambda *a, **k: gerufen_rg.append(1) or echt(*a, **k)
+        try:
+            k = rechner.hoehe(x_rg, y_rg)
+        finally:
+            kern.huellflaeche_stellungen = echt
+        pruefe(bool(gerufen_rg), f"Grenze {name}: die kleine Frage geht nicht an den Kern")
+        os.environ["CAMADDON_KERN"] = "aus"
+        try:
+            p = rechner.hoehe(x_rg, y_rg)
+        finally:
+            os.environ.pop("CAMADDON_KERN")
+            if KERN_VORHER is not None:
+                os.environ["CAMADDON_KERN"] = KERN_VORHER
+        nur_python = int((~np.isfinite(k) & np.isfinite(p)).sum())
+        pruefe(nur_python == 0, f"Grenze {name}: {nur_python} Treffer nur in Python")
+        beide = np.isfinite(k) & np.isfinite(p)
+        pruefe(int(beide.sum()) > 20, f"Grenze {name}: nur {int(beide.sum())} Treffer")
+        ab_rg = float(np.abs(k[beide] - p[beide]).max())
+        pruefe(ab_rg <= max(toleranz, 1e-6), f"Grenze {name}: Kern {ab_rg * 1000:.2f} µm anders")
+        print(f"Grenze {name}: Kern gegen Python {ab_rg:.3g} mm, {int(beide.sum())} Treffer")
+
+
 # Die Hüllflächen auf einem Raster rundum (vierachs_huelle.schaftfraeser, je_winkel, je_versatz)
 # gehen über Rechnung 4: Kern gegen Python (CAMADDON_KERN=aus) gleich.
 if kern.pfad() is not None:
