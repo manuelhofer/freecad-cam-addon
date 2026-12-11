@@ -297,9 +297,13 @@ if kern.pfad() is not None:
         kern.huellflaeche_stellungen = lambda *a, **k: gerufen_rg.append(1) or echt(*a, **k)
         try:
             k = rechner.hoehe(x_rg, y_rg)
+            k_zwei = rechner.hoehe(x_rg[:2], y_rg[:2])  # auch die kleinste (P-2026-12-12-04)
         finally:
             kern.huellflaeche_stellungen = echt
-        pruefe(bool(gerufen_rg), f"Grenze {name}: die kleine Frage geht nicht an den Kern")
+        pruefe(len(gerufen_rg) == 2, f"Grenze {name}: die kleine Frage geht nicht an den Kern")
+        pruefe(
+            np.array_equal(k_zwei, k[:2]), f"Grenze {name}: zwei Stellen allein anders: {k_zwei}"
+        )
         os.environ["CAMADDON_KERN"] = "aus"
         try:
             p = rechner.hoehe(x_rg, y_rg)
