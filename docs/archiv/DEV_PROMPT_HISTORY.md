@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-11-04 Voller Lauf im Wochen-Build 09.12.: Beispielliste, Entgrater in der Kiste, Entgrater als Näherung an CAM (0.443.3)
+
+- Anlass: voller Lauf im neuen Wochen-Build (158 von 166 grün; die acht roten sind auch im Build der Vorwoche rot, kommen also aus dem Repo). Dieser Patch: drei davon.
+- `test_beispiele`: `beispiele/testteil schräge.FCStd` kam mit P-2026-11-28-04 ohne die Liste – die Datei war über „Beispiele laden …“ seit 0.399.0 nicht erreichbar. `daten/beispiele.json` nachgezogen (40 Dateien).
+- `test_werkzeugkiste`: Die Art Entgrater (P-2026-11-28-22) hatte keine Reihe in der Kiste. Neu in `werkzeugkiste._beispiele()`: „Vor- und Rückwärtsentgrater VHM Ø 6, 90°“ (herstellerneutral, die Beispielmaße der Art; Gesamtlänge 60 angenommen).
+- `test_cam_formen`: Der Entgrater stand in `uebergabe_werkzeuge.FORMEN` als echte Form „Chamfer“, obwohl CAM den Doppelkegel nicht kennt – er ging stillschweigend als Fasenfräser an CAM. Jetzt unter `NAEHERUNGEN`: An CAM geht dasselbe wie vorher, der Bericht nach „An CAM übergeben“ nennt ihn aber unter den Näherungen. Die Prüfung hängt nicht mehr an T-Nummern, sondern an den Arten.
+- Akzeptanz: Werkzeugverwaltung → Kiste zeigt eine Reihe „Entgrater“; „An CAM übergeben“ mit einem Entgrater → der Bericht sagt „als Fasenfräser“.
+- Geprüft im Wochen-Build 27.1 dev (09.12.): test_beispiele, test_werkzeugkiste, test_cam_formen, test_uebergabe_werkzeuge, test_werkzeuge, test_werkzeugkiste_datei, test_sprache, szenario_entgrater – grün. Nicht geprüft: der echte Abruf der Beispieldatei von GitHub (Name mit Leerzeichen und Umlaut).
+
 ## P-2026-12-11-01 Startlektüre entschlackt: Snapshot und Arbeitsregeln
 
 - Manuel, 2026-12-11: „Du hast jetzt wieder Regeln am Anfang gelesen … sind die vielleicht zu viel? … sollten wir mal die Anfangsgeschichte einfach mal ein bisschen ausschlacken … Ja, bitte auch machen.“

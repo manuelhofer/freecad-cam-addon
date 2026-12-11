@@ -48,9 +48,6 @@ FORMEN = {
     wz.KONIKFRAESER: ("taperedballnose", "TaperedBallNose"),
     wz.SCHWALBENSCHWANZFRAESER: ("dovetail", "Dovetail"),
     wz.FASENFRAESER: ("chamfer", "Chamfer"),
-    # CAM kennt den Doppelkegel nicht: dort der Kegel unten (die Simulation zeigt ihn als
-    # Fasenfräser); die ganze Form kennt die Werkzeugverwaltung (job_schnittwerte.werkzeug_von).
-    wz.ENTGRATER: ("chamfer", "Chamfer"),
     wz.RADIENFRAESER: ("radius", "Radius"),
     wz.NUTENFRAESER: ("slittingsaw", "SlittingSaw"),
     wz.GEWINDEFRAESER: ("thread-mill", "ThreadMill"),
@@ -75,6 +72,11 @@ NAEHERUNGEN = {
     # Das Stoßwerkzeug dreht nicht; für FreeCADs Werkzeugwechsel und Anzeige genügt ein
     # Schaftfräser so breit wie die Schneide (die Hobelbahn prüft die Klinge selbst).
     wz.STOSSWERKZEUG: wz.SCHAFTFRAESER,
+    # CAM kennt den Doppelkegel nicht: dort der Kegel unten (die Simulation zeigt ihn als
+    # Fasenfräser); die ganze Form kennt die Werkzeugverwaltung (job_schnittwerte.werkzeug_von).
+    # Eine Näherung wie die anderen – der Bericht nennt sie, und „Aus CAM übernehmen“ liest einen
+    # Fasenfräser zurück.
+    wz.ENTGRATER: wz.FASENFRAESER,
 }
 FORMEN.update({art: FORMEN[ziel] for art, ziel in NAEHERUNGEN.items()})
 

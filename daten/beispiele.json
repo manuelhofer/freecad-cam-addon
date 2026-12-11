@@ -182,6 +182,11 @@
    "sha256": "b09b8476596162b6fa7f335693746d025578477bd6067ba46a3243855d9e88b8"
   },
   {
+   "pfad": "beispiele/testteil schräge.FCStd",
+   "bytes": 47254,
+   "sha256": "9f5b98e8d0563ec74db2397079e86dc8f451479f46cf53650aa8083c2f952652"
+  },
+  {
    "pfad": "beispiele/testteil_3achs_fraese.FCStd",
    "bytes": 103462,
    "sha256": "3a2b64d618bb7f73f2550f079b75052f38579e51915c93c87d8867180a88adfe"

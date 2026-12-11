@@ -664,6 +664,14 @@ def _beispiele():
             quelle="Hals-Ø und Halslänge nennt die Seite nicht – geschätzt.",
         ),
         _beispiel(
+            "beispiel-entgrater", wz.ENTGRATER, "Vor- und Rückwärtsentgrater VHM Ø 6, 90°",
+            "Doppelkegel 45°/45° für Querbohrungen ab etwa Ø 6,5: Kopf Ø 6, Hals Ø 3 × 15. "
+            + ueblich,
+            {"durchmesser": 6.0, "spitzenwinkel": 90.0, "flankenwinkel": 45.0, "schneiden": 3,
+             "hals_d": 3.0, "hals_laenge": 15.0, "gesamtlaenge": 60.0, "schaft": 6.0},
+            "Entgrater D6",
+        ),
+        _beispiel(
             "beispiel-radius", wz.RADIENFRAESER, "Viertelkreisfräser VHM R3", ueblich,
             {"durchmesser": 14.0, "profilradius": 3.0, "spitzen_d": 8.0, "schneiden": 3,
              "schneidenlaenge": 4.0, "gesamtlaenge": 60.0, "schaft": 12.0},

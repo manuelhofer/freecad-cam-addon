@@ -59,25 +59,48 @@ zu_kurz = [
     if wz.hat_feld(w, "gesamtlaenge")
 ]
 bericht = ue.uebergeben(wz.Bibliothek(beispiele + schaft_wie_d + zu_kurz))
+# Über die Arten, nicht über feste T-Nummern: Die Nummer ist der Platz der Art in wz.ARTEN und
+# rückt mit jeder neuen Art weiter (zuletzt der Vor- und Rückwärtsentgrater, 0.412.0).
+art_von = {w.nummer: w.art for w in beispiele}
+
+
+def arten_von(kurze):
+    """Die Arten der Beispiele (T < 100) hinter den Kurznamen „T<Nummer> <Art>“ des Berichts."""
+    nummern = [int(kurz.split()[0][1:]) for kurz in kurze]
+    return [art_von[n] for n in nummern if n < 100]
+
+
 pruefe(
-    # T24 ist das Stoßwerkzeug (seit 0.376.0) – an FreeCAD als Schaftfräser, also mit Form.
-    bericht.ohne_form == ["T23 Drehwerkzeug", "T25 Einstechwerkzeug", "T26 Gewindedrehwerkzeug"],
+    # Das Stoßwerkzeug (seit 0.376.0) geht als Schaftfräser an FreeCAD, also mit Form.
+    arten_von(bericht.ohne_form) == [wz.DREHWERKZEUG, wz.EINSTECHWERKZEUG, wz.GEWINDEDREHWERKZEUG],
     f"ohne Form: {bericht.ohne_form}",
 )
-genaehert = [kurz for kurz, _form in bericht.naeherungen if int(kurz.split()[0][1:]) < 100]
 pruefe(
-    genaehert
+    all(
+        kurz.endswith(" " + wz.art_text(art_von[int(kurz.split()[0][1:])]))
+        for kurz in bericht.ohne_form
+    ),
+    f"ohne Form, Namen: {bericht.ohne_form}",
+)
+pruefe(
+    arten_von(kurz for kurz, _form in bericht.naeherungen)
     == [
-        "T6 Lollipopfräser",
-        "T9 Messerkopf",
-        "T11 Formfräser",
-        "T14 Zentrierbohrer",
-        "T19 Flachsenker",
-        "T21 Bohrstange",
-        "T22 Ausspindelwerkzeug",
-        "T24 Stoßwerkzeug",  # als Schaftfräser in Schneidenbreite
+        wz.LOLLIPOPFRAESER,
+        wz.ENTGRATER,  # der Doppelkegel als Fasenfräser: nur der Kegel unten
+        wz.PLANFRAESER,
+        wz.FORMFRAESER,
+        wz.ZENTRIERBOHRER,
+        wz.FLACHSENKER,
+        wz.BOHRSTANGE,
+        wz.AUSSPINDELWERKZEUG,
+        wz.STOSSWERKZEUG,  # als Schaftfräser in Schneidenbreite
     ],
     f"Näherungen: {bericht.naeherungen}",
+)
+entgrater_kurz = f"T{wz.ARTEN.index(wz.ENTGRATER) + 1} {wz.art_text(wz.ENTGRATER)}"
+pruefe(
+    (entgrater_kurz, wz.art_text(wz.FASENFRAESER)) in bericht.naeherungen,
+    f"Entgrater als Fasenfräser: {bericht.naeherungen}",
 )
 pruefe(("T6 Lollipopfräser", "Kugelfräser") in bericht.naeherungen, "Lollipop als Kugelfräser")
 
