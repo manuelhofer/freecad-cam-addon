@@ -3638,6 +3638,7 @@
     "ne.schon_weg": "Nothing left to rough here – the setups and operations before already removed it.",
     "re.rechnet": "computing …",
     "re.rechnet.tooltip": "Still computing in the background – the preview and notes appear when it is done. “Create” works anyway.",
+    "re.kern_abgemeldet": "CAM add-on: the compute kernel cannot be started ({grund}) – until FreeCAD is restarted the add-on computes without it, in Python and on the worker processes as before (slower, same result). File: {pfad}. If a virus scanner blocks the file, allow it there.",
     "re.rechnet.leiste": "CAM add-on: computing …",
     "re.weniger_kerne": "– with {anzahl} of {kerne} cores, this takes longer than with all of them (Preferences → Computing)",
     "vr.umstellen.fehler": "The job no longer looks the way 4-axis machining created it – the bar cannot be turned. Create the job again in the wizard.",

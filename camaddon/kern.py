@@ -11,6 +11,7 @@ Fehlt der Kern für dieses System oder scheitert er, gibt jede Funktion hier Non
 Aufrufer rechnet dann wie bisher in Python. Der Kern ist ein Beschleuniger, keine Voraussetzung.
 """
 
+import atexit
 import contextlib
 import os
 import platform
@@ -40,9 +41,17 @@ _OP_KAPSELN_ABGELEGT = 14
 _OP_DECKUNG = 15
 _OP_STRECKEN_ABTRAG = 16
 _OP_HOEHENLINIEN = 17
+_OP_HARMONISCH = 18
+_OP_ABSTANDSFELD = 19
+_OP_GEODAETISCH = 20
+_OP_ABTRAG_SCHRAEG = 21
+_OP_BOGENFIT = 22
+_OP_HOEHEN_NETZ = 23
+_OP_STANGE_ABTRAG = 24
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
+_abgemeldet = {}  # Programm → Grund: ließ sich in dieser Sitzung nicht starten (_abmelden)
 
 
 def _ordner_des_systems():
@@ -61,7 +70,7 @@ def pfad():
     if eigener == "aus":
         return None
     if eigener:
-        return eigener if os.path.isfile(eigener) else None
+        return eigener if os.path.isfile(eigener) and eigener not in _abgemeldet else None
     if _pfad_gemerkt is False:
         ordner = _ordner_des_systems()
         name = "cam-kernel.exe" if sys.platform == "win32" else "cam-kernel"
@@ -77,7 +86,30 @@ def pfad():
                 os.chmod(_pfad_gemerkt, 0o755)
             except OSError:
                 _pfad_gemerkt = None
-    return _pfad_gemerkt
+    return None if _pfad_gemerkt in _abgemeldet else _pfad_gemerkt
+
+
+def _abmelden(programm, grund):
+    """Das Programm ließ sich nicht starten (OSError, Rückgabe ≠ 0, der Dauerläufer endet vor
+    seiner ersten Antwort – etwa, weil ein Virenscanner die Datei sperrt): Für den Rest der
+    Sitzung gibt es den Kern nicht mehr – pfad() und bereit() sagen es, und die Aufrufer
+    verteilen wieder auf die Nebenrechner. Ohne das versuchte jeder Aufruf den Start neu, bekam
+    still None, und weil bereit() weiter „da“ sagte, rechnete alles in einem Prozess in Python.
+    Einmal eine Warnung ins Ausgabefenster, mit dem Pfad der Datei."""
+    if programm in _abgemeldet:
+        return
+    _abgemeldet[programm] = str(grund)
+    _dauer_beenden()
+    try:
+        import FreeCAD
+
+        from .sprache import tr
+
+        FreeCAD.Console.PrintWarning(
+            tr("re.kern_abgemeldet", grund=str(grund), pfad=programm) + "\n"
+        )
+    except Exception:  # noqa: BLE001 – ohne FreeCAD (reines Python) gibt es kein Ausgabefenster
+        pass
 
 
 EINSTELLUNG = "Rechenkern"  # Parameter (Bool, vorbelegt an): aus → alles wie bisher in Python
@@ -140,6 +172,32 @@ def _im_fenster():
     return app is not None and QtCore.QThread.currentThread() == app.thread()
 
 
+_sigpipe_geprueft = False
+
+
+def _leitung_darf_enden():
+    """Endet der Kern, während Python ihm noch schreibt, schickt das System SIGPIPE. Python
+    selbst überhört es und meldet dann einen OSError (den fangen wir ab) – FreeCAD aber startet
+    sein Python ohne das: Gemessen (freecadcmd, Wochen-Build 2026-12-09) steht SIGPIPE auf
+    „beenden“, und ein Schreiben an einen beendeten Kern beendete FreeCAD kommentarlos
+    (Rückgabe 141). Deshalb vor dem ersten Start des Kerns: überhören, wie in jedem anderen
+    Python. Nur wenn es noch auf „beenden“ steht, nur im Hauptfaden (anders geht es nicht), und
+    nicht unter Windows (dort gibt es das Signal nicht)."""
+    global _sigpipe_geprueft
+    if _sigpipe_geprueft:
+        return
+    try:
+        import signal
+
+        if signal.getsignal(signal.SIGPIPE) == signal.SIG_DFL:
+            signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+        _sigpipe_geprueft = True
+    except AttributeError:  # Windows
+        _sigpipe_geprueft = True
+    except ValueError:  # nicht im Hauptfaden: beim nächsten Aufruf noch einmal versuchen
+        pass
+
+
 def _ausfuehren(programm, anfrage):
     """(Rückgabewert, Ausgabe) des Kerns für die Anfrage. Im Fenster liest ein Hilfsfaden die
     Antwort, und das Fenster zeichnet derweil neu (nebenrechner.ereignisse_ohne_eingaben: ohne
@@ -147,6 +205,7 @@ def _ausfuehren(programm, anfrage):
     das Fenster am Geist im 4-Achs-Assistenten siebenmal je 3,2 s (2026-11-29, pausen.txt)."""
     import threading
 
+    _leitung_darf_enden()
     prozess = subprocess.Popen(  # noqa: S603 – das eigene, mitgelieferte Programm
         [programm],
         stdin=subprocess.PIPE,
@@ -193,6 +252,30 @@ def _mitschreiben(rechnung, groesse, dauer, anfrage=None):
             datei.write(anfrage)
 
 
+def _puffer(obj):
+    """Die Bytes von `obj` (bytes oder numpy-Feld) als flache Ansicht – ohne Kopie, solange das
+    Feld zusammenhängend im Speicher liegt (sonst legt ascontiguousarray eine an)."""
+    if isinstance(obj, (bytes, bytearray, memoryview)):
+        return memoryview(obj).cast("B")
+    return memoryview(np.ascontiguousarray(obj)).cast("B")
+
+
+# Die Zahlen einer Antwort beginnen nach 28 Bytes Kopf. Der Dauerläufer liest sie deshalb in
+# einen Puffer mit so vielen Bytes Vorlauf, dass sie auf einer 8-Byte-Grenze liegen – dann ist
+# das Feld ohne Kopie brauchbar (_zahlen).
+_KOPF = 28
+_VORLAUF = -_KOPF % 8
+
+
+def _zahlen(antwort, a, b):
+    """Das Feld (a, b) der Zahlen einer Antwort. Ohne Kopie, wenn es im Puffer ausgerichtet
+    und beschreibbar liegt (Antworten des Dauerläufers, _VORLAUF); sonst als Kopie: Ein
+    Feld, das schief im Speicher liegt (gemessen: ohne Vorlauf immer 4 Bytes neben der
+    8-Byte-Grenze), rechnet in numpy langsamer und geht in manchen C-Funktionen gar nicht."""
+    feld = np.frombuffer(antwort, dtype="<f8", count=a * b, offset=_KOPF).reshape(a, b)
+    return feld if feld.flags.aligned and feld.flags.writeable else feld.copy()
+
+
 def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     """Eine Anfrage an den Kern: die Nummer der Rechnung, ihre Schalter, ihr Kopf (schon
     gepackt) und ihre Felder (numpy, in der Reihenfolge des Protokolls – kernel/src/wire.rs).
@@ -203,17 +286,36 @@ def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     programm = pfad()
     if programm is None:
         return None
-    anfrage = b"".join(
-        (_MAGIC_HIN, struct.pack("<4I", rechnung, int(faeden), schalter, 0), kopf)
-        + tuple(feld.tobytes() for feld in felder)
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", rechnung, int(faeden), schalter, 0),
+        kopf,
+        *felder,
     )
     beginn = time.monotonic()
-    try:
-        rueckgabe, antwort = _ausfuehren(programm, anfrage)
-    except OSError:
-        return None
-    _mitschreiben(rechnung, len(anfrage), time.monotonic() - beginn, anfrage)
-    if rueckgabe != 0 or len(antwort) < 12 or antwort[:8] != _MAGIC_HER:
+    antwort = None
+    mit_dump = bool(os.environ.get("CAMADDON_KERN_ANFRAGEN"))
+    dauer = None if mit_dump else _dauerlaeufer()
+    if dauer is not None:
+        antwort = dauer.rufen_teile(teile)
+    if antwort is None:
+        if programm in _abgemeldet:  # der Dauerläufer ließ sich eben nicht starten
+            return None
+        anfrage = b"".join(_puffer(t).tobytes() for t in teile)
+        try:
+            rueckgabe, antwort = _ausfuehren(programm, anfrage)
+        except OSError as fehler:
+            _abmelden(programm, fehler)
+            return None
+        _mitschreiben(rechnung, len(anfrage), time.monotonic() - beginn, anfrage)
+        if rueckgabe != 0:
+            # Eine Antwort – auch eine Fehlermeldung – kommt mit Rückgabe 0 (kernel/src/main.rs).
+            _abmelden(programm, f"exit {rueckgabe}")
+            return None
+    else:
+        gesamt = sum(len(_puffer(t)) for t in teile)
+        _mitschreiben(rechnung, gesamt, time.monotonic() - beginn)
+    if len(antwort) < 12 or antwort[:8] != _MAGIC_HER:
         return None
     zustand = struct.unpack_from("<I", antwort, 8)[0]
     if zustand not in (0, 2):
@@ -224,9 +326,9 @@ def _rufen(rechnung, schalter, kopf, felder, form_a, form_b, faeden=0):
     ende = 28 + 8 * a * b
     if (a, b) != (int(form_a), int(form_b)) or len(antwort) < ende:
         return None
-    feld = np.frombuffer(antwort, dtype="<f8", count=a * b, offset=28).reshape(a, b).copy()
     if zustand == 0:
-        return feld if len(antwort) == ende else None
+        return _zahlen(antwort, a, b) if len(antwort) == ende else None
+    feld = _zahlen(antwort, a, b)
     # Zustand 2: dahinter Bytes (die Voxelstange nach dem Abtrag) – (Feld, Bytes).
     if len(antwort) < ende + 8:
         return None
@@ -397,9 +499,11 @@ def kapsel_deckung(dreiecke, von, nach, zelle, reichweite, gedeckt, anheben, tie
     nicht gedeckt; None, wenn der Kern fehlt oder scheitert."""
     zellen = np.ascontiguousarray(np.asarray(dreiecke, dtype=float).reshape(-1, 9), dtype="<f8")
     strecken = np.ascontiguousarray(
-        np.column_stack([np.asarray(von, float).reshape(-1, 3), np.asarray(nach, float).reshape(-1, 3)]),
+        np.column_stack(
+            [np.asarray(von, float).reshape(-1, 3), np.asarray(nach, float).reshape(-1, 3)]
+        ),
         dtype="<f8",
-    )  # fmt: skip
+    )
     if not len(zellen):
         return np.zeros(0, dtype=bool)
     kopf = struct.pack(
@@ -486,7 +590,10 @@ class _Dauerlaeufer:
     def __init__(self, programm):
         import threading
 
+        self.programm = programm
+        self._geantwortet = False  # hat er je geantwortet? Sonst ist er nie richtig gestartet
         self._sperre = threading.Lock()
+        _leitung_darf_enden()
         self._prozess = subprocess.Popen(  # noqa: S603 – das eigene, mitgelieferte Programm
             [programm, "--serve"],
             stdin=subprocess.PIPE,
@@ -499,18 +606,23 @@ class _Dauerlaeufer:
         return self._prozess.poll() is None
 
     def rufen(self, anfrage):
-        """Die Antwort (Bytes) auf `anfrage`, oder None – dann ist der Dauerläufer beendet. Im
-        Fenster wartet ein Hilfsfaden auf die Antwort, und das Fenster zeichnet derweil neu (wie
-        _ausfuehren)."""
+        """Die Antwort (Bytes) auf `anfrage`, oder None – dann ist der Dauerläufer beendet."""
+        return self.rufen_teile((anfrage,))
+
+    def rufen_teile(self, teile):
+        """Die Antwort auf eine Anfrage aus mehreren Teilen (Bytes, numpy-Felder), oder None –
+        dann ist der Dauerläufer beendet. Die Teile gehen einzeln in die Leitung, ohne vorher zu
+        einem Stück zusammenkopiert zu werden. Im Fenster wartet ein Hilfsfaden auf die Antwort,
+        und das Fenster zeichnet derweil neu (wie _ausfuehren)."""
         if not _im_fenster():
-            return self._rufen(anfrage)
+            return self._rufen_teile(teile)
         import threading
 
         from . import nebenrechner as nr
 
         ergebnis = {}
         faden = threading.Thread(
-            target=lambda: ergebnis.setdefault("a", self._rufen(anfrage)),
+            target=lambda: ergebnis.setdefault("a", self._rufen_teile(teile)),
             name="cam-kernel-dauer",
             daemon=True,
         )
@@ -520,28 +632,43 @@ class _Dauerlaeufer:
             nr.ereignisse_ohne_eingaben()
         return ergebnis.get("a")
 
-    def _rufen(self, anfrage):
+    def _rufen_teile(self, teile):
+        ansichten = [_puffer(t) for t in teile]
+        gesamt = sum(len(a) for a in ansichten)
         with self._sperre:
             try:
-                self._prozess.stdin.write(struct.pack("<Q", len(anfrage)) + anfrage)
+                self._prozess.stdin.write(struct.pack("<Q", gesamt))
+                for ansicht in ansichten:
+                    if len(ansicht):
+                        self._prozess.stdin.write(ansicht)
                 self._prozess.stdin.flush()
                 laenge = self._lesen(8)
                 if laenge is None:
                     raise OSError("Ende")
-                return self._lesen(struct.unpack("<Q", laenge)[0])
-            except (OSError, ValueError, struct.error):
+                antwort = self._lesen(struct.unpack("<Q", laenge)[0], _VORLAUF)
+                if antwort is None:
+                    raise OSError("Ende")
+                self._geantwortet = True
+                return antwort
+            except (OSError, ValueError, struct.error, MemoryError) as fehler:
                 self.beenden()
+                if not self._geantwortet:
+                    # Vor der ersten Antwort am Ende: Das Programm läuft hier nicht.
+                    ende = self._prozess.poll()
+                    _abmelden(self.programm, fehler if ende is None else f"exit {ende}")
                 return None
 
-    def _lesen(self, anzahl):
-        teile, rest = [], anzahl
-        while rest:
-            teil = self._prozess.stdout.read(rest)
-            if not teil:
+    def _lesen(self, anzahl, vorlauf=0):
+        """`anzahl` Bytes aus der Leitung, gleich an ihren Platz gelesen (readinto) – als Ansicht
+        in einen Puffer mit `vorlauf` Bytes davor (_VORLAUF); None, wenn die Leitung endet."""
+        ansicht = memoryview(bytearray(vorlauf + anzahl))[vorlauf:]
+        gelesen = 0
+        while gelesen < anzahl:
+            n = self._prozess.stdout.readinto(ansicht[gelesen:])
+            if not n:
                 return None
-            teile.append(teil)
-            rest -= len(teil)
-        return b"".join(teile)
+            gelesen += n
+        return ansicht
 
     def beenden(self):
         with contextlib.suppress(Exception):
@@ -551,21 +678,82 @@ class _Dauerlaeufer:
 _dauer = None
 
 
-def _dauerlaeufer():
-    """Der Dauerläufer dieses Prozesses, gestartet beim ersten Gebrauch – None ohne Kern."""
+def _dauer_beenden():
+    """Beendet den Dauerläufer dieses Prozesses (am Ende von Python, und wenn der Kern
+    abgeschaltet wird)."""
     global _dauer
-    if _dauer is not None and _dauer.lebt():
-        return _dauer
+    if _dauer is not None:
+        _dauer.beenden()
+        _dauer = None
+
+
+atexit.register(_dauer_beenden)
+
+
+def _dauerlaeufer():
+    """Der Dauerläufer dieses Prozesses, gestartet beim ersten Gebrauch – None ohne Kern.
+
+    Die Abschaltung (Parameter EINSTELLUNG, CAMADDON_KERN=aus) gilt bei jedem Aufruf, auch für
+    einen, der schon läuft: Er wird beendet. Vorher antwortete ein laufender Dauerläufer
+    weiter, nachdem der Kern abgeschaltet war. Nennt CAMADDON_KERN inzwischen ein anderes
+    Programm, startet dieses."""
+    global _dauer
     programm = pfad()
     if programm is None or not an():
+        _dauer_beenden()
         return None
+    if _dauer is not None and _dauer.lebt() and _dauer.programm == programm:
+        return _dauer
+    _dauer_beenden()
     try:
         _dauer = _Dauerlaeufer(programm)
-    except OSError:
+    except OSError as fehler:
         _dauer = None
+        _abmelden(programm, fehler)
     _netze_abgelegt.clear()  # ein neuer Dauerläufer hat noch kein Netz
     _kapselnetze_abgelegt.clear()
     return _dauer
+
+
+_rechnungen_gemerkt = {}  # Programm → die Nummern der Rechnungen, die es kennt
+
+
+def _rechnungen(programm):
+    """Die Nummern der Rechnungen, die dieses Programm kennt (`cam-kernel --operations`) – je
+    Programm einmal gefragt. Leer, wenn es nicht antwortet."""
+    kennt = _rechnungen_gemerkt.get(programm)
+    if kennt is None:
+        try:
+            lauf = subprocess.run(  # noqa: S603 – das eigene, mitgelieferte Programm
+                [programm, "--operations"],
+                capture_output=True,
+                timeout=10,
+                check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if lauf.returncode != 0:
+                raise OSError(f"exit {lauf.returncode}")
+            ausgabe = lauf.stdout
+            kennt = frozenset(
+                int(zeile.split()[0])
+                for zeile in ausgabe.decode("ascii", "replace").splitlines()
+                if zeile.split() and zeile.split()[0].isdigit()
+            )
+        except (OSError, subprocess.SubprocessError, ValueError) as fehler:
+            kennt = frozenset()
+            _abmelden(programm, fehler)
+        _rechnungen_gemerkt[programm] = kennt
+    return kennt
+
+
+def _dauer_fuer(rechnung):
+    """Der Dauerläufer für eine der neueren Rechnungen (ab 18) – None auch dann, wenn das
+    Programm sie nicht kennt (ein älterer beiliegender Kern): Dann wird gar nicht erst
+    gefragt und kein Dauerläufer dafür gestartet, der Aufrufer rechnet sofort in Python."""
+    programm = pfad()
+    if programm is not None and rechnung not in _rechnungen(programm):
+        return None
+    return _dauerlaeufer()
 
 
 def _antwort_feld(antwort):
@@ -575,9 +763,9 @@ def _antwort_feld(antwort):
     if struct.unpack_from("<I", antwort, 8)[0] != 0:
         return None
     a, b = struct.unpack_from("<2Q", antwort, 12)
-    if len(antwort) != 28 + 8 * a * b:
+    if len(antwort) != _KOPF + 8 * a * b:
         return None
-    return np.frombuffer(antwort, dtype="<f8", offset=28).reshape(a, b)
+    return _zahlen(antwort, a, b)
 
 
 def feld_ablegen(x, y, schritt, hoehen):
@@ -593,17 +781,18 @@ def feld_ablegen(x, y, schritt, hoehen):
     if feld.shape != (len(x), len(y)):
         return None
     schluessel = (id(hoehen) ^ time.monotonic_ns()) & 0xFFFFFFFFFFFF
-    anfrage = b"".join(
-        (
-            _MAGIC_HIN,
-            struct.pack("<4I", _OP_FELD_ABLEGEN, 0, 0, 0),
-            struct.pack("<3Qd", schluessel, len(x), len(y), float(schritt)),
-            x.tobytes(),
-            y.tobytes(),
-            feld.tobytes(),
+    werte = _antwort_feld(
+        dauer.rufen_teile(
+            (
+                _MAGIC_HIN,
+                struct.pack("<4I", _OP_FELD_ABLEGEN, 0, 0, 0),
+                struct.pack("<3Qd", schluessel, len(x), len(y), float(schritt)),
+                x,
+                y,
+                feld,
+            )
         )
     )
-    werte = _antwort_feld(dauer.rufen(anfrage))
     return schluessel if werte is not None else None
 
 
@@ -631,16 +820,17 @@ def feld_abtragen(schluessel, von, nach, fraeser, teilschritt):
     )
     if not np.isfinite(wege).all():
         return None
-    anfrage = b"".join(
-        (
-            _MAGIC_HIN,
-            struct.pack("<4I", _OP_FELD_ABTRAGEN, 0, 0, 0),
-            struct.pack("<3Qd", schluessel, len(wege), len(profil) // 8, float(teilschritt)),
-            wege.tobytes(),
-            profil.tobytes(),
+    werte = _antwort_feld(
+        dauer.rufen_teile(
+            (
+                _MAGIC_HIN,
+                struct.pack("<4I", _OP_FELD_ABTRAGEN, 0, 0, 0),
+                struct.pack("<3Qd", schluessel, len(wege), len(profil) // 8, float(teilschritt)),
+                wege,
+                profil,
+            )
         )
     )
-    werte = _antwort_feld(dauer.rufen(anfrage))
     if werte is None:
         return None
     werte = werte[:, 0]
@@ -661,8 +851,8 @@ def _netz_schluessel(punkte, dreiecke):
     import hashlib
 
     h = hashlib.blake2b(digest_size=8)
-    h.update(punkte.tobytes())
-    h.update(dreiecke.tobytes())
+    h.update(_puffer(punkte))
+    h.update(_puffer(dreiecke))
     return int.from_bytes(h.digest(), "little") & 0xFFFFFFFFFFFFFF
 
 
@@ -673,33 +863,29 @@ def _stellungen_im_dauerlaeufer(punkte, dreiecke, profil, stellungen):
     if dauer is None:
         return None
     schluessel = _netz_schluessel(punkte, dreiecke)
-    frage = b"".join(
-        (
-            _MAGIC_HIN,
-            struct.pack("<4I", _OP_STELLUNGEN_ABGELEGT, 0, 0, 0),
-            struct.pack("<3Q", schluessel, len(stellungen), len(profil) // 8),
-            stellungen.tobytes(),
-            profil.tobytes(),
-        )
+    frage_teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_STELLUNGEN_ABGELEGT, 0, 0, 0),
+        struct.pack("<3Q", schluessel, len(stellungen), len(profil) // 8),
+        stellungen,
+        profil,
     )
     for _versuch in range(2):
         if schluessel not in _netze_abgelegt:
-            ablegen = b"".join(
-                (
-                    _MAGIC_HIN,
-                    struct.pack("<4I", _OP_NETZ_ABLEGEN, 0, 0, 0),
-                    struct.pack("<3Q", schluessel, len(punkte), len(dreiecke)),
-                    punkte.tobytes(),
-                    dreiecke.tobytes(),
-                )
+            ablegen_teile = (
+                _MAGIC_HIN,
+                struct.pack("<4I", _OP_NETZ_ABLEGEN, 0, 0, 0),
+                struct.pack("<3Q", schluessel, len(punkte), len(dreiecke)),
+                punkte,
+                dreiecke,
             )
-            if _antwort_feld(dauer.rufen(ablegen)) is None:
+            if _antwort_feld(dauer.rufen_teile(ablegen_teile)) is None:
                 return None
             _netze_abgelegt.append(schluessel)
             del _netze_abgelegt[:-2]  # der Kern behält höchstens zwei (MESHES_KEPT)
-        werte = _antwort_feld(dauer.rufen(frage))
+        werte = _antwort_feld(dauer.rufen_teile(frage_teile))
         if werte is not None and werte.shape == (len(stellungen), 1):
-            return werte[:, 0].copy()
+            return werte[:, 0]
         # „unknown mesh“: der Kern hat es nicht mehr (oder ist neu) – noch einmal ablegen.
         if schluessel in _netze_abgelegt:
             _netze_abgelegt.remove(schluessel)
@@ -731,34 +917,30 @@ def kapsel_abstaende_abgelegt(schluessel, ecken, von, nach, radien, flach, reich
     )  # fmt: skip
     if not np.isfinite(strecken).all() or not reichweite > 0:
         return None
-    frage = b"".join(
-        (
-            _MAGIC_HIN,
-            struct.pack("<4I", _OP_KAPSELN_ABGELEGT, 0, 0, 0),
-            struct.pack("<2Q2d", schluessel, len(strecken), float(reichweite), -np.inf),
-            strecken.tobytes(),
-        )
+    frage_teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_KAPSELN_ABGELEGT, 0, 0, 0),
+        struct.pack("<2Q2d", schluessel, len(strecken), float(reichweite), -np.inf),
+        strecken,
     )
     for _versuch in range(2):
         if schluessel not in _kapselnetze_abgelegt:
             punkte = np.ascontiguousarray(np.asarray(ecken, float).reshape(-1, 3), dtype="<f8")
             dreiecke = np.ascontiguousarray(np.arange(len(punkte)).reshape(-1, 3), dtype="<u4")
-            ablegen = b"".join(
-                (
-                    _MAGIC_HIN,
-                    struct.pack("<4I", _OP_KAPSELNETZ_ABLEGEN, 0, 0, 0),
-                    struct.pack("<3Q", schluessel, len(punkte), len(dreiecke)),
-                    punkte.tobytes(),
-                    dreiecke.tobytes(),
-                )
+            ablegen_teile = (
+                _MAGIC_HIN,
+                struct.pack("<4I", _OP_KAPSELNETZ_ABLEGEN, 0, 0, 0),
+                struct.pack("<3Q", schluessel, len(punkte), len(dreiecke)),
+                punkte,
+                dreiecke,
             )
-            if _antwort_feld(dauer.rufen(ablegen)) is None:
+            if _antwort_feld(dauer.rufen_teile(ablegen_teile)) is None:
                 return None
             _kapselnetze_abgelegt.append(schluessel)
             del _kapselnetze_abgelegt[:-2]  # der Kern behält höchstens zwei (MESHES_KEPT)
-        werte = _antwort_feld(dauer.rufen(frage))
+        werte = _antwort_feld(dauer.rufen_teile(frage_teile))
         if werte is not None and werte.shape == (len(strecken), 1):
-            return werte[:, 0].copy()
+            return werte[:, 0]
         if schluessel in _kapselnetze_abgelegt:
             _kapselnetze_abgelegt.remove(schluessel)
         dauer = _dauerlaeufer()
@@ -784,13 +966,13 @@ def hoehenlinien(feld, xs, ys, niveau, sperre=None):
         _MAGIC_HIN,
         struct.pack("<4I", _OP_HOEHENLINIEN, 0, 0 if sperre is None else 1, 0),
         struct.pack("<2Qd", len(xs), len(ys), float(niveau)),
-        xs.tobytes(),
-        ys.tobytes(),
-        feld.tobytes(),
+        xs,
+        ys,
+        feld,
     ]
     if sperre is not None:
-        teile.append(np.ascontiguousarray(sperre, dtype=np.uint8).tobytes())
-    werte = _antwort_feld(dauer.rufen(b"".join(teile)))
+        teile.append(np.ascontiguousarray(sperre, dtype=np.uint8))
+    werte = _antwort_feld(dauer.rufen_teile(teile))
     if werte is None:
         return None
     werte = werte[:, 0]
@@ -804,3 +986,257 @@ def hoehenlinien(feld, xs, ys, niveau, sperre=None):
     except (IndexError, ValueError):
         return None
     return linien if k == len(werte) else None
+
+
+def harmonisch(werte, unbekannt, genau=1e-6, hoechstens=0, faeden=0):
+    """Harmonisches Feld Δu = 0 auf `unbekannt`, feste Randwerte sonst – rot-schwarz-SOR im
+    Rechenkern (Rechnung 18, kernel/src/harmonic.rs), parallel auf allen Kernen ohne Sperren.
+    `werte` (nx, ny) trägt Startwerte auf `unbekannt` und feste Werte außerhalb. None, wenn es
+    nicht ging."""
+    dauer = _dauer_fuer(_OP_HARMONISCH)
+    if dauer is None:
+        return None
+    werte = np.ascontiguousarray(werte, dtype="<f8")
+    unbekannt = np.ascontiguousarray(unbekannt, dtype=np.uint8)
+    if werte.ndim != 2 or unbekannt.shape != werte.shape:
+        return None
+    if not np.isfinite(werte).all():
+        return None
+    nx, ny = werte.shape
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_HARMONISCH, int(faeden), 0, 0),
+        struct.pack("<3Qd", nx, ny, int(hoechstens or 0), float(genau)),
+        werte,
+        unbekannt,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != (nx, ny):
+        return None
+    return ergebnis
+
+
+def abstandsfeld(z, maske, sx, sy, runden=0):
+    """3D-Oberflächen-Abstandsfeld auf einem Raster (16 Richtungen, Rechnung 19,
+    kernel/src/distance.rs): kürzester Weg längs z(x, y) von außerhalb `maske` (dort 0) zu jeder
+    Zelle in `maske`. Über den Dauerläufer. None, wenn es nicht ging."""
+    dauer = _dauer_fuer(_OP_ABSTANDSFELD)
+    if dauer is None:
+        return None
+    z = np.ascontiguousarray(z, dtype="<f8")
+    maske = np.ascontiguousarray(maske, dtype=np.uint8)
+    if z.ndim != 2 or maske.shape != z.shape or not (sx > 0 and sy > 0):
+        return None
+    nx, ny = z.shape
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_ABSTANDSFELD, 0, 0, 0),
+        struct.pack("<3Q2d", nx, ny, int(runden or 0), float(sx), float(sy)),
+        z,
+        maske,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != (nx, ny):
+        return None
+    return ergebnis
+
+
+def geodaetisch(start, frei, schritt, umlaeufe=0):
+    """2D-geodätisches Abstandsfeld (achteckig) auf einem Raster mit Hindernissen (Rechnung 20,
+    kernel/src/geodesic.rs): kürzester Weg von `start` (+inf: kein Start) durch `frei`. Über den
+    Dauerläufer. None, wenn es nicht ging."""
+    dauer = _dauer_fuer(_OP_GEODAETISCH)
+    if dauer is None:
+        return None
+    start = np.ascontiguousarray(start, dtype="<f8")
+    frei = np.ascontiguousarray(frei, dtype=np.uint8)
+    if start.ndim != 2 or frei.shape != start.shape or not (schritt > 0):
+        return None
+    nx, ny = start.shape
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_GEODAETISCH, 0, 0, 0),
+        struct.pack("<3Qd", nx, ny, int(umlaeufe or 0), float(schritt)),
+        start,
+        frei,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != (nx, ny):
+        return None
+    return ergebnis
+
+
+def abtragen_schraeg(
+    x, y, hoehen, z_von, teilschritt, radius, laenge, kugel, p0, p1, a0, a1, faeden=0
+):
+    """Schräger Werkzeugabtrag im Quader-Höhenfeld (Rechnung 21, kernel/src/tilted_stock.rs):
+    trägt alle schrägen Bewegungen `(p0, a0) -> (p1, a1)` mit Zylinder oder Kugel auf allen Kernen
+    ab. Über den Dauerläufer. None, wenn es nicht ging."""
+    dauer = _dauer_fuer(_OP_ABTRAG_SCHRAEG)
+    if dauer is None:
+        return None
+    x = np.ascontiguousarray(x, dtype="<f8")
+    y = np.ascontiguousarray(y, dtype="<f8")
+    hoehen = np.ascontiguousarray(hoehen, dtype="<f8")
+    p0 = np.ascontiguousarray(p0, dtype="<f8").reshape(-1, 3)
+    p1 = np.ascontiguousarray(p1, dtype="<f8").reshape(-1, 3)
+    a0 = np.ascontiguousarray(a0, dtype="<f8").reshape(-1, 3)
+    a1 = np.ascontiguousarray(a1, dtype="<f8").reshape(-1, 3)
+    nx, ny = len(x), len(y)
+    n_wege = len(p0)
+    if (
+        hoehen.shape != (nx, ny)
+        or len(p1) != n_wege
+        or len(a0) != n_wege
+        or len(a1) != n_wege
+        or not (teilschritt > 0)
+        or not (radius > 0)
+        or not (laenge >= 0)
+    ):
+        return None
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_ABTRAG_SCHRAEG, int(faeden or 0), 1 if kugel else 0, 0),
+        struct.pack(
+            "<3Q4d",
+            nx,
+            ny,
+            n_wege,
+            float(z_von),
+            float(teilschritt),
+            float(radius),
+            float(laenge),
+        ),
+        x,
+        y,
+        hoehen,
+        p0,
+        p1,
+        a0,
+        a1,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != (nx, ny):
+        return None
+    return ergebnis
+
+
+def boegen_fassen(punkte, toleranz):
+    """Geraden- und XY-Kreisbogen-Fassung einer 3D-Punktkette (Rechnung 22, kernel/src/arcfit.rs):
+    wie `bogenfit.zusammenfassen`, gibt `[(Index, None | (mx, my, uhrzeiger))]` zurück oder None."""
+    dauer = _dauer_fuer(_OP_BOGENFIT)
+    if dauer is None:
+        return None
+    p = np.ascontiguousarray(punkte, dtype="<f8")
+    if p.ndim != 2 or p.shape[1] != 3 or len(p) < 2 or not (toleranz > 0):
+        return None
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_BOGENFIT, 0, 0, 0),
+        struct.pack("<Qd", len(p), float(toleranz)),
+        p,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.ndim != 2 or ergebnis.shape[1] != 4:
+        return None
+    return [
+        (int(z[0]), None if z[1] == 0.0 else (float(z[2]), float(z[3]), z[1] < 0.0))
+        for z in ergebnis.tolist()
+    ]
+
+
+def _antwort_feld_und_bytes(antwort):
+    """(Zahlenfeld (a, b), Bytes dahinter als Ansicht) einer Antwort (Zustand 2) oder None."""
+    if antwort is None or len(antwort) < _KOPF + 8 or antwort[:8] != _MAGIC_HER:
+        return None
+    if struct.unpack_from("<I", antwort, 8)[0] != 2:
+        return None
+    a, b = struct.unpack_from("<2Q", antwort, 12)
+    ende = _KOPF + 8 * a * b
+    if len(antwort) < ende + 8:
+        return None
+    n_bytes = struct.unpack_from("<Q", antwort, ende)[0]
+    if len(antwort) != ende + 8 + n_bytes:
+        return None
+    return _zahlen(antwort, a, b), memoryview(antwort)[ende + 8 :]
+
+
+def netz_aus_hoehen(x, y, hoehen, unten, gleich=1e-6, kerne=0):
+    """Geschlossenes Dreiecksnetz aus einem 2D-Höhenfeld (Rechnung 23, kernel/src/height_mesh.rs):
+    wie `fertigteil.netz_aus_hoehen` nach `ohne_ueber_eck`, gibt `(punkte (n, 3), dreiecke (m, 3))`
+    zurück oder None ohne Kern."""
+    dauer = _dauer_fuer(_OP_HOEHEN_NETZ)
+    if dauer is None:
+        return None
+    xv = np.ascontiguousarray(x, dtype="<f8")
+    yv = np.ascontiguousarray(y, dtype="<f8")
+    hv = np.ascontiguousarray(hoehen, dtype="<f8")
+    if xv.ndim != 1 or yv.ndim != 1 or hv.shape != (len(xv), len(yv)):
+        return None
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_HOEHEN_NETZ, int(kerne), 0, 0),
+        struct.pack("<2Q2d", len(xv), len(yv), float(unten), float(gleich)),
+        xv,
+        yv,
+        hv,
+    )
+    antwort = _antwort_feld_und_bytes(dauer.rufen_teile(teile))
+    if antwort is None:
+        return None
+    punkte, daten = antwort
+    if punkte.ndim != 2 or punkte.shape[1] != 3 or len(daten) % 24 != 0:
+        return None
+    # Die Dreiecke als eigenes Feld (eine Kopie): Die Ansicht hielte sonst die ganze Antwort fest.
+    dreiecke = np.frombuffer(daten, dtype="<i8").reshape(-1, 3).astype(np.int64)
+    if len(dreiecke) and (dreiecke.min() < 0 or dreiecke.max() >= len(punkte)):
+        return None
+    return punkte, dreiecke
+
+
+def stange_abtragen(a, radien, stangenradius, von, nach, fraeser, teilschritt, kerne=0):
+    """4-Achs-Abtrag an der runden Stange (Rechnung 24, kernel/src/bar_stock.rs): wie
+    `restmaterial.Stange.fahre_stuecke`. `von` und `nach` je (n, 4) mit (a, r, phi_grad, q).
+    Gibt die neuen Radien (len(a), nphi) zurück oder None ohne Kern."""
+    dauer = _dauer_fuer(_OP_STANGE_ABTRAG)
+    if dauer is None:
+        return None
+    if hasattr(fraeser, "stuecke"):
+        profil = _profil(fraeser, huelle=False)
+        if profil is None:
+            return None
+        konvex = bool(getattr(fraeser, "konvex", True))
+    else:
+        radius = float(fraeser)
+        if radius <= 0:
+            return None
+        profil = np.asarray([0.0, 0.0, radius, 0.0, 0.0, 0.0, 0.0, 0.0], dtype="<f8")
+        konvex = True
+    av = np.ascontiguousarray(a, dtype="<f8")
+    rv = np.ascontiguousarray(radien, dtype="<f8")
+    if av.ndim != 1 or rv.ndim != 2 or rv.shape[0] != len(av):
+        return None
+    wege = np.ascontiguousarray(
+        np.concatenate(
+            [np.asarray(von, float).reshape(-1, 4), np.asarray(nach, float).reshape(-1, 4)], axis=1
+        ),
+        dtype="<f8",
+    )
+    if not len(wege) or not np.isfinite(wege).all() or not np.isfinite(av).all():
+        return None
+    na, nphi = rv.shape
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_STANGE_ABTRAG, int(kerne), 1 if konvex else 0, 0),
+        struct.pack(
+            "<4Q2d", na, nphi, len(wege), len(profil) // 8, float(stangenradius), float(teilschritt)
+        ),
+        av,
+        rv,
+        wege,
+        profil,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != (na, nphi):
+        return None
+    return ergebnis
