@@ -27,8 +27,8 @@ ein Prozess, alle Kerne. Das Addon läuft auch ohne ihn (dann rechnet Python).
   erklärt, und hinter jedem Hilfe-Knopf steht ein ausführlicher Text.
   Oberfläche auf Deutsch und Englisch, weitere Sprachen über eine einfache
   Übersetzungsdatei. Details: `docs/arbeitsregeln.md`, Abschnitt 8.
-- **Zwei FreeCAD-Versionen:** die aktuelle **stabile** (derzeit 1.1.3, die
-  Manuel installiert hat) **und** der aktuelle **Wochen-Build**. Geprüft wird,
+- **Zwei FreeCAD-Versionen:** die aktuelle **stabile** (welche das ist, steht im
+  Snapshot) **und** der aktuelle **Wochen-Build**. Geprüft wird,
   was die Änderung braucht (`docs/arbeitsregeln.md`, Abschnitt 5), ganz in
   beiden mit `scripts/alle_tests.sh`. Was es nur im
   Wochen-Build gibt (z. B. die CAM-Maschinendefinition für „An CAM
@@ -50,7 +50,7 @@ Hier stehen nur die vier, bei denen ein Verstoß nicht mehr zu reparieren ist:
 - **Patch-ID im Commit-Betreff** (`P-YYYY-MM-DD-XX kurzbeschreibung`), dazu ein
   Eintrag in `docs/archiv/DEV_PROMPT_HISTORY.md` im **selben** Commit.
 - **Keine Refactors nebenbei.** Was auffällt, wird notiert, nicht mitgemacht.
-- **Gepusht wird nur auf ausdrückliche Ansage.**
+- **Gepusht wird nur mit Manuels Freigabe** (für Claude Code steht eine dauerhafte in `CLAUDE.md`).
 
 ## 3. Lesekarte – was liest du wann?
 
@@ -88,6 +88,7 @@ neue Spezifikation unter `docs/` bekommt hier eine Zeile.
 | Ausführliche Hilfetexte | `help/<sprache>/*.html`, Themen in `camaddon/hilfe.py` |
 | Texte der Oberfläche, Übersetzungen | `camaddon/sprache.py` (Kopfkommentar), [translations/README.md](translations/README.md) |
 | Oberfläche testen, Screenshots | `scripts/oberflaeche_testen.sh` (Kopfkommentar), Beispiel: `tests/gui/szenario_erster_start.py` |
+| Prüfen im Einzelnen: Befehle, Speicherdeckel, Wache, Prüfstand, Referenzen, Anlässe der Regeln | [docs/pruefen.md](docs/pruefen.md) – die Kurzfassung steht in den Arbeitsregeln, Abschnitt 5 |
 | Prüfungen ohne Fenster, Testumgebung | `scripts/testumgebung_einrichten.sh`, dann `scripts/tests_ausfuehren.sh` – Aufbau einer Prüfung: `tests/test_umgebung.py` |
 
 `docs/archiv/DEV_PROMPT_HISTORY.md` ist **keine Startlektüre** – ein Eintrag je

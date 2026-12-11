@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-11-01 Startlektüre entschlackt: Snapshot und Arbeitsregeln
+
+- Manuel, 2026-12-11: „Du hast jetzt wieder Regeln am Anfang gelesen … sind die vielleicht zu viel? … sollten wir mal die Anfangsgeschichte einfach mal ein bisschen ausschlacken … Ja, bitte auch machen.“
+- Befund: Die vier Immer-Dateien hatten zusammen 362 KB, davon der Snapshot 317 KB (3300 Zeilen, überwiegend Erledigtes und datierte Zwischenstände, Stand 29.11.) – gegen Abschnitt 10 der Arbeitsregeln.
+- Geändert: `docs/STATUS_SNAPSHOT.md` neu geschrieben (15 KB): Projektstatus in vier Zeilen, nur noch Offenes unter „Nächster Schritt“ (mit dem Dezember aus dem Verlauf), ein Block „Vorgaben, die hier wohnen“, jede W-ID eine Zeile, offene Bugs und Tasks. Der alte Stand liegt unverändert in `docs/archiv/STATUS_SNAPSHOT_bis_2026-12-11.md`. `docs/arbeitsregeln.md`, Abschnitt 5 (Prüfen) von 170 auf 35 Zeilen; die Langfassung wörtlich nach `docs/pruefen.md` (neue Zeile in der Lesekarte). Feste Versionsnummern aus `CHATSTART.md` und den Arbeitsregeln genommen (standen auf 1.1.3 und 26.3 RC1; die stabile ist seit 03.12. 26.3) – sie stehen nur noch im Snapshot. Push-Regel an die dauerhafte Freigabe in `CLAUDE.md` angeglichen.
+- Nicht gemacht: Was im alten Snapshot als erledigt erkennbar war, ist gestrichen (Gegenprüfung im Verlauf); sieben Punkte tragen „(Status unklar)“. Vier alte Fragen an Manuel (Futtergröße wählbar, Bahnvarianten mit der gewählten Maschine, Fehlerberichte T-004/T-010 und an CAM einreichen) stehen im Snapshot, nicht in OFFENE_FRAGEN.
+- Akzeptanz: Eine neue Sitzung liest `CHATSTART.md`, Arbeitsregeln, Snapshot und offene Fragen – zusammen rund 49 KB statt 362 KB.
+- Geprüft: reine Doku, kein Lauf; Links des neuen Snapshots gegengeprüft.
+
 ## P-2026-12-09-09 Assistent „Bearbeitung“: Kühlung neben dem Fräser (0.443.2)
 
 - Manuel, 2026-12-09: „Ja, Vorgabe außen, bau das so“ – der zweite Ort der Wahl: im Assistenten neben dem Werkzeug.
