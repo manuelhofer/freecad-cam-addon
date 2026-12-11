@@ -4,8 +4,8 @@
   "anstellung": "frei",
   "sekunden": 56.81782760836523,
   "punkte": 4999,
-  "nc_sha256": "38c113bbc3c367e647a615c6a2c14205736074977b70dfc0598819228fd73bb5",
+  "nc_sha256": "80ae96da0bc5c95e609cd4eeef2c618eabfd4aba5f74b6807007733ef747780e",
   "nc_saetze": 5064,
-  "laufzeit_s": 74.50197266800387,
-  "spitzenspeicher_python_mb": 77.83413410186768
+  "laufzeit_s": 96.03675655900224,
+  "spitzenspeicher_python_mb": 77.92618083953857
 }

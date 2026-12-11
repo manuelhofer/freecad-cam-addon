@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-06 Simultan-Folge: Referenz ohne Kern nachgezogen
+
+- `test_simultan_folge` war mit `CAMADDON_KERN=aus` rot (nc_sha256). Programm alt (62b698ba, Wochen-Build 26.11., dort grün) gegen heute verglichen: 5106 → 5110 Zeilen, keine Koordinate, kein Achswinkel, kein Vorschub geändert, `nc_saetze` bleibt 5064. Zwei Ursachen, je durch einen Lauf davor und danach belegt: `G0 Z21` nach dem Wechsel hinter statt vor `G0 X Y` (9eeb2fd9, P-2026-12-09-01, Issue 6) und je Bearbeitung `M8`/`M9` (7fdbbdc8, P-2026-12-09-07). Der Wochen-Build ist keine Ursache. Referenz neu geschrieben; grün ohne und mit Kern.
+- Offen: am Programmende steht `M9` zweimal (`postprozessor.py`, Schlussblock der Steuerung überspringt nur ein unmittelbar davor stehendes `M9`; dazwischen liegt die Fahrt zum Wechselpunkt) – harmlos, nicht behoben. Schlägt die Prüfung fehl, rechnet sie zweimal (Ursache nicht untersucht).
+
 ## P-2026-12-12-07 Beta-Fenster: Kleinigkeiten (0.448.1)
 
 - Die nach P-2026-12-11-03 offenen Punkte der drei Beta-Fenster. **Werkstatt:** der breite „?“-Knopf unten links ist weg (jede Seite hat ihren eigenen, „Prüfung“ öffnet die Werkstatt-Hilfe); auf der Seite Magazin stimmt der Hinweis zum Speichern; die Köpfe der Magazin-Tabelle brechen auf zwei Zeilen um statt abgeschnitten zu sein; „Anwenden / OK / Abbrechen“ beschriftet das Fenster selbst (die gewohnten Fenster überlassen das weiter Qt). **Kompaktes Fenster:** „OK / Abbrechen“ deutsch, neue Auswahl „Kühlung“ (schreibt in derselben Transaktion an die Controller mit dieser T-Nummer). Nicht ergänzt: „Einsatz“ und die Strategie-Auswahlen – das bleibt Sache des Assistenten. **Begleiter:** Liefert der Nebenrechner die Zeit einer großen Bahn nicht, rechnet der Begleiter selbst; lässt sie sich nicht rechnen, steht „?“ in der Zeile und „≥“ vor der Summe (vorher fehlte sie still).

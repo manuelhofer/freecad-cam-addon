@@ -29,10 +29,10 @@ Neueste zuerst. Jeder Punkt ist offen oder angefangen.
   unter Windows ungeprüft; Manuel schickt den Bericht aus Menü CAM-Addon → Rechnen prüfen …
 - **Beta seit 0.444.0:** CAM-Begleiter, Werkstatt, kompaktes Fenster zur Bearbeitung – Manuel probiert sie aus;
   offene Kleinigkeiten im Verlauf P-2026-12-11-03.
-- **Acht rote Prüfdateien** aus dem vollen Lauf vom 11.12. sind behoben (P-2026-12-11-04, -05, -07). Offen daraus:
-  `test_simultan_folge` mit `CAMADDON_KERN=aus` rot; mit Kern vergleicht keine Simultan-Prüfung das Programm Zeichen
-  für Zeichen (im vollen Lauf `test_simultan_gesamt` und `_folge` einmal mit `CAMADDON_KERN=aus` laufen lassen);
-  `freiform_simultan_gesamt_nc.json` ist veraltet.
+- **Acht rote Prüfdateien** aus dem vollen Lauf vom 11.12. sind behoben (P-2026-12-11-04, -05, -07). `test_simultan_folge`
+  ohne Kern ist seit P-2026-12-12-06 wieder grün. Mit Kern vergleicht keine Simultan-Prüfung das Programm Zeichen
+  für Zeichen – der volle Lauf (`voll_lauf.sh`) rechnet `test_simultan_gesamt` und `_folge` deshalb zusätzlich mit
+  `CAMADDON_KERN=aus`. Offen: `freiform_simultan_gesamt_nc.json` ist veraltet; `M9` steht am Programmende zweimal.
 - **Geminis Fassung** (`~/Projekte/freecad_addon_agy`, 112 Commits auf 01687cd7) ist durchgesehen und
   nachgemessen; was übernehmenswert ist und was nicht, mit Messskripten: `~/freecad_cam/wip/agy_vergleich/`.
   Dabei gefunden, in unserer Fassung: `raum_material.schaftschnitt` rechnet bei fast liegender
