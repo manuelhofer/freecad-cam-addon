@@ -16,6 +16,7 @@ use crate::dropcutter::{self, DropCutterJob};
 use crate::geodesic::{self, GeodesicJob};
 use crate::harmonic::{self, HarmonicJob};
 use crate::height_mesh::{self, HeightMeshJob};
+use crate::load_window::{self, Block, LoadWindowJob};
 use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
@@ -1174,6 +1175,100 @@ pub unsafe extern "C" fn cam_kernel_bar_stock_cut(
         Ok(Ok(out)) => {
             if n_cells > 0 {
                 std::slice::from_raw_parts_mut(radii_inout, n_cells).copy_from_slice(&out);
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Cutting load of a path in a sliding window (`load_window.rs`,
+/// `raeumen_bahn._last_auswerten`).
+///
+/// * `lengths`, `volumes`: `n_pieces` doubles each (NaN volume: skip the piece)
+/// * `blocks`: `n_blocks * 5` doubles (first piece, end piece, depth, ae, feed share)
+/// * `limits`: 6 doubles (window, window_min, tiny, sustained, peak, long)
+/// * `compensated`: non-zero: sums as Python 3.12+ (`sum()` compensated)
+/// * `out_largest_longest`: 2 doubles; `marked_out`: `n_pieces`; `block_load_out`: `n_blocks`
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_load_window(
+    n_pieces: usize,
+    lengths: *const f64,
+    volumes: *const f64,
+    n_blocks: usize,
+    blocks: *const f64,
+    limits: *const f64,
+    compensated: i32,
+    out_largest_longest: *mut f64,
+    marked_out: *mut f64,
+    block_load_out: *mut f64,
+    threads: u32,
+) -> i32 {
+    if limits.is_null()
+        || out_largest_longest.is_null()
+        || (n_pieces > 0 && (lengths.is_null() || volumes.is_null() || marked_out.is_null()))
+        || (n_blocks > 0 && (blocks.is_null() || block_load_out.is_null()))
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let Some(n_block_floats) = n_blocks.checked_mul(5) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    let result = std::panic::catch_unwind(|| {
+        let take = |p: *const f64, n: usize| -> Vec<f64> {
+            if n == 0 {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(p, n).to_vec()
+            }
+        };
+        let limit = std::slice::from_raw_parts(limits, 6);
+        let mut rows = Vec::with_capacity(n_blocks);
+        for c in take(blocks, n_block_floats).chunks_exact(5) {
+            // Piece indices travel as doubles, as in the wire format.
+            let whole = |v: f64| v >= 0.0 && v <= n_pieces as f64 && v.fract() == 0.0;
+            if !whole(c[0]) || !whole(c[1]) {
+                return Err(());
+            }
+            rows.push(Block {
+                first: c[0] as usize,
+                end: c[1] as usize,
+                depth: c[2],
+                ae: c[3],
+                feed_share: c[4],
+            });
+        }
+        let job = LoadWindowJob {
+            lengths: take(lengths, n_pieces),
+            volumes: take(volumes, n_pieces),
+            blocks: rows,
+            window: limit[0],
+            window_min: limit[1],
+            tiny: limit[2],
+            sustained: limit[3],
+            peak: limit[4],
+            long: limit[5],
+            compensated: compensated != 0,
+        };
+        crate::service::threads(threads);
+        load_window::run(&job).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(found)) => {
+            let head = std::slice::from_raw_parts_mut(out_largest_longest, 2);
+            head[0] = found.largest;
+            head[1] = found.longest;
+            if n_pieces > 0 {
+                std::slice::from_raw_parts_mut(marked_out, n_pieces).copy_from_slice(&found.marked);
+            }
+            if n_blocks > 0 {
+                std::slice::from_raw_parts_mut(block_load_out, n_blocks)
+                    .copy_from_slice(&found.block_load);
             }
             CAM_KERNEL_OK
         }

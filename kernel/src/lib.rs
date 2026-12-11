@@ -5,7 +5,7 @@
 //!
 //! * **from Rust** – use this crate: [`dropcutter::run`], [`stock::HeightField`],
 //!   [`raster::run`], [`poses::run`], [`capsules::run`],
-//!   [`section::run`], [`voxelbar::run`], [`coverage::run`], [`sweep::run`], [`contour::run`]
+//!   [`section::run`], [`voxelbar::run`], [`coverage::run`], [`sweep::run`], [`contour::run`], [`load_window::run`]
 //! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
 //!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
 //!   static library
@@ -33,6 +33,7 @@ pub mod ffi;
 pub mod geodesic;
 pub mod harmonic;
 pub mod height_mesh;
+pub mod load_window;
 pub mod poses;
 pub mod profile;
 pub mod raster;

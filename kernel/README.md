@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: twenty-four operations exist and the addon uses them through the bridge
+Status: twenty-five operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -33,6 +33,7 @@ Status: twenty-four operations exist and the addon uses them through the bridge
 | 22 | line & XY circular-arc fitting of a 3D polyline | `src/arcfit.rs` | `bogenfit.stuecke` (G1 → G2/G3 arc compression in postprocessor) |
 | 23 | closed triangle mesh from a height field | `src/height_mesh.rs` | `fertigteil.netz_aus_hoehen` (finished part as a mesh) |
 | 24 | bar stock (grid along the axis × angle) cut along 4-axis moves | `src/bar_stock.rs` | `restmaterial.Stange.fahre_stuecke` |
+| 25 | cutting load of a path in a sliding window | `src/load_window.rs` | `raeumen_bahn._last_auswerten` (does a clearing path keep its load?) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -59,7 +60,7 @@ call the same function directly, without a process and without copying the mesh.
 The C interface offers every stateless operation: drop cutter, stock cut, mesh heights,
 poses, capsule distance, mesh section, voxel bar, capsule coverage, sweep cut, harmonic
 field, 3D surface distance, 2D geodesic distance, tilted-tool stock cut, arc fitting,
-height-field mesh and bar stock cut (ops 1–7, 15, 16, 18–24). The server operations
+height-field mesh, bar stock cut and load window (ops 1–7, 15, 16, 18–25). The server operations
 (9–14) keep state between calls; a C caller keeps its own
 mesh and calls the stateless function instead. `tests/ffi.rs` checks that the C functions
 give the same answers as the program, bit for bit (for ops 15, 16 and 18–24). Every function honours `threads`
@@ -236,6 +237,31 @@ keep all cores busy without end, or to ask for memory that does not exist. The
 sub-steps are worked in blocks of `stock::BLOCK`, so memory does not grow with the
 request; because the minimum does not depend on the order, blocks give the same field
 bit for bit (unit tests in the three modules).
+
+## The load of a path
+
+Operation 8 says how much every piece of a clearing path removes. Operation 25
+(`src/load_window.rs`) turns that into the load: the removed cross-section per mm of path,
+divided by `ae · depth`, averaged over the last 3 mm – the largest value, the longest run
+above the limit, the places and the moves that break it. In Python this was a loop over
+every piece with a list as the window.
+
+It is the one operation that has to give Python's answer **bit for bit**. Whether a piece
+leaves the window is a `>=` on a sum of piece lengths, and paths are made of pieces of
+equal length (0.25, 0.5, 1 mm), so the sum hits the 3 mm exactly. One bit off, and the
+window holds one piece more or less – the load then differs by percent, not by 1e-15. So
+the kernel takes the lengths as the caller measured them (`math.dist`), does the same
+operations in the same order and adds like Python's `sum()`: compensated (Neumaier) since
+Python 3.12, plain before; the caller says which (flag bit 0). `tests/test_kern.py`
+compares 400 random paths and the edge cases without any tolerance.
+
+Windows never reach across a move that does not count (rapid, plunge, ramp); the path is
+split there and the runs are evaluated in parallel. Pieces of length 0 never leave a
+window, so the additions are counted and a request beyond `MAX_WINDOW_WORK` (2e9) gets
+an error answer instead of a long wait.
+
+Measured (2026-12-11, test part of the 3-axis mill, `tests/test_testteil.py`, 41 calls):
+2.54 s → 0.29 s under the profiler in one process; the whole test 16.7 s → 16.2 s.
 
 ## Extending the kernel
 

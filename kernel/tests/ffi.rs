@@ -483,3 +483,71 @@ fn bar_stock_cut_matches_the_program() {
     assert_eq!(status, ffi::CAM_KERNEL_OK);
     assert_eq!(wire, out);
 }
+
+#[test]
+fn load_window_matches_the_program() {
+    let lengths = [1.0, 1.0, 1.0, 1.0, 0.5, 0.5, 1.0, 1.0];
+    let volumes = [10.0, 10.0, 10.0, 40.0, f64::NAN, 5.0, 10.0, 10.0];
+    let blocks = [
+        0.0,
+        3.0,
+        5.0,
+        2.0,
+        1.0, // counts
+        3.0,
+        6.0,
+        5.0,
+        2.0,
+        0.95, // counts, a little slower
+        6.0,
+        6.0,
+        f64::NAN,
+        2.0,
+        1.0, // a rapid without pieces
+        6.0,
+        8.0,
+        5.0,
+        2.0,
+        1.0,
+    ];
+    let limits = [3.0, 3.0 * 0.999, 1e-9, 1.25, 1.7 * 1.06, 12.0];
+    let mut body = Vec::new();
+    for v in [lengths.len() as u64, 4u64] {
+        body.extend_from_slice(&v.to_le_bytes());
+    }
+    put(&mut body, &limits);
+    put(&mut body, &lengths);
+    put(&mut body, &volumes);
+    put(&mut body, &blocks);
+    let wire = request(25, 1, &body);
+
+    let mut head = [0.0; 2];
+    let mut marked = [0.0; 8];
+    let mut block_load = [0.0; 4];
+    let status = unsafe {
+        ffi::cam_kernel_load_window(
+            lengths.len(),
+            lengths.as_ptr(),
+            volumes.as_ptr(),
+            4,
+            blocks.as_ptr(),
+            limits.as_ptr(),
+            1,
+            head.as_mut_ptr(),
+            marked.as_mut_ptr(),
+            block_load.as_mut_ptr(),
+            0,
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire.len(), 2 + 8 + 4);
+    assert_eq!(&wire[..2], &head);
+    assert_eq!(&wire[2..10], &marked);
+    // NaN is not equal to itself: compare the bits.
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&wire[10..]), bits(&block_load));
+    assert!(
+        head[0] > 1.7 * 1.06 && marked[3] == 1.0 && block_load[2].is_nan(),
+        "{head:?} {marked:?} {block_load:?}"
+    );
+}
