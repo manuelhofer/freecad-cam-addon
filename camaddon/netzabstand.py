@@ -21,9 +21,15 @@ STAPEL = 4096  # so viele Paare (Strecke, Dreieck) rechnet `kapseln` höchstens 
 STAPEL_ERSTER = 256  # der erste Stapel (die nächsten Paare) – oft entscheidet er schon
 # Mehr Paare als das: zu teuer, die Abfrage gibt auf (die Kollision fragt dann OpenCascade).
 PAARE_HOECHSTENS = 60000
-# Ab so vielen Dreiecken fragen kapseln() und abstand() den Rechenkern (darunter ist Python
-# schnell genug).
+# Ab so vielen Dreiecken fragt abstand() den Rechenkern. Gemessen 2026-12-11: Für Punkte sind
+# Python und Kern etwa gleich schnell (0,4- bis 3-mal, je nach Netz und Zahl der Punkte) – die
+# Schwelle bleibt.
 KERN_AB_DREIECKE = 2000
+# kapseln() fragt ihn schon ab einem Quader: Die Schwelle 2000 stammte aus der Zeit vor dem
+# Dauerläufer. Gemessen 2026-12-11 (50 … 71 442 Dreiecke, 1 … 1000 Kapseln; 24 Kerne und auf 6
+# begrenzt gleich): Der Kern ist überall schneller, 2- bis 47-mal (50 Dreiecke, 3 Kapseln: 0,04
+# statt 0,58 ms). In test_kollision fragten 355 von 368 Abfragen Netze mit 8 bis 31 Dreiecken.
+KERN_AB_DREIECKE_KAPSELN = 12
 # So viele Paare (Dreieck, Dreieck) rechnet `zu_dreiecken` je Stapel genau – am Geist gegen den
 # Revolver am schnellsten (64: 18 ms, 256: 14 ms, 1024: 15 ms je Abfrage).
 STAPEL_DREIECKE = 256
@@ -136,11 +142,11 @@ class Netz:
         lauf = np.arange(int(laengen.sum())) - np.repeat(np.cumsum(laengen) - laengen, laengen)
         return self.index[np.repeat(anfang, laengen) + lauf]
 
-    def _kapseln_im_kern(self, von, nach, reichweite, radien, flach):
+    def _kapseln_im_kern(self, von, nach, reichweite, radien, flach, ab=KERN_AB_DREIECKE_KAPSELN):
         """kapseln() im Rechenkern (Rechnung 13/14 im Dauerläufer: das Netz einmal, je Abfrage nur
         die Kapseln) – ohne die Toleranz; None ohne Kern oder bei kleinem Netz. Am Schwenkteil
         kosteten die Abfragen der Kollisionsprüfung in Python 25 Rechensekunden (2026-11-29)."""
-        if not len(von) or len(self.ecken) < KERN_AB_DREIECKE:
+        if not len(von) or len(self.ecken) < ab:
             return None
         from . import kern
 
@@ -412,8 +418,9 @@ class Netz:
         if not len(punkte):
             return np.full(0, self.zelle - self.toleranz)
         im_kern = self._kapseln_im_kern(
-            punkte, punkte, self.zelle, np.zeros(len(punkte)), np.zeros(len(punkte), dtype=bool)
-        )
+            punkte, punkte, self.zelle, np.zeros(len(punkte)), np.zeros(len(punkte), dtype=bool),
+            KERN_AB_DREIECKE,
+        )  # fmt: skip
         if im_kern is not None:
             return im_kern - self.toleranz
         teile = []

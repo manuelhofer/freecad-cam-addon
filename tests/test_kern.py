@@ -1321,6 +1321,120 @@ if kern.bereit():
         pruefe(fragen()["feld_ablegen"] is not None, f"nach {wie}: der Kern kommt nicht wieder")
     print("Aus ist aus: kein Dauerläufer antwortet nach dem Abschalten")
 
+
+# Die Schwellen der Einhängungen (P-2026-12-12-03, nachgemessen über den Dauerläufer): Kleine Fragen,
+# die bis 0.447.0 in Python blieben, gehen jetzt an den Kern – und was er dafür gibt, ist dasselbe
+# wie der Python-Weg (CAMADDON_KERN=aus).
+@contextlib.contextmanager
+def gezaehlt(name_z):
+    """Zählt die Aufrufe von kern.<name_z> (eine Liste, je Aufruf ein Eintrag)."""
+    echt_z, rufe_z = getattr(kern, name_z), []
+    setattr(kern, name_z, lambda *a, **k: rufe_z.append(1) or echt_z(*a, **k))
+    try:
+        yield rufe_z
+    finally:
+        setattr(kern, name_z, echt_z)
+
+
+if kern.bereit():
+    # Die Hüllfläche je Zeile ab KERN_AB_STELLEN, auch am kleinen Netz (ein Quader: 12 Dreiecke).
+    klein_netz = vh.vernetze(Part.makeBox(30, 20, 8), 0.05)
+    ys_s = -3.0 + 0.5 * np.arange(52) + 0.0137
+    pruefe(
+        len(ys_s) * 80 >= hf.KERN_AB_STELLEN > len(ys_s) * 30
+        and len(ys_s) * 80 * len(klein_netz.dreiecke) < hf.KERN_AB_ARBEIT,
+        "Schwellen: die Frage an die Hüllfläche liegt nicht zwischen alter und neuer Schwelle",
+    )
+    for name, (form, toleranz) in FORMEN.items():
+        with gezaehlt("huellflaeche") as rufe_s:
+            viele_s = hf._je_zeile(klein_netz, form, ys_s, -5.0071, 0.5, 80, True)
+            wenige_s = hf._je_zeile(klein_netz, form, ys_s, -5.0071, 0.5, 30, True)
+        pruefe(len(rufe_s) == 1, f"Schwellen {name}: Hüllfläche {len(rufe_s)}-mal im Kern statt 1")
+        py_s = hf.zeilen_stueck(klein_netz, form, ys_s, -5.0071, 0.5, 80, True)
+        da_s = (viele_s > hf.KEIN_TREFFER) & (py_s > hf.KEIN_TREFFER)
+        pruefe(
+            int(((viele_s > hf.KEIN_TREFFER) != (py_s > hf.KEIN_TREFFER)).sum()) <= 3,
+            f"Schwellen {name}: Hüllfläche am kleinen Netz trifft andere Stellen",
+        )
+        ab_s = float(np.abs(viele_s[da_s] - py_s[da_s]).max())
+        pruefe(ab_s <= max(toleranz, 1e-6), f"Schwellen {name}: Hüllfläche weicht {ab_s:.2e} ab")
+        pruefe(
+            np.array_equal(
+                wenige_s, hf.zeilen_stueck(klein_netz, form, ys_s, -5.0071, 0.5, 30, True)
+            ),
+            f"Schwellen {name}: die kleine Frage rechnet nicht wie Python",
+        )
+    # Die Hüllfläche je Stellung ab KERN_AB_STELLUNGEN.
+    phi_w = np.radians(np.arange(40) * 9.0)
+    q_w, a_w = np.linspace(-9.0, 9.0, 40) + 0.0137, np.linspace(2.0, 28.0, 40) + 0.0071
+    for anzahl_w, soll_w in ((vh.KERN_AB_STELLUNGEN - 1, 0), (vh.KERN_AB_STELLUNGEN, 1), (40, 1)):
+        with gezaehlt("huellflaeche_stellungen") as rufe_s:
+            k_w = vh.je_stellung(
+                klein_netz, (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), ff.kugel(3.0),
+                phi_w[:anzahl_w], q_w[:anzahl_w], a_w[:anzahl_w],
+            )  # fmt: skip
+        pruefe(len(rufe_s) == soll_w, f"Schwellen: {anzahl_w} Stellungen {len(rufe_s)}-mal im Kern")
+        with ohne_kern():
+            p_w = vh.je_stellung(
+                klein_netz, (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), ff.kugel(3.0),
+                phi_w[:anzahl_w], q_w[:anzahl_w], a_w[:anzahl_w],
+            )  # fmt: skip
+        pruefe(
+            np.array_equal(np.isfinite(k_w), np.isfinite(p_w))
+            and float(np.abs(k_w[np.isfinite(p_w)] - p_w[np.isfinite(p_w)]).max(initial=0.0))
+            <= 1e-6,
+            f"Schwellen: {anzahl_w} Stellungen im Kern anders als in Python",
+        )
+    # Der Abtrag: je kleiner das Feld, desto früher der Kern; nie über KERN_AB_TEILSCHRITTE.
+    q_klein, q_gross = rm.Quader(0, 20, 0, 20, 0, 10), rm.Quader(0, 400, 0, 400, 0, 10)
+    pruefe(
+        q_klein._kern_ab() == rm.KERN_AB_TEILSCHRITTE_MINDESTENS
+        and q_gross._kern_ab() == rm.KERN_AB_TEILSCHRITTE,
+        f"Schwellen: Quader ab {q_klein._kern_ab()} und {q_gross._kern_ab()} Teilschritten",
+    )
+    von_q = np.array([[2.0, 2.0 + 0.4 * k, 6.0] for k in range(40)])
+    nach_q = von_q + np.array([16.0, 0.0, 0.0])
+    kurz_q = np.array([[5.0, 5.0, 4.0]])  # ein kurzer Satz: bleibt in Python
+    with gezaehlt("abtragen") as rufe_s:
+        for _ in q_klein.fahre_stuecke_schritte(von_q, nach_q, ff.kugel(3.0), verteilt=False):
+            pass
+        for _ in q_klein.fahre_stuecke_schritte(
+            kurz_q, kurz_q + 2.0, ff.kugel(3.0), verteilt=False
+        ):
+            pass
+    pruefe(len(rufe_s) == 1, f"Schwellen: Abtrag am kleinen Feld {len(rufe_s)}-mal im Kern statt 1")
+    q_ohne = rm.Quader(0, 20, 0, 20, 0, 10)
+    with ohne_kern():
+        for _ in q_ohne.fahre_stuecke_schritte(von_q, nach_q, ff.kugel(3.0), verteilt=False):
+            pass
+        for _ in q_ohne.fahre_stuecke_schritte(kurz_q, kurz_q + 2.0, ff.kugel(3.0), verteilt=False):
+            pass
+    ab_q = float(np.abs(q_klein.h - q_ohne.h).max())
+    pruefe(ab_q < 1e-3, f"Schwellen: Abtrag am kleinen Feld weicht {ab_q:.4f} ab")
+    # Die Freiwege: das Feld im Kern, wenn die Bahn für seine Größe genug Sätze hat.
+    pruefe(
+        fw._feld_im_kern(q_klein, fw.KERN_AB_SAETZE) is not None
+        and fw._feld_im_kern(q_klein, fw.KERN_AB_SAETZE - 1) is None
+        and fw._feld_im_kern(q_gross, q_gross.h.size // fw.KERN_ZELLEN_JE_SATZ - 1) is None
+        and fw._feld_im_kern(q_gross, q_gross.h.size // fw.KERN_ZELLEN_JE_SATZ + 1) is not None,
+        "Schwellen: Freiwege legen das Feld nicht nach Sätzen je Zelle ab",
+    )
+    # Halter gegen das Netz: kapseln() schon am Quader im Kern, abstand() erst ab 2000 Dreiecken.
+    klein_ab = na.Netz(Part.makeBox(30, 20, 8), 0.05)
+    von_k = np.array([[-5.0 + 4.0 * k, 3.0 + k, 9.0 + 0.3 * k] for k in range(10)])
+    nach_k = von_k + np.array([0.0, 0.0, 20.0])
+    with gezaehlt("kapsel_abstaende_abgelegt") as rufe_s:
+        k_k = klein_ab.kapseln(von_k, nach_k, 12.0, np.full(10, 2.0), np.zeros(10, dtype=bool))
+        k_p = klein_ab.abstand(von_k)
+    pruefe(len(rufe_s) == 1, f"Schwellen: Kapseln am Quader {len(rufe_s)}-mal im Kern statt 1")
+    with ohne_kern():
+        p_k = klein_ab.kapseln(von_k, nach_k, 12.0, np.full(10, 2.0), np.zeros(10, dtype=bool))
+        p_p = klein_ab.abstand(von_k)
+    ab_k = float(np.abs(k_k - p_k).max())
+    pruefe(ab_k < 1e-9, f"Schwellen: Kapseln am Quader weichen {ab_k:.2e} ab")
+    pruefe(np.array_equal(k_p, p_p), "Schwellen: abstand() am Quader rechnet nicht in Python")
+    print("Schwellen: kleine Fragen gehen an den Kern und geben dasselbe wie Python")
+
 # Lässt sich das Programm nicht starten (keine ausführbare Datei, sofort beendet – etwa von einem
 # Virenscanner gesperrt), meldet sich der Kern für die Sitzung ab: bereit() ist danach falsch
 # (die Aufrufer verteilen dann wieder auf die Nebenrechner, statt alles in einem Prozess in

@@ -431,6 +431,17 @@ STUECKE_JE_ARBEITER = 6
 # kostet sein Start (rund 10 ms) mehr, als er spart. Gemessen am Geist (68 242 Dreiecke, 647 592
 # Stellen): Schaft Ø 12 0,11 s statt 5,43 s mit 24 Nebenrechnern, Torus 0,29 statt 7,46 s.
 KERN_AB_ARBEIT = 2_000_000
+# … und schon ab so vielen Stellen (Zeilen × Stellen je Zeile), gleich wie klein das Netz ist. Die
+# Schwelle darüber stammt aus der Zeit, als jede Frage ein Programmstart war (~10 ms); über den
+# Dauerläufer kostet der Weg zum Kern 0,03 ms, dazu das Netz hin (0,13 µs je Dreieck). Gemessen
+# 2026-12-11 (24 Kerne und auf 6 begrenzt gleich): Was Python kostet, wächst mit Stellen ×
+# Dreiecken, was der Kern kostet, mit Stellen + Dreiecken – der Schnittpunkt liegt deshalb bei
+# einer Zahl von Stellen, nicht bei einer Arbeit: Schaft und Torus ab etwa 200, Kugel ab etwa 500
+# Stellen (an 71 442 Dreiecken; an kleinen Netzen früher). Ab 2000 Stellen ist der Kern an jedem
+# gemessenen Netz (50 … 71 442 Dreiecke) 3- bis 50-mal schneller – an kleinen Netzen blieben
+# solche Fragen bisher in Python (242 Dreiecke, 60 × 120 Stellen: 10 ms statt 0,4 ms; in
+# test_raeumen 19 Fragen, zusammen 1,0 s).
+KERN_AB_STELLEN = 2000
 # hoehen() im Kern ab so vielen Dreiecken und Zellen (darunter kostet sein Start mehr).
 KERN_AB_DREIECKE = 1000
 KERN_AB_ZELLEN = 10_000
@@ -439,7 +450,8 @@ KERN_AB_ZELLEN = 10_000
 def _je_zeile(netz, form, v_werte, u0, schritt, anzahl, laengs_x):
     """je_zeile() ohne Zwischenspeicher – im Rechenkern (kern.py: ein Prozess, alle Kerne), wenn
     es sich lohnt und er da ist; sonst auf den Nebenrechnern, sonst hier."""
-    if len(v_werte) * anzahl * len(netz.dreiecke) >= KERN_AB_ARBEIT and kern.an():
+    stellen = len(v_werte) * anzahl
+    if (stellen >= KERN_AB_STELLEN or stellen * len(netz.dreiecke) >= KERN_AB_ARBEIT) and kern.an():
         ergebnis = kern.huellflaeche(netz, form, v_werte, u0, schritt, anzahl, laengs_x)
         if ergebnis is not None:
             return ergebnis

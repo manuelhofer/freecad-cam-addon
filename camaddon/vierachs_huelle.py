@@ -462,7 +462,7 @@ def _raster_im_kern(netz, laengs, radial, form, phi, q, a_anfang, schritt, anzah
     So rechnen schaftfraeser, je_winkel und je_versatz – dieselbe Frage wie je_stellung, nur auf
     einem Raster. None, wenn der Kern aus ist, fehlt oder scheitert, oder bei zu wenig Arbeit."""
     spalten = len(phi)
-    if spalten * int(anzahl) * len(netz.dreiecke) < KERN_AB_ARBEIT:
+    if spalten * int(anzahl) * len(netz.dreiecke) < KERN_AB_ARBEIT_RASTER:
         return None
     k = np.arange(int(anzahl), dtype=float)[:, None]
     a = np.asarray(a_anfang, dtype=float)[None, :] + k * float(schritt)
@@ -476,6 +476,21 @@ def _raster_im_kern(netz, laengs, radial, form, phi, q, a_anfang, schritt, anzah
 # Dreiecke) – darunter kostet sein Start mehr, als er spart. Am Geist war je_stellung der größte
 # Posten der Schrupp-Vorschau (2052 von 3100 CPU-Sekunden, gemessen 2026-10-25).
 KERN_AB_ARBEIT = 500_000
+# … und schon ab so vielen Stellungen, gleich wie klein das Netz ist: Die Schwelle darüber stammt
+# aus der Zeit, als jede Frage ein Programmstart war (~10 ms). Über den Dauerläufer liegt das Netz
+# schon im Kern, eine Frage kostet 0,05 ms und seinen Fingerabdruck (0,02 ms je 1000 Dreiecke).
+# Gemessen 2026-12-11 (24 Kerne und auf 6 begrenzt gleich; Schaft, Kugel, Torus; 50 … 71 442
+# Dreiecke): Python gewinnt nur bei 1 bis 4 Stellungen an großen Netzen; ab 16 Stellungen ist der
+# Kern überall schneller (1,6- bis 15-mal, bei vielen Richtungen bis 1400-mal). In
+# test_vierachs_bahn rechneten 129 solche Fragen 1,4 s in Python.
+KERN_AB_STELLUNGEN = 16
+# Die Hüllflächen auf einem Raster (schaftfraeser, je_winkel, je_versatz über _raster_im_kern) ab so
+# viel Arbeit (Stellen × Dreiecke): Python rechnet sie Winkel für Winkel und sieht je Winkel das
+# ganze Netz an (71 442 Dreiecke, 10 Stellen: 19 ms; der Kern 1,8 ms). Gemessen wie oben: Der Kern
+# ist schon bei 500 schneller, ab etwa 40 000 überall mindestens 2,6-mal; die Schwelle liegt mit
+# Abstand darüber (ein Aufruf des Kerns kann unter Windows teurer sein). In test_vierachs_bahn
+# rechneten 47 Fragen zwischen 65 000 und 500 000 in Python 2,0 s.
+KERN_AB_ARBEIT_RASTER = 50_000
 
 
 def _je_stellung_im_kern(netz, laengs, radial, form, phi, q, a):
@@ -502,7 +517,7 @@ def je_stellung(netz, laengs, radial, form, phi, q, a):
     phi = np.asarray(phi, dtype=float)
     q = np.asarray(q, dtype=float)
     a = np.asarray(a, dtype=float)
-    if len(a) * len(netz.dreiecke) >= KERN_AB_ARBEIT:
+    if len(a) >= KERN_AB_STELLUNGEN or len(a) * len(netz.dreiecke) >= KERN_AB_ARBEIT:
         ergebnis = _je_stellung_im_kern(netz, laengs, radial, form, phi, q, a)
         if ergebnis is not None:
             return ergebnis
