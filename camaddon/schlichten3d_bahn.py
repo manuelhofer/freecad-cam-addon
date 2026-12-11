@@ -2445,6 +2445,12 @@ def _genau_vorrechnen(raster, kurven, stufe=STUFE):
 
 # Stellen: ab so vielen rechnen die Nebenrechner die genauen Höhen (_Genau.vorrechnen).
 GENAU_VERTEILT_AB = 64
+# Stellen: ab so vielen rechnet der Rechenkern die genauen Höhen in einer Frage (_Genau._im_kern,
+# Rechnung 11/12 am ganzen Netz im Dauerläufer) statt Stelle für Stelle in Python gegen ein
+# Teilnetz (_an, rund 135 µs je Stelle und Netz). Wie vierachs_huelle.KERN_AB_STELLUNGEN: Darunter
+# gewinnt Python an großen Netzen, und kleine Fragen (die Runde auf dem Teilboden fragt je 4
+# Stellen) bleiben damit Bit für Bit wie bisher.
+KERN_AB_STELLEN_GENAU = 16
 
 
 def genau_stueck(netz_alle, netz_rest, form, aufmass, x, y):
@@ -2467,6 +2473,7 @@ class _Genau:
         self.form = form
         self.aufmass = aufmass
         self._gerechnet = {}  # (x, y) → Höhe (vorrechnen)
+        self._fuer_kern = {}  # Nummer des Netzes → Netz nur mit benutzten Punkten (_im_kern)
 
     def hoehen(self, x, y):
         """Die genauen Höhen an (x, y) – vorgerechnete nachgeschlagen, die anderen gerechnet."""
@@ -2494,7 +2501,9 @@ class _Genau:
             return
         xa = np.array([st[0] for st in stellen])
         ya = np.array([st[1] for st in stellen])
-        werte = self._verteilt(xa, ya) if len(stellen) >= GENAU_VERTEILT_AB else None
+        werte = None
+        if len(stellen) >= GENAU_VERTEILT_AB and not self._kern_lohnt(len(stellen)):
+            werte = self._verteilt(xa, ya)
         if werte is None:
             werte = self._rechnen(xa, ya)
         self._gerechnet.update(zip(stellen, werte.tolist(), strict=True))
@@ -2505,8 +2514,49 @@ class _Genau:
         nichts trifft. Ab GENAU_VERTEILT_AB Stellen in Stücken auf den Nebenrechnern."""
         x = np.atleast_1d(np.asarray(x, dtype=float))
         y = np.atleast_1d(np.asarray(y, dtype=float))
-        werte = self._verteilt(x, y, "ganz_stueck") if len(x) >= GENAU_VERTEILT_AB else None
+        werte = None
+        if len(x) >= GENAU_VERTEILT_AB and not self._kern_lohnt(len(x)):
+            werte = self._verteilt(x, y, "ganz_stueck")
         return werte if werte is not None else self._ganz(x, y)
+
+    @staticmethod
+    def _kern_lohnt(stellen):
+        """Rechnet der Rechenkern eine Frage mit so vielen Stellen (dann nicht erst verteilen)?"""
+        from . import kern
+
+        return stellen >= KERN_AB_STELLEN_GENAU and kern.bereit()
+
+    def _im_kern(self, nummer, x, y):
+        """Die Spitze an allen Stellen (x, y) gegen das Netz `nummer` (0: alle, 1: Rest) in einer
+        Frage an den Rechenkern – was _an je Stelle rechnet (dort gegen die Dreiecke im Umkreis,
+        hier gegen das ganze Netz: dieselben Dreiecke bestimmen die Höhe). None unter
+        KERN_AB_STELLEN_GENAU, ohne Kern oder wenn er scheitert – dann rechnet der Aufrufer
+        Stelle für Stelle. Gleich bis auf die Rechengenauigkeit (test_kern), nicht Bit für Bit:
+        wie die Hüllfläche des Rasters."""
+        from . import hoehenfeld as hf
+
+        if not self._kern_lohnt(len(x)):
+            return None
+        netz = self._fuer_kern.get(nummer)
+        if netz is None:
+            # Der Kern rechnet auch gegen Punkte, die kein Dreieck braucht (_an nicht: es nimmt
+            # nur die Punkte seiner Dreiecke) – ein solcher Punkt höbe die Spitze.
+            netz = self.netze[nummer][0]
+            benutzt, neu = np.unique(netz.dreiecke, return_inverse=True)
+            if len(benutzt) != len(netz.punkte):
+                netz = vh.Netz(
+                    netz.punkte[benutzt], neu.reshape(netz.dreiecke.shape), netz.toleranz
+                )
+            self._fuer_kern[nummer] = netz
+        if not len(netz.dreiecke):
+            return np.full(len(x), hf.KEIN_TREFFER)
+        # Längs y, die Höhe z, quer x – wie ringgrenze.Nachrechner.hoehe.
+        roh = vh._je_stellung_im_kern(
+            netz, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), self.form, np.zeros(len(x)), x, y
+        )
+        if roh is None or len(roh) != len(x):
+            return None
+        return np.where(np.isfinite(roh), roh, hf.KEIN_TREFFER)
 
     def _verteilt(self, x, y, funktion="genau_stueck"):
         """Die Stellen in Stücken auf den Nebenrechnern – None ohne sie."""
@@ -2540,7 +2590,15 @@ class _Genau:
         """Die genauen Höhen an (x, y), Stelle für Stelle."""
         from . import hoehenfeld as hf
 
+        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
         ergebnis = np.full(len(x), np.nan)
+        alle = self._im_kern(0, x, y)
+        rest = None if alle is None else self._im_kern(1, x, y)
+        if rest is not None:
+            # Dieselbe Entscheidung wie unten, für alle Stellen zugleich.
+            gilt = np.isfinite(alle) & (alle > hf.KEIN_TREFFER) & (alle > rest + MASKE)
+            ergebnis[gilt] = alle[gilt] + self.aufmass
+            return ergebnis
         for k, (px, py) in enumerate(zip(x, y, strict=True)):
             alle, rest = (self._an(netz, kaesten, px, py) for netz, kaesten in self.netze)
             if np.isfinite(alle) and alle > hf.KEIN_TREFFER and alle > rest + MASKE:
@@ -2552,7 +2610,12 @@ class _Genau:
         from . import hoehenfeld as hf
 
         netz, kaesten = self.netze[0]
-        werte = np.array([self._an(netz, kaesten, px, py) for px, py in zip(x, y, strict=True)])
+        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+        werte = self._im_kern(0, x, y)
+        if werte is None:
+            werte = np.array(
+                [self._an(netz, kaesten, px, py) for px, py in zip(x, y, strict=True)]
+            )
         werte = np.where(np.isfinite(werte) & (werte > hf.KEIN_TREFFER), werte, -np.inf)
         return werte + self.aufmass
 

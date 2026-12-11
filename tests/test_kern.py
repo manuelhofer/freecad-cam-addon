@@ -1535,6 +1535,93 @@ if kern.bereit():
     print("Rechnung 26: ungeschnitten und die Sammelfrage der Eingangssuche wie in Python")
 
 
+# Die genauen Höhen des 3D-Schlichtens (schlichten3d_bahn._Genau._rechnen, _ganz) als Sammelfrage
+# an Rechnung 11/12 statt Stelle für Stelle in Python (_an, P-2026-12-12-04): gleich bis auf die
+# Rechengenauigkeit, dieselben Stellen ohne Wert; kleine Fragen und alles ohne Kern wie bisher.
+if kern.bereit():
+    zufall_g = np.random.default_rng(28)
+    x_g = zufall_g.uniform(-4.0, 64.0, 700) + 0.0137
+    y_g = zufall_g.uniform(-4.0, 44.0, 700) + 0.0071
+    echt_an = s3d._Genau._an
+    gerufen_g = []
+    s3d._Genau._an = lambda self, *a: gerufen_g.append(1) or echt_an(self, *a)
+    try:
+        for tief_g in (0.0, -17.3):  # auch mit einem Netz, das unter 0 reicht
+            punkte_g = netz.punkte + np.array([0.0, 0.0, tief_g])
+            alle_g = vh.Netz(punkte_g, netz.dreiecke, netz.toleranz)
+            ecken_g = punkte_g[netz.dreiecke]
+            kuppe_g = (ecken_g[:, :, 2].max(axis=1) > 10.01 + tief_g) & (
+                ecken_g[:, :, 0].max(axis=1) < 33.0
+            )
+            # Der Rest behält hier alle Punkte, auch die nur der Kuppe: Die zählen nicht mit.
+            rest_g = vh.Netz(punkte_g, netz.dreiecke[~kuppe_g], netz.toleranz)
+            pruefe(50 < int(kuppe_g.sum()) < len(kuppe_g) - 50, "Genau: die Kuppe fehlt im Netz")
+            for name, (form, toleranz) in FORMEN.items():
+                name_g = f"Genau {name}{' unter 0' if tief_g else ''}"
+                genau_g = s3d._Genau(alle_g, rest_g, form, 0.3)
+                gerufen_g.clear()
+                mit_g = genau_g._rechnen(x_g, y_g)
+                ganz_mit_g = genau_g._ganz(x_g, y_g)
+                pruefe(not gerufen_g, f"{name_g}: {len(gerufen_g)} Stellen einzeln trotz Kern")
+                klein_mit_g = genau_g._rechnen(x_g[:5], y_g[:5]), genau_g._ganz(x_g[:5], y_g[:5])
+                pruefe(len(gerufen_g) == 15, f"{name_g}: die kleine Frage ging an den Kern")
+                with ohne_kern():
+                    ohne_g = genau_g._rechnen(x_g, y_g)
+                    ganz_ohne_g = genau_g._ganz(x_g, y_g)
+                    klein_ohne_g = (
+                        genau_g._rechnen(x_g[:5], y_g[:5]),
+                        genau_g._ganz(x_g[:5], y_g[:5]),
+                    )
+                pruefe(
+                    all(
+                        a.tobytes() == b.tobytes()
+                        for a, b in zip(klein_mit_g, klein_ohne_g, strict=True)
+                    ),
+                    f"{name_g}: die kleine Frage rechnet mit Kern anders",
+                )
+                for was_g, k_g, p_g in (
+                    ("gewählt", mit_g, ohne_g),
+                    ("ganz", ganz_mit_g, ganz_ohne_g),
+                ):
+                    anders_g = int((np.isfinite(k_g) != np.isfinite(p_g)).sum())
+                    nur_python = int((~np.isfinite(k_g) & np.isfinite(p_g)).sum())
+                    beide_g = np.isfinite(k_g) & np.isfinite(p_g)
+                    pruefe(
+                        anders_g <= 2, f"{name_g} {was_g}: {anders_g} Stellen mit anderem Treffer"
+                    )
+                    pruefe(
+                        was_g != "ganz" or nur_python == 0,
+                        f"{name_g} {was_g}: {nur_python} Treffer nur in Python",
+                    )
+                    pruefe(
+                        int(beide_g.sum()) > (40 if was_g == "gewählt" else 400),
+                        f"{name_g} {was_g}: nur {int(beide_g.sum())} Treffer",
+                    )
+                    ab_g = float(np.abs(k_g[beide_g] - p_g[beide_g]).max())
+                    pruefe(
+                        ab_g <= max(toleranz, 1e-6),
+                        f"{name_g} {was_g}: Kern {ab_g * 1000:.2f} µm anders",
+                    )
+                    print(
+                        f"{name_g} {was_g}: Kern gegen Python {ab_g:.3g} mm,"
+                        f" {int(beide_g.sum())} Treffer, {anders_g} anders"
+                    )
+        # Ein Rest ohne Dreiecke (alles gewählt) ist kein Fehler.
+        leer_g = vh.Netz(netz.punkte, netz.dreiecke[:0], netz.toleranz)
+        nur_g = s3d._Genau(netz, leer_g, ff.kugel(3.0), 0.0)
+        mit_g = nur_g._rechnen(x_g, y_g)
+        with ohne_kern():
+            ohne_g = nur_g._rechnen(x_g, y_g)
+        pruefe(
+            np.array_equal(np.isfinite(mit_g), np.isfinite(ohne_g))
+            and float(np.nanmax(np.abs(mit_g - ohne_g))) <= 5e-3,
+            "Genau ohne Rest: Kern anders als Python",
+        )
+    finally:
+        s3d._Genau._an = echt_an
+    print("Genaue Höhen des 3D-Schlichtens: Sammelfrage an den Kern wie Stelle für Stelle")
+
+
 # Die Wege der Eingangssuche für viele Stellen auf einmal (P-2026-12-12-04: _Lage._wege_gesammelt,
 # kontur_bahn._anfahrt_kandidaten_viele in numpy) – Byte für Byte wie Weg für Weg
 # (_anfahrt_kandidaten, _seitlich_kandidaten). Braucht keinen Kern.
