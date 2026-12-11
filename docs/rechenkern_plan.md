@@ -75,7 +75,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_STELLUNGEN` Stellungen oder `KERN_AB_ARBEIT` Stellungen × Dreiecken; die Raster (`_raster_im_kern`) ab `KERN_AB_ARBEIT_RASTER` |
 | Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern`; `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
-| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14); seit P-2026-12-12-01: `raeumen_bahn._last_auswerten` (Rechnung 25, ab `KERN_AB_LASTSTUECKE`), und `ringgrenze.Nachrechner.hoehe` fragt den Kern schon ab `ringgrenze.KERN_AB_ARBEIT` (20 000 statt 500 000) |
+| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14); seit P-2026-12-12-01: `raeumen_bahn._last_auswerten` (Rechnung 25, ab `KERN_AB_LASTSTUECKE`), und `ringgrenze.Nachrechner.hoehe` fragt den Kern schon ab `ringgrenze.KERN_AB_ARBEIT` (20 000 statt 500 000; seit P-2026-12-12-04: jede Frage); seit P-2026-12-12-04: `schlichten3d_bahn._Genau._rechnen`/`_ganz` (Rechnung 11/12, ab `KERN_AB_STELLEN_GENAU`) |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
 | Ausliefern | `scripts/kern_ausliefern.sh` | Programme aus dem GitHub-Lauf ins Addon legen (Abschnitt 5) |
@@ -204,6 +204,56 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 
 ## 7. Was als Nächstes in den Kern soll
 
+**Nachtrag 2026-12-11 (P-2026-12-12-04): drei Schleifen je Stelle weniger – ohne neue Rechnung im
+Kern.** Die drei Posten, die der Nachtrag darunter übrig ließ. Skripte und Protokolle:
+`wip/rust27_skripte/` (`eingang.py`, `an.py`, `grenze.py`, `grenze_doppelt.py`), `wip/rust27_logs/`.
+- **Wege der Eingangssuche in numpy** (`raeumen_bahn._Lage._wege_gesammelt`,
+  `kontur_bahn._anfahrt_kandidaten_viele`, `_einheit_viele`, `_linspace_viele`): alle Wege der
+  Stellen einer Frage auf einmal statt je Stelle bis zu acht in Python. **Bit für Bit gleich** – und
+  das hängt an drei Dingen: (1) die Länge je Stelle rechnet weiter `math.hypot` (numpys `hypot` ist
+  eine andere Funktion); (2) `np.linspace` mit Feldern rechnet anders als je Paar, sobald irgendeine
+  Schrittweite 0 ist (dann für alle „Nummer ÷ Teile × Spanne“) – deshalb je Paar nachgebaut;
+  (3) dieselbe Reihenfolge der Rechenschritte. test_kern vergleicht 24 602 Wege (375 449 Stellen)
+  Byte für Byte mit `_anfahrt_kandidaten`/`_seitlich_kandidaten`; dazu vergleicht
+  `_eingang_gesammelt` beim ersten Gebrauch je Prozess die echten Wege (`_wege_gleich`) und bleibt
+  sonst bei Weg für Weg (`_wege_einzeln`) – falls eine andere numpy-Fassung anders rundet. Jede
+  Eingangssuche von vier Prüfdateien doppelt gerechnet (848 Suchen, 89 525 Stellen): keine andere
+  Stelle. Die Suche selbst (ein Prozess): test_schruppen3d 7,8 → 1,7 s, test_materialstand
+  1,4 → 0,3 s, test_raeumen 0,8 → 0,3 s, test_testteil 0,17 → 0,02 s.
+- **Genaue Höhen des 3D-Schlichtens** (`schlichten3d_bahn._Genau`): Warum die Stellen einzeln
+  kamen – sie kamen gar nicht einzeln an. `vorrechnen` und `ganz` fragen gesammelt (in
+  test_schlichten3d 31 Fragen mit 256 … 4096 Stellen, zusammen 60 739 Stellen), und die Stellen
+  hängen nicht voneinander ab; einzeln war nur die Schleife darunter (`_an`: je Stelle ein Teilnetz
+  aus den Dreiecken im Umkreis und ein Aufruf von `hoehenfeld._je_zeile` mit einer Stelle, 135 µs je
+  Stelle und Netz; in einem Prozess 16,5 s, sonst verteilt auf die Nebenrechner). Jetzt ab
+  `KERN_AB_STELLEN_GENAU` (16) je Netz eine Frage an Rechnung 11/12 (das ganze Netz im
+  Dauerläufer, wie `ringgrenze.Nachrechner.hoehe`); erst der Kern, dann die Nebenrechner, dann die
+  Schleife. Nicht Bit für Bit: gleich bis 1,4e-5 mm (Kugel; Schaft 2,6e-9), dieselben Stellen ohne
+  Wert (test_kern, auch mit einem Netz unter 0). **Stolperstein dabei: Der Kern rechnet auch gegen
+  Punkte, die kein Dreieck braucht** (wie die Hüllfläche in Python, `netze_ohne`), `_an` nahm nur
+  die Punkte seiner Dreiecke – an einem Rest-Netz mit den Punkten der abgewählten Flächen
+  entschieden 24 von 700 Stellen anders. `_im_kern` gibt deshalb nur benutzte Punkte hin.
+- **Grenze des Räumens** (`ringgrenze.KERN_AB_ARBEIT` 20 000 → 1): Die Fragen mit 1 … 8 Stellen
+  hängen voneinander ab (jede entscheidet, ob die nächste gestellt wird) – sammeln ginge nur auf
+  Verdacht. Es braucht es nicht: Gemessen kostet eine solche Frage in Python 1,5 … 1,9 ms, im Kern
+  0,3 ms (test_schruppen3d, ein Prozess: 1928 Fragen, 3,1 → 0,6 s). Doppelt gerechnet an vier
+  Prüfdateien (2831 kleine Fragen): Höhen gleich bis 1,2e-6 mm, keine Entscheidung von
+  `Grenze.erlaubt_an` anders.
+- **Ganze Prüfungen** (Sekunden, vorher → nachher; die Streuung von Lauf zu Lauf liegt bei ±1,5 s):
+  alle Kerne / auf sechs begrenzt (`taskset -c 0-5`): test_schlichten3d 49,5 → 39,8 / 47,6 → 40,0;
+  test_schruppen3d 33,9 → 29,8 / 37,5 → 34,6; test_materialstand 19,6 → 19,1 / 21,9 → 20,9;
+  test_raeumen 29,7 → 31,0 (ein zweiter Lauf: 27,7) / 29,2 → 29,0; test_testteil 16,0 → 17,7 (ein
+  zweiter Lauf: 15,8) / 16,5 → 16,3. Mit dem beiliegenden Kern (kennt Rechnung 26 nicht):
+  test_schlichten3d 39,5, test_schruppen3d 38,6. Ohne Kern unverändert (test_schlichten3d 61 s).
+  Grün mit neuem und mit beiliegendem Kern: test_kern, test_goldene_bahnen, test_testteil,
+  test_raeumen, test_schruppen3d, test_materialstand, test_schlichten3d, test_schlicht_anlauf,
+  test_kontur, test_planfraesen, test_pruefstand; keine Referenz neu geschrieben.
+- **Nicht gemacht:** `pruefstand.messen` als Sammelfrage (nur Prüfungen). **Was als Nächstes lohnt**
+  (gemessen in einem Prozess, test_schruppen3d 51 s): `ringgrenze._verfeinern` – 4300 Fragen mit je
+  rund 300 Stellen an den Kern, 5,2 s (1,2 ms je Frage). Noch nicht gemessen, wie viel davon das
+  Rechnen ist und wie viel der Weg (Teilnetz `_ueber` drehen, Fingerabdruck, ablegen) – erst das
+  messen.
+
 **Nachtrag 2026-12-11 (P-2026-12-12-03): Rechnung 26, die Eingangssuche als Sammelfrage.** Punkt 1 der
 Liste unten (`_Lage.frei` mit `ungeschnitten`/`bei`). Wo die Fragen herkommen: fast alle aus
 `_eingang_irgendwo` – ein ganzer Ring, an dessen Anfang kein Eingang passt, probiert an jeder Stelle im
@@ -268,7 +318,7 @@ etwa halb so schnell; kein Schnittpunkt verschiebt sich dadurch nennenswert.
 | `hoehenfeld.hoehen` (3) | 1000 Dreiecke und 10 000 Zellen | bleibt | 10 000 Zellen (6 Kerne) bis 90 000 (24 Fäden: der Kern verteilt zu früh) |
 | `bogenfit` (22) | 16 Punkte | bleibt | 4 Punkte |
 | `raeumen_bahn.KERN_AB_KNOTEN` (17, 18, 20), `schlichten3d_bahn.KERN_AB_ZELLEN` (19) | 400 | bleibt | Kern schon ab 36 Knoten 2,5- bis 100-mal schneller – in den zehn Prüfdateien lag aber keine einzige Frage unter 400; ohne Wirkung kein Grund, an den nicht bitgleichen Rechnungen zu drehen |
-| `raeumen_bahn.KERN_AB_LASTSTUECKE` (25), `ringgrenze.KERN_AB_ARBEIT`, `rundgewinde.KERN_AB_FLAECHEN` | 200 / 20 000 / 2000 | bleibt | am 2026-12-11 gemessen bzw. keine Frage der Leitung (gegen OpenCascade) |
+| `raeumen_bahn.KERN_AB_LASTSTUECKE` (25), `ringgrenze.KERN_AB_ARBEIT`, `rundgewinde.KERN_AB_FLAECHEN` | 200 / 20 000 / 2000 | bleibt (`ringgrenze.KERN_AB_ARBEIT` seit P-2026-12-12-04: 1, siehe Nachtrag oben) | am 2026-12-11 gemessen bzw. keine Frage der Leitung (gegen OpenCascade) |
 
 Wirkung an ganzen Prüfungen (Sekunden, vorher → nachher, alle Kerne / auf sechs begrenzt):
 test_vierachs_bahn 10,9 → 8,1 / 12,2 → 9,5; test_raeumen 31,4 → 29,8 / 31,3 → 29,7; test_testteil,

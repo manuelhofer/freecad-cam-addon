@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-04 Schneller rechnen ohne neue Kern-Rechnung: Eingangswege in numpy, 3D-Schlichten und Grenze als Fragen an den Kern (0.449.0)
+
+- Fortsetzung von P-2026-12-12-03; kein Rust-Quelltext geändert, kein neuer Kern-Bau.
+- **Eingangssuche des Räumens:** Die Wege vieler Ringstellen entstehen auf einmal in numpy (`_Lage._wege_gesammelt`, `kontur_bahn._anfahrt_kandidaten_viele`), bitgleich zum alten Bau (`math.hypot` behalten, `np.linspace` je Paar nachgebaut). Sicherung: Beim ersten Gebrauch je Prozess werden die echten Wege Byte für Byte verglichen; weicht eine numpy-Fassung ab, bleibt es beim alten Weg. Beleg: test_kern vergleicht 24 602 Wege / 375 449 Stellen; 848 Suchen an 89 525 Stellen doppelt gerechnet, keine andere Stelle. Suche in test_schruppen3d 7,8 → 1,7 s.
+- **3D-Schlichten, genaue Höhen:** Die Stellen kamen schon gesammelt an, einzeln war nur die Schleife in `_rechnen`/`_ganz`. Ab 16 Stellen jetzt je Netz eine Frage an Rechnung 11/12 (Kern, sonst Nebenrechner, sonst Schleife). Nicht bitgleich: gleich bis 1,4e-5 mm (Kugel), dieselben Stellen ohne Wert. Der Kern bekommt nur benutzte Netzpunkte (sonst entschieden an einem Rest-Netz 24 von 700 Stellen anders – vom neuen Test gefunden). test_schlichten3d 49,5 → 39,8 s (6 Kerne 47,6 → 40,0 s).
+- **Grenze des Räumens:** Die Fragen mit 1–8 Stellen hängen voneinander ab, Sammeln ginge nur auf Verdacht; stattdessen `ringgrenze.KERN_AB_ARBEIT` 20 000 → 1 (Python 1,5–1,9 ms je Frage, Kern 0,3 ms). 2831 kleine Fragen doppelt gerechnet: Höhen gleich bis 1,2e-6 mm, keine Entscheidung anders.
+- Geprüft im Wochen-Build 27.1 dev, keine Referenz neu geschrieben. Helfer, mit neuem und altem Kern: test_kern, test_goldene_bahnen, test_testteil, test_raeumen, test_schruppen3d, test_materialstand, test_schlichten3d, test_schlicht_anlauf, test_kontur, test_planfraesen, test_pruefstand. Nach dem Zusammenführen mit dem ausgelieferten Kern (26 Rechnungen): test_kern, test_schlichten3d (39 s), test_goldene_bahnen, test_schruppen3d (31 s; vor dieser Nacht 54 s), test_restschlichten, test_bleistift, test_testteil – grün. Nicht geprüft: Windows, der Fall „Kern scheitert an der Sammelfrage → Nebenrechner“, black/ruff (auf dem Rechner nicht installiert).
+- Was als Nächstes lohnt: `ringgrenze._verfeinern` (4300 Fragen, 5,2 s in test_schruppen3d – erst messen, was davon Rechnen ist); `pruefstand.messen` als Sammelfrage (nur Prüfungen).
+
 ## P-2026-12-12-06 Simultan-Folge: Referenz ohne Kern nachgezogen
 
 - `test_simultan_folge` war mit `CAMADDON_KERN=aus` rot (nc_sha256). Programm alt (62b698ba, Wochen-Build 26.11., dort grün) gegen heute verglichen: 5106 → 5110 Zeilen, keine Koordinate, kein Achswinkel, kein Vorschub geändert, `nc_saetze` bleibt 5064. Zwei Ursachen, je durch einen Lauf davor und danach belegt: `G0 Z21` nach dem Wechsel hinter statt vor `G0 X Y` (9eeb2fd9, P-2026-12-09-01, Issue 6) und je Bearbeitung `M8`/`M9` (7fdbbdc8, P-2026-12-09-07). Der Wochen-Build ist keine Ursache. Referenz neu geschrieben; grün ohne und mit Kern.

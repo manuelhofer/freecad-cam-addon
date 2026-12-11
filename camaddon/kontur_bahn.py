@@ -2182,6 +2182,62 @@ def _anfahrt_kandidaten(p, t, r_ein, gerade, hinein, frei_rechts=False):
         yield np.array(xs + bogen_x), np.array(ys + bogen_y), (b, a, c, durch, r_e, lang)
 
 
+def _einheit_viele(dx, dy):
+    """_einheit für viele Richtungen auf einmal – dieselben Zahlen: die Länge je Stelle mit
+    math.hypot (numpys hypot ist eine andere Funktion und rundet nicht überall gleich), das
+    Teilen in numpy."""
+    dx, dy = np.asarray(dx, dtype=float), np.asarray(dy, dtype=float)
+    laenge = np.array(list(map(math.hypot, dx.ravel().tolist(), dy.ravel().tolist())))
+    laenge = laenge.reshape(dx.shape)
+    gut = laenge > 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(gut, dx / laenge, 1.0), np.where(gut, dy / laenge, 0.0)
+
+
+def _linspace_viele(von, nach, anzahl):
+    """np.linspace(von[k], nach[k], anzahl) für viele Paare auf einmal, je Zeile eines – dieselben
+    Zahlen wie numpy sie je Paar rechnet (Schrittweite mal Nummer plus Anfang, das Ende gesetzt;
+    wo die Schrittweite 0 ist, Nummer durch Teile mal Spanne). np.linspace mit Feldern rechnet
+    anders, sobald irgendeine Schrittweite 0 ist – deshalb hier je Paar entschieden."""
+    teile = anzahl - 1
+    nummer = np.arange(0, anzahl, dtype=float)[None, :]
+    spanne = (nach - von)[:, None]
+    weite = spanne / teile
+    werte = np.where(weite == 0, (nummer / teile) * spanne, nummer * weite) + von[:, None]
+    werte[:, -1] = nach
+    return werte
+
+
+def _anfahrt_kandidaten_viele(px, py, tx, ty, r_ein, gerade, hinein, frei_rechts=False):
+    """Die Wege von _anfahrt_kandidaten für viele Punkte (px, py) mit den Richtungen (tx, ty) auf
+    einmal: je Weg, den _anfahrt_kandidaten gibt, ein Paar (x, y) von Feldern (Punkte, 14) – Zeile
+    k ist der Weg am Punkt k. Bit für Bit dieselben Zahlen (dieselben Formeln in derselben
+    Reihenfolge; test_kern vergleicht sie): für die Suche nach einem Eingang auf einem ganzen
+    Ring, die je Stelle rund 110 µs mit dem Bauen dieser Wege verbrachte."""
+    rx, ry = (ty, -tx) if frei_rechts else (-ty, tx)
+    richtung = -1.0 if hinein else 1.0
+    anteil = np.linspace(0.0, 1.0, 9)[None, :]
+    rest = 1 - anteil
+    wege = []
+    for r_e, lang in ((r_ein, gerade), (r_ein, 0.0), (r_ein / 2, 0.0), (r_ein / 4, 0.0)):
+        if r_e <= GLEICH:
+            continue
+        cx, cy = px + rx * r_e, py + ry * r_e
+        ax, ay = cx + richtung * tx * r_e, cy + richtung * ty * r_e
+        bx, by = ax + rx * lang, ay + ry * lang
+        ex, ey = _einheit_viele(
+            rest * (ax - cx)[:, None] + anteil * (px - cx)[:, None],
+            rest * (ay - cy)[:, None] + anteil * (py - cy)[:, None],
+        )
+        wege.append(
+            (
+                np.hstack([_linspace_viele(bx, ax, 5), cx[:, None] + ex * r_e]),
+                np.hstack([_linspace_viele(by, ay, 5), cy[:, None] + ey * r_e]),
+            )
+        )
+    return wege
+
+
 def _anfahrt_aus(p, hinein, masse):
     """Die Anfahrt zu einem Weg aus _anfahrt_kandidaten, der frei ist."""
     b, a, c, durch, r_e, lang = masse

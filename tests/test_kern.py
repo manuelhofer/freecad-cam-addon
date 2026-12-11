@@ -297,9 +297,13 @@ if kern.pfad() is not None:
         kern.huellflaeche_stellungen = lambda *a, **k: gerufen_rg.append(1) or echt(*a, **k)
         try:
             k = rechner.hoehe(x_rg, y_rg)
+            k_zwei = rechner.hoehe(x_rg[:2], y_rg[:2])  # auch die kleinste (P-2026-12-12-04)
         finally:
             kern.huellflaeche_stellungen = echt
-        pruefe(bool(gerufen_rg), f"Grenze {name}: die kleine Frage geht nicht an den Kern")
+        pruefe(len(gerufen_rg) == 2, f"Grenze {name}: die kleine Frage geht nicht an den Kern")
+        pruefe(
+            np.array_equal(k_zwei, k[:2]), f"Grenze {name}: zwei Stellen allein anders: {k_zwei}"
+        )
         os.environ["CAMADDON_KERN"] = "aus"
         try:
             p = rechner.hoehe(x_rg, y_rg)
@@ -1533,6 +1537,170 @@ if kern.bereit():
             ohne_eingang_u += len(ringe_u) - gefunden_u
         pruefe(ohne_eingang_u > 0, "Sammelfrage: jeder Ring hat einen Eingang (nie ganz gesucht)")
     print("Rechnung 26: ungeschnitten und die Sammelfrage der Eingangssuche wie in Python")
+
+
+# Die genauen Höhen des 3D-Schlichtens (schlichten3d_bahn._Genau._rechnen, _ganz) als Sammelfrage
+# an Rechnung 11/12 statt Stelle für Stelle in Python (_an, P-2026-12-12-04): gleich bis auf die
+# Rechengenauigkeit, dieselben Stellen ohne Wert; kleine Fragen und alles ohne Kern wie bisher.
+if kern.bereit():
+    zufall_g = np.random.default_rng(28)
+    x_g = zufall_g.uniform(-4.0, 64.0, 700) + 0.0137
+    y_g = zufall_g.uniform(-4.0, 44.0, 700) + 0.0071
+    echt_an = s3d._Genau._an
+    gerufen_g = []
+    s3d._Genau._an = lambda self, *a: gerufen_g.append(1) or echt_an(self, *a)
+    try:
+        for tief_g in (0.0, -17.3):  # auch mit einem Netz, das unter 0 reicht
+            punkte_g = netz.punkte + np.array([0.0, 0.0, tief_g])
+            alle_g = vh.Netz(punkte_g, netz.dreiecke, netz.toleranz)
+            ecken_g = punkte_g[netz.dreiecke]
+            kuppe_g = (ecken_g[:, :, 2].max(axis=1) > 10.01 + tief_g) & (
+                ecken_g[:, :, 0].max(axis=1) < 33.0
+            )
+            # Der Rest behält hier alle Punkte, auch die nur der Kuppe: Die zählen nicht mit.
+            rest_g = vh.Netz(punkte_g, netz.dreiecke[~kuppe_g], netz.toleranz)
+            pruefe(50 < int(kuppe_g.sum()) < len(kuppe_g) - 50, "Genau: die Kuppe fehlt im Netz")
+            for name, (form, toleranz) in FORMEN.items():
+                name_g = f"Genau {name}{' unter 0' if tief_g else ''}"
+                genau_g = s3d._Genau(alle_g, rest_g, form, 0.3)
+                gerufen_g.clear()
+                mit_g = genau_g._rechnen(x_g, y_g)
+                ganz_mit_g = genau_g._ganz(x_g, y_g)
+                pruefe(not gerufen_g, f"{name_g}: {len(gerufen_g)} Stellen einzeln trotz Kern")
+                klein_mit_g = genau_g._rechnen(x_g[:5], y_g[:5]), genau_g._ganz(x_g[:5], y_g[:5])
+                pruefe(len(gerufen_g) == 15, f"{name_g}: die kleine Frage ging an den Kern")
+                with ohne_kern():
+                    ohne_g = genau_g._rechnen(x_g, y_g)
+                    ganz_ohne_g = genau_g._ganz(x_g, y_g)
+                    klein_ohne_g = (
+                        genau_g._rechnen(x_g[:5], y_g[:5]),
+                        genau_g._ganz(x_g[:5], y_g[:5]),
+                    )
+                pruefe(
+                    all(
+                        a.tobytes() == b.tobytes()
+                        for a, b in zip(klein_mit_g, klein_ohne_g, strict=True)
+                    ),
+                    f"{name_g}: die kleine Frage rechnet mit Kern anders",
+                )
+                for was_g, k_g, p_g in (
+                    ("gewählt", mit_g, ohne_g),
+                    ("ganz", ganz_mit_g, ganz_ohne_g),
+                ):
+                    anders_g = int((np.isfinite(k_g) != np.isfinite(p_g)).sum())
+                    nur_python = int((~np.isfinite(k_g) & np.isfinite(p_g)).sum())
+                    beide_g = np.isfinite(k_g) & np.isfinite(p_g)
+                    pruefe(
+                        anders_g <= 2, f"{name_g} {was_g}: {anders_g} Stellen mit anderem Treffer"
+                    )
+                    pruefe(
+                        was_g != "ganz" or nur_python == 0,
+                        f"{name_g} {was_g}: {nur_python} Treffer nur in Python",
+                    )
+                    pruefe(
+                        int(beide_g.sum()) > (40 if was_g == "gewählt" else 400),
+                        f"{name_g} {was_g}: nur {int(beide_g.sum())} Treffer",
+                    )
+                    ab_g = float(np.abs(k_g[beide_g] - p_g[beide_g]).max())
+                    pruefe(
+                        ab_g <= max(toleranz, 1e-6),
+                        f"{name_g} {was_g}: Kern {ab_g * 1000:.2f} µm anders",
+                    )
+                    print(
+                        f"{name_g} {was_g}: Kern gegen Python {ab_g:.3g} mm,"
+                        f" {int(beide_g.sum())} Treffer, {anders_g} anders"
+                    )
+        # Ein Rest ohne Dreiecke (alles gewählt) ist kein Fehler.
+        leer_g = vh.Netz(netz.punkte, netz.dreiecke[:0], netz.toleranz)
+        nur_g = s3d._Genau(netz, leer_g, ff.kugel(3.0), 0.0)
+        mit_g = nur_g._rechnen(x_g, y_g)
+        with ohne_kern():
+            ohne_g = nur_g._rechnen(x_g, y_g)
+        pruefe(
+            np.array_equal(np.isfinite(mit_g), np.isfinite(ohne_g))
+            and float(np.nanmax(np.abs(mit_g - ohne_g))) <= 5e-3,
+            "Genau ohne Rest: Kern anders als Python",
+        )
+    finally:
+        s3d._Genau._an = echt_an
+    print("Genaue Höhen des 3D-Schlichtens: Sammelfrage an den Kern wie Stelle für Stelle")
+
+
+# Die Wege der Eingangssuche für viele Stellen auf einmal (P-2026-12-12-04: _Lage._wege_gesammelt,
+# kontur_bahn._anfahrt_kandidaten_viele in numpy) – Byte für Byte wie Weg für Weg
+# (_anfahrt_kandidaten, _seitlich_kandidaten). Braucht keinen Kern.
+from camaddon import kontur_bahn as kbh
+
+zufall_w = np.random.default_rng(27)
+wege_w = stellen_w = 0
+for fall_w in range(40):
+    lage_w = object.__new__(rbh._Lage)
+    lage_w.r = float(zufall_w.choice([0.5, 1.5, 3.0, 6.0, 10.0, 12.5]))
+    lage_w.schritt = float(zufall_w.choice([0.1, 0.25, 0.3, 0.5, 0.7]))
+    lage_w.r_ein = float(zufall_w.choice([0.5 * lage_w.r, 0.37 * lage_w.r, 1e-12, 0.0]))
+    lage_w.gerade = float(zufall_w.choice([0.0, 1.0, 0.3 * lage_w.r]))
+    lage_w.frei_rechts = bool(fall_w % 2)
+    lage_w.w = types.SimpleNamespace(
+        zeilenabstand=float(zufall_w.choice([0.4 * lage_w.r, 0.05 * lage_w.r, 0.0]))
+    )
+    anzahl_w = int(zufall_w.integers(3, 400))
+    winkel_w = np.linspace(0.0, 2 * np.pi, anzahl_w, endpoint=False)
+    weit_w = float(zufall_w.choice([0.0, 1.0, 250.0, 1e6]))  # auch weit weg vom Nullpunkt
+    x_w = weit_w * zufall_w.uniform(-1, 1) + zufall_w.uniform(2, 40) * np.cos(winkel_w)
+    y_w = weit_w * zufall_w.uniform(-1, 1) + zufall_w.uniform(2, 40) * np.sin(3 * winkel_w)
+    if fall_w % 3 == 0:
+        x_w, y_w = np.round(x_w, 1), np.round(y_w, 1)  # achsparallele Stücke
+    if fall_w % 4 == 0 and anzahl_w > 6:
+        x_w[3], y_w[3] = x_w[4], y_w[4]  # zwei Stellen aufeinander: keine Richtung
+        x_w[-1], y_w[-1] = x_w[0], y_w[0]
+    orte_w = zufall_w.permutation(anzahl_w)[: int(zufall_w.integers(1, anzahl_w + 1))]
+    einzeln_w = lage_w._wege_einzeln(x_w, y_w, anzahl_w, orte_w)
+    gesammelt_w = lage_w._wege_gesammelt(x_w, y_w, anzahl_w, orte_w)
+    for name_w, a_w, b_w in zip(("x", "y", "Längen"), einzeln_w, gesammelt_w, strict=True):
+        pruefe(
+            a_w.dtype == b_w.dtype and a_w.shape == b_w.shape and a_w.tobytes() == b_w.tobytes(),
+            f"Wege der Eingangssuche, Fall {fall_w}: {name_w} nicht Byte für Byte gleich",
+        )
+    wege_w += len(einzeln_w[2])
+    stellen_w += len(einzeln_w[0])
+    # … und kontur_bahn allein, auch fürs Ausfahren (hinein = False).
+    k_w = (orte_w + 1) % anzahl_w
+    tx_w, ty_w = kbh._einheit_viele(x_w[k_w] - x_w[orte_w], y_w[k_w] - y_w[orte_w])
+    for hinein_w in (True, False):
+        viele_w = kbh._anfahrt_kandidaten_viele(
+            x_w[orte_w], y_w[orte_w], tx_w, ty_w, lage_w.r_ein, lage_w.gerade, hinein_w,
+            lage_w.frei_rechts,
+        )  # fmt: skip
+        for nr_w, m_w in enumerate(orte_w.tolist()):
+            n_w = (m_w + 1) % anzahl_w
+            t_w = kbh._einheit(float(x_w[n_w] - x_w[m_w]), float(y_w[n_w] - y_w[m_w]))
+            pruefe(
+                (float(tx_w[nr_w]), float(ty_w[nr_w])) == t_w,
+                f"Wege der Eingangssuche, Fall {fall_w}: Richtung an Stelle {m_w} anders",
+            )
+            einzelne_w = list(
+                kbh._anfahrt_kandidaten(
+                    (float(x_w[m_w]), float(y_w[m_w])), t_w, lage_w.r_ein, lage_w.gerade,
+                    hinein_w, lage_w.frei_rechts,
+                )
+            )  # fmt: skip
+            pruefe(
+                len(einzelne_w) == len(viele_w)
+                and all(
+                    qx.tobytes() == vx[nr_w].tobytes() and qy.tobytes() == vy[nr_w].tobytes()
+                    for (qx, qy, _masse), (vx, vy) in zip(einzelne_w, viele_w, strict=False)
+                ),
+                f"Wege der Eingangssuche, Fall {fall_w}: Anfahrt an Stelle {m_w} anders",
+            )
+pruefe(
+    wege_w > 20000 and stellen_w > 300000,
+    f"Wege der Eingangssuche: nur {wege_w} Wege mit {stellen_w} Stellen verglichen",
+)
+pruefe(
+    rbh._wege_gleich is not False,
+    "Wege der Eingangssuche: der Vergleich beim ersten Gebrauch (_wege_gleich) schlug fehl",
+)
+print(f"Wege der Eingangssuche: {wege_w} Wege, {stellen_w} Stellen Byte für Byte wie einzeln")
 
 
 # Die Schwellen der Einhängungen (P-2026-12-12-03, nachgemessen über den Dauerläufer): Kleine Fragen,

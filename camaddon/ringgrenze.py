@@ -60,8 +60,12 @@ _NAH = 0.05  # mm – so nah beieinander zählen zwei Punkte der Grenze als eine
 # ~10 ms): Die Grenze stellt viele kleine Fragen, und über den Dauerläufer kostet eine rund 1 ms.
 # Gemessen 2026-12-11 an test_materialstand (ein Prozess): 2560 von 4408 Fragen lagen unter der
 # alten Schwelle und rechneten in Python 7,5 s – mit 20 000 läuft die Prüfung 37,4 statt 42,3 s
-# (mit Schwelle 1: 36,4 s – darunter ist nichts mehr zu holen).
-KERN_AB_ARBEIT = 20_000
+# (mit Schwelle 1: 36,4 s). Seit P-2026-12-12-04 geht jede Frage an den Kern: Nachgemessen in
+# test_schruppen3d (ein Prozess) blieben 1928 Fragen mit 1 … 8 Stellen in Python, je 1,5 … 1,9 ms
+# (3,1 s) – im Kern je 0,3 ms (0,6 s), die Prüfung 56,2 → 51,4 s. Doppelt gerechnet an vier
+# Prüfdateien (2831 kleine Fragen): Höhen gleich bis 1,2e-6 mm, keine Entscheidung von
+# Grenze.erlaubt_an anders.
+KERN_AB_ARBEIT = 1
 
 
 @dataclass
