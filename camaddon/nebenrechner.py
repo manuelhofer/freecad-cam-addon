@@ -30,7 +30,8 @@ Benutzung – im Prozess der Oberfläche oder in einer Prüfung:
     ergebnisse = nr.warten(auftraege, zwischendurch=processEvents)
 
 oder ohne Warten, für ein Fenster, das weiterlaufen soll: `auftrag.bei_fertig = funktion`; mit
-Oberfläche fragt der Pool die Arbeiter selbst über einen QTimer ab, sonst `abfragen()`.
+Oberfläche fragt der Pool die Arbeiter selbst ab, sobald einer etwas schickt (takt_art: unter
+Linux und macOS ein QSocketNotifier, unter Windows der Wecker – _Wecker), sonst `abfragen()`.
 `auftrag.abbrechen()` beendet den Arbeiter, der daran rechnet – ein neuer kommt beim nächsten
 Auftrag. Ohne FreeCADCmd neben FreeCAD (`verfuegbar()`) rechnet alles wie bisher im eigenen
 Prozess; wer den Pool benutzt, fängt `NichtVerfuegbar` und rechnet dann selbst.
@@ -69,7 +70,19 @@ EINSTELLUNG_UMGESTELLT = "NebenrechnerAlsZahl"
 ARBEITER_SKRIPT = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "nebenrechner_arbeiter.py"
 )
-STARTZEIT = 60.0  # s: bis dahin muss sich ein Arbeiter gemeldet haben
+# s: bis dahin muss sich ein Arbeiter gemeldet haben. Unter Windows das Dreifache: Dort prüft ein
+# Virenscanner jedes frisch gestartete FreeCADCmd und seine Bibliotheken, und auf einem älteren
+# Rechner dauert der Kaltstart mehrerer zugleich leicht über eine Minute (Manuels Firmenrechner,
+# 2026-12-11: „dauert alles ewig“) – mit 60 s gab der Pool dann für die ganze Sitzung auf.
+STARTZEIT = 180.0 if os.name == "nt" else 60.0
+# Bis sich in dieser Sitzung zum ersten Mal ein Arbeiter gemeldet hat, starten höchstens so viele
+# zugleich: Der erste Auftrag wartet dann auf zwei Kaltstarts, nicht auf zwölf, die sich Platte und
+# Virenscanner teilen. Sobald einer da ist, starten die übrigen wie bisher alle auf einmal.
+START_ZUERST = 2
+# Meldet sich keiner, rechnet der Aufrufer selbst – aber nicht mehr für den Rest der Sitzung: Nach
+# so vielen Sekunden versucht es der nächste Auftrag wieder, insgesamt so oft.
+NEUER_VERSUCH_NACH = 60.0
+START_VERSUCHE = 3
 LEERLAUF = 600.0  # s: so lange bleibt ein Arbeiter ohne Auftrag, dann endet er
 # So viele Arbeiter startet vorwaermen() höchstens – weitere startet das Verteilen, sobald Aufträge
 # für sie anstehen (_verteilen). Am Geist im 4-Achs-Assistenten arbeiteten im Mittel 3,3 Arbeiter
@@ -79,6 +92,8 @@ VORWAERMEN = 4
 TAKT = 0.02  # s: so oft sieht warten() nach den Arbeitern
 LEBT_ALLE = 0.5  # s: so oft sieht der Pool nach, ob der Prozess eines Arbeiters noch lebt
 UHR_MS = 30  # mit Oberfläche: so oft fragt der Pool die Arbeiter ab, solange etwas läuft
+# Nur wenn der Wecker ausfällt (takt_art): so oft fragt dann die Uhr, mit genauem Zeitgeber.
+UHR_SCHNELL_MS = 2
 AUFRAEUMEN_MS = 60000  # mit Oberfläche: so oft beendet er Arbeiter im Leerlauf
 KOPIEN_JE_DOKUMENT = 3  # so viele Kopien eines Dokuments bleiben liegen
 GEMEINSAM_JE_ARBEITER = 16  # so viele gemeinsame Daten behält ein Arbeiter, die ältesten gehen
@@ -480,6 +495,152 @@ def freecadcmd_pfad():
     return None
 
 
+# --- Der Takt im Fenster -----------------------------------------------------------------
+#
+# Mit `bei_fertig` und bei Unteraufträgen wartet niemand in warten(): Das Fenster läuft weiter, und
+# der Pool muss von selbst merken, dass ein Arbeiter etwas geschickt hat. Unter Linux und macOS
+# weckt ihn je Verbindung ein QSocketNotifier. Unter Windows sind die Verbindungen Named Pipes, die
+# Qt nicht beobachten kann – dort fragte bis 0.443 nur die Uhr alle UHR_MS (30 ms): Ein Arbeiter,
+# der nach 5 ms fertig war, stand 25 ms ohne Arbeit, und jede Bestellung eines Unterauftrags
+# wartete ebenso. Nachgestellt unter Linux (Melder abgeschaltet, 12 Arbeiter, 480 Aufträge je
+# 5 ms): Arbeiter zu 16 % statt 87 % beschäftigt, 100 Runden zu 12 Unteraufträgen 91 statt 6 ms je
+# Runde – bei Manuel am Windows-Rechner „CPU bei 25 %, dauert alles ewig“ (2026-12-11).
+#
+# Drei Wege standen zur Wahl:
+#   (a) eine schnelle Uhr (1–2 ms), solange etwas läuft: einfach, aber sie weckt den Faden des
+#       Fensters 500-mal je Sekunde, auch wenn zwölf Arbeiter minutenlang rechnen, und jedes
+#       Abfragen kostet unter Windows je Verbindung mehrere Systemaufrufe;
+#   (b) ein Wecker: ein eigener Faden wartet mit connection.wait auf alle Verbindungen (das geht
+#       auch mit Pipes) und stößt abfragen() im Faden des Fensters an – kein Warten, und im
+#       Leerlauf kostet es nichts;
+#   (c) unter Windows TCP auf 127.0.0.1 statt Pipes (dann ginge der QSocketNotifier): Firewalls
+#       und Virenscanner in Firmen fragen bei lauschenden Programmen nach oder sperren sie.
+# Gebaut ist (b), mit (a) als Rückfall, wenn der Wecker ausfällt (UHR_SCHNELL_MS).
+
+
+def takt_art():
+    """Wie der Pool im Fenster erfährt, dass ein Arbeiter etwas geschickt hat: "melder" (Linux,
+    macOS: QSocketNotifier), "wecker" (Windows: _Wecker) oder "uhr" (nur die Uhr alle UHR_MS – der
+    Stand bis 0.443, nur noch zum Vergleich). CAMADDON_WIE_WINDOWS=1 nimmt auch unter Linux den
+    Wecker, CAMADDON_WIE_WINDOWS=uhr nur die Uhr: So prüft tests/test_nebenrechner_takt.py den Weg
+    von Windows, ohne Windows zu haben."""
+    wie = os.environ.get("CAMADDON_WIE_WINDOWS", "")
+    if wie == "uhr":
+        return "uhr"
+    return "wecker" if wie == "1" or os.name != "posix" else "melder"
+
+
+class _Wecker:
+    """Ein Faden, der auf die Verbindungen der Arbeiter wartet und `wecken()` ruft, sobald eine
+    etwas zu lesen hat (`wecken` muss aus einem fremden Faden gehen – ein Qt-Signal).
+
+    Er liest nie selbst, und er wartet nie, während der Pool liest oder eine Verbindung schließt:
+    Unter Windows wartet connection.wait mit einem anstehenden Lesen (0 Bytes) je Pipe, und was
+    geschieht, wenn zugleich ein zweiter Faden an derselben Pipe liest oder sie schließt, sagt
+    Pythons Dokumentation nicht. Deshalb der Wechsel: `stellen(verbindungen)` – er wartet;
+    `anhalten()` – kommt erst zurück, wenn er nicht mehr wartet (ein Zeichen über eine eigene
+    kleine Verbindung beendet sein Warten). Nach jedem Wecken ruht er, bis er neu gestellt wird –
+    so weckt er je Abfragen einmal, nicht je Meldung."""
+
+    def __init__(self, wecken):
+        self._wecken = wecken
+        self._lesen, self._schreiben = connection.Pipe(duplex=False)
+        self._verbindungen = []
+        self._los = threading.Event()
+        self._ruht = threading.Event()
+        self._ruht.set()
+        self._halt = False
+        self._ende = False
+        self.kaputt = False  # connection.wait ist gescheitert – dann fragt die schnelle Uhr
+        self._faden = threading.Thread(target=self._laufen, name="camaddon-wecker", daemon=True)
+        self._faden.start()
+
+    @property
+    def gestellt(self):
+        """Die Verbindungen, auf die er gerade wartet – leer, wenn er ruht."""
+        return [] if self._ruht.is_set() else self._verbindungen
+
+    def stellen(self, verbindungen):
+        """Er wartet ab jetzt auf diese Verbindungen. Nur, wenn er ruht (anhalten)."""
+        self._verbindungen = list(verbindungen)
+        self._halt = False
+        self._ruht.clear()
+        self._los.set()
+
+    def anhalten(self):
+        """Kommt zurück, sobald er nicht mehr wartet (meist sofort: Er ruht schon)."""
+        if self._ruht.is_set():
+            return
+        self._halt = True
+        with contextlib.suppress(OSError, ValueError):
+            self._schreiben.send_bytes(b"h")
+        while not self._ruht.wait(1.0):
+            if not self._faden.is_alive():  # darf nicht sein – aber nie das Fenster festhalten
+                self.kaputt = True
+                self._ruht.set()
+
+    def beenden(self):
+        self.anhalten()
+        self._ende = True
+        self._los.set()
+        self._faden.join(timeout=2)
+        for ende in (self._lesen, self._schreiben):
+            with contextlib.suppress(OSError):
+                ende.close()
+
+    def _laufen(self):
+        while True:
+            self._los.wait()
+            self._los.clear()
+            if self._ende:
+                return
+            geweckt = False
+            try:
+                # Ein Zeichen von einem früheren Anhalten, das ihn nicht mehr im Warten traf.
+                while self._lesen.poll():
+                    self._lesen.recv_bytes()
+                if not self._halt:
+                    bereit = connection.wait([*self._verbindungen, self._lesen])
+                    geweckt = any(v is not self._lesen for v in bereit)
+            except Exception:  # noqa: BLE001 – was auch immer: dann fragt die schnelle Uhr
+                # Etwa mehr als 63 Verbindungen unter Windows vor Python 3.13 (ValueError).
+                self.kaputt = True
+                geweckt = True
+            # Hält der Pool ihn gerade an, liest er ohnehin gleich selbst.
+            wecken = geweckt and not self._halt
+            self._ruht.set()
+            if wecken and not self._ende:
+                with contextlib.suppress(RuntimeError):  # das Signal ist mit Qt schon weg
+                    self._wecken()
+
+
+_signal_klasse = None
+
+
+def _wecksignal(QtCore, ziel):  # noqa: N803 – das Modul
+    """Ein QObject, dessen `wecken()` aus jedem Faden gerufen werden darf und `ziel()` im Faden
+    des Fensters ausführt (Signal über die Warteschlange der Ereignisse)."""
+    global _signal_klasse
+    if _signal_klasse is None:
+
+        class Signal(QtCore.QObject):
+            geweckt = QtCore.Signal()
+
+            def __init__(self, ziel):
+                super().__init__()
+                self._ziel = ziel
+                self.geweckt.connect(self._ausfuehren, QtCore.Qt.QueuedConnection)
+
+            def _ausfuehren(self):
+                self._ziel()
+
+            def wecken(self):
+                self.geweckt.emit()
+
+        _signal_klasse = Signal
+    return _signal_klasse(ziel)
+
+
 class Nebenrechner:
     """Ein Pool von Arbeitern; `anzahl` höchstens so viele (Vorgabe: gewuenschte_anzahl()).
     Arbeiter starten erst, wenn Aufträge da sind, und bleiben für die nächsten."""
@@ -506,13 +667,19 @@ class Nebenrechner:
         self._schluessel = None
         self._neue = queue.Queue()  # (Nummer, Verbindung) aus dem Thread, der annimmt
         self._annehmer = None
-        self._fehlgeschlagen = False  # kein Arbeiter hat sich je gemeldet
+        self._fehlgeschlagen = False  # kein Arbeiter hat sich gemeldet (_aufgeben)
+        self._fehlversuche = 0  # so oft nacheinander, höchstens START_VERSUCHE
+        self._aufgegeben_um = 0.0
+        self.startfehler = ""  # warum zuletzt keiner startete – für „Rechnen prüfen“
         self._je_gemeldet = False
         self._in_abfrage = False
         self._kopien = {}  # Dokumentname -> [Pfade der Kopien]
         self._uhr = None
         self._aufraeumuhr = None
         self._melder = {}  # Arbeiter -> QSocketNotifier (_melder_abgleichen)
+        self._wecker = None  # unter Windows statt der Melder (_wecker_abgleichen)
+        self._wecksignal = None
+        self._wartet_selbst = 0  # so tief steckt der Aufrufer in warten() – dann ruht der Wecker
         self._laden = []  # Module, die jeder Arbeiter gleich nach dem Start lädt (vorwaermen)
         self._unterwegs = []  # (Zeit, Pfad, Bytes): Kopien, die ein Arbeiter gerade öffnet
         self.speicher = speicher_frei  # () -> Bytes frei oder None (unbekannt); für Prüfungen
@@ -524,6 +691,12 @@ class Nebenrechner:
         self._verteilt = (None, 0.0)  # (_verteil_stand, Zeit) nach dem letzten Verteilen
         self._eigen_abgelehnt = False  # _naechster: abgewiesen wegen der Kopien dieses Arbeiters
         self.in_arbeit = 0  # so viele Aufträge liefen bisher in Arbeitern (für Prüfungen)
+        if self._freecadcmd is None and os.environ.get("CAMADDON_ARBEITER") != "1":
+            # Bis 0.443 still – wer sich wunderte, warum nur ein Kern rechnet, erfuhr es nirgends.
+            FreeCAD.Console.PrintWarning(
+                "CAM-Addon: FreeCADCmd nicht gefunden – es wird im eigenen Prozess auf einem "
+                "Kern gerechnet (Menü CAM-Addon → Rechnen prüfen …).\n"
+            )
 
     # --- Nach außen ------------------------------------------------------------------
 
@@ -533,7 +706,16 @@ class Nebenrechner:
         Auftrag ist schon ein Stück, er verteilt nicht weiter."""
         if os.environ.get("CAMADDON_ARBEITER") == "1":
             return False
-        return self._freecadcmd is not None and not self._fehlgeschlagen
+        if self._freecadcmd is None:
+            return False
+        if (
+            self._fehlgeschlagen
+            and self._fehlversuche < START_VERSUCHE
+            and time.monotonic() - self._aufgegeben_um >= NEUER_VERSUCH_NACH
+        ):
+            # Ein neuer Versuch: Der Virenscanner kennt FreeCADCmd inzwischen, die Platte ist warm.
+            self._fehlgeschlagen = False
+        return not self._fehlgeschlagen
 
     def auftrag(self, modul, funktion, *args, **kwargs):
         """Reiht `camaddon.<modul>.<funktion>(*args, **kwargs)` ein; gibt den Auftrag zurück.
@@ -656,6 +838,7 @@ class Nebenrechner:
         if self._in_abfrage:
             return
         self._in_abfrage = True
+        self._wecker_anhalten()  # er wartet nie, während hier gelesen wird
         for melder in self._melder.values():
             melder.setEnabled(False)  # sonst weckte er, solange er Ungelesenes hat, immer wieder
         try:
@@ -677,15 +860,16 @@ class Nebenrechner:
         verarbeitet damit seine Ereignisse –; gibt es False zurück, werden die Aufträge
         abgebrochen (Abgebrochen). Fehler mit dem Traceback, wenn einer scheiterte."""
         auftraege = list(auftraege)
-        while True:
-            self.abfragen()
-            if all(a.erledigt for a in auftraege):
-                break
-            if zwischendurch is not None and zwischendurch() is False:
-                for a in auftraege:
-                    self.abbrechen(a)
-                break
-            self._ruhen(TAKT)
+        with self._selbst_warten():
+            while True:
+                self.abfragen()
+                if all(a.erledigt for a in auftraege):
+                    break
+                if zwischendurch is not None and zwischendurch() is False:
+                    for a in auftraege:
+                        self.abbrechen(a)
+                    break
+                self._ruhen(TAKT)
         for a in auftraege:
             if a.abgebrochen:
                 raise Abgebrochen(repr(a))
@@ -697,22 +881,34 @@ class Nebenrechner:
         """Wie warten(), aber nur, bis einer der Aufträge erledigt ist: gibt die erledigten
         zurück – für einen Aufrufer, der danach weitere vergibt (kollision._verteilt)."""
         auftraege = list(auftraege)
-        while True:
-            self.abfragen()
-            fertig = [a for a in auftraege if a.erledigt]
-            if fertig:
-                break
-            if zwischendurch is not None and zwischendurch() is False:
-                for a in auftraege:
-                    self.abbrechen(a)
-                raise Abgebrochen(repr(auftraege[0]))
-            self._ruhen(TAKT)
+        with self._selbst_warten():
+            while True:
+                self.abfragen()
+                fertig = [a for a in auftraege if a.erledigt]
+                if fertig:
+                    break
+                if zwischendurch is not None and zwischendurch() is False:
+                    for a in auftraege:
+                        self.abbrechen(a)
+                    raise Abgebrochen(repr(auftraege[0]))
+                self._ruhen(TAKT)
         for a in fertig:
             if a.abgebrochen:
                 raise Abgebrochen(repr(a))
             if a.fehler is not None:
                 raise Fehler(a.fehler, a.fehlerart, a.fehlersatz)
         return fertig
+
+    @contextlib.contextmanager
+    def _selbst_warten(self):
+        """In warten(): Der Aufrufer wartet selbst auf die Verbindungen (_ruhen) – der Wecker ruht
+        so lange, sonst hielte ihn jedes Abfragen an und stellte ihn neu."""
+        self._wartet_selbst += 1
+        try:
+            yield
+        finally:
+            self._wartet_selbst -= 1
+            self._uhren()
 
     def abbrechen(self, auftrag):
         """Nimmt den Auftrag zurück; läuft er, endet sein Arbeiter (ein neuer kommt beim
@@ -742,6 +938,9 @@ class Nebenrechner:
             self._entfernen(arbeiter)
         self._laufend.clear()
         self._warteschlange.clear()
+        if self._wecker is not None:
+            self._wecker.beenden()
+            self._wecker = self._wecksignal = None
         if self._listener is not None:
             with contextlib.suppress(OSError):
                 self._listener.close()
@@ -775,7 +974,7 @@ class Nebenrechner:
             return
         self._ordner = tempfile.mkdtemp(prefix="camaddon-nebenrechner-")
         self._schluessel = secrets.token_bytes(32)
-        self._listener = connection.Listener(authkey=self._schluessel)
+        self._listener = _listener_anlegen(self._schluessel)
         self._annehmer = threading.Thread(
             target=self._annehmen, args=(self._listener,), name="camaddon-nebenrechner", daemon=True
         )
@@ -788,9 +987,11 @@ class Nebenrechner:
         while True:
             try:
                 verbindung = listener.accept()
-            except (OSError, EOFError, connection.AuthenticationError):
+            except (OSError, EOFError, connection.AuthenticationError) as fehler:
                 if self._listener is not listener:
                     return  # beendet
+                if isinstance(fehler, OSError):
+                    _puffer_windows_zurueck()  # falls es am großen Puffer lag: wie vorher
                 continue
             try:
                 hallo = verbindung.recv()
@@ -800,6 +1001,10 @@ class Nebenrechner:
                 verbindung.close()
                 continue
             self._neue.put((hallo[1], verbindung))
+            signal = self._wecksignal
+            if signal is not None:  # mit Wecker: gleich annehmen, nicht erst beim nächsten Takt
+                with contextlib.suppress(RuntimeError):
+                    signal.wecken()
 
     def _starten(self):
         """Startet einen Arbeiter: FreeCADCmd mit eigener user.cfg/system.cfg (Kopien), die
@@ -855,9 +1060,7 @@ class Nebenrechner:
         except OSError as fehler:
             protokoll.close()
             shutil.rmtree(ordner, ignore_errors=True)
-            FreeCAD.Console.PrintWarning(f"CAM-Addon: Nebenrechner startet nicht: {fehler}\n")
-            self._fehlgeschlagen = True
-            self._alle_scheitern()
+            self._aufgeben(f"Nebenrechner startet nicht: {fehler}")
             return
         self._arbeiter.append(_Arbeiter(nummer, prozess, ordner, protokoll))
 
@@ -878,6 +1081,7 @@ class Nebenrechner:
                         with contextlib.suppress(OSError, EOFError):
                             verbindung.send(("laden", list(self._laden)))
                     self._je_gemeldet = True
+                    self._fehlversuche = 0
                     break
             else:
                 verbindung.close()  # ein Arbeiter, den es nicht mehr gibt
@@ -927,6 +1131,8 @@ class Nebenrechner:
         fehlend = min(self._ausfuehrbar(laufend, platz + startend) - startend, platz)
         if self._speicher_knapp:
             fehlend = 0  # ein neuer Arbeiter bekäme auch keine Arbeit
+        if not self._je_gemeldet:
+            fehlend = min(fehlend, START_ZUERST - startend)  # erst wenige (START_ZUERST)
         for _ in range(max(0, fehlend)):
             if self._fehlgeschlagen:
                 break
@@ -1154,6 +1360,8 @@ class Nebenrechner:
         self.in_arbeit += 1
 
     def _lesen(self, arbeiter):
+        if arbeiter not in self._arbeiter:
+            return  # in diesem Abfragen schon entfernt (_aufgeben, ein Rückruf, der abbrach)
         if arbeiter.verbindung is not None:
             try:
                 while arbeiter.verbindung.poll():
@@ -1328,15 +1536,37 @@ class Nebenrechner:
 
     def _gestorben(self, arbeiter, grund):
         """Ein Arbeiter ist weg: Sein Auftrag scheitert – außer, er wurde abgebrochen."""
+        ausgabe = "" if self._je_gemeldet else self._protokoll_hinweis(arbeiter)
         self._entfernen(arbeiter, grund)
         if not self._je_gemeldet and not any(a.verbindung is not None for a in self._arbeiter):
-            # Noch nie hat sich einer gemeldet: Es gibt keine Nebenrechner.
-            self._fehlgeschlagen = True
-            FreeCAD.Console.PrintWarning(
-                f"CAM-Addon: Nebenrechner {arbeiter.nummer} {grund} – es wird im eigenen Prozess "
-                f"gerechnet (Ausgabe des Arbeiters: {self._protokoll_hinweis(arbeiter)}).\n"
+            # Noch nie hat sich einer gemeldet: Es gibt (vorerst) keine Nebenrechner.
+            self._aufgeben(
+                f"Nebenrechner {arbeiter.nummer} {grund} (Ausgabe des Arbeiters: {ausgabe})"
             )
-            self._alle_scheitern()
+
+    def _aufgeben(self, grund):
+        """Kein Arbeiter startet: Was wartet, scheitert (der Aufrufer rechnet selbst), und wer
+        noch startet, endet. Nicht für immer – verfuegbar() versucht es nach NEUER_VERSUCH_NACH
+        wieder, bis START_VERSUCHE: Bis 0.443 blieb es nach dem ersten Mal für die ganze Sitzung
+        dabei, und ein Rechner, dessen erster Kaltstart zu lange dauerte, rechnete den ganzen Tag
+        auf einem Kern."""
+        self._fehlgeschlagen = True
+        self._fehlversuche += 1
+        self._aufgegeben_um = time.monotonic()
+        self.startfehler = grund
+        wieder = (
+            f"nächster Versuch frühestens in {NEUER_VERSUCH_NACH:.0f} s"
+            if self._fehlversuche < START_VERSUCHE
+            else "in dieser Sitzung kein weiterer Versuch"
+        )
+        FreeCAD.Console.PrintWarning(
+            f"CAM-Addon: {grund} – es wird im eigenen Prozess gerechnet ({wieder}; "
+            "Menü CAM-Addon → Rechnen prüfen …).\n"
+        )
+        for arbeiter in list(self._arbeiter):
+            if arbeiter.verbindung is None:
+                self._entfernen(arbeiter, "startete nicht")
+        self._alle_scheitern()
 
     def _protokoll_hinweis(self, arbeiter):
         try:
@@ -1363,6 +1593,7 @@ class Nebenrechner:
         if arbeiter in self._arbeiter:
             self._arbeiter.remove(arbeiter)
         self._melder_weg(arbeiter)  # vor dem Schließen der Verbindung
+        self._wecker_anhalten()  # ebenso: Er wartet nie auf eine Verbindung, die gerade schließt
         arbeiter.beenden()
         stapel, arbeiter.stapel = arbeiter.stapel, []
         arbeiter.wartet, arbeiter.post = False, []
@@ -1396,16 +1627,23 @@ class Nebenrechner:
         if QtCore.QCoreApplication.instance() is None:
             return
         # Auch solange Arbeiter starten: Erst das Abfragen nimmt ihre Verbindung an.
+        art = takt_art()
         if self.offen() or any(a.verbindung is None for a in self._arbeiter):
             if self._uhr is None:
                 self._uhr = QtCore.QTimer()
-                self._uhr.setInterval(UHR_MS)
                 self._uhr.timeout.connect(self.abfragen)
-                self._uhr.start()
+            # Fällt der Wecker aus, fragt die Uhr schnell – sonst bleibt sie das ruhige Netz
+            # darunter (ein Arbeiter, der sich nicht meldet; einer im Leerlauf).
+            schnell = art == "wecker" and self._wecker is not None and self._wecker.kaputt
+            takt = UHR_SCHNELL_MS if schnell else UHR_MS
+            if not self._uhr.isActive() or self._uhr.interval() != takt:
+                self._uhr.setTimerType(QtCore.Qt.PreciseTimer if schnell else QtCore.Qt.CoarseTimer)
+                self._uhr.start(takt)
         elif self._uhr is not None:
             self._uhr.stop()
             self._uhr = None
-        self._melder_abgleichen(QtCore)
+        self._melder_abgleichen(QtCore, art == "melder")
+        self._wecker_abgleichen(QtCore, art == "wecker")
         if self._arbeiter:
             if self._aufraeumuhr is None:
                 self._aufraeumuhr = QtCore.QTimer()
@@ -1423,14 +1661,16 @@ class Nebenrechner:
         if not self.offen():
             speicher_zurueckgeben()
 
-    def _melder_abgleichen(self, QtCore):  # noqa: N803 – das Modul
+    def _melder_abgleichen(self, QtCore, an=True):  # noqa: N803 – das Modul
         """Unter Linux und macOS weckt je Arbeiter ein QSocketNotifier abfragen(), sobald er
         etwas schickt, solange etwas läuft: Die Unteraufträge eines Arbeiters warten so nicht auf
         den QTimer (bis UHR_MS je Weg, an der Vorschau des Testteils Hunderte Wege;
-        P-2026-10-11-07). Unter Windows (Pipes) bleibt es beim QTimer."""
+        P-2026-10-11-07). Unter Windows (Pipes) tut das der Wecker (_wecker_abgleichen)."""
         if os.name != "posix":
             return
-        sollen = [a for a in self._arbeiter if a.verbindung is not None] if self.offen() else []
+        sollen = (
+            [a for a in self._arbeiter if a.verbindung is not None] if an and self.offen() else []
+        )
         for arbeiter in list(self._melder):
             if arbeiter not in sollen:
                 self._melder_weg(arbeiter)
@@ -1447,6 +1687,39 @@ class Nebenrechner:
         if melder is not None:
             melder.setEnabled(False)
             melder.deleteLater()
+
+    def _wecker_abgleichen(self, QtCore, an):  # noqa: N803 – das Modul
+        """Unter Windows (takt_art) wartet der Wecker auf die Verbindungen aller Arbeiter, solange
+        etwas läuft, und stößt abfragen() an – nicht, während abgefragt wird (dann liest der Pool
+        selbst) und nicht in warten() (dann wartet der Aufrufer selbst)."""
+        wecker = self._wecker
+        if not an or (wecker is not None and wecker.kaputt):
+            self._wecker_anhalten()
+            return
+        sollen = []
+        if self.offen() and not self._in_abfrage and not self._wartet_selbst:
+            sollen = [a.verbindung for a in self._arbeiter if a.verbindung is not None]
+        if wecker is None:
+            if not sollen:
+                return
+            self._wecksignal = _wecksignal(QtCore, self._geweckt)
+            wecker = self._wecker = _Wecker(self._wecksignal.wecken)
+        gestellt = wecker.gestellt
+        if [id(v) for v in gestellt] == [id(v) for v in sollen]:
+            return  # wartet schon auf genau diese – je Auftrag neu stellen kostete nur Zeit
+        wecker.anhalten()
+        if sollen:
+            wecker.stellen(sollen)
+
+    def _wecker_anhalten(self):
+        if self._wecker is not None:
+            self._wecker.anhalten()
+
+    def _geweckt(self):
+        """Der Wecker hat geweckt (im Faden des Fensters, über das Signal)."""
+        if self._in_abfrage or self._wartet_selbst:
+            return  # es wird schon gelesen; _uhren stellt ihn danach neu
+        self.abfragen()
 
 
 class _Aenderungen:
@@ -1662,12 +1935,47 @@ class Unterpool:
 PUFFER = 4 * 1024 * 1024  # Byte: so viel darf eine Verbindung aufnehmen, ohne dass Senden wartet
 
 
+# Unter Windows sind die Verbindungen Named Pipes, und ihr Puffer steht fest, sobald die Pipe
+# angelegt ist: Python legt sie mit multiprocessing.connection.BUFSIZE an (8 KiB bis Python 3.13,
+# 64 KiB ab 3.14) – jede größere Nachricht hält den Sender an, bis die andere Seite liest.
+# PipeListener liest BUFSIZE bei jedem Anlegen einer Pipe neu (auch in accept(), für die nächste
+# Verbindung; nachgelesen in CPython 3.11 bis 3.14), also muss der Wert stehen bleiben. Er gilt
+# für den ganzen Prozess: Auch eine Pipe, die ein anderes Addon in FreeCAD über multiprocessing
+# anlegt, bekommt den größeren Puffer – der kostet erst Speicher, wenn etwas darin liegt. 1 MiB
+# statt der 4 MiB unter Linux, weil Windows den Inhalt aus nicht auslagerbarem Speicher nimmt.
+# Unter Linux nicht messbar; scheitert das Anlegen damit, gilt wieder der alte Wert.
+PUFFER_WINDOWS = 1024 * 1024
+_bufsize_vorher = None  # der Wert von Python, solange unserer gilt
+
+
+def _listener_anlegen(schluessel):
+    """Die Verbindung, an der sich die Arbeiter melden – unter Windows mit großem Puffer."""
+    global _bufsize_vorher
+    if sys.platform == "win32" and _bufsize_vorher is None and PUFFER_WINDOWS > connection.BUFSIZE:
+        _bufsize_vorher = connection.BUFSIZE
+        connection.BUFSIZE = PUFFER_WINDOWS
+        try:
+            return connection.Listener(authkey=schluessel)
+        except OSError:
+            _puffer_windows_zurueck()
+    return connection.Listener(authkey=schluessel)
+
+
+def _puffer_windows_zurueck():
+    """Nimmt den großen Puffer zurück (nach einem Fehler beim Anlegen einer Pipe)."""
+    global _bufsize_vorher
+    if _bufsize_vorher is not None and connection.BUFSIZE == PUFFER_WINDOWS:
+        connection.BUFSIZE = _bufsize_vorher
+        _bufsize_vorher = 0  # nicht noch einmal versuchen
+
+
 def puffer_vergroessern(verbindung):
     """Gibt der Verbindung (ein Unix-Socket) einen Sendepuffer von PUFFER Byte, soweit das System
     ihn erlaubt (net.core.wmem_max). Mit den üblichen 208 KiB wartete der Prozess der Oberfläche
     bei jedem Auftrag über 208 KiB, bis der Arbeiter las – und der kam, wenn alle Kerne rechnen,
     erst spät dran: An der Hüllfläche je Stellung des 4-Achs-Testteils (96 Stücke à 240 KiB) stand
-    er so 0,34 von 1,1 s (P-2026-10-11-09). Unter Windows (Pipes) nichts."""
+    er so 0,34 von 1,1 s (P-2026-10-11-09). Unter Windows (Pipes) nichts – dort legt
+    _listener_anlegen die Pipes gleich größer an."""
     import socket
 
     try:
