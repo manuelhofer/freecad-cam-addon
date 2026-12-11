@@ -711,6 +711,485 @@ if kern.bereit():
     rbh.KERN_AB_KNOTEN = vorher_ab
     print(f"Höhenlinien: {faelle} Fälle verglichen")
 
+# --- Rechnung 18–24: je ein kleiner Vergleich Kern gegen den Python-Weg --------------------------
+# Der Python-Weg läuft mit abgeschaltetem Kern (ohne_kern); der Kern wird direkt gefragt
+# (kern.<funktion>), damit kein Vergleich still Kern gegen Kern oder Python gegen Python prüft.
+# Kennt der Kern eine Rechnung nicht (ein älterer beiliegender), muss seine Funktion None geben,
+# ohne dafür einen Dauerläufer zu starten – und der Aufrufer rechnet in Python dasselbe.
+import contextlib
+
+from camaddon import bogenfit as bf
+from camaddon import fertigteil as ft
+from camaddon import raeumen_bahn as rbh
+from camaddon import restmaterial as rm
+from camaddon import schlichten3d_bahn as s3d
+from camaddon import schraeg_abtrag as sab
+
+
+@contextlib.contextmanager
+def ohne_kern():
+    """Der Rechenkern ist aus (CAMADDON_KERN=aus) – danach wieder wie vorher."""
+    os.environ["CAMADDON_KERN"] = "aus"
+    try:
+        yield
+    finally:
+        os.environ.pop("CAMADDON_KERN")
+        if KERN_VORHER is not None:
+            os.environ["CAMADDON_KERN"] = KERN_VORHER
+
+
+def kennt(rechnung):
+    """Kennt der Kern, der hier geprüft wird, die Rechnung?"""
+    return kern.bereit() and rechnung in kern._rechnungen(kern.pfad())
+
+
+def vom_kern(rechnung, name, ergebnis):
+    """`ergebnis` einer Kern-Funktion: nicht None, wenn der Kern die Rechnung kennt – sonst None.
+    True, wenn es etwas zu vergleichen gibt."""
+    if kennt(rechnung):
+        pruefe(ergebnis is not None, f"{name}: der Kern kennt Rechnung {rechnung}, gibt aber None")
+        return ergebnis is not None
+    pruefe(ergebnis is None, f"{name}: Rechnung {rechnung} ohne Kern müsste None geben")
+    return False
+
+
+if kern.bereit():
+    NEUE = [n for n in range(18, 25) if kennt(n)]
+    print(
+        f"Neue Rechnungen im geprüften Kern: {NEUE or 'keine (älterer Kern: Rückfall auf Python)'}"
+    )
+    if not kennt(23):
+        # Ein Fehlversuch kostet nichts: kein Dauerläufer nur für eine Rechnung, die er nicht kennt.
+        kern._dauer_beenden()
+        pruefe(
+            kern.netz_aus_hoehen(np.arange(3.0), np.arange(3.0), np.ones((3, 3)), 0.0) is None,
+            "Rechnung 23 ohne Kern müsste None geben",
+        )
+        pruefe(kern._dauer is None, "unbekannte Rechnung: der Dauerläufer wurde trotzdem gestartet")
+
+    # Rechnung 18: harmonisches Feld – dieselben Schritte in derselben Reihenfolge, Zahl für Zahl
+    # gleich; einmal klein (ein Faden) und einmal über der Schwelle, ab der der Kern in Bändern
+    # rechnet.
+    for nx_h, ny_h in ((45, 53), (220, 220)):
+        wert_h = np.zeros((nx_h, ny_h))
+        unbekannt_h = np.ones((nx_h, ny_h), dtype=bool)
+        wert_h[0, :] = wert_h[-1, :] = wert_h[:, 0] = wert_h[:, -1] = 1.0
+        unbekannt_h[0, :] = unbekannt_h[-1, :] = unbekannt_h[:, 0] = unbekannt_h[:, -1] = False
+        unbekannt_h[nx_h // 3 : 2 * nx_h // 3, ny_h // 3 : 2 * ny_h // 3] = False  # die Insel: 0
+        start_h = np.full((nx_h, ny_h), 0.5)
+        with ohne_kern():
+            py_h = rbh._harmonisch(wert_h, unbekannt_h, start_h, genau=1e-6)
+        u_h = np.where(unbekannt_h, start_h, wert_h)
+        rk_h = kern.harmonisch(u_h, unbekannt_h, 1e-6, 0)
+        if vom_kern(18, "Harmonisch", rk_h):
+            pruefe(
+                np.array_equal(rk_h, py_h),
+                f"Harmonisch {nx_h}×{ny_h}: weicht {np.abs(rk_h - py_h).max():.3g} ab",
+            )
+        pruefe(
+            np.array_equal(rbh._harmonisch(wert_h, unbekannt_h, start_h, genau=1e-6), py_h),
+            f"Harmonisch {nx_h}×{ny_h}: raeumen_bahn._harmonisch mit Kern anders als ohne",
+        )
+
+    # Rechnung 19: Abstandsfeld auf der Hüllfläche (16 Richtungen), mit Zellen neben dem Teil.
+    ax_d, ay_d = np.linspace(0.0, 20.0, 81), np.linspace(0.0, 16.0, 65)
+    gx_d, gy_d = np.meshgrid(ax_d, ay_d, indexing="ij")
+    z_d = 3.0 * np.sin(gx_d / 4.0) * np.cos(gy_d / 3.5)
+    z_d[5:8, 5:8] = -np.inf
+    maske_d = np.ones_like(z_d, dtype=bool)
+    maske_d[0, :] = maske_d[-1, :] = maske_d[:, 0] = maske_d[:, -1] = False
+    maske_d[30:45, 25:40] = False
+    raster_d = type("_R", (), {"xs": ax_d, "ys": ay_d, "z": z_d})()
+    with ohne_kern():
+        py_d = s3d._abstandsfeld(raster_d, maske_d)
+    rk_d = kern.abstandsfeld(
+        np.where(np.isfinite(z_d), z_d, np.nan), maske_d, 0.25, 0.25, s3d.ABSTAND_RUNDEN
+    )
+    if vom_kern(19, "Abstandsfeld", rk_d):
+        ab_d = float(np.abs(rk_d - py_d).max())
+        pruefe(ab_d <= 1e-11, f"Abstandsfeld: weicht {ab_d:.3g} mm ab")
+        print(f"Abstandsfeld: Kern gegen Python {ab_d:.3g} mm")
+    ab_d = float(np.abs(s3d._abstandsfeld(raster_d, maske_d) - py_d).max())
+    pruefe(ab_d <= 1e-11, f"Abstandsfeld: _abstandsfeld mit Kern {ab_d:.3g} mm anders als ohne")
+
+    # Rechnung 20: kürzester Weg um Gesperrtes. Der Python-Weg trennt die Abschnitte einer Zeile
+    # mit einem Versatz von 1e7 (raeumen_bahn._GROSS) und verliert dabei Stellen (gemessen
+    # 1,3e-7 mm); der Kern rechnet ohne Versatz. Deshalb 1e-4 mm – weit unter allem, was eine
+    # Höhenlinie im Raster verschiebt – und dieselben erreichbaren Zellen.
+    frei_g = np.ones((80, 90), dtype=bool)
+    frei_g[25:55, 15:75] = False
+    frei_g[10:20, 40:45] = False
+    start_g = np.full(frei_g.shape, np.inf)
+    start_g[0, :] = 0.0
+    with ohne_kern():
+        py_g = rbh._geodaetisch(start_g, frei_g, 0.5)
+    rk_g = kern.geodaetisch(start_g, frei_g, 0.5, rbh.GEODAETISCH_UMLAEUFE)
+    if vom_kern(20, "Geodätisch", rk_g):
+        endlich_g = np.isfinite(py_g)
+        pruefe(np.array_equal(endlich_g, np.isfinite(rk_g)), "Geodätisch: andere Zellen erreicht")
+        ab_g = float(np.abs(rk_g[endlich_g] - py_g[endlich_g]).max())
+        pruefe(ab_g <= 1e-4, f"Geodätisch: weicht {ab_g:.3g} mm ab")
+        print(f"Geodätisch: Kern gegen Python {ab_g:.3g} mm")
+    mit_g = rbh._geodaetisch(start_g, frei_g, 0.5)
+    pruefe(
+        np.array_equal(np.isfinite(mit_g), np.isfinite(py_g))
+        and float(np.abs(mit_g - py_g)[np.isfinite(py_g)].max()) <= 1e-4,
+        "Geodätisch: _geodaetisch mit Kern anders als ohne",
+    )
+
+    # Rechnung 21: Abtrag mit schrägem Werkzeug, Zylinder und Kugel; die Achse kippt unterwegs.
+    n_s = 40
+    t_s = np.linspace(0.0, 2.0 * np.pi, n_s)
+    pkt_s = np.column_stack(
+        [30 + 14 * np.cos(t_s), 30 + 14 * np.sin(t_s), 10 + 3 * np.sin(2 * t_s)]
+    )
+    kipp_s = 0.3 + 0.15 * np.sin(t_s)
+    ach_s = np.column_stack(
+        [np.sin(kipp_s) * np.cos(t_s), np.sin(kipp_s) * np.sin(t_s), np.cos(kipp_s)]
+    )
+    op_s, guelt_s = np.zeros(n_s, dtype=int), np.ones(n_s, dtype=bool)
+    for kugel_s in (False, True):
+        koerper_s = {0: (4.0, 20.0, kugel_s)}
+        q_py = rm.Quader(0.0, 60.0, 0.0, 60.0, 0.0, 30.0)
+        with ohne_kern():
+            sab._abtragen(q_py, pkt_s, ach_s, op_s, guelt_s, {}, koerper_s, np.arange(1, n_s))
+        pruefe(float(q_py.h.min()) < 29.0, "Schräg-Abtrag: der Python-Weg trägt nichts ab")
+        q_rk = rm.Quader(0.0, 60.0, 0.0, 60.0, 0.0, 30.0)
+        rk_s = kern.abtragen_schraeg(
+            q_rk.x, q_rk.y, q_rk.h, q_rk.z_von, rm.TEILSCHRITT, 4.0, 20.0, kugel_s,
+            pkt_s[:-1], pkt_s[1:], ach_s[:-1], ach_s[1:],
+        )  # fmt: skip
+        if vom_kern(21, "Schräg-Abtrag", rk_s):
+            ab_s = float(np.abs(rk_s - q_py.h).max())
+            pruefe(ab_s <= 1e-11, f"Schräg-Abtrag Kugel={kugel_s}: weicht {ab_s:.3g} mm ab")
+            print(f"Schräg-Abtrag Kugel={kugel_s}: Kern gegen Python {ab_s:.3g} mm")
+        q_mit = rm.Quader(0.0, 60.0, 0.0, 60.0, 0.0, 30.0)
+        sab._abtragen(q_mit, pkt_s, ach_s, op_s, guelt_s, {}, koerper_s, np.arange(1, n_s))
+        pruefe(
+            float(np.abs(q_mit.h - q_py.h).max()) <= 1e-11,
+            f"Schräg-Abtrag Kugel={kugel_s}: _abtragen mit Kern anders als ohne",
+        )
+        # „Nur im Kern“ sagt ehrlich, ob der Kern geliefert hat – sonst bleiben die Nebenrechner.
+        q_nur = rm.Quader(0.0, 60.0, 0.0, 60.0, 0.0, 30.0)
+        nur_s = sab._abtragen(
+            q_nur, pkt_s, ach_s, op_s, guelt_s, {}, koerper_s, np.arange(1, n_s), nur_kern=True
+        )
+        pruefe(
+            nur_s == kennt(21), f"Schräg-Abtrag: nur_kern meldet {nur_s}, Kern kennt {kennt(21)}"
+        )
+        with ohne_kern():
+            pruefe(
+                not sab._abtragen(
+                    q_nur,
+                    pkt_s,
+                    ach_s,
+                    op_s,
+                    guelt_s,
+                    {},
+                    koerper_s,
+                    np.arange(1, n_s),
+                    nur_kern=True,
+                ),
+                "Schräg-Abtrag: nur_kern meldet Erfolg, obwohl der Kern aus ist",
+            )
+
+    # Rechnung 22: Bögen und Geraden fassen – dieselben Stücke; die Mitte auf 1e-6 mm (sie kommt
+    # aus einer Ausgleichsrechnung, deren Summen numpy in anderer Reihenfolge bildet: gemessen
+    # bis 7e-8 mm).
+    w_b = np.linspace(0.0, 2.0 * np.pi, 161)
+    pts_b = [(10.0 * float(np.cos(a)), 10.0 * float(np.sin(a)), -1.0) for a in w_b]
+    pts_b += [(10.0 + k * 0.5, 0.02 * np.sin(k), -1.0) for k in range(1, 30)]
+    pts_b += [(24.5 + 6.0 * np.sin(a), 6.0 - 6.0 * np.cos(a), -1.0) for a in w_b[1:60]]
+    with ohne_kern():
+        py_b = list(bf.stuecke(pts_b, 0.005))
+    rk_b = kern.boegen_fassen(np.asarray(pts_b, dtype=float), 0.005)
+    pruefe(any(b is not None for _i, b in py_b), "Bogenfit: der Python-Weg findet keinen Bogen")
+    for name_b, kette_b in (("Kern", rk_b), ("stuecke() mit Kern", list(bf.stuecke(pts_b, 0.005)))):
+        if name_b == "Kern" and not vom_kern(22, "Bogenfit", kette_b):
+            continue
+        gleich_b = len(kette_b) == len(py_b) and all(
+            i_r == i_p
+            and (b_r is None) == (b_p is None)
+            and (
+                b_r is None
+                or (
+                    b_r[2] == b_p[2]
+                    and abs(b_r[0] - b_p[0]) <= 1e-6
+                    and abs(b_r[1] - b_p[1]) <= 1e-6
+                )
+            )
+            for (i_r, b_r), (i_p, b_p) in zip(kette_b, py_b, strict=False)
+        )
+        pruefe(gleich_b, f"Bogenfit ({name_b}): {kette_b} statt {py_b}")
+
+    # Rechnung 23: das geschlossene Netz über einem Höhenfeld – dieselben Dreiecke (als Punkte,
+    # mit Umlaufsinn; die Reihenfolge und die Nummern der Punkte dürfen anders sein), dasselbe
+    # Volumen. Mit Stufen, Löchern, einer Zelle ohne Material und fast gleichen Höhen.
+    def dreiecke_als_menge(punkte, dreiecke):
+        ecken = np.round(np.asarray(punkte)[np.asarray(dreiecke)], 6)  # (m, 3, 3)
+        menge = []
+        for d in ecken.tolist():
+            k = min(range(3), key=lambda i: d[i])  # zyklisch gedreht: derselbe Umlaufsinn
+            menge.append(tuple(tuple(d[(k + i) % 3]) for i in range(3)))
+        return sorted(menge)
+
+    def volumen(punkte, dreiecke):
+        e = np.asarray(punkte)[np.asarray(dreiecke)]
+        return float(np.einsum("ij,ij->i", e[:, 0], np.cross(e[:, 1], e[:, 2])).sum() / 6.0)
+
+    zufall_n = np.random.default_rng(23)
+    x_n, y_n = 1.0 + 0.5 * np.arange(14), -2.0 + 0.5 * np.arange(11)
+    h_n = np.round(zufall_n.uniform(0.5, 6.0, (14, 11)), 1)
+    h_n[3:6, 4:7] = -np.inf  # ein Loch
+    h_n[9, 2] = 1.0  # nicht über `unten`: kein Material
+    h_n[11, 5:8] = h_n[11, 5] + np.array([0.0, 4e-7, -4e-7])  # gilt als gleich hoch
+    with ohne_kern():
+        p_py, d_py = ft.netz_aus_hoehen(x_n, y_n, h_n, 1.0)
+    p_py, d_py = np.asarray(p_py, dtype=float), np.asarray(d_py, dtype=np.int64)
+    rk_n = kern.netz_aus_hoehen(x_n, y_n, ft.ohne_ueber_eck(h_n, 1.0), 1.0, ft.GLEICH)
+    paare_n = [("netz_aus_hoehen() mit Kern", ft.netz_aus_hoehen(x_n, y_n, h_n, 1.0))]
+    if vom_kern(23, "Netz aus Höhen", rk_n):
+        paare_n.append(("Kern", rk_n))
+    for name_n, (p_rk, d_rk) in paare_n:
+        p_rk, d_rk = np.asarray(p_rk, dtype=float), np.asarray(d_rk, dtype=np.int64)
+        pruefe(
+            dreiecke_als_menge(p_rk, d_rk) == dreiecke_als_menge(p_py, d_py),
+            f"Netz aus Höhen ({name_n}): andere Dreiecke ({len(d_rk)} statt {len(d_py)})",
+        )
+        pruefe(
+            abs(volumen(p_rk, d_rk) - volumen(p_py, d_py)) <= 1e-9 and volumen(p_py, d_py) > 10.0,
+            f"Netz aus Höhen ({name_n}): Volumen {volumen(p_rk, d_rk)} statt {volumen(p_py, d_py)}",
+        )
+
+    # Rechnung 24: Abtrag an der runden Stange – Schaft (als Radius und als Form), Kugel und Torus,
+    # mit Versatz quer und über 0°/360° hinweg. Schaft und Kugel sind geschlossen gerechnet und
+    # stimmen auf 1e-9 mm. Am Torus sucht die Rechnung die Stirn: Python liest sie aus einer
+    # Tabelle mit 4096 geraden Stücken (restmaterial._hoehe), der Kern aus der genauen Form –
+    # gegen Python mit der genauen Form stimmt er auf 1e-9 mm, gegen die Tabelle auf 1e-5 mm.
+    def genaue_hoehe(form, quer):
+        """Wie restmaterial._hoehe, aber z und Steigung aus der Form selbst statt aus der
+        Tabelle (nur für den Torus dieser Prüfung: eben, dann der Bogen)."""
+        eben, bogen = form.stuecke
+        d = np.clip(quer - bogen.mitte[0], 0.0, bogen.radius)
+        tief = np.sqrt(np.maximum(bogen.radius**2 - d * d, 0.0))
+        innen = quer <= eben.rho_bis
+        z = np.where(innen, 0.0, bogen.mitte[1] - tief)
+        with np.errstate(divide="ignore"):
+            steigung = np.where(innen, 0.0, np.where(tief > 1e-12, d / tief, 1e12))
+        return np.where(quer <= form.radius, z, np.inf), steigung
+
+    von_st = np.array(
+        [
+            (4.0, 11.0, -20.0, 0.0),
+            (10.0, 8.0, 0.0, 1.5),
+            (16.0, 9.0, 350.0, -2.0),
+            (22.0, 6.0, 90.0, 0.0),
+        ]
+    )
+    nach_st = np.array(
+        [
+            (10.0, 8.0, 0.0, 1.5),
+            (16.0, 9.0, 350.0, -2.0),
+            (22.0, 6.0, 370.0, 0.5),
+            (22.0, 6.0, 200.0, 0.0),
+        ]
+    )
+    torus_st = ff.torus(5.0, 1.0)
+    pruefe(
+        len(torus_st.stuecke) == 2 and torus_st.stuecke[0].art == "eben",
+        "Torus: andere Stücke als erwartet (genaue_hoehe anpassen)",
+    )
+    for name_st, fraeser_st, grenze_st in (
+        ("Schaft (Radius)", 4.0, 1e-9),
+        ("Schaft (Form)", ff.scheibe(4.0), 1e-9),
+        ("Kugel", ff.kugel(3.0), 1e-9),
+        ("Torus, Tabelle", torus_st, 1e-5),
+        ("Torus, genau", torus_st, 1e-9),
+    ):
+        st_py = rm.Stange(12.0, 0.0, 26.0)
+        hoehe_vorher = rm._hoehe
+        if name_st == "Torus, genau":
+            rm._hoehe = genaue_hoehe
+        try:
+            with ohne_kern():
+                st_py.fahre_stuecke(von_st, nach_st, fraeser_st)
+        finally:
+            rm._hoehe = hoehe_vorher
+        pruefe(float(st_py.r.min()) < 9.0, f"Stange {name_st}: der Python-Weg trägt nichts ab")
+        st_rk = rm.Stange(12.0, 0.0, 26.0)
+        rk_st = kern.stange_abtragen(
+            st_rk.a, st_rk.r, st_rk.radius, von_st, nach_st, fraeser_st, rm.TEILSCHRITT
+        )
+        if vom_kern(24, f"Stange {name_st}", rk_st):
+            ab_st = float(np.abs(rk_st - st_py.r).max())
+            pruefe(ab_st <= grenze_st, f"Stange {name_st}: weicht {ab_st:.3g} mm ab")
+            print(f"Stange {name_st}: Kern gegen Python {ab_st:.3g} mm")
+        st_mit = rm.Stange(12.0, 0.0, 26.0)
+        st_mit.fahre_stuecke(von_st, nach_st, fraeser_st)
+        if name_st != "Torus, genau":
+            pruefe(
+                float(np.abs(st_mit.r - st_py.r).max()) <= grenze_st,
+                f"Stange {name_st}: fahre_stuecke mit Kern anders als ohne",
+            )
+
+    # Kaputte Anfragen an die Abtrag-Rechnungen: eine Fehlermeldung (None), kein Hänger und kein
+    # Griff nach Gigabytes – Koordinaten wie 1e300 oder ein Teilschritt von 1e-300.
+    q_k = rm.Quader(0.0, 20.0, 0.0, 20.0, 0.0, 10.0)
+    weit_k = np.array([[1e300, 5.0, 5.0]])
+    nah_k = np.array([[5.0, 5.0, 5.0]])
+    hoch_k = np.array([[0.0, 0.0, 1.0]])
+    kaputt_k = {
+        "2, weit": lambda: kern.abtragen(
+            q_k.x, q_k.y, q_k._schritt, q_k.h, nah_k, weit_k, ff.kugel(3.0), 0.5
+        ),
+        "2, Teilschritt": lambda: kern.abtragen(
+            q_k.x, q_k.y, q_k._schritt, q_k.h, nah_k, nah_k + 3, ff.kugel(3.0), 1e-300
+        ),
+        "21, weit": lambda: kern.abtragen_schraeg(
+            q_k.x, q_k.y, q_k.h, 0.0, 0.5, 3.0, 12.0, True, nah_k, weit_k, hoch_k, hoch_k
+        ),
+        "21, Teilschritt": lambda: kern.abtragen_schraeg(
+            q_k.x, q_k.y, q_k.h, 0.0, 1e-300, 3.0, 12.0, True, nah_k, nah_k + 3, hoch_k, hoch_k
+        ),
+        "24, weit": lambda: kern.stange_abtragen(
+            st_rk.a, st_rk.r, 12.0, [(4.0, 8.0, 0.0, 0.0)], [(1e300, 8.0, 0.0, 0.0)], 4.0, 0.5
+        ),
+        "24, Teilschritt": lambda: kern.stange_abtragen(
+            st_rk.a, st_rk.r, 12.0, [(4.0, 8.0, 0.0, 0.0)], [(9.0, 8.0, 0.0, 0.0)], 4.0, 1e-300
+        ),
+    }
+    for name_k, frage_k in kaputt_k.items():
+        if name_k.startswith("2,") and not kennt(18):
+            # Der ältere beiliegende Kern hat die Obergrenze noch nicht: Er hinge hier fest.
+            continue
+        pruefe(frage_k() is None, f"Kaputte Anfrage an Rechnung {name_k}: keine Fehlermeldung")
+
+    # Aus ist aus: Läuft der Dauerläufer schon, antwortet er nach dem Abschalten trotzdem nicht
+    # mehr – weder über CAMADDON_KERN=aus noch über die Einstellung „Rechenkern“ –, und er ist
+    # beendet. (Vorher gab kern._dauerlaeufer() den laufenden zurück, ohne nachzusehen.)
+    from camaddon import PARAMETER_PFAD
+
+    def fragen():
+        """Je Dauerläufer-Funktion eine kleine Frage: die Ergebnisse."""
+        return {
+            "feld_ablegen": kern.feld_ablegen(q_k.x, q_k.y, q_k._schritt, q_k.h),
+            "hoehenlinien": kern.hoehenlinien(
+                py_h[:45, :53], np.arange(45.0), np.arange(53.0), 0.5
+            ),
+            "harmonisch": kern.harmonisch(u_h, unbekannt_h, 1e-6, 0),
+            "abstandsfeld": kern.abstandsfeld(np.zeros((30, 30)), maske_d[:30, :30], 0.25, 0.25),
+            "geodaetisch": kern.geodaetisch(start_g, frei_g, 0.5),
+            "abtragen_schraeg": kern.abtragen_schraeg(
+                q_k.x, q_k.y, q_k.h, 0.0, 0.5, 3.0, 12.0, True, nah_k, nah_k + 3, hoch_k, hoch_k
+            ),
+            "boegen_fassen": kern.boegen_fassen(np.asarray(pts_b, dtype=float), 0.005),
+            "netz_aus_hoehen": kern.netz_aus_hoehen(x_n, y_n, ft.ohne_ueber_eck(h_n, 1.0), 1.0),
+            "stange_abtragen": kern.stange_abtragen(
+                st_rk.a, st_rk.r, 12.0, von_st, nach_st, 4.0, rm.TEILSCHRITT
+            ),
+        }
+
+    an_f = fragen()
+    pruefe(
+        an_f["feld_ablegen"] is not None,
+        "Dauerläufer: feld_ablegen gibt None, obwohl der Kern an ist",
+    )
+    pruefe(kern._dauer is not None and kern._dauer.lebt(), "der Dauerläufer läuft nicht")
+    einstellung = FreeCAD.ParamGet(PARAMETER_PFAD)
+    for wie in ("CAMADDON_KERN=aus", "Einstellung"):
+        pruefe(kern._dauer is not None and kern._dauer.lebt(), f"{wie}: vorher kein Dauerläufer")
+        laeufer = kern._dauer
+        if wie == "Einstellung":
+            einstellung.SetBool(kern.EINSTELLUNG, False)
+            try:
+                aus_f = fragen()
+                py_aus = rbh._harmonisch(wert_h, unbekannt_h, start_h, genau=1e-6)
+            finally:
+                einstellung.RemBool(kern.EINSTELLUNG)
+        else:
+            with ohne_kern():
+                aus_f = fragen()
+                py_aus = rbh._harmonisch(wert_h, unbekannt_h, start_h, genau=1e-6)
+        for name_f, wert_f in aus_f.items():
+            pruefe(wert_f is None, f"{wie}: kern.{name_f} antwortet trotzdem")
+        pruefe(kern._dauer is None and not laeufer.lebt(), f"{wie}: der Dauerläufer läuft weiter")
+        pruefe(np.array_equal(py_aus, py_h), f"{wie}: _harmonisch rechnet nicht wie der Python-Weg")
+        pruefe(fragen()["feld_ablegen"] is not None, f"nach {wie}: der Kern kommt nicht wieder")
+    print("Aus ist aus: kein Dauerläufer antwortet nach dem Abschalten")
+
+# Lässt sich das Programm nicht starten (keine ausführbare Datei, sofort beendet – etwa von einem
+# Virenscanner gesperrt), meldet sich der Kern für die Sitzung ab: bereit() ist danach falsch
+# (die Aufrufer verteilen dann wieder auf die Nebenrechner, statt alles in einem Prozess in
+# Python zu rechnen), es wird nicht bei jedem Aufruf neu versucht, und genau eine Warnung nennt
+# die Datei. Vorher: jedes Mal ein neuer Versuch, still None, bereit() blieb wahr.
+if kern.bereit() and os.name == "posix":
+    import stat
+    import tempfile
+
+    from camaddon import sprache as sprache_k
+
+    warnungen = []
+    tr_vorher = sprache_k.tr
+
+    def tr_zaehlt(schluessel, *args, **werte):
+        if schluessel == "re.kern_abgemeldet":
+            warnungen.append(werte)
+        return tr_vorher(schluessel, *args, **werte)
+
+    ordner_k = tempfile.mkdtemp()
+    kein_programm = os.path.join(ordner_k, "kein-programm")  # da, aber nicht ausführbar
+    with open(kein_programm, "w") as datei:
+        datei.write("kein Programm\n")
+    endet_sofort = os.path.join(ordner_k, "endet-sofort")  # startet und endet mit Rückgabe 7
+    with open(endet_sofort, "w") as datei:
+        datei.write("#!/bin/sh\nexit 7\n")
+    os.chmod(endet_sofort, os.stat(endet_sofort).st_mode | stat.S_IXUSR)
+    fragen_k = {
+        "einzeln": lambda: kern.huellflaeche(netz, ff.scheibe(6.0), v, u0, SCHRITT, anzahl),
+        "Dauerläufer": lambda: kern.feld_ablegen(
+            np.arange(3.0), np.arange(3.0), 1.0, np.ones((3, 3))
+        ),
+        "neue Rechnung": lambda: kern.geodaetisch(
+            np.zeros((3, 3)), np.ones((3, 3), dtype=bool), 0.5
+        ),
+    }
+    sprache_k.tr = tr_zaehlt
+    try:
+        for programm_k in (kein_programm, endet_sofort):
+            for name_k, frage_k in fragen_k.items():
+                kern._abgemeldet.pop(programm_k, None)
+                warnungen.clear()
+                os.environ["CAMADDON_KERN"] = programm_k
+                was = f"Start scheitert ({os.path.basename(programm_k)}, {name_k})"
+                pruefe(
+                    kern.bereit(), f"{was}: vor dem ersten Versuch müsste der Kern als da gelten"
+                )
+                pruefe(frage_k() is None, f"{was}: kein None")
+                pruefe(
+                    not kern.bereit() and kern.pfad() is None, f"{was}: der Kern gilt weiter als da"
+                )
+                pruefe(kern._dauer is None, f"{was}: ein Dauerläufer blieb stehen")
+                for frage_2 in fragen_k.values():
+                    pruefe(frage_2() is None, f"{was}: danach kein None")
+                pruefe(
+                    len(warnungen) == 1 and warnungen[0].get("pfad") == programm_k,
+                    f"{was}: {len(warnungen)} Warnungen statt einer mit dem Pfad",
+                )
+    finally:
+        sprache_k.tr = tr_vorher
+        os.environ.pop("CAMADDON_KERN", None)
+        if KERN_VORHER is not None:
+            os.environ["CAMADDON_KERN"] = KERN_VORHER
+        for datei_k in (kein_programm, endet_sofort):
+            os.remove(datei_k)
+        os.rmdir(ordner_k)
+    pruefe(kern.bereit(), "nach den gescheiterten Starts ist der richtige Kern nicht mehr da")
+    pruefe(
+        kern.huellflaeche(netz, ff.scheibe(6.0), v, u0, SCHRITT, anzahl) is not None,
+        "nach den gescheiterten Starts rechnet der richtige Kern nicht mehr",
+    )
+    print("Start scheitert: der Kern meldet sich ab und warnt einmal")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende
