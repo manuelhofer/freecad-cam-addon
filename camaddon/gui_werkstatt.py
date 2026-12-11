@@ -23,7 +23,7 @@ from PySide import QtCore, QtGui
 from . import farben, symbol
 from . import maschinenspeicher as msp
 from .gui_halter import HalterDialog
-from .gui_hilfe import zeige_hilfe
+from .gui_hilfe import kopfzeile
 from .gui_magazine import MagazinDialog
 from .gui_maschinen import MaschinenDialog
 from .gui_spannmittel import SpannmittelDialog
@@ -34,6 +34,7 @@ from .sprache import tr
 
 FENSTER_GROESSE = (1180, 760)  # Pixel
 NAV_BREITE = 185  # Pixel: die Liste der Bereiche links
+KOPF_RAND = 12  # Pixel: Luft über und unter einem zweizeiligen Spaltenkopf
 
 # Die Bereiche in der Reihenfolge der Liste: (Schlüssel, Titel, Bild, Satz über der Seite).
 BEREICHE = (
@@ -156,7 +157,7 @@ class _DiagnoseSeite(QtGui.QWidget):
         aufbau = QtGui.QVBoxLayout(self)
         aufbau.setContentsMargins(0, 0, 0, 0)
         aufbau.setSpacing(8)
-        aufbau.addWidget(QtGui.QLabel(f"<b>{tr('ws_hub.diag.titel')}</b>"))
+        aufbau.addWidget(kopfzeile(tr("ws_hub.diag.titel"), "werkstatt"))
         self.summe = QtGui.QLabel()
         self.summe.setWordWrap(True)
         aufbau.addWidget(self.summe)
@@ -298,15 +299,24 @@ class WerkstattDialog(QtGui.QDialog):
         mitte.addWidget(self.stapel, 1)
         aufbau.addLayout(mitte, 1)
 
+        # Kein eigener „?“-Knopf hier unten: Jede Seite hat ihren oben rechts (die Prüfung den zur
+        # Werkstatt) – zwei nebeneinander waren einer zu viel.
         unten = QtGui.QHBoxLayout()
-        hilfe = knopf("?", tr("hilfe.knopf.tooltip"), lambda: zeige_hilfe(self, "werkstatt"))
-        hilfe.setFixedWidth(28)
-        unten.addWidget(hilfe)
         self.status = QtGui.QLabel()
         unten.addWidget(self.status, 1)
         self.knoepfe = QtGui.QDialogButtonBox(
             QtGui.QDialogButtonBox.Apply | QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
         )
+        # In der Sprache des Addons – Qt beschriftet sie sonst in der Sprache von FreeCAD
+        # („Apply“ neben deutschen Seiten); die Hilfe nennt sie „Anwenden“, „OK“, „Abbrechen“.
+        box = QtGui.QDialogButtonBox
+        for welcher, text, tipp in (
+            (box.Apply, tr("ws_hub.knopf.anwenden"), tr("ws_hub.knopf.anwenden.tooltip")),
+            (box.Ok, tr("ws_hub.knopf.ok"), tr("ws_hub.knopf.ok.tooltip")),
+            (box.Cancel, tr("ws_hub.knopf.abbrechen"), tr("ws_hub.knopf.abbrechen.tooltip")),
+        ):
+            self.knoepfe.button(welcher).setText(text)
+            self.knoepfe.button(welcher).setToolTip(tipp)
         self.knoepfe.button(QtGui.QDialogButtonBox.Apply).clicked.connect(self.speichern)
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)
@@ -380,6 +390,21 @@ class WerkstattDialog(QtGui.QDialog):
         for k in dialog.findChildren(QtGui.QPushButton):
             if k.parent() == dialog and k.text() == tr("mg.schliessen"):
                 k.hide()
+        if schluessel == "magazine":
+            self._magazine_anpassen(dialog)
+
+    @staticmethod
+    def _magazine_anpassen(dialog):
+        """Die Seite „Magazine“ in der Werkstatt: Ihr Satz zum Speichern nennt die Knöpfe hier
+        unten (im eigenen Fenster: die der Werkzeugverwaltung), und die Spaltenköpfe der Tabelle
+        brechen auf zwei Zeilen um – die Seite ist schmaler als das Fenster „Magazine“, „Name an
+        der Steuerung“ und „Halter an dieser Maschine“ waren sonst abgeschnitten."""
+        for satz in dialog.findChildren(QtGui.QLabel):
+            if satz.text() == tr("mg.speichern"):
+                satz.setText(tr("ws_hub.magazine.speichern"))
+        kopf = dialog.tabelle.horizontalHeader()
+        kopf.setDefaultAlignment(QtCore.Qt.AlignCenter | QtCore.Qt.TextWordWrap)
+        kopf.setFixedHeight(2 * kopf.fontMetrics().lineSpacing() + KOPF_RAND)
 
     def _halter_uebernehmen(self):
         """Die Seite „Halter“ arbeitet (wie das Fenster) an einer Kopie – beim Verlassen und vor

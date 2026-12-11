@@ -15,7 +15,27 @@ import tempfile
 import FreeCAD
 import FreeCADGui as Gui
 import Part
-from PySide import QtGui
+from PySide import QtCore, QtGui
+
+
+def _abgeschnitten(tabelle):
+    """Die Spaltenköpfe, die nicht ganz zu lesen sind: umbrochen höher als der Kopf oder ein
+    Wort breiter als die Spalte."""
+    kopf = tabelle.horizontalHeader()
+    schrift = kopf.fontMetrics()
+    rand = 2 * kopf.style().pixelMetric(QtGui.QStyle.PM_HeaderMargin, None, kopf)
+    ergebnis = []
+    for spalte in range(tabelle.columnCount()):
+        text = tabelle.horizontalHeaderItem(spalte).text()
+        breite = kopf.sectionSize(spalte) - rand
+        platz = QtCore.QRect(0, 0, breite, 1000)
+        hoehe = schrift.boundingRect(
+            platz, int(QtCore.Qt.AlignCenter | QtCore.Qt.TextWordWrap), text
+        ).height()
+        wort = max(schrift.horizontalAdvance(w) for w in text.split())
+        if hoehe > kopf.height() or wort > breite:
+            ergebnis.append(text)
+    return ergebnis
 
 
 def schritte(h):
@@ -101,8 +121,34 @@ def schritte(h):
         with open(os.path.join(os.environ["CAMADDON_AUSGABE"], "pause_fenster.txt"), "a") as datei:
             datei.write(f"Seite {schluessel}: längste Pause {h.pause_seit_marke():.2f} s\n")
 
+    # Ein „?“ je Seite genügt: unten neben „Anwenden“ steht keiner mehr, die Prüfung hat ihren
+    # oben rechts wie die anderen Seiten.
+    unten = [k for k in d.findChildren(QtGui.QPushButton) if k.text() == "?" and k.parent() is d]
+    h.pruefe(not unten, "unten in der Werkstatt steht noch ein eigener „?“-Knopf")
+    for schluessel in ("halter", "magazine", "spannmittel", "maschinen", "werkstoffe", "diagnose"):
+        fragen = [
+            k
+            for k in d.seite(schluessel).findChildren(QtGui.QAbstractButton)
+            if k.text() == "?" and not k.isHidden()
+        ]
+        h.pruefe(len(fragen) == 1, f"Seite {schluessel}: {len(fragen)} „?“-Knöpfe statt einem")
+    # Die Knöpfe unten in der Sprache des Addons, nicht in der von FreeCAD.
+    box = QtGui.QDialogButtonBox
+    knoepfe = [d.knoepfe.button(k).text() for k in (box.Apply, box.Ok, box.Cancel)]
+    h.pruefe(knoepfe == ["Anwenden", "OK", "Abbrechen"], f"Knöpfe der Werkstatt: {knoepfe}")
+
     # Die Magazine sind das heutige Fenster: mit der Spalte „Kühlung“.
     m = d.seite("magazine")
+    # Ihr Satz zum Speichern nennt die Knöpfe der Werkstatt, nicht die Werkzeugverwaltung.
+    saetze = [e.text() for e in m.findChildren(QtGui.QLabel) if "espeichert wird" in e.text()]
+    h.pruefe(
+        len(saetze) == 1 and "Anwenden" in saetze[0] and "Werkzeugverwaltung" not in saetze[0],
+        f"Satz zum Speichern auf der Seite Magazine: {saetze}",
+    )
+    # Kein Spaltenkopf ist abgeschnitten: Jeder passt, auf zwei Zeilen umbrochen, in seine Spalte.
+    d.bereich_waehlen("magazine")
+    yield 400
+    h.pruefe(not _abgeschnitten(m.tabelle), f"abgeschnittene Köpfe: {_abgeschnitten(m.tabelle)}")
     kuehlung = m.tabelle.cellWidget(0, gui_magazine.SPALTE_KUEHLUNG)
     h.pruefe(
         kuehlung is not None and kuehlung.currentData() == "innen",
@@ -176,6 +222,10 @@ def schritte(h):
     d = gui_werkstatt.oeffnen("magazine")
     yield 1200
     h.bild("9_workshop_english_magazines", d)
+    kopf = _abgeschnitten(d.seite("magazine").tabelle)
+    h.pruefe(not kopf, f"englisch: abgeschnittene Köpfe der Magazine: {kopf}")
+    knoepfe = [d.knoepfe.button(k).text() for k in (box.Apply, box.Ok, box.Cancel)]
+    h.pruefe(knoepfe == ["Apply", "OK", "Cancel"], f"englische Knöpfe der Werkstatt: {knoepfe}")
     d.bereich_waehlen("diagnose")
     yield 600
     h.bild("10_workshop_english_diagnostics", d)

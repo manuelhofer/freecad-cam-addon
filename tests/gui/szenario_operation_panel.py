@@ -36,6 +36,7 @@ def schritte(h):
     from camaddon import gui_vierachs_operation as gvo
     from camaddon import hoehenfeld as hf
     from camaddon import job_schnittwerte as js
+    from camaddon import kuehlung as kl
     from camaddon import planfraesen as pf
     from camaddon import uebergabe_werkzeuge as ue
     from camaddon import werkzeuge as wz
@@ -91,7 +92,27 @@ def schritte(h):
     if panel is None:
         return
     h.pruefe(gui_bearbeitung.BearbeitungPanel.offen is None, "der Assistent öffnet zusätzlich")
+    # „OK“ und „Abbrechen“ in der Sprache des Addons; das Bild zeigt das ganze Aufgabenfenster.
+    leisten = [
+        b
+        for b in Gui.getMainWindow().findChildren(QtGui.QDialogButtonBox)
+        if b.isVisible() and b.button(QtGui.QDialogButtonBox.Cancel) is not None
+    ]
+    h.pruefe(len(leisten) == 1, f"Knopfleisten des Aufgabenfensters: {len(leisten)}")
+    if leisten:
+        h.pruefe(
+            leisten[0].button(QtGui.QDialogButtonBox.Cancel).text() == "Abbrechen",
+            f"Knopf: {leisten[0].button(QtGui.QDialogButtonBox.Cancel).text()!r}",
+        )
+        h.bild("2b_kompakt_mit_knoepfen", leisten[0].parentWidget())
     h.bild("2_kompakt_deutsch", panel.form)
+    # Die Auswahl „Kühlung“ wie im Assistenten: zuerst die Vorgabe.
+    h.pruefe(
+        panel.wahl_kuehlung is not None
+        and panel.wahl_kuehlung.itemText(0).startswith("Vorgabe")
+        and panel.wahl_kuehlung.currentIndex() == 0,
+        "die Auswahl „Kühlung“ fehlt oder steht nicht auf der Vorgabe",
+    )
     for name in ("Zustellung", "Zeilenabstand", "Aufmass", "NurGleichlauf"):
         h.pruefe(name in panel.felder, f"{name} fehlt im kompakten Fenster")
     for name in (
@@ -143,6 +164,27 @@ def schritte(h):
     yield 300
     h.pruefe(doc.UndoCount == schritte_vorher, "OK ohne Änderung legt einen Schritt Rückgängig an")
 
+    # Kühlung „Luft“ wählen: mit OK am Werkzeug im Job, ein Schritt Rückgängig.
+    gvo.bearbeiten(op)
+    yield 500
+    panel = gop.OperationPanel.offen
+    panel.wahl_kuehlung.setCurrentIndex(panel.wahl_kuehlung.findData("luft"))
+    panel.accept()
+    yield 500
+    h.pruefe(kl.gewaehlt(tc) == "luft", f"Kühlung nicht übernommen: {kl.gewaehlt(tc)!r}")
+    h.pruefe(kl.kuehlart(op) == "luft", f"Kühlart der Bearbeitung: {kl.kuehlart(op)!r}")
+    h.pruefe(doc.UndoCount == schritte_vorher + 1, "Kühlung: nicht genau ein Schritt Rückgängig")
+    gvo.bearbeiten(op)
+    yield 500
+    panel = gop.OperationPanel.offen
+    h.pruefe(panel.wahl_kuehlung.currentData() == "luft", "die gewählte Kühlung wird nicht gezeigt")
+    panel.reject()
+    yield 300
+    doc.undo()
+    doc.recompute()
+    yield 300
+    h.pruefe(not kl.gewaehlt(tc), f"Strg+Z: Kühlung {kl.gewaehlt(tc)!r}")
+
     # Auf Englisch.
     sprache.setze_sprache("en")
     gvo.bearbeiten(op)
@@ -158,6 +200,8 @@ def schritte(h):
         e.text() for e in panel.form.findChildren(QtGui.QAbstractButton)
     )
     for wort in (
+        "Kühl",
+        "Vorgabe",
         "Aufma",
         "Zustellung",
         "Zeilenabstand",

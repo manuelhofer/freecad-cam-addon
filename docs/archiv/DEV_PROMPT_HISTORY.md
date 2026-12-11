@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-07 Beta-Fenster: Kleinigkeiten (0.448.1)
+
+- Die nach P-2026-12-11-03 offenen Punkte der drei Beta-Fenster. **Werkstatt:** der breite „?“-Knopf unten links ist weg (jede Seite hat ihren eigenen, „Prüfung“ öffnet die Werkstatt-Hilfe); auf der Seite Magazin stimmt der Hinweis zum Speichern; die Köpfe der Magazin-Tabelle brechen auf zwei Zeilen um statt abgeschnitten zu sein; „Anwenden / OK / Abbrechen“ beschriftet das Fenster selbst (die gewohnten Fenster überlassen das weiter Qt). **Kompaktes Fenster:** „OK / Abbrechen“ deutsch, neue Auswahl „Kühlung“ (schreibt in derselben Transaktion an die Controller mit dieser T-Nummer). Nicht ergänzt: „Einsatz“ und die Strategie-Auswahlen – das bleibt Sache des Assistenten. **Begleiter:** Liefert der Nebenrechner die Zeit einer großen Bahn nicht, rechnet der Begleiter selbst; lässt sie sich nicht rechnen, steht „?“ in der Zeile und „≥“ vor der Summe (vorher fehlte sie still).
+- Geprüft im Wochen-Build 27.1 dev: test_sprache, szenario_werkstatt, szenario_operation_panel, szenario_cockpit – grün, Bilder angesehen. Nicht geprüft: die Zeit über einen echten Nebenrechner-Prozess (nur nachgestellt).
+
 ## P-2026-12-12-05 Rechenkern mit Rechnung 26 ausgeliefert (0.448.0)
 
 - Programme für Linux und Windows aus dem GitHub-Lauf 48883984841 (Commit 559e87ea); beide nennen 26 Rechnungen (Windows unter wine). (P-2026-12-12-04 ist an den laufenden nächsten Rust-Schritt vergeben.)

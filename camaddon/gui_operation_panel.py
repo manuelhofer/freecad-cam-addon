@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Beta: das kompakte Fenster beim Doppelklick auf eine Bearbeitung – nur ihre Zahlen und
-Schalter, das Werkzeug und „aktiv“, dazu der Knopf „Im Assistenten bearbeiten …“.
+Schalter, das Werkzeug mit seiner Kühlung und „aktiv“, dazu der Knopf „Im Assistenten
+bearbeiten …“.
 
 Wer nur die Zustellung oder das Aufmaß ändern will, braucht dafür nicht den ganzen Assistenten mit
 Flächenwahl und Vorschau: Das Fenster liest die änderbaren Eigenschaften der Operation, zeigt je
@@ -297,6 +298,8 @@ class OperationPanel:
         self.job = _job_von(objekt)
         self.felder = {}  # Name -> (Typ, Feld, Faktor, Wert beim Öffnen)
         self.wahl_tc = None
+        self.wahl_kuehlung = None
+        self._bib_magazin = None  # (Bibliothek, Magazin) – erst gelesen, wenn gebraucht
         self.lbl_tc_werte = None
         self.haken_aktiv = None
         self.form = self._baue()
@@ -342,8 +345,9 @@ class OperationPanel:
         controller = list(self.job.Tools.Group)
         if not controller:
             return
-        zeile = QtGui.QHBoxLayout()
-        zeile.addWidget(QtGui.QLabel(tr("op_panel.werkzeug")))
+        gitter = QtGui.QGridLayout()
+        gitter.setColumnStretch(1, 1)
+        gitter.addWidget(QtGui.QLabel(tr("op_panel.werkzeug")), 0, 0)
         self.wahl_tc = QtGui.QComboBox()
         for tc in controller:
             nummer = f"T{tc.ToolNumber}"  # die Controller des Addons heißen schon „T3 …“
@@ -352,17 +356,82 @@ class OperationPanel:
             )
             if tc is self.objekt.ToolController:
                 self.wahl_tc.setCurrentIndex(self.wahl_tc.count() - 1)
-        self.wahl_tc.currentIndexChanged.connect(lambda _i: self._tc_werte_zeigen())
-        zeile.addWidget(self.wahl_tc, 1)
+        self.wahl_tc.currentIndexChanged.connect(lambda _i: self._tc_gewaehlt())
+        gitter.addWidget(self.wahl_tc, 0, 1)
         self.knopf_tc_werkstatt = knopf(
             "…", tr("cp.aktion.werkzeug_werkstatt"), self._werkzeug_in_werkstatt
         )
         self.knopf_tc_werkstatt.setFixedWidth(28)
-        zeile.addWidget(self.knopf_tc_werkstatt)
-        aufbau.addLayout(zeile)
+        gitter.addWidget(self.knopf_tc_werkstatt, 0, 2)
         self.lbl_tc_werte = QtGui.QLabel()
-        aufbau.addWidget(self.lbl_tc_werte)
+        gitter.addWidget(self.lbl_tc_werte, 1, 0, 1, 3)
+        # Die Kühlart des Werkzeugs in diesem Job – die Auswahl, die der Assistent unter dem
+        # Fräser zeigt (kuehlung; gewählt wird wie im Fenster „Bestückung“).
+        text = QtGui.QLabel(tr("op_panel.kuehlung"))
+        text.setToolTip(tr("bs.kuehlung.tooltip"))
+        gitter.addWidget(text, 2, 0)
+        self.wahl_kuehlung = QtGui.QComboBox()
+        self.wahl_kuehlung.setToolTip(tr("bs.kuehlung.tooltip"))
+        gitter.addWidget(self.wahl_kuehlung, 2, 1, 1, 2)
+        aufbau.addLayout(gitter)
+        self._tc_gewaehlt()
+
+    def _tc_gewaehlt(self):
         self._tc_werte_zeigen()
+        self._kuehlung_fuellen()
+
+    def _kuehlung_fuellen(self):
+        """Die Auswahl „Kühlung“ zum gewählten Werkzeug, wie im Fenster „Bestückung“: zuerst die
+        Vorgabe (wie im Magazin beladen, sonst außen), dann die Arten; ein Controller von vor
+        0.443 zeigt zuerst „wie an der Bearbeitung“ (und bleibt damit, wie er ist)."""
+        from . import kuehlung as kl
+        from . import werkzeuge as wz
+
+        wahl = self.wahl_kuehlung
+        tc = self.wahl_tc.currentData()
+        gewaehlt = kl.gewaehlt(tc)
+        wahl.clear()
+        if gewaehlt is None:
+            wahl.addItem(tr("kuehlart.wie_bearbeitung"), None)
+        else:
+            art = kl.vorgabe(tc, *self._bibliothek_und_magazin())
+            wahl.addItem(tr("bs.kuehlung.vorgabe", art=wz.kuehlart_text(art)), "")
+        for art in wz.KUEHLARTEN:
+            wahl.addItem(wz.kuehlart_text(art), art)
+        wahl.setCurrentIndex(max(wahl.findData(gewaehlt), 0) if gewaehlt else 0)
+
+    def _bibliothek_und_magazin(self):
+        """(Bibliothek, Magazin des Jobs) für die Vorgabe der Kühlart – einmal gelesen; (None,
+        None) ohne Werkzeugverwaltung: Dann ist die Vorgabe „außen“."""
+        if self._bib_magazin is None:
+            from . import magazin as mg
+            from . import werkzeuge as wz
+
+            try:
+                bibliothek = wz.Bibliothek.laden()
+                self._bib_magazin = (bibliothek, mg.des_jobs(self.job, bibliothek))
+            except Exception:  # noqa: BLE001 – die Auswahl geht auch ohne das Magazin
+                self._bib_magazin = (None, None)
+        return self._bib_magazin
+
+    def _kuehlung_geaendert(self):
+        """Die neu gewählte Kühlart ("" die Vorgabe) – None, wenn sie bleibt, wie sie ist."""
+        from . import kuehlung as kl
+
+        if self.wahl_kuehlung is None:
+            return None
+        art = self.wahl_kuehlung.currentData()
+        if art is None or art == (kl.gewaehlt(self.wahl_tc.currentData()) or ""):
+            return None
+        return art
+
+    def _kuehlung_schreiben(self, art):
+        """Die Kühlart an alle Controller des Jobs mit der T-Nummer des gewählten Werkzeugs –
+        wie „Bestückung“, die sie je Werkzeug führt."""
+        from . import kuehlung as kl
+
+        tc = self.wahl_tc.currentData()
+        kl.setze([c for c in self.job.Tools.Group if c.ToolNumber == tc.ToolNumber], art)
 
     def _baue_zeile(self, zeilen, name, typ):
         """Eine Zeile je Eigenschaft: Haken, Drehfeld oder Zahlenfeld mit Einheit. Der Tooltip
@@ -420,6 +489,17 @@ class OperationPanel:
     def getStandardButtons(self):  # noqa: N802 – Name von FreeCAD
         return QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
 
+    def modifyStandardButtons(self, leiste):  # noqa: N802 – Name von FreeCAD
+        """„OK“ und „Abbrechen“ in der Sprache des Addons – Qt beschriftet sie sonst in der
+        Sprache von FreeCAD („Cancel“ unter deutschen Feldern)."""
+        for welcher, text in (
+            (QtGui.QDialogButtonBox.Ok, tr("op_panel.knopf.ok")),
+            (QtGui.QDialogButtonBox.Cancel, tr("op_panel.knopf.abbrechen")),
+        ):
+            knopf_ = leiste.button(welcher)
+            if knopf_ is not None:
+                knopf_.setText(text)
+
     def _aenderungen(self):
         """[(Name, neuer Wert)] – nur, was der Benutzer wirklich geändert hat. Ein unberührtes
         Feld schreibt nichts zurück: Sein Text ist gerundet, der Wert dahinter nicht."""
@@ -453,13 +533,16 @@ class OperationPanel:
         """Schreibt die Änderungen in EINER Transaktion und rechnet neu; ohne Änderung geschieht
         nichts. Scheitert es, bleibt die Operation, wie sie war, und der Fehler geht weiter."""
         aenderungen = self._aenderungen()
-        if not aenderungen:
+        kuehlung = self._kuehlung_geaendert()
+        if not aenderungen and kuehlung is None:
             return
         dokument = self.objekt.Document
         dokument.openTransaction(tr("op_panel.transaktion", name=self.objekt.Label))
         try:
             for name, wert in aenderungen:
                 setattr(self.objekt, name, wert)
+            if kuehlung is not None:
+                self._kuehlung_schreiben(kuehlung)
             dokument.recompute()
         except Exception:
             dokument.abortTransaction()

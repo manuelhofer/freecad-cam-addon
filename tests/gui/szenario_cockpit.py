@@ -37,6 +37,7 @@ def schritte(h):
     from camaddon import hoehenfeld as hf
     from camaddon import job_schnittwerte as js
     from camaddon import maschinenspeicher as msp
+    from camaddon import nebenrechner as nr
     from camaddon import planfraesen as pf
     from camaddon import reichweite as rw
     from camaddon import uebergabe_werkzeuge as ue
@@ -143,6 +144,79 @@ def schritte(h):
         f"Zeit im Begleiter {dock._gesamt_min} min, im Einrichtblatt {soll} min",
     )
     h.pruefe("min" in dock.op_tabelle.item(0, 2).text(), "keine Zeit in der Zeile")
+
+    # Große Bahnen (ab MINUTEN_IM_NEBENRECHNER_AB Sätzen) rechnet ein Nebenrechner. Hier mit einem
+    # nachgestellten Pool (kein zweites FreeCAD im Szenario): Solange er rechnet, steht „…“ in
+    # der Zeile und „≥“ vor der Summe; liefert er, ist es dieselbe Zeit wie im Einrichtblatt;
+    # liefert er nicht, rechnet der Begleiter selbst – keine Zeile bleibt ohne Zeit.
+    class _Auftrag:
+        def __init__(self, args):
+            self.args = args
+            self.bei_fertig = None
+            self.fehler = None
+            self.abgebrochen = False
+            self.ergebnis = None
+
+    class _Pool:
+        def __init__(self):
+            self.auftraege = []
+
+        def verfuegbar(self):
+            return True
+
+        def auftrag(self, modul, funktion, *args):
+            self.auftraege.append(_Auftrag((modul, funktion, *args)))
+            return self.auftraege[-1]
+
+    pool = _Pool()
+    pool_vorher, ab_vorher = nr.pool, beta.MINUTEN_IM_NEBENRECHNER_AB
+    nr.pool = lambda: pool
+    beta.MINUTEN_IM_NEBENRECHNER_AB = 1
+    try:
+        dock._zeit_merk.clear()
+        dock.aktualisieren()
+        yield from h.warte_auf(lambda: len(pool.auftraege) == 2 and not dock._zeit_offen)
+        yield 200
+        h.pruefe(len(pool.auftraege) == 2, f"Aufträge an den Nebenrechner: {len(pool.auftraege)}")
+        h.pruefe(dock.op_tabelle.item(0, 2).text() == "…", "rechnet noch, zeigt aber kein „…“")
+        h.pruefe(dock._zeit_fehlt, "Zeiten stehen aus, die Summe gilt aber als vollständig")
+        if len(pool.auftraege) == 2:
+            erster, zweiter = pool.auftraege
+            h.pruefe(erster.args[:2] == ("einrichtblatt", "minuten_gcode"), f"{erster.args[:2]}")
+            erster.ergebnis = eb.minuten_gcode(*erster.args[2:])
+            erster.bei_fertig(erster)
+            h.pruefe(dock._zeit_fehlt, "eine Zeit steht noch aus, die Summe hat kein „≥“")
+            h.pruefe(dock._zeit_summe_text().startswith("≥"), dock._zeit_summe_text())
+            zweiter.fehler = "nachgestellter Fehler"
+            zweiter.bei_fertig(zweiter)
+            yield 200
+            h.pruefe(not dock._zeit_fehlt, "alle Zeiten da, die Summe hat noch „≥“")
+            # Der Nebenrechner liest die Bahn als G-Code (gerundete Zahlen): gemessen 5e-6 min
+            # neben dem Einrichtblatt – gezeigt wird auf Zehntel Minuten.
+            h.pruefe(
+                abs(dock._gesamt_min - soll) < 1e-4,
+                f"große Bahnen: Begleiter {dock._gesamt_min} min, Einrichtblatt {soll} min",
+            )
+            for zeile in (0, 1):
+                h.pruefe(
+                    "min" in dock.op_tabelle.item(zeile, 2).text(),
+                    f"Zeile {zeile} ohne Zeit: {dock.op_tabelle.item(zeile, 2).text()!r}",
+                )
+    finally:
+        nr.pool, beta.MINUTEN_IM_NEBENRECHNER_AB = pool_vorher, ab_vorher
+
+    # Lässt sich eine Zeit nicht rechnen, steht „?“ in der Zeile und „≥“ vor der Summe.
+    dock._zeit_merken(dock._zeilen[1][3], 0.0)
+    dock._zeiten_zeigen()
+    h.pruefe(dock.op_tabelle.item(1, 2).text() == "?", dock.op_tabelle.item(1, 2).text())
+    h.pruefe(bool(dock.op_tabelle.item(1, 2).toolTip()), "„?“ ohne Erklärung")
+    h.pruefe(dock._zeit_summe_text().startswith("≥"), f"Summe: {dock._zeit_summe_text()}")
+    h.bild("4b_begleiter_zeit_unbekannt", dock)
+    dock._zeit_merk.clear()
+    dock.aktualisieren()
+    yield from h.warte_auf(lambda: not dock._zeit_offen and not dock._zeit_ausstehend)
+    yield 200
+    h.pruefe(abs(dock._gesamt_min - soll) < 1e-9, "nach dem Neurechnen stimmt die Summe nicht")
 
     for nummer, (phase, _text) in enumerate(gui_cockpit.PHASEN, 3):
         dock.phase_waehlen(phase, manuell=True)
