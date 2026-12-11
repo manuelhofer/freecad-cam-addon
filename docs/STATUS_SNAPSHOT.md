@@ -25,6 +25,18 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 Neueste zuerst. Jeder Punkt ist offen oder angefangen.
 
+- **Acht rote Prüfdateien** (voller Lauf 2026-12-11 im Wochen-Build 09.12., 158 von 166 grün; rot auch im
+  Build der Vorwoche, also nicht vom neuen Build): `test_beispiele` (daten/beispiele.json passt nicht zu
+  beispiele/), `test_werkzeugkiste` (ohne Beispiel: entgrater), `test_cam_formen` (ohne Form: T24, T26,
+  T27), `test_hobeln_drehmaschine` (SPOS springt, 0,0124 in Wand), `test_simultan_bereiche`,
+  `test_simultan_export_referenz`, `test_simultan_nc` (Referenzen verändert – vermutlich das M8 der
+  Kühlart, erst prüfen, dann neu schreiben), `test_simultan_gesamt`. Protokolle:
+  `~/freecad_cam/wip/laeufe/2026-12-11-weekly/`.
+- **Geminis Fassung** (`~/Projekte/freecad_addon_agy`, 112 Commits auf 01687cd7) ist durchgesehen und
+  nachgemessen; was übernehmenswert ist und was nicht, mit Messskripten: `~/freecad_cam/wip/agy_vergleich/`.
+  Dabei gefunden, in unserer Fassung: `raum_material.schaftschnitt` rechnet bei fast liegender
+  Werkzeugachse falsch (bis 6 mm, Division durch winziges hz); die Kern-Rechnung 2 hat keine Obergrenze
+  für Teilschritte.
 - **Issues 6 und 12** sind seit 2026-12-09 beantwortet (0.440.2 bis 0.443.2) und warten auf den Melder;
   schließen lässt man ihm. Auch Kommentare auf geschlossenen Issues ansehen.
 - **„Auf der Maschine prüfen“ fährt nach dem Werkzeugwechsel noch „erst Z, dann X/Y“**
