@@ -21,7 +21,8 @@ STAPEL = 4096  # so viele Paare (Strecke, Dreieck) rechnet `kapseln` höchstens 
 STAPEL_ERSTER = 256  # der erste Stapel (die nächsten Paare) – oft entscheidet er schon
 # Mehr Paare als das: zu teuer, die Abfrage gibt auf (die Kollision fragt dann OpenCascade).
 PAARE_HOECHSTENS = 60000
-# Ab so vielen Dreiecken fragt kapseln() den Rechenkern (darunter ist Python schnell genug).
+# Ab so vielen Dreiecken fragen kapseln() und abstand() den Rechenkern (darunter ist Python
+# schnell genug).
 KERN_AB_DREIECKE = 2000
 # So viele Paare (Dreieck, Dreieck) rechnet `zu_dreiecken` je Stapel genau – am Geist gegen den
 # Revolver am schnellsten (64: 18 ms, 256: 14 ms, 1024: 15 ms je Abfrage).
@@ -402,15 +403,24 @@ class Netz:
         zum Netz minus `toleranz`, höchstens eine Zellenbreite minus `toleranz` (weiter sieht das
         Gitter nicht). Nie mehr als der wahre Abstand zur Oberfläche. In Teilen zu JE_TEIL Punkten:
         dazwischen zeichnet sich das Fenster neu (uhren.atmen – nur beim Anlegen im Hauptprozess;
-        am 5-Achs-Teil „tief“ stand es sonst bis 3,6 s)."""
+        am 5-Achs-Teil „tief“ stand es sonst bis 3,6 s). An großen Netzen im Rechenkern
+        (_kapseln_im_kern): je Punkt eine Kapsel ohne Länge und ohne Radius, Reichweite eine
+        Zellenbreite."""
         from . import uhren
 
         punkte = np.asarray(punkte, dtype=np.float64).reshape(-1, 3)
+        if not len(punkte):
+            return np.full(0, self.zelle - self.toleranz)
+        im_kern = self._kapseln_im_kern(
+            punkte, punkte, self.zelle, np.zeros(len(punkte)), np.zeros(len(punkte), dtype=bool)
+        )
+        if im_kern is not None:
+            return im_kern - self.toleranz
         teile = []
         for anfang in range(0, len(punkte), JE_TEIL):
             teile.append(self._abstand(punkte[anfang : anfang + JE_TEIL]))
             uhren.atmen()
-        return np.concatenate(teile) if teile else np.full(0, self.zelle - self.toleranz)
+        return np.concatenate(teile)
 
     def _abstand(self, punkte):
         n = len(punkte)

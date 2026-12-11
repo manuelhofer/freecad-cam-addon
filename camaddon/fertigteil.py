@@ -91,6 +91,12 @@ def netz_aus_hoehen(x, y, h, unten):
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     h = ohne_ueber_eck(np.asarray(h, dtype=float), unten)
+    from . import kern
+
+    if kern.bereit():  # Rechnung 23: dieselben Dreiecke, nur in anderer Reihenfolge
+        aus_kern = kern.netz_aus_hoehen(x, y, h, unten, GLEICH)
+        if aus_kern is not None:
+            return aus_kern
     n, m = h.shape
     sx = float(x[1] - x[0]) if n > 1 else 1.0
     sy = float(y[1] - y[0]) if m > 1 else 1.0

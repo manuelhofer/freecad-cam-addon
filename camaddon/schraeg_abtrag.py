@@ -23,8 +23,8 @@ import math
 
 import numpy as np
 
+from . import kern, uhren
 from . import restmaterial as rm
-from . import uhren
 
 FLACHSTE_ACHSE = 0.2  # z-Anteil der Werkzeugachse (zur Spindel), flacher im Material: kein Bild
 SENKRECHT = 1e-9  # so wenig darf die Achse von +z abweichen, um senkrecht zu zählen
@@ -94,15 +94,24 @@ class SchraegAbtrag(rm.QuaderAbtrag):
         ein `yield`. Viele Stationen auf einmal (ab VERTEILT_AB_STATIONEN) rechnen die
         Nebenrechner in Stücken (stueck, restmaterial.verteilt_abtragen) – am Schwenkteil stand
         der Sprung im Abspieler sonst 0,8 s auf einem Kern (Manuel, 2026-10-17: „immer daran
-        denken, dass alle Rechenkerne auch genutzt werden“)."""
+        denken, dass alle Rechenkerne auch genutzt werden“). Rechnet der Rechenkern die schrägen
+        Stücke (Rechnung 21, ein Prozess auf allen Kernen), bleiben die Nebenrechner weg – aber
+        nur, wenn er sie wirklich geliefert hat: Kennt der beiliegende Kern die Rechnung nicht
+        oder gibt es für das System keinen, verteilt es wie bisher."""
         index = min(max(0, index), self.letzte())
         if index + 1 < self.bis:
             self.quader.zuruecksetzen()
             self.bis = 0
         start = max(self.bis, 1)
-        if index + 1 - start >= VERTEILT_AB_STATIONEN and rm.verteilt_abtragen(
-            self.quader, start, index, "schraeg_abtrag", "stueck",
-            self.punkte, self.achsen, self.operation, self.gueltig, self.fraeser, self.koerper,
+        if index + 1 - start >= VERTEILT_AB_STATIONEN and (
+            _abtragen(
+                self.quader, self.punkte, self.achsen, self.operation, self.gueltig,
+                self.fraeser, self.koerper, np.arange(start, index + 1), nur_kern=True,
+            )
+            or rm.verteilt_abtragen(
+                self.quader, start, index, "schraeg_abtrag", "stueck",
+                self.punkte, self.achsen, self.operation, self.gueltig, self.fraeser, self.koerper,
+            )
         ):  # fmt: skip
             self.bis = index + 1
             return
@@ -132,17 +141,43 @@ def stueck(gitter, punkte, achsen, operation, gueltig, fraeser, koerper):
     return q.h
 
 
-def _abtragen(quader, punkte, achsen, operation, gueltig, fraeser, koerper, k):
+def _abtragen(quader, punkte, achsen, operation, gueltig, fraeser, koerper, k, nur_kern=False):
     """Die Stationen `k` (je von k − 1 nach k) auf `quader`: senkrechte Stücke mit der Form des
-    Fräsers (Quader.fahre_stuecke), schräge mit seinem Körper (_schraeg)."""
+    Fräsers (Quader.fahre_stuecke), schräge mit seinem Körper – je Werkzeug alle auf einmal im
+    Rechenkern (Rechnung 21), sonst Stück für Stück hier (_schraeg). Die Reihenfolge ist gleich:
+    Je Zelle bleibt das Tiefste.
+
+    `nur_kern`: nur, wenn es schräge Stücke gibt und der Rechenkern sie alle rechnet – sonst
+    False, und der Aufrufer nimmt seinen anderen Weg (die Nebenrechner). Was bis dahin schon
+    abgetragen ist, schadet nicht: Dasselbe Stück zweimal ändert nichts."""
     k = k[gueltig[k - 1] & gueltig[k] & (operation[k - 1] == operation[k])]
     senkrecht = (achsen[k - 1, 2] >= 1.0 - SENKRECHT) & (achsen[k, 2] >= 1.0 - SENKRECHT)
+    schraege = k[~senkrecht]
+    mit_kern = bool(len(schraege)) and kern.bereit()
+    if nur_kern and not mit_kern:
+        return False
+    for nummer, k_daten in koerper.items():
+        stuecke = schraege[operation[schraege] == nummer]
+        if not len(stuecke):
+            continue
+        if mit_kern:
+            radius, laenge, kugel = k_daten
+            neu = kern.abtragen_schraeg(
+                quader.x, quader.y, quader.h, quader.z_von, rm.TEILSCHRITT, radius, laenge, kugel,
+                punkte[stuecke - 1], punkte[stuecke], achsen[stuecke - 1], achsen[stuecke],
+            )  # fmt: skip
+            if neu is not None:
+                quader.h[...] = neu
+                continue
+        if nur_kern:
+            return False
+        for i in stuecke:
+            _schraeg(quader, punkte, achsen, i, k_daten)
     for nummer, form in fraeser.items():
         stuecke = k[senkrecht & (operation[k] == nummer)]
         if len(stuecke):
             quader.fahre_stuecke(punkte[stuecke - 1], punkte[stuecke], form)
-    for i in k[~senkrecht]:
-        _schraeg(quader, punkte, achsen, i, koerper[int(operation[i])])
+    return True
 
 
 def _schraeg(q, punkte, achsen, i, koerper):
