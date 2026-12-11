@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-11-05 Hobeln: die Klinge dreht je Satz wieder höchstens 0,5° – kein Eintauchen in die Nutwand mehr (0.443.4)
+
+- Anlass: `test_hobeln_drehmaschine` rot im vollen Lauf („SPOS springt, 0,0124 in Wand“). Durch Halbieren gefunden: rot seit P-2026-12-01-04 („Programm 5× kleiner“, 0.438.0), vorher grün – zehn Tage unbemerkt, weil kein voller Lauf dazwischen lag.
+- Ursache: `hobeln_bahn._ausduennen` fasste auch Bögen zusammen, ohne zu begrenzen, wie weit die Klinge über den Satz dreht (am Bogen R 6 rund 2° je Satz; ausgelegt ist die Luft zur Wand für 0,5°). SPOS dreht am Satzanfang auf den Winkel des Satzendes – die Klinge stand dort quer und tauchte 0,003 bis 0,012 mm in die Wand. Polar reichte dazu die Teilung der langen Geraden nicht mehr (`TEILE_MAX` 64).
+- Geändert: `hobeln_bahn.DUENN_SPRUNG` = 0,5° (zwischen zwei behaltenen Stellen dreht die Klinge höchstens so weit – gilt für jede Steuerung, auch an der Fräse); `hobeln_drehmaschine.TEILE_MAX` 64 → 1024. In der Prüfung filtert der Vergleich C1 gegen SPOS jetzt nach `pp.WINKEL_GLEICH` wie der Postprozessor (die Erwartung war seit 01.12. veraltet). Die Schwelle der Prüfung ist unverändert, der Postprozessor nicht angefasst.
+- Folge: Die Luft zur Wand ist wieder wie vor dem 01.12. (+0,005 bis +0,007 mm in allen vier Fällen). Preis: Bögen sind wieder so fein wie vorher, die Ersparnis bleibt nur auf Geraden (Rechteck mit Y 23 074 Zeilen statt 12 490, vor dem 01.12. 29 471; Kreis wieder wie vorher). Geprüfte Variante 1,0°: halb so viele Zeilen am Kreis, aber nur noch 0,002 mm Luft – nicht genommen.
+- Nicht gemessen: wie stark Manuels eigene Nut wieder wächst (am 01.12. 133 000 → 22 700 Sätze); die Fräse eigens (dort misst keine Prüfung den Sprung, die Bahn hatte dieselben Winkelsprünge).
+- Akzeptanz: Dichtnut hobeln an der Drehmaschine, Programm schreiben → im Bogen ändert sich SPOS von Satz zu Satz um höchstens 0,5°.
+- Geprüft im Wochen-Build 27.1 dev (09.12.): test_hobeln_drehmaschine, test_hobeln, test_postprozessor, test_postprozessor_nachfahren – grün.
+
 ## P-2026-12-11-04 Voller Lauf im Wochen-Build 09.12.: Beispielliste, Entgrater in der Kiste, Entgrater als Näherung an CAM (0.443.3)
 
 - Anlass: voller Lauf im neuen Wochen-Build (158 von 166 grün; die acht roten sind auch im Build der Vorwoche rot, kommen also aus dem Repo). Dieser Patch: drei davon.

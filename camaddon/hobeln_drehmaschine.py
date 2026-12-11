@@ -55,7 +55,11 @@ R_MIN = 1.0  # mm – näher an der Drehmitte fährt der polare Weg nicht
 TOLERANZ = (
     0.001  # mm – so weit darf die Schneide im Teil zwischen zwei Sätzen neben der Sehne liegen
 )
-TEILE_MAX = 64  # in höchstens so viele Stücke wird ein Satz geteilt
+# In höchstens so viele Stücke wird ein Satz geteilt. Seit die Bahn Geraden als einen Satz bringt
+# (hobeln_bahn._ausduennen), dreht C4 polar in einem Satz bis knapp 180° – in SPRUNG_MIN geteilt
+# 360 Stücke. Mit 64 blieben am Rechteck 40 × 25 (lange Seite: 90° in einem Satz) 1,4° je Stück:
+# SPOS springt, 0,0009 mm in der Wand, die Schneide 0,0019 mm neben der Bahn (TOLERANZ 0,001).
+TEILE_MAX = 1024
 # ° – so weit darf C1 polar je Satz mindestens springen (_gerade), auch wo die Richtung im Teil
 # gleich bleibt (gerade Seite: dort hat die Klinge die volle Luft, Nut 3 – Klinge 2,9). Gemessen
 # (test_hobeln_drehmaschine, SPOS springt am Satzanfang): 0,1° und 0,5° Kreisnut Luft 0,0074 mm,

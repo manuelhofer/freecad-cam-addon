@@ -650,6 +650,14 @@ def _klinge_luft(nut, reihe, breite, laenge, freiwinkel=0.0, rund=0.0):
 # einfach so machen .... Das es sozusagen eine stetiges gefallen durch die Nut geht“.
 DUENN_XY = 0.001  # mm – so weit darf ein ausgelassener Punkt einer Spur von der Geraden liegen
 DUENN_WINKEL = 0.05  # Grad – und sein Spindelwinkel von dem, der dort zwischen den Nachbarn wäre
+# Grad – weiter dreht die Klinge zwischen zwei behaltenen Stellen nicht: Die Steuerungen, die den
+# Winkel im Satz stellen (SPOS, M19), drehen am Satzanfang auf den Winkel des Satzendes – die
+# Klinge steht dort um die ganze Drehung des Satzes quer. Die Luft zur Wand ist für den Satz im
+# Bogen gerechnet (_ueberstand: halber Schritt ≤ BOGEN_WINKEL); ohne diese Grenze fasste das
+# Ausdünnen Bögen bis zur Sehnenhöhe DUENN_XY zusammen (R 6: 2,1° je Satz) – gemessen
+# (test_hobeln_drehmaschine, SPOS springt): Rechteck R 6 0,0124 mm, Kreis R 12 0,0033 mm in der
+# Wand; mit 0,5° Luft 0,0048 und 0,0072 mm wie vor dem Ausdünnen, mit 1° am Kreis nur 0,0019 mm.
+DUENN_SPRUNG = math.degrees(2.0 * BOGEN_WINKEL)
 UEBER_MATERIAL = 0.3  # mm – so hoch über dem Material endet das senkrechte Hinab
 GERADE_MIN = 2.0  # mm – so lang muss ein gerades Stück der Mittellinie sein, um dort anzufangen
 LUFT_BOGEN = 5.0  # mm – ohne gerades Stück: so lang die Rampe in der Luft vor dem Material
@@ -1387,8 +1395,10 @@ def _ausduennen(reihe, fest=()):
     (Manuel, 01.12.: mit der Klinge b 4 wurden es 693 Umläufe zu je ~2000 Sätzen, jeder mit
     eigener Spindelorientierung – Anlegen und Programm schreiben dauerten Minuten). Weggelassen
     wird eine Stelle nur, wenn sie höchstens DUENN_XY neben der Strecke zwischen den behaltenen
-    liegt und ihr Winkel höchstens DUENN_WINKEL von dem gleichmäßig dazwischen; z fällt längs des
-    Weges gleichmäßig (planen) und bleibt so auch auf der Strecke. `fest`: Stellen, die bleiben."""
+    liegt, ihr Winkel höchstens DUENN_WINKEL von dem gleichmäßig dazwischen und die Klinge zwischen
+    den behaltenen höchstens DUENN_SPRUNG dreht (Bögen bleiben so fein, wie die Luft zur Wand
+    gerechnet ist); z fällt längs des Weges gleichmäßig (planen) und bleibt so auch auf der
+    Strecke. `fest`: Stellen, die bleiben."""
     import numpy as np
 
     n = len(reihe)
@@ -1413,6 +1423,8 @@ def _ausduennen(reihe, fest=()):
             return False
         t = (mx * dx + my * dy) / (lang * lang)
         if np.any(t < -1e-9) or np.any(t > 1 + 1e-9):  # nicht zurück
+            return False
+        if abs(ws[c] - ws[a]) > DUENN_SPRUNG + 1e-9:
             return False
         soll = ws[a] + (ws[c] - ws[a]) * t
         return bool(np.max(np.abs(ws[a + 1 : c] - soll)) <= DUENN_WINKEL)

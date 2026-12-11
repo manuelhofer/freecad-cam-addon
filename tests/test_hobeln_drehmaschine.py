@@ -349,16 +349,24 @@ for (teil, maschine), art in soll_weg.items():
     if bis:
         pruefe(bis < 6000.0 * 1.01, f"{teil}/{maschine}: Hub bis {bis:.0f} mm/min")
     # Mit „Spindel als Rundachse mitführen“: M1=70, je Satz C1=DC(…) statt SPOS, danach M1=5 –
-    # dieselben Winkel.
+    # dieselben Winkel. SPOS steht nur, wo sich der Winkel ändert (postprozessor.WINKEL_GLEICH,
+    # seit 0.438.0: auf der Geraden mit Y keine neue Orientierung) – C1 als Achswort in jedem Satz.
     mit = pp.programm(pp.abschnitte(job), siemens_achse, i, "H").zeilen
-    c1 = [z.split("C1=DC(")[1].split(")")[0] for z in mit if "C1=DC(" in z]
+    c1_alle = [z.split("C1=DC(")[1].split(")")[0] for z in mit if "C1=DC(" in z]
+    c1, steht = [], None
+    for wort in c1_alle:
+        neu = float(wort)
+        if steht is None or abs((neu - steht + 180.0) % 360.0 - 180.0) >= pp.WINKEL_GLEICH:
+            c1.append(wort)
+            steht = neu
     pruefe(
         mit.count("M1=70") == 1
         and mit.count("M1=5") == 1
         and mit.index("M1=70") < mit.index("M1=5")
         and not any("SPOS[1]=DC" in z for z in mit)
         and c1 == [z.split("SPOS[1]=DC(")[1].split(")")[0] for z in spos],
-        f"{teil}/{maschine} als Achse: {mit.count('M1=70')}× M1=70, {len(c1)} C1, {len(spos)} SPOS",
+        f"{teil}/{maschine} als Achse: {mit.count('M1=70')}× M1=70, {len(c1)} von {len(c1_alle)}"
+        f" C1, {len(spos)} SPOS",
     )
     if (teil, maschine) == ("rechteck", "mit_y"):
         mm_a, grad_a, luft_a, _n, _hub = nachrechnen(teil, maschine, mit)
