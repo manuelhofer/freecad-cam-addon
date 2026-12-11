@@ -1535,6 +1535,83 @@ if kern.bereit():
     print("Rechnung 26: ungeschnitten und die Sammelfrage der Eingangssuche wie in Python")
 
 
+# Die Wege der Eingangssuche für viele Stellen auf einmal (P-2026-12-12-04: _Lage._wege_gesammelt,
+# kontur_bahn._anfahrt_kandidaten_viele in numpy) – Byte für Byte wie Weg für Weg
+# (_anfahrt_kandidaten, _seitlich_kandidaten). Braucht keinen Kern.
+from camaddon import kontur_bahn as kbh
+
+zufall_w = np.random.default_rng(27)
+wege_w = stellen_w = 0
+for fall_w in range(40):
+    lage_w = object.__new__(rbh._Lage)
+    lage_w.r = float(zufall_w.choice([0.5, 1.5, 3.0, 6.0, 10.0, 12.5]))
+    lage_w.schritt = float(zufall_w.choice([0.1, 0.25, 0.3, 0.5, 0.7]))
+    lage_w.r_ein = float(zufall_w.choice([0.5 * lage_w.r, 0.37 * lage_w.r, 1e-12, 0.0]))
+    lage_w.gerade = float(zufall_w.choice([0.0, 1.0, 0.3 * lage_w.r]))
+    lage_w.frei_rechts = bool(fall_w % 2)
+    lage_w.w = types.SimpleNamespace(
+        zeilenabstand=float(zufall_w.choice([0.4 * lage_w.r, 0.05 * lage_w.r, 0.0]))
+    )
+    anzahl_w = int(zufall_w.integers(3, 400))
+    winkel_w = np.linspace(0.0, 2 * np.pi, anzahl_w, endpoint=False)
+    weit_w = float(zufall_w.choice([0.0, 1.0, 250.0, 1e6]))  # auch weit weg vom Nullpunkt
+    x_w = weit_w * zufall_w.uniform(-1, 1) + zufall_w.uniform(2, 40) * np.cos(winkel_w)
+    y_w = weit_w * zufall_w.uniform(-1, 1) + zufall_w.uniform(2, 40) * np.sin(3 * winkel_w)
+    if fall_w % 3 == 0:
+        x_w, y_w = np.round(x_w, 1), np.round(y_w, 1)  # achsparallele Stücke
+    if fall_w % 4 == 0 and anzahl_w > 6:
+        x_w[3], y_w[3] = x_w[4], y_w[4]  # zwei Stellen aufeinander: keine Richtung
+        x_w[-1], y_w[-1] = x_w[0], y_w[0]
+    orte_w = zufall_w.permutation(anzahl_w)[: int(zufall_w.integers(1, anzahl_w + 1))]
+    einzeln_w = lage_w._wege_einzeln(x_w, y_w, anzahl_w, orte_w)
+    gesammelt_w = lage_w._wege_gesammelt(x_w, y_w, anzahl_w, orte_w)
+    for name_w, a_w, b_w in zip(("x", "y", "Längen"), einzeln_w, gesammelt_w, strict=True):
+        pruefe(
+            a_w.dtype == b_w.dtype and a_w.shape == b_w.shape and a_w.tobytes() == b_w.tobytes(),
+            f"Wege der Eingangssuche, Fall {fall_w}: {name_w} nicht Byte für Byte gleich",
+        )
+    wege_w += len(einzeln_w[2])
+    stellen_w += len(einzeln_w[0])
+    # … und kontur_bahn allein, auch fürs Ausfahren (hinein = False).
+    k_w = (orte_w + 1) % anzahl_w
+    tx_w, ty_w = kbh._einheit_viele(x_w[k_w] - x_w[orte_w], y_w[k_w] - y_w[orte_w])
+    for hinein_w in (True, False):
+        viele_w = kbh._anfahrt_kandidaten_viele(
+            x_w[orte_w], y_w[orte_w], tx_w, ty_w, lage_w.r_ein, lage_w.gerade, hinein_w,
+            lage_w.frei_rechts,
+        )  # fmt: skip
+        for nr_w, m_w in enumerate(orte_w.tolist()):
+            n_w = (m_w + 1) % anzahl_w
+            t_w = kbh._einheit(float(x_w[n_w] - x_w[m_w]), float(y_w[n_w] - y_w[m_w]))
+            pruefe(
+                (float(tx_w[nr_w]), float(ty_w[nr_w])) == t_w,
+                f"Wege der Eingangssuche, Fall {fall_w}: Richtung an Stelle {m_w} anders",
+            )
+            einzelne_w = list(
+                kbh._anfahrt_kandidaten(
+                    (float(x_w[m_w]), float(y_w[m_w])), t_w, lage_w.r_ein, lage_w.gerade,
+                    hinein_w, lage_w.frei_rechts,
+                )
+            )  # fmt: skip
+            pruefe(
+                len(einzelne_w) == len(viele_w)
+                and all(
+                    qx.tobytes() == vx[nr_w].tobytes() and qy.tobytes() == vy[nr_w].tobytes()
+                    for (qx, qy, _masse), (vx, vy) in zip(einzelne_w, viele_w, strict=False)
+                ),
+                f"Wege der Eingangssuche, Fall {fall_w}: Anfahrt an Stelle {m_w} anders",
+            )
+pruefe(
+    wege_w > 20000 and stellen_w > 300000,
+    f"Wege der Eingangssuche: nur {wege_w} Wege mit {stellen_w} Stellen verglichen",
+)
+pruefe(
+    rbh._wege_gleich is not False,
+    "Wege der Eingangssuche: der Vergleich beim ersten Gebrauch (_wege_gleich) schlug fehl",
+)
+print(f"Wege der Eingangssuche: {wege_w} Wege, {stellen_w} Stellen Byte für Byte wie einzeln")
+
+
 # Die Schwellen der Einhängungen (P-2026-12-12-03, nachgemessen über den Dauerläufer): Kleine Fragen,
 # die bis 0.447.0 in Python blieben, gehen jetzt an den Kern – und was er dafür gibt, ist dasselbe
 # wie der Python-Weg (CAMADDON_KERN=aus).

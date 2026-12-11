@@ -216,6 +216,9 @@ KERN_STEMPEL_ZELLEN_JE_STELLE = 600
 # Stellen des Rings auf einmal – erst wenige (meist passt schon eine der nächsten), dann je Frage
 # doppelt so viele.
 EINGANG_JE_FRAGE = (8, 256)
+# Ob _wege_gesammelt (numpy) hier dieselben Bytes baut wie _wege_einzeln – beim ersten Gebrauch
+# an echten Stellen verglichen (None: noch nicht); falsch hieße: weiter Weg für Weg.
+_wege_gleich = None
 # Der genaue Ring an der Wand einer Tasche auch, wo der aus dem Raster eine spitze Ecke abschneidet
 # (_genau, _Nachpruefen) – abschaltbar zum Vergleich. An Manuels Testteil lag der Ring aus dem
 # Raster in der dreieckigen Tasche (Ecken 60°) 0,72 … 1,19 mm vor der Wand statt 0,3.
@@ -1128,12 +1131,18 @@ class _Lage:
         der Reihe nach selbst und nur für die Wege, die er wirklich braucht, wie frei() es täte).
         Dieselben Entscheidungen wie frei() je Weg: Jede Stelle wird gleich gerechnet, nur alle
         zusammen – der Blick aufs Material (ungeschnitten) in einem Aufruf des Rechenkerns."""
-        ergebnis = np.zeros(len(wege), dtype=int)
         if not len(wege):
-            return ergebnis
+            return np.zeros(0, dtype=int)
         x = np.concatenate([np.asarray(qx, dtype=float) for qx, _qy in wege])
         y = np.concatenate([np.asarray(qy, dtype=float) for _qx, qy in wege])
-        laenge = np.array([len(qx) for qx, _qy in wege])
+        return self._frei_flach(x, y, np.array([len(qx) for qx, _qy in wege]))
+
+    def _frei_flach(self, x, y, laenge):
+        """frei_viele für Wege, die schon hintereinander in (x, y) liegen – `laenge` je Weg die
+        Zahl seiner Stellen."""
+        ergebnis = np.zeros(len(laenge), dtype=int)
+        if not len(laenge):
+            return ergebnis
         if int(laenge.min()) < 1:
             raise ValueError("frei_viele: ein Weg ohne Stellen")
         anfang = np.concatenate([[0], np.cumsum(laenge)[:-1]])
@@ -1143,12 +1152,12 @@ class _Lage:
         # Der Blick aufs Material: alle Stellen bis auf die letzte jedes Weges, der noch offen ist.
         mit = offen & (laenge >= 2)
         if mit.any():
-            nummer = np.repeat(np.arange(len(wege)), laenge)
+            nummer = np.repeat(np.arange(len(laenge)), laenge)
             letzte = np.zeros(len(x), dtype=bool)
             letzte[anfang + laenge - 1] = True
             waehlen = mit[nummer] & ~letzte
             zu_viel = self.feld.ungeschnitten(x[waehlen], y[waehlen]) > self.schwelle
-            schlecht = np.zeros(len(wege), dtype=bool)
+            schlecht = np.zeros(len(laenge), dtype=bool)
             schlecht[nummer[waehlen][zu_viel]] = True
             offen &= ~schlecht
         ergebnis[offen] = np.where(erlaubt[offen], 1, 2)
@@ -2072,29 +2081,91 @@ class _Lage:
         Stellen in eine Frage (frei_viele). Dieselbe Stelle wie Stelle für Stelle: dieselben Wege
         in derselben Reihenfolge, dieselbe Entscheidung je Weg, und die genaue Grenze wird wie
         dort nur für die Wege gefragt, die bis zu ihr kommen."""
+        global _wege_gleich
         je_frage, hoechstens = EINGANG_JE_FRAGE
+        orte = np.asarray(orte, dtype=int)
         anfang = 0
         while anfang < len(orte):
-            wege, je_ort = [], []
-            for m in orte[anfang : anfang + je_frage]:
-                p = (float(x[m]), float(y[m]))
-                k = (m + 1) % n
-                t = kb._einheit(float(x[k] - x[m]), float(y[k] - y[m]))
-                erster = len(wege)
-                for qx, qy, _masse in kb._anfahrt_kandidaten(
-                    p, t, self.r_ein, self.gerade, True, self.frei_rechts
-                ):
-                    wege.append((qx, qy))
-                wege.extend(self._seitlich_kandidaten(p, t))
-                je_ort.append((m, erster, len(wege)))
-            urteil = self.frei_viele(wege)
-            for m, erster, ende in je_ort:
-                for k in range(erster, ende):
-                    if urteil[k] == 1 or (urteil[k] == 2 and self._erlaubt_bei(*wege[k])):
-                        return m
+            block = orte[anfang : anfang + je_frage]
+            if _wege_gleich is None:
+                # Einmal je Prozess: Baut numpy hier die Wege wirklich Bit für Bit wie Weg für
+                # Weg (eine andere numpy-Fassung könnte anders runden)? Sonst bleibt es beim Alten.
+                _wege_gleich = all(
+                    a.tobytes() == b.tobytes()
+                    for a, b in zip(
+                        self._wege_gesammelt(x, y, n, block),
+                        self._wege_einzeln(x, y, n, block),
+                        strict=True,
+                    )
+                )
+            bauen = self._wege_gesammelt if _wege_gleich else self._wege_einzeln
+            wx, wy, laenge = bauen(x, y, n, block)
+            urteil = self._frei_flach(wx, wy, laenge)
+            treffer = np.flatnonzero(urteil)
+            if len(treffer):
+                je_ort = len(laenge) // len(block)  # an jeder Stelle gleich viele Wege
+                ende = np.cumsum(laenge)
+                for k in treffer.tolist():
+                    von, bis = int(ende[k] - laenge[k]), int(ende[k])
+                    if urteil[k] == 1 or self._erlaubt_bei(wx[von:bis], wy[von:bis]):
+                        return int(block[k // je_ort])
             anfang += je_frage
             je_frage = min(2 * je_frage, hoechstens)
         return None
+
+    def _wege_einzeln(self, x, y, n, orte):
+        """Die Wege, die _eingang_einzeln an den Stellen `orte` des Rings der Reihe nach
+        versucht – je Stelle erst die tangentialen, dann die quer –, hintereinander: (x, y, Zahl
+        der Stellen je Weg). Weg für Weg mit kontur_bahn._anfahrt_kandidaten und
+        _seitlich_kandidaten gebaut: der Maßstab für _wege_gesammelt."""
+        wx, wy, laenge = [], [], []
+        for m in orte:
+            m = int(m)
+            p = (float(x[m]), float(y[m]))
+            k = (m + 1) % n
+            t = kb._einheit(float(x[k] - x[m]), float(y[k] - y[m]))
+            wege = [
+                (qx, qy)
+                for qx, qy, _masse in kb._anfahrt_kandidaten(
+                    p, t, self.r_ein, self.gerade, True, self.frei_rechts
+                )
+            ]
+            wege.extend(self._seitlich_kandidaten(p, t))
+            for qx, qy in wege:
+                wx.append(qx)
+                wy.append(qy)
+                laenge.append(len(qx))
+        if not wx:
+            return np.zeros(0), np.zeros(0), np.zeros(0, dtype=int)
+        return np.concatenate(wx), np.concatenate(wy), np.array(laenge, dtype=int)
+
+    def _wege_gesammelt(self, x, y, n, orte):
+        """Wie _wege_einzeln, aber alle Stellen auf einmal in numpy – Bit für Bit dieselben
+        Zahlen (test_kern vergleicht Byte für Byte). Das Bauen der Wege in Python kostete in
+        der Suche auf einem ganzen Ring rund 110 µs je Stelle (7,8 s in test_schruppen3d)."""
+        m = np.asarray(orte, dtype=int)
+        k = (m + 1) % n
+        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+        px, py = x[m], y[m]
+        tx, ty = kb._einheit_viele(x[k] - px, y[k] - py)
+        wege = kb._anfahrt_kandidaten_viele(
+            px, py, tx, ty, self.r_ein, self.gerade, True, self.frei_rechts
+        )
+        rx, ry = (ty, -tx) if self.frei_rechts else (-ty, tx)
+        for weite in (self.r + self.w.zeilenabstand, self.r, self.r / 2, self.w.zeilenabstand):
+            if weite <= _WINZIG:
+                continue
+            anzahl = max(2, int(math.ceil(weite / self.schritt)) + 1)
+            hin = np.linspace(weite, 0.0, anzahl)[None, :]
+            wege.append((px[:, None] + rx[:, None] * hin, py[:, None] + ry[:, None] * hin))
+        if not wege or not len(m):
+            return np.zeros(0), np.zeros(0), np.zeros(0, dtype=int)
+        laenge = np.tile(np.array([qx.shape[1] for qx, _qy in wege], dtype=int), len(m))
+        return (
+            np.hstack([qx for qx, _qy in wege]).ravel(),
+            np.hstack([qy for _qx, qy in wege]).ravel(),
+            laenge,
+        )
 
     def reste_fahren(self):
         """Die liegen gebliebenen Anfangsstücke – jetzt ist rundum geschnitten."""
