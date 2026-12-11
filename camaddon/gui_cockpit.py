@@ -745,10 +745,16 @@ class CockpitDock(QtGui.QDockWidget):
             if a.fehler is None and not a.abgebrochen:
                 self._zeit_merken(schluessel, float(a.ergebnis or 0.0))
             else:
+                # Der Nebenrechner hat sie nicht geliefert: hier rechnen (wie das Fenster
+                # „Angelegt“) – eine Zeile ohne Zeit hieße sonst „dauert nichts“.
                 FreeCAD.Console.PrintWarning(
-                    f"CAM-Addon: Zeit von {schluessel[1]} ließ sich nicht rechnen: {a.fehler}\n"
+                    f"CAM-Addon: Zeit von {schluessel[1]} im Nebenrechner nicht gerechnet "
+                    f"({a.fehler}) – rechne sie hier.\n"
                 )
-                self._zeit_merken(schluessel, 0.0)
+                try:
+                    self._zeit_merken(schluessel, self._zeit_rechnen(op, dynamik))
+                except ReferenceError:  # die Operation ist inzwischen gelöscht
+                    self._zeit_merken(schluessel, 0.0)
             if not self._zeit_offen and not self._zeit_ausstehend:
                 self._zeiten_zeigen()
 
@@ -761,8 +767,8 @@ class CockpitDock(QtGui.QDockWidget):
         self._zeit_merk[schluessel] = minuten
 
     def _zeiten_zeigen(self):
-        """Trägt die Zeiten in die Tabelle ein („…“: wird noch gerechnet, „–“: keine), die Summe
-        der aktiven Bearbeitungen in die Überschrift."""
+        """Trägt die Zeiten in die Tabelle ein („…“: wird noch gerechnet, „–“: keine Bahn, „?“:
+        ließ sich nicht rechnen), die Summe der aktiven Bearbeitungen in die Überschrift."""
         dauern = [self._zeit_merk.get(s) if n else 0.0 for _op, _a, n, s in self._zeilen]
         laengste = max(
             (
@@ -780,11 +786,18 @@ class CockpitDock(QtGui.QDockWidget):
             zelle = self.op_tabelle.item(zeile, 2)
             if zelle is None:
                 continue
+            zelle.setToolTip("")
             if dauer is None:
                 zelle.setText("…")
                 self._zeit_fehlt = self._zeit_fehlt or aktiv
-            elif not saetze or dauer <= 0:
+            elif not saetze:
                 zelle.setText("–")
+            elif dauer <= 0:
+                # Eine Bahn ist da, ihre Zeit ließ sich aber nicht rechnen: Das steht da – und
+                # die Summe ist „mindestens“, statt die Bearbeitung stillschweigend auszulassen.
+                zelle.setText("?")
+                zelle.setToolTip(tr("cp.zeit.unbekannt"))
+                self._zeit_fehlt = self._zeit_fehlt or aktiv
             else:
                 balken = _zeit_balken(dauer, laengste) if aktiv else ""
                 zelle.setText(f"{balken} {_minuten_text(dauer)}".strip())
@@ -798,7 +811,8 @@ class CockpitDock(QtGui.QDockWidget):
             self._karte_aktualisieren()
 
     def _zeit_summe_text(self):
-        """Die Summe der aktiven Bearbeitungen – mit „≥“, solange eine Zeit noch aussteht."""
+        """Die Summe der aktiven Bearbeitungen – mit „≥“, solange eine Zeit noch aussteht oder
+        wenn sich eine nicht rechnen ließ."""
         return ("≥ " if self._zeit_fehlt else "") + _minuten_text(self._gesamt_min)
 
     # --- Schrittleiste, Karte, Ampel ----------------------------------------------------
