@@ -2501,11 +2501,12 @@ class _Genau:
             return
         xa = np.array([st[0] for st in stellen])
         ya = np.array([st[1] for st in stellen])
-        werte = None
-        if len(stellen) >= GENAU_VERTEILT_AB and not self._kern_lohnt(len(stellen)):
+        # Erst der Rechenkern (eine Frage, alle Kerne), dann die Nebenrechner, sonst hier.
+        werte = self._rechnen_im_kern(xa, ya)
+        if werte is None and len(stellen) >= GENAU_VERTEILT_AB:
             werte = self._verteilt(xa, ya)
         if werte is None:
-            werte = self._rechnen(xa, ya)
+            werte = self._rechnen(xa, ya, kern_fragen=False)
         self._gerechnet.update(zip(stellen, werte.tolist(), strict=True))
 
     def ganz(self, x, y):
@@ -2514,17 +2515,10 @@ class _Genau:
         nichts trifft. Ab GENAU_VERTEILT_AB Stellen in Stücken auf den Nebenrechnern."""
         x = np.atleast_1d(np.asarray(x, dtype=float))
         y = np.atleast_1d(np.asarray(y, dtype=float))
-        werte = None
-        if len(x) >= GENAU_VERTEILT_AB and not self._kern_lohnt(len(x)):
+        werte = self._ganz_im_kern(x, y)
+        if werte is None and len(x) >= GENAU_VERTEILT_AB:
             werte = self._verteilt(x, y, "ganz_stueck")
-        return werte if werte is not None else self._ganz(x, y)
-
-    @staticmethod
-    def _kern_lohnt(stellen):
-        """Rechnet der Rechenkern eine Frage mit so vielen Stellen (dann nicht erst verteilen)?"""
-        from . import kern
-
-        return stellen >= KERN_AB_STELLEN_GENAU and kern.bereit()
+        return werte if werte is not None else self._ganz(x, y, kern_fragen=False)
 
     def _im_kern(self, nummer, x, y):
         """Die Spitze an allen Stellen (x, y) gegen das Netz `nummer` (0: alle, 1: Rest) in einer
@@ -2534,8 +2528,9 @@ class _Genau:
         Stelle für Stelle. Gleich bis auf die Rechengenauigkeit (test_kern), nicht Bit für Bit:
         wie die Hüllfläche des Rasters."""
         from . import hoehenfeld as hf
+        from . import kern
 
-        if not self._kern_lohnt(len(x)):
+        if len(x) < KERN_AB_STELLEN_GENAU or not kern.bereit():
             return None
         netz = self._fuer_kern.get(nummer)
         if netz is None:
@@ -2586,36 +2581,59 @@ class _Genau:
             return None
         return np.concatenate(teile)
 
-    def _rechnen(self, x, y):
-        """Die genauen Höhen an (x, y), Stelle für Stelle."""
+    def _rechnen_im_kern(self, x, y):
+        """_rechnen als zwei Fragen an den Rechenkern (je Netz eine) – None, wenn er nicht
+        rechnet (_im_kern)."""
         from . import hoehenfeld as hf
 
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-        ergebnis = np.full(len(x), np.nan)
         alle = self._im_kern(0, x, y)
         rest = None if alle is None else self._im_kern(1, x, y)
-        if rest is not None:
-            # Dieselbe Entscheidung wie unten, für alle Stellen zugleich.
-            gilt = np.isfinite(alle) & (alle > hf.KEIN_TREFFER) & (alle > rest + MASKE)
-            ergebnis[gilt] = alle[gilt] + self.aufmass
-            return ergebnis
+        if rest is None:
+            return None
+        # Dieselbe Entscheidung wie in _rechnen, für alle Stellen zugleich.
+        ergebnis = np.full(len(x), np.nan)
+        gilt = np.isfinite(alle) & (alle > hf.KEIN_TREFFER) & (alle > rest + MASKE)
+        ergebnis[gilt] = alle[gilt] + self.aufmass
+        return ergebnis
+
+    def _ganz_im_kern(self, x, y):
+        """_ganz als eine Frage an den Rechenkern – None, wenn er nicht rechnet (_im_kern)."""
+        from . import hoehenfeld as hf
+
+        werte = self._im_kern(0, np.asarray(x, dtype=float), np.asarray(y, dtype=float))
+        if werte is None:
+            return None
+        werte = np.where(np.isfinite(werte) & (werte > hf.KEIN_TREFFER), werte, -np.inf)
+        return werte + self.aufmass
+
+    def _rechnen(self, x, y, kern_fragen=True):
+        """Die genauen Höhen an (x, y) – im Rechenkern, wenn es sich lohnt (`kern_fragen`: der
+        Aufrufer hat ihn nicht schon vergeblich gefragt), sonst Stelle für Stelle."""
+        from . import hoehenfeld as hf
+
+        if kern_fragen:
+            ergebnis = self._rechnen_im_kern(x, y)
+            if ergebnis is not None:
+                return ergebnis
+        ergebnis = np.full(len(x), np.nan)
         for k, (px, py) in enumerate(zip(x, y, strict=True)):
             alle, rest = (self._an(netz, kaesten, px, py) for netz, kaesten in self.netze)
             if np.isfinite(alle) and alle > hf.KEIN_TREFFER and alle > rest + MASKE:
                 ergebnis[k] = alle + self.aufmass
         return ergebnis
 
-    def _ganz(self, x, y):
-        """Die Hüllfläche des ganzen Teils an (x, y) genau (ganz), Stelle für Stelle."""
+    def _ganz(self, x, y, kern_fragen=True):
+        """Die Hüllfläche des ganzen Teils an (x, y) genau (ganz) – im Rechenkern, wenn es sich
+        lohnt, sonst Stelle für Stelle."""
         from . import hoehenfeld as hf
 
+        if kern_fragen:
+            werte = self._ganz_im_kern(x, y)
+            if werte is not None:
+                return werte
         netz, kaesten = self.netze[0]
-        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-        werte = self._im_kern(0, x, y)
-        if werte is None:
-            werte = np.array(
-                [self._an(netz, kaesten, px, py) for px, py in zip(x, y, strict=True)]
-            )
+        werte = np.array([self._an(netz, kaesten, px, py) for px, py in zip(x, y, strict=True)])
         werte = np.where(np.isfinite(werte) & (werte > hf.KEIN_TREFFER), werte, -np.inf)
         return werte + self.aufmass
 
