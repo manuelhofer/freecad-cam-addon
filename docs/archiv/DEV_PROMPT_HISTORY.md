@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-05 Rechenkern mit Rechnung 26 ausgeliefert (0.448.0)
+
+- Programme für Linux und Windows aus dem GitHub-Lauf 48883984841 (Commit 559e87ea); beide nennen 26 Rechnungen (Windows unter wine). (P-2026-12-12-04 ist an den laufenden nächsten Rust-Schritt vergeben.)
+- Geprüft im Wochen-Build 27.1 dev (09.12.) mit den beiliegenden Programmen: test_kern, test_goldene_bahnen, test_schruppen3d (36 s; mit dem Kern davor 48 s), test_materialstand – grün.
+
 ## P-2026-12-12-03 Rechenkern: Rechnung 26 (Eingangssuche des Räumens als Sammelfrage); Schwellen nachgemessen
 
 - Fortsetzung von P-2026-12-12-01 (Manuel: „so viel wie möglich auf Rust“). **Schwellen:** Ein Aufruf über den Dauerläufer kostet 0,02–0,03 ms, nicht 1 ms; teuer ist nur, was jedes Mal über die Leitung geht. Neu gesetzt (je etwa Faktor 3 über dem gemessenen Schnittpunkt, auch auf 6 Kernen gemessen): `hoehenfeld._je_zeile` (zusätzlich ab 2000 Stellen), `vierachs_huelle` (je Stellung zusätzlich ab 16 Stellungen; Raster 500 000 → 50 000), `restmaterial` (Quader 1 Teilschritt je 300 Zellen, Stange 1 je 100 – 64 war an der Kugel bis sechsmal zu früh), `netzabstand.kapseln` 2000 → 12 Dreiecke, `freiwege._feld_im_kern` (Sätze × 3000 ≥ Zellen), `simultan_abtrag.deckung` 500 → 150, `simultan_restbild` 16 → 48. Unverändert mit Begründung im Rechenkern-Plan: u. a. `raeumen_bahn.KERN_AB_KNOTEN`, `schlichten3d_bahn.KERN_AB_ZELLEN` (keine Frage darunter in zehn Prüfdateien). Wirkung: test_vierachs_bahn 10,9 → 8,1 s, sonst im Rahmen der Streuung.

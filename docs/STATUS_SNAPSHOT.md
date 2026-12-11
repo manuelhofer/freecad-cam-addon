@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.447.0 auf `main` (P-2026-12-12-02).
+- **Version:** 0.448.0 auf `main` (P-2026-12-12-05).
 - **Eingang für Wünsche und Fehler:** die GitHub-Issues; Fragen und Wochen-Updates laufen über die
   Discussions („Announcements“). Das Forum ist aufgegeben (Manuel, 2026-11-02), dort wird nichts mehr gepostet.
 - **Geprüft wird** gegen die stabile FreeCAD-Version – seit 2026-12-03 ist das **26.3** (Melder von
