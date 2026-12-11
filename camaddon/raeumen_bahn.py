@@ -4209,23 +4209,44 @@ def _last_stuecke(st, w):
     Ende; die Tiefe seiner Lage, None, wo er nicht zählt; ae; Vorschubanteil)."""
     from . import materialstand as mst  # erst hier: es bringt den Job mit
 
-    von, nach, saetze = [], [], []
+    anfaenge, enden, teile, saetze = [], [], [], []  # je Sehne: Anfang, Ende, Zahl ihrer Stücke
+    stuecke = 0
     breit = getattr(st, "breit", {})
     for satz, (p, q) in enumerate(zip(st.punkte, st.punkte[1:], strict=False), 1):
-        anfang = len(von)
+        anfang = stuecke
         for a, b in mst.sehnen(p, q):
             n = max(1, int(math.ceil(math.dist(a[:2], b[:2]) / LAST_SEHNE)))
-            for k in range(n):
-                von.append(tuple(a[i] + (b[i] - a[i]) * k / n for i in range(3)))
-                nach.append(tuple(a[i] + (b[i] - a[i]) * (k + 1) / n for i in range(3)))
+            anfaenge.append(a)
+            enden.append(b)
+            teile.append(n)
+            stuecke += n
         eben = not q.eilgang and not q.eintauchen and abs(q.z - p.z) <= GLEICH
         tiefe = st.tiefen.get(round(q.z, 4)) if eben else None
         if not tiefe or tiefe <= GLEICH:
             tiefe = None
         ae = breit.get(round(q.z, 4), w.zeilenabstand)
-        saetze.append((satz, anfang, len(von), tiefe, ae, float(q.anteil)))
+        saetze.append((satz, anfang, stuecke, tiefe, ae, float(q.anteil)))
         uhren.atmen()  # an der Platte 200 × 200 0,14 s – das Fenster zeichnet neu
+    von, nach = _sehnen_geteilt(anfaenge, enden, teile)
     return von, nach, saetze
+
+
+def _sehnen_geteilt(anfaenge, enden, teile):
+    """Jede Sehne (a, b) in ihre n gleichen Stücke geteilt: (von, nach) als Listen von (x, y, z).
+    Für alle Sehnen auf einmal in numpy – bis 0.447.0 eine Python-Schleife je Stück (am Testteil
+    1,7 von 30 s im Profil). Dieselben Zahlen Bit für Bit: je Zahl dieselben Rechenschritte in
+    derselben Reihenfolge, a + (b − a) · k / n (mal, geteilt, plus – nichts zusammengefasst)."""
+    if not teile:
+        return [], []
+    a = np.array(anfaenge, dtype=float).reshape(-1, 3)
+    b = np.array(enden, dtype=float).reshape(-1, 3)
+    n = np.asarray(teile, dtype=np.int64)
+    sehne = np.repeat(np.arange(len(n)), n)
+    k = (np.arange(len(sehne)) - np.repeat(np.cumsum(n) - n, n))[:, None]
+    anfang, strecke, geteilt = a[sehne], (b - a)[sehne], n[sehne][:, None]
+    von = anfang + strecke * k / geteilt
+    nach = anfang + strecke * (k + 1) / geteilt
+    return list(map(tuple, von.tolist())), list(map(tuple, nach.tolist()))
 
 
 def _gemessen(saetze, anzahl):
