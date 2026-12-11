@@ -3307,7 +3307,16 @@ def _geodaetisch(start, frei, schritt):
     Achteckig gemessen (gerade `schritt`, schräg √2 · `schritt`): höchstens 8 % länger als der
     gerade Weg – Höhenlinien in gleichem Abstand liegen so höchstens so weit auseinander, eher
     enger. Zeilenweise hin und zurück; in der Zeile das gleitende Minimum je Abschnitt zwischen
-    Gesperrtem (numpy, ohne Schleife je Zelle); um Inseln herum braucht es mehrere Umläufe."""
+    Gesperrtem (numpy, ohne Schleife je Zelle); um Inseln herum braucht es mehrere Umläufe.
+    Ab KERN_AB_KNOTEN im Rechenkern (Rechnung 20) – gleich bis auf die Stellen, die hier der
+    Versatz _GROSS kostet (gemessen 1,3e-7 mm)."""
+    if np.size(frei) >= KERN_AB_KNOTEN:
+        from . import kern
+
+        if kern.bereit():
+            feld = kern.geodaetisch(start, frei, schritt, GEODAETISCH_UMLAEUFE)
+            if feld is not None:
+                return feld
     G = np.where(frei, start, np.inf)
     nx, ny = G.shape
     s, sd = float(schritt), float(schritt) * math.sqrt(2.0)
@@ -4775,8 +4784,17 @@ def _harmonisch(wert, unbekannt, start, genau=1e-6, hoechstens=None):
     (Überrelaxation), ab der Schätzung `start`. Die Höhenlinien einer solchen Funktion sind
     glatt und schneiden sich nie; in einem Ring zwischen zwei Rändern ist jede eine einzige
     geschlossene Linie (keine Sattelpunkte) – die Grundlage des Morphs (Bieterman & Sandstrom,
-    „A Curvilinear Tool-Path Method for Pocket Machining“, 2003)."""
+    „A Curvilinear Tool-Path Method for Pocket Machining“, 2003). Ab KERN_AB_KNOTEN im
+    Rechenkern (Rechnung 18) – dieselben Schritte in derselben Reihenfolge, Zahl für Zahl
+    gleich."""
     u = np.where(unbekannt, start, wert).astype(float)
+    if np.size(u) >= KERN_AB_KNOTEN:
+        from . import kern
+
+        if kern.bereit():
+            feld = kern.harmonisch(u, unbekannt, genau, hoechstens or 0)
+            if feld is not None:
+                return feld
     unbekannt = unbekannt.copy()
     unbekannt[0, :] = unbekannt[-1, :] = unbekannt[:, 0] = unbekannt[:, -1] = False
     nx, ny = u.shape

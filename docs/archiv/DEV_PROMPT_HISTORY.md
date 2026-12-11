@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-11-02 Rechenkern: Rechnung 18–24 aus Geminis Fassung übernommen und repariert (Quelltext; Programme folgen)
+
+- Manuel, 2026-12-11: „das eine was nicht fertig gebaut wurde fertig bauen“; dazu „generell sollten wir so viel wie möglich auf Rust umstellen“. Gemini hatte sieben Rechnungen in den Kern gebracht (schräger Abtrag, Stange, Netzabstand, Flusslinien-Felder, Bogenfit, Netz aus Höhen, Hüllfläche an Lagen), die Programme aber nie neu gebaut – in seiner Fassung wirkungslos.
+- Übernommen: `kernel/` ganz, `kern.py`, Einhängungen in acht Modulen (Rechnung 13/14, 16, 18–24), `test_kern.py`, `docs/rechenkern_plan.md`.
+- Repariert: Geminis Kugel-Abkürzung heraus (wich am Gleichstand bis 0,077 mm ab; jetzt gegen den alten Kern ≤ 7e-15 mm); zwei Fehler in seinem Kern (Kugel berührt einen Strahl der Stange gerade: 3 mm Unterschied; Netz aus Höhen bei fast gleichen Höhen andere Dreiecke); „Rechenkern aus“ greift jetzt auch beim Dauerläufer; die Prüfungen für 18–24 vergleichen wirklich Kern gegen Python (18 bitgleich, 19/21 auf 1e-13, 20 gleich, 22 Bogenmitte auf 1e-6, 23 gleiche Dreiecke, 24 gegen die genaue Form 3,7e-14 – der Kern ist genauer als Pythons Tabelle); Obergrenze 1e8 Teilschritte für Rechnung 2, 8, 10, 21, 24 (Fehlerantwort statt Dauerlauf); kennt das Programm eine Rechnung nicht, kostet der Versuch nichts.
+- Neu aus der Windows-Durchsicht: Scheitert der Start des Programms (z. B. vom Virenscanner blockiert), meldet sich der Kern für die Sitzung ab (`bereit()` falsch – die Aufrufer gehen wieder an die Nebenrechner) und warnt einmal mit dem Pfad der Datei. Vorher: still None, jeder Aufruf versuchte es neu, es rechnete ein Prozess. Dazu: SIGPIPE wird überhört – ein Schreiben an einen beendeten Kern beendete FreeCAD sonst kommentarlos.
+- Nicht übernommen: Geminis übrige Python-Umbauten, seine Zeitangaben, der pauschale Wegfall der Kopie (Felder sind nie ausgerichtet).
+- Offen: Bogenfit (22) – Bogenmitte bis 7e-8 mm anders als Python, ein I/J-Wert kann beim Runden auf 1 µm kippen (Referenzprüfungen grün); Rechnung 7 und 16 ohne Obergrenze; Zeiten für 18–24 an Manuels Abläufen nicht gemessen; Fehlstart-Prüfung läuft nur unter POSIX.
+- Geprüft im Wochen-Build 27.1 dev (09.12.), je mit neu gebautem und mit beiliegendem altem Kern: test_kern, test_schraeg_abtrag, test_bogenfit, test_fertigteil, test_restmaterial, test_netzabstand, test_simultan_restbild, test_postprozessor, test_vierachs_bahn, test_schlichten3d, test_raeumen, test_pruefstand, test_goldene_bahnen, test_testteil, test_simultan_planung, test_simultan_folge – grün, keine Referenz neu geschrieben; cargo test 37 + 10, clippy, fmt. Nach dem Zusammenführen in main: test_kern, test_sprache.
+
 ## P-2026-12-11-07 Vier Simultan-Prüfungen wieder grün: Referenzen an gewollte Programmänderungen nachgezogen
 
 - Anlass: voller Lauf im Wochen-Build 09.12. – `test_simultan_bereiche`, `_export_referenz`, `_nc`, `_gesamt` rot. Je Prüfung durch Halbieren die Ursache gesucht; eine ungewollte Bahnänderung fand sich nirgends, nur das Programm hat sich gewollt geändert und die Referenzen waren nie nachgezogen.

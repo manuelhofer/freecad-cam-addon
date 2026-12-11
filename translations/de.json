@@ -3638,6 +3638,7 @@
     "ne.schon_weg": "Hier ist nichts mehr zu schruppen – die Aufspannungen und Operationen davor haben es schon genommen.",
     "re.rechnet": "rechnet …",
     "re.rechnet.tooltip": "Im Hintergrund wird noch gerechnet – Vorschau und Hinweise kommen, sobald es fertig ist. „Anlegen“ geht trotzdem.",
+    "re.kern_abgemeldet": "CAM-Addon: Der Rechenkern lässt sich nicht starten ({grund}) – bis zum Neustart von FreeCAD rechnet das Addon ohne ihn, wie früher in Python und auf den Nebenrechnern (langsamer, gleiches Ergebnis). Datei: {pfad}. Blockiert ein Virenscanner die Datei, dort freigeben.",
     "re.rechnet.leiste": "CAM-Addon: rechnet …",
     "re.weniger_kerne": "– mit {anzahl} von {kerne} Kernen, das dauert länger als mit allen (Einstellungen → Rechnen)",
     "vr.umstellen.fehler": "Der Job sieht nicht mehr so aus, wie die 4-Achs-Bearbeitung ihn angelegt hat – die Stange lässt sich nicht umstellen. Den Job im Assistenten neu anlegen.",

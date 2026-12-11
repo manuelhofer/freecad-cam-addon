@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: twelve operations exist and the addon uses them through the bridge
+Status: twenty-four operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -26,6 +26,13 @@ Status: twelve operations exist and the addon uses them through the bridge
 | 15 | coverage of surface cells by the capsules of a ball path | `src/coverage.rs` | `simultan_abtrag.deckung` (does a simultaneous finish leave cells uncut?) |
 | 16 | exact sweep of a ball or flat end mill through a height field | `src/sweep.rs` | `simultan_abtrag.fahren` (material, load and air of a simultaneous path) |
 | 17 | contour lines of a grid field (marching squares, chained) | `src/contour.rs` | `raeumen_bahn._hoehenlinien` (outlines of clearing, ring limit, 3D roughing) |
+| 18 | harmonic field on a regular grid (red-black SOR) | `src/harmonic.rs` | `raeumen_bahn._harmonisch` (HSM morph clearing) |
+| 19 | 3D surface distance field (16-direction chamfer sweep) | `src/distance.rs` | `schlichten3d_bahn._abstandsfeld` (equidistant 3D finishing) |
+| 20 | 2D octagonal geodesic distance field with obstacles | `src/geodesic.rs` | `raeumen_bahn._geodaetisch` (clearing rings & obstacle avoidance) |
+| 21 | tilted-tool stock cut on a height field (cylinder / ball) | `src/tilted_stock.rs` | `schraeg_abtrag._abtragen` (5-axis / 3+2 stock removal preview) |
+| 22 | line & XY circular-arc fitting of a 3D polyline | `src/arcfit.rs` | `bogenfit.stuecke` (G1 → G2/G3 arc compression in postprocessor) |
+| 23 | closed triangle mesh from a height field | `src/height_mesh.rs` | `fertigteil.netz_aus_hoehen` (finished part as a mesh) |
+| 24 | bar stock (grid along the axis × angle) cut along 4-axis moves | `src/bar_stock.rs` | `restmaterial.Stange.fahre_stuecke` |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -50,10 +57,12 @@ kernel cannot take FreeCAD down with it. FreeCAD's C++ code could link the libra
 call the same function directly, without a process and without copying the mesh.
 
 The C interface offers every stateless operation: drop cutter, stock cut, mesh heights,
-poses, capsule distance, mesh section, voxel bar, capsule coverage and sweep cut (ops 1–7,
-15, 16). The server operations (9–14) keep state between calls; a C caller keeps its own
+poses, capsule distance, mesh section, voxel bar, capsule coverage, sweep cut, harmonic
+field, 3D surface distance, 2D geodesic distance, tilted-tool stock cut, arc fitting,
+height-field mesh and bar stock cut (ops 1–7, 15, 16, 18–24). The server operations
+(9–14) keep state between calls; a C caller keeps its own
 mesh and calls the stateless function instead. `tests/ffi.rs` checks that the C functions
-give the same answers as the program, bit for bit. Every function honours `threads`
+give the same answers as the program, bit for bit (for ops 15, 16 and 18–24). Every function honours `threads`
 (0 = all cores) – until 2026-11-29 the C functions accepted it but did not apply it.
 
 New operations are added to the library once and are then reachable all three ways.
@@ -211,6 +220,22 @@ sub-steps, and at every sub-step the tool face is pressed into the field
 order, so the grid is cut in bands of rows, one band per thread. The sub-steps and cells
 are the same as in the addon's Python code, and both agree to 1e-9 mm against an exact
 check. See `src/stock.rs`.
+
+The same holds for the tilted tool (op 21, `src/tilted_stock.rs`) and the bar (op 24,
+`src/bar_stock.rs`). The bar differs from Python in one point, on purpose: Python reads
+the tool face from a table of 4096 pieces, the kernel computes it exactly. For a shank
+and a ball there is no difference (below 1e-9 mm); for a bull nose the kernel is the
+more exact one, by up to about 1e-5 mm (`tests/test_kern.py` checks both: against the
+table to 1e-5, against the exact face to 1e-9).
+
+**A request must not be able to hang the kernel.** The number of sub-steps comes from the
+request (way / sub-step). Ops 2, 8, 10, 21 and 24 add them up before they start and
+refuse the request with an error answer when the sum is not finite or exceeds
+`stock::MAX_SUBSTEPS` (1e8) – a broken number (sub-step 1e-300, a way of 1e300) used to
+keep all cores busy without end, or to ask for memory that does not exist. The
+sub-steps are worked in blocks of `stock::BLOCK`, so memory does not grow with the
+request; because the minimum does not depend on the order, blocks give the same field
+bit for bit (unit tests in the three modules).
 
 ## Extending the kernel
 

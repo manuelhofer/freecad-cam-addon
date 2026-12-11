@@ -112,6 +112,9 @@ AEQUI = "aequidistant"  # Richtung: Ringe im gleichen Abstand im Raum (3D-Offset
 WINKEL = "winkel"  # Richtung: Zeilen im Winkel `Schlichtwerte.winkel` zu X
 WINKEL_VORGABE = 45.0  # Grad
 ABSTAND_RUNDEN = 12  # höchstens so oft hin und zurück, bis das Abstandsfeld steht
+# Ab so vielen Zellen rechnet der Rechenkern das Abstandsfeld (Rechnung 19); darunter kostet
+# der Weg zum Kern mehr als die Rechnung.
+KERN_AB_ZELLEN = 400
 STUFE = 5.0  # mm – liegen die vier Rasterpunkte um eine Stelle weiter auseinander, springt dort
 # die Hüllfläche (die Kugel stößt an eine Wand): dort genau gerechnet (B-014); oben an einer
 # Rundung, wo sie steil wird, bis etwa 3 mm
@@ -2839,6 +2842,13 @@ def _abstandsfeld(raster, maske):
     xs, ys = raster.xs, raster.ys
     sx, sy = float(xs[1] - xs[0]), float(ys[1] - ys[0])
     z = np.where(np.isfinite(raster.z), raster.z, np.nan)
+    if np.size(z) >= KERN_AB_ZELLEN:
+        from . import kern
+
+        if kern.bereit():
+            feld = kern.abstandsfeld(z, maske, sx, sy, ABSTAND_RUNDEN)
+            if feld is not None:
+                return feld
     nx, ny = z.shape
     d = np.where(maske, np.inf, 0.0)
 

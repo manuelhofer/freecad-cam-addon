@@ -39,6 +39,9 @@ MIN_STUECKE = 3  # ein Bogen ersetzt mindestens so viele Geraden
 SEHNE_MIN = 0.1  # mm – kürzer wird kein Bogen (gerundet stünden Anfang und Ende gleich)
 EBEN = 1e-6  # mm – so gleich müssen die Höhen eines Bogens sein
 STELLEN = 3  # Nachkommastellen im Programm (postprozessor.STELLEN)
+# Ab so vielen Punkten fasst der Rechenkern die Kette (Rechnung 22); darunter kostet der Weg
+# zum Kern mehr als die Suche.
+KERN_AB_PUNKTE = 16
 _GLEICH_F = 1e-9
 GERADE = ("G1", "G01")
 FAHREN = ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03")
@@ -169,6 +172,14 @@ def stuecke(punkte, toleranz=TOLERANZ):
     """zusammenfassen Stück für Stück (ein Generator), vom Anfang der Kette her."""
     p = np.asarray(punkte, dtype=float)
     n = len(p)
+    if n >= KERN_AB_PUNKTE:
+        from . import kern
+
+        if kern.bereit():
+            gefasst = kern.boegen_fassen(p, toleranz)
+            if gefasst is not None:
+                yield from gefasst
+                return
     i = 0
     while i < n - 1:
         j_gerade = _weitest(lambda j, i=i: _gerade_passt(p, i, j, toleranz), i, n)

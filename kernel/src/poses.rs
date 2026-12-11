@@ -509,9 +509,18 @@ fn along_edge(profile: &Profile, p: [f64; 3], e: [f64; 3], r2: f64, best: f64) -
     if profile.flat_only {
         return (p[2] + t_from * d2).max(p[2] + t_to * d2);
     }
+    let z_part_max = (p[2] + t_from * d2).max(p[2] + t_to * d2);
+    if profile.flat_radius > 0.0 {
+        let fr2 = profile.flat_radius * profile.flat_radius;
+        let d_from2 = (p[0] + t_from * d0).powi(2) + (p[1] + t_from * d1).powi(2);
+        let d_to2 = (p[0] + t_to * d0).powi(2) + (p[1] + t_to * d1).powi(2);
+        if d_from2 <= fr2 && d_to2 <= fr2 {
+            return z_part_max - profile.flat_z;
+        }
+    }
     let t_near = (-b / len2).clamp(t_from, t_to);
     let near = (p[0] + t_near * d0).hypot(p[1] + t_near * d1);
-    if z_max - profile.height(near) <= best {
+    if z_part_max - profile.height(near) <= best {
         return NO_HIT;
     }
     golden_max(t_from, t_to, |t| {

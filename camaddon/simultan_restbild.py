@@ -9,8 +9,13 @@ ersetzt weder die feinere Qualitätsprüfung noch die Kollisionsprüfung.
 
 import numpy as np
 
+from . import kern
 from . import restmaterial as rm
 from . import simultan_abtrag as sa
+
+# Ab so vielen Strecken hintereinander mit demselben Werkzeug rechnet der Rechenkern
+# (Rechnung 16, wie simultan_abtrag._volumina_im_kern).
+KERN_AB_STRECKEN = 16
 
 
 class SimultanRestbild(rm.QuaderAbtrag):
@@ -24,15 +29,39 @@ class SimultanRestbild(rm.QuaderAbtrag):
         if index + 1 < self.bis:
             self.quader.zuruecksetzen()
             self.bis = 0
-        for k in range(max(1, self.bis), index + 1):
+        mit_kern = kern.bereit()
+        q = self.quader
+        k = max(1, self.bis)
+        while k <= index:
             if not (
                 self.gueltig[k - 1]
                 and self.gueltig[k]
                 and self.operation[k - 1] == self.operation[k]
             ):
+                k += 1
                 continue
-            form = self.fraeser[int(self.operation[k])]
-            self._strecke(self.punkte[k - 1], self.punkte[k], form)
+            # Die Kette gültiger Strecken derselben Operation ab hier – im Kern auf einmal.
+            nummer = int(self.operation[k])
+            ende = k
+            while (
+                ende + 1 <= index
+                and self.gueltig[ende + 1]
+                and int(self.operation[ende + 1]) == nummer
+            ):
+                ende += 1
+            form = self.fraeser[nummer]
+            ergebnis = None
+            if mit_kern and ende - k + 1 >= KERN_AB_STRECKEN:
+                ergebnis = kern.strecken_abtragen(
+                    q.x, q.y, q.h, q.z_von, q._schritt, self.punkte[k - 1 : ende + 1],
+                    form.radius, form.nur_kugel,
+                )  # fmt: skip
+            if ergebnis is not None:
+                q.h[...] = ergebnis[0]
+            else:
+                for j in range(k, ende + 1):
+                    self._strecke(self.punkte[j - 1], self.punkte[j], form)
+            k = ende + 1
         self.bis = max(self.bis, index + 1)
 
     def _strecke(self, a, b, form):

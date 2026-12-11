@@ -12,7 +12,12 @@
 //!
 //! The minimum does not depend on the order, so the grid is cut in bands of rows, one
 //! band per thread, and every band only looks at the tool positions that reach it. No
-//! locks, no copies of the field.
+//! locks, no copies of the field. The pressed positions are worked off in blocks of
+//! `BLOCK`, so the memory for them stays small however long the path is.
+//!
+//! A request may press the tool at most `MAX_SUBSTEPS` times (`check_substeps`): a
+//! broken request (coordinates like 1e300, a sub-step of 1e-300) gets an error message
+//! instead of running for hours or asking for more memory than there is.
 //!
 //! This mirrors `Quader.fahre_stuecke` in the addon's `restmaterial.py` (same sub-steps,
 //! same cells), so that both give the same field.
@@ -23,6 +28,45 @@ use rayon::prelude::*;
 /// A cell at this distance beyond the radius (mm², as squared slack) still counts for a
 /// flat tool – the same seam the addon uses.
 const FLAT_SLACK: f64 = 1e-9;
+
+/// So many pressed tool positions one request may ask for, summed over its moves. At
+/// the addon's sub-step of 0.5 mm that is a path of 50 km – far beyond any program, and
+/// close enough to stop a broken request (see the head of this file). Shared by the
+/// other cutting operations (`tilted_stock.rs`, `bar_stock.rs`).
+pub const MAX_SUBSTEPS: f64 = 1e8;
+
+/// So many pressed positions are collected before they are pressed into the field. The
+/// minimum per cell does not depend on the order, so the blocks give the same field as
+/// all positions at once.
+pub(crate) const BLOCK: usize = 1 << 18;
+
+/// The number of sub-steps of one move: `way / substep`, rounded up, at least 1 – as a
+/// float, so that a broken request cannot overflow it.
+#[inline]
+pub fn substeps_of(way: f64, substep: f64) -> f64 {
+    (way / substep).ceil().max(1.0)
+}
+
+/// Refuses a request whose moves ask for more than `MAX_SUBSTEPS` sub-steps in total
+/// (`counts`: `substeps_of` per move), or for a number that is not finite.
+pub fn check_substeps(counts: impl Iterator<Item = f64>) -> Result<(), String> {
+    let total: f64 = counts.sum();
+    if total <= MAX_SUBSTEPS {
+        Ok(())
+    } else {
+        Err(format!(
+            "too many sub-steps ({total:.3e}, at most {MAX_SUBSTEPS:.0e}): moves too long or sub-step too small"
+        ))
+    }
+}
+
+/// The index of the grid line nearest to `value`, kept far enough from the ends of i64
+/// that adding the reach of a tool cannot overflow (coordinates far outside the field).
+#[inline]
+fn nearest(value: f64, first: f64, step: f64) -> i64 {
+    const FAR: i64 = i64::MAX / 4;
+    (((value - first) / step).round_ties_even() as i64).clamp(-FAR, FAR)
+}
 
 pub struct HeightField {
     /// Cell centres along x and along y (regular, `step` apart).
@@ -40,6 +84,19 @@ pub struct Move {
     pub to: [f64; 3],
 }
 
+impl Move {
+    /// The length of the move (mm).
+    #[inline]
+    pub fn length(&self) -> f64 {
+        let d = [
+            self.to[0] - self.from[0],
+            self.to[1] - self.from[1],
+            self.to[2] - self.from[2],
+        ];
+        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+    }
+}
+
 struct Stamp {
     x: f64,
     y: f64,
@@ -52,11 +109,25 @@ struct Stamp {
 impl HeightField {
     /// Cuts away what the tool touches on its way along `moves`. The start of a move is
     /// not pressed in (it is the end of the move before); `substep` is the largest
-    /// distance between two pressed positions.
-    pub fn cut(&mut self, moves: &[Move], profile: &Profile, substep: f64) {
+    /// distance between two pressed positions. An error (and an untouched field) when
+    /// the moves ask for more than `MAX_SUBSTEPS` positions.
+    pub fn cut(&mut self, moves: &[Move], profile: &Profile, substep: f64) -> Result<(), String> {
+        self.cut_in_blocks(moves, profile, substep, BLOCK)
+    }
+
+    /// `cut` with the size of the blocks given (the self-test checks that it does not
+    /// matter).
+    fn cut_in_blocks(
+        &mut self,
+        moves: &[Move],
+        profile: &Profile,
+        substep: f64,
+        block: usize,
+    ) -> Result<(), String> {
+        check_substeps(moves.iter().map(|m| substeps_of(m.length(), substep)))?;
         let (n_x, n_y) = (self.x.len(), self.y.len());
         if n_x == 0 || n_y == 0 || moves.is_empty() {
-            return;
+            return Ok(());
         }
         let (x0, y0, step) = (self.x[0], self.y[0], self.step);
         let radius = profile.radius;
@@ -69,8 +140,7 @@ impl HeightField {
                 m.to[1] - m.from[1],
                 m.to[2] - m.from[2],
             ];
-            let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            let parts = ((length / substep).ceil() as usize).max(1);
+            let parts = substeps_of(m.length(), substep) as usize;
             for part in 1..=parts {
                 let t = part as f64 / parts as f64;
                 let (x, y, z) = (
@@ -78,8 +148,8 @@ impl HeightField {
                     m.from[1] + t * d[1],
                     m.from[2] + t * d[2],
                 );
-                let i = ((x - x0) / step).round_ties_even() as i64;
-                let j = ((y - y0) / step).round_ties_even() as i64;
+                let i = nearest(x, x0, step);
+                let j = nearest(y, y0, step);
                 if i + reach < 0
                     || i - reach >= n_x as i64
                     || j + reach < 0
@@ -88,13 +158,25 @@ impl HeightField {
                     continue;
                 }
                 stamps.push(Stamp { x, y, z, i, j });
+                if stamps.len() >= block {
+                    self.press(&mut stamps, profile, reach);
+                }
             }
         }
+        self.press(&mut stamps, profile, reach);
+        Ok(())
+    }
+
+    /// Presses the collected tool positions into the field and empties the list.
+    fn press(&mut self, stamps: &mut Vec<Stamp>, profile: &Profile, reach: i64) {
         if stamps.is_empty() {
             return;
         }
+        let (n_x, n_y) = (self.x.len(), self.y.len());
+        let radius = profile.radius;
         // Sorted by row, so that each band finds its stamps with two binary searches.
         stamps.par_sort_unstable_by_key(|s| s.i);
+        let stamps_done = &*stamps;
 
         let rows_per_band = (n_x / (rayon::current_num_threads() * 4)).max(8);
         let (xs, ys) = (&self.x, &self.y);
@@ -106,9 +188,9 @@ impl HeightField {
             .for_each(|(band, cells)| {
                 let first_row = (band * rows_per_band) as i64;
                 let last_row = first_row + (cells.len() / n_y) as i64 - 1;
-                let from = stamps.partition_point(|s| s.i < first_row - reach);
-                let to = stamps.partition_point(|s| s.i <= last_row + reach);
-                for s in &stamps[from..to] {
+                let from = stamps_done.partition_point(|s| s.i < first_row - reach);
+                let to = stamps_done.partition_point(|s| s.i <= last_row + reach);
+                for s in &stamps_done[from..to] {
                     let i_from = (s.i - reach).max(first_row);
                     let i_to = (s.i + reach).min(last_row);
                     let j_from = (s.j - reach).max(0);
@@ -139,6 +221,7 @@ impl HeightField {
                     }
                 }
             });
+        stamps.clear();
     }
 }
 
@@ -149,17 +232,20 @@ impl HeightField {
     /// as the addon's `raeumen_bahn._last_volumen` measures the load of a clearing path.
     /// Returns per move that sum (multiply by the cell area for mm³), NaN for moves not
     /// measured. One thread: each volume depends on what the moves before it removed.
+    /// An error (and an untouched field) when the moves ask for more than `MAX_SUBSTEPS`
+    /// positions.
     pub fn cut_measured(
         &mut self,
         moves: &[Move],
         measured: &[bool],
         profile: &Profile,
         substep: f64,
-    ) -> Vec<f64> {
+    ) -> Result<Vec<f64>, String> {
+        check_substeps(moves.iter().map(|m| substeps_of(m.length(), substep)))?;
         let (n_x, n_y) = (self.x.len(), self.y.len());
         let mut volumes = vec![f64::NAN; moves.len()];
         if n_x == 0 || n_y == 0 {
-            return volumes;
+            return Ok(volumes);
         }
         let (x0, y0, step) = (self.x[0], self.y[0], self.step);
         let radius = profile.radius;
@@ -181,8 +267,7 @@ impl HeightField {
                 m.to[1] - m.from[1],
                 m.to[2] - m.from[2],
             ];
-            let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            let parts = ((length / substep).ceil() as usize).max(1);
+            let parts = substeps_of(m.length(), substep) as usize;
             let mut removed = 0.0;
             for part in 1..=parts {
                 let t = part as f64 / parts as f64;
@@ -191,8 +276,8 @@ impl HeightField {
                     m.from[1] + t * d[1],
                     m.from[2] + t * d[2],
                 );
-                let ci = ((x - x0) / step).round_ties_even() as i64;
-                let cj = ((y - y0) / step).round_ties_even() as i64;
+                let ci = nearest(x, x0, step);
+                let cj = nearest(y, y0, step);
                 for i in (ci - reach).max(0)..=(ci + reach).min(n_x as i64 - 1) {
                     let dx = self.x[i as usize] - x;
                     for j in (cj - reach).max(0)..=(cj + reach).min(n_y as i64 - 1) {
@@ -224,7 +309,7 @@ impl HeightField {
                 volumes[index] = removed;
             }
         }
-        volumes
+        Ok(volumes)
     }
 }
 
@@ -237,10 +322,11 @@ impl HeightField {
         moves: &[Move],
         profile: &Profile,
         substep: f64,
-    ) -> (usize, usize, usize, usize) {
+    ) -> Result<(usize, usize, usize, usize), String> {
+        check_substeps(moves.iter().map(|m| substeps_of(m.length(), substep)))?;
         let (n_x, n_y) = (self.x.len(), self.y.len());
         if n_x == 0 || n_y == 0 || moves.is_empty() {
-            return (0, 0, 0, 0);
+            return Ok((0, 0, 0, 0));
         }
         let flags = vec![false; moves.len()];
         let (x0, y0, step) = (self.x[0], self.y[0], self.step);
@@ -248,8 +334,8 @@ impl HeightField {
         let (mut i_lo, mut i_hi, mut j_lo, mut j_hi) = (i64::MAX, i64::MIN, i64::MAX, i64::MIN);
         for m in moves {
             for p in [m.from, m.to] {
-                let ci = ((p[0] - x0) / step).round_ties_even() as i64;
-                let cj = ((p[1] - y0) / step).round_ties_even() as i64;
+                let ci = nearest(p[0], x0, step);
+                let cj = nearest(p[1], y0, step);
                 i_lo = i_lo.min(ci - reach);
                 i_hi = i_hi.max(ci + reach);
                 j_lo = j_lo.min(cj - reach);
@@ -263,10 +349,10 @@ impl HeightField {
         let j0 = (j_lo - 1).max(0) as usize;
         let j1 = ((j_hi + 2).min(n_y as i64)).max(0) as usize;
         if i0 >= i1 || j0 >= j1 {
-            return (0, 0, 0, 0);
+            return Ok((0, 0, 0, 0));
         }
-        self.cut_measured(moves, &flags, profile, substep);
-        (i0, i1, j0, j1)
+        self.cut_measured(moves, &flags, profile, substep)?;
+        Ok((i0, i1, j0, j1))
     }
 }
 
@@ -310,7 +396,8 @@ mod tests {
             }],
             &flat,
             0.5,
-        );
+        )
+        .unwrap();
         let at = |i: usize, j: usize| f.heights[i * 41 + j];
         assert_eq!(at(20, 20), 4.0); // on the axis
         assert_eq!(at(20, 26), 4.0); // 3 mm beside: the rim
@@ -328,7 +415,8 @@ mod tests {
             }],
             &ball,
             0.5,
-        );
+        )
+        .unwrap();
         let at = |i: usize, j: usize| f.heights[i * 41 + j];
         assert!((at(20, 20) - 4.0).abs() < 1e-12);
         let expected = 4.0 + 3.0 - (9.0f64 - 4.0).sqrt(); // 2 mm beside the axis
@@ -347,7 +435,44 @@ mod tests {
             }],
             &flat,
             0.5,
-        );
+        )
+        .unwrap();
         assert_eq!(f.heights[20 * 41 + 20], f64::NEG_INFINITY);
+    }
+
+    #[test]
+    fn broken_request_is_refused_and_blocks_change_nothing() {
+        let ball = Profile::new(vec![piece(Kind::Arc, 3.0, 3.0, 3.0)]).unwrap();
+        let path = |to: f64| {
+            [Move {
+                from: [0.0, 10.0, 4.0],
+                to: [to, 12.0, 5.0],
+            }]
+        };
+        // A sub-step of 1e-300 or a move to 1e300: an error, the field as it was –
+        // for the plain cut, the measured cut and the cut of the server mode.
+        for (moves, substep) in [(path(20.0), 1e-300), (path(1e300), 0.5)] {
+            let mut f = field();
+            assert!(f.cut(&moves, &ball, substep).is_err());
+            assert!(f.cut_measured(&moves, &[true], &ball, substep).is_err());
+            assert!(f.cut_window(&moves, &ball, substep).is_err());
+            assert!(f.heights.iter().all(|&h| h == 10.0));
+        }
+        // A move far outside the field (1e300, but short) touches nothing and does not fail.
+        let mut f = field();
+        let far = [Move {
+            from: [1e300, 1e300, 4.0],
+            to: [1e300, 1e300, 4.0],
+        }];
+        f.cut(&far, &ball, 0.5).unwrap();
+        f.cut_measured(&far, &[true], &ball, 0.5).unwrap();
+        assert!(f.heights.iter().all(|&h| h == 10.0));
+        // Small blocks give exactly the field of one block.
+        let mut whole = field();
+        whole.cut(&path(20.0), &ball, 0.5).unwrap();
+        let mut pieces = field();
+        pieces.cut_in_blocks(&path(20.0), &ball, 0.5, 3).unwrap();
+        assert!(whole.heights.iter().any(|&h| h < 10.0));
+        assert_eq!(whole.heights, pieces.heights);
     }
 }

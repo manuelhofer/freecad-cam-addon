@@ -302,11 +302,24 @@ fn line(mesh: &Mesh, profile: &Profile, v: f64, u0: f64, step: f64, count: usize
                 // Flat face: the higher end of that part.
                 (e.z0 + t_from * e.dz).max(e.z0 + t_to * e.dz)
             } else {
-                // Bound first: nothing on the edge is higher than z_max, and the tool
-                // face is nowhere lower than at the closest point of the edge.
+                // Tighter bound: nothing on the part [t_from, t_to] is higher than z_part_max,
+                // and the tool face is nowhere lower than at the closest point of that part.
+                let z_part_max = (e.z0 + t_from * e.dz).max(e.z0 + t_to * e.dz);
+                if profile.flat_radius > 0.0 {
+                    let fr2 = profile.flat_radius * profile.flat_radius;
+                    let d_from2 = (wu + t_from * e.du).powi(2) + (wv + t_from * e.dv).powi(2);
+                    let d_to2 = (wu + t_to * e.du).powi(2) + (wv + t_to * e.dv).powi(2);
+                    if d_from2 <= fr2 && d_to2 <= fr2 {
+                        let z_flat = z_part_max - profile.flat_z;
+                        if z_flat > column[k] {
+                            column[k] = z_flat;
+                        }
+                        continue;
+                    }
+                }
                 let t_near = (-b / e.len2).clamp(t_from, t_to);
                 let near = (wu + t_near * e.du).hypot(wv + t_near * e.dv);
-                if e.z_max - profile.height(near) <= column[k] {
+                if z_part_max - profile.height(near) <= column[k] {
                     continue;
                 }
                 golden_max(t_from, t_to, |t| {

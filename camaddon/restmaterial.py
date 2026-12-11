@@ -77,6 +77,9 @@ VERTEILT_AB_TEILSCHRITTE = 100000
 # Ab so vielen Teilschritten fährt der Rechenkern (cam-kernel) den Quader ab – darunter kostet
 # sein Start mehr, als er spart.
 KERN_AB_TEILSCHRITTE = 2000
+# Ab so vielen Teilschritten fährt der Rechenkern die Stange ab (Rechnung 24, im Dauerläufer –
+# ohne Programmstart, deshalb schon bei wenigen).
+KERN_AB_TEILSCHRITTE_STANGE = 64
 STATIONEN_JE_SCHRITT = 4000  # so viele Stationen zwischen zwei yield in bis_station_schritte()
 GENAU = 1e-3  # mm – mit einer so kleinen Scheibe liest der Vergleich das Teil auf dem Strahl
 SUCHSCHRITTE = 30  # so oft rückt ein Strahl höchstens an die Stirn heran
@@ -141,6 +144,16 @@ class Stange:
         weg = np.maximum(bogen, gerade)
         anzahl = np.maximum(1, np.ceil(weg / TEILSCHRITT)).astype(np.int64)
         summe = np.cumsum(anzahl)
+        if summe[-1] >= KERN_AB_TEILSCHRITTE_STANGE:
+            from . import kern
+
+            if kern.bereit():  # Rechnung 24: dieselben Teilschritte, dieselben Strahlen
+                neu = kern.stange_abtragen(
+                    self.a, self.r, self.radius, von, nach, fraeser, TEILSCHRITT
+                )
+                if neu is not None:
+                    self.r[...] = neu
+                    return
         start = 0
         while start < len(von):
             ziel = summe[start] - anzahl[start] + TEILSCHRITTE_JE_BLOCK
