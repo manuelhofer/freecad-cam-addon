@@ -28,7 +28,13 @@ def schritte(h):
     h.pruefe(not beta.altes_fenster(), "Vorgabe: altes Fenster")
     h.pruefe("CamAddon_WeiterBearbeitenBeta" in gui_start.WERKZEUGLEISTE, "Weiter bearbeiten fehlt")
     h.pruefe("CamAddon_NeueAufspannungBeta" in gui_start.MENUE, "Neue Aufspannung fehlt im Menü")
-    h.pruefe(not beta.WERKZEUGLEISTE, f"Beta-Leiste: {beta.WERKZEUGLEISTE}")
+    # Ohne den Haken „Beta-Funktionen zeigen“: kein Beta-Befehl in der gewohnten Leiste oder im
+    # Menü (P-2026-12-11-03: CAM-Begleiter, Werkstatt; die Leiste selbst prüft szenario_cockpit).
+    h.pruefe(not beta.beta_an(), "Beta ist ohne Zutun an")
+    h.pruefe(
+        not set(beta.WERKZEUGLEISTE) & (set(gui_start.WERKZEUGLEISTE) | set(gui_start.MENUE)),
+        "ein Beta-Befehl steht in der gewohnten Leiste oder im Menü",
+    )
     ms.speichern([])
     ordner = tempfile.mkdtemp()
     asm, _maschine = beispielmaschine.lade(beispielmaschine.FRAESE_3)

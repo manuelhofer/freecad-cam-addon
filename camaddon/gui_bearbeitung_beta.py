@@ -3907,8 +3907,11 @@ BEFEHLE = {
 }
 WERKZEUGLEISTE_NAME = "CAM-Addon Beta"
 # Die Schritte sind seit 0.350.0 der Assistent „Bearbeitung“; „Weiter bearbeiten“ und „Neue
-# Aufspannung“ stehen in der gewohnten Leiste. Hier kommt, was wieder neu zum Ausprobieren ist.
-WERKZEUGLEISTE = []
+# Aufspannung“ stehen in der gewohnten Leiste. Hier kommt, was wieder neu zum Ausprobieren ist:
+# der CAM-Begleiter (gui_cockpit) und die Werkstatt (gui_werkstatt) – ihre Befehle meldet
+# gui_start an. Mit demselben Haken öffnet der Doppelklick auf eine Bearbeitung das kompakte
+# Fenster (gui_operation_panel).
+WERKZEUGLEISTE = ["CamAddon_Cockpit", "CamAddon_Werkstatt"]
 
 
 def leiste_anhaengen(arbeitsbereich):

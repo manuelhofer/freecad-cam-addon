@@ -1,0 +1,500 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Beta: das kompakte Fenster beim Doppelklick auf eine Bearbeitung – nur ihre Zahlen und
+Schalter, das Werkzeug und „aktiv“, dazu der Knopf „Im Assistenten bearbeiten …“.
+
+Wer nur die Zustellung oder das Aufmaß ändern will, braucht dafür nicht den ganzen Assistenten mit
+Flächenwahl und Vorschau: Das Fenster liest die änderbaren Eigenschaften der Operation, zeigt je
+eine Zeile und schreibt mit OK nur, was geändert wurde – in EINER Transaktion (ein Schritt
+Rückgängig); die Bahn rechnet danach FreeCAD neu wie nach jeder Änderung im Eigenschaftsfenster.
+Nicht gezeigt wird, was einer Formel folgt (Starttiefe aus dem Rohteil …), was nur ein Ergebnis
+ist (Lagen, Zeilen) und die Wahl der Strategie – die gehört in den Assistenten.
+
+Geöffnet von gui_vierachs_operation.bearbeiten, nur mit dem Haken „Beta-Funktionen zeigen“; ohne
+ihn öffnet der Doppelklick den Assistenten wie immer. Ursprung: Geminis Fassung (refs/agy/main),
+übernommen als Beta (Manuel, 2026-12-11).
+"""
+
+import FreeCAD
+import FreeCADGui
+from PySide import QtCore, QtGui
+
+from . import einheiten
+from .gui_teile import knopf, ruhiges_mausrad
+from .gui_zahlen import Zahlenpruefer, zahl_lesen, zahl_zeigen
+from .sprache import tr
+
+# Was nie eine Zeile bekommt: was FreeCAD selbst verwaltet, und was das Fenster oben eigens
+# zeigt (Werkzeug, aktiv).
+AUSLASSEN = {
+    "Active",
+    "Base",
+    "CoolantMode",
+    "CycleTime",
+    "DoNotSetDefaultValues",
+    "ExpressionEngine",
+    "Label",
+    "Label2",
+    "Path",
+    "Placement",
+    "Proxy",
+    "ToolController",
+    "Visibility",
+}
+BOOL = "App::PropertyBool"
+GANZZAHLEN = ("App::PropertyInteger", "App::PropertyPercent")
+# Zahlen, die nie negativ sind – und die, die es sein dürfen (eine Tiefe unter dem Nullpunkt).
+ZAHLEN_AB_NULL = ("App::PropertyLength", "App::PropertySpeed")
+ZAHLEN_MIT_MINUS = (
+    "App::PropertyFloat",
+    "App::PropertyFloatConstraint",
+    "App::PropertyDistance",
+    "App::PropertyAngle",
+)
+ZAHLEN = ZAHLEN_AB_NULL + ZAHLEN_MIT_MINUS
+
+# Die Beschriftung je Eigenschaft – die Namen der Eigenschaften sind Bezeichner („Aufmass“,
+# „NurGleichlauf“, „StepDown“), keine Texte für die Oberfläche. Eine Eigenschaft, die hier fehlt
+# (eine neue Operation), zeigt ihren Bezeichner in Wörtern (_aus_bezeichner): dann hier und in
+# translations/*.json nachtragen.
+FELDNAMEN = {
+    "AbstandFutter": lambda: tr("op_panel.feld.abstandfutter"),
+    "Anstellen": lambda: tr("op_panel.feld.anstellen"),
+    "Anstellwinkel": lambda: tr("op_panel.feld.anstellwinkel"),
+    "Aufmass": lambda: tr("op_panel.feld.aufmass"),
+    "AufmassBoden": lambda: tr("op_panel.feld.aufmassboden"),
+    "AufmassWand": lambda: tr("op_panel.feld.aufmasswand"),
+    "BahnGrathoehe": lambda: tr("op_panel.feld.bahngrathoehe"),
+    "BahnenJeSeite": lambda: tr("op_panel.feld.bahnenjeseite"),
+    "Bodenrunde": lambda: tr("op_panel.feld.bodenrunde"),
+    "Breite": lambda: tr("op_panel.feld.breite"),
+    "Drehsinn": lambda: tr("op_panel.feld.drehsinn"),
+    "Durchgaenge": lambda: tr("op_panel.feld.durchgaenge"),
+    "DurchmesserDavor": lambda: tr("op_panel.feld.durchmesserdavor"),
+    "EckenradiusDavor": lambda: tr("op_panel.feld.eckenradiusdavor"),
+    "Einfahrradius": lambda: tr("op_panel.feld.einfahrradius"),
+    "Einseitig": lambda: tr("op_panel.feld.einseitig"),
+    "Eintauchwinkel": lambda: tr("op_panel.feld.eintauchwinkel"),
+    "EngLassen": lambda: tr("op_panel.feld.englassen"),
+    "Freivorschub": lambda: tr("op_panel.feld.freivorschub"),
+    "Gleichlauf": lambda: tr("op_panel.feld.gleichlauf"),
+    "Grathoehe": lambda: tr("op_panel.feld.grathoehe"),
+    "Grenzwinkel": lambda: tr("op_panel.feld.grenzwinkel"),
+    "HalterZumFutter": lambda: tr("op_panel.feld.halterzumfutter"),
+    "HelixMin": lambda: tr("op_panel.feld.helixmin"),
+    "Kammhoehe": lambda: tr("op_panel.feld.kammhoehe"),
+    "Kantenradius": lambda: tr("op_panel.feld.kantenradius"),
+    "Korrektur": lambda: tr("op_panel.feld.korrektur"),
+    "Leerfahrten": lambda: tr("op_panel.feld.leerfahrten"),
+    "Leerumlaeufe": lambda: tr("op_panel.feld.leerumlaeufe"),
+    "Linksgewinde": lambda: tr("op_panel.feld.linksgewinde"),
+    "NurEngVon": lambda: tr("op_panel.feld.nurengvon"),
+    "NurGleichlauf": lambda: tr("op_panel.feld.nurgleichlauf"),
+    "NurNoetig": lambda: tr("op_panel.feld.nurnoetig"),
+    "NurSchlichten": lambda: tr("op_panel.feld.nurschlichten"),
+    "NurStueck": lambda: tr("op_panel.feld.nurstueck"),
+    "NurUeber": lambda: tr("op_panel.feld.nurueber"),
+    "QuerAufNull": lambda: tr("op_panel.feld.queraufnull"),
+    "Querachse": lambda: tr("op_panel.feld.querachse"),
+    "RadiusDavor": lambda: tr("op_panel.feld.radiusdavor"),
+    "Radiuskorrektur": lambda: tr("op_panel.feld.radiuskorrektur"),
+    "Rampenanlauf": lambda: tr("op_panel.feld.rampenanlauf"),
+    "Randgang": lambda: tr("op_panel.feld.randgang"),
+    "Rest": lambda: tr("op_panel.feld.rest"),
+    "RestBoden": lambda: tr("op_panel.feld.restboden"),
+    "RestUnten": lambda: tr("op_panel.feld.restunten"),
+    "RinneRest": lambda: tr("op_panel.feld.rinnerest"),
+    "Satzlaenge": lambda: tr("op_panel.feld.satzlaenge"),
+    "Schaft": lambda: tr("op_panel.feld.schaft"),
+    "Schlichten": lambda: tr("op_panel.feld.schlichten"),
+    "Schlichtrest": lambda: tr("op_panel.feld.schlichtrest"),
+    "Schritt": lambda: tr("op_panel.feld.schritt"),
+    "Schrittweite": lambda: tr("op_panel.feld.schrittweite"),
+    "Seitenabstand": lambda: tr("op_panel.feld.seitenabstand"),
+    "Seitlich": lambda: tr("op_panel.feld.seitlich"),
+    "SektorWellen": lambda: tr("op_panel.feld.sektorwellen"),
+    "SektorenY": lambda: tr("op_panel.feld.sektoreny"),
+    "Sicherheitsabstand": lambda: tr("op_panel.feld.sicherheitsabstand"),
+    "SpielHalter": lambda: tr("op_panel.feld.spielhalter"),
+    "SpielSchaft": lambda: tr("op_panel.feld.spielschaft"),
+    "Steigung": lambda: tr("op_panel.feld.steigung"),
+    "Stetig": lambda: tr("op_panel.feld.stetig"),
+    "Stirnseite": lambda: tr("op_panel.feld.stirnseite"),
+    "StueckBis": lambda: tr("op_panel.feld.stueckbis"),
+    "StueckVon": lambda: tr("op_panel.feld.stueckvon"),
+    "Stufe": lambda: tr("op_panel.feld.stufe"),
+    "Stufen": lambda: tr("op_panel.feld.stufen"),
+    "Tiefer": lambda: tr("op_panel.feld.tiefer"),
+    "Ueberlauf": lambda: tr("op_panel.feld.ueberlauf"),
+    "UnterRandSpirale": lambda: tr("op_panel.feld.unterrandspirale"),
+    "VollnutAp": lambda: tr("op_panel.feld.vollnutap"),
+    "VonBeidenSeiten": lambda: tr("op_panel.feld.vonbeidenseiten"),
+    "Vorgefraest": lambda: tr("op_panel.feld.vorgefraest"),
+    "Vorschlichten": lambda: tr("op_panel.feld.vorschlichten"),
+    "VorschlichtenBis": lambda: tr("op_panel.feld.vorschlichtenbis"),
+    "VorschubAustritt": lambda: tr("op_panel.feld.vorschubaustritt"),
+    "VorschubJeUmdrehung": lambda: tr("op_panel.feld.vorschubjeumdrehung"),
+    "VorschubUeberlappt": lambda: tr("op_panel.feld.vorschubueberlappt"),
+    "Wegkippen": lambda: tr("op_panel.feld.wegkippen"),
+    "WegkippenBis": lambda: tr("op_panel.feld.wegkippenbis"),
+    "Wellen": lambda: tr("op_panel.feld.wellen"),
+    "Wendel": lambda: tr("op_panel.feld.wendel"),
+    "Winkel": lambda: tr("op_panel.feld.winkel"),
+    "YWeg": lambda: tr("op_panel.feld.yweg"),
+    "Zaehne": lambda: tr("op_panel.feld.zaehne"),
+    "Zeilenabstand": lambda: tr("op_panel.feld.zeilenabstand"),
+    "Zustellung": lambda: tr("op_panel.feld.zustellung"),
+    "Zwischenlagen": lambda: tr("op_panel.feld.zwischenlagen"),
+    "ZwischenlagenVonUnten": lambda: tr("op_panel.feld.zwischenlagenvonunten"),
+    "BlockDelete": lambda: tr("op_panel.feld.blockdelete"),
+    "StartDepth": lambda: tr("op_panel.feld.startdepth"),
+    "FinalDepth": lambda: tr("op_panel.feld.finaldepth"),
+    "StepDown": lambda: tr("op_panel.feld.stepdown"),
+    "SafeHeight": lambda: tr("op_panel.feld.safeheight"),
+    "ClearanceHeight": lambda: tr("op_panel.feld.clearanceheight"),
+}
+
+# Oben stehen die Werte, die man am häufigsten ändert; der Rest folgt nach dem Abc.
+REIHENFOLGE = (
+    "Zustellung",
+    "Zeilenabstand",
+    "Schrittweite",
+    "Seitlich",
+    "Aufmass",
+    "AufmassBoden",
+    "Schlichten",
+    "Ueberlauf",
+    "Breite",
+    "Tiefer",
+    "Einfahrradius",
+    "Sicherheitsabstand",
+)
+_RANG = {name: i for i, name in enumerate(REIHENFOLGE)}
+
+
+def _aus_bezeichner(name):
+    """„NurGleichlauf“ → „Nur Gleichlauf“ – wie FreeCADs Eigenschaftsfenster Bezeichner zeigt."""
+    woerter = []
+    for zeichen in name:
+        if zeichen.isupper() and woerter and not woerter[-1][-1:].isupper():
+            woerter.append(zeichen)
+        elif woerter:
+            woerter[-1] += zeichen
+        else:
+            woerter.append(zeichen)
+    return " ".join(woerter)
+
+
+def beschriftung(name):
+    """Die Beschriftung der Eigenschaft `name` in der Sprache der Oberfläche."""
+    text = FELDNAMEN.get(name)
+    return text() if text is not None else _aus_bezeichner(name)
+
+
+def kompakt_an():
+    """Öffnet der Doppelklick auf eine Bearbeitung dieses Fenster? Nur mit dem Haken
+    „Beta-Funktionen zeigen“ – ohne ihn den Assistenten, wie gewohnt."""
+    from . import gui_bearbeitung_beta
+
+    return gui_bearbeitung_beta.beta_an()
+
+
+def _job_von(op):
+    """Der Job der Operation – sie hängt in seiner Gruppe „Operations“."""
+    for eltern in op.InList:
+        for kandidat in (eltern, *eltern.InList):
+            if hasattr(kandidat, "Operations") and hasattr(kandidat, "Tools"):
+                return kandidat
+    return None
+
+
+def _schnittwerte_text(tc):
+    """„8000 U/min · vf 1200 mm/min · vz 400 mm/min“ – Drehzahl und Vorschübe des Controllers."""
+    if tc is None:
+        return ""
+    teile = []
+    if tc.SpindleSpeed:
+        teile.append(tr("rw.schnittwerte.n", n=int(round(float(tc.SpindleSpeed)))))
+    einheit = einheiten.einheit(einheiten.VORSCHUB)
+    for kuerzel, vorschub in (("vf", tc.HorizFeed), ("vz", tc.VertFeed)):
+        wert = float(vorschub.Value) * 60.0  # CAM führt mm/s
+        if wert > 0:
+            teile.append(f"{kuerzel} {einheiten.text(wert, einheiten.VORSCHUB, 0)} {einheit}")
+    return " · ".join(teile)
+
+
+def _anzeige(op, name):
+    """(Wert, Faktor, Einheit) einer Zahl, wie FreeCAD sie dem Benutzer zeigt: Wert × Faktor ist
+    der gespeicherte Wert – so stimmen Zeigen und Zurückschreiben auch in Zoll und bei mm/min
+    (gespeichert mm/s)."""
+    wert = getattr(op, name)
+    if not hasattr(wert, "getUserPreferred"):
+        return float(wert), 1.0, ""
+    _text, faktor, einheit = wert.getUserPreferred()
+    faktor = float(faktor) or 1.0
+    return float(wert.Value) / faktor, faktor, einheit or ""
+
+
+def aenderbare(op):
+    """[(Name, Typ)] – die Eigenschaften der Operation, die eine Zeile bekommen: Zahlen und
+    Schalter, die im Eigenschaftsfenster änderbar sind und keiner Formel folgen; in der
+    Reihenfolge des Fensters."""
+    mit_formel = {pfad for pfad, _formel in getattr(op, "ExpressionEngine", ())}
+    # Die Operationen des Addons rechnen aus Flächen und Aufmaß; ihre Endtiefe ist nur zum Lesen
+    # (planfraesen._endtiefe) – ein Feld dafür änderte nichts an der Bahn.
+    eigene = type(getattr(op, "Proxy", None)).__module__.startswith("camaddon")
+    ergebnis = []
+    for name in op.PropertiesList:
+        if name in AUSLASSEN or name in mit_formel or name.startswith(("_", "CamAddon", "Op")):
+            continue
+        if eigene and name == "FinalDepth":
+            continue
+        if {"ReadOnly", "Hidden", "Output"} & set(op.getPropertyStatus(name)):
+            continue
+        typ = op.getTypeIdOfProperty(name)
+        if typ == BOOL or typ in GANZZAHLEN or typ in ZAHLEN:
+            ergebnis.append((name, typ))
+    ergebnis.sort(key=lambda e: (_RANG.get(e[0], len(_RANG)), beschriftung(e[0]).lower()))
+    return ergebnis
+
+
+def _kurzinfo(op, job):
+    """„Job Deckel · 3 Fläche(n) · 412 Sätze“ – eine Zeile unter dem Namen."""
+    teile = []
+    if job is not None:
+        teile.append(tr("op_panel.job", name=job.Label))
+    basis = getattr(op, "Base", None) or ()
+    flaechen = sum(len(namen) for _obj, namen in basis) if isinstance(basis, (list, tuple)) else 0
+    if flaechen:
+        teile.append(tr("op_panel.flaechen", n=flaechen))
+    saetze = int(op.Path.Size) if getattr(op, "Path", None) is not None else 0
+    if saetze:
+        teile.append(tr("op_panel.saetze", n=saetze))
+    return " · ".join(teile)
+
+
+def _schmal(form):
+    """Das Aufgabenfenster von FreeCAD ist schmal: Lange Einträge einer Auswahl und umbrochene
+    Sätze dürfen es nicht breiter drücken, sonst ist rechts etwas abgeschnitten."""
+    form.setMinimumWidth(0)
+    form.setSizePolicy(QtGui.QSizePolicy.Ignored, QtGui.QSizePolicy.Preferred)
+    for auswahl in form.findChildren(QtGui.QComboBox):
+        auswahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        auswahl.setMinimumContentsLength(8)
+        auswahl.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
+    for text in form.findChildren(QtGui.QLabel):
+        if text.wordWrap():
+            text.setMinimumWidth(0)
+
+
+class OperationPanel:
+    """Das Aufgabenfenster (FreeCADs Task-Panel) mit den Zahlen einer Bearbeitung."""
+
+    offen = None  # das offene Fenster – für die Oberflächen-Szenarien
+
+    def __init__(self, objekt):
+        OperationPanel.offen = self
+        self.objekt = objekt
+        self.job = _job_von(objekt)
+        self.felder = {}  # Name -> (Typ, Feld, Faktor, Wert beim Öffnen)
+        self.wahl_tc = None
+        self.lbl_tc_werte = None
+        self.haken_aktiv = None
+        self.form = self._baue()
+        _schmal(self.form)
+
+    def _baue(self):
+        form = QtGui.QWidget()
+        form.setWindowTitle(tr("op_panel.titel", name=self.objekt.Label))
+        aufbau = QtGui.QVBoxLayout(form)
+        aufbau.setSpacing(8)
+        kurz = _kurzinfo(self.objekt, self.job)
+        if kurz:
+            aufbau.addWidget(QtGui.QLabel(kurz))
+        self._baue_werkzeug(aufbau)
+        if hasattr(self.objekt, "Active"):
+            self.haken_aktiv = QtGui.QCheckBox(tr("op_panel.aktiv"))
+            self.haken_aktiv.setChecked(bool(self.objekt.Active))
+            aufbau.addWidget(self.haken_aktiv)
+
+        rollfeld = QtGui.QScrollArea()
+        rollfeld.setWidgetResizable(True)
+        rollfeld.setFrameShape(QtGui.QFrame.NoFrame)
+        innen = QtGui.QWidget()
+        zeilen = QtGui.QFormLayout(innen)
+        zeilen.setContentsMargins(0, 0, 0, 0)
+        for name, typ in aenderbare(self.objekt):
+            self._baue_zeile(zeilen, name, typ)
+        rollfeld.setWidget(innen)
+        aufbau.addWidget(rollfeld, 1)
+
+        self.knopf_assistent = knopf(
+            tr("op_panel.assistent"), tr("op_panel.assistent.tooltip"), self.im_assistenten_oeffnen
+        )
+        aufbau.addWidget(self.knopf_assistent)
+        ruhiges_mausrad(form)
+        return form
+
+    def _baue_werkzeug(self, aufbau):
+        """Die Auswahl des Werkzeugs (der Controller des Jobs), daneben „…“ in die Werkstatt,
+        darunter seine Drehzahl und Vorschübe."""
+        if not hasattr(self.objekt, "ToolController") or self.job is None:
+            return
+        controller = list(self.job.Tools.Group)
+        if not controller:
+            return
+        zeile = QtGui.QHBoxLayout()
+        zeile.addWidget(QtGui.QLabel(tr("op_panel.werkzeug")))
+        self.wahl_tc = QtGui.QComboBox()
+        for tc in controller:
+            nummer = f"T{tc.ToolNumber}"  # die Controller des Addons heißen schon „T3 …“
+            self.wahl_tc.addItem(
+                tc.Label if tc.Label.split(" ")[0] == nummer else f"{nummer} {tc.Label}", tc
+            )
+            if tc is self.objekt.ToolController:
+                self.wahl_tc.setCurrentIndex(self.wahl_tc.count() - 1)
+        self.wahl_tc.currentIndexChanged.connect(lambda _i: self._tc_werte_zeigen())
+        zeile.addWidget(self.wahl_tc, 1)
+        self.knopf_tc_werkstatt = knopf(
+            "…", tr("cp.aktion.werkzeug_werkstatt"), self._werkzeug_in_werkstatt
+        )
+        self.knopf_tc_werkstatt.setFixedWidth(28)
+        zeile.addWidget(self.knopf_tc_werkstatt)
+        aufbau.addLayout(zeile)
+        self.lbl_tc_werte = QtGui.QLabel()
+        aufbau.addWidget(self.lbl_tc_werte)
+        self._tc_werte_zeigen()
+
+    def _baue_zeile(self, zeilen, name, typ):
+        """Eine Zeile je Eigenschaft: Haken, Drehfeld oder Zahlenfeld mit Einheit. Der Tooltip
+        ist der Satz, den die Operation selbst zu ihrer Eigenschaft führt."""
+        hilfe = self.objekt.getDocumentationOfProperty(name) or ""
+        wert = getattr(self.objekt, name)
+        faktor = 1.0
+        zeile = None
+        if typ == BOOL:
+            feld = QtGui.QCheckBox()
+            feld.setChecked(bool(wert))
+            vorher = bool(wert)
+        elif typ in GANZZAHLEN:
+            feld = QtGui.QSpinBox()
+            if typ == "App::PropertyPercent":
+                feld.setRange(0, 100)
+                feld.setSuffix(" %")
+            else:
+                feld.setRange(-1000000, 1000000)
+            feld.setValue(int(wert))
+            vorher = int(wert)
+        else:
+            feld = QtGui.QLineEdit()
+            feld.setValidator(Zahlenpruefer(feld, mit_minus=typ in ZAHLEN_MIT_MINUS))
+            gezeigt, faktor, einheit = _anzeige(self.objekt, name)
+            feld.setText(zahl_zeigen(gezeigt))
+            vorher = feld.text()
+            if einheit:
+                zeile = QtGui.QHBoxLayout()
+                zeile.setContentsMargins(0, 0, 0, 0)
+                zeile.addWidget(feld, 1)
+                zeile.addWidget(QtGui.QLabel(einheit))
+        feld.setToolTip(hilfe)
+        text = QtGui.QLabel(beschriftung(name))
+        text.setToolTip(hilfe)
+        zeilen.addRow(text, zeile if zeile is not None else feld)
+        self.felder[name] = (typ, feld, faktor, vorher)
+
+    def _tc_werte_zeigen(self):
+        if self.wahl_tc is None:
+            return
+        text = _schnittwerte_text(self.wahl_tc.currentData())
+        self.lbl_tc_werte.setText(text)
+        self.lbl_tc_werte.setVisible(bool(text))
+
+    def _werkzeug_in_werkstatt(self):
+        """Öffnet die Werkstatt beim gewählten Werkzeug (nach seiner T-Nummer)."""
+        from . import gui_werkstatt
+
+        tc = self.wahl_tc.currentData() if self.wahl_tc is not None else None
+        gui_werkstatt.oeffnen(
+            "werkzeuge", werkzeug_nummer=int(tc.ToolNumber) if tc is not None else None
+        )
+
+    def getStandardButtons(self):  # noqa: N802 – Name von FreeCAD
+        return QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+
+    def _aenderungen(self):
+        """[(Name, neuer Wert)] – nur, was der Benutzer wirklich geändert hat. Ein unberührtes
+        Feld schreibt nichts zurück: Sein Text ist gerundet, der Wert dahinter nicht."""
+        ergebnis = []
+        if self.wahl_tc is not None:
+            tc = self.wahl_tc.currentData()
+            if tc is not None and tc is not self.objekt.ToolController:
+                ergebnis.append(("ToolController", tc))
+        if self.haken_aktiv is not None:
+            aktiv = self.haken_aktiv.isChecked()
+            if aktiv != bool(self.objekt.Active):
+                ergebnis.append(("Active", aktiv))
+        for name, (typ, feld, faktor, vorher) in self.felder.items():
+            if typ == BOOL:
+                jetzt = wert = feld.isChecked()
+            elif typ in GANZZAHLEN:
+                jetzt = wert = feld.value()
+            else:
+                jetzt = feld.text()
+                if jetzt == vorher:
+                    continue
+                try:
+                    wert = zahl_lesen(jetzt) * faktor
+                except ValueError:  # nur „-“ oder „,“ getippt: bleibt, wie es war
+                    continue
+            if jetzt != vorher:
+                ergebnis.append((name, wert))
+        return ergebnis
+
+    def uebernehmen(self):
+        """Schreibt die Änderungen in EINER Transaktion und rechnet neu; ohne Änderung geschieht
+        nichts. Scheitert es, bleibt die Operation, wie sie war, und der Fehler geht weiter."""
+        aenderungen = self._aenderungen()
+        if not aenderungen:
+            return
+        dokument = self.objekt.Document
+        dokument.openTransaction(tr("op_panel.transaktion", name=self.objekt.Label))
+        try:
+            for name, wert in aenderungen:
+                setattr(self.objekt, name, wert)
+            dokument.recompute()
+        except Exception:
+            dokument.abortTransaction()
+            raise
+        dokument.commitTransaction()
+
+    def im_assistenten_oeffnen(self):
+        """Schließt dieses Fenster ohne zu ändern und öffnet die Operation im Assistenten."""
+        objekt = self.objekt
+        self.reject()
+
+        def oeffnen():
+            from . import gui_vierachs_operation as gvo
+
+            gvo.bearbeiten(objekt, voll=True)
+
+        # erst, wenn FreeCAD dieses Aufgabenfenster wirklich geschlossen hat
+        QtCore.QTimer.singleShot(0, oeffnen)
+
+    def accept(self):
+        try:
+            self.uebernehmen()
+        except Exception as fehler:  # noqa: BLE001 – sagen, was nicht ging; das Fenster bleibt
+            FreeCAD.Console.PrintError(f"CAM-Addon: {self.objekt.Label} ändern: {fehler}\n")
+            QtGui.QMessageBox.warning(
+                self.form,
+                tr("vo.bearbeiten"),
+                tr("op_panel.fehler", name=self.objekt.Label, fehler=str(fehler)),
+            )
+            return False
+        OperationPanel.offen = None
+        FreeCADGui.Control.closeDialog()
+        return True
+
+    def reject(self):
+        OperationPanel.offen = None
+        FreeCADGui.Control.closeDialog()
+        return True

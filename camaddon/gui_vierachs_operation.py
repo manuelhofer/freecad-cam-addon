@@ -21,12 +21,18 @@ def _ist_eben(objekt):
     return gui_bearbeitung.ist_bearbeitung(objekt)
 
 
-def bearbeiten(objekt):
+def bearbeiten(objekt, voll=False):
     """Öffnet den Assistenten, der zu dieser Operation gehört, zum Ändern. Geht das nicht, steht
     der Grund im Ausgabefenster und in einer Meldung – nie ein Fehler zurück an FreeCAD: Dessen
     Baum versucht dann sein eigenes „setEdit“, und das stürzte an Manuels FreeCAD 26.3 ab
-    („setEdit: Access violation“, 2026-12-01)."""
+    („setEdit: Access violation“, 2026-12-01).
+
+    Nur mit dem Haken „Beta-Funktionen zeigen“: Statt des Assistenten öffnet sich das kompakte
+    Fenster mit den Zahlen der Operation (gui_operation_panel); `voll` verlangt auch dann den
+    Assistenten."""
     try:
+        if not voll and _kompakt(objekt):
+            return
         _bearbeiten(objekt)
     except Exception as fehler:  # noqa: BLE001 – siehe oben
         import traceback
@@ -49,6 +55,22 @@ def bearbeiten(objekt):
             )
         except Exception:  # noqa: BLE001 – ohne Oberfläche: nur das Ausgabefenster
             pass
+
+
+def _kompakt(objekt):
+    """Beta: öffnet das kompakte Fenster und gibt True zurück – False ohne die Beta oder wenn
+    schon ein Aufgabenfenster offen ist (dann wie gewohnt der Assistent, der das selbst
+    behandelt)."""
+    from . import gui_operation_panel
+
+    if not gui_operation_panel.kompakt_an():
+        return False
+    import FreeCADGui
+
+    if FreeCADGui.Control.activeDialog():
+        return False
+    FreeCADGui.Control.showDialog(gui_operation_panel.OperationPanel(objekt))
+    return True
 
 
 def _bearbeiten(objekt):
@@ -108,6 +130,12 @@ class Ansicht:
         aktion = QtGui.QAction(tr("vo.bearbeiten"), menue)
         aktion.triggered.connect(lambda _an=False: bearbeiten(ansicht.Object))
         menue.addAction(aktion)
+        from . import gui_operation_panel
+
+        if gui_operation_panel.kompakt_an():  # Beta: „Bearbeiten“ ist dann das kompakte Fenster
+            voll = QtGui.QAction(tr("op_panel.assistent"), menue)
+            voll.triggered.connect(lambda _an=False: bearbeiten(ansicht.Object, voll=True))
+            menue.addAction(voll)
 
     def onDelete(self, _ansicht, _unterelemente):
         return True

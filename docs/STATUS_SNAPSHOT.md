@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.443.4 auf `main` (P-2026-12-11-05).
+- **Version:** 0.444.0 auf `main` (P-2026-12-11-03).
 - **Eingang für Wünsche und Fehler:** die GitHub-Issues; Fragen und Wochen-Updates laufen über die
   Discussions („Announcements“). Das Forum ist aufgegeben (Manuel, 2026-11-02), dort wird nichts mehr gepostet.
 - **Geprüft wird** gegen die stabile FreeCAD-Version – seit 2026-12-03 ist das **26.3** (Melder von
@@ -25,6 +25,8 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 Neueste zuerst. Jeder Punkt ist offen oder angefangen.
 
+- **Beta seit 0.444.0:** CAM-Begleiter, Werkstatt, kompaktes Fenster zur Bearbeitung – Manuel probiert sie aus;
+  offene Kleinigkeiten im Verlauf P-2026-12-11-03.
 - **Acht rote Prüfdateien** (voller Lauf 2026-12-11 im Wochen-Build 09.12., 158 von 166 grün; rot auch im
   Build der Vorwoche, also nicht vom neuen Build): `test_beispiele` (daten/beispiele.json passt nicht zu
   beispiele/), `test_werkzeugkiste` (ohne Beispiel: entgrater), `test_cam_formen` (ohne Form: T24, T26,

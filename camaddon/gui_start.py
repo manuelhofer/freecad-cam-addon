@@ -21,6 +21,7 @@ from . import (
     gui_bearbeitung,
     gui_beispiele,
     gui_bestueckung,
+    gui_cockpit,
     gui_einrichtblatt,
     gui_fertigteil,
     gui_halter,
@@ -38,6 +39,7 @@ from . import (
     gui_sprachwahl,
     gui_verfahren,
     gui_vierachs,
+    gui_werkstatt,
     gui_werkzeuge,
     klone_speichern,
     sprache,
@@ -143,6 +145,10 @@ def starten():
     # Die Beta (Manuel, 2026-10-30: „dass wir erstmal das Alte behalten …, und wir noch einen
     # Beta-Bereich reinmachen“): angemeldet immer, in Leiste und Menü nur, wenn eingeschaltet.
     BEFEHLE.update({name: klasse() for name, klasse in gui_bearbeitung_beta.BEFEHLE.items()})
+    # Beta: in keiner gewohnten Leiste und keinem gewohnten Menü – nur mit dem Haken
+    # „Beta-Funktionen zeigen“ in der Leiste „CAM-Addon Beta“ (gui_bearbeitung_beta.WERKZEUGLEISTE).
+    BEFEHLE["CamAddon_Cockpit"] = gui_cockpit.BefehlCockpit()
+    BEFEHLE["CamAddon_Werkstatt"] = gui_werkstatt.BefehlWerkstatt()
     for name, befehl in BEFEHLE.items():
         FreeCADGui.addCommand(name, befehl)
     _TEXTE["gelesen_in"] = sprache.aktuelle_sprache()
@@ -237,7 +243,12 @@ def _tooltip(titel, text, name):
 
 
 def beta_umgeschaltet():
-    """Die Beta in den Einstellungen ein- oder ausgeschaltet: gleich im aktiven Arbeitsbereich."""
+    """Die Beta in den Einstellungen ein- oder ausgeschaltet: gleich im aktiven Arbeitsbereich.
+    Ausgeschaltet verschwindet auch der CAM-Begleiter, falls er offen ist."""
+    from . import gui_bearbeitung_beta
+
+    if not gui_bearbeitung_beta.beta_an():
+        gui_cockpit.schliessen()
     with contextlib.suppress(Exception):
         _werkzeugleiste_anhaengen(FreeCADGui.activeWorkbench().name())
 
