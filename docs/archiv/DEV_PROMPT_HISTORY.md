@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-22 Randzüge: `isInside` nur noch, wo es etwas entscheidet (0.452.1)
+
+- Gemessen an der Freiform (`~/freecad_cam/wip/freiform_zeit/doppelt/test_rand.py`): Die Randzüge (`schlicht_rand._zuege_rechnen`, 10 s) sind 8 s `isInside` (1,3 ms je Punkt) und 2 s `distToShape`. Der Kern (Rechnung 30) hilft dort noch nicht: Alle 6 409 Kugelmitten haben ihren Fußpunkt auf der Kante der Fläche, 5 % kamen „sicher“ zurück, der Rest „unentschieden“.
+- Stattdessen: Erst der Abstand, dann die Innen/Außen-Frage – und die nur, wenn die zuletzt mit `isInside` als außen belegte Mitte weiter weg ist als 0,9 × ihr Abstand zum Teil. Im Umkreis dieses Abstands liegt keine Fläche, also ist dort alles auf derselben Seite; das Ergebnis ist zwingend dasselbe.
+- Rechenzeit der Freiform-Planung (mit Kern): 84 → 78 s.
+- Geprüft im Wochen-Build 27.1 dev: test_simultan_planung an der Kuppel ohne Kern (streng gegen die Referenz) und an der Freiform mit dem beiliegenden Kern – grün. Nicht geprüft: Szenarien; ein Teil, bei dem eine Randmitte wirklich im Teil liegt (der Zweig wirft wie vorher, eine eigene Prüfung dafür gibt es nicht).
+- Als Nächstes (Manuel, 2026-12-12: „bau den kern doch bitte so das er was hilft“): Der Kern bekommt die Kanten des Teils als Kurven und beantwortet Fußpunkte auf Kanten und am Flächenrand selbst.
+
 ## P-2026-12-12-21 Simultan-Planung: Normalen an den Kugelspitzen aus dem Rechenkern (0.452.0)
 
 - Rechnung 29/30 (Fußpunkt auf den genauen Flächen, P-2026-12-12-18) ist eingehängt: `kern.flaechen_ablegen` / `kern.fusspunkte` (Brücke), und `angestellt.normalen` fragt ab 400 neuen Spitzen zuerst den Kern. Was er „sicher“ oder „zu weit“ nennt, gilt; „unentschieden“ (Fußpunkt auf einer Kante, nah am Flächenrand) geht wie bisher an OpenCascade (`distToShape`, Nebenrechner). Nicht im Kern: in den Nebenrechnern, Teile über 300 Flächen, Teile aus einem STL.

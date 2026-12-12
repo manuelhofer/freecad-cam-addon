@@ -85,6 +85,7 @@ def _zuege(form, namen, radius, aufmass, schritt):
 
 def _zuege_rechnen(form, namen, radius, aufmass, schritt):
     zuege = []
+    aussen = None  # (Mitte, ihr Abstand zum Teil): zuletzt mit isInside als außen belegt
     for name in namen:
         face = form.getElement(name)
         for wire in face.Wires:
@@ -111,11 +112,17 @@ def _zuege_rechnen(form, namen, radius, aufmass, schritt):
                         raise ValueError(tr("s5p.fehler.rand"))
                     n.normalize()
                     mitte = p + (radius + aufmass) * n
-                    if (
-                        form.isInside(mitte, 1e-7, False)
-                        or form.distToShape(Part.Vertex(mitte))[0] < radius + aufmass - 0.003
-                    ):
+                    abstand = form.distToShape(Part.Vertex(mitte))[0]
+                    if abstand < radius + aufmass - 0.003:
                         raise ValueError(tr("s5p.fehler.rand"))
+                    # Innen oder außen? Um eine Mitte mit Abstand d liegt im Umkreis d keine
+                    # Fläche: Alles dort ist auf derselben Seite wie sie. `isInside` (1,3 ms, am
+                    # Freiformbeispiel 8 von 10 s der Randzüge) braucht es darum nur, wenn die
+                    # letzte so geprüfte Mitte weiter weg ist (P-2026-12-12-22).
+                    if aussen is None or (mitte - aussen[0]).Length >= 0.9 * aussen[1]:
+                        if form.isInside(mitte, 1e-7, False):
+                            raise ValueError(tr("s5p.fehler.rand"))
+                        aussen = (mitte, abstand)
                     punkt = bn.Punkt(False, mitte.x, mitte.y, mitte.z - radius)
                     if not zug or bn.weg(zug[-1], punkt) > 1e-6:
                         zug.append(punkt)

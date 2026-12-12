@@ -241,7 +241,7 @@ Nicht Teil davon: die Bahn selbst ändern (Strategie, Punktzahl, Fahrzeit) – n
 | Normalen an den Kugelspitzen (`angestellt._normale`, 205 056 × `distToShape`, in den Nebenrechnern) | 16,5 | OpenCascade | erledigt (P-2026-12-12-21, 0.452.0): Rechnung 30 beantwortet 88 % in 0,13 s, der Rest (Kanten) bleibt bei OpenCascade; 95 → 84 s |
 | Kugelschnitt (`simultan_abtrag.einschnitt_stueck`, 34 473 × `distToShape` Strecke–Teil) | 15,6 | OpenCascade | Kandidat: derselbe Fußpunkt, für Strecken |
 | Kollision (`kollision._stelle`, in den Nebenrechnern) | 9,2 | Python + Kern + OpenCascade (`rechne_genau` 1503 ×) | Python-Schleife je Stellung als Sammelfrage |
-| Randzüge (`schlicht_rand._zuege_rechnen`, 5537 × `isInside` + `distToShape`) | 10,2 | OpenCascade | Kandidat: Fußpunkt; `isInside` über das Netz mit Sicherheitsabstand |
+| Randzüge (`schlicht_rand._zuege_rechnen`, 5537 × `isInside` + `distToShape`) | 10,2 | OpenCascade | `isInside` fast ganz gespart (P-2026-12-12-22, 84 → 78 s); die Abstände (2 s) folgen mit den Kanten im Kern |
 | Warten auf den Kern (Abtrag, Deckung, Kapseln) | 6 | Kern | bündeln, wo viele kleine Fragen (1274 Aufrufe) |
 | Rest (Programm, Fahrzeit, Freiwege, 3D-Schlichten) | ~20 | Python | einzeln unter 5 s |
 
