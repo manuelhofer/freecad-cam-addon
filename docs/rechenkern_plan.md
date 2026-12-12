@@ -240,7 +240,10 @@ Nicht Teil davon: die Bahn selbst ändern (Strategie, Punktzahl, Fahrzeit) – n
 Vernetzen für den `Pruefstand` 29 s (0,001 mm: 9 s, fällt durch; 0,0005 mm: 20 s – einmal je Teil und
 Sitzung), Kugelschnitt 16 s (auch verteilt auf die Nebenrechner), 3D-Schlichten als Grundlage 10 s,
 Kollision 9 s, Deckung 5 s, Normalen und Randzüge je unter 3 s. Der Abstand Punkt–Teil ist damit kein
-großer Posten mehr. Ob der Kern das feine Netz liefern darf: `docs/OFFENE_FRAGEN.md`.
+großer Posten mehr. Entschieden (Manuel, 2026-12-12: „ich frage mich warum du mich das fragst arbeite durch“ –
+also von mir): Das feine Netz des Prüfstands bleibt vorerst bei OpenCascade – es ist die eine Eingabe der
+Gegenprobe, die nicht aus dem Kern kommt, und fällt nur einmal je Teil und Sitzung an. Zuerst der
+Kugelschnitt (Rechnung 32), der bei jeder Planung anfällt.
 
 | Posten | s | wem es gehört | was damit geschieht |
 |---|---|---|---|
