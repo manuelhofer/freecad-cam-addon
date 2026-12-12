@@ -115,6 +115,12 @@ ABSTAND_RUNDEN = 12  # höchstens so oft hin und zurück, bis das Abstandsfeld s
 # Ab so vielen Zellen rechnet der Rechenkern das Abstandsfeld (Rechnung 19); darunter kostet
 # der Weg zum Kern mehr als die Rechnung.
 KERN_AB_ZELLEN = 400
+# _vereinfacht (Zeile, Ebene) und _vereinfacht3d (Raum) ab so vielen Punkten im Rechenkern
+# (Rechnung 28, kern.punkte_vereinfachen). Gemessen 2026-12-12 an 3353 Zeilen und 10 736 Linien
+# aus test_schlichten3d: Eine Frage kostet 0,03–0,04 ms; Python braucht für eine Zeile mit 17–24
+# Stellen 0,09 ms (bis 6: 0,02 ms), im Raum schon für vier Punkte 0,06 ms und für 5–64 0,1 ms.
+KERN_AB_ECKEN = 16
+KERN_AB_ECKEN_RAUM = 8
 STUFE = 5.0  # mm – liegen die vier Rasterpunkte um eine Stelle weiter auseinander, springt dort
 # die Hüllfläche (die Kugel stößt an eine Wand): dort genau gerechnet (B-014); oben an einer
 # Rundung, wo sie steil wird, bis etwa 3 mm
@@ -380,7 +386,27 @@ def _beruehrt(gewaehlt, form, xs, ys):
 
 def _vereinfacht(u, z):
     """Die Stellen (Indizes) einer Zeile, die bleiben: Douglas-Peucker auf (u, z) mit
-    TOLERANZ_GERADE."""
+    TOLERANZ_GERADE. Ab KERN_AB_ECKEN Stellen im Rechenkern (Rechnung 28) – dieselben Stellen
+    wie `_vereinfacht_selbst`; ohne Kern und wo er sich nicht festlegt, rechnet Python."""
+    if (
+        len(u) >= KERN_AB_ECKEN
+        and isinstance(u, np.ndarray)
+        and isinstance(z, np.ndarray)
+        and u.dtype.char == z.dtype.char == "d"  # float64 – sonst rechnet Python in seiner Art
+    ):
+        from . import kern
+
+        punkte = np.empty((len(u), 2))
+        punkte[:, 0] = u
+        punkte[:, 1] = z
+        bleibt = kern.punkte_vereinfachen(punkte, TOLERANZ_GERADE, GLEICH)
+        if bleibt is not None:
+            return list(np.flatnonzero(bleibt))
+    return _vereinfacht_selbst(u, z)
+
+
+def _vereinfacht_selbst(u, z):
+    """`_vereinfacht` in Python – der Maßstab für Rechnung 28."""
     n = len(u)
     if n <= 2:
         return list(range(n))
@@ -2670,9 +2696,22 @@ def _dreieck_kaesten(netz):
 
 
 def _vereinfacht3d(punkte):
-    """Douglas-Peucker im Raum mit TOLERANZ_GERADE – die Indizes, die bleiben. Stufe für Stufe
-    über alle offenen Stücke auf einmal (vektorisiert; dieselben Zahlen und dieselbe Wahl bei
-    Gleichstand wie Stück für Stück: der erste fernste Punkt, P-2026-10-10-33)."""
+    """Douglas-Peucker im Raum mit TOLERANZ_GERADE – die Indizes, die bleiben. Ab
+    KERN_AB_ECKEN_RAUM Punkten im Rechenkern (Rechnung 28): dieselben Rechenschritte wie
+    `_vereinfacht3d_selbst`, also dieselben Indizes; ohne Kern rechnet Python."""
+    if len(punkte) >= KERN_AB_ECKEN_RAUM:
+        from . import kern
+
+        bleibt = kern.punkte_vereinfachen(np.asarray(punkte, dtype=float), TOLERANZ_GERADE, GLEICH)
+        if bleibt is not None:
+            return list(np.flatnonzero(bleibt))
+    return _vereinfacht3d_selbst(punkte)
+
+
+def _vereinfacht3d_selbst(punkte):
+    """`_vereinfacht3d` in Python – der Maßstab für Rechnung 28. Stufe für Stufe über alle
+    offenen Stücke auf einmal (vektorisiert; dieselben Zahlen und dieselbe Wahl bei Gleichstand
+    wie Stück für Stück: der erste fernste Punkt, P-2026-10-10-33)."""
     n = len(punkte)
     if n <= 2:
         return list(range(n))

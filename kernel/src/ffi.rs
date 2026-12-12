@@ -22,6 +22,7 @@ use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
 use crate::section::{self, SectionJob};
+use crate::simplify::{self, SimplifyJob};
 use crate::stencil::{self, StencilCountJob};
 use crate::stock::{HeightField, Move};
 use crate::sweep::{self, SweepJob};
@@ -1400,6 +1401,63 @@ pub unsafe extern "C" fn cam_kernel_line_envelope(
             if cells > 0 {
                 std::slice::from_raw_parts_mut(out, cells).copy_from_slice(&values);
             }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Which points of a polyline stay when it is simplified (`simplify.rs`,
+/// `raeumen_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht3d`).
+///
+/// * `points`: `n * dim` doubles, point after point; `dim` 2 (plane) or 3 (space)
+/// * `keep_out`: `n` bytes, 1 = the point stays
+/// * `decided_out`: 1 = `keep_out` is the answer; 0 = a decision hung on the last bit of a
+///   chord length (plane only) – compute it yourself, `keep_out` is all 0
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_polyline_simplify(
+    n: usize,
+    dim: usize,
+    closed: i32,
+    tolerance: f64,
+    short_length: f64,
+    points: *const f64,
+    keep_out: *mut u8,
+    decided_out: *mut i32,
+) -> i32 {
+    let Some(count) = n.checked_mul(dim) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    if (count > 0 && points.is_null()) || (n > 0 && keep_out.is_null()) || decided_out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let job = SimplifyJob {
+            dim,
+            closed: closed != 0,
+            tolerance,
+            short: short_length,
+            points: if count == 0 {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(points, count).to_vec()
+            },
+        };
+        simplify::run(&job).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(answer)) => {
+            if n > 0 {
+                let out = std::slice::from_raw_parts_mut(keep_out, n);
+                for (slot, &keep) in out.iter_mut().zip(&answer.keep) {
+                    *slot = u8::from(keep);
+                }
+            }
+            *decided_out = i32::from(answer.decided);
             CAM_KERNEL_OK
         }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,

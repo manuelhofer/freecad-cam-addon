@@ -2087,6 +2087,195 @@ if kern.bereit():
     )
     print(f"Grenze mit gemerktem Netz: {fragen_g} Fragen Byte für Byte wie vorher")
 
+# Rechnung 28 (kern.punkte_vereinfachen): welche Punkte eines Linienzugs beim Vereinfachen bleiben –
+# dieselben wie in Python, ohne Toleranz. In der Ebene (raeumen_bahn._vereinfacht,
+# schlichten3d_bahn._vereinfacht) nimmt Python die Sehnenlänge mit math.hypot; der Kern antwortet
+# dort nur, wenn die Entscheidung nicht an deren letzter Stelle hängt, sonst gibt es None und
+# Python rechnet. Im Raum (schlichten3d_bahn._vereinfacht3d) rechnet er Schritt für Schritt wie
+# numpy. Ein Kern ohne Rechnung 28 gibt None, und alle drei rechnen still wie bisher.
+import math
+
+zufall_v = np.random.default_rng(1213)
+
+
+def linien_28():
+    """Linienzüge in der Ebene, wie sie vorkommen: Bögen mit und ohne Rauschen, Treppen auf dem
+    Raster (viele gleich weite Punkte, Sehnen mit genauer Länge wie 3-4-5), fast Gerades,
+    Zufallswege – (Punkte, geschlossen)."""
+    linien = []
+    for n_l, radius_l, rauschen_l in (
+        (40, 8.0, 0.0),
+        (333, 25.0, 0.0),
+        (500, 12.5, 0.004),
+        (64, 3.0, 0.05),
+    ):
+        winkel_l = np.linspace(0.0, 2.0 * math.pi, n_l, endpoint=False)
+        kreis_l = np.column_stack(
+            [30.0 + radius_l * np.cos(winkel_l), 20.0 + radius_l * np.sin(winkel_l)]
+        )
+        kreis_l += zufall_v.normal(0.0, rauschen_l, kreis_l.shape) if rauschen_l else 0.0
+        linien += [(kreis_l, True), (kreis_l, False), (kreis_l[: n_l // 3], False)]
+    for schritt_l in (0.5, 1.0, 0.3):
+        for _ in range(6):
+            schritte_l = zufall_v.integers(-1, 2, (int(zufall_v.integers(5, 400)), 2))
+            schritte_l[:, 0] = np.abs(schritte_l[:, 0])  # läuft nach rechts: kreuzt sich nicht
+            treppe_l = np.cumsum(schritte_l, axis=0) * schritt_l
+            linien += [(treppe_l, False), (treppe_l, True)]
+    # Ein Rechteck mit Zwischenpunkten und ein 3-4-5-Dreieck auf dem Raster.
+    seite_l = np.arange(0.0, 20.0, 0.5)
+    rechteck_l = np.vstack(
+        [
+            np.column_stack([seite_l, 0.0 * seite_l]),
+            np.column_stack([20.0 + 0.0 * seite_l, seite_l]),
+            np.column_stack([20.0 - seite_l, 20.0 + 0.0 * seite_l]),
+            np.column_stack([0.0 * seite_l, 20.0 - seite_l]),
+        ]
+    )
+    linien += [(rechteck_l, True), (rechteck_l, False)]
+    linien.append(
+        (
+            np.array(
+                [[0.0, 3.0], [1.0, 2.0], [2.0, 2.0], [3.0, 1.0], [4.0, 0.0], [2.0, 0.0], [0.0, 0.0]]
+            ),
+            True,
+        )
+    )
+    for n_l in (3, 4, 7, 31, 32, 33, 200, 1500):
+        gerade_l = np.column_stack([np.linspace(0.0, 80.0, n_l), np.linspace(5.0, 9.0, n_l)])
+        linien.append((gerade_l + zufall_v.normal(0.0, 0.003, gerade_l.shape), False))
+        linien.append((np.cumsum(zufall_v.normal(0.0, 0.4, (n_l, 2)), axis=0), n_l % 2 == 0))
+    return linien
+
+
+linien_v = linien_28()
+toleranzen_v = (0.002, 0.02, 0.05, 0.4, 1e-9)
+faelle_v = punkte_v = 0
+for linie_v, zu_v in linien_v:
+    for toleranz_v in toleranzen_v:
+        neu_v = rbh._vereinfacht(linie_v, toleranz_v, zu_v)
+        selbst_v = rbh._vereinfacht_selbst(linie_v, toleranz_v, zu_v)
+        faelle_v += 1
+        punkte_v += len(linie_v)
+        pruefe(
+            neu_v.dtype == selbst_v.dtype
+            and neu_v.shape == selbst_v.shape
+            and neu_v.tobytes() == selbst_v.tobytes(),
+            f"raeumen_bahn._vereinfacht ({len(linie_v)} Punkte, {toleranz_v}, zu={zu_v}): andere "
+            f"Punkte als Python",
+        )
+    if not zu_v:
+        u_v, z_v = np.ascontiguousarray(linie_v[:, 0]), np.ascontiguousarray(linie_v[:, 1])
+        neu_v, selbst_v = s3d._vereinfacht(u_v, z_v), s3d._vereinfacht_selbst(u_v, z_v)
+        faelle_v += 1
+        punkte_v += len(linie_v)
+        pruefe(
+            neu_v == selbst_v
+            and all(type(a) is type(b) for a, b in zip(neu_v, selbst_v, strict=True)),
+            f"schlichten3d_bahn._vereinfacht ({len(linie_v)} Stellen): andere Stellen als Python",
+        )
+raum_v = []
+for n_l in (2, 3, 7, 8, 9, 60, 400, 3000):
+    t_l = np.linspace(0.0, 9.0, n_l)
+    wendel_l = np.column_stack([10.0 * np.cos(t_l), 10.0 * np.sin(t_l), 0.7 * t_l])
+    raum_v += [
+        wendel_l,
+        wendel_l + zufall_v.normal(0.0, 0.001, wendel_l.shape),
+        np.cumsum(zufall_v.normal(0.0, 0.01, (n_l, 3)), axis=0),
+        np.round(np.cumsum(zufall_v.normal(0.0, 0.3, (n_l, 3)), axis=0) * 2.0) / 2.0,  # Raster
+        np.vstack([wendel_l, wendel_l[::-1]]),  # hin und zurück: Sehne ohne Länge
+    ]
+for linie_v in raum_v:
+    neu_v, selbst_v = s3d._vereinfacht3d(linie_v), s3d._vereinfacht3d_selbst(linie_v)
+    faelle_v += 1
+    punkte_v += len(linie_v)
+    pruefe(
+        neu_v == selbst_v and all(type(a) is type(b) for a, b in zip(neu_v, selbst_v, strict=True)),
+        f"schlichten3d_bahn._vereinfacht3d ({len(linie_v)} Punkte): andere Punkte als Python",
+    )
+print(f"Vereinfachen: {faelle_v} Linienzüge ({punkte_v} Punkte) wie der Python-Weg")
+
+lang_v = linien_v[4][0]  # der Kreis mit 333 Punkten
+if vom_kern(28, "punkte_vereinfachen", kern.punkte_vereinfachen(lang_v, 0.02, 1e-9, True)):
+    beantwortet_v = offen_v = 0
+    for linie_v, zu_v in linien_v:
+        for toleranz_v in toleranzen_v:
+            if len(linie_v) < 3:
+                continue
+            bleibt_v = kern.punkte_vereinfachen(linie_v, toleranz_v, rbh._WINZIG, zu_v)
+            if bleibt_v is None:
+                offen_v += 1  # unentschieden: Python rechnet
+                continue
+            beantwortet_v += 1
+            selbst_v = rbh._vereinfacht_selbst(linie_v, toleranz_v, zu_v)
+            pruefe(
+                bleibt_v.dtype == bool
+                and bleibt_v.shape == (len(linie_v),)
+                and linie_v[bleibt_v].tobytes() == selbst_v.tobytes(),
+                f"Rechnung 28 Ebene ({len(linie_v)} Punkte, {toleranz_v}, zu={zu_v}): andere "
+                f"Punkte als Python",
+            )
+    pruefe(
+        beantwortet_v > 8 * offen_v,
+        f"Rechnung 28 Ebene: nur {beantwortet_v} beantwortet, {offen_v} unentschieden",
+    )
+    for linie_v in raum_v:
+        if len(linie_v) < 3:
+            continue
+        bleibt_v = kern.punkte_vereinfachen(linie_v, s3d.TOLERANZ_GERADE, s3d.GLEICH)
+        pruefe(
+            bleibt_v is not None
+            and list(np.flatnonzero(bleibt_v)) == s3d._vereinfacht3d_selbst(linie_v),
+            f"Rechnung 28 Raum ({len(linie_v)} Punkte): andere Punkte als Python",
+        )
+    # Was der Kern nicht entscheiden darf oder nicht annimmt, gibt None – und er rechnet weiter.
+    schleife_v = np.vstack([lang_v, lang_v[:1]])  # Anfang = Ende: Python misst mit numpys hypot
+    pruefe(
+        kern.punkte_vereinfachen(schleife_v, 0.02, 1e-9) is None,
+        "Rechnung 28: Sehne ohne Länge in der Ebene entschieden",
+    )
+    kaputt_v = lang_v.copy()
+    kaputt_v[5, 1] = np.nan
+    for was_v, frage_v in (
+        ("NaN", lambda: kern.punkte_vereinfachen(kaputt_v, 0.02, 1e-9)),
+        ("Toleranz 0", lambda: kern.punkte_vereinfachen(lang_v, 0.0, 1e-9)),
+        ("float32", lambda: kern.punkte_vereinfachen(lang_v.astype(np.float32), 0.02, 1e-9)),
+        ("vier Spalten", lambda: kern.punkte_vereinfachen(np.zeros((9, 4)), 0.02, 1e-9)),
+        ("zwei Punkte", lambda: kern.punkte_vereinfachen(lang_v[:2], 0.02, 1e-9)),
+    ):
+        pruefe(frage_v() is None, f"Rechnung 28: {was_v} angenommen")
+    pruefe(
+        kern.punkte_vereinfachen(lang_v, 0.02, 1e-9, True) is not None,
+        "Rechnung 28: nach der abgelehnten Frage rechnet der Kern nicht mehr",
+    )
+    # Die Einhängungen: eine Frage je Linienzug ab der Schwelle, keine darunter; ohne Kern dasselbe.
+    with gezaehlt("punkte_vereinfachen") as rufe_v:
+        mit_v = (
+            rbh._vereinfacht(lang_v, 0.02, True),
+            s3d._vereinfacht(lang_v[:150, 0].copy(), lang_v[:150, 1].copy()),
+            s3d._vereinfacht3d(raum_v[-5]),
+        )
+        pruefe(len(rufe_v) == 3, f"Vereinfachen: {len(rufe_v)} Fragen an Rechnung 28 statt 3")
+        rbh._vereinfacht(lang_v[: rbh.KERN_AB_ECKEN - 1], 0.02, False)
+        s3d._vereinfacht(lang_v[: s3d.KERN_AB_ECKEN - 1, 0], lang_v[: s3d.KERN_AB_ECKEN - 1, 1])
+        s3d._vereinfacht3d(raum_v[-5][: s3d.KERN_AB_ECKEN_RAUM - 1])
+        pruefe(len(rufe_v) == 3, "Vereinfachen: unter der Schwelle gefragt")
+    with ohne_kern():
+        ohne_v = (
+            rbh._vereinfacht(lang_v, 0.02, True),
+            s3d._vereinfacht(lang_v[:150, 0].copy(), lang_v[:150, 1].copy()),
+            s3d._vereinfacht3d(raum_v[-5]),
+        )
+    pruefe(
+        mit_v[0].tobytes() == ohne_v[0].tobytes() and mit_v[1:] == ohne_v[1:],
+        "Vereinfachen: mit Kern nicht dasselbe wie ohne",
+    )
+    print(
+        f"Rechnung 28: {beantwortet_v} Linienzüge der Ebene beantwortet ({offen_v} unentschieden "
+        f"– Python), {len(raum_v)} im Raum, alle wie Python"
+    )
+else:
+    print("Rechnung 28: der geprüfte Kern kennt sie nicht (oder ist aus) – Python rechnet")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

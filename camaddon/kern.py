@@ -51,6 +51,7 @@ _OP_STANGE_ABTRAG = 24
 _OP_LASTFENSTER = 25
 _OP_STEMPEL_ZAEHLEN = 26
 _OP_LINIEN_KLEINSTES = 27
+_OP_VEREINFACHEN = 28
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1370,3 +1371,48 @@ def linien_kleinstes(g, ys):
     if ergebnis is None or ergebnis.shape != g.shape:
         return None
     return ergebnis
+
+
+# math.hypot liegt seit Python 3.10 höchstens eine Stelle (ulp) neben der wahren Länge; darauf baut
+# Rechnung 28 in der Ebene. Davor (3.8, 3.9) ist das nicht zugesichert – dann rechnet Python.
+_HYPOT_NAH = sys.version_info >= (3, 10)
+
+
+def punkte_vereinfachen(punkte, toleranz, kurz, geschlossen=False):
+    """Welche Punkte eines Linienzugs bleiben, wenn er auf `toleranz` vereinfacht wird
+    (Douglas–Peucker; Rechnung 28, kernel/src/simplify.rs) – je Punkt wahr/falsch, genau die
+    Punkte, die Python behält: `punkte` (n, 2) nach den Regeln von
+    `raeumen_bahn._vereinfacht_selbst` und `schlichten3d_bahn._vereinfacht_selbst`, (n, 3) nach
+    denen von `schlichten3d_bahn._vereinfacht3d_selbst`. `kurz`: Eine kürzere Sehne zählt als
+    Punkt. `geschlossen`: in zwei Hälften (0 … n//2 und n//2 … n−1, 0).
+
+    Im Raum rechnet der Kern Schritt für Schritt dasselbe wie numpy (nur + − × ÷ und Wurzel). In
+    der Ebene nimmt Python die Sehnenlänge mit math.hypot, dessen letzte Stelle der Kern nicht
+    kennt: Er antwortet nur, wenn die Entscheidung von ihr nicht abhängt, und sonst
+    „unentschieden“ – dann gibt es hier None (unter einem Linienzug von hundert). None auch ohne
+    Kern, mit einem Kern ohne diese Rechnung, für andere Zahlen als float64 und wenn er ablehnt
+    (nicht endliche Zahlen)."""
+    if (
+        not isinstance(punkte, np.ndarray)
+        or punkte.dtype != np.float64
+        or punkte.ndim != 2
+        or punkte.shape[1] not in (2, 3)
+        or len(punkte) < 3
+        or (punkte.shape[1] == 2 and not _HYPOT_NAH)
+    ):
+        return None
+    dauer = _dauer_fuer(_OP_VEREINFACHEN)
+    if dauer is None:
+        return None
+    n = len(punkte)
+    teile = (
+        struct.pack(
+            "<8s4I3Q2d", _MAGIC_HIN, _OP_VEREINFACHEN, 0, 0, 0,
+            n, punkte.shape[1], 1 if geschlossen else 0, float(toleranz), float(kurz),
+        ),  # fmt: skip
+        np.ascontiguousarray(punkte, dtype="<f8"),
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != (n + 1, 1) or ergebnis[0, 0] != 1.0:
+        return None
+    return ergebnis[1:, 0] != 0.0

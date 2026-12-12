@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-13 Rechenkern: Rechnung 28 (Bahnpunkte vereinfachen) – Quelltext
+
+- Gemessen je Prozess (die Stellen laufen in den Nebenrechnern, im Profil des Hauptprozesses fehlen sie): `raeumen_bahn._vereinfacht` 1,8–1,9 s in test_raeumen/test_schruppen3d, im 3D-Schlichten `_vereinfacht` 2,1 s und `_vereinfacht3d` 2,9 s. Alle drei gehen ab einer Schwelle an den Kern (`kernel/src/simplify.rs`, `kern.punkte_vereinfachen`; `KERN_AB_ECKEN` 32 bzw. 16, `KERN_AB_ECKEN_RAUM` 8); die Python-Fassungen bleiben als `_vereinfacht_selbst`/`_vereinfacht3d_selbst`. `bleistift_bahn._vereinfacht3d` bleibt in Python (kein Posten, Länge über BLAS).
+- Bitgleich: Im Raum dieselben Schritte (+ − × ÷ Wurzel). In der Ebene benutzt Python `math.hypot`; der Kern rechnet `sqrt(dx²+dy²)` und entscheidet nur, was für alle Nachbarzahlen (±4) gleich ausfällt – sonst „unentschieden“, dann rechnet Python diesen einen Linienzug (52 von 30 697 Fragen). Doppelt gerechnet in test_raeumen, test_schlichten3d, test_schruppen3d, test_testteil, test_restschlichten: 32 384 Aufrufe, 5,75 Mio. Punkte, keiner anders.
+- Gewinn: 23 486 Linien 9,4 s → 1,2 s Rechenzeit; an der Laufzeit rund 1,5 s bei test_raeumen und test_schruppen3d, sonst in der Streuung.
+- Geprüft im Wochen-Build 27.1 dev: mit eigenem und mit beiliegendem Kern test_kern, test_goldene_bahnen, test_raeumen, test_schlichten3d, test_schruppen3d, test_testteil, test_restschlichten, test_bleistift, test_planfraesen, test_kontur; ohne Kern test_raeumen, test_schlichten3d; cargo 64 + 14; im Hauptbaum nach dem Zusammenführen test_kern, test_raeumen, test_schlichten3d (beiliegender Kern: Python rechnet). Nicht geprüft: Windows, der musl-Bau des Workflows, Szenarien.
+- Die Programme in `camaddon/bin/` kennen Rechnung 28 erst nach dem Ausliefern (eigener Patch).
+
 ## P-2026-12-12-14 Postprozessor: Messstopp schaltet die Spindel nicht ein (0.450.3)
 
 - Nebenbefund aus P-2026-12-12-11, nachgestellt: Ein Messstopp-Abschnitt schaltete die Spindel vor dem Halt ein, wenn er eine andere Drehzahl hatte als die Bearbeitung davor (`M5 | M3 S900 | … | M5 | M0`), wenn er direkt auf einen Messstopp folgte oder der erste Abschnitt war – bei allen Steuerungen mit Halt, an der Drehmaschine auch der Werkzeugantrieb (`M3=3 S3=2000`).

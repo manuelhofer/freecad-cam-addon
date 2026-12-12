@@ -315,6 +315,25 @@ int32_t cam_kernel_stencil_count(size_t nx, size_t ny, const uint8_t *mask, size
 int32_t cam_kernel_line_envelope(size_t n, size_t m, const double *g, const double *y,
                                  double *out, uint32_t threads);
 
+/* Which points of a polyline stay when it is simplified (Douglas-Peucker;
+ * raeumen_bahn._vereinfacht, schlichten3d_bahn._vereinfacht3d).
+ *
+ * n, dim        points; coordinates per point: 2 (plane) or 3 (space)
+ * closed        not 0: closed polyline, done as two halves
+ * tolerance     a point left out is at most this far from the chord
+ * short_length  a chord shorter than this counts as a point
+ * points        n * dim doubles, point after point
+ * keep_out      n bytes: 1 = the point stays
+ * decided_out   1: keep_out is the answer - the points the addon's Python code keeps.
+ *               0 (dim 2 only): a decision hung on the last bit of a chord length, which
+ *               Python takes with math.hypot; keep_out is all 0, compute it yourself.
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for another dim, a coordinate that is not finite, a tolerance
+ * below 1e-100 or more than 4e9 point visits. */
+int32_t cam_kernel_polyline_simplify(size_t n, size_t dim, int32_t closed, double tolerance,
+                                     double short_length, const double *points,
+                                     uint8_t *keep_out, int32_t *decided_out);
+
 #ifdef __cplusplus
 }
 #endif
