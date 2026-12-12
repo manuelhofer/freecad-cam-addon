@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.449.0 auf `main` (P-2026-12-12-04).
+- **Version:** 0.449.1 auf `main` (P-2026-12-12-08).
 - **Eingang für Wünsche und Fehler:** die GitHub-Issues; Fragen und Wochen-Updates laufen über die
   Discussions („Announcements“). Das Forum ist aufgegeben (Manuel, 2026-11-02), dort wird nichts mehr gepostet.
 - **Geprüft wird** gegen die stabile FreeCAD-Version – seit 2026-12-03 ist das **26.3** (Melder von
@@ -32,7 +32,7 @@ Neueste zuerst. Jeder Punkt ist offen oder angefangen.
 - **Acht rote Prüfdateien** aus dem vollen Lauf vom 11.12. sind behoben (P-2026-12-11-04, -05, -07). `test_simultan_folge`
   ohne Kern ist seit P-2026-12-12-06 wieder grün. Mit Kern vergleicht keine Simultan-Prüfung das Programm Zeichen
   für Zeichen – der volle Lauf (`voll_lauf.sh`) rechnet `test_simultan_gesamt` und `_folge` deshalb zusätzlich mit
-  `CAMADDON_KERN=aus`. Offen: `freiform_simultan_gesamt_nc.json` ist veraltet; `M9` steht am Programmende zweimal.
+  `CAMADDON_KERN=aus`. Offen: `freiform_simultan_gesamt_nc.json` ist veraltet (dort könnte auch die eine `M9`-Zeile aus P-2026-12-12-08 fehlen – ungeprüft).
 - **Geminis Fassung** (`~/Projekte/freecad_addon_agy`, 112 Commits auf 01687cd7) ist durchgesehen und
   nachgemessen; was übernehmenswert ist und was nicht, mit Messskripten: `~/freecad_cam/wip/agy_vergleich/`.
   Dabei gefunden, in unserer Fassung: `raum_material.schaftschnitt` rechnet bei fast liegender

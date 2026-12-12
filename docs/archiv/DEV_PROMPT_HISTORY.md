@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-08 Postprozessor: Kühlung-Aus am Programmende nur einmal (0.449.1)
+
+- Seit der Kühlart am Werkzeug (P-2026-12-09-07) stand am Ende `M9` / `M5` / Fahrt zum Wechselpunkt / `M9` / `M30`: Der Schlussblock der Steuerung übersprang ein Kühlung-Aus nur, wenn es unmittelbar davor stand. Jetzt merkt sich das Programm den Zustand (wie bei `M5`) und lässt im Schlussblock jede Schreibweise „Kühlung aus“ weg, wenn sie schon aus ist. War die Kühlung nie an, bleibt der Schlussblock unverändert. Bei Haas mit Innenkühlung (`M88`/`M89`) entfällt damit auch das allgemeine `M9` des Schlussblocks. Betroffen: LinuxCNC, Fanuc, Siemens, Mazak, Haas, Mach, GRBL, Heidenhain; nicht woodWOP.
+- Neue Prüfung in test_postprozessor über alle Steuerungen (mit/ohne Wechselpunkt, mit/ohne Kühlung, zwei Bearbeitungen, Haas innen); am alten Postprozessor rot. Zwei alte Erwartungen, die den Fehler festgeschrieben hatten, angepasst.
+- Referenzen: je Programm vorher/nachher verglichen, es fehlt ausschließlich die eine `M9`-Zeile vor `M30` – `simultan_bereiche.json` (35 → 34 Zeilen), `simultan_folge.json` (5110 → 5109), `kuppel_simultan_gesamt_nc.json` (3756 → 3755); nur das Prüfsummenfeld geändert.
+- Geprüft im Wochen-Build 27.1 dev: 35 Prüfdateien mit Postprozessor vor dem Nachziehen grün (u. a. test_beispiele, test_export, test_hobeln, test_messen, test_schwenken, test_postprozessor_zufall, test_simultan_nc); danach test_postprozessor, test_simultan_bereiche, test_simultan_folge und test_simultan_gesamt je mit und ohne Kern. Nicht gelaufen: die Freiform-Fassung von test_simultan_gesamt, stabile Version. Offen: Im Messstopp mitten im Programm (`M5 / M9 / M0` nach dem Ende der Bearbeitung) steht das Kühlung-Aus weiter zweimal.
+
 ## P-2026-12-12-04 Schneller rechnen ohne neue Kern-Rechnung: Eingangswege in numpy, 3D-Schlichten und Grenze als Fragen an den Kern (0.449.0)
 
 - Fortsetzung von P-2026-12-12-03; kein Rust-Quelltext geändert, kein neuer Kern-Bau.
