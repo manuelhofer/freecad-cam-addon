@@ -41,7 +41,9 @@ SPALTE_KUEHLUNG = 6
 # Die Anteile der Spalten an der Breite der Tabelle am Anfang (sie füllen sie immer ganz, Manuel,
 # 2026-10-18: „das komplette fenster ausgefüllt wird wenn wir es von der größe her verziehen aber
 # halt auch einzeln“); mit der Maus ziehen, gemerkt in SPALTEN_GEMERKT.
-SPALTEN_ANTEILE = (90, 330, 170, 110, 170, 220, 170)
+# Die Kühlung so breit, dass in der Werkstatt (schmalste Tabelle) auch „wie Bearb.“ ganz ins Feld
+# passt – die längeren Texte stehen dort als Kurzform (_Kuehlwahl).
+SPALTEN_ANTEILE = (90, 330, 165, 110, 160, 210, 195)
 SPALTEN_GEMERKT = "MagazinSpalten4"  # mit der Spalte „Kühlung“ (P-2026-12-09-03)
 SPALTE_MINDESTENS = 40  # Pixel – schmaler wird keine Spalte
 ROLLE = (
@@ -511,8 +513,7 @@ class MagazinDialog(QtGui.QDialog):
             self.tabelle.setCellWidget(zeile, SPALTE_HALTER, halter)
             # Wie es an diesem Platz gekühlt wird (Manuel, 2026-12-09: „wenn ich das Werkzeug
             # belade … muss ich ja entscheiden“); leer heißt wie an der Bearbeitung.
-            kuehlung = QtGui.QComboBox()
-            kuehlung.setToolTip(tr("mg.kuehlung.tooltip"))
+            kuehlung = _Kuehlwahl()
             for art in ("", *wz.KUEHLARTEN):
                 kuehlung.addItem(wz.kuehlart_text(art), art)
             kuehlung.setCurrentIndex(max(kuehlung.findData(eintrag.kuehlung), 0))
@@ -690,6 +691,53 @@ class MagazinDialog(QtGui.QDialog):
     def reject(self):
         MagazinDialog.offen = None
         super().reject()
+
+
+class _Kuehlwahl(QtGui.QComboBox):
+    """Die Auswahl der Kühlung in der Tabelle. Die Spalte ist schmal und soll es bleiben (die
+    Tabelle füllt ihr Fenster, breiter wird sie nicht): Passt der volle Text der gewählten Art
+    nicht ins Feld („innen (durch das Werkzeug)“ stand als „innen (du“ da), zeigt es ihre
+    Kurzform („innen“). Aufgeklappt steht jede Art ausgeschrieben da – die Liste ist so breit wie
+    ihr längster Eintrag –, und der Tooltip nennt die gewählte Art voll vor der Erklärung."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.currentIndexChanged.connect(self._tooltip_setzen)
+
+    def _tooltip_setzen(self, _index=None):
+        self.setToolTip(f"{self.currentText()}\n\n{tr('mg.kuehlung.tooltip')}")
+
+    def _platz(self, option):
+        """Die Breite in Pixeln, die das zugeklappte Feld für seinen Text hat."""
+        feld = self.style().subControlRect(
+            QtGui.QStyle.CC_ComboBox, option, QtGui.QStyle.SC_ComboBoxEditField, self
+        )
+        return feld.width() - 4
+
+    def gezeigter_text(self):
+        """Was zugeklappt im Feld steht: der volle Text, wenn er passt, sonst die Kurzform."""
+        option = QtGui.QStyleOptionComboBox()
+        self.initStyleOption(option)
+        voll = self.currentText()
+        if self.fontMetrics().horizontalAdvance(voll) <= self._platz(option):
+            return voll
+        return wz.kuehlart_kurz(self.currentData() or "")
+
+    def showPopup(self):  # noqa: N802 – Name von Qt
+        liste = self.view()
+        rand = 2 * liste.frameWidth() + self.style().pixelMetric(
+            QtGui.QStyle.PM_ScrollBarExtent, None, self
+        )
+        liste.setMinimumWidth(liste.sizeHintForColumn(0) + rand)
+        super().showPopup()
+
+    def paintEvent(self, ereignis):  # noqa: N802 – Name von Qt
+        maler = QtGui.QStylePainter(self)
+        option = QtGui.QStyleOptionComboBox()
+        self.initStyleOption(option)
+        option.currentText = self.gezeigter_text()
+        maler.drawComplexControl(QtGui.QStyle.CC_ComboBox, option)
+        maler.drawControl(QtGui.QStyle.CE_ComboBoxLabel, option)
 
 
 class _Spalten(QtCore.QObject):

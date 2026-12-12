@@ -154,6 +154,24 @@ def schritte(h):
         kuehlung is not None and kuehlung.currentData() == "innen",
         f"Spalte Kühlung: {kuehlung.currentText() if kuehlung else None!r}",
     )
+    # Zugeklappt ist die Kühlung ganz zu lesen (stand als „innen (du“ da): der volle Text oder,
+    # wenn die Spalte dafür zu schmal ist, die Kurzform – der volle Text dann im Tooltip.
+    gezeigt = kuehlung.gezeigter_text()
+    option = QtGui.QStyleOptionComboBox()
+    kuehlung.initStyleOption(option)
+    h.pruefe(
+        gezeigt in ("innen", kuehlung.currentText())
+        and kuehlung.fontMetrics().horizontalAdvance(gezeigt) <= kuehlung._platz(option)
+        and kuehlung.currentText() in kuehlung.toolTip(),
+        f"Kühlung zugeklappt: {gezeigt!r}, Platz {kuehlung._platz(option)} px, "
+        f"Tooltip {kuehlung.toolTip()[:40]!r}",
+    )
+    # Auch die Vorgabe („wie an der Bearbeitung“) passt als Kurzform ins Feld.
+    kurz = wz.kuehlart_kurz("")
+    h.pruefe(
+        kuehlung.fontMetrics().horizontalAdvance(kurz) <= kuehlung._platz(option),
+        f"{kurz!r} passt nicht in die Spalte Kühlung ({kuehlung._platz(option)} px)",
+    )
     # Die Spannmittel kennen den Job des Dokuments (Seite „Aufspannung im Job“ ist wählbar).
     s = d.seite("spannmittel")
     h.pruefe(s.jobs == [job], f"Jobs der Spannmittel: {[j.Label for j in s.jobs]}")
