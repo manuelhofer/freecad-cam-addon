@@ -205,6 +205,29 @@ def schritte(h):
     finally:
         nr.pool, beta.MINUTEN_IM_NEBENRECHNER_AB = pool_vorher, ab_vorher
 
+    # Dasselbe über einen echten Nebenrechner-Prozess (nicht nachgestellt): Die Zeit kommt als
+    # Antwort des Arbeiters an und stimmt mit dem Einrichtblatt.
+    echter = nr.pool()
+    if echter.verfuegbar():
+        beta.MINUTEN_IM_NEBENRECHNER_AB = 1
+        try:
+            dock._zeit_merk.clear()
+            dock.aktualisieren()
+            yield from h.warte_auf(lambda: not dock._zeit_offen)
+            h.pruefe(bool(dock._zeit_ausstehend), "kein Auftrag an den echten Nebenrechner")
+            yield from h.warte_auf(lambda: not dock._zeit_ausstehend, 60000)
+            yield 200
+            h.pruefe(not dock._zeit_fehlt, "echter Nebenrechner: Zeiten fehlen")
+            h.pruefe(
+                abs(dock._gesamt_min - soll) < 1e-4,
+                f"echter Nebenrechner: Begleiter {dock._gesamt_min} min, Einrichtblatt {soll} min",
+            )
+            print("NEBENRECHNER_ZEIT echt", dock._gesamt_min, soll, flush=True)
+        finally:
+            beta.MINUTEN_IM_NEBENRECHNER_AB = ab_vorher
+    else:
+        print("NEBENRECHNER_ZEIT kein Pool verfügbar – nicht geprüft", flush=True)
+
     # Lässt sich eine Zeit nicht rechnen, steht „?“ in der Zeile und „≥“ vor der Summe.
     dock._zeit_merken(dock._zeilen[1][3], 0.0)
     dock._zeiten_zeigen()

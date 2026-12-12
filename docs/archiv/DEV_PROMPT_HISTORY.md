@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-20 Begleiter: Zeit über einen echten Nebenrechner geprüft
+
+- Offen aus P-2026-12-12-07 (bisher nur nachgestellt): `tests/gui/szenario_cockpit.py` schickt die Zeiten der beiden Operationen jetzt zusätzlich an den wirklichen Pool. Die Antwort des Arbeiters kommt an, die Summe stimmt mit dem Einrichtblatt (2,164498 gegen 2,164488 min – der Arbeiter liest die Bahn als G-Code mit gerundeten Zahlen; gezeigt wird auf Zehntel). Am Addon nichts geändert.
+- Geprüft im Wochen-Build 27.1 dev: szenario_cockpit – grün.
+
 ## P-2026-12-12-19 Postprozessor: kein Hinweis „Drehzahl begrenzt“ für einen Messstopp (0.451.2)
 
 - Rest aus P-2026-12-12-14: Ein Messstopp-Abschnitt über der Höchstdrehzahl der Maschine bekam den Hinweis „S … liegt über der Höchstdrehzahl … Vorschübe auf 75 %“, obwohl er die Spindel gar nicht einschaltet. Jetzt nicht mehr; die Bearbeitung davor und danach behält ihren Hinweis.
