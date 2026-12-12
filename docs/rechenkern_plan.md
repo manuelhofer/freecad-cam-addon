@@ -238,10 +238,10 @@ Nicht Teil davon: die Bahn selbst ändern (Strategie, Punktzahl, Fahrzeit) – n
 | Posten | s | wem es gehört | was damit geschieht |
 |---|---|---|---|
 | Vernetzen (`tessellate`, 7 Netze, vier davon je 7,5 s im `Pruefstand`) | 30 | OpenCascade | erledigt zur Hälfte (P-2026-12-12-17: Netz gemerkt, 108 → 96 s); die zwei verbleibenden feinen Netze (0,001 und 0,0005 mm) bleiben |
-| Normalen an den Kugelspitzen (`angestellt._normale`, 205 056 × `distToShape`, in den Nebenrechnern) | 16,5 | OpenCascade | erledigt (P-2026-12-12-21, 0.452.0): Rechnung 30 beantwortet 88 % in 0,13 s, der Rest (Kanten) bleibt bei OpenCascade; 95 → 84 s |
-| Kugelschnitt (`simultan_abtrag.einschnitt_stueck`, 34 473 × `distToShape` Strecke–Teil) | 15,6 | OpenCascade | Kandidat: derselbe Fußpunkt, für Strecken |
+| Normalen an den Kugelspitzen (`angestellt._normale`, 205 056 × `distToShape`, in den Nebenrechnern) | 16,5 | OpenCascade | erledigt (P-2026-12-12-21, 0.452.0): Rechnung 30 beantwortet 88 % in 0,13 s, der Rest (Kanten) bleibt bei OpenCascade; 95 → 84 s. Seit P-2026-12-12-23 (Rechnung 31, Kanten im Kern): 94 % der Fragen beantwortet (159 139 Fläche + 5 806 Kante von 176 278; 10 106 unentschieden) |
+| Kugelschnitt (`simultan_abtrag.einschnitt_stueck`, 34 473 × `distToShape` Strecke–Teil) | 15,6 | OpenCascade | Kandidat: kleinster Abstand Strecke–Teil im Kern (neue Rechnung 32, Suche über u, v und t) – mit Punktfragen allein ist die Freigabe nicht sicher belegbar |
 | Kollision (`kollision._stelle`, in den Nebenrechnern) | 9,2 | Python + Kern + OpenCascade (`rechne_genau` 1503 ×) | Python-Schleife je Stellung als Sammelfrage |
-| Randzüge (`schlicht_rand._zuege_rechnen`, 5537 × `isInside` + `distToShape`) | 10,2 | OpenCascade | `isInside` fast ganz gespart (P-2026-12-12-22, 84 → 78 s); die Abstände (2 s) folgen mit den Kanten im Kern |
+| Randzüge (`schlicht_rand._zuege_rechnen`, 5537 × `isInside` + `distToShape`) | 10,2 | OpenCascade | `isInside` fast ganz gespart (P-2026-12-12-22, 84 → 78 s); die Abstände (2 s) kommen seit P-2026-12-12-23 gesammelt aus dem Kern (Rechnung 31: Fußpunkte auf Kanten), 78 → 76 s |
 | Warten auf den Kern (Abtrag, Deckung, Kapseln) | 6 | Kern | bündeln, wo viele kleine Fragen (1274 Aufrufe) |
 | Rest (Programm, Fahrzeit, Freiwege, 3D-Schlichten) | ~20 | Python | einzeln unter 5 s |
 

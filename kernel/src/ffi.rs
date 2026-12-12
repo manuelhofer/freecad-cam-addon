@@ -1546,6 +1546,7 @@ pub unsafe extern "C" fn cam_kernel_surface_foot(
                 .collect(),
             faces: list(faces, n_triangles).to_vec(),
             tolerance,
+            curves: Vec::new(),
         };
         let queries = triples(list(queries, query_count));
         if queries.iter().flatten().any(|v| !v.is_finite()) {

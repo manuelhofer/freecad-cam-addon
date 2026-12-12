@@ -228,6 +228,7 @@ def _kern_schluessel(form):
             fnetz.netz.dreiecke,
             fnetz.flaeche,
             2 * vh.TOLERANZ,
+            flaechen_nurbs.kanten(form),
         )
     _kern_teile[kennung] = schluessel
     while len(_kern_teile) > 2:
@@ -261,7 +262,7 @@ def _normalen_kern(form, spitzen, radius, aufmass, kontakt, cache):
     for i, p in enumerate(spitzen):
         if zustand[i] == kern.FUSS_ZU_WEIT:
             n = None
-        elif zustand[i] != kern.FUSS_SICHER:
+        elif zustand[i] != kern.FUSS_SICHER and zustand[i] != kern.FUSS_KANTE:
             offen.append(p)
             continue
         elif abstand[i] < 1e-9 or abstand[i] > weit:

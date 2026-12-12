@@ -54,6 +54,7 @@ _OP_LINIEN_KLEINSTES = 27
 _OP_VEREINFACHEN = 28
 _OP_FLAECHEN_ABLEGEN = 29
 _OP_FUSSPUNKTE = 30
+_OP_FLAECHEN_KANTEN_ABLEGEN = 31
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -976,16 +977,18 @@ def kapsel_abstaende_abgelegt(schluessel, ecken, von, nach, radien, flach, reich
 _flaechen_abgelegt = []  # Schlüssel, die der Dauerläufer gerade hat
 _flaechen_teile = {}  # Schlüssel -> die Anfrage zum Ablegen (zum Wiederholen, höchstens zwei)
 
-FUSS_SICHER, FUSS_UNENTSCHIEDEN, FUSS_ZU_WEIT = 0, 1, 2
+FUSS_SICHER, FUSS_UNENTSCHIEDEN, FUSS_ZU_WEIT, FUSS_KANTE = 0, 1, 2, 3
 
 
-def flaechen_ablegen(nurbs_liste, punkte, dreiecke, flaeche_je_dreieck, toleranz):
+def flaechen_ablegen(nurbs_liste, punkte, dreiecke, flaeche_je_dreieck, toleranz, kurven=None):
     """Merkt die Flächen eines Teils (`flaechen_nurbs.flaechen(form)`: je Fläche Nurbs oder None)
     samt seinem Netz für fusspunkte() vor (Rechnung 29) und gibt den Schlüssel zurück – None
     ohne Kern, ohne eine einzige lesbare Fläche oder bei einem kaputten Netz. `toleranz`: so weit
     (mm) weicht das Netz höchstens von den Flächen ab; lieber zu groß als zu klein angeben.
     Hingeschickt wird erst bei der ersten Frage, und wieder, wenn der Kern das Teil nicht mehr
-    hat."""
+    hat. `kurven` (`flaechen_nurbs.kanten(form)`): die Kanten des Teils – mit ihnen (Rechnung
+    31, wenn der Kern sie kennt) beantwortet er auch Punkte, deren nächster Punkt auf einer Kante
+    oder dicht am Rand einer Fläche liegt (FUSS_KANTE)."""
     if _dauer_fuer(_OP_FUSSPUNKTE) is None:
         return None
     punkte = np.ascontiguousarray(np.asarray(punkte, float).reshape(-1, 3), dtype="<f8")
@@ -1021,26 +1024,62 @@ def flaechen_ablegen(nurbs_liste, punkte, dreiecke, flaeche_je_dreieck, toleranz
     flaeche = np.ascontiguousarray(neue_nummer[nummern], dtype="<u4")
     formen = np.ascontiguousarray(formen, dtype="<u8")
     zahlen = np.ascontiguousarray(np.concatenate(zahlen), dtype="<f8")
+    mit_kanten = bool(kurven) and _dauer_fuer(_OP_FLAECHEN_KANTEN_ABLEGEN) is not None
+    if mit_kanten:
+        kurvenformen = np.ascontiguousarray([(k.grad, len(k.pole)) for k in kurven], dtype="<u8")
+        kurvenzahlen = np.ascontiguousarray(
+            np.concatenate(
+                [
+                    np.concatenate(
+                        (
+                            np.asarray(k.bereich, float),
+                            np.asarray(k.knoten, float),
+                            np.asarray(k.pole, float).reshape(-1),
+                            np.asarray(k.gewichte, float),
+                        )
+                    )
+                    for k in kurven
+                ]
+            ),
+            dtype="<f8",
+        )
+    else:
+        kurvenformen = np.zeros((0, 2), dtype="<u8")
+        kurvenzahlen = np.zeros(0, dtype="<f8")
     import hashlib
 
     h = hashlib.blake2b(digest_size=8)
-    for teil in (formen, zahlen, punkte, dreiecke, flaeche, struct.pack("<d", float(toleranz))):
-        h.update(_puffer(teil))
+    for teil in (
+        formen, zahlen, kurvenformen, kurvenzahlen, punkte, dreiecke, flaeche,
+        struct.pack("<d", float(toleranz)),
+    ):  # fmt: skip
+        if len(teil):  # ohne Kanten sind die Kurvenfelder leer – dann derselbe Schlüssel wie früher
+            h.update(_puffer(teil))
     schluessel = int.from_bytes(h.digest(), "little") & 0xFFFFFFFFFFFFFF
     _flaechen_teile.pop(schluessel, None)
-    _flaechen_teile[schluessel] = (
-        _MAGIC_HIN,
-        struct.pack("<4I", _OP_FLAECHEN_ABLEGEN, 0, 0, 0),
-        struct.pack(
-            "<5Qd", schluessel, len(formen), len(punkte), len(dreiecke), len(zahlen),
-            float(toleranz),
-        ),
-        formen,
-        zahlen,
-        punkte,
-        dreiecke,
-        flaeche,
-    )  # fmt: skip
+    if mit_kanten:
+        kopf = (
+            struct.pack("<4I", _OP_FLAECHEN_KANTEN_ABLEGEN, 0, 0, 0),
+            struct.pack(
+                "<7Qd", schluessel, len(formen), len(punkte), len(dreiecke), len(zahlen),
+                len(kurvenformen), len(kurvenzahlen), float(toleranz),
+            ),
+            formen,
+            zahlen,
+            kurvenformen,
+            kurvenzahlen,
+        )  # fmt: skip
+    else:
+        kopf = (
+            struct.pack("<4I", _OP_FLAECHEN_ABLEGEN, 0, 0, 0),
+            struct.pack(
+                "<5Qd", schluessel, len(formen), len(punkte), len(dreiecke), len(zahlen),
+                float(toleranz),
+            ),
+            formen,
+            zahlen,
+        )  # fmt: skip
+    _flaechen_teile[schluessel] = (_MAGIC_HIN, *kopf, punkte, dreiecke, flaeche)
     while len(_flaechen_teile) > 2:  # der Kern behält höchstens zwei (SURFACE_SETS_KEPT)
         del _flaechen_teile[next(iter(_flaechen_teile))]
     return schluessel
@@ -1049,9 +1088,10 @@ def flaechen_ablegen(nurbs_liste, punkte, dreiecke, flaeche_je_dreieck, toleranz
 def fusspunkte(schluessel, punkte, reichweite=np.inf):
     """Je Punkt der nächste Punkt des Teils auf seinen genauen Flächen (Rechnung 30), am Teil
     aus flaechen_ablegen(): Feld (k, 11) – Zustand (FUSS_SICHER, FUSS_UNENTSCHIEDEN,
-    FUSS_ZU_WEIT), Abstand, Fußpunkt (3), Fläche (Nummer unter den lesbaren), u, v, Normale (3).
-    Nur „sicher“ ist genau; „unentschieden“ fragt der Aufrufer bei OpenCascade nach, „zu weit“
-    heißt weiter weg als `reichweite`. None, wenn es nicht ging – dann rechnet der Aufrufer
+    FUSS_ZU_WEIT, FUSS_KANTE), Abstand, Fußpunkt (3), Fläche (Nummer unter den lesbaren), u, v,
+    Normale (3). „Sicher“ und „Kante“ sind genau (bei „Kante“ liegt der Fußpunkt auf einer Kante:
+    keine Fläche, keine Normale); „unentschieden“ fragt der Aufrufer bei OpenCascade nach, „zu
+    weit“ heißt weiter weg als `reichweite`. None, wenn es nicht ging – dann rechnet der Aufrufer
     alles wie bisher."""
     teile = _flaechen_teile.get(schluessel)
     dauer = _dauer_fuer(_OP_FUSSPUNKTE)

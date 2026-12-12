@@ -400,8 +400,38 @@ smooth joint between two faces: fewer sure answers, none wrong.
 Measured 2026-12-12 (12 cores / 24 threads, `million_triangles_timed` in
 `src/surface_foot.rs`): a wavy bicubic surface with 1 002 528 triangles (τ = 0.0012 mm) is
 prepared in 0.36 s (4.6 s on one thread); 100 000 points, 76 000 of them within reach, take
-0.10 s (1.7 s on one thread), all within reach sure. Not yet measured on a real part from
-FreeCAD – the Python side comes next.
+0.10 s (1.7 s on one thread), all within reach sure.
+
+### With the edges of the part (op 31)
+
+Without the edges every point whose closest point lies on an edge, or near the border of a
+surface, stays undecided – on a real part that is most of them (a dome from FreeCAD: 5 739
+of 15 627 points sure). Op 31 stores the same as op 29 plus the curves of the part's edges
+as NURBS (degree, knots, poles, weights, the range of the parameter in use). Op 30 then
+
+* ties every boundary edge of the mesh to the curve it lies on,
+* searches the foot on every curve near the point as well (a point of an edge is a point
+  of the part),
+* judges a surface foot close to the border by the exact curve instead of the mesh: the
+  closest border point C to the foot G is found on the curve, and G is inside when G − C
+  points the way the mesh triangle at the border lies; at a corner of a surface the fan of
+  triangles around the corner decides.
+
+A fourth status appears: **3 = sure, on an edge**. Distance and foot are exact; surface is
+−1 and u, v and the normal are NaN (an edge has no single normal – the direction to the
+foot is the caller's to use). Callers that stored with op 29 never get status 3. The reply
+of op 31 has five counts: the key, the triangles on sent surfaces, those without
+parameters, the boundary edges of the mesh, and those of them on none of the curves
+(points near these stay undecided).
+
+Still undecided: points at the pole of a spherical surface (the search does not settle
+there), two feet equally close, mesh borders without a curve.
+
+Measured 2026-12-12 on a dome built in FreeCAD, every answer compared with OpenCascade's
+`distToShape`: of 15 627 points 14 775 sure on a surface, 337 sure on an edge, 183
+undecided, 332 too far. Distances agree within 1.2e-14 mm on surfaces and 4.6e-8 mm on
+edges. The larger figure is OpenCascade's: at edges `distToShape` is only good to about
+1e-7 mm and sometimes reports the edge point although a surface point is 6e-8 mm closer.
 
 ## Extending the kernel
 

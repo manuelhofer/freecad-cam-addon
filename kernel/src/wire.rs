@@ -439,6 +439,38 @@
 //! Status 2 = too far: distance +inf, surface −1, everything else NaN. Error "unknown
 //! surfaces" when the key is not (or no longer) stored – the caller stores it again.
 //!
+//! **op 31 – store the surfaces, the edge curves and the mesh of a part** (server mode
+//! only). Like op 29, with the curves of the part's edges; op 30 then also answers points
+//! whose closest point lies on an edge or close to the border of a surface. flags: 0.
+//! ```text
+//! key        u64
+//! n_surfaces u64
+//! n_points   u64
+//! n_tris     u64
+//! n_numbers  u64
+//! n_curves   u64
+//! n_curve_numbers u64   length of `curve numbers`
+//! tolerance  f64
+//! shapes     u64 × 4 × n_surfaces   as in op 29
+//! numbers    f64 × n_numbers        as in op 29
+//! curve shapes  u64 × 2 × n_curves  per curve: degree, poles (n)
+//! curve numbers f64 × n_curve_numbers   per curve, one after the other:
+//!                                     t_from, t_to   the range in use
+//!                                     knots          (n + degree + 1, written out)
+//!                                     poles          (3 × n: x, y, z)
+//!                                     weights        (n)
+//! points     f64 × 3 × n_points
+//! triangles  u32 × 3 × n_tris
+//! faces      u32 × n_tris           as in op 29
+//! ```
+//! Reply: grid 5 × 1 – the key, the triangles on sent surfaces, those without parameters,
+//! the boundary edges of the mesh (seams not counted) and those of them that lie on none
+//! of the curves (points near them stay undecided). Errors as for op 29, and for a curve
+//! that is no sound non-periodic B-spline.
+//! After op 31, op 30 knows a fourth status: 3 = sure, on an edge – distance and foot are
+//! exact (to the tolerance of the CAD kernel's edges), surface −1, u, v and normal NaN.
+//! Callers that stored with op 29 never get it.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -531,6 +563,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_SIMPLIFY, "polyline-simplify"),
     (OP_STORE_SURFACES, "store-surfaces"),
     (OP_FOOT_STORED, "surface-foot-stored"),
+    (OP_STORE_SURFACES_EDGES, "store-surfaces-edges"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -562,6 +595,7 @@ const OP_ENVELOPE: u32 = 27;
 const OP_SIMPLIFY: u32 = 28;
 const OP_STORE_SURFACES: u32 = 29;
 const OP_FOOT_STORED: u32 = 30;
+const OP_STORE_SURFACES_EDGES: u32 = 31;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -777,6 +811,7 @@ impl Request {
             | OP_STORE_CAPSULE_MESH
             | OP_CAPSULES_STORED
             | OP_STORE_SURFACES
+            | OP_STORE_SURFACES_EDGES
             | OP_FOOT_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
         }
@@ -1442,6 +1477,7 @@ impl StateRequest {
             OP_STORE_CAPSULE_MESH,
             OP_CAPSULES_STORED,
             OP_STORE_SURFACES,
+            OP_STORE_SURFACES_EDGES,
             OP_FOOT_STORED,
         ];
         if !state.contains(&op) {
@@ -1468,6 +1504,7 @@ impl StateRequest {
                 other => other,
             }),
             OP_STORE_SURFACES => parse_store_surfaces(&mut r),
+            OP_STORE_SURFACES_EDGES => parse_store_surfaces_edges(&mut r),
             OP_FOOT_STORED => parse_foot_stored(&mut r),
             _ => parse_capsules_stored(&mut r),
         })
@@ -1569,6 +1606,41 @@ fn parse_store_surfaces(r: &mut Reader) -> Result<StateRequest, String> {
             triangles,
             faces,
             tolerance,
+            curves: Vec::new(),
+        },
+    })
+}
+
+fn parse_store_surfaces_edges(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let n_surfaces = r.count()?;
+    let n_points = r.count()?;
+    let n_tris = r.count()?;
+    let n_numbers = r.count()?;
+    let n_curves = r.count()?;
+    let n_curve_numbers = r.count()?;
+    let tolerance = r.f64()?;
+    let shapes = r.u64_arrays::<4>(n_surfaces)?;
+    let numbers = r.f64s(n_numbers)?;
+    let curve_shapes = r.u64_arrays::<2>(n_curves)?;
+    let curve_numbers = r.f64s(n_curve_numbers)?;
+    let (points, triangles) = r.mesh(n_points, n_tris)?;
+    let faces = r
+        .u32_arrays::<1>(n_tris)?
+        .into_iter()
+        .map(|f| f[0])
+        .collect();
+    let surfaces = nurbs::unpack(&shapes, &numbers)?;
+    let curves = nurbs::unpack_curves(&curve_shapes, &curve_numbers)?;
+    Ok(StateRequest::StoreSurfaces {
+        key,
+        job: FootJob {
+            surfaces,
+            points,
+            triangles,
+            faces,
+            tolerance,
+            curves,
         },
     })
 }

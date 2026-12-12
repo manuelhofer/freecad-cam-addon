@@ -68,7 +68,21 @@
 //! Parallel: the points are independent; each thread takes its share and only reads the
 //! prepared data. Preparing probes and projects in parallel the same way.
 
-use crate::nurbs::Surface;
+//! **With the edges of the part** (`FootJob::curves`, op 31): the curves of the part's edges
+//! come along, and feet on edges and close to the border of a surface are answered too.
+//! Every boundary edge of the mesh is tied to the curve it lies on. Per point the foot on
+//! every curve near it is searched as well (a point of a curve is a point of the part). A
+//! surface foot closer than `BOUNDARY_MARGIN` · τ to the border of its surface is judged
+//! by the exact curve: C, the closest point of the border to the foot G, is found on the
+//! curve; no border lies between G and C, so G is on the side of the border that the
+//! direction G − C shows – inside when it points the way the mesh triangle at the border
+//! lies. A foot that is neither certainly on its trimmed surface nor certainly off it is
+//! "unknown" and makes the answer undecided when it is as close as the best. The closest
+//! of all certain points wins: a surface foot with status 0, a point on an edge with
+//! status 3 (no surface, no normal). Without curves every border is "bare" and a point
+//! whose answer could lie on one stays undecided, as before.
+//!
+use crate::nurbs::{Curve, Surface};
 use rayon::prelude::*;
 
 type V = [f64; 3];
@@ -79,6 +93,9 @@ pub const SURE: u8 = 0;
 pub const UNDECIDED: u8 = 1;
 /// The mesh is farther than `reach + tolerance`; nothing was computed.
 pub const TOO_FAR: u8 = 2;
+/// The closest point is certain, but it lies on an edge of the part (or where the surface
+/// has no normal): distance and point are exact, there is no surface and no normal.
+pub const SURE_EDGE: u8 = 3;
 /// "No surface" in an answer.
 pub const NO_FACE: u32 = u32::MAX;
 
@@ -99,6 +116,13 @@ const TIE_GAP: f64 = 1e-9;
 /// from different starts agree far better unless the foot is badly determined – and then
 /// "two feet, a tie" is the right reading.
 const SAME_FOOT: f64 = 1e-8;
+/// Feet as close as the best count as the same answer when they are no farther apart than
+/// this (mm): the two surfaces at an edge and the edge's own curve agree only to the
+/// tolerance of the CAD kernel's edges.
+const SAME_PLACE: f64 = 1e-6;
+/// The direction from the border to a foot must lie at least this much (cosine) along or
+/// against the inward direction of the mesh triangle there to say "inside" or "outside".
+const SIDE_CLEAR: f64 = 0.5;
 /// The search has settled when a pure Newton step moves the surface point by less than
 /// this (mm), plus an allowance for rounding at the size of the part.
 const STEP_TOLERANCE: f64 = 1e-11;
@@ -566,7 +590,10 @@ pub fn foot(
                 };
             }
             let blind = lambda == 0.0 && length <= small;
-            if next != uv && (f_next < f || blind) {
+            // A step that only reaches the border (a start a rounding away from it) need
+            // not lower f: from the border on, the parameter is held.
+            let to_border = next != wanted && f_next <= f;
+            if next != uv && (f_next < f || blind || to_border) {
                 uv = next;
                 e = e_next;
                 r = r_next;
@@ -586,6 +613,110 @@ pub fn foot(
     failed(uv, e.s, f)
 }
 
+/// Result of one foot search on a curve.
+#[derive(Clone, Copy, Debug)]
+struct CurveSearch {
+    t: f64,
+    point: V,
+    distance: f64,
+    settled: bool,
+    /// The search ended at an end of the curve (the point is the closest of the curve
+    /// there, but no foot of a perpendicular).
+    end: bool,
+}
+
+/// Searches the point of `curve` closest to `p` from `start` – the foot search of the
+/// surfaces with one parameter: `f = |C(t) − P|²`, gradient `r·C'`, Hessian
+/// `C'·C' + r·C''`, damped where a step does not lower `f`, held at the ends of the range.
+fn curve_foot(
+    curve: &Curve,
+    p: V,
+    start: f64,
+    stride: f64,
+    tolerance: f64,
+    small: f64,
+) -> CurveSearch {
+    let [low, high] = curve.range();
+    let mut t = start.clamp(low, high);
+    let (mut c, mut c1, mut c2) = curve.eval(t);
+    let mut r = sub(c, p);
+    let mut f = dot(r, r);
+    let mut lambda = 0.0_f64;
+    let failed = |t: f64, point: V, f: f64| CurveSearch {
+        t,
+        point,
+        distance: f.sqrt(),
+        settled: false,
+        end: false,
+    };
+    for _ in 0..MAX_STEPS {
+        let g = dot(r, c1);
+        let metric = dot(c1, c1);
+        let h = metric + dot(r, c2);
+        if (t <= low && g > 0.0) || (t >= high && g < 0.0) {
+            return CurveSearch {
+                t,
+                point: c,
+                distance: f.sqrt(),
+                settled: true,
+                end: true,
+            };
+        }
+        loop {
+            let a = h + lambda * metric.max(f64::MIN_POSITIVE);
+            let step = -g / a;
+            if !(a > 0.0) || !step.is_finite() {
+                lambda = (lambda * 10.0).max(1e-3);
+                if lambda > 1e12 {
+                    return failed(t, c, f);
+                }
+                continue;
+            }
+            let length = step.abs() * metric.sqrt();
+            let last = lambda == 0.0 && length <= tolerance;
+            let step = if last {
+                step
+            } else {
+                step.clamp(-stride, stride)
+            };
+            let wanted = t + step;
+            let next = wanted.clamp(low, high);
+            let (c_next, c1_next, c2_next) = curve.eval(next);
+            let r_next = sub(c_next, p);
+            let f_next = dot(r_next, r_next);
+            if last {
+                return CurveSearch {
+                    t: next,
+                    point: c_next,
+                    distance: f_next.sqrt(),
+                    settled: true,
+                    end: next != wanted,
+                };
+            }
+            let blind = lambda == 0.0 && length <= small;
+            let to_end = next != wanted && f_next <= f;
+            if next != t && (f_next < f || blind || to_end) {
+                t = next;
+                c = c_next;
+                c1 = c1_next;
+                c2 = c2_next;
+                r = r_next;
+                f = f_next;
+                lambda *= 0.1;
+                if lambda < 1e-6 {
+                    lambda = 0.0;
+                }
+                break;
+            }
+            lambda = (lambda * 10.0).max(1e-3);
+            if lambda > 1e12 {
+                return failed(t, c, f);
+            }
+        }
+    }
+    failed(t, c, f)
+}
+
 // ---------------------------------------------------------------------------------------
 // Preparing a part
 // ---------------------------------------------------------------------------------------
@@ -600,6 +731,25 @@ pub struct FootJob {
     pub faces: Vec<u32>,
     /// The mesh strays at most this far (mm) from the true surfaces.
     pub tolerance: f64,
+    /// The curves of the part's edges; empty: none were sent (every border stays bare).
+    pub curves: Vec<Curve>,
+}
+
+/// A boundary edge of the mesh: one side of a triangle with no neighbour in its surface.
+struct Border {
+    a: V,
+    b: V,
+    face: u32,
+    /// The third corner of its triangle – it lies on the inner side.
+    third: V,
+    /// The curve it lies on; `NO_FACE`: none (bare).
+    curve: u32,
+    /// Parameter of the curve at the middle, and how much parameter the edge spans.
+    t: f64,
+    dt: f64,
+    /// Another boundary edge of the same surface lies exactly on it: a seam, where the
+    /// surface goes on.
+    seam: bool,
 }
 
 /// A part prepared for foot queries. Owned, so that the server mode can keep it between
@@ -614,14 +764,18 @@ pub struct FootBase {
     /// The triangle across the edge from corner k to corner k + 1; `NO_FACE`: none.
     neighbours: Vec<[u32; 3]>,
     tree: Tree,
-    /// Boundary edges: both ends and the surface.
-    edges: Vec<(V, V, u32)>,
+    /// Boundary edges of the mesh (without those of no length).
+    edges: Vec<Border>,
     edge_tree: Tree,
+    curves: Vec<Curve>,
     /// Largest absolute coordinate of the part.
     size: f64,
     /// Triangles on surfaces that were sent, and those of them with unknown parameters.
     pub with_surface: usize,
     pub unknown: usize,
+    /// Boundary edges of the mesh (seams not counted), and those of them on no curve.
+    pub borders: usize,
+    pub bare: usize,
 }
 
 /// One answer.
@@ -775,6 +929,7 @@ pub fn base(job: FootJob) -> Result<FootBase, String> {
         triangles,
         faces,
         tolerance,
+        curves,
     } = job;
     if !(tolerance > 0.0) || !tolerance.is_finite() {
         return Err("the mesh tolerance must be positive and finite".into());
@@ -810,7 +965,8 @@ pub fn base(job: FootJob) -> Result<FootBase, String> {
         .iter()
         .flatten()
         .fold(0.0_f64, |m, c| m.max(c.abs()))
-        .max(surfaces.iter().map(Surface::size).fold(0.0, f64::max));
+        .max(surfaces.iter().map(Surface::size).fold(0.0, f64::max))
+        .max(curves.iter().map(Curve::size).fold(0.0, f64::max));
     let (step, small) = allowances(size);
 
     // The tree over all triangles.
@@ -879,7 +1035,7 @@ pub fn base(job: FootJob) -> Result<FootBase, String> {
     }
     sides.par_sort_unstable();
     let mut neighbours = vec![[NO_FACE; 3]; triangles.len()];
-    let mut edges: Vec<(V, V, u32)> = Vec::new();
+    let mut edges: Vec<Border> = Vec::new();
     let mut from = 0;
     while from < sides.len() {
         let key = (sides[from].0, sides[from].1, sides[from].2);
@@ -894,20 +1050,74 @@ pub fn base(job: FootJob) -> Result<FootBase, String> {
         } else {
             // Alone: the surface ends here. Three or more: no clear neighbour – treated as
             // a boundary too, which only makes more points undecided.
-            edges.push((points[key.1 as usize], points[key.2 as usize], key.0));
+            let (a, b) = (points[key.1 as usize], points[key.2 as usize]);
+            if distance(a, b) > 0.0 {
+                let owner = sides[from];
+                edges.push(Border {
+                    a,
+                    b,
+                    face: key.0,
+                    third: corners[owner.3 as usize][(owner.4 as usize + 2) % 3],
+                    curve: NO_FACE,
+                    t: f64::NAN,
+                    dt: f64::NAN,
+                    seam: false,
+                });
+            }
         }
         from = to;
     }
     let edge_boxes: Vec<(V, V)> = edges
         .iter()
-        .map(|(a, b, _)| {
+        .map(|e| {
             (
-                [0, 1, 2].map(|k| a[k].min(b[k])),
-                [0, 1, 2].map(|k| a[k].max(b[k])),
+                [0, 1, 2].map(|k| e.a[k].min(e.b[k])),
+                [0, 1, 2].map(|k| e.a[k].max(e.b[k])),
             )
         })
         .collect();
     let edge_tree = Tree::build(&edge_boxes);
+    // Seams: two boundary edges of one surface with the same ends.
+    let same = 1e-9 * (1.0 + size);
+    let seams: Vec<bool> = edges
+        .par_iter()
+        .enumerate()
+        .map(|(i, e)| {
+            let middle = [0, 1, 2].map(|k| (e.a[k] + e.b[k]) / 2.0);
+            let mut seam = false;
+            edge_tree.within(middle, same, |item| {
+                let o = &edges[item as usize];
+                if item as usize != i
+                    && o.face == e.face
+                    && ((distance(o.a, e.a) <= same && distance(o.b, e.b) <= same)
+                        || (distance(o.a, e.b) <= same && distance(o.b, e.a) <= same))
+                {
+                    seam = true;
+                }
+            });
+            seam
+        })
+        .collect();
+    // The curve of every boundary edge.
+    let curve_probes = probe_curves(&curves);
+    let attached: Vec<Option<(u32, f64, f64)>> = edges
+        .par_iter()
+        .map(|e| attach(&curves, &curve_probes, e.a, e.b, band, step, small))
+        .collect();
+    drop(curve_probes);
+    for ((e, seam), attached) in edges.iter_mut().zip(seams).zip(attached) {
+        e.seam = seam;
+        if let Some((curve, t, dt)) = attached {
+            e.curve = curve;
+            e.t = t;
+            e.dt = dt;
+        }
+    }
+    let borders = edges.iter().filter(|e| !e.seam).count();
+    let bare = edges
+        .iter()
+        .filter(|e| !e.seam && e.curve == NO_FACE)
+        .count();
 
     Ok(FootBase {
         surfaces,
@@ -919,10 +1129,96 @@ pub fn base(job: FootJob) -> Result<FootBase, String> {
         tree,
         edges,
         edge_tree,
+        curves,
         size,
         with_surface,
         unknown,
+        borders,
+        bare,
     })
+}
+
+/// Points along all curves and a tree over them, to find the curve of a boundary edge.
+struct CurveProbes {
+    owner: Vec<(u32, f64)>,
+    points: Vec<V>,
+    tree: Tree,
+}
+
+fn probe_curves(curves: &[Curve]) -> CurveProbes {
+    let mut owner = Vec::new();
+    let mut points = Vec::new();
+    for (index, curve) in curves.iter().enumerate() {
+        let pieces = (curve.degree() + 1).max(8usize.div_ceil(curve.spans()));
+        for t in curve.probes(pieces) {
+            owner.push((index as u32, t));
+            points.push(curve.eval(t).0);
+        }
+    }
+    let boxes: Vec<(V, V)> = points.iter().map(|&p| (p, p)).collect();
+    CurveProbes {
+        tree: Tree::build(&boxes),
+        owner,
+        points,
+    }
+}
+
+/// The curve a boundary edge (a, b) of the mesh lies on: the one closest to its middle
+/// among those that pass within `band` of the middle and of both ends. With it the
+/// parameter at the middle and the parameter the edge spans.
+fn attach(
+    curves: &[Curve],
+    probes: &CurveProbes,
+    a: V,
+    b: V,
+    band: f64,
+    tolerance: f64,
+    small: f64,
+) -> Option<(u32, f64, f64)> {
+    let middle = [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0);
+    let measure = |item: u32| distance(middle, probes.points[item as usize]);
+    let (first, _) = probes.tree.nearest(middle, f64::INFINITY, measure)?;
+    // Per curve near the middle its closest probe.
+    let mut starts: Vec<(f64, u32, f64)> = Vec::new();
+    probes
+        .tree
+        .within(middle, 2.0 * first + band + distance(a, b), |item| {
+            let d = measure(item);
+            let (curve, t) = probes.owner[item as usize];
+            match starts.iter_mut().find(|s| s.1 == curve) {
+                Some(s) => {
+                    if d < s.0 {
+                        *s = (d, curve, t);
+                    }
+                }
+                None => starts.push((d, curve, t)),
+            }
+        });
+    starts.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut best: Option<(f64, u32, f64, f64)> = None;
+    for &(_, index, start) in starts.iter().take(16) {
+        let curve = &curves[index as usize];
+        let range = curve.range();
+        let whole = range[1] - range[0];
+        let at_middle = curve_foot(curve, middle, start, whole, tolerance, small);
+        if !(at_middle.distance <= band) {
+            continue;
+        }
+        let at_a = curve_foot(curve, a, at_middle.t, whole, tolerance, small);
+        let at_b = curve_foot(curve, b, at_middle.t, whole, tolerance, small);
+        if !(at_a.distance <= band && at_b.distance <= band) {
+            continue;
+        }
+        if best.is_none_or(|x| at_middle.distance < x.0) {
+            best = Some((
+                at_middle.distance,
+                index,
+                at_middle.t,
+                (at_b.t - at_a.t).abs(),
+            ));
+        }
+    }
+    best.map(|(_, curve, t, dt)| (curve, t, dt))
 }
 
 /// Step length that counts as settled and the one below which steps are taken blindly, for
@@ -944,12 +1240,30 @@ fn turn(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
+/// What is known about a settled surface foot.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Class {
+    /// A point of the part: inside its trimmed surface.
+    Valid,
+    /// A point of the part on the border of its surface – on an edge.
+    Border,
+    /// Certainly beyond the border of its surface: no point of the part.
+    Outside,
+    Unknown,
+}
+
 struct Found {
     face: u32,
     uv: [f64; 2],
     point: V,
     distance: f64,
-    inside: bool,
+    class: Class,
+}
+
+struct EdgeFound {
+    curve: u32,
+    point: V,
+    distance: f64,
 }
 
 /// Work lists of one thread, reused from point to point.
@@ -957,6 +1271,7 @@ struct Found {
 struct Scratch {
     candidates: Vec<(f64, u32, [f64; 3])>,
     feet: Vec<Found>,
+    edge_feet: Vec<EdgeFound>,
 }
 
 impl FootBase {
@@ -994,29 +1309,173 @@ impl FootBase {
         None
     }
 
-    /// Step 4 of the head comment: is this settled foot inside its trimmed surface?
-    fn inside(&self, face: u32, start: u32, search: &Search) -> bool {
-        if search.held {
-            return false;
-        }
-        let Some((triangle, weights)) = self.locate(start, search.uv) else {
-            return false;
-        };
-        let on_mesh = blend(&self.corners[triangle as usize], weights);
-        if !(distance(on_mesh, search.point) <= MATCH_BAND * self.tolerance + TIE_GAP) {
-            return false;
-        }
-        let margin = BOUNDARY_MARGIN * self.tolerance;
-        let mut clear = true;
-        self.edge_tree.within(search.point, margin, |item| {
-            let (a, b, edge_face) = self.edges[item as usize];
-            if edge_face == face
-                && distance(search.point, closest_on_segment(search.point, a, b)) <= margin
+    /// The stride of a curve search started at a boundary edge.
+    fn curve_stride(&self, border: &Border) -> f64 {
+        let range = self.curves[border.curve as usize].range();
+        (2.0 * border.dt).max(1e-3 * (range[1] - range[0]))
+    }
+
+    /// Does the direction from the mesh corner at `corner` to `g` point into one of the
+    /// triangles of `face` there? None: no triangle of the surface has a corner there.
+    fn in_fan(&self, face: u32, corner: V, g: V) -> Option<bool> {
+        let same = 1e-6 * (1.0 + self.size);
+        let d = sub(g, corner);
+        let mut any = false;
+        let mut inside = false;
+        self.tree.within(corner, same, |t| {
+            if inside || self.faces[t as usize] != face {
+                return;
+            }
+            let c = &self.corners[t as usize];
+            let Some(k) = (0..3).find(|&k| distance(c[k], corner) <= same) else {
+                return;
+            };
+            any = true;
+            let (a, b) = (sub(c[(k + 1) % 3], c[k]), sub(c[(k + 2) % 3], c[k]));
+            // d = alpha · a + beta · b + a part across the triangle.
+            let (aa, ab, bb) = (dot(a, a), dot(a, b), dot(b, b));
+            let det = aa * bb - ab * ab;
+            if !(det > 1e-12 * aa * bb) {
+                return;
+            }
+            let (da, db) = (dot(d, a), dot(d, b));
+            let alpha = (da * bb - db * ab) / det;
+            let beta = (db * aa - da * ab) / det;
+            let flat = [0, 1, 2].map(|i| alpha * a[i] + beta * b[i]);
+            let slack = 0.1; // of the triangle's sides, about six degrees
+            if dot(flat, flat) >= 0.25 * dot(d, d)
+                && alpha * aa.sqrt() >= -slack * dot(flat, flat).sqrt()
+                && beta * bb.sqrt() >= -slack * dot(flat, flat).sqrt()
             {
-                clear = false;
+                inside = true;
             }
         });
-        clear
+        any.then_some(inside)
+    }
+
+    /// Is this settled foot a point of the part – inside its trimmed surface? (Step 4 of
+    /// the head comment, and "with the edges of the part" there.)
+    fn classify(
+        &self,
+        p: V,
+        face: u32,
+        start: u32,
+        search: &Search,
+        step: f64,
+        small: f64,
+    ) -> Class {
+        let g = search.point;
+        let margin = BOUNDARY_MARGIN * self.tolerance;
+        let band = MATCH_BAND * self.tolerance;
+        // The border of the surface near the foot: the closest point of its curves.
+        let mut near = false;
+        let mut bare = false;
+        let mut closest: Option<(CurveSearch, u32)> = None;
+        self.edge_tree.within(g, margin, |item| {
+            let border = &self.edges[item as usize];
+            if border.face != face
+                || border.seam
+                || distance(g, closest_on_segment(g, border.a, border.b)) > margin
+            {
+                return;
+            }
+            near = true;
+            if border.curve == NO_FACE {
+                bare = true;
+                return;
+            }
+            let curve = &self.curves[border.curve as usize];
+            let found = curve_foot(curve, g, border.t, self.curve_stride(border), step, small);
+            if !found.settled {
+                bare = true;
+            } else if closest
+                .as_ref()
+                .is_none_or(|c| found.distance < c.0.distance)
+            {
+                closest = Some((found, item));
+            }
+        });
+        // Stopped by the rectangle of the parameters before the line to p stood on the
+        // surface: no foot. (Stopped exactly where it stands on it – on a seam – is one.)
+        let stopped_short = search.held && {
+            let e = self.surfaces[face as usize].eval(search.uv[0], search.uv[1]);
+            let r = sub(e.s, p);
+            let upright = |tangent: V| {
+                dot(r, tangent).abs() <= 1e-9 * (dot(r, r) * dot(tangent, tangent)).sqrt()
+            };
+            !(upright(e.su) && upright(e.sv))
+        };
+        if !near {
+            // Well away from every border: the walk through the parameter plane decides.
+            if !search.held {
+                if let Some((triangle, weights)) = self.locate(start, search.uv) {
+                    let on_mesh = blend(&self.corners[triangle as usize], weights);
+                    if distance(on_mesh, g) <= band + TIE_GAP {
+                        return Class::Valid;
+                    }
+                }
+            }
+            // Not found by walking, or stopped by the rectangle of the parameters. Off the
+            // surface for certain when none of its triangles is near (the mesh covers the
+            // trimmed surface to τ).
+            let mut covered = false;
+            self.tree.within(g, band, |t| {
+                if !covered && self.faces[t as usize] == face {
+                    let corners = &self.corners[t as usize];
+                    let on_mesh = blend(corners, closest_on_triangle(g, *corners));
+                    covered = distance(g, on_mesh) <= band;
+                }
+            });
+            if !covered {
+                return Class::Outside;
+            }
+            // On the surface, but stopped short: the surface goes on there (a seam), and
+            // the foot is found from the other side.
+            return if stopped_short {
+                Class::Unknown
+            } else {
+                Class::Valid
+            };
+        }
+        let Some((on_border, item)) = closest.filter(|_| !bare) else {
+            return Class::Unknown;
+        };
+        if on_border.distance <= TIE_GAP {
+            return Class::Border;
+        }
+        if on_border.end {
+            // The closest border point is a corner of the surface. The foot is at least a
+            // right angle away from both borders that meet there (else one of them would
+            // be closer): inside exactly when it lies in the fan of triangles at the corner.
+            return match self.in_fan(face, on_border.point, g) {
+                Some(true) if !stopped_short => Class::Valid,
+                Some(false) => Class::Outside,
+                _ => Class::Unknown,
+            };
+        }
+        // Nothing of the border lies between the foot and its closest border point: the
+        // foot is on the side its direction from there shows.
+        let border = &self.edges[item as usize];
+        let along = sub(border.b, border.a);
+        let reach = dot(sub(border.third, border.a), along) / dot(along, along);
+        let inward = sub(
+            border.third,
+            [0, 1, 2].map(|k| border.a[k] + reach * along[k]),
+        );
+        let off = sub(g, on_border.point);
+        let cosine = dot(off, inward) / (dot(off, off) * dot(inward, inward)).sqrt();
+        if cosine >= SIDE_CLEAR {
+            // Inside – but a search stopped short there (at a seam) found no foot.
+            if stopped_short {
+                Class::Unknown
+            } else {
+                Class::Valid
+            }
+        } else if cosine <= -SIDE_CLEAR {
+            Class::Outside
+        } else {
+            Class::Unknown
+        }
     }
 
     fn ask(&self, p: V, reach: f64, scratch: &mut Scratch) -> Foot {
@@ -1059,17 +1518,56 @@ impl FootBase {
         }
         candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
 
-        // 3. A foot search per candidate that could still matter.
         let extent = p.iter().fold(self.size, |m, c| m.max(c.abs()));
         let (step, small) = allowances(extent);
+
+        // 3. The closest point of every edge curve near p – points of the part for
+        //    certain. A boundary edge on no curve may hide a closer point.
+        let edge_feet = &mut scratch.edge_feet;
+        edge_feet.clear();
+        let mut bare = f64::INFINITY;
+        let mut unsettled = false;
+        self.edge_tree.within(p, radius, |item| {
+            let border = &self.edges[item as usize];
+            let d = distance(p, closest_on_segment(p, border.a, border.b));
+            if d > radius {
+                return;
+            }
+            if border.curve == NO_FACE {
+                if !border.seam {
+                    bare = bare.min(d);
+                }
+                return;
+            }
+            let curve = &self.curves[border.curve as usize];
+            let found = curve_foot(curve, p, border.t, self.curve_stride(border), step, small);
+            if !found.settled {
+                unsettled = true;
+            } else if !edge_feet
+                .iter()
+                .any(|e| e.curve == border.curve && distance(e.point, found.point) <= SAME_FOOT)
+            {
+                edge_feet.push(EdgeFound {
+                    curve: border.curve,
+                    point: found.point,
+                    distance: found.distance,
+                });
+            }
+        });
+        if unsettled {
+            return undecided;
+        }
+        let mut best = edge_feet
+            .iter()
+            .map(|e| e.distance)
+            .fold(f64::INFINITY, f64::min);
+
+        // 4. A foot search per candidate triangle that could still matter.
         let feet = &mut scratch.feet;
         feet.clear();
-        let mut best: Option<usize> = None;
         for &(d, t, weights) in candidates.iter() {
-            if let Some(b) = best {
-                if d - tau >= feet[b].distance + TIE_GAP {
-                    break;
-                }
+            if d - tau >= best + TIE_GAP {
+                break;
             }
             let face = self.faces[t as usize];
             let Some(surface) = self.surfaces.get(face as usize) else {
@@ -1099,48 +1597,89 @@ impl FootBase {
             {
                 continue;
             }
-            let inside = self.inside(face, t, &search);
-            if inside && best.is_none_or(|b| search.distance < feet[b].distance) {
-                best = Some(feet.len());
+            let class = self.classify(p, face, t, &search, step, small);
+            if class == Class::Valid || class == Class::Border {
+                best = best.min(search.distance);
             }
             feet.push(Found {
                 face,
                 uv: search.uv,
                 point: search.point,
                 distance: search.distance,
-                inside,
+                class,
             });
         }
 
-        // 5. The verdict.
-        let Some(best) = best else {
-            return undecided;
-        };
-        let winner = &feet[best];
-        debug_assert!(winner.inside);
-        let rival = feet
-            .iter()
-            .enumerate()
-            .any(|(k, other)| k != best && other.distance < winner.distance + TIE_GAP);
-        if rival || !((winner.distance - dm).abs() <= MATCH_BAND * tau) {
+        // 5. The verdict: the closest certain point, if nothing uncertain is as close.
+        if !best.is_finite()
+            || bare - tau < best + TIE_GAP
+            || !((best - dm).abs() <= MATCH_BAND * tau)
+        {
             return undecided;
         }
+        // The closest certain point is the answer. Around a foot the distance grows only
+        // with the square of the way along the surface: other points as close as the best
+        // (to `TIE_GAP`) within `flat` of it are its own surroundings, no second answer.
+        let flat = 2.0 * (TIE_GAP * (1.0 + extent)).sqrt();
+        let closest_of = |class: Class| {
+            feet.iter()
+                .filter(|f| f.class == class)
+                .min_by(|a, b| a.distance.total_cmp(&b.distance))
+        };
+        let on_surface = closest_of(Class::Valid).filter(|f| f.distance <= best);
+        let on_edge = edge_feet
+            .iter()
+            .min_by(|a, b| a.distance.total_cmp(&b.distance))
+            .filter(|e| e.distance <= best);
+        let on_border = closest_of(Class::Border).filter(|f| f.distance <= best);
+        let (place, distance_there) = match (on_surface, on_edge, on_border) {
+            (Some(f), _, _) => (f.point, f.distance),
+            (None, Some(e), _) => (e.point, e.distance),
+            (None, None, Some(f)) => (f.point, f.distance),
+            (None, None, None) => return undecided,
+        };
+        // Everything else that is as close must lie there too; an unknown foot must not
+        // be closer at all.
+        for f in feet.iter().filter(|f| f.class != Class::Outside) {
+            if f.distance < best - TIE_GAP
+                || (f.distance < best + TIE_GAP && distance(f.point, place) > flat)
+            {
+                return undecided;
+            }
+        }
+        if edge_feet
+            .iter()
+            .any(|e| e.distance < best + TIE_GAP && distance(e.point, place) > flat)
+        {
+            return undecided;
+        }
+        // A surface foot a hair farther than a point on its border, at the same place: the
+        // surface foot, for its normal.
+        let on_surface = on_surface.or_else(|| {
+            closest_of(Class::Valid)
+                .filter(|f| f.distance < best + TIE_GAP && distance(f.point, place) <= SAME_PLACE)
+        });
         // The normal of the surface at the foot, S_u × S_v; where the two tangents do not
         // span a plane (a pole, a crease of the parametrisation) there is none.
-        let e = self.surfaces[winner.face as usize].eval(winner.uv[0], winner.uv[1]);
-        let across = cross(e.su, e.sv);
-        let length = dot(across, across).sqrt();
-        if !(length > FLAT_TANGENTS * (dot(e.su, e.su) * dot(e.sv, e.sv)).sqrt()) {
-            return undecided;
+        if let Some(winner) = on_surface {
+            let e = self.surfaces[winner.face as usize].eval(winner.uv[0], winner.uv[1]);
+            let across = cross(e.su, e.sv);
+            let length = dot(across, across).sqrt();
+            if length > FLAT_TANGENTS * (dot(e.su, e.su) * dot(e.sv, e.sv)).sqrt() {
+                return Foot {
+                    status: SURE,
+                    distance: winner.distance,
+                    point: winner.point,
+                    face: winner.face,
+                    uv: winner.uv,
+                    normal: across.map(|c| c / length),
+                };
+            }
+            if self.curves.is_empty() {
+                return undecided; // callers of the first kind know no status 3
+            }
         }
-        Foot {
-            status: SURE,
-            distance: winner.distance,
-            point: winner.point,
-            face: winner.face,
-            uv: winner.uv,
-            normal: across.map(|c| c / length),
-        }
+        nothing(SURE_EDGE, distance_there, place)
     }
 }
 
@@ -1182,6 +1721,7 @@ mod tests {
         points: Vec<V>,
         triangles: Vec<[u32; 3]>,
         faces: Vec<u32>,
+        curves: Vec<Curve>,
     }
 
     impl Part {
@@ -1253,6 +1793,7 @@ mod tests {
                 triangles: self.triangles,
                 faces: self.faces,
                 tolerance,
+                curves: self.curves,
             })
             .unwrap()
         }
@@ -1780,6 +2321,180 @@ mod tests {
         assert_eq!(answers[3].status, UNDECIDED);
     }
 
+    /// A straight edge from `a` to `b` as a curve.
+    fn line(a: V, b: V) -> Curve {
+        Curve::new(1, vec![0.0, 0.0, 1.0, 1.0], &[a, b], &[1.0; 2], [0.0, 1.0]).unwrap()
+    }
+
+    #[test]
+    fn outer_edge_with_its_curve_is_answered() {
+        // The block of the test above, now with the curve of the edge between top and wall
+        // and the two edges of the top that run away from it.
+        let mut part = Part::default();
+        part.add(
+            plane([-20.0, -10.0, 0.0], [20.0, 0.0, 0.0], [0.0, 20.0, 0.0]),
+            5,
+            5,
+            |_, _| true,
+        );
+        part.add(
+            plane([0.0, -10.0, -20.0], [0.0, 0.0, 20.0], [0.0, 20.0, 0.0]),
+            5,
+            5,
+            |_, _| true,
+        );
+        part.curves.push(line([0.0, -10.0, 0.0], [0.0, 10.0, 0.0]));
+        part.curves.push(line([-20.0, 10.0, 0.0], [0.0, 10.0, 0.0]));
+        part.curves.push(line([0.0, 10.0, -20.0], [0.0, 10.0, 0.0]));
+        let base = part.base(1e-3);
+        assert!(base.bare > 0 && base.bare < base.borders);
+        let queries = [
+            [0.5, 0.0, 0.5],      // the edge is the closest point
+            [-0.002, 1.0, 0.5],   // over the top, within the margin of the edge
+            [0.5, -2.0, -0.0005], // beside the wall, within the margin
+            [1e-12, 3.0, 0.5],    // over the edge itself
+            [0.3, 10.4, 0.2],     // the corner of the block is the closest point
+            [-5.0, 10.3, 0.4],    // the edge at y = 10 of the top
+            [-19.9995, 0.0, 0.5], // over the top close to an edge without a curve
+            [-20.5, 0.0, 0.5],    // that edge is the closest
+        ];
+        let answers = run_on(&base, &queries, f64::INFINITY);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
+        assert_eq!(answers[0].status, SURE_EDGE, "{:?}", answers[0]);
+        assert!(near(answers[0].distance, 0.5 * 2.0_f64.sqrt()));
+        assert!(distance(answers[0].point, [0.0, 0.0, 0.0]) < 1e-12);
+        assert_eq!(
+            (answers[1].status, answers[1].face),
+            (SURE, 0),
+            "{:?}",
+            answers[1]
+        );
+        assert!(near(answers[1].distance, 0.5));
+        assert_eq!(
+            (answers[2].status, answers[2].face),
+            (SURE, 1),
+            "{:?}",
+            answers[2]
+        );
+        assert!(near(answers[2].distance, 0.5));
+        assert!(answers[3].status == SURE || answers[3].status == SURE_EDGE);
+        assert!(near(answers[3].distance, 0.5), "{:?}", answers[3]);
+        assert_eq!(answers[4].status, SURE_EDGE, "{:?}", answers[4]);
+        assert!(near(answers[4].distance, (0.09_f64 + 0.16 + 0.04).sqrt()));
+        assert!(distance(answers[4].point, [0.0, 10.0, 0.0]) < 1e-12);
+        assert_eq!(answers[5].status, SURE_EDGE, "{:?}", answers[5]);
+        assert!(near(answers[5].distance, 0.5));
+        assert_eq!(answers[6].status, UNDECIDED, "{:?}", answers[6]);
+        assert_eq!(answers[7].status, UNDECIDED, "{:?}", answers[7]);
+    }
+
+    #[test]
+    fn across_an_outer_edge_every_answer_is_right() {
+        // Points on a circle around the edge of the block: the distance is known in every
+        // direction, and with the curve none may stay undecided away from the ends.
+        let mut part = Part::default();
+        part.add(
+            plane([-20.0, -10.0, 0.0], [20.0, 0.0, 0.0], [0.0, 20.0, 0.0]),
+            40,
+            7,
+            |_, _| true,
+        );
+        part.add(
+            plane([0.0, -10.0, -20.0], [0.0, 0.0, 20.0], [0.0, 20.0, 0.0]),
+            40,
+            7,
+            |_, _| true,
+        );
+        part.curves.push(line([0.0, -10.0, 0.0], [0.0, 10.0, 0.0]));
+        let base = part.base(0.02);
+        let mut dice = Dice(5);
+        let mut sure = 0;
+        for k in 0..2000 {
+            // From straight above the top round the edge to straight beside the wall,
+            // and on into the block (where both faces are equally far on the bisector).
+            let angle = -0.4 + 2.4 * k as f64 / 2000.0;
+            let r = dice.between(0.05, 3.0);
+            let p = [r * angle.sin(), dice.between(-8.0, 8.0), r * angle.cos()];
+            let truth = if p[0] <= 0.0 && p[2] >= 0.0 {
+                p[2]
+            } else if p[0] >= 0.0 && p[2] <= 0.0 {
+                p[0]
+            } else if p[0] > 0.0 {
+                p[0].hypot(p[2])
+            } else {
+                (-p[0]).min(-p[2])
+            };
+            let answer = run_on(&base, &[p], f64::INFINITY)[0];
+            if answer.status == SURE || answer.status == SURE_EDGE {
+                sure += 1;
+                assert!(
+                    (answer.distance - truth).abs() < 1e-11,
+                    "{p:?}: {answer:?} vs {truth}"
+                );
+                assert!((distance(answer.point, p) - truth).abs() < 1e-11);
+            } else {
+                assert!(
+                    p[0] < 0.0 && p[2] < 0.0,
+                    "undecided outside the block: {p:?}"
+                );
+            }
+        }
+        assert!(sure > 1700, "{sure}");
+    }
+
+    #[test]
+    fn smooth_joint_with_its_curve_leaves_nothing_undecided() {
+        // A quarter cylinder that runs into a flat face tangentially, the joint as a curve.
+        let (r, h) = (10.0, 20.0);
+        let round = cylinder(r, h);
+        let start = round.point(round.domain()[0], round.domain()[2]);
+        let end = round.point(round.domain()[1], round.domain()[2]);
+        // The flat face continues the quarter beyond its start, against the sense of u.
+        let after = round.point(round.domain()[0] + 1e-6, round.domain()[2]);
+        let sense = [0, 1, 2].map(|k| (after[k] - start[k]) / distance(after, start));
+        let mut part = Part::default();
+        part.add(cylinder(r, h), 64, 4, |_, _| true);
+        part.add(
+            plane(
+                [0, 1, 2].map(|k| start[k] - 15.0 * sense[k]),
+                sense.map(|c| 15.0 * c),
+                [0.0, 0.0, h],
+            ),
+            8,
+            4,
+            |_, _| true,
+        );
+        part.curves
+            .push(line(start, [start[0], start[1], start[2] + h]));
+        let base = part.base(0.02);
+        let outward = [0, 1, 2].map(|k| start[k] / r * [1.0, 1.0, 0.0][k]);
+        let mut dice = Dice(11);
+        let mut on_edge = 0;
+        for _ in 0..3000 {
+            let (along, out) = (dice.between(-0.3, 0.3), dice.between(0.01, 4.0));
+            let z = dice.between(2.0, h - 2.0);
+            let p = [0, 1, 2]
+                .map(|k| start[k] + along * sense[k] + out * outward[k] + [0.0, 0.0, z][k]);
+            let truth = if along <= 0.0 {
+                out
+            } else {
+                p[0].hypot(p[1]) - r
+            };
+            let answer = run_on(&base, &[p], f64::INFINITY)[0];
+            assert!(
+                answer.status == SURE || answer.status == SURE_EDGE,
+                "{p:?}: {answer:?}"
+            );
+            on_edge += (answer.status == SURE_EDGE) as usize;
+            assert!(
+                (answer.distance - truth).abs() < 1e-10,
+                "{p:?}: {answer:?} vs {truth}"
+            );
+        }
+        let _ = end;
+        println!("smooth joint with curve: {on_edge} of 3000 on the edge");
+    }
+
     #[test]
     fn triangles_without_a_surface_make_their_surroundings_undecided() {
         let mut part = Part::default();
@@ -1847,6 +2562,7 @@ mod tests {
                 triangles: part.triangles,
                 faces: part.faces,
                 tolerance: 1e-3,
+                curves: Vec::new(),
             };
             change(&mut job);
             base(job).is_err()
@@ -1867,6 +2583,7 @@ mod tests {
             triangles: Vec::new(),
             faces: Vec::new(),
             tolerance: 0.01,
+            curves: Vec::new(),
         })
         .unwrap();
         assert_eq!(run_on(&empty, &[[0.0; 3]], 5.0)[0].status, TOO_FAR);

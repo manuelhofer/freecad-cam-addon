@@ -70,3 +70,55 @@ def flaechen(form):
     """[Nurbs oder None] je Fläche von `form`, in der Reihenfolge von `form.Faces` – dieselben
     Nummern wie `vierachs_flaechen.FlaechenNetz.flaeche`."""
     return [flaeche(f) for f in form.Faces]
+
+
+@dataclass(frozen=True)
+class Kurve:
+    """Eine (rationale) B-Spline-Kurve: die Kurve einer Kante des Teils."""
+
+    grad: int
+    knoten: np.ndarray  # ausgeschrieben, Länge pole + grad + 1
+    pole: np.ndarray  # (pole, 3)
+    gewichte: np.ndarray  # (pole,)
+    bereich: tuple  # (t0, t1) der Kante auf der Kurve
+
+
+def kante(edge):
+    """Die Kante `edge` (Part.Edge) als Kurve, oder None, wenn sie sich nicht auslesen lässt
+    (ohne Länge – am Pol einer Kugel –, periodisch und nicht auflösbar)."""
+    try:
+        if edge.Length < 1e-9:
+            return None
+        kanten = edge.toNurbs().Edges
+        if len(kanten) != 1:
+            return None
+        b = kanten[0].Curve.copy()
+        if b.isPeriodic():
+            b.setNotPeriodic()
+        if b.isPeriodic():
+            return None
+        pole = np.array([(p.x, p.y, p.z) for p in b.getPoles()], dtype=float)
+        gewichte = np.array(b.getWeights(), dtype=float)
+        knoten = np.array(b.KnotSequence, dtype=float)
+        grad = int(b.Degree)
+        bereich = tuple(float(x) for x in kanten[0].ParameterRange)
+    except Exception:  # eine Kante, die OpenCascade nicht umwandelt: der Kern lässt sie aus
+        return None
+    n = len(pole)
+    if (
+        pole.shape != (n, 3)
+        or gewichte.shape != (n,)
+        or len(knoten) != n + grad + 1
+        or not np.isfinite(pole).all()
+        or not np.isfinite(knoten).all()
+        or not (gewichte > 0).all()
+        or np.any(np.diff(knoten) < 0)
+        or not bereich[0] < bereich[1]
+    ):
+        return None
+    return Kurve(grad, knoten, pole, gewichte, bereich)
+
+
+def kanten(form):
+    """[Kurve] – die Kanten von `form`, die sich auslesen lassen (jede einmal)."""
+    return [k for k in (kante(e) for e in form.Edges) if k is not None]

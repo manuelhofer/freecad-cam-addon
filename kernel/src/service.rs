@@ -316,10 +316,19 @@ impl Server {
                 }
             },
             Some(Ok(wire::StateRequest::StoreSurfaces { key, job })) => {
+                let with_curves = !job.curves.is_empty();
                 match surface_foot::base(job) {
                     Err(message) => wire::reply_error(&message),
                     Ok(b) => {
-                        let counts = [key as f64, b.with_surface as f64, b.unknown as f64];
+                        // Op 29 is answered with three counts, op 31 (with curves) with five.
+                        let all = [
+                            key as f64,
+                            b.with_surface as f64,
+                            b.unknown as f64,
+                            b.borders as f64,
+                            b.bare as f64,
+                        ];
+                        let counts = if with_curves { &all[..] } else { &all[..3] };
                         self.surface_sets.insert(key, b);
                         self.surface_order.retain(|&k| k != key);
                         self.surface_order.push_back(key);
@@ -328,7 +337,7 @@ impl Server {
                                 self.surface_sets.remove(&old);
                             }
                         }
-                        wire::reply_grid(3, 1, &counts)
+                        wire::reply_grid(counts.len(), 1, counts)
                     }
                 }
             }

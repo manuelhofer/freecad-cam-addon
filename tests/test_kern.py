@@ -2296,7 +2296,12 @@ if kennt(30):
     koerper_f = koerper_f.fuse(Part.makeSphere(6, FreeCAD.Vector(15, 10, 10))).removeSplitter()
     fnetz_f = vf.vernetze(koerper_f, 0.02)
     schluessel_f = kern.flaechen_ablegen(
-        fn_f.flaechen(koerper_f), fnetz_f.netz.punkte, fnetz_f.netz.dreiecke, fnetz_f.flaeche, 0.04
+        fn_f.flaechen(koerper_f),
+        fnetz_f.netz.punkte,
+        fnetz_f.netz.dreiecke,
+        fnetz_f.flaeche,
+        0.04,
+        fn_f.kanten(koerper_f),
     )
     zufall_f30 = np.random.default_rng(30)
     fragen_f = zufall_f30.uniform((-5, -5, -5), (35, 25, 22), (4000, 3))
@@ -2311,6 +2316,36 @@ if kennt(30):
         pruefe(
             groesste_f < 1e-9, f"Fußpunkte: Abstand weicht um {groesste_f} mm von OpenCascade ab"
         )
+        # Rechnung 31: mit den Kanten des Teils beantwortet der Kern auch Punkte, deren nächster
+        # Punkt auf einer Kante liegt. OpenCascade ist dort selbst nur auf rund 1e-7 mm genau.
+        kante_f = np.flatnonzero(werte_f[:, 0] == kern.FUSS_KANTE)
+        groesste_k = 0.0
+        if kennt(31):
+            pruefe(len(kante_f) > 20, f"Fußpunkte: nur {len(kante_f)} von 4000 auf einer Kante")
+            offen_f = int(np.count_nonzero(werte_f[:, 0] == kern.FUSS_UNENTSCHIEDEN))
+            pruefe(
+                4 * offen_f < len(sicher_f) + len(kante_f),
+                f"Fußpunkte: mit Kanten {offen_f} unentschieden bei {len(sicher_f)} sicheren",
+            )
+            for i in kante_f[:600]:
+                punkt_f = FreeCAD.Vector(*fragen_f[i])
+                d_occ = koerper_f.distToShape(Part.Vertex(punkt_f))[0]
+                groesste_k = max(groesste_k, abs(d_occ - werte_f[i, 1]))
+                fuss_f = FreeCAD.Vector(*werte_f[i, 2:5])
+                pruefe(
+                    abs(punkt_f.distanceToPoint(fuss_f) - werte_f[i, 1]) < 1e-9,
+                    "Fußpunkte: Kantenfuß und Abstand passen nicht zusammen",
+                )
+                pruefe(
+                    koerper_f.distToShape(Part.Vertex(fuss_f))[0] < 1e-6,
+                    "Fußpunkte: Kantenfuß liegt nicht auf dem Teil",
+                )
+            pruefe(
+                groesste_k < 1e-6,
+                f"Fußpunkte: Abstand an Kanten weicht um {groesste_k} mm von OpenCascade ab",
+            )
+        else:
+            pruefe(len(kante_f) == 0, "Fußpunkte: „Kante“ von einem Kern ohne Rechnung 31")
         for i in np.flatnonzero(werte_f[:, 0] == kern.FUSS_ZU_WEIT)[:300]:
             d_occ = koerper_f.distToShape(Part.Vertex(FreeCAD.Vector(*fragen_f[i])))[0]
             pruefe(d_occ > 4.0, f"Fußpunkte: „zu weit“ bei Abstand {d_occ} (Reichweite 4)")
@@ -2334,6 +2369,13 @@ if kennt(30):
         print(
             f"Rechnung 30: {len(sicher_f)} von 4000 Fußpunkten sicher, größte Abweichung gegen "
             f"OpenCascade {groesste_f:.1e} mm; {sum(n is not None for n in mit_f)} Normalen wie ohne Kern"
+        )
+        print(
+            f"Rechnung 31: {len(kante_f)} Fußpunkte auf einer Kante, größte Abweichung gegen "
+            f"OpenCascade {groesste_k:.1e} mm; "
+            f"{int(np.count_nonzero(werte_f[:, 0] == kern.FUSS_UNENTSCHIEDEN))} unentschieden"
+            if kennt(31)
+            else "Rechnung 31: der geprüfte Kern kennt sie nicht – Kanten bleiben unentschieden"
         )
 else:
     print("Rechnung 30: der geprüfte Kern kennt sie nicht (oder ist aus) – OpenCascade rechnet")

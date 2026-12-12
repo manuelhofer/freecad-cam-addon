@@ -83,13 +83,40 @@ def _zuege(form, namen, radius, aufmass, schritt):
     return gemerkt
 
 
+def _abstaende(form, mitten):
+    """Je Mitte (FreeCAD.Vector) ihr Abstand zum Teil. Der Rechenkern beantwortet alle auf einmal
+    (Rechnung 30, auch auf Kanten – dort liegen die Fußpunkte der Randzüge); was er offen lässt
+    oder nicht bekommt, fragt wie bisher `distToShape` einzeln (0,3 ms je Mitte)."""
+    werte = None
+    if mitten:
+        try:
+            import numpy as np
+
+            from . import angestellt, kern
+
+            schluessel = angestellt._kern_schluessel(form)
+            if schluessel is not None:
+                werte = kern.fusspunkte(schluessel, np.array([(m.x, m.y, m.z) for m in mitten]))
+        except Exception:  # der Kern ist nur der schnelle Weg
+            werte = None
+    abstaende = []
+    for i, mitte in enumerate(mitten):
+        if werte is not None and werte[i, 0] in (0, 3):  # kern.FUSS_SICHER, kern.FUSS_KANTE
+            abstaende.append(float(werte[i, 1]))
+        else:
+            uhren.atmen()
+            abstaende.append(form.distToShape(Part.Vertex(mitte))[0])
+    return abstaende
+
+
 def _zuege_rechnen(form, namen, radius, aufmass, schritt):
-    zuege = []
-    aussen = None  # (Mitte, ihr Abstand zum Teil): zuletzt mit isInside als außen belegt
+    # Erst alle Kugelmitten sammeln, dann ihre Abstände in einem Schwung holen und prüfen: Die
+    # Meldung ist bei jedem Fehler dieselbe, die Reihenfolge der Prüfungen also gleichgültig.
+    mitten_je_zug = []
     for name in namen:
         face = form.getElement(name)
         for wire in face.Wires:
-            zug = []
+            mitten = []
             letzter_rand = None
             for edge in wire.OrderedEdges:
                 if edge.Length < 1e-9:
@@ -111,21 +138,29 @@ def _zuege_rechnen(form, namen, radius, aufmass, schritt):
                     if n.z < 1e-5:
                         raise ValueError(tr("s5p.fehler.rand"))
                     n.normalize()
-                    mitte = p + (radius + aufmass) * n
-                    abstand = form.distToShape(Part.Vertex(mitte))[0]
-                    if abstand < radius + aufmass - 0.003:
-                        raise ValueError(tr("s5p.fehler.rand"))
-                    # Innen oder außen? Um eine Mitte mit Abstand d liegt im Umkreis d keine
-                    # Fläche: Alles dort ist auf derselben Seite wie sie. `isInside` (1,3 ms, am
-                    # Freiformbeispiel 8 von 10 s der Randzüge) braucht es darum nur, wenn die
-                    # letzte so geprüfte Mitte weiter weg ist (P-2026-12-12-22).
-                    if aussen is None or (mitte - aussen[0]).Length >= 0.9 * aussen[1]:
-                        if form.isInside(mitte, 1e-7, False):
-                            raise ValueError(tr("s5p.fehler.rand"))
-                        aussen = (mitte, abstand)
-                    punkt = bn.Punkt(False, mitte.x, mitte.y, mitte.z - radius)
-                    if not zug or bn.weg(zug[-1], punkt) > 1e-6:
-                        zug.append(punkt)
+                    mitten.append(p + (radius + aufmass) * n)
                 letzter_rand = orte[-1]
-            zuege.append(zug)
+            mitten_je_zug.append(mitten)
+    abstaende = iter(_abstaende(form, [m for mitten in mitten_je_zug for m in mitten]))
+    zuege = []
+    aussen = None  # (Mitte, ihr Abstand zum Teil): zuletzt mit isInside als außen belegt
+    for mitten in mitten_je_zug:
+        zug = []
+        for mitte in mitten:
+            abstand = next(abstaende)
+            if abstand < radius + aufmass - 0.003:
+                raise ValueError(tr("s5p.fehler.rand"))
+            # Innen oder außen? Um eine Mitte mit Abstand d liegt im Umkreis d keine
+            # Fläche: Alles dort ist auf derselben Seite wie sie. `isInside` (1,3 ms, am
+            # Freiformbeispiel 8 von 10 s der Randzüge) braucht es darum nur, wenn die
+            # letzte so geprüfte Mitte weiter weg ist (P-2026-12-12-22).
+            if aussen is None or (mitte - aussen[0]).Length >= 0.9 * aussen[1]:
+                uhren.atmen()
+                if form.isInside(mitte, 1e-7, False):
+                    raise ValueError(tr("s5p.fehler.rand"))
+                aussen = (mitte, abstand)
+            punkt = bn.Punkt(False, mitte.x, mitte.y, mitte.z - radius)
+            if not zug or bn.weg(zug[-1], punkt) > 1e-6:
+                zug.append(punkt)
+        zuege.append(zug)
     return zuege

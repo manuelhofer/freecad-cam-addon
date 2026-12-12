@@ -428,6 +428,117 @@ pub fn unpack(shapes: &[[u64; 4]], numbers: &[f64]) -> Result<Vec<Surface>, Stri
     Ok(surfaces)
 }
 
+/// One curve in space (an edge of the part), checked and ready for evaluation. Kept as a
+/// surface that does not change along v (every pole twice, degree 1 there), so that curves
+/// and surfaces are evaluated by the same code.
+pub struct Curve {
+    ruled: Surface,
+}
+
+impl Curve {
+    /// A curve from what the caller sent; every number is checked. `range`: the part of
+    /// the parameter in use (from, to).
+    pub fn new(
+        degree: usize,
+        knots: Vec<f64>,
+        poles: &[V],
+        weights: &[f64],
+        range: [f64; 2],
+    ) -> Result<Curve, String> {
+        if poles.len() != weights.len() {
+            return Err(format!(
+                "{} poles, but {} weights",
+                poles.len(),
+                weights.len()
+            ));
+        }
+        let twice: Vec<V> = poles.iter().flat_map(|&p| [p, p]).collect();
+        let weights_twice: Vec<f64> = weights.iter().flat_map(|&w| [w, w]).collect();
+        let ruled = Surface::new(
+            degree,
+            1,
+            poles.len(),
+            2,
+            knots,
+            vec![0.0, 0.0, 1.0, 1.0],
+            &twice,
+            &weights_twice,
+            [range[0], range[1], 0.0, 1.0],
+        )?;
+        Ok(Curve { ruled })
+    }
+
+    /// The part of the parameter in use: (from, to).
+    pub fn range(&self) -> [f64; 2] {
+        let d = self.ruled.domain();
+        [d[0], d[1]]
+    }
+
+    /// Largest absolute coordinate of a pole.
+    pub fn size(&self) -> f64 {
+        self.ruled.size()
+    }
+
+    /// Parameters at which to probe the curve: every knot span in use cut into `pieces`.
+    pub fn probes(&self, pieces: usize) -> Vec<f64> {
+        self.ruled.probes(0, pieces)
+    }
+
+    pub fn spans(&self) -> usize {
+        self.ruled.spans(0)
+    }
+
+    pub fn degree(&self) -> usize {
+        self.ruled.degrees().0
+    }
+
+    /// Point, first and second derivative at `t`.
+    pub fn eval(&self, t: f64) -> (V, V, V) {
+        let e = self.ruled.eval(t, 0.0);
+        (e.s, e.su, e.suu)
+    }
+}
+
+/// The curves of one request from two flat lists: per curve two counts (degree, poles), and
+/// one run of numbers – per curve the range in use (from, to), the knots (poles + degree +
+/// 1), the poles (x, y, z), the weights.
+pub fn unpack_curves(shapes: &[[u64; 2]], numbers: &[f64]) -> Result<Vec<Curve>, String> {
+    let mut at = 0usize;
+    let mut take = |count: usize| -> Result<&[f64], String> {
+        let end = at
+            .checked_add(count)
+            .filter(|&end| end <= numbers.len())
+            .ok_or("the numbers of the curves end too early")?;
+        let part = &numbers[at..end];
+        at = end;
+        Ok(part)
+    };
+    let mut curves = Vec::with_capacity(shapes.len());
+    for (index, shape) in shapes.iter().enumerate() {
+        let named = |message: String| format!("curve {index}: {message}");
+        let small = |v: u64| usize::try_from(v).ok().filter(|&v| v <= 1 << 24);
+        let (Some(degree), Some(n)) = (small(shape[0]), small(shape[1])) else {
+            return Err(named("degree or pole count out of range".into()));
+        };
+        let range = take(2)?;
+        let range = [range[0], range[1]];
+        let knots = take(n + degree + 1)?.to_vec();
+        let poles: Vec<V> = take(n.checked_mul(3).ok_or("too many poles")?)?
+            .chunks_exact(3)
+            .map(|c| [c[0], c[1], c[2]])
+            .collect();
+        let weights = take(n)?;
+        curves.push(Curve::new(degree, knots, &poles, weights, range).map_err(named)?);
+    }
+    if at != numbers.len() {
+        return Err(format!(
+            "{} numbers are left over after the last curve",
+            numbers.len() - at
+        ));
+    }
+    Ok(curves)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
