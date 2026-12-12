@@ -12,6 +12,17 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-09 Räumen: Aufweiten ohne FFT, Grenzfragen ohne Umweg, Rechnung 27 (Abstand zur Grenze quer zu den Linien)
+
+- Fortsetzung von P-2026-12-12-04. Zuerst neu gemessen (cProfile, acht Prüfdateien; Tabelle im Rechenkern-Plan): die größten eigenen Posten am 3D-Schruppen waren die FFT-Faltung beim Aufweiten der Masken (7,7 s im Profil), `ringgrenze._quer` und das Warten auf den Kern; am 3D-Schlichten `_vereinfacht3d` und die Satzzeiten; bei 4-Achs und Simultan fast nur noch Kern und OpenCascade.
+- **Aufweiten ohne FFT** (`raeumen_bahn._aufgeweitet`, `schruppen3d_bahn._Aufweiten`): ganzzahlig und exakt statt Faltung mit Schwelle; `_schneidet` fragt nur die Zellen des Rings. 6394 Masken und 6564 Ring-Fragen doppelt gerechnet, keine anders. Zusammen 11,3 → 2,3 s. Die FFT bleibt für `eingriff()` und als Rückfall.
+- **Grenzfragen:** `Nachrechner._im_kern` merkt gedrehte Punkte, Dreiecke und Fingerabdruck je Teilnetz (13 462 Fragen Byte für Byte gleich; 5,7 → 5,2 s – der Rest ist Rechenzeit im Kern). `_quer` Linie für Linie (1254 Felder, 0 anders, 5,3 → 3,3 s).
+- **Rechnung 27 „line-envelope“** (`kernel/src/envelope.rs`, Brücke `kern.linien_kleinstes`), eingehängt in `ringgrenze._quer` und `_Feld.abstand_zu` ab 100 000 Summen; Obergrenze 8·10⁹ Summen, NaN abgelehnt (dann Python). 1814 + 782 Felder doppelt gerechnet, keins anders. `_quer` am 3D-Schruppen 5,3 → 1,05 s. Ein Kern ohne Rechnung 27 wird nicht gefragt.
+- **3D-Schlichten:** `_vereinfacht3d` ohne `np.cross`/`np.linalg.norm`/`ufunc.at` – 16 626 Linien doppelt gerechnet, dieselben Punkte; 6,1 → 3,8 s.
+- Laufzeiten (je zwei Läufe, s): test_schruppen3d 28,8 → 24,2 (mit Rechnung 27: 23,0; 6 Kerne 30,7 → 25,8), test_materialstand 18,2 → 16,0, test_raeumen 27,5 → 25,2, test_testteil 15,7 → 14,9, test_schlichten3d 38,0 → 37,0.
+- Geprüft im Wochen-Build 27.1 dev, keine Referenz angefasst; mit beiliegendem und mit neu gebautem Kern je 14 Prüfdateien grün (test_kern, test_goldene_bahnen, test_testteil, test_raeumen, test_schruppen3d, test_materialstand, test_schlichten3d, test_schlicht_anlauf, test_restschlichten, test_kontur, test_planfraesen, test_pruefstand, test_vierachs_bahn, test_simultan_planung); ohne Kern test_schruppen3d, test_schlichten3d; cargo test 55 + 13. Windows nicht gemessen.
+- Nicht gemacht, mit Grund: Satzzeiten/Fahrzeit in numpy (nicht beweisbar bitgleich), `_vereinfacht` in numpy (an kurzen Linien langsamer), `_fluss_kurve` (Zeit steckt in OpenCascade je Punkt). Was noch lohnt: `_vereinfacht` als Kern-Rechnung (2–5 s je Prüfung im Profil).
+
 ## P-2026-12-12-08 Postprozessor: Kühlung-Aus am Programmende nur einmal (0.449.1)
 
 - Seit der Kühlart am Werkzeug (P-2026-12-09-07) stand am Ende `M9` / `M5` / Fahrt zum Wechselpunkt / `M9` / `M30`: Der Schlussblock der Steuerung übersprang ein Kühlung-Aus nur, wenn es unmittelbar davor stand. Jetzt merkt sich das Programm den Zustand (wie bei `M5`) und lässt im Schlussblock jede Schreibweise „Kühlung aus“ weg, wenn sie schon aus ist. War die Kühlung nie an, bleibt der Schlussblock unverändert. Bei Haas mit Innenkühlung (`M88`/`M89`) entfällt damit auch das allgemeine `M9` des Schlussblocks. Betroffen: LinuxCNC, Fanuc, Siemens, Mazak, Haas, Mach, GRBL, Heidenhain; nicht woodWOP.

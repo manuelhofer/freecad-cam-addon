@@ -17,8 +17,9 @@ use crate::capsules::CapsuleBase;
 use crate::poses::PoseBase;
 use crate::stock::HeightField;
 use crate::{
-    arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, geodesic, harmonic,
-    height_mesh, load_window, poses, raster, section, stencil, sweep, tilted_stock, voxelbar, wire,
+    arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, envelope, geodesic,
+    harmonic, height_mesh, load_window, poses, raster, section, stencil, sweep, tilted_stock,
+    voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -164,6 +165,13 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
             threads(count);
             match stencil::run(&job) {
                 Ok(counts) => wire::reply_grid(counts.len(), 1, &counts),
+                Err(message) => wire::reply_error(&message),
+            }
+        }
+        Ok(wire::Request::Envelope(job, count)) => {
+            threads(count);
+            match envelope::run(&job) {
+                Ok(values) => wire::reply_grid(job.n, job.m, &values),
                 Err(message) => wire::reply_error(&message),
             }
         }

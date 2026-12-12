@@ -35,6 +35,7 @@ Status: twenty-six operations exist and the addon uses them through the bridge
 | 24 | bar stock (grid along the axis × angle) cut along 4-axis moves | `src/bar_stock.rs` | `restmaterial.Stange.fahre_stuecke` |
 | 25 | cutting load of a path in a sliding window | `src/load_window.rs` | `raeumen_bahn._last_auswerten` (does a clearing path keep its load?) |
 | 26 | set cells of a mask under a stencil, at many places | `src/stencil.rs` | `raeumen_bahn._Feld.ungeschnitten` (uncut stock under the tool face – may a lead-in go here?) |
+| 27 | per grid node the smallest of "value on a line + squared distance to the line" | `src/envelope.rs` | `ringgrenze._quer`, `raeumen_bahn._Feld.abstand_zu` (distance of every node to a boundary, second axis) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -290,6 +291,29 @@ allowed cells, the exact limit of the layer) stay in Python, in the same order a
 
 Measured (2026-12-11): 200 places 0.67 ms → 0.07 ms, 2000 places 6.6 ms → 0.18 ms; a
 single lead-in (13 places) is as fast in Python and stays there.
+
+## Distance to a boundary, second axis
+
+The clearing needs, for every node of its grid, the distance to the nearest point of a
+boundary (the exact limit of a layer, the edge of what is forbidden). Python does this one
+axis after the other: first along every grid line the squared distance to the nearest
+boundary point on that line, then for every node the smallest of "that value on line j
+plus the squared distance to line j" over all lines. The second step was a block of
+`nodes × lines × lines` sums in numpy – 1254 fields of about 200 × 200 nodes for one 3D
+roughing.
+
+Operation 27 (`src/envelope.rs`) does the second step. For a node it walks outwards from
+its own line and stops in a direction as soon as the squared distance to the next line
+alone is not below the best sum so far – no line further out can win then. Every
+candidate is the same sum of the same two doubles as in numpy, and the result is the
+smallest of them: the answer is the same **bit for bit** (`tests/test_kern.py` compares
+the bytes; where the short cut does not hold – positions that do not ascend, negative
+values – every line is looked at). NaN is refused, the caller then computes in Python.
+
+Measured 2026-12-12 on whole test files, every field computed twice: 1814 fields of
+`ringgrenze._quer` and 782 of `_Feld.abstand_zu`, none different. `_quer` for one 3D roughing
+(1254 fields, 52 million nodes): 5.3 s as one numpy block, 3.3 s line by line in numpy, 1.05 s
+here. `abstand_zu` for one clearing test (297 fields): 1.53 s → 0.43 s.
 
 ## Extending the kernel
 

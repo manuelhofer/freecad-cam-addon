@@ -610,3 +610,49 @@ fn stencil_count_matches_the_program() {
     };
     assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
 }
+
+#[test]
+fn line_envelope_matches_the_program() {
+    let (n, m) = (6usize, 9usize);
+    // Lines 1, 4 and 7 carry points; the others are empty (+inf).
+    let g: Vec<f64> = (0..n * m)
+        .map(|k| {
+            if k % m % 3 == 1 {
+                ((k * 7) % 11) as f64 * 0.37
+            } else {
+                f64::INFINITY
+            }
+        })
+        .collect();
+    let y: Vec<f64> = (0..m).map(|j| -1.0 + 0.3 * j as f64).collect();
+    let mut body = Vec::new();
+    for v in [n, m] {
+        body.extend_from_slice(&(v as u64).to_le_bytes());
+    }
+    put(&mut body, &g);
+    put(&mut body, &y);
+    let wire = request(27, 0, &body);
+
+    let mut out = vec![-1.0; n * m];
+    let status =
+        unsafe { ffi::cam_kernel_line_envelope(n, m, g.as_ptr(), y.as_ptr(), out.as_mut_ptr(), 0) };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, out);
+    // On a line with points the node keeps its own value unless a neighbour line is nearer.
+    assert!(
+        out[1] <= g[1] && out.iter().all(|v| v.is_finite()),
+        "{out:?}"
+    );
+    // The plain search, here: every line for node (2, 5).
+    let expected = (0..m)
+        .map(|j| g[2 * m + j] + (y[5] - y[j]) * (y[5] - y[j]))
+        .fold(f64::INFINITY, f64::min);
+    assert_eq!(out[2 * m + 5].to_bits(), expected.to_bits());
+    // NaN is refused, not carried.
+    let mut bad = g.clone();
+    bad[3] = f64::NAN;
+    let status = unsafe {
+        ffi::cam_kernel_line_envelope(n, m, bad.as_ptr(), y.as_ptr(), out.as_mut_ptr(), 0)
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
+}

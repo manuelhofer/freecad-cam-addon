@@ -2687,24 +2687,28 @@ def _vereinfacht3d(punkte):
         von, bis, laengen = von[offen], bis[offen], laengen[offen]
         if not len(von):
             break
+        # Die inneren Punkte liegen Stück für Stück hintereinander: Stück k ab anfang[k].
+        anfang = np.cumsum(laengen) - laengen
         stueck = np.repeat(np.arange(len(von)), laengen)
-        lauf = np.arange(int(laengen.sum())) - np.repeat(np.cumsum(laengen) - laengen, laengen)
-        innen = lauf + np.repeat(von + 1, laengen)
+        innen = np.arange(int(laengen.sum())) + (von + 1 - anfang)[stueck]
         p = punkte[von]
         d = punkte[bis] - p
-        laenge = np.linalg.norm(d, axis=1)
+        laenge = np.sqrt(d[:, 0] * d[:, 0] + d[:, 1] * d[:, 1] + d[:, 2] * d[:, 2])
         q = punkte[innen] - p[stueck]
         kurz = laenge < GLEICH
-        abstand = np.where(
-            kurz[stueck],
-            np.linalg.norm(q, axis=1),
-            np.linalg.norm(np.cross(q, d[stueck]), axis=1) / np.where(kurz, 1.0, laenge)[stueck],
-        )
-        groesste = np.full(len(von), -np.inf)
-        np.maximum.at(groesste, stueck, abstand)
+        # Das Kreuzprodukt und seine Länge ausgeschrieben: dieselben Rechenschritte in derselben
+        # Reihenfolge wie np.cross und np.linalg.norm (Byte für Byte gleich, test_schlichten3d
+        # und test_restschlichten doppelt gerechnet, 2026-12-12), ohne deren Umweg je Aufruf.
+        qx, qy, qz = q[:, 0], q[:, 1], q[:, 2]
+        e = d[stueck]
+        ex, ey, ez = e[:, 0], e[:, 1], e[:, 2]
+        k0, k1, k2 = qy * ez - qz * ey, qz * ex - qx * ez, qx * ey - qy * ex
+        abstand = np.sqrt(k0 * k0 + k1 * k1 + k2 * k2) / np.where(kurz, 1.0, laenge)[stueck]
+        if kurz.any():
+            abstand = np.where(kurz[stueck], np.sqrt(qx * qx + qy * qy + qz * qz), abstand)
+        groesste = np.maximum.reduceat(abstand, anfang)
         # Je Stück der erste fernste Punkt (wie np.argmax Stück für Stück).
-        erster = np.full(len(von), n, dtype=np.int64)
-        np.minimum.at(erster, stueck, np.where(abstand == groesste[stueck], innen, n))
+        erster = np.minimum.reduceat(np.where(abstand == groesste[stueck], innen, n), anfang)
         teilen = groesste > TOLERANZ_GERADE
         mitte = erster[teilen]
         behalten[mitte] = True

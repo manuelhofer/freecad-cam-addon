@@ -211,6 +211,13 @@ KERN_AB_LASTSTUECKE = 200
 # je 1900 Zellen Ausschnitt; die Schwellen mit Faktor 3 darüber. 200 Stellen: 10-mal, 2000: 30- bis
 # 45-mal schneller.
 KERN_AB_STEMPELSTELLEN = 40
+# Masken aufweiten (_Feld.aufweiten, schruppen3d_bahn._Aufweiten) ohne FFT: dieselbe Maske, in
+# ganzen Zahlen gerechnet (_aufgeweitet). Der Schalter ist für den Vergleich da – an ganzen
+# Prüfdateien jede Maske doppelt gerechnet (2026-12-12), keine einzige Zelle anders.
+AUFWEITEN_OHNE_FFT = True
+# _Feld.abstand_zu ab so vielen Summen (Zeilen × Spalten × Spalten) im Rechenkern (Rechnung 27,
+# kern.linien_kleinstes) – wie ringgrenze.KERN_AB_SUMMEN.
+KERN_AB_ABSTAND_SUMMEN = 100_000
 KERN_STEMPEL_ZELLEN_JE_STELLE = 600
 # Die Suche nach einem Eingang auf einem ganzen Ring (_eingang_irgendwo) fragt mit Kern so viele
 # Stellen des Rings auf einmal – erst wenige (meist passt schon eine der nächsten), dann je Frage
@@ -357,6 +364,50 @@ class Raeumbahn:
 
 # --- Das Raster: Hüllfläche, Rohteil, Freies ---------------------------------------------------
 
+def _scheibe_zeilen(scheibe):
+    """Die Scheibe ((2m + 1)², wahr = gehört dazu) als Zeilen für _aufgeweitet: eine Liste
+    (halbe Breite w, Versätze di der Zeilen mit dieser Breite) – oder None, wenn sie nicht aus
+    Zeilen besteht, die je ein Stück symmetrisch um die Mitte sind (dann bleibt die FFT)."""
+    scheibe = np.asarray(scheibe, dtype=bool)
+    m = (len(scheibe) - 1) // 2
+    breite = scheibe.sum(axis=1)
+    halb = (breite - 1) // 2
+    probe = np.abs(np.arange(-m, m + 1))[None, :] <= halb[:, None]
+    if scheibe.shape != (2 * m + 1, 2 * m + 1) or not np.array_equal(probe, scheibe):
+        return None
+    zeilen = np.flatnonzero(breite)
+    return [
+        (int(w), [int(d) for d in zeilen[halb[zeilen] == w] - m]) for w in np.unique(halb[zeilen])
+    ]
+
+
+def _aufgeweitet(maske, zeilen):
+    """Die Maske (bool) um die Scheibe `zeilen` (_scheibe_zeilen) weiter: wahr, wo die Scheibe um
+    den Knoten etwas Wahres trifft – genau das, was die Faltung über die FFT mit „> 0,5“ sagt
+    (dort wird gezählt, hier nur gefragt, ob es eins gibt), ohne Gleitkommazahlen: je Zeile der
+    Abstand zum nächsten Wahren längs der Zeile, dann je Zeile der Scheibe ein Vergleich mit ihrer
+    halben Breite. Gemessen 2026-12-12 mit FreeCADs numpy: 0,17 statt 0,63 ms (121², Ø 12 im
+    Raster 0,5), 0,28 statt 1,65 ms (200 × 130 – die FFT ist an ungünstigen Größen langsam)."""
+    nx, ny = maske.shape
+    aus = np.zeros((nx, ny), dtype=bool)
+    if not maske.any():
+        return aus
+    j = np.arange(ny, dtype=np.int64)
+    fern = 4 * (ny + 1)
+    links = np.maximum.accumulate(np.where(maske, j, -fern), axis=1)
+    rechts = np.minimum.accumulate(np.where(maske, j, fern)[:, ::-1], axis=1)[:, ::-1]
+    naechstes = np.minimum(j - links, rechts - j)
+    for w, versaetze in zeilen:
+        nah = naechstes <= w
+        for d in versaetze:
+            if d >= nx or -d >= nx:
+                continue
+            if d >= 0:
+                aus[d:] |= nah[: nx - d]
+            else:
+                aus[: nx + d] |= nah[-d:]
+    return aus
+
 
 class _Feld:
     """Das Raster über dem Bereich: die Hüllfläche (so tief darf die Spitze), ob der Fräser das
@@ -398,6 +449,7 @@ class _Feld:
         self._ganz = (self.beruehrt, self.eng, self.rohteil_zellen)  # das ganze Rohteil
         self.mit_material = False  # gerade mit Materialstand (material_setzen)
         self._scheiben = {}  # je Radius die Scheibe im Frequenzraum, für aufweiten()
+        self._scheiben_zeilen = {}  # je Radius die Scheibe in Zeilen (_scheibe_zeilen)
         # In einer Tasche: nur die Knoten in ihrer Kontur (_flaeche) – sonst dürfte die Spitze
         # überall hin, wo das Teil tiefer liegt als ihr Boden.
         self.nur = None
@@ -501,21 +553,65 @@ class _Feld:
 
     def aufweiten(self, maske, radius):
         """Die Maske um `radius` weiter: wahr, wo eine Scheibe mit dem Radius um den Knoten
-        etwas Wahres trifft (Faltung über die FFT, je Radius die Scheibe einmal)."""
+        etwas Wahres trifft – gezählt in ganzen Zahlen (_aufgeweitet); die Faltung über die FFT
+        (je Radius die Scheibe einmal) bleibt für Masken, die keine Wahrheitswerte sind."""
         if radius <= 0:
             return maske.copy()
         m = max(0, int(math.ceil(radius / self.schritt)))
         groesse = (self.nx + 2 * m + 1, self.ny + 2 * m + 1)
-        kern = self._scheiben.get((m, round(radius, 6)))
+        schluessel = (m, round(radius, 6))
+        if schluessel not in self._scheiben_zeilen:
+            d = np.arange(-m, m + 1) * self.schritt
+            self._scheiben_zeilen[schluessel] = _scheibe_zeilen(
+                (d[:, None] ** 2 + d[None, :] ** 2) <= radius**2
+            )
+        zeilen = self._scheiben_zeilen[schluessel]
+        if AUFWEITEN_OHNE_FFT and zeilen is not None and maske.dtype == bool:
+            return _aufgeweitet(maske, zeilen)
+        kern = self._scheiben.get(schluessel)
         if kern is None:
             d = np.arange(-m, m + 1) * self.schritt
             scheibe = np.zeros(groesse)
             scheibe[: 2 * m + 1, : 2 * m + 1] = (d[:, None] ** 2 + d[None, :] ** 2) <= radius**2
-            kern = self._scheiben[(m, round(radius, 6))] = np.fft.rfft2(scheibe)
+            kern = self._scheiben[schluessel] = np.fft.rfft2(scheibe)
         werte = np.zeros(groesse)
         werte[: self.nx, : self.ny] = maske
         gefaltet = np.fft.irfft2(np.fft.rfft2(werte) * kern, s=groesse)
         return gefaltet[m : m + self.nx, m : m + self.ny] > 0.5
+
+    def trifft_scheibe(self, maske, radius, i, j):
+        """Trifft eine Scheibe mit dem Radius um eine der Zellen (i, j) etwas Wahres der Maske –
+        dasselbe wie aufweiten(maske, radius)[i, j].any(), ohne die ganze Maske aufzuweiten: je
+        Zeile der Scheibe die Zahl der Wahren in ihrem Stück, aus den Summen längs der Zeilen.
+        Für wenige Stellen (die Proben eines Rings, _Lage._schneidet: je Ring eine Frage, am
+        3D-Schruppen 3248 Fragen)."""
+        i, j = np.atleast_1d(i), np.atleast_1d(j)
+        schluessel = (max(0, int(math.ceil(radius / self.schritt))), round(radius, 6))
+        zeilen = self._scheiben_zeilen.get(schluessel) if radius > 0 else None
+        if (
+            not AUFWEITEN_OHNE_FFT
+            or zeilen is None
+            or maske.dtype != bool
+            or len(i) * (2 * schluessel[0] + 1) > self.nx * self.ny
+        ):
+            # Auch beim ersten Mal je Radius: aufweiten legt die Zeilen der Scheibe an.
+            return bool(self.aufweiten(maske, radius)[i, j].any())
+        if not len(i):
+            return False
+        summen = np.zeros((self.nx, self.ny + 1), dtype=np.int64)
+        np.cumsum(maske, axis=1, out=summen[:, 1:])
+        for w, versaetze in zeilen:
+            von = np.clip(j - w, 0, self.ny)
+            bis = np.clip(j + w + 1, 0, self.ny)
+            for d in versaetze:
+                zeile = i + d
+                drin = (zeile >= 0) & (zeile < self.nx)
+                if not drin.any():
+                    continue
+                z = zeile[drin]
+                if (summen[z, bis[drin]] > summen[z, von[drin]]).any():
+                    return True
+        return False
 
     def material_setzen(self, hoehe, naechste, lage, erlaubt):
         """Mit Materialstand (W-012), je Lage: Rohteil ist nur noch, was über der Lage steht
@@ -653,11 +749,20 @@ class _Feld:
         dx = np.where(unten >= 0, xs[:, None] - xs[np.clip(unten, 0, nx - 1)], np.inf)
         dx = np.minimum(dx, np.where(oben < nx, xs[np.clip(oben, 0, nx - 1)] - xs[:, None], np.inf))
         dx2 = dx * dx
-        dy2 = (ys[:, None] - ys[None, :]) ** 2
-        abstand = np.empty((nx, ny))
-        block = max(1, 2_000_000 // max(ny * ny, 1))
-        for a in range(0, nx, block):
-            abstand[a : a + block] = (dx2[a : a + block, None, :] + dy2[None, :, :]).min(axis=2)
+        abstand = None
+        if nx * ny * ny >= KERN_AB_ABSTAND_SUMMEN:
+            # Dasselbe Kleinste derselben Summen im Rechenkern (Rechnung 27), Bit für Bit.
+            from . import kern
+
+            abstand = kern.linien_kleinstes(dx2, ys)
+        if abstand is None:
+            dy2 = (ys[:, None] - ys[None, :]) ** 2
+            abstand = np.empty((nx, ny))
+            block = max(1, 2_000_000 // max(ny * ny, 1))
+            for a in range(0, nx, block):
+                abstand[a : a + block] = (dx2[a : a + block, None, :] + dy2[None, :, :]).min(
+                    axis=2
+                )
         abstand = np.sqrt(abstand)
         return np.where(gesperrt, -abstand - self.schritt, abstand)
 
@@ -1329,7 +1434,7 @@ class _Lage:
             roh &= self._abtragbar
         if not roh.any():
             return False
-        return bool(feld.aufweiten(roh, self.r - 0.01)[feld.zellen(x, y)].any())
+        return feld.trifft_scheibe(roh, self.r - 0.01, *feld.zellen(x, y))
 
     def _start(self, x, y):
         """Wo ein ganzer Ring beginnt: der Spitze am nächsten – sonst auf der längsten Geraden."""

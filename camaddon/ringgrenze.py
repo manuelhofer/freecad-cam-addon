@@ -66,6 +66,17 @@ _NAH = 0.05  # mm – so nah beieinander zählen zwei Punkte der Grenze als eine
 # Prüfdateien (2831 kleine Fragen): Höhen gleich bis 1,2e-6 mm, keine Entscheidung von
 # Grenze.erlaubt_an anders.
 KERN_AB_ARBEIT = 1
+# So viele Netze merkt sich ein Nachrechner für den Rechenkern (Dreiecke und Fingerabdruck): das
+# Teilnetz der Lage, an der gerade gesucht wird, und die der Grenzen, die noch gefragt werden
+# (Grenze.netz) – das älteste fällt heraus, der Speicher wächst nicht mit den Lagen.
+_NETZE_GEMERKT = 4
+# _quer Linie für Linie statt als ein Feld (Knoten × Linien × Linien). Der Schalter ist für den
+# Vergleich da: an ganzen Prüfdateien jedes Feld doppelt gerechnet (2026-12-12), Byte für Byte gleich.
+QUER_JE_LINIE = True
+# _quer ab so vielen Summen (Knoten × Linien × Linien) im Rechenkern (Rechnung 27): dieselben
+# Summen, er lässt nur aus, was nicht kleiner sein kann – Bit für Bit gleich. Auch
+# raeumen_bahn._Feld.abstand_zu nimmt diese Schwelle.
+KERN_AB_SUMMEN = 100_000
 
 
 @dataclass
@@ -105,6 +116,10 @@ class Nachrechner:
             gehoben = netz.punkte + np.array([0.0, 0.0, self.hub])
             netz = vh.Netz(gehoben, netz.dreiecke, netz.toleranz)
         self.netz = netz
+        # Für den Rechenkern gemerkt (_im_kern): die Punkte im Rahmen der Rechnung – alle
+        # Teilnetze (_ueber) teilen sie – und je Netz seine Dreiecke samt Fingerabdruck.
+        self._punkte_im_kern = None
+        self._netze_im_kern = {}
         self.stellen = 0  # so viele Stellen nachgerechnet
         self.lagen = 0  # Lagen mit genauer Grenze
         self.zurueck = 0  # Lagen, auf denen ein Ring nicht hielt
@@ -125,10 +140,40 @@ class Nachrechner:
         laengs, radial, phi = (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), np.zeros(len(x))
         roh = None
         if len(x) * len(netz.dreiecke) >= KERN_AB_ARBEIT:
-            roh = vh._je_stellung_im_kern(netz, laengs, radial, self.form, phi, x, y)
+            roh = self._im_kern(netz, laengs, radial, phi, x, y)
         if roh is None:
             roh = vh.je_stellung_stueck(netz, laengs, radial, self.form, phi, x, y)
         return np.where(np.isfinite(roh), roh - self.hub, roh)
+
+    def _im_kern(self, netz, laengs, radial, phi, x, y):
+        """Die Frage an den Rechenkern wie vierachs_huelle._je_stellung_im_kern – dieselben
+        Bytes, nur wird je Netz einmal gerechnet, was sich von Frage zu Frage nicht ändert: Die
+        Grenze fragt dasselbe Teilnetz sechs- bis achtmal (_verfeinern halbiert), und jedes Mal
+        wurden alle Punkte in den Rahmen gedreht (hier nur ein Tausch der Achsen), umgepackt und
+        für den Fingerabdruck gelesen. Gemessen 2026-12-12 an test_schruppen3d (9021 Fragen,
+        6,4 s): 1,3 s davon waren dieser Weg, 4,5 s die Rechnung im Kern. None ohne Kern."""
+        from . import kern
+
+        if not kern.an():
+            return None
+        gemerkt = self._netze_im_kern.get(id(netz))
+        if gemerkt is None or gemerkt[0] is not netz:
+            # Die Punkte sind für das ganze Netz und jedes Teilnetz (_ueber) dasselbe Feld.
+            if self._punkte_im_kern is None or self._punkte_im_kern[0] is not netz.punkte:
+                l_, u_, v_ = vh.rahmen(laengs, radial)
+                p = netz.punkte
+                self._punkte_im_kern = (
+                    p,
+                    np.ascontiguousarray(np.column_stack([p @ l_, p @ u_, p @ v_]), dtype="<f8"),
+                )
+            gemerkt = (netz, *kern.netz_fuer_stellungen(self._punkte_im_kern[1], netz.dreiecke))
+            while len(self._netze_im_kern) >= _NETZE_GEMERKT:
+                del self._netze_im_kern[next(iter(self._netze_im_kern))]
+            self._netze_im_kern[id(netz)] = gemerkt
+        _netz, punkte, dreiecke, schluessel = gemerkt
+        return kern.huellflaeche_stellungen(
+            punkte, dreiecke, self.form, phi, x, y, schluessel=schluessel
+        )
 
     def _ueber(self, hoch, x=None, y=None):
         """Das Netz nur mit den Dreiecken, die über `hoch` reichen – mit (x, y) nur nahe diesen
@@ -337,11 +382,27 @@ def _quer(g, ys):
     """(n, m) mm²: je Knoten das Kleinste über die Linien j von g[i, j] + (ys[j'] − ys[j])² – wie
     raeumen_bahn._Feld.abstand_zu, nach Achsen getrennt."""
     n, m = g.shape
+    if QUER_JE_LINIE and n * m * m >= KERN_AB_SUMMEN:
+        from . import kern
+
+        aus = kern.linien_kleinstes(g, ys)
+        if aus is not None:
+            return aus
     dy2 = (ys[:, None] - ys[None, :]) ** 2
-    aus = np.empty((n, m))
-    block = max(1, 2_000_000 // max(m * m, 1))
-    for a in range(0, n, block):
-        aus[a : a + block] = (g[a : a + block, None, :] + dy2[None, :, :]).min(axis=2)
+    if not QUER_JE_LINIE:
+        aus = np.empty((n, m))
+        block = max(1, 2_000_000 // max(m * m, 1))
+        for a in range(0, n, block):
+            aus[a : a + block] = (g[a : a + block, None, :] + dy2[None, :, :]).min(axis=2)
+        return aus
+    # Linie für Linie, und nur die Linien mit einem Punkt der Grenze (die anderen stehen ganz auf
+    # inf und können nie das Kleinste sein): dieselben Summen, dasselbe Kleinste, Bit für Bit –
+    # ohne das Feld (Block, m, m) dazwischen.
+    aus = np.full((n, m), np.inf)
+    summe = np.empty((n, m))
+    for j in np.flatnonzero(np.isfinite(g).any(axis=0)):
+        np.add(g[:, j, None], dy2[None, :, j], out=summe)
+        np.minimum(aus, summe, out=aus)
     return aus
 
 
