@@ -318,6 +318,44 @@ def _gewoelbt(form):
     return ff.kugel(min(boegen)) if eben and boegen else form
 
 
+SCHARF_STEIL = 0.98  # Anteil der gewählten Fläche (von flach nach steil), nach dem die Neigung gilt
+
+
+def _abstand_scharfe_ecke(form, grathoehe, netz_gewaehlt, abstand):
+    """Der Zeilenabstand für einen Fräser mit scharfer Ecke (Schaftfräser: ebene Stirn, keine
+    Eckrundung) auf den gewählten Flächen – höchstens `abstand`. Auf einer geneigten Fläche
+    schneidet nur die Ecke: Zeile neben Zeile bleibt eine Treppe stehen, ihre Stufen ragen um
+    Abstand × sin(Neigung) über die Fläche. Mit dem Abstand für die ebene Fläche (90 % des
+    Durchmessers) plante das 3D-Schlichten an Manuels „testteil schräge“ 2 Zeilen über eine
+    15 mm breite Leiste mit zwei Schrägen (Manuel, 2026-12-12: „so wird das aber nichts mit dem
+    abzeilen“, „alles … so exakt wie möglich darzustellen mit dem 12er fräser“). Gerechnet mit
+    der Neigung, unter der SCHARF_STEIL der Fläche liegen (ein schmaler Rand, der in eine Wand
+    kippt, soll nicht alles bestimmen); was dort mehr stehen bleibt, misst die Prüfung."""
+    from . import fraeserform as ff
+
+    stuecke = getattr(form, "stuecke", ())
+    if not any(s.art == ff.EBEN and s.rho_bis - s.rho_von > 1e-6 for s in stuecke):
+        return abstand
+    if any(s.art == ff.BOGEN and s.radius > 0 for s in stuecke):
+        return abstand
+    punkte, dreiecke = np.asarray(netz_gewaehlt[0], float), np.asarray(netz_gewaehlt[1])
+    if not len(dreiecke):
+        return abstand
+    ecken = punkte[dreiecke]
+    normale = np.cross(ecken[:, 1] - ecken[:, 0], ecken[:, 2] - ecken[:, 0])
+    doppelt = np.linalg.norm(normale, axis=1)
+    gut = doppelt > 1e-12
+    if not gut.any():
+        return abstand
+    sinus = np.sqrt(np.clip(1.0 - (normale[gut, 2] / doppelt[gut]) ** 2, 0.0, 1.0))
+    reihe = np.argsort(sinus)
+    anteil = np.cumsum(doppelt[gut][reihe]) / doppelt[gut].sum()
+    steil = float(sinus[reihe][min(int(np.searchsorted(anteil, SCHARF_STEIL)), len(reihe) - 1)])
+    if steil < 1e-3:
+        return abstand
+    return min(abstand, max(grathoehe / steil, 0.01))
+
+
 def _netze(form_teil, namen, toleranz):
     """(das ganze Teil, das Teil ohne die Flächen `namen`) als vierachs_huelle.Netz und die
     gewählten Flächen allein (Punkte, Dreiecke, Fläche je Dreieck) – einmal vernetzt."""
@@ -3250,6 +3288,7 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
     netz_alle, netz_rest, netz_gewaehlt = _netze(form_teil, flaechen, toleranz)
     geformt = w.form.mit_aufmass(max(w.aufmass, 0.0))
     abstand = zeilenabstand(_gewoelbt(w.form), w.grathoehe)
+    abstand = _abstand_scharfe_ecke(w.form, w.grathoehe, netz_gewaehlt, abstand)
     raster = None
     vorweg = ([], 0.0, 0, math.inf)
     steil_flach = 0 < w.grenzwinkel < 90

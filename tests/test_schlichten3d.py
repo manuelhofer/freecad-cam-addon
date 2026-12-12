@@ -592,6 +592,25 @@ pruefe(
     f"{auf_platte.boden_erreicht}",
 )
 
+# Fräser mit scharfer Ecke (Schaftfräser) auf geneigter Fläche: Zeile an Zeile bleibt eine Treppe,
+# ihre Stufen ragen um Abstand × sin(Neigung) über die Fläche – der Abstand folgt daraus. An Manuels
+# „testteil schräge“ plante das 3D-Schlichten sonst 2 Zeilen über die ganze Leiste (2026-12-12).
+_ecken = np.array([(0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 10.0, 10.0), (0.0, 10.0, 10.0)])
+_schraeg45 = (_ecken, np.array([(0, 1, 2), (0, 2, 3)]), np.zeros(2, dtype=np.int64))
+_eben = (_ecken * (1.0, 1.0, 0.0), _schraeg45[1], _schraeg45[2])
+_weit = s3.zeilenabstand(ff.scheibe(6.0), 0.1)
+_a = s3._abstand_scharfe_ecke(ff.scheibe(6.0), 0.1, _schraeg45, _weit)
+pruefe(abs(_a - 0.1 / math.sin(math.radians(45))) < 1e-9, f"Schaftfräser auf 45°: Abstand {_a}")
+pruefe(
+    s3._abstand_scharfe_ecke(ff.scheibe(6.0), 0.1, _eben, _weit) == _weit,
+    "Schaftfräser auf ebener Fläche: Abstand geändert",
+)
+for _form in (ff.kugel(6.0), ff.torus(6.0, 3.0)):
+    pruefe(
+        s3._abstand_scharfe_ecke(_form, 0.1, _schraeg45, 1.23) == 1.23,
+        "Kugel/Torus: Abstand von der scharfen Ecke geändert",
+    )
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-25 3D-Schlichten: Schaftfräser zeilt Schrägen wirklich ab (0.454.1)
+
+- Manuel, 2026-12-12, am „testteil schräge“ im Assistenten (Schritt Schruppen, „Schön – von oben abzeilen“, kein Kugel- oder Torusfräser im Magazin): „so wird das aber nichts mit dem abzeilen“, „abzeilen müsste doch einfach sein das alles versucht wird so exakt wie möglich darzustellen mit dem 12er fräser“.
+- Nachgestellt (Testkiste ohne Torus): Das 3D-Schlichten plante mit dem Schaftfräser Ø 12 **2 Zeilen im Abstand 10,8 mm** oben am Grat – die Schrägen und Rundungen blieben stehen. Ursache: `schlichten3d_bahn.zeilenabstand` rechnet für die ebene Stirn auf ebener Fläche (kein Grat, also 90 % des Durchmessers); auf einer geneigten Fläche schneidet aber nur die Ecke, und Zeile an Zeile bleibt eine Treppe.
+- Jetzt (`_abstand_scharfe_ecke`): Für einen Fräser mit ebener Stirn ohne Eckrundung ist der Zeilenabstand höchstens Grathöhe / sin(Neigung) – mit der Neigung, unter der 98 % der gewählten Fläche liegen. Kugel und Torus unverändert (dort trägt die Rundung, `_gewoelbt`), ebene Flächen unverändert.
+- Vorschlag der Grathöhe im Assistenten für einen Schaftfräser ohne Eckradius: 0,1 mm Stufe (`gui_bearbeitung.SCHAFT_STUFE`) statt 0,01 mm – von mir gewählt: Mit 0,01 wären es am Testteil 2 689 Zeilen und 6 h 46 min. Der Hinweis unter der Frage sagt es („Zeile an Zeile mit Stufen bis 0,1 mm … Mit einer Kugel wird es glatt und geht schneller“), der Knopf „Kugel Ø 12 anlegen“ bleibt.
+- Am Testteil jetzt: 269 Zeilen längs X, Abstand 0,1, etwa 1 h 12 min (mit Torus Ø 12 R 3 unverändert 55 Zeilen, 10 min).
+- Geprüft im Wochen-Build 27.1 dev: test_schlichten3d (neu: Abstand auf 45°, eben, Kugel/Torus), szenario_testteil_schraege (Torus, unverändert) und dasselbe ohne Torus (`~/freecad_cam/wip/schraege_abzeilen/`, Bild von der Seite angesehen: die Bahn deckt beide Schrägen) – grün. Nicht geprüft: ob 0,1 mm Stufe und gut eine Stunde das ist, was Manuel an der Maschine will; andere Teile, an denen bisher ein Schaftfräser im 3D-Schlichten geneigte Flächen fuhr (sie bekommen jetzt mehr Zeilen und längere Zeiten).
+
 ## P-2026-12-12-24 Rechenkern: Rechnung 32 – kleinster Abstand ganzer Strecken zum Teil; der Kugelschnitt fragt den Kern (0.454.0)
 
 - Nachgemessen (Wanduhr im echten Betrieb, Freiform, 76 s): größter Posten bei jeder Planung war der Kugelschnitt (`simultan_abtrag.einschnitt`, 34 420 × `distToShape` Strecke–Teil, 15,7 s trotz Nebenrechnern). Das feine Netz des Prüfstands (29 s, einmal je Teil und Sitzung) bleibt bei OpenCascade – Entscheidung und Grund in `docs/rechenkern_plan.md`, Abschnitt 7 (Manuel, 2026-12-12: „ich frage mich warum du mich das fragst arbeite durch“).

@@ -2574,7 +2574,7 @@
     "ba.frage.schraege.schnell.v": "“Quick” is not possible here: at the bottom the slope meets another one (a V groove) – the cone would cut into it.",
     "ba.frage.schraege.schnell.winkel": "“Quick” is not possible here: the slopes have different angles.",
     "ba.frage.schraege.schnell.fehlt": "For “quick” a chamfer mill {winkel}° is missing whose cone reaches over the whole slope.",
-    "ba.frage.schraege.schoen.ohne_kugel": "For “nice” a ball or bull nose cutter is missing – so the end mill finishes the rows.",
+    "ba.frage.schraege.schoen.ohne_kugel": "For “nice” a ball or bull nose cutter is missing – so the end mill finishes it row by row, leaving steps up to {stufe} mm (scallop height in 3D finishing). A ball cutter makes it smooth and is faster.",
     "ba.frage.schraege.kugel.anlegen": "Create ball mill Ø {d}",
     "ba.frage.schraege.kugel.name": "Ball mill Ø {d}",
     "ba.frage.schraege.kugel.tooltip": "Creates the ball mill with guide values in the tool management; 3D finishing uses it for the rows (“nice” way).",

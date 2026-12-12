@@ -986,6 +986,23 @@ def _kleine_fase(form, name):
     return ft.flaeche(form, int(name[4:]) - 1).BoundBox.ZLength <= FASE_HOECHSTENS
 
 
+# mm – so hoch dürfen die Stufen sein, die ein Fräser mit scharfer Ecke (Schaftfräser) beim
+# Abzeilen einer geneigten oder gewölbten Fläche stehen lässt: der Vorschlag für seine Grathöhe im
+# 3D-Schlichten. Mit 0,01 mm wie bei der Kugel wären es an Manuels „testteil schräge“ 2 689 Zeilen
+# und knapp 7 Stunden (schlichten3d_bahn._abstand_scharfe_ecke: Zeilenabstand = Stufe / sin der
+# Neigung); wer es feiner will, trägt es ein oder nimmt die Kugel.
+SCHAFT_STUFE = 0.1
+
+
+def _scharfe_ecke(werkzeug):
+    """Ein Schaftfräser ohne Eckradius: Auf geneigten Flächen schneidet nur seine Ecke."""
+    return (
+        werkzeug is not None
+        and getattr(werkzeug, "art", None) == wz.SCHAFTFRAESER
+        and not float(getattr(werkzeug, "eckradius", 0.0) or 0.0) > 0
+    )
+
+
 def _schraeg_nach_oben(flaeche):
     """Eine ebene Fläche, deren Normale schräg nach oben zeigt (weder waagerecht noch senkrecht)."""
     try:
@@ -4950,7 +4967,9 @@ class _Schlichten3D(_Strategie):
         return tr("ba.s3.keine")
 
     def vorschlag(self, feld, werkzeug, einsatz):
-        return s3b.GRATHOEHE if feld == "grathoehe" else 0.0
+        if feld != "grathoehe":
+            return 0.0
+        return SCHAFT_STUFE if _scharfe_ecke(werkzeug) else s3b.GRATHOEHE
 
     def _argumente(self, werkzeug, werte, flaechen):
         """(Argumente, Schlüsselwörter) für schlichten3d.vorschau nach Job und Modell."""
@@ -10521,7 +10540,12 @@ class BearbeitungPanel:
             texte.append(satz)
         ohne_kugel = self._schraeg_kugel() is None
         if ohne_kugel:
-            texte.append(tr("ba.frage.schraege.schoen.ohne_kugel"))
+            texte.append(
+                tr(
+                    "ba.frage.schraege.schoen.ohne_kugel",
+                    stufe=groesse_zeigen(SCHAFT_STUFE, einheiten.LAENGE, 2) or "0",
+                )
+            )
             self.schraege_kugel_knopf.setText(
                 tr(
                     "ba.frage.schraege.kugel.anlegen",

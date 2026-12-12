@@ -2574,7 +2574,7 @@
     "ba.frage.schraege.schnell.v": "„Schnell“ geht hier nicht: Unten trifft die Schräge eine andere (eine V-Nut) – der Kegel ginge hinein.",
     "ba.frage.schraege.schnell.winkel": "„Schnell“ geht hier nicht: Die Schrägen haben verschiedene Winkel.",
     "ba.frage.schraege.schnell.fehlt": "Für „schnell“ fehlt ein Fasenfräser {winkel}°, dessen Kegel über die ganze Schräge reicht.",
-    "ba.frage.schraege.schoen.ohne_kugel": "Für „schön“ fehlt eine Kugel oder ein Torusfräser – so zeilt der Schaftfräser ab.",
+    "ba.frage.schraege.schoen.ohne_kugel": "Für „schön“ fehlt eine Kugel oder ein Torusfräser – so zeilt der Schaftfräser ab, Zeile an Zeile mit Stufen bis {stufe} mm (Grathöhe im 3D-Schlichten). Mit einer Kugel wird es glatt und geht schneller.",
     "ba.frage.schraege.kugel.anlegen": "Kugel Ø {d} anlegen",
     "ba.frage.schraege.kugel.name": "Kugel Ø {d}",
     "ba.frage.schraege.kugel.tooltip": "Legt die Kugel mit Richtwerten in der Werkzeugverwaltung an; das 3D-Schlichten zeilt mit ihr ab (Weg „schön“).",
