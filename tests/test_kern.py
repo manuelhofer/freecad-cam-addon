@@ -1889,6 +1889,136 @@ if kern.bereit() and os.name == "posix":
     )
     print("Start scheitert: der Kern meldet sich ab und warnt einmal")
 
+# P-2026-12-12-09: drei Umbauten am Weg, die nichts am Ergebnis ändern dürfen – je gegen den alten
+# Weg, ohne Toleranz. (a) Masken aufweiten ohne FFT (raeumen_bahn._aufgeweitet, _Feld.aufweiten,
+# schruppen3d_bahn._Aufweiten) und die Frage nur an einigen Zellen (_Feld.trifft_scheibe).
+from camaddon import schruppen3d_bahn as r3b
+
+zufall_a = np.random.default_rng(1209)
+masken_a = zellen_a = fragen_a = 0
+for r_a, schritt_a, breite_a, tiefe_a in (
+    (6.0, 0.5, 60.0, 40.0),
+    (6.5, 0.5, 100.0, 65.0),  # 227 × 157 – an solchen Größen ist die FFT langsam
+    (3.0, 0.25, 30.0, 22.0),
+    (10.0, 0.7, 25.0, 90.0),
+    (1.0, 0.5, 12.0, 9.0),
+    (8.0, 0.5, 6.0, 5.0),  # die Scheibe ist größer als das Feld
+):
+    feld_a = feld_26(zufall_a, r_a, schritt_a, breite_a, tiefe_a)
+    weiter_a = r3b._Aufweiten(feld_a)
+    for dichte_a in (0.0, 0.0005, 0.02, 0.5, 1.0):
+        maske_a = zufall_a.random(feld_a.frei.shape) < dichte_a
+        if dichte_a == 0.02:
+            maske_a[:, : feld_a.ny // 3] = False  # ein Rand ganz ohne, einer ganz mit
+            maske_a[: feld_a.nx // 4] = True
+        for radius_a in (r_a - 0.01, r_a + schritt_a, r_a - schritt_a - 0.01, 0.3 * schritt_a):
+            if radius_a <= 0:
+                continue
+            i_a = zufall_a.integers(0, feld_a.nx, 40)
+            j_a = zufall_a.integers(0, feld_a.ny, 40)
+            neu_a = (
+                feld_a.aufweiten(maske_a, radius_a),
+                weiter_a(maske_a, radius_a),
+                [feld_a.trifft_scheibe(maske_a, radius_a, i_a[k : k + 5], j_a[k : k + 5])
+                 for k in range(0, 40, 5)],
+            )  # fmt: skip
+            rbh.AUFWEITEN_OHNE_FFT = False
+            try:
+                alt_a = (
+                    feld_a.aufweiten(maske_a, radius_a),
+                    weiter_a(maske_a, radius_a),
+                    [feld_a.trifft_scheibe(maske_a, radius_a, i_a[k : k + 5], j_a[k : k + 5])
+                     for k in range(0, 40, 5)],
+                )  # fmt: skip
+            finally:
+                rbh.AUFWEITEN_OHNE_FFT = True
+            masken_a += 2
+            zellen_a += 2 * maske_a.size
+            fragen_a += 8
+            pruefe(
+                neu_a[0].dtype == bool and np.array_equal(neu_a[0], alt_a[0]),
+                f"Aufweiten {feld_a.nx}x{feld_a.ny} Radius {radius_a}: anders als die FFT",
+            )
+            pruefe(
+                neu_a[1].dtype == bool and np.array_equal(neu_a[1], alt_a[1]),
+                f"_Aufweiten {feld_a.nx}x{feld_a.ny} Radius {radius_a}: anders als die FFT",
+            )
+            pruefe(
+                neu_a[2] == alt_a[2] and all(type(t) is bool for t in neu_a[2]),
+                f"trifft_scheibe {feld_a.nx}x{feld_a.ny} Radius {radius_a}: {neu_a[2]} "
+                f"statt {alt_a[2]}",
+            )
+pruefe(
+    rbh._scheibe_zeilen(np.array([[1, 0, 1], [1, 1, 1], [0, 1, 0]], dtype=bool)) is None,
+    "Aufweiten: eine Scheibe mit Lücke gilt als Zeilen",
+)
+print(f"Aufweiten ohne FFT: {masken_a} Masken ({zellen_a} Zellen), {fragen_a} Fragen wie die FFT")
+
+# (b) Der Abstand zur Grenze quer zu den Linien (ringgrenze._quer), Linie für Linie.
+from camaddon import ringgrenze as rg_q
+
+felder_q = 0
+for n_q, m_q, anteil_q in ((40, 31, 0.5), (7, 90, 0.1), (64, 64, 1.0), (30, 20, 0.0), (3, 1, 1.0)):
+    g_q = zufall_a.uniform(0.0, 400.0, (n_q, m_q))
+    g_q[:, zufall_a.random(m_q) >= anteil_q] = np.inf  # Linien ohne Punkt der Grenze
+    ys_q = 1.25 + 0.3 * np.arange(m_q)
+    neu_q = rg_q._quer(g_q, ys_q)
+    rg_q.QUER_JE_LINIE = False
+    try:
+        alt_q = rg_q._quer(g_q, ys_q)
+    finally:
+        rg_q.QUER_JE_LINIE = True
+    felder_q += 1
+    pruefe(
+        neu_q.shape == alt_q.shape and neu_q.tobytes() == alt_q.tobytes(),
+        f"ringgrenze._quer {n_q}x{m_q}: nicht Byte für Byte wie das ganze Feld",
+    )
+print(f"Abstand quer: {felder_q} Felder Byte für Byte wie vorher")
+
+# (c) Die Fragen der Grenze an den Kern mit gemerktem Netz und Fingerabdruck
+# (ringgrenze.Nachrechner._im_kern) gegen den Weg, der je Frage dreht, packt und den Fingerabdruck
+# rechnet (vierachs_huelle._je_stellung_im_kern): dieselben Bytes – am ganzen Netz, an Teilnetzen
+# (_ueber) im Wechsel, mehr Netze als gemerkt werden, und nach einem neu gestarteten Kern.
+if kern.bereit():
+    rechner_g = rg_q.Nachrechner(None, netz, ff.scheibe(6.0))
+    netze_g = [None] + [
+        rechner_g._ueber(hoch_g, x_g, y_g)
+        for hoch_g, x_g, y_g in (
+            (2.0, None, None),
+            (6.0, None, None),
+            (2.0, np.array([10.0, 20.0]), np.array([10.0, 15.0])),
+            (4.0, np.array([30.0, 50.0]), np.array([5.0, 30.0])),
+            (8.0, None, None),
+            (1.0, np.array([0.0, 60.0]), np.array([0.0, 40.0])),
+        )
+    ]
+    pruefe(len(netze_g) > rg_q._NETZE_GEMERKT, "Grenze: nicht mehr Netze als gemerkt werden")
+    L_G, R_G = (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+    fragen_g = anders_g = 0
+    for runde_g in range(3):
+        if runde_g == 2:
+            kern._dauer_beenden()  # ein neuer Dauerläufer hat kein Netz mehr
+        for netz_g in netze_g + netze_g[::-1]:
+            x_g = zufall_a.uniform(-5.0, 65.0, 50)
+            y_g = zufall_a.uniform(-5.0, 45.0, 50)
+            teil_g = rechner_g.netz if netz_g is None else netz_g
+            if not len(teil_g.dreiecke):
+                continue
+            neu_g = rechner_g._im_kern(teil_g, L_G, R_G, np.zeros(50), x_g, y_g)
+            alt_g = vh._je_stellung_im_kern(
+                teil_g, L_G, R_G, rechner_g.form, np.zeros(50), x_g, y_g
+            )
+            fragen_g += 1
+            if neu_g is None or alt_g is None or neu_g.tobytes() != alt_g.tobytes():
+                anders_g += 1
+    pruefe(fragen_g >= 30, f"Grenze mit gemerktem Netz: nur {fragen_g} Fragen")
+    pruefe(anders_g == 0, f"Grenze mit gemerktem Netz: {anders_g} von {fragen_g} Fragen anders")
+    pruefe(
+        len(rechner_g._netze_im_kern) <= rg_q._NETZE_GEMERKT,
+        f"Grenze: {len(rechner_g._netze_im_kern)} Netze gemerkt",
+    )
+    print(f"Grenze mit gemerktem Netz: {fragen_g} Fragen Byte für Byte wie vorher")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende
