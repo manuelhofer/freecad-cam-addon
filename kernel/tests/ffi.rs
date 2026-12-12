@@ -902,3 +902,326 @@ fn surface_foot_matches_the_program() {
     // The good part is still stored and answers as before.
     assert_eq!(values(&server.answer(&ask)).len(), n_queries * 11);
 }
+
+#[test]
+fn segment_distance_matches_the_program() {
+    // A block 30 × 20 × 10: six flat faces (bilinear), each meshed on a grid of its own
+    // points, and its twelve edges as straight curves.
+    let size = [30.0, 20.0, 10.0];
+    let mut shapes: Vec<u64> = Vec::new();
+    let mut numbers: Vec<f64> = Vec::new();
+    let mut points: Vec<f64> = Vec::new();
+    let mut triangles: Vec<u32> = Vec::new();
+    let mut faces: Vec<u32> = Vec::new();
+    let mut n_faces = 0u32;
+    for axis in 0..3 {
+        for side in [0.0, 1.0] {
+            let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+            let at = |u: f64, v: f64| {
+                let mut p = [0.0; 3];
+                p[axis] = side * size[axis];
+                p[a] = u * size[a];
+                p[b] = v * size[b];
+                p
+            };
+            shapes.extend([1, 1, 2, 2]);
+            numbers.extend([0.0, 1.0, 0.0, 1.0]);
+            numbers.extend([0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0]);
+            for (u, v) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)] {
+                numbers.extend(at(u, v));
+            }
+            numbers.extend([1.0; 4]);
+            let (first, n) = ((points.len() / 3) as u32, 4usize);
+            for i in 0..=n {
+                for j in 0..=n {
+                    points.extend(at(i as f64 / n as f64, j as f64 / n as f64));
+                }
+            }
+            for i in 0..n {
+                for j in 0..n {
+                    let k = |a: usize, b: usize| first + (a * (n + 1) + b) as u32;
+                    triangles.extend([k(i, j), k(i + 1, j), k(i + 1, j + 1)]);
+                    triangles.extend([k(i, j), k(i + 1, j + 1), k(i, j + 1)]);
+                    faces.extend([n_faces, n_faces]);
+                }
+            }
+            n_faces += 1;
+        }
+    }
+    let mut curve_shapes: Vec<u64> = Vec::new();
+    let mut curve_numbers: Vec<f64> = Vec::new();
+    for axis in 0..3 {
+        for (i, j) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)] {
+            let mut from = [0.0; 3];
+            from[(axis + 1) % 3] = i * size[(axis + 1) % 3];
+            from[(axis + 2) % 3] = j * size[(axis + 2) % 3];
+            let mut to = from;
+            to[axis] = size[axis];
+            curve_shapes.extend([1, 2]);
+            curve_numbers.extend([0.0, 1.0, 0.0, 0.0, 1.0, 1.0]);
+            curve_numbers.extend(from);
+            curve_numbers.extend(to);
+            curve_numbers.extend([1.0, 1.0]);
+        }
+    }
+    let tolerance = 1e-3;
+    let segments: Vec<f64> = vec![
+        5.0, 5.0, 13.0, 7.0, 6.0, 12.0, // above the top: 2 away at its end
+        5.0, 5.0, 5.0, 8.0, 6.0, 4.0, // in the block
+        5.0, 5.0, 12.0, 5.0, 5.0, 8.0, // through the top
+        32.0, 10.0, 12.0, 33.0, 11.0, 13.0, // beyond an edge: 2·√2 away at its start
+        5.0, 5.0, 300.0, 6.0, 5.0, 300.0, // too far
+        5.0, 5.0, 13.0, 5.0, 5.0, 13.0, // a point
+    ];
+    let n_segments = segments.len() / 6;
+    let reach = 50.0;
+    let n_tris = triangles.len() / 3;
+
+    let frame = |op: u32, flags: u32, body: &[u8]| {
+        let mut r = b"CAMKERN1".to_vec();
+        for v in [op, 0, flags, 0] {
+            r.extend_from_slice(&v.to_le_bytes());
+        }
+        r.extend_from_slice(body);
+        r
+    };
+    let values = |reply: &[u8]| -> Vec<f64> {
+        assert_eq!(&reply[..12], b"CAMKOUT1\0\0\0\0", "error reply");
+        let rows = u64::from_le_bytes(reply[20..28].try_into().unwrap());
+        assert_eq!(rows, 6);
+        reply[28..]
+            .chunks_exact(8)
+            .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+            .collect()
+    };
+    let is_error = |reply: &[u8]| u32::from_le_bytes(reply[8..12].try_into().unwrap()) == 1;
+    let mut store = Vec::new();
+    for n in [
+        5,
+        6,
+        points.len() / 3,
+        n_tris,
+        numbers.len(),
+        12,
+        curve_numbers.len(),
+    ] {
+        store.extend_from_slice(&(n as u64).to_le_bytes());
+    }
+    put(&mut store, &[tolerance]);
+    for v in &shapes {
+        store.extend_from_slice(&v.to_le_bytes());
+    }
+    put(&mut store, &numbers);
+    for v in &curve_shapes {
+        store.extend_from_slice(&v.to_le_bytes());
+    }
+    put(&mut store, &curve_numbers);
+    put(&mut store, &points);
+    for v in triangles.iter().chain(&faces) {
+        store.extend_from_slice(&v.to_le_bytes());
+    }
+    let store = frame(31, 0, &store);
+    let ask = |key: u64, flags: u32, reach: f64, segments: &[f64]| {
+        let mut body = Vec::new();
+        for n in [key, (segments.len() / 6) as u64] {
+            body.extend_from_slice(&n.to_le_bytes());
+        }
+        put(&mut body, &[reach]);
+        put(&mut body, segments);
+        frame(32, flags, &body)
+    };
+
+    let mut server = service::Server::default();
+    assert!(
+        is_error(&server.answer(&ask(5, 0, reach, &segments))),
+        "nothing stored yet"
+    );
+    assert!(
+        is_error(&service::answer(&ask(5, 0, reach, &segments))),
+        "needs the server mode"
+    );
+    let stored = server.answer(&store);
+    assert_eq!(&stored[..12], b"CAMKOUT1\0\0\0\0");
+    let call = |solid: i32, reach: f64, segments: &[f64], out: &mut [f64]| unsafe {
+        ffi::cam_kernel_segment_distance(
+            shapes.as_ptr(),
+            6,
+            numbers.as_ptr(),
+            numbers.len(),
+            curve_shapes.as_ptr(),
+            12,
+            curve_numbers.as_ptr(),
+            curve_numbers.len(),
+            points.as_ptr(),
+            points.len() / 3,
+            triangles.as_ptr(),
+            faces.as_ptr(),
+            n_tris,
+            tolerance,
+            segments.as_ptr(),
+            segments.len() / 6,
+            reach,
+            solid,
+            out.as_mut_ptr(),
+            0,
+        )
+    };
+    let close = |got: &[f64], want: &[f64]| {
+        got.len() == want.len() && got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-9)
+    };
+    for (flags, solid) in [(0, 1), (1, 0)] {
+        let wire = values(&server.answer(&ask(5, flags, reach, &segments)));
+        assert_eq!(wire.len(), n_segments * 6);
+        let mut out = vec![0.0; n_segments * 6];
+        assert_eq!(call(solid, reach, &segments, &mut out), ffi::CAM_KERNEL_OK);
+        for (a, b) in wire.iter().zip(&out) {
+            assert!(a == b || (a.is_nan() && b.is_nan()), "{wire:?} vs {out:?}");
+        }
+        let row = |k: usize| out[k * 6..(k + 1) * 6].to_vec();
+        assert!(
+            close(&row(0), &[0.0, 2.0, 1.0, 7.0, 6.0, 10.0]),
+            "{:?}",
+            row(0)
+        );
+        if solid == 1 {
+            assert_eq!(row(1)[..2], [4.0, 0.0], "{:?}", row(1));
+            assert!(row(1)[2].is_nan());
+        } else {
+            // Asked without its inside, the same segment is 4 above the bottom at its end.
+            assert!(
+                close(&row(1), &[0.0, 4.0, 1.0, 8.0, 6.0, 0.0]),
+                "{:?}",
+                row(1)
+            );
+        }
+        assert!(
+            close(&row(2), &[0.0, 0.0, 0.5, 5.0, 5.0, 10.0]),
+            "{:?}",
+            row(2)
+        );
+        let d = 2.0 * 2.0_f64.sqrt();
+        assert!(
+            close(&row(3), &[0.0, d, 0.0, 30.0, 10.0, 10.0]),
+            "{:?}",
+            row(3)
+        );
+        assert_eq!(row(4)[..2], [2.0, f64::INFINITY]);
+        assert!(
+            close(&row(5), &[0.0, 3.0, 0.0, 5.0, 5.0, 10.0]),
+            "{:?}",
+            row(5)
+        );
+    }
+
+    // Broken requests: an error, by both ways in.
+    let mut out = vec![0.0; n_segments * 6];
+    let mut bad = segments.clone();
+    bad[7] = f64::NAN;
+    assert!(is_error(&server.answer(&ask(5, 0, reach, &bad))));
+    assert_eq!(call(1, reach, &bad, &mut out), ffi::CAM_KERNEL_BAD_ARGUMENT);
+    assert!(is_error(&server.answer(&ask(5, 0, -1.0, &segments))));
+    assert_eq!(
+        call(1, -1.0, &segments, &mut out),
+        ffi::CAM_KERNEL_BAD_ARGUMENT
+    );
+    assert!(is_error(&server.answer(&ask(5, 0, f64::NAN, &segments))));
+    assert!(is_error(&server.answer(&ask(6, 0, reach, &segments))));
+    assert!(is_error(&server.answer(&ask(5, 2, reach, &segments))));
+    let whole = ask(5, 0, reach, &segments);
+    assert!(is_error(&server.answer(&whole[..whole.len() - 8])));
+    // No segments: an empty answer; an infinite reach is fine.
+    assert_eq!(values(&server.answer(&ask(5, 0, reach, &[]))).len(), 0);
+    let wire = values(&server.answer(&ask(5, 0, f64::INFINITY, &segments)));
+    assert_eq!(wire[4 * 6], 0.0);
+    assert!((wire[4 * 6 + 1] - 290.0).abs() < 1e-9);
+}
+
+/// The cases of a real part where op 32 once called a distance sure that was too large
+/// (the closest point lay just inside a face, the answer named the edge beside it). Needs
+/// the directory with `teil_op31.bin` (a whole op 31 request) and `faelle.txt` (per line a
+/// segment, then after `|` what was answered then, then the smallest of 65 point answers):
+/// `CAM_KERNEL_SEGMENT_CASES=<dir> cargo test --release --test ffi real_part -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn real_part_segments_are_not_above_their_points() {
+    let Ok(dir) = std::env::var("CAM_KERNEL_SEGMENT_CASES") else {
+        println!("CAM_KERNEL_SEGMENT_CASES is not set: nothing checked");
+        return;
+    };
+    let store = std::fs::read(format!("{dir}/teil_op31.bin")).unwrap();
+    let text = std::fs::read_to_string(format!("{dir}/faelle.txt")).unwrap();
+    let key: u64 = text
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(2))
+        .and_then(|k| k.parse().ok())
+        .expect("the first line names the key");
+    let mut segments: Vec<f64> = Vec::new();
+    let mut wanted: Vec<f64> = Vec::new();
+    for line in text.lines().skip(1).filter(|l| !l.trim().is_empty()) {
+        let parts: Vec<Vec<f64>> = line
+            .split('|')
+            .map(|p| p.split_whitespace().map(|v| v.parse().unwrap()).collect())
+            .collect();
+        segments.extend(&parts[0]);
+        wanted.push(parts[2][0]);
+    }
+    let frame = |op: u32, body: &[u8]| {
+        let mut r = b"CAMKERN1".to_vec();
+        for v in [op, 0, 0, 0] {
+            r.extend_from_slice(&v.to_le_bytes());
+        }
+        r.extend_from_slice(body);
+        r
+    };
+    let values = |reply: &[u8]| -> Vec<f64> {
+        assert_eq!(&reply[..12], b"CAMKOUT1\0\0\0\0", "error reply");
+        reply[28..]
+            .chunks_exact(8)
+            .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+            .collect()
+    };
+    let ask = |op: u32, numbers: &[f64], each: usize| {
+        let mut body = Vec::new();
+        for n in [key, (numbers.len() / each) as u64] {
+            body.extend_from_slice(&n.to_le_bytes());
+        }
+        put(&mut body, &[f64::INFINITY]);
+        put(&mut body, numbers);
+        frame(op, &body)
+    };
+    let mut server = service::Server::default();
+    println!("stored: {:?}", values(&server.answer(&store)));
+    let answers = values(&server.answer(&ask(32, &segments, 6)));
+    let ends = values(&server.answer(&ask(30, &segments, 3)));
+    let (mut right, mut lower, mut undecided) = (0, 0, 0);
+    for (k, want) in wanted.iter().enumerate() {
+        let row = &answers[k * 6..(k + 1) * 6];
+        // Whatever the point search vouches for at the two ends bounds the answer.
+        for end in 0..2 {
+            let foot = &ends[(2 * k + end) * 11..(2 * k + end + 1) * 11];
+            if row[0] == 0.0 && (foot[0] == 0.0 || foot[0] == 3.0) {
+                assert!(
+                    row[1] <= foot[1] + 1e-9,
+                    "case {k}: {row:?} vs end {foot:?}"
+                );
+            }
+        }
+        if row[0] == 0.0 {
+            // The list holds the least of the point answers at 65 places; where the
+            // point search is undecided at the closest place, the segment may be lower.
+            assert!(row[1] <= want + 1e-9, "case {k}: {row:?} vs {want}");
+            if row[1] < want - 1e-9 {
+                lower += 1;
+            }
+            right += 1;
+        } else {
+            assert_eq!(row[0], 1.0, "case {k}: {row:?}");
+            undecided += 1;
+        }
+    }
+    println!(
+        "{} cases: {right} right ({lower} of them below the list), {undecided} undecided",
+        wanted.len()
+    );
+}

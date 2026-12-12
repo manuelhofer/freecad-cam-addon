@@ -513,9 +513,12 @@ PARALLEL_AB_ZELLEN = 4000  # ab so vielen Flächenzellen rechnen die Nebenrechne
 
 
 def einschnitt(form, punkte, radius, grenze=0.00025, fortschritt=None):
-    """Kleinster BRep-Abstand der ganzen Kugelstrecken zum gesamten fertigen Teil – in Stücken
-    auf den Nebenrechnern (P-2026-10-09-12), sonst hier."""
+    """Kleinster BRep-Abstand der ganzen Kugelstrecken zum gesamten fertigen Teil – vom Rechenkern
+    (Rechnung 32), sonst in Stücken auf den Nebenrechnern (P-2026-10-09-12), sonst hier."""
     strecken = _pruefstrecken(punkte, radius, mit_original=True)
+    kleinster = _einschnitt_kern(form, strecken, radius, grenze, fortschritt)
+    if kleinster is not None:
+        return kleinster
     if len(strecken) >= PARALLEL_AB_STRECKEN:
         kleinster = _einschnitt_verteilt(form, strecken, radius, grenze, fortschritt)
         if kleinster is not None:
@@ -523,16 +526,91 @@ def einschnitt(form, punkte, radius, grenze=0.00025, fortschritt=None):
     return einschnitt_stueck(form, strecken, radius, grenze, fortschritt)
 
 
+def _abstand_occ(form, a, b):
+    """Abstand der Strecke a–b zum Teil, von OpenCascade."""
+    from FreeCAD import Vector
+
+    von, nach = Vector(*a), Vector(*b)
+    linie = Part.Vertex(von) if von.distanceToPoint(nach) < 1e-9 else Part.makeLine(von, nach)
+    return form.distToShape(linie)[0]
+
+
+KERN_OFFEN_HOECHSTENS = 0.2  # lässt der Kern mehr Strecken offen, rechnen die Nebenrechner alles
+
+
+def _abstaende_kern(form, schluessel, paare):
+    """Je Strecke (a, b) ihr Abstand zum Teil: vom Kern, wo er sicher ist, sonst von OpenCascade.
+    Dazu, wie viele OpenCascade rechnen musste. None, wenn der Kern nicht antwortet."""
+    from . import kern
+
+    werte = kern.streckenabstaende(schluessel, [(*a, *b) for a, b in paare])
+    if werte is None:
+        return None
+    abstaende, offen = [], 0
+    for (a, b), (zustand, abstand) in zip(paare, werte[:, :2], strict=True):
+        if zustand == kern.STRECKE_SICHER:
+            abstaende.append(float(abstand))
+        elif zustand == kern.STRECKE_IM_TEIL:
+            abstaende.append(0.0)
+        else:
+            offen += 1
+            abstaende.append(_abstand_occ(form, a, b))
+    return abstaende, offen
+
+
+def _einschnitt_kern(form, strecken, radius, grenze, fortschritt):
+    """einschnitt_stueck() mit den Abständen aus dem Rechenkern: dieselbe Folge von Prüfungen,
+    derselbe Wert. Was der Kern nicht sicher weiß, rechnet OpenCascade. None, wenn der Kern das
+    Teil nicht hat, Rechnung 32 nicht kennt oder zu viel offen lässt."""
+    from . import angestellt, kern
+
+    if not strecken:
+        return None
+    try:
+        # Der Kern unterscheidet innen und außen am geschlossenen Netz: nur am einen Vollkörper
+        # (bei mehreren, die sich durchdringen, oder losen Flächen zählte er falsch).
+        if len(form.Solids) != 1 or len(form.Faces) != len(form.Solids[0].Faces):
+            return None
+        schluessel = angestellt._kern_schluessel(form)
+        if schluessel is None:
+            return None
+        werte = kern.streckenabstaende(schluessel, [(*a, *b) for a, b, _original in strecken])
+    except Exception:  # der Kern ist nur der schnelle Weg
+        return None
+    if werte is None:
+        return None
+    zustand = werte[:, 0]
+    offen = (zustand != kern.STRECKE_SICHER) & (zustand != kern.STRECKE_IM_TEIL)
+    if int(offen.sum()) > KERN_OFFEN_HOECHSTENS * len(strecken):
+        return None
+    kleinster = math.inf
+    for i, (a, b, original) in enumerate(strecken):
+        if offen[i]:
+            _meldung(fortschritt, i, len(strecken))
+            abstand = _abstand_occ(form, a, b)
+        else:
+            abstand = 0.0 if zustand[i] == kern.STRECKE_IM_TEIL else float(werte[i, 1])
+        schranke = abstand - radius - SEHNENFEHLER
+        if schranke < grenze:
+            # Keine Freigabe aus einer ungenauen Schranke: hier alle Originalstrecken exakt.
+            paare = list(zip(original, original[1:], strict=False))
+            genau = _abstaende_kern(form, schluessel, paare)
+            if genau is None:
+                genau = ([_abstand_occ(form, u, v) for u, v in paare], len(paare))
+            schranke = min(genau[0]) - radius
+        kleinster = min(kleinster, schranke)
+        if kleinster < grenze:
+            break
+    return kleinster
+
+
 def einschnitt_stueck(form, strecken, radius, grenze, fortschritt=None):
     """einschnitt() für diese Prüfstrecken (a, b, Originalpunkte) – ein Stück; hört auf, sobald
     eine unter der Grenze liegt."""
     kleinster = math.inf
-    from FreeCAD import Vector
 
     def abstand(a, b):
-        von, nach = Vector(*a), Vector(*b)
-        linie = Part.Vertex(von) if von.distanceToPoint(nach) < 1e-9 else Part.makeLine(von, nach)
-        return form.distToShape(linie)[0] - radius
+        return _abstand_occ(form, a, b) - radius
 
     for i, (a, b, original) in enumerate(strecken):
         _meldung(fortschritt, i, len(strecken))

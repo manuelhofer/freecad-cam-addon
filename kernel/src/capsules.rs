@@ -104,72 +104,84 @@ fn closest_on_triangle(p: V, a: V, b: V, c: V) -> V {
     add(a, add(scale(ab, vb * denom), scale(ac, vc * denom)))
 }
 
-/// Distance between segments p0–p1 and q0–q1 (Ericson 5.1.9).
-fn segment_segment(p0: V, p1: V, q0: V, q1: V) -> f64 {
+/// Where segments p0–p1 and q0–q1 are closest: the places (s, t) along each, 0 … 1
+/// (Ericson 5.1.9).
+fn segment_segment_at(p0: V, p1: V, q0: V, q1: V) -> (f64, f64) {
     let (d1, d2, r) = (sub(p1, p0), sub(q1, q0), sub(p0, q0));
     let (a, e, f) = (dot(d1, d1), dot(d2, d2), dot(d2, r));
-    let (s, t);
     if a <= 1e-24 && e <= 1e-24 {
-        return norm(r);
+        return (0.0, 0.0);
     }
     if a <= 1e-24 {
-        s = 0.0;
-        t = (f / e).clamp(0.0, 1.0);
-    } else {
-        let c = dot(d1, r);
-        if e <= 1e-24 {
-            t = 0.0;
-            s = (-c / a).clamp(0.0, 1.0);
-        } else {
-            let b = dot(d1, d2);
-            let denom = a * e - b * b;
-            let mut s0 = if denom > 1e-24 {
-                ((b * f - c * e) / denom).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let mut t0 = (b * s0 + f) / e;
-            if t0 < 0.0 {
-                t0 = 0.0;
-                s0 = (-c / a).clamp(0.0, 1.0);
-            } else if t0 > 1.0 {
-                t0 = 1.0;
-                s0 = ((b - c) / a).clamp(0.0, 1.0);
-            }
-            s = s0;
-            t = t0;
-        }
+        return (0.0, (f / e).clamp(0.0, 1.0));
     }
-    norm(sub(add(p0, scale(d1, s)), add(q0, scale(d2, t))))
+    let c = dot(d1, r);
+    if e <= 1e-24 {
+        return ((-c / a).clamp(0.0, 1.0), 0.0);
+    }
+    let b = dot(d1, d2);
+    let denom = a * e - b * b;
+    let mut s = if denom > 1e-24 {
+        ((b * f - c * e) / denom).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let mut t = (b * s + f) / e;
+    if t < 0.0 {
+        t = 0.0;
+        s = (-c / a).clamp(0.0, 1.0);
+    } else if t > 1.0 {
+        t = 1.0;
+        s = ((b - c) / a).clamp(0.0, 1.0);
+    }
+    (s, t)
 }
 
-/// Does segment p0–p1 pass through triangle (a, b, c)? (Möller–Trumbore, t in [0, 1].)
-fn segment_hits_triangle(p0: V, p1: V, a: V, b: V, c: V) -> bool {
+/// Distance between segments p0–p1 and q0–q1, with the places (s, t) along each where
+/// they are closest.
+pub fn segment_segment_closest(p0: V, p1: V, q0: V, q1: V) -> (f64, f64, f64) {
+    let (s, t) = segment_segment_at(p0, p1, q0, q1);
+    let (d1, d2) = (sub(p1, p0), sub(q1, q0));
+    (
+        norm(sub(add(p0, scale(d1, s)), add(q0, scale(d2, t)))),
+        s,
+        t,
+    )
+}
+
+/// Distance between segments p0–p1 and q0–q1.
+fn segment_segment(p0: V, p1: V, q0: V, q1: V) -> f64 {
+    segment_segment_closest(p0, p1, q0, q1).0
+}
+
+/// Where segment p0–p1 passes through triangle (a, b, c): the place along the segment,
+/// 0 … 1; None where it does not. (Möller–Trumbore.)
+fn segment_crosses_triangle(p0: V, p1: V, a: V, b: V, c: V) -> Option<f64> {
     let dir = sub(p1, p0);
     let (e1, e2) = (sub(b, a), sub(c, a));
     let h = cross(dir, e2);
     let det = dot(e1, h);
     if det.abs() < 1e-15 {
-        return false;
+        return None;
     }
     let inv = 1.0 / det;
     let s = sub(p0, a);
     let u = inv * dot(s, h);
     if !(0.0..=1.0).contains(&u) {
-        return false;
+        return None;
     }
     let q = cross(s, e1);
     let v = inv * dot(dir, q);
     if v < 0.0 || u + v > 1.0 {
-        return false;
+        return None;
     }
     let t = inv * dot(e2, q);
-    (0.0..=1.0).contains(&t)
+    (0.0..=1.0).contains(&t).then_some(t)
 }
 
 /// Exact distance between a segment and a triangle; 0 where it passes through.
 pub fn segment_triangle(p0: V, p1: V, a: V, b: V, c: V) -> f64 {
-    if segment_hits_triangle(p0, p1, a, b, c) {
+    if segment_crosses_triangle(p0, p1, a, b, c).is_some() {
         return 0.0;
     }
     let mut d = norm(sub(p0, closest_on_triangle(p0, a, b, c)));
@@ -177,6 +189,29 @@ pub fn segment_triangle(p0: V, p1: V, a: V, b: V, c: V) -> f64 {
     d = d.min(segment_segment(p0, p1, a, b));
     d = d.min(segment_segment(p0, p1, b, c));
     d.min(segment_segment(p0, p1, c, a))
+}
+
+/// As `segment_triangle`, with the closest pair: the distance, the place along the
+/// segment (0 … 1) and the point of the triangle. Where several pairs are equally close
+/// (a segment parallel to the triangle) it is one of them.
+pub fn segment_triangle_closest(p0: V, p1: V, a: V, b: V, c: V) -> (f64, f64, V) {
+    if let Some(t) = segment_crosses_triangle(p0, p1, a, b, c) {
+        return (0.0, t, add(p0, scale(sub(p1, p0), t)));
+    }
+    let on = closest_on_triangle(p0, a, b, c);
+    let mut best = (norm(sub(p0, on)), 0.0, on);
+    let on = closest_on_triangle(p1, a, b, c);
+    let d = norm(sub(p1, on));
+    if d < best.0 {
+        best = (d, 1.0, on);
+    }
+    for (q0, q1) in [(a, b), (b, c), (c, a)] {
+        let (d, s, t) = segment_segment_closest(p0, p1, q0, q1);
+        if d < best.0 {
+            best = (d, s, add(q0, scale(sub(q1, q0), t)));
+        }
+    }
+    best
 }
 
 /// Lower bound on the distance from a triangle to the flat-ended cylinder (axis from

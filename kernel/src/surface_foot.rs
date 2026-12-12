@@ -82,8 +82,13 @@
 //! status 3 (no surface, no normal). Without curves every border is "bare" and a point
 //! whose answer could lie on one stays undecided, as before.
 //!
+//! **Whole segments** instead of points (op 32) are answered in `segment.rs`, on the same
+//! prepared part. For them `base` also notes whether the mesh is a closed skin.
+//!
 use crate::nurbs::{Curve, Surface};
 use rayon::prelude::*;
+
+pub mod segment;
 
 type V = [f64; 3];
 
@@ -388,7 +393,22 @@ impl Tree {
 
     /// The item with the smallest `measure` not above `limit`. Nodes whose box is farther
     /// than the best so far are skipped; of two children the closer is searched first.
-    fn nearest(&self, p: V, limit: f64, mut measure: impl FnMut(u32) -> f64) -> Option<(f64, u32)> {
+    fn nearest(&self, p: V, limit: f64, measure: impl FnMut(u32) -> f64) -> Option<(f64, u32)> {
+        self.nearest_by(
+            |low, high| box_distance_squared(p, low, high),
+            limit,
+            measure,
+        )
+    }
+
+    /// As `nearest`, for anything that can say how far (squared, never too much) it is
+    /// from a box.
+    fn nearest_by(
+        &self,
+        apart: impl Fn(V, V) -> f64,
+        limit: f64,
+        mut measure: impl FnMut(u32) -> f64,
+    ) -> Option<(f64, u32)> {
         if self.nodes.is_empty() {
             return None;
         }
@@ -397,10 +417,7 @@ impl Tree {
         // Deep enough: the tree halves its items at every level.
         let mut stack = [(0u32, 0.0_f64); 72];
         let mut top = 1;
-        stack[0] = (
-            0,
-            box_distance_squared(p, self.nodes[0].low, self.nodes[0].high),
-        );
+        stack[0] = (0, apart(self.nodes[0].low, self.nodes[0].high));
         while top > 0 {
             top -= 1;
             let (index, gap) = stack[top];
@@ -419,8 +436,8 @@ impl Tree {
                 continue;
             }
             let (na, nb) = (&self.nodes[node.a as usize], &self.nodes[node.b as usize]);
-            let ga = box_distance_squared(p, na.low, na.high);
-            let gb = box_distance_squared(p, nb.low, nb.high);
+            let ga = apart(na.low, na.high);
+            let gb = apart(nb.low, nb.high);
             let (near, far) = if ga <= gb {
                 ((node.a, ga), (node.b, gb))
             } else {
@@ -434,17 +451,25 @@ impl Tree {
     }
 
     /// Calls `visit` for every item whose box is within `radius` of p.
-    fn within(&self, p: V, radius: f64, mut visit: impl FnMut(u32)) {
+    fn within(&self, p: V, radius: f64, visit: impl FnMut(u32)) {
+        let limit = radius * radius;
+        self.reached(
+            |low, high| box_distance_squared(p, low, high) <= limit,
+            visit,
+        );
+    }
+
+    /// Calls `visit` for every item in a box that `reaches` says could matter.
+    fn reached(&self, reaches: impl Fn(V, V) -> bool, mut visit: impl FnMut(u32)) {
         if self.nodes.is_empty() {
             return;
         }
-        let limit = radius * radius;
         let mut stack = [0u32; 72];
         let mut top = 1;
         while top > 0 {
             top -= 1;
             let node = &self.nodes[stack[top] as usize];
-            if box_distance_squared(p, node.low, node.high) > limit {
+            if !reaches(node.low, node.high) {
                 continue;
             }
             if node.b & LEAF != 0 {
@@ -776,6 +801,9 @@ pub struct FootBase {
     /// Boundary edges of the mesh (seams not counted), and those of them on no curve.
     pub borders: usize,
     pub bare: usize,
+    /// The whole mesh is a closed skin (`segment.rs`): only then can a point be said to
+    /// lie in the part or outside it.
+    pub closed: bool,
 }
 
 /// One answer.
@@ -981,6 +1009,7 @@ pub fn base(job: FootJob) -> Result<FootBase, String> {
         .collect();
     let tree = Tree::build(&boxes);
     drop(boxes);
+    let closed = segment::closed(&corners, &tree, 1e-9 * (1.0 + size));
 
     // Parameters of the corners: probes per surface that has triangles, then every
     // triangle on its own.
@@ -1135,6 +1164,7 @@ pub fn base(job: FootJob) -> Result<FootBase, String> {
         unknown,
         borders,
         bare,
+        closed,
     })
 }
 
@@ -1708,7 +1738,7 @@ pub fn check_reach(reach: f64) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::nurbs::tests::wavy;
     use std::f64::consts::FRAC_1_SQRT_2;
@@ -1716,19 +1746,19 @@ mod tests {
     /// A part put together surface by surface; every surface is meshed on a grid of its
     /// parameters, with its own points.
     #[derive(Default)]
-    struct Part {
-        surfaces: Vec<Surface>,
-        points: Vec<V>,
-        triangles: Vec<[u32; 3]>,
-        faces: Vec<u32>,
-        curves: Vec<Curve>,
+    pub(crate) struct Part {
+        pub(crate) surfaces: Vec<Surface>,
+        pub(crate) points: Vec<V>,
+        pub(crate) triangles: Vec<[u32; 3]>,
+        pub(crate) faces: Vec<u32>,
+        pub(crate) curves: Vec<Curve>,
     }
 
     impl Part {
         /// Meshes `surface` with `nu × nv` cells, two triangles each; a cell stays when
         /// `keep` says so for its middle. Returns how far the triangles stray from the
         /// surface (measured at the middles of triangles and edges, at equal parameters).
-        fn add(
+        pub(crate) fn add(
             &mut self,
             surface: Surface,
             nu: usize,
@@ -1786,7 +1816,7 @@ mod tests {
             stray
         }
 
-        fn base(self, tolerance: f64) -> FootBase {
+        pub(crate) fn base(self, tolerance: f64) -> FootBase {
             base(FootJob {
                 surfaces: self.surfaces,
                 points: self.points,
@@ -1800,7 +1830,7 @@ mod tests {
     }
 
     /// A flat rectangle from `origin`, spanned by `a` (along u) and `b` (along v).
-    fn plane(origin: V, a: V, b: V) -> Surface {
+    pub(crate) fn plane(origin: V, a: V, b: V) -> Surface {
         let add = |p: V, q: V| [p[0] + q[0], p[1] + q[1], p[2] + q[2]];
         Surface::new(
             1,
@@ -1822,7 +1852,7 @@ mod tests {
     }
 
     /// Quarter of a cylinder around z: radius, height; u runs around, v along.
-    fn cylinder(radius: f64, height: f64) -> Surface {
+    pub(crate) fn cylinder(radius: f64, height: f64) -> Surface {
         let r = radius;
         Surface::new(
             2,
@@ -1847,7 +1877,7 @@ mod tests {
 
     /// An eighth of a sphere around the origin: u runs around z, v from the equator to the
     /// pole (where a whole edge of the rectangle is one point).
-    fn sphere(radius: f64) -> Surface {
+    pub(crate) fn sphere(radius: f64) -> Surface {
         let r = radius;
         let w = FRAC_1_SQRT_2;
         let equator = [[r, 0.0, 0.0], [r, r, 0.0], [0.0, r, 0.0]];
@@ -1875,16 +1905,16 @@ mod tests {
     }
 
     /// Numbers in 0 … 1, the same on every run.
-    struct Dice(u64);
+    pub(crate) struct Dice(pub(crate) u64);
     impl Dice {
-        fn next(&mut self) -> f64 {
+        pub(crate) fn next(&mut self) -> f64 {
             self.0 = self
                 .0
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
             (self.0 >> 11) as f64 / (1u64 << 53) as f64
         }
-        fn between(&mut self, low: f64, high: f64) -> f64 {
+        pub(crate) fn between(&mut self, low: f64, high: f64) -> f64 {
             low + (high - low) * self.next()
         }
     }
@@ -2322,7 +2352,7 @@ mod tests {
     }
 
     /// A straight edge from `a` to `b` as a curve.
-    fn line(a: V, b: V) -> Curve {
+    pub(crate) fn line(a: V, b: V) -> Curve {
         Curve::new(1, vec![0.0, 0.0, 1.0, 1.0], &[a, b], &[1.0; 2], [0.0, 1.0]).unwrap()
     }
 

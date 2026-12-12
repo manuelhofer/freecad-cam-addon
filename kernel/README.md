@@ -433,6 +433,72 @@ undecided, 332 too far. Distances agree within 1.2e-14 mm on surfaces and 4.6e-8
 edges. The larger figure is OpenCascade's: at edges `distToShape` is only good to about
 1e-7 mm and sometimes reports the edge point although a surface point is 6e-8 mm closer.
 
+### Whole segments (op 32)
+
+Checking how deep a finishing pass cut into the part asks for the distance between the
+part and every *segment* of the ball centre's path – `shape.distToShape(edge)`, 34 000
+segments, 16 s. Op 32 (`src/surface_foot/segment.rs`) answers that on a part stored with
+op 29 or 31: per segment the smallest distance between any of its points and the part, the
+place t along the segment and the point of the part.
+
+* The foot search gets a third parameter: `|S(u, v) − (A + t (B − A))|²` is minimised over
+  (u, v, t) from every triangle near the segment, and over (curve parameter, t) for every
+  edge curve near it; t stays in 0 … 1. The points found are judged as op 30 judges feet.
+* A path segment usually runs *parallel* to the surface – over a plane, along a cylinder –
+  and then has no single closest pair. Newton's test for "settled" never passes there, so
+  a second one stands in for the distance: the gradient, measured in mm, times the reach
+  R = 2 |AB| + 4 τ stays below what 1e-10 mm of distance is worth, and the Hessian is
+  positive semidefinite to the same measure. As far as second derivatives tell, nothing
+  within R is then lower by more than 1e-10 mm. Behind it stand a search from every
+  triangle that could be as close, and a plain foot search for each end of the segment,
+  which must not come out closer than the answer.
+* Seen from its hollow side a surface is farthest from the place of the segment that is
+  closest to the middle of its curvature: the distance along the segment has a hump and
+  a low point at *each end*. The mesh, whose flat triangles lean a little differently,
+  may lead to the higher one. So every triangle that could hold the closest point of an
+  end is also searched for that end as a point (t fixed), and from its foot on with t
+  free; the same for the edge curves. As a guard that does not depend on these searches,
+  both ends are finally asked as op 30 asks points: where that is sure and closer than
+  the answer, the answer is undecided. (A real part showed it: 34 of 75 718 segments
+  next to outer edges were "sure" up to 1.9e-6 mm too far – the edge was the closest
+  point found, the surface point just inside the edge was lower.)
+* **Sure** (status 0) needs: every search settled; a certain point of the part found; no
+  uncertain point as close; no mesh border without a curve within reach; agreement with
+  the mesh within 2 τ. Two points equally far are no obstacle here – only the distance is
+  asked for. A certain point within 1e-9 mm means the segment touches or pierces the
+  part: distance 0, sure whatever else was found.
+* **Inside** (status 4). A CAD kernel answers 0 for an edge that lies in a solid, so the
+  side is part of the answer: a segment more than 4 τ from the surfaces is on the side of
+  its first point, and that point is in the part when rays from it cross the mesh an odd
+  number of times (two rays in skew directions must agree; one that passes within a hair
+  of a triangle's edge is thrown away). This needs a mesh that is a closed skin – every
+  edge, by the position of its ends, in an even number of triangles; `base` checks that
+  once. On any other mesh every segment that does not touch the part is undecided, and so
+  is one closer than 4 τ that does not touch. Callers whose part is no solid set flags
+  bit 0: then only the distance to the surfaces is asked.
+
+Checked in `cargo test` against values that do not use this search: a plane, a cylinder
+and a sphere (closed forms; among them segments parallel to the plane, along the cylinder,
+chords around its axis and chords on a shell around the sphere – 1500 each, all but one
+sure, agreement below 2e-14 mm); a wavy bicubic surface, plain and rational, with segments
+of an offset path against 65 point answers of op 30 along each segment, drawn tighter by
+the plain foot search (800 segments, all sure, 7e-15 mm); coarse meshes and far or long
+segments against a dull search over (u, v, t) that uses only surface points (354 sure of
+450, 3e-13 mm); over an outer edge, a corner and the rim of a trimmed disc (with curves
+all sure and right, without them undecided); a block and a sphere as closed bodies (inside
+→ status 4, outside → the distance, piercing → 0, the block without its top → undecided);
+a coarsely meshed hollow cylinder next to an outer edge with segments built so that the
+mesh leads to the higher end (1500, all sure, 2e-15 mm; without the searches per end 388
+of them are wrong by up to 6e-5 mm); and segments around an edge, a corner and a rim
+against op 30 itself: no sure answer above the least point answer at 65 places.
+
+Measured 2026-12-12 (12 cores / 24 threads, `segments_timed`): a closed body under the wavy
+surface, 1 449 600 triangles (τ = 0.0017 mm), 35 000 segments of 0.25 mm on a path 3 mm
+above it: 0.26 s (4.5 s on one thread), 34 992 sure, 8 undecided (searches that crept along
+an almost flat valley and ran out of steps). Of that the searches per end are 0.08 s
+(1.3 s) and the guard by op 30 at both ends 0.06 s (1.1 s); counting the ray crossings is
+below 2 %. Noting whether the mesh is closed adds 0.09 s to preparing a million triangles.
+
 ## Extending the kernel
 
 The kernel is built to grow. A new operation is one module in the library, one number

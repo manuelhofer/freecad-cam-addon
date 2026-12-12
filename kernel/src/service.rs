@@ -6,7 +6,8 @@
 //! window that may have changed comes back; a mesh stored for poses (op 11) serves many
 //! pose requests (op 12) without being sent and prepared again (the sector grids are still
 //! built per request – kept, they would take hundreds of MB); the surfaces and the mesh of a part
-//! (op 29) answer foot-point questions (op 30). This is for callers that ask many small
+//! (op 29 or 31) answer foot-point questions (op 30) and the distance of whole segments
+//! (op 32). This is for callers that ask many small
 //! questions in a row, like the free-move check of the addon (`freiwege._abfahren`), where
 //! one sub-step in Python costs 0.2–2.5 ms but one fresh kernel process with the field
 //! sent both ways 3.3 ms.
@@ -351,6 +352,19 @@ impl Server {
                     let feet = surface_foot::run_on(b, &queries, reach);
                     let values: Vec<f64> = feet.iter().flat_map(|f| f.row()).collect();
                     wire::reply_grid(feet.len(), surface_foot::ROW, &values)
+                }
+            },
+            Some(Ok(wire::StateRequest::SegmentsStored {
+                key,
+                segments,
+                reach,
+                solid,
+            })) => match self.surface_sets.get(&key) {
+                None => wire::reply_error("unknown surfaces"),
+                Some(b) => {
+                    let answers = surface_foot::segment::run_on(b, &segments, reach, solid);
+                    let values: Vec<f64> = answers.iter().flat_map(|a| a.row()).collect();
+                    wire::reply_grid(answers.len(), surface_foot::segment::ROW, &values)
                 }
             },
             Some(Err(message)) => wire::reply_error(&message),

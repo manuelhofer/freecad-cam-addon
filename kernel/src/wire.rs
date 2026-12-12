@@ -471,6 +471,38 @@
 //! exact (to the tolerance of the CAD kernel's edges), surface −1, u, v and normal NaN.
 //! Callers that stored with op 29 never get it.
 //!
+//! **op 32 – distance of segments from the stored surfaces** (server mode only,
+//! `src/surface_foot/segment.rs`): per segment the smallest distance between any of its
+//! points and the part stored with op 29 or 31, on the exact surfaces and edges.
+//! flags bit 0: the part is no solid (a shell, single faces) – the side is not asked, see
+//! below. Other bits: 0.
+//! ```text
+//! key        u64
+//! n_segments u64
+//! reach      f64      segments whose mesh distance is above reach + tolerance are "too
+//!                     far" (≥ 0; +inf: none is)
+//! segments   f64 × 6 × n_segments   (from x, y, z, to x, y, z)
+//! ```
+//! Reply: grid `n_segments × 6`, per segment: status, distance, t (where along the segment
+//! it is closest, 0 … 1), x, y, z of the closest point of the part.
+//! Status 0 = sure: the segment is outside the part (or touches it), the distance is
+//! exact to rounding (0 to 1e-9 mm where it touches or pierces); where a whole stretch is
+//! equally far, t and the point are one pair out of many.
+//! Status 1 = undecided – ask the CAD kernel; distance, t and point are the best that was
+//! found (not to be used), or NaN.
+//! Status 2 = too far: the segment is outside, distance +inf, the rest NaN.
+//! Status 4 = inside: the whole segment lies in the part; distance 0 (what a CAD kernel
+//! answers for a solid), t and point NaN.
+//! The side needs a mesh that is a closed skin; on any other mesh every segment that does
+//! not touch the part is undecided. So is a segment closer than 4 tolerances that does not
+//! touch. With flags bit 0 the side is not asked: status 0 is then the distance to the
+//! surfaces, whichever side, status 2 only says "far from the surfaces", status 4 never
+//! comes. A segment shorter than 1e-12 mm is a point (t = 0).
+//! Parts stored with op 29 (no curves) leave every segment undecided whose closest point
+//! lies on an edge or near the border of a surface, as op 30 does for points.
+//! Errors: "unknown surfaces" as for op 30, a coordinate that is not finite, a negative
+//! reach, flags other than bit 0.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -564,6 +596,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_STORE_SURFACES, "store-surfaces"),
     (OP_FOOT_STORED, "surface-foot-stored"),
     (OP_STORE_SURFACES_EDGES, "store-surfaces-edges"),
+    (OP_SEGMENTS_STORED, "segment-distance-stored"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -596,6 +629,7 @@ const OP_SIMPLIFY: u32 = 28;
 const OP_STORE_SURFACES: u32 = 29;
 const OP_FOOT_STORED: u32 = 30;
 const OP_STORE_SURFACES_EDGES: u32 = 31;
+const OP_SEGMENTS_STORED: u32 = 32;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -812,7 +846,8 @@ impl Request {
             | OP_CAPSULES_STORED
             | OP_STORE_SURFACES
             | OP_STORE_SURFACES_EDGES
-            | OP_FOOT_STORED => Err("this operation needs the server mode (--serve)".into()),
+            | OP_FOOT_STORED
+            | OP_SEGMENTS_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -1459,6 +1494,13 @@ pub enum StateRequest {
         queries: Vec<[f64; 3]>,
         reach: f64,
     },
+    SegmentsStored {
+        key: u64,
+        segments: Vec<[f64; 6]>,
+        reach: f64,
+        /// The part is a solid: a segment in it is "inside".
+        solid: bool,
+    },
 }
 
 impl StateRequest {
@@ -1479,12 +1521,13 @@ impl StateRequest {
             OP_STORE_SURFACES,
             OP_STORE_SURFACES_EDGES,
             OP_FOOT_STORED,
+            OP_SEGMENTS_STORED,
         ];
         if !state.contains(&op) {
             return None;
         }
         let _threads = r.u32().ok()?;
-        let _flags = r.u32().ok()?;
+        let flags = r.u32().ok()?;
         let _reserved = r.u32().ok()?;
         Some(match op {
             OP_STORE_FIELD => parse_store_field(&mut r),
@@ -1506,6 +1549,7 @@ impl StateRequest {
             OP_STORE_SURFACES => parse_store_surfaces(&mut r),
             OP_STORE_SURFACES_EDGES => parse_store_surfaces_edges(&mut r),
             OP_FOOT_STORED => parse_foot_stored(&mut r),
+            OP_SEGMENTS_STORED => parse_segments_stored(&mut r, flags),
             _ => parse_capsules_stored(&mut r),
         })
     }
@@ -1658,6 +1702,26 @@ fn parse_foot_stored(r: &mut Reader) -> Result<StateRequest, String> {
         key,
         queries,
         reach,
+    })
+}
+
+fn parse_segments_stored(r: &mut Reader, flags: u32) -> Result<StateRequest, String> {
+    if flags > 1 {
+        return Err(format!("unknown flags {flags} for the segment distance"));
+    }
+    let key = r.u64()?;
+    let n_segments = r.count()?;
+    let reach = r.f64()?;
+    let segments = r.f64_arrays::<6>(n_segments)?;
+    surface_foot::check_reach(reach)?;
+    if segments.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("a segment is not finite".into());
+    }
+    Ok(StateRequest::SegmentsStored {
+        key,
+        segments,
+        reach,
+        solid: flags & 1 == 0,
     })
 }
 

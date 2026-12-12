@@ -2380,6 +2380,65 @@ if kennt(30):
 else:
     print("Rechnung 30: der geprüfte Kern kennt sie nicht (oder ist aus) – OpenCascade rechnet")
 
+# Rechnung 32: kleinster Abstand ganzer Strecken zum Teil – jede sichere Antwort gegen OpenCascade.
+if kennt(32):
+    from camaddon import simultan_abtrag as sa_f
+
+    zufall_f32 = np.random.default_rng(32)
+    anfang_f = zufall_f32.uniform((-5, -5, -5), (35, 25, 22), (1500, 3))
+    ende_f = anfang_f + zufall_f32.normal(0.0, 1.5, (1500, 3))
+    ende_f[:50] = anfang_f[:50]  # zum Punkt entartet
+    # ganz im Teil (der Quader 30 × 20 × 10 unter der Kugel)
+    anfang_f[50:150] = zufall_f32.uniform((5, 5, 3), (25, 15, 6), (100, 3))
+    ende_f[50:150] = anfang_f[50:150] + zufall_f32.uniform(-1, 1, (100, 3))
+    strecken_f = np.hstack((anfang_f, ende_f))
+    werte_s = kern.streckenabstaende(schluessel_f, strecken_f)
+    if vom_kern(32, "Streckenabstände", werte_s):
+        # Am Vollkörper gemessen: Im Teil meldet OpenCascade dort 0 – an einem Verbund, der den
+        # Körper nur enthält (wie koerper_f nach dem Vereinigen), dagegen den Abstand zur Haut.
+        voll_f = koerper_f.Solids[0]
+        occ_s = np.array([sa_f._abstand_occ(voll_f, s[:3], s[3:]) for s in strecken_f])
+        zustand_s = werte_s[:, 0]
+        sicher_s = zustand_s == kern.STRECKE_SICHER
+        innen_s = zustand_s == kern.STRECKE_IM_TEIL
+        offen_s = int(np.count_nonzero(zustand_s == kern.STRECKE_UNENTSCHIEDEN))
+        pruefe(sicher_s.sum() > 900, f"Strecken: nur {int(sicher_s.sum())} von 1500 sicher")
+        groesste_s = float(np.abs(werte_s[sicher_s, 1] - occ_s[sicher_s]).max())
+        pruefe(groesste_s < 1e-6, f"Strecken: Abstand weicht um {groesste_s} mm von OpenCascade ab")
+        pruefe(
+            float(occ_s[innen_s].max(initial=0.0)) < 1e-9,
+            "Strecken: „im Teil“, aber OpenCascade misst einen Abstand",
+        )
+        pruefe(
+            innen_s[50:150].sum() > 80,
+            f"Strecken: nur {int(innen_s[50:150].sum())} von 100 inneren als „im Teil“ erkannt",
+        )
+        pruefe(
+            not np.any((occ_s < 1e-9) & sicher_s & (werte_s[:, 1] > 1e-6)),
+            "Strecken: OpenCascade misst 0 (im Teil oder Schnitt), der Kern einen sicheren Abstand",
+        )
+        # Gegen die eigenen Punktantworten: Kein sicherer Streckenabstand darf größer sein als der
+        # sichere Abstand eines Punkts der Strecke (so fiel am Freiformteil ein Fehler an den
+        # Außenkanten auf, 2026-12-12).
+        stellen_s = np.linspace(0.0, 1.0, 33)
+        orte_s = (
+            anfang_f[:, None, :] + stellen_s[None, :, None] * (ende_f - anfang_f)[:, None, :]
+        ).reshape(-1, 3)
+        punkt_s = kern.fusspunkte(schluessel_f, orte_s)
+        genau_s = (punkt_s[:, 0] == kern.FUSS_SICHER) | (punkt_s[:, 0] == kern.FUSS_KANTE)
+        kleinste_s = np.where(genau_s, punkt_s[:, 1], np.inf).reshape(-1, 33).min(axis=1)
+        zu_gross_s = sicher_s & (werte_s[:, 1] > kleinste_s + 1e-9)
+        pruefe(
+            not zu_gross_s.any(),
+            f"Strecken: {int(zu_gross_s.sum())} sichere Abstände größer als ein Punkt der Strecke",
+        )
+        print(
+            f"Rechnung 32: {int(sicher_s.sum())} von 1500 Strecken sicher, {int(innen_s.sum())} im "
+            f"Teil, {offen_s} unentschieden; größte Abweichung gegen OpenCascade {groesste_s:.1e} mm"
+        )
+else:
+    print("Rechnung 32: der geprüfte Kern kennt sie nicht (oder ist aus) – OpenCascade rechnet")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

@@ -378,6 +378,51 @@ int32_t cam_kernel_surface_foot(const uint64_t *shapes, size_t n_surfaces,
                                 const double *queries, size_t n_queries, double reach,
                                 double *out, uint32_t threads);
 
+/* Distance of whole segments from the exact surfaces and edges of a part: per segment the
+ * smallest distance between any of its points and the part - or "undecided", or "inside".
+ * Prepares the part and answers in one call; callers that ask often use the program's
+ * server mode (ops 29 or 31, then 32), which keeps the prepared part.
+ *
+ * shapes, numbers, points, triangles, faces, tolerance
+ *              the surfaces and the mesh, as for cam_kernel_surface_foot
+ * curve_shapes 2 * n_curves counts - per edge curve: degree, poles (n). Non-periodic
+ *              B-spline curves only. n_curves may be 0: segments whose closest point lies
+ *              on an edge or near the border of a surface are then undecided.
+ * curve_numbers n_curve_numbers doubles - per curve, one after the other: the range of
+ *              the parameter in use (from, to); the knots (n + degree + 1, written out);
+ *              the poles (x, y, z); the weights
+ * segments     6 * n_segments doubles (from x, y, z, to x, y, z). A segment shorter than
+ *              1e-12 is a point.
+ * reach        segments whose mesh distance is above reach + tolerance are "too far"
+ *              (>= 0, may be infinite)
+ * solid        not 0: the part is a solid. A segment in it is "inside" (distance 0, as a
+ *              CAD kernel answers); the mesh must then be a closed skin, or every segment
+ *              that does not touch the part is undecided.
+ *              0: the part is a shell or single faces - only the distance to the surfaces
+ *              is asked, whichever side.
+ * out          6 * n_segments doubles, per segment: status, distance, t (where along the
+ *              segment it is closest, 0 ... 1), x, y, z of the closest point of the part.
+ *              status 0 (sure): outside or touching; the distance is exact to rounding
+ *              (0 to 1e-9 where the segment touches or pierces the part).
+ *              status 1 (undecided): ask the CAD kernel; the numbers are the best that
+ *              was found, or NaN.
+ *              status 2 (too far): distance +inf, the rest NaN.
+ *              status 4 (inside): distance 0, t and point NaN.
+ * threads      worker count, 0 for all cores
+ *
+ * CAM_KERNEL_BAD_ARGUMENT as for cam_kernel_surface_foot, and for a curve that is not
+ * sound or a segment that is not finite. */
+int32_t cam_kernel_segment_distance(const uint64_t *shapes, size_t n_surfaces,
+                                    const double *numbers, size_t n_numbers,
+                                    const uint64_t *curve_shapes, size_t n_curves,
+                                    const double *curve_numbers, size_t n_curve_numbers,
+                                    const double *points, size_t n_points,
+                                    const uint32_t *triangles, const uint32_t *faces,
+                                    size_t n_triangles, double tolerance,
+                                    const double *segments, size_t n_segments,
+                                    double reach, int32_t solid, double *out,
+                                    uint32_t threads);
+
 #ifdef __cplusplus
 }
 #endif

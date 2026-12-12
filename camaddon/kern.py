@@ -55,6 +55,7 @@ _OP_VEREINFACHEN = 28
 _OP_FLAECHEN_ABLEGEN = 29
 _OP_FUSSPUNKTE = 30
 _OP_FLAECHEN_KANTEN_ABLEGEN = 31
+_OP_STRECKENABSTAND = 32
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1108,22 +1109,60 @@ def fusspunkte(schluessel, punkte, reichweite=np.inf):
         struct.pack("<2Qd", schluessel, len(punkte), float(reichweite)),
         punkte,
     )
+    return _am_abgelegten_teil(schluessel, teile, frage_teile, _OP_FUSSPUNKTE, (len(punkte), 11))
+
+
+def _am_abgelegten_teil(schluessel, teile, frage_teile, rechnung, gestalt):
+    """Stellt `frage_teile` am abgelegten Teil `schluessel` und gibt das Antwortfeld zurück, wenn
+    es die `gestalt` hat. Hat der Kern das Teil nicht (mehr), wird es mit `teile` abgelegt und
+    einmal neu gefragt. None, wenn es nicht ging."""
+    dauer = _dauer_fuer(rechnung)
     for _versuch in range(2):
+        if dauer is None:
+            return None
         if schluessel not in _flaechen_abgelegt:
             if _antwort_feld(dauer.rufen_teile(teile)) is None:
                 return None
             _flaechen_abgelegt.append(schluessel)
             del _flaechen_abgelegt[:-2]
         werte = _antwort_feld(dauer.rufen_teile(frage_teile))
-        if werte is not None and werte.shape == (len(punkte), 11):
+        if werte is not None and werte.shape == gestalt:
             return werte
         # „unknown surfaces“: der Kern hat sie nicht mehr (oder ist neu) – noch einmal ablegen.
         if schluessel in _flaechen_abgelegt:
             _flaechen_abgelegt.remove(schluessel)
-        dauer = _dauer_fuer(_OP_FUSSPUNKTE)
-        if dauer is None:
-            return None
+        dauer = _dauer_fuer(rechnung)
     return None
+
+
+STRECKE_SICHER, STRECKE_UNENTSCHIEDEN, STRECKE_ZU_WEIT, STRECKE_IM_TEIL = 0, 1, 2, 4
+
+
+def streckenabstaende(schluessel, strecken, reichweite=np.inf):
+    """Je Strecke (a, b) ihr kleinster Abstand zum Teil auf seinen genauen Flächen und Kanten
+    (Rechnung 32), am Teil aus flaechen_ablegen(): Feld (k, 6) – Zustand, Abstand, Stelle t auf
+    der Strecke (0 … 1), Fußpunkt (3). Genau sind STRECKE_SICHER und STRECKE_IM_TEIL (die Strecke
+    liegt im Vollkörper: Abstand 0, wie OpenCascades `distToShape`); STRECKE_UNENTSCHIEDEN fragt
+    der Aufrufer bei OpenCascade nach, STRECKE_ZU_WEIT heißt weiter weg als `reichweite`. None,
+    wenn es nicht ging (kein Kern, einer ohne Rechnung 32) – dann rechnet der Aufrufer wie
+    bisher."""
+    teile = _flaechen_teile.get(schluessel)
+    if teile is None or _dauer_fuer(_OP_STRECKENABSTAND) is None:
+        return None
+    strecken = np.ascontiguousarray(np.asarray(strecken, float).reshape(-1, 6), dtype="<f8")
+    if not np.isfinite(strecken).all() or not reichweite >= 0:
+        return None
+    if not len(strecken):
+        return np.zeros((0, 6))
+    frage_teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_STRECKENABSTAND, 0, 0, 0),
+        struct.pack("<2Qd", schluessel, len(strecken), float(reichweite)),
+        strecken,
+    )
+    return _am_abgelegten_teil(
+        schluessel, teile, frage_teile, _OP_STRECKENABSTAND, (len(strecken), 6)
+    )
 
 
 def hoehenlinien(feld, xs, ys, niveau, sperre=None):

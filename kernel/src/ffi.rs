@@ -1568,3 +1568,138 @@ pub unsafe extern "C" fn cam_kernel_surface_foot(
         Err(_) => CAM_KERNEL_INTERNAL,
     }
 }
+
+/// Distance of whole segments from the exact surfaces and edges of a part
+/// (`surface_foot/segment.rs`): per segment the smallest distance between any of its
+/// points and the part – or "undecided", or "inside". Prepares the part and answers in one
+/// call; callers that ask often use the program's server mode (ops 29 or 31, then 32),
+/// which keeps the prepared part.
+///
+/// * `shapes`, `numbers`, `points`, `triangles`, `faces`, `tolerance`: the surfaces and
+///   the mesh, as for `cam_kernel_surface_foot`
+/// * `curve_shapes`: `2 * n_curves` counts – per edge curve degree and poles;
+///   `curve_numbers`: `n_curve_numbers` doubles – per curve the range in use (from, to),
+///   the knots, the poles (x, y, z), the weights. `n_curves` may be 0: segments whose
+///   closest point lies on an edge are then undecided
+/// * `segments`: `6 * n_segments` doubles (from x, y, z, to x, y, z); `reach`: farther
+///   segments are "too far"
+/// * `solid`: not 0 – the part is a solid: a segment in it is "inside", and the mesh must
+///   be a closed skin for any answer but "touches"; 0 – only the distance to the surfaces
+/// * `out`: `6 * n_segments` doubles – status (0 sure, 1 undecided, 2 too far, 4 inside),
+///   distance, t along the segment, x, y, z of the closest point of the part
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_segment_distance(
+    shapes: *const u64,
+    n_surfaces: usize,
+    numbers: *const f64,
+    n_numbers: usize,
+    curve_shapes: *const u64,
+    n_curves: usize,
+    curve_numbers: *const f64,
+    n_curve_numbers: usize,
+    points: *const f64,
+    n_points: usize,
+    triangles: *const u32,
+    faces: *const u32,
+    n_triangles: usize,
+    tolerance: f64,
+    segments: *const f64,
+    n_segments: usize,
+    reach: f64,
+    solid: i32,
+    out: *mut f64,
+    threads: u32,
+) -> i32 {
+    let (
+        Some(shape_count),
+        Some(curve_count),
+        Some(point_count),
+        Some(corner_count),
+        Some(segment_count),
+    ) = (
+        n_surfaces.checked_mul(4),
+        n_curves.checked_mul(2),
+        n_points.checked_mul(3),
+        n_triangles.checked_mul(3),
+        n_segments.checked_mul(6),
+    )
+    else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    if (n_surfaces > 0 && shapes.is_null())
+        || (n_numbers > 0 && numbers.is_null())
+        || (n_curves > 0 && curve_shapes.is_null())
+        || (n_curve_numbers > 0 && curve_numbers.is_null())
+        || (n_points > 0 && points.is_null())
+        || (n_triangles > 0 && (triangles.is_null() || faces.is_null()))
+        || (n_segments > 0 && (segments.is_null() || out.is_null()))
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    crate::service::threads(threads);
+    let result = std::panic::catch_unwind(|| {
+        // An empty list may come with any pointer; never build a slice from it.
+        unsafe fn list<'a, T>(p: *const T, count: usize) -> &'a [T] {
+            if count == 0 {
+                &[]
+            } else {
+                std::slice::from_raw_parts(p, count)
+            }
+        }
+        let shapes: Vec<[u64; 4]> = list(shapes, shape_count)
+            .chunks_exact(4)
+            .map(|c| [c[0], c[1], c[2], c[3]])
+            .collect();
+        let curve_shapes: Vec<[u64; 2]> = list(curve_shapes, curve_count)
+            .chunks_exact(2)
+            .map(|c| [c[0], c[1]])
+            .collect();
+        let job = FootJob {
+            surfaces: nurbs::unpack(&shapes, list(numbers, n_numbers)).map_err(|_| ())?,
+            points: list(points, point_count)
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
+            triangles: list(triangles, corner_count)
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
+            faces: list(faces, n_triangles).to_vec(),
+            tolerance,
+            curves: nurbs::unpack_curves(&curve_shapes, list(curve_numbers, n_curve_numbers))
+                .map_err(|_| ())?,
+        };
+        let segments: Vec<[f64; 6]> = list(segments, segment_count)
+            .chunks_exact(6)
+            .map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]])
+            .collect();
+        if segments.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        surface_foot::check_reach(reach).map_err(|_| ())?;
+        let base = surface_foot::base(job).map_err(|_| ())?;
+        Ok(surface_foot::segment::run_on(
+            &base,
+            &segments,
+            reach,
+            solid != 0,
+        ))
+    });
+    match result {
+        Ok(Ok(answers)) => {
+            if n_segments > 0 {
+                let row = surface_foot::segment::ROW;
+                let out = std::slice::from_raw_parts_mut(out, n_segments * row);
+                for (slot, answer) in out.chunks_exact_mut(row).zip(&answers) {
+                    slot.copy_from_slice(&answer.row());
+                }
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
