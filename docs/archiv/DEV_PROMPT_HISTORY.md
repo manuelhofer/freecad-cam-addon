@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-19 Postprozessor: kein Hinweis „Drehzahl begrenzt“ für einen Messstopp (0.451.2)
+
+- Rest aus P-2026-12-12-14: Ein Messstopp-Abschnitt über der Höchstdrehzahl der Maschine bekam den Hinweis „S … liegt über der Höchstdrehzahl … Vorschübe auf 75 %“, obwohl er die Spindel gar nicht einschaltet. Jetzt nicht mehr; die Bearbeitung davor und danach behält ihren Hinweis.
+- Bewusst nicht geändert: Ein Messstopp als erster Abschnitt oder mit anderer Werkzeugnummer wechselt weiter das Werkzeug ein – so fährt sein „G0 Z…“ immer mit einer eingeschalteten Werkzeuglänge; ohne Wechsel stünde die Fahrt zum Halt ohne Längenkorrektur im Programm.
+- Neue Prüfung in `tests/test_postprozessor.py` (mit dem alten Postprozessor rot). Geprüft im Wochen-Build 27.1 dev: test_postprozessor, test_messen – grün. Nicht geprüft: Szenarien, an keiner Maschine gefahren.
+
 ## P-2026-12-12-17 Simultan-Vergleich: das feine Netz des Teils nur einmal je Feinheit (0.451.1)
 
 - Manuel, 2026-12-12: Die Rechenzeit der Freiform-Planung ist zu groß. Gemessen (cProfile, Hauptprozess mit Nebenrechnern, `~/freecad_cam/wip/freiform_zeit/`): von 108 s Rechenzeit 30 s Vernetzen in OpenCascade (`tessellate`, sieben Netze), 42 s Warten auf die Nebenrechner, die OpenCascade nach Abständen fragen (Normalen 16,5 s, Kugelschnitt 15,6 s, Kollision 9,2 s), 10 s Randzüge (`schlicht_rand`, `isInside`/`distToShape`), 6 s Kern, Rest eigenes Python. In einem Prozess: 322 s, davon `distToShape` 124 s (246 571 Aufrufe) und `tessellate` 98 s.

@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.451.1 auf `main` (P-2026-12-12-17; Rechenkern mit 28 Rechnungen liegt bei).
+- **Version:** 0.451.2 auf `main` (P-2026-12-12-19; Rechenkern mit 28 Rechnungen liegt bei).
 - **Voller Lauf am 12.12. auf f4fcf40b** (Wochen-Build 27.1 dev vom 09.12.): 168 Prüfdateien grün, dazu
   `test_simultan_gesamt` und `test_simultan_folge` ohne Kern grün. Szenarien der Oberfläche liefen nur einzeln zu den
   geänderten Fenstern; die stabile Version 26.3 und Windows sind nicht gelaufen.

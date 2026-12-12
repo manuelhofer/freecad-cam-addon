@@ -2769,6 +2769,7 @@ def programm(
             info.drehzahl_max > 0
             and drehzahl_ab > info.drehzahl_max + 0.5
             and (antrieb or not info.drehmaschine)
+            and not abschnitt.messstopp  # er schaltet die Spindel nicht ein: nichts zu begrenzen
         ):
             # Über der Höchstdrehzahl: S auf sie, die Vorschübe im selben Maß (fz bleibt).
             faktor = info.drehzahl_max / drehzahl_ab

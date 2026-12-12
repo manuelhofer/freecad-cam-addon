@@ -1421,6 +1421,7 @@ pruefe(
     f"Drehmaschine nach dem Halt: {nach[halt:halt + 8]}",
 )
 
+
 # „Kühlung aus“ im Messstopp nur einmal (P-2026-12-12-11): Die Bearbeitung davor schaltet ihre
 # Kühlung am Ende selbst aus – das rohe M9 der Messstopp-Zeilen stand danach noch einmal da
 # („M9 / … / M5 / M9 / M0“), und im echten Job (der Messstopp trägt die Kühlart seines Werkzeugs)
@@ -1545,6 +1546,7 @@ for flag in (False, True):
     )
     pruefe(vor is not None and vor.count("M9") == 1, f"Drehmaschine {flag}, nie an: {vor}")
 
+
 # Der Messstopp schaltet die Spindel nicht ein (P-2026-12-12-14): Mit anderer Drehzahl als die
 # Bearbeitung davor stand „M5 / M3 S900“ vor der Fahrt zum Halt, nach einem Messstopp und als
 # erster Abschnitt „M3 S2000“ – eine laufende Spindel auf dem Weg zum Messen. Je Steuerung: vor
@@ -1590,9 +1592,7 @@ for kennung in sorted(pp.STEUERUNGEN):
             )
             letzte = [x for x in vor if spindel_ein(x) or x == aus_s]
             pruefe(letzte and letzte[-1] == aus_s, f"{text_k}: aus vor dem Halt: {vor[-8:]}")
-            pruefe(
-                vor.count(aus_s) >= halte, f"{text_k}: je Halt ein Aus: {vor.count(aus_s)}"
-            )
+            pruefe(vor.count(aus_s) >= halte, f"{text_k}: je Halt ein Aus: {vor.count(aus_s)}")
             pruefe(any(spindel_ein(x) for x in nach), f"{text_k}: danach wieder ein: {nach[:10]}")
 # Drehmaschine mit angetriebenem Werkzeug (Siemens): kein „M3=3 S3=…“ aus dem Messstopp, auch
 # nicht mit anderer Drehzahl und nach einem Messstopp; das Aus ist immer das des Antriebs
@@ -1619,6 +1619,13 @@ for fall, folge_k in (
         f"Drehmaschine {fall}: Antrieb aus je Halt: {vor[-10:]}",
     )
     pruefe("M3=3 S3=3000" in nach, f"Drehmaschine {fall}: danach wieder ein: {nach[:8]}")
+
+# Ein Messstopp über der Höchstdrehzahl der Maschine: kein Hinweis „Drehzahl begrenzt“ für ihn –
+# er schaltet die Spindel nicht ein (P-2026-12-12-19); die Bearbeitung behält ihren Hinweis.
+traege = dataclasses.replace(fraese, drehzahl_max=1500.0)
+p_k = pp.programm([tasche, stopp_s(2000.0), tasche], pp.steuerung("siemens"), traege, "K")
+begrenzt = [h for h in p_k.hinweise if "Messstopp" in h and "1500" in h]
+pruefe(not begrenzt, f"Messstopp: Hinweis Drehzahl begrenzt: {begrenzt}")
 
 # --- Keine Dopplungen (P-2026-10-04-15): derselbe Eilgang zweimal hintereinander und „M5“ nach
 # „M5“ am Ende schreibt er nur einmal; zwei gleiche G1 bleiben (nicht angefasst).
