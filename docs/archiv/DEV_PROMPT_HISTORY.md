@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-10 Rechenkern mit Rechnung 27 ausgeliefert (0.450.0)
+
+- Programme für Linux und Windows aus dem GitHub-Lauf 48914077331 (Commit 10239cb3); beide nennen 27 Rechnungen (Windows unter wine).
+- Geprüft im Wochen-Build 27.1 dev mit den beiliegenden Programmen: test_kern, test_goldene_bahnen, test_schruppen3d (23 s; am Abend des 11.12. noch 54 s), test_raeumen, test_testteil – grün.
+
 ## P-2026-12-12-09 Räumen: Aufweiten ohne FFT, Grenzfragen ohne Umweg, Rechnung 27 (Abstand zur Grenze quer zu den Linien)
 
 - Fortsetzung von P-2026-12-12-04. Zuerst neu gemessen (cProfile, acht Prüfdateien; Tabelle im Rechenkern-Plan): die größten eigenen Posten am 3D-Schruppen waren die FFT-Faltung beim Aufweiten der Masken (7,7 s im Profil), `ringgrenze._quer` und das Warten auf den Kern; am 3D-Schlichten `_vereinfacht3d` und die Satzzeiten; bei 4-Achs und Simultan fast nur noch Kern und OpenCascade.
