@@ -34,6 +34,7 @@ from .sprache import tr
 RASTER = 0.1  # mm, zusätzlich im Test mit halbem Raster geprüft
 NETZ = 0.001  # mm, unabhängig von der Vernetzung der Bahn
 HOEHEN_MERKEN = 3  # so viele Soll-Höhenfelder bleiben gemerkt (Teil, Flächen, Raster)
+_netz_gemerkt = {}  # (Kennung des Teils, Flächen) -> (Toleranz, Netz, Auswahl, Dreiecke) – eins
 _hoehen_gemerkt = {}
 SEHNENFEHLER = 0.001  # mm, nur für konservative Zusammenfassung der Prüfkapseln
 # Ab so vielen Zellen rechnet deckung() im Rechenkern. Bis 0.447.0 ab 500 (aus der Zeit des
@@ -356,17 +357,29 @@ class Pruefstand:
         self.fortschritt = fortschritt
         # Eine sehr dünne Randzelle kann bei grober Vernetzung eine falsche Normale
         # erhalten. Feinere Vernetzung muss sie auflösen; nie eine Zelle still verwerfen.
-        for toleranz in (NETZ, NETZ / 2, NETZ / 4):
-            fnetz = vf.vernetze(form, toleranz)
-            gewaehlt = np.isin(fnetz.flaeche, vf.nummern(list(operation.Flaechen)))
-            self.dreiecke = fnetz.netz.punkte[fnetz.netz.dreiecke[gewaehlt]]
-            n = np.cross(
-                self.dreiecke[:, 1] - self.dreiecke[:, 0], self.dreiecke[:, 2] - self.dreiecke[:, 0]
-            )
-            if len(n) and not np.any(np.abs(n[:, 2]) < 0.05 * np.linalg.norm(n, axis=1)):
-                break
+        # Welche Feinheit das Teil braucht, hängt nur an Teil und Flächen – gemerkt mit dem Netz:
+        # Der Vergleich legt je Werkzeug und Raster einen Prüfstand an, und vf.vernetze hatte das
+        # feine Netz bis dahin oft schon wieder losgelassen (am Freiformbeispiel vier Netze zu je
+        # 7,5 s statt zwei, 2026-12-12).
+        wahl = (vf.kennung(form), tuple(sorted(vf.nummern(list(operation.Flaechen)))))
+        gemerkt = _netz_gemerkt.get(wahl)
+        if gemerkt is not None:
+            toleranz, fnetz, gewaehlt, self.dreiecke = gemerkt
         else:
-            raise ValueError(tr("s5p.fehler.abtragform"))
+            for toleranz in (NETZ, NETZ / 2, NETZ / 4):
+                fnetz = vf.vernetze(form, toleranz)
+                gewaehlt = np.isin(fnetz.flaeche, vf.nummern(list(operation.Flaechen)))
+                self.dreiecke = fnetz.netz.punkte[fnetz.netz.dreiecke[gewaehlt]]
+                n = np.cross(
+                    self.dreiecke[:, 1] - self.dreiecke[:, 0],
+                    self.dreiecke[:, 2] - self.dreiecke[:, 0],
+                )
+                if len(n) and not np.any(np.abs(n[:, 2]) < 0.05 * np.linalg.norm(n, axis=1)):
+                    break
+            else:
+                raise ValueError(tr("s5p.fehler.abtragform"))
+            _netz_gemerkt.clear()  # eins: das feine Netz ist groß
+            _netz_gemerkt[wahl] = (toleranz, fnetz, gewaehlt, self.dreiecke)
         self.unsicherheit = toleranz
         # Soll und Maske sind teuer (am Freiformbeispiel je 2–5 s) und hängen nur an Netz, Flächen
         # und Raster – gemerkt für den nächsten Vergleich desselben Teils.

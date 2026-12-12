@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-17 Simultan-Vergleich: das feine Netz des Teils nur einmal je Feinheit (0.451.1)
+
+- Manuel, 2026-12-12: Die Rechenzeit der Freiform-Planung ist zu groß. Gemessen (cProfile, Hauptprozess mit Nebenrechnern, `~/freecad_cam/wip/freiform_zeit/`): von 108 s Rechenzeit 30 s Vernetzen in OpenCascade (`tessellate`, sieben Netze), 42 s Warten auf die Nebenrechner, die OpenCascade nach Abständen fragen (Normalen 16,5 s, Kugelschnitt 15,6 s, Kollision 9,2 s), 10 s Randzüge (`schlicht_rand`, `isInside`/`distToShape`), 6 s Kern, Rest eigenes Python. In einem Prozess: 322 s, davon `distToShape` 124 s (246 571 Aufrufe) und `tessellate` 98 s.
+- Erster Posten: `simultan_abtrag.Pruefstand` sucht die Feinheit des Netzes (0,001 → 0,0005 mm) bei jedem Anlegen neu, und `vierachs_flaechen.vernetze` (merkt drei Netze) hatte die feinen bis zum zweiten Prüfstand wieder losgelassen – vier Netze zu je 7,5 s statt zwei. Jetzt merkt sich der Prüfstand je Teil und Flächen die gewählte Feinheit samt Netz (eins).
+- Rechenzeit der Freiform-Planung mit Kern: 108 s (unter dem Profiler; ohne 116–118 s am Morgen) → 96 s. Ergebnis unverändert: Kuppel ohne Kern streng gegen die Referenz grün.
+- Geprüft im Wochen-Build 27.1 dev: test_simultan_planung an der Freiform mit Kern, an der Kuppel mit und ohne Kern – grün. Nicht geprüft: Szenarien, das Fenster „Bahnen vergleichen“.
+- Nächste Posten stehen im Rechenkern-Plan, Abschnitt 7 (Abstandsfragen an die genaue Fläche in den Kern).
+
 ## P-2026-12-12-15 Freiform-Simultan: Referenzen nachgezogen, Prüfung mit Kern mit einem Promille Spiel
 
 - Anlass: `SIMULTAN_TEST_FORM=freiform` war rot – 41305 statt 41322 Punkte, Fahrzeit 322,1 statt 317,9 s (+1,3 %), Rest 0,014077 statt 0,014079 mm.

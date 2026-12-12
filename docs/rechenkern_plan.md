@@ -232,7 +232,28 @@ bisher nur die Kuppel (Tabelle unten, 23 s: gut ein Drittel OpenCascade – `dis
 5. **Ausliefern** nach Abschnitt 5, mittlere Versionsstelle.
 
 Nicht Teil davon: die Bahn selbst ändern (Strategie, Punktzahl, Fahrzeit) – nur dieselbe Bahn schneller.
-Ergebnisse der Messung und die Posten stehen im Nachtrag, der hierunter folgt, sobald gemessen ist.
+
+*Gemessen 2026-12-12* (Freiform, mit Kern, Hauptprozess unter cProfile; `vorher_echt.prof`): 108 s Rechenzeit.
+
+| Posten | s | wem es gehört | was damit geschieht |
+|---|---|---|---|
+| Vernetzen (`tessellate`, 7 Netze, vier davon je 7,5 s im `Pruefstand`) | 30 | OpenCascade | erledigt zur Hälfte (P-2026-12-12-17: Netz gemerkt, 108 → 96 s); die zwei verbleibenden feinen Netze (0,001 und 0,0005 mm) bleiben |
+| Normalen an den Kugelspitzen (`angestellt._normale`, 205 056 × `distToShape`, in den Nebenrechnern) | 16,5 | OpenCascade | Kandidat: Fußpunkt auf der genauen Fläche im Kern |
+| Kugelschnitt (`simultan_abtrag.einschnitt_stueck`, 34 473 × `distToShape` Strecke–Teil) | 15,6 | OpenCascade | Kandidat: derselbe Fußpunkt, für Strecken |
+| Kollision (`kollision._stelle`, in den Nebenrechnern) | 9,2 | Python + Kern + OpenCascade (`rechne_genau` 1503 ×) | Python-Schleife je Stellung als Sammelfrage |
+| Randzüge (`schlicht_rand._zuege_rechnen`, 5537 × `isInside` + `distToShape`) | 10,2 | OpenCascade | Kandidat: Fußpunkt; `isInside` über das Netz mit Sicherheitsabstand |
+| Warten auf den Kern (Abtrag, Deckung, Kapseln) | 6 | Kern | bündeln, wo viele kleine Fragen (1274 Aufrufe) |
+| Rest (Programm, Fahrzeit, Freiwege, 3D-Schlichten) | ~20 | Python | einzeln unter 5 s |
+
+*Warum das Netz für die Abstände nicht reicht:* Der Kugelschnitt misst auf 0,00025 mm, die Bahn liegt überall
+auf Berührung – fast jede Strecke liegt innerhalb der Netzgenauigkeit am kleinsten Abstand; eine Schranke aus dem
+Netz sortiert also fast nichts aus. Es braucht den Abstand zur genauen Fläche. Weg dahin (**Rechnung 29,
+Fußpunkt**): die Flächen als NURBS an den Kern geben (`face.toNurbs()`: Pole, Gewichte, Knoten), der Kern
+sucht den Fußpunkt mit Newton, gestartet am nächsten Netzdreieck; er antwortet nur, wo der Fußpunkt im Inneren
+einer Fläche liegt und zum Netzabstand passt, sonst „unentschieden“ → OpenCascade für diesen einen Punkt. Das
+weicht Grundsatz 7 auf („nichts mit OpenCascade“ bleibt: der Kern schneidet und erkennt nichts, er wertet nur
+Flächen aus, die FreeCAD ihm gibt). Nicht bitgleich (Abbruch der Iteration), also wie überall mit Kern: gleich
+bis auf Toleranz, belegt durch Doppeltrechnen aller Aufrufe.
 
 **Nachtrag 2026-12-12 (P-2026-12-12-13): Rechnung 28, Bahnpunkte vereinfachen.** Punkt 3 des Nachtrags
 darunter. Skripte und Protokolle: `~/freecad_cam/wip/rust29_skripte/` (`r29_messen.py` hängt sich zum
