@@ -1421,6 +1421,130 @@ pruefe(
     f"Drehmaschine nach dem Halt: {nach[halt:halt + 8]}",
 )
 
+# „Kühlung aus“ im Messstopp nur einmal (P-2026-12-12-11): Die Bearbeitung davor schaltet ihre
+# Kühlung am Ende selbst aus – das rohe M9 der Messstopp-Zeilen stand danach noch einmal da
+# („M9 / … / M5 / M9 / M0“), und im echten Job (der Messstopp trägt die Kühlart seines Werkzeugs)
+# sogar „M9 / M8 / … / M5 / M9 / M0 / M9“. Je Steuerung: vom letzten Einschalten bis zum Halt
+# genau ein Ausschalten, kein Einschalten vor dem Halt, keins zwischen Halt und nächstem Ein.
+def um_den_halt(zeilen):
+    """(vor, nach): die Zeilen vom Programmanfang bis zum Halt des Messstopps und die danach –
+    ohne Satznummern; (None, None) ohne Halt (woodWOP)."""
+    z_ = ohne_nummer(zeilen)
+    stopp_ = max((n for n, x in enumerate(z_) if "MESSSTOPP" in x.upper()), default=None)
+    if stopp_ is None or "M0" not in z_[stopp_:]:
+        return None, None
+    halt_ = stopp_ + z_[stopp_:].index("M0")
+    return z_[:halt_], z_[halt_ + 1 :]
+
+
+for kennung in sorted(pp.STEUERUNGEN):
+    s_k = pp.steuerung(kennung)
+    for art in ("aussen", "innen", "luft"):
+        ein_k, aus_k = pp.kuehlbefehle(s_k, art) if s_k.kuehlung else ("", "")
+        alle_aus = {s_k.kuehlung_aus, s_k.kuehlung_innen_aus, s_k.kuehlung_luft_aus} - {""}
+        davor_k = dataclasses.replace(tasche, kuehlung=art)
+        danach_k = dataclasses.replace(tasche, name="Danach", kuehlung=art)
+        for art_stopp, flag in ((art, True), ("keine", True), ("keine", False)):
+            stopp_k = pp.Abschnitt(
+                "Messstopp",
+                3,
+                2000.0,
+                False,
+                art_stopp,
+                [C(z) for z in ms.zeilen(25.0, 2000.0, kuehlung="Flood")],
+                "Fräser Ø 12",
+                messstopp=flag,
+            )
+            for info_k in (fraese, mit_wp):
+                vor, nach = um_den_halt(
+                    pp.programm([davor_k, stopp_k, danach_k], s_k, info_k, "K").zeilen
+                )
+                fall = f"{kennung} {art} Stopp {art_stopp} {flag}"
+                if vor is None:
+                    continue
+                if not ein_k:
+                    # Kein Befehl für diese Kühlart: Das Programm hat nichts geschaltet – das
+                    # rohe „Kühlung aus“ bleibt vor dem Halt (nie mit Kühlung in den Halt).
+                    pruefe(vor.count("M9") == 1, f"{fall}: M9 bleibt: {vor[-8:]}")
+                    continue
+                seit_ein = vor[len(vor) - vor[::-1].index(ein_k) :]
+                aus_zahl = sum(x in alle_aus for x in seit_ein)
+                pruefe(
+                    aus_zahl == 1 and aus_k in seit_ein, f"{fall}: aus einmal ({aus_k}): {seit_ein}"
+                )
+                pruefe(vor.count(ein_k) == 1, f"{fall}: kein Ein vor dem Halt: {vor[-10:]}")
+                bis_ein = nach[: nach.index(ein_k)] if ein_k in nach else nach
+                pruefe(
+                    ein_k in nach and not any(x in alle_aus for x in bis_ein),
+                    f"{fall}: nach dem Halt erst wieder ein: {nach[:10]}",
+                )
+    # Die Messstopp-Zeilen in einer Bearbeitung, die ihre Kühlung selbst einschaltet (ohne das
+    # Kennzeichen „Messstopp“): Dann ist sie vor dem Halt an – ihr „aus“ muss dort stehen, mit
+    # dem Befehl ihrer Kühlart (Haas innen: M89, nicht das rohe M9), und am Ende nicht noch einmal.
+    for art in ("aussen", "innen", "luft"):
+        ein_k, aus_k = pp.kuehlbefehle(s_k, art) if s_k.kuehlung else ("", "")
+        selbst = pp.Abschnitt(
+            "Messstopp", 3, 2000.0, False, art, [C(z) for z in ms.zeilen(25.0, 2000.0)], "Fräser"
+        )
+        for folge_k in ([selbst], [tasche, selbst]):
+            vor, nach = um_den_halt(pp.programm(folge_k, s_k, mit_wp, "K").zeilen)
+            if vor is None or not ein_k:
+                continue
+            seit_ein = vor[len(vor) - vor[::-1].index(ein_k) :]
+            pruefe(
+                seit_ein.count(aus_k) == 1 and aus_k not in nach,
+                f"{kennung} {art} selbst: aus vor dem Halt, danach nicht: {seit_ein} / {nach}",
+            )
+    # Haken „Kühlung“ aus und „noch nie an“: Das Programm schaltet nichts – das rohe M9 bleibt.
+    for s_aus, folge_k in (
+        (pp.steuerung(kennung, {"kuehlung": False}), [tasche, messen]),
+        (s_k, [bohren, messen]),
+        (s_k, [messen]),
+    ):
+        vor, nach = um_den_halt(pp.programm(folge_k, s_aus, mit_wp, "K").zeilen)
+        if vor is not None:
+            pruefe(vor.count("M9") == 1 and vor.index("M9") > vor.index("M5"), f"{kennung}: {vor}")
+# Haas innen: M88 … M89, dann der Halt – kein M9 dazu, und kein M88 vor dem Halt.
+stopp_k = dataclasses.replace(
+    messen_k, werkzeug=3, drehzahl=2000.0, kuehlung="innen", messstopp=True
+)
+z_mk = pp.programm(
+    [dataclasses.replace(tasche, kuehlung="innen"), stopp_k, danach],
+    pp.steuerung("haas"),
+    mit_wp,
+    "M",
+).zeilen
+k = z_mk.index("M0") if "M0" in z_mk else -1
+pruefe(
+    k > 0 and z_mk[:k].count("M88") == 1 and z_mk[:k].count("M89") == 1 and "M9" not in z_mk[:k],
+    f"Haas innen vor dem Messstopp: {z_mk[:k + 1]}",
+)
+# Drehmaschine mit angetriebenem Werkzeug (Siemens): mit Kühlung an der Bearbeitung davor ein M9
+# vor dem Halt (ihr eigenes), der Antrieb aus mit „M3=5“ – wie oben; ohne Kühlung bleibt das rohe.
+rundum_k = dataclasses.replace(rundum, kuehlung="aussen")
+for flag in (False, True):
+    stopp_d = dataclasses.replace(messen_dreh, messstopp=flag)
+    for art_stopp in ("keine", "aussen"):
+        vor, nach = um_den_halt(
+            pp.programm(
+                [rundum_k, dataclasses.replace(stopp_d, kuehlung=art_stopp), rundum_k],
+                pp.steuerung("siemens"),
+                dreh,
+                "Welle",
+            ).zeilen
+        )
+        fall = f"Drehmaschine Messstopp {flag} {art_stopp}"
+        seit_ein = vor[len(vor) - vor[::-1].index("M8") :] if vor and "M8" in vor else []
+        pruefe(seit_ein.count("M9") == 1 and "M3=5" in seit_ein, f"{fall}: {seit_ein}")
+        if flag or art_stopp == "keine":
+            pruefe(vor is not None and vor.count("M8") == 1, f"{fall}: kein M8 vor dem Halt: {vor}")
+        bis_ein = nach[: nach.index("M8")] if nach and "M8" in nach else ["M9"]
+        pruefe("M9" not in bis_ein, f"{fall}: nach dem Halt: {nach}")
+    vor, nach = um_den_halt(
+        pp.programm([rundum, stopp_d, rundum], pp.steuerung("siemens"), dreh, "Welle").zeilen
+    )
+    pruefe(vor is not None and vor.count("M9") == 1, f"Drehmaschine {flag}, nie an: {vor}")
+
 # --- Keine Dopplungen (P-2026-10-04-15): derselbe Eilgang zweimal hintereinander und „M5“ nach
 # „M5“ am Ende schreibt er nur einmal; zwei gleiche G1 bleiben (nicht angefasst).
 doppelt = pp.Abschnitt(
