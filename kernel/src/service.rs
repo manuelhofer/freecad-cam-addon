@@ -5,7 +5,8 @@
 //! can then be cut move by move (op 10) without sending the field each time – only the
 //! window that may have changed comes back; a mesh stored for poses (op 11) serves many
 //! pose requests (op 12) without being sent and prepared again (the sector grids are still
-//! built per request – kept, they would take hundreds of MB). This is for callers that ask many small
+//! built per request – kept, they would take hundreds of MB); the surfaces and the mesh of a part
+//! (op 29) answer foot-point questions (op 30). This is for callers that ask many small
 //! questions in a row, like the free-move check of the addon (`freiwege._abfahren`), where
 //! one sub-step in Python costs 0.2–2.5 ms but one fresh kernel process with the field
 //! sent both ways 3.3 ms.
@@ -16,6 +17,7 @@
 use crate::capsules::CapsuleBase;
 use crate::poses::PoseBase;
 use crate::stock::HeightField;
+use crate::surface_foot::{self, FootBase};
 use crate::{
     arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, envelope, geodesic,
     harmonic, height_mesh, load_window, poses, raster, section, simplify, stencil, sweep,
@@ -28,6 +30,8 @@ use std::io::{self, Read, Write};
 const FIELDS_KEPT: usize = 4;
 /// At most this many meshes for poses (about 20 MB each for 68 000 triangles).
 const MESHES_KEPT: usize = 2;
+/// At most this many parts with their surfaces (about 150 MB per million triangles).
+const SURFACE_SETS_KEPT: usize = 2;
 
 /// Answers one request that needs no state.
 pub fn answer(input: &[u8]) -> Vec<u8> {
@@ -208,6 +212,8 @@ pub struct Server {
     mesh_order: VecDeque<u64>,
     capsule_meshes: HashMap<u64, CapsuleBase>,
     capsule_order: VecDeque<u64>,
+    surface_sets: HashMap<u64, FootBase>,
+    surface_order: VecDeque<u64>,
 }
 
 impl Server {
@@ -307,6 +313,35 @@ impl Server {
                 Some(b) => {
                     let distances = capsules::run_on(b, &segments, reach, stop);
                     wire::reply_grid(segments.len(), 1, &distances)
+                }
+            },
+            Some(Ok(wire::StateRequest::StoreSurfaces { key, job })) => {
+                match surface_foot::base(job) {
+                    Err(message) => wire::reply_error(&message),
+                    Ok(b) => {
+                        let counts = [key as f64, b.with_surface as f64, b.unknown as f64];
+                        self.surface_sets.insert(key, b);
+                        self.surface_order.retain(|&k| k != key);
+                        self.surface_order.push_back(key);
+                        while self.surface_order.len() > SURFACE_SETS_KEPT {
+                            if let Some(old) = self.surface_order.pop_front() {
+                                self.surface_sets.remove(&old);
+                            }
+                        }
+                        wire::reply_grid(3, 1, &counts)
+                    }
+                }
+            }
+            Some(Ok(wire::StateRequest::FootStored {
+                key,
+                queries,
+                reach,
+            })) => match self.surface_sets.get(&key) {
+                None => wire::reply_error("unknown surfaces"),
+                Some(b) => {
+                    let feet = surface_foot::run_on(b, &queries, reach);
+                    let values: Vec<f64> = feet.iter().flat_map(|f| f.row()).collect();
+                    wire::reply_grid(feet.len(), surface_foot::ROW, &values)
                 }
             },
             Some(Err(message)) => wire::reply_error(&message),

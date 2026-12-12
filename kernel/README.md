@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: twenty-eight operations exist and the addon uses them through the bridge
+Status: thirty operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -37,6 +37,7 @@ Status: twenty-eight operations exist and the addon uses them through the bridge
 | 26 | set cells of a mask under a stencil, at many places | `src/stencil.rs` | `raeumen_bahn._Feld.ungeschnitten` (uncut stock under the tool face – may a lead-in go here?) |
 | 27 | per grid node the smallest of "value on a line + squared distance to the line" | `src/envelope.rs` | `ringgrenze._quer`, `raeumen_bahn._Feld.abstand_zu` (distance of every node to a boundary, second axis) |
 | 28 | points of a polyline that stay when it is simplified (Douglas–Peucker), plane and space | `src/simplify.rs` | `raeumen_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht3d` (fewer corners in outlines and finishing passes) |
+| 29, 30 | store the NURBS surfaces and the mesh of a part, foot points on the exact surfaces (server mode) | `src/surface_foot.rs`, `src/nurbs.rs`, `src/service.rs` | `shape.distToShape(vertex)` of OpenCascade, point by point (distance and normal of a point to the exact part; not wired into the addon yet) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -354,6 +355,53 @@ million chords (Python 3.13 and 3.14): never more than one neighbouring double a
 kernel allows four). Time for the 23 486 polylines of four test files: 9.4 s in Python,
 1.2 s through the kernel (0.03–0.05 ms per question up to 256 points). Below 32 points in
 the plane (16 for a finishing row, 8 in space) Python is as fast and keeps the work.
+
+## Foot points on the exact surfaces
+
+Simultaneous finishing asks, for hundreds of thousands of points in space, for the closest
+point of the part – its distance and the direction to it. A triangle mesh is not enough
+(the distance is needed to better than 1e-6 mm), so the addon asked OpenCascade point by
+point: `shape.distToShape(vertex)`, 124 s on the free-form example.
+
+Operations 29 and 30 (`src/surface_foot.rs`, `src/nurbs.rs`) take the part twice: its
+surfaces as NURBS (degrees, knots, poles, weights, the rectangle of parameters in use) and
+a mesh of the whole part with the number of the surface under every triangle and the
+tolerance τ the mesh keeps. Op 29 prepares and stores that; op 30 answers points.
+
+* The mesh says where to look: a tree of boxes gives the closest triangle (distance `dm`)
+  and every triangle within `dm + 3 τ` – the true closest point is near one of them.
+* From each such triangle a Newton search (damped: Levenberg–Marquardt, exact first and
+  second derivatives of the rational surface, kept inside the parameter rectangle) finds
+  the foot on the surface. It has settled when a pure Newton step moves the point by less
+  than 1e-11 mm.
+* A surface counts only where its triangles cover it. A foot is "inside" when its
+  parameters fall into a triangle of that surface and no boundary edge of the surface is
+  within 4 τ.
+* The answer is **sure** only if an inside foot exists, every search settled, no other
+  foot is as close (1e-9 mm) and the distance agrees with the mesh within 2 τ. Everything
+  else is **undecided**: the closest point is on an edge, on a surface that was not sent,
+  two surfaces are equally far, the point sits at a centre of curvature. The caller then
+  asks its CAD kernel for that one point. A wrong "sure" would be an error; an "undecided"
+  only costs time.
+
+A sure answer carries the distance, the foot, the surface and its (u, v), and the unit
+normal `S_u × S_v` there (which side of the surface the point is on).
+
+Along every edge of the part a band stays undecided, about `√(4 τ d)` wide for a point at
+distance `d`: within it the mesh cannot tell the two faces apart. A finer mesh narrows it.
+
+Checked in `cargo test` against values that do not use this search: planes, a cylinder and
+a sphere as rational surfaces (distance and normal known in closed form, 2000 points each,
+agreement below 1e-10 mm), and wavy bicubic surfaces, plain and rational, against a dense
+grid of surface points drawn tighter around its best hollows (differences up to 2e-14 mm).
+Coarse meshes, points far above the waves, a trimmed disc, a groove, an outer edge and a
+smooth joint between two faces: fewer sure answers, none wrong.
+
+Measured 2026-12-12 (12 cores / 24 threads, `million_triangles_timed` in
+`src/surface_foot.rs`): a wavy bicubic surface with 1 002 528 triangles (τ = 0.0012 mm) is
+prepared in 0.36 s (4.6 s on one thread); 100 000 points, 76 000 of them within reach, take
+0.10 s (1.7 s on one thread), all within reach sure. Not yet measured on a real part from
+FreeCAD – the Python side comes next.
 
 ## Extending the kernel
 

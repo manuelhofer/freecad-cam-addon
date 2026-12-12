@@ -716,3 +716,189 @@ fn polyline_simplify_matches_the_program() {
     };
     assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
 }
+
+#[test]
+fn surface_foot_matches_the_program() {
+    // A flat floor (bilinear, 40 × 30 at z = 0) and a quarter cylinder standing on it
+    // (radius 20 around z, a rational quadratic), each meshed on a grid of its parameters.
+    let w = std::f64::consts::FRAC_1_SQRT_2;
+    let shapes: Vec<u64> = vec![1, 1, 2, 2, 2, 1, 3, 2];
+    let mut numbers: Vec<f64> = Vec::new();
+    numbers.extend([0.0, 1.0, 0.0, 1.0]); // rectangle
+    numbers.extend([0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0]); // knots u, v
+    numbers.extend([
+        0.0, 0.0, 0.0, 0.0, 30.0, 0.0, 40.0, 0.0, 0.0, 40.0, 30.0, 0.0,
+    ]);
+    numbers.extend([1.0; 4]);
+    numbers.extend([0.0, 1.0, 0.0, 1.0]);
+    numbers.extend([0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0]);
+    numbers.extend([20.0, 0.0, 0.0, 20.0, 0.0, 25.0, 20.0, 20.0, 0.0]);
+    numbers.extend([20.0, 20.0, 25.0, 0.0, 20.0, 0.0, 0.0, 20.0, 25.0]);
+    numbers.extend([1.0, 1.0, w, w, 1.0, 1.0]);
+    let mut points: Vec<f64> = Vec::new();
+    let mut triangles: Vec<u32> = Vec::new();
+    let mut faces: Vec<u32> = Vec::new();
+    let mut grid = |face: u32, nu: usize, nv: usize, at: &dyn Fn(f64, f64) -> [f64; 3]| {
+        let first = (points.len() / 3) as u32;
+        for i in 0..=nu {
+            for j in 0..=nv {
+                points.extend(at(i as f64 / nu as f64, j as f64 / nv as f64));
+            }
+        }
+        for i in 0..nu {
+            for j in 0..nv {
+                let k = |a: usize, b: usize| first + (a * (nv + 1) + b) as u32;
+                triangles.extend([k(i, j), k(i + 1, j), k(i + 1, j + 1)]);
+                triangles.extend([k(i, j), k(i + 1, j + 1), k(i, j + 1)]);
+                faces.extend([face, face]);
+            }
+        }
+    };
+    grid(0, 4, 3, &|u, v| [40.0 * u, 30.0 * v, 0.0]);
+    grid(1, 64, 2, &|u, v| {
+        // The arc at parameter u of the rational quadratic, not at the angle u.
+        let (a, b, c) = ((1.0 - u) * (1.0 - u), 2.0 * u * (1.0 - u) * w, u * u);
+        let sum = a + b + c;
+        [20.0 * (a + b) / sum, 20.0 * (b + c) / sum, 25.0 * v]
+    });
+    let tolerance = 0.01;
+    let queries: Vec<f64> = vec![
+        30.0, 5.0, 3.0, // over the floor
+        20.0, 20.0, 12.0, // outside the cylinder: 20·√2 − 20 away
+        7.0, 7.0, 12.0, // inside it
+        0.0, 0.0, 12.0, // on the axis: undecided
+        30.0, 5.0, 300.0, // too far
+    ];
+    let n_queries = queries.len() / 3;
+    let reach = 50.0;
+
+    // The program: store under a key, then ask.
+    let frame = |op: u32, body: &[u8]| {
+        let mut r = b"CAMKERN1".to_vec();
+        for v in [op, 0, 0, 0] {
+            r.extend_from_slice(&v.to_le_bytes());
+        }
+        r.extend_from_slice(body);
+        r
+    };
+    let values = |reply: &[u8]| -> Vec<f64> {
+        assert_eq!(&reply[..12], b"CAMKOUT1\0\0\0\0", "error reply");
+        reply[28..]
+            .chunks_exact(8)
+            .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+            .collect()
+    };
+    let is_error = |reply: &[u8]| u32::from_le_bytes(reply[8..12].try_into().unwrap()) == 1;
+    let n_tris = triangles.len() / 3;
+    let store = |tolerance: f64, numbers: &[f64]| {
+        let mut body = Vec::new();
+        for n in [77, 2, points.len() / 3, n_tris, numbers.len()] {
+            body.extend_from_slice(&(n as u64).to_le_bytes());
+        }
+        put(&mut body, &[tolerance]);
+        for v in &shapes {
+            body.extend_from_slice(&v.to_le_bytes());
+        }
+        put(&mut body, numbers);
+        put(&mut body, &points);
+        for v in triangles.iter().chain(&faces) {
+            body.extend_from_slice(&v.to_le_bytes());
+        }
+        frame(29, &body)
+    };
+    let mut ask = Vec::new();
+    for n in [77, n_queries] {
+        ask.extend_from_slice(&(n as u64).to_le_bytes());
+    }
+    put(&mut ask, &[reach]);
+    put(&mut ask, &queries);
+    let ask = frame(30, &ask);
+
+    let mut server = service::Server::default();
+    assert!(is_error(&server.answer(&ask)), "nothing stored yet");
+    assert!(is_error(&service::answer(&ask)), "needs the server mode");
+    assert_eq!(
+        values(&server.answer(&store(tolerance, &numbers))),
+        [77.0, n_tris as f64, 0.0]
+    );
+    let wire = values(&server.answer(&ask));
+    assert_eq!(wire.len(), n_queries * 11);
+
+    // The C interface.
+    let mut out = vec![0.0; n_queries * 11];
+    let call = |tolerance: f64, numbers: &[f64], out: &mut [f64]| unsafe {
+        ffi::cam_kernel_surface_foot(
+            shapes.as_ptr(),
+            2,
+            numbers.as_ptr(),
+            numbers.len(),
+            points.as_ptr(),
+            points.len() / 3,
+            triangles.as_ptr(),
+            faces.as_ptr(),
+            n_tris,
+            tolerance,
+            queries.as_ptr(),
+            n_queries,
+            reach,
+            out.as_mut_ptr(),
+            0,
+        )
+    };
+    assert_eq!(call(tolerance, &numbers, &mut out), ffi::CAM_KERNEL_OK);
+    for (a, b) in wire.iter().zip(&out) {
+        assert!(a == b || (a.is_nan() && b.is_nan()), "{wire:?} vs {out:?}");
+    }
+
+    // What the answers must be.
+    let row = |k: usize| out[k * 11..(k + 1) * 11].to_vec();
+    let close = |got: &[f64], want: &[f64]| {
+        got.len() == want.len() && got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-10)
+    };
+    let half = 0.5_f64.sqrt();
+    let floor = [
+        0.0,
+        3.0,
+        30.0,
+        5.0,
+        0.0,
+        0.0,
+        0.75,
+        1.0 / 6.0,
+        0.0,
+        0.0,
+        1.0,
+    ];
+    assert!(close(&row(0), &floor), "{:?}", row(0));
+    let d = 20.0 * 2.0_f64.sqrt() - 20.0;
+    let outside = [0.0, d, 20.0 * half, 20.0 * half, 12.0, 1.0];
+    assert!(close(&row(1)[..6], &outside), "{:?}", row(1));
+    assert!(close(&row(1)[6..], &[0.5, 12.0 / 25.0, half, half, 0.0]));
+    let d = 20.0 - 7.0 * 2.0_f64.sqrt();
+    let inside = [0.0, d, 20.0 * half, 20.0 * half, 12.0, 1.0];
+    assert!(close(&row(2)[..6], &inside), "{:?}", row(2));
+    // Inside the cylinder the normal still points outwards: (P − F)·n is negative.
+    assert!(close(&row(2)[8..], &[half, half, 0.0]));
+    assert_eq!((row(3)[0], row(3)[5]), (1.0, -1.0));
+    assert!(row(3)[8].is_nan());
+    assert_eq!(
+        (row(4)[0], row(4)[1], row(4)[5]),
+        (2.0, f64::INFINITY, -1.0)
+    );
+
+    // Broken requests: an error, by both ways in.
+    let mut bad = numbers.clone();
+    bad[5] = -1.0; // knots of the floor no longer ascend
+    assert!(is_error(&server.answer(&store(tolerance, &bad))));
+    assert_eq!(
+        call(tolerance, &bad, &mut out),
+        ffi::CAM_KERNEL_BAD_ARGUMENT
+    );
+    assert!(is_error(&server.answer(&store(0.0, &numbers))));
+    assert_eq!(call(0.0, &numbers, &mut out), ffi::CAM_KERNEL_BAD_ARGUMENT);
+    assert!(is_error(&server.answer(&store(tolerance, &numbers[..40]))));
+    let whole = store(tolerance, &numbers);
+    assert!(is_error(&server.answer(&whole[..whole.len() - 5])));
+    // The good part is still stored and answers as before.
+    assert_eq!(values(&server.answer(&ask)).len(), n_queries * 11);
+}

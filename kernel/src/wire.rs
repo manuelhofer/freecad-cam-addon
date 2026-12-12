@@ -392,6 +392,53 @@
 //! An error for another `dim`, a coordinate that is not finite, a tolerance below
 //! `simplify::MIN_TOLERANCE` or more than `simplify::MAX_VISITS` point visits.
 //!
+//! **op 29 – store the surfaces and the mesh of a part** (server mode only,
+//! `src/surface_foot.rs`, `src/nurbs.rs`). flags: 0.
+//! ```text
+//! key        u64      chosen by the caller
+//! n_surfaces u64
+//! n_points   u64
+//! n_tris     u64
+//! n_numbers  u64      length of `numbers`
+//! tolerance  f64      the mesh strays at most this far (mm) from the true surfaces (> 0)
+//! shapes     u64 × 4 × n_surfaces   per surface: degree along u, degree along v, poles
+//!                                   along u (n_u), poles along v (n_v)
+//! numbers    f64 × n_numbers        per surface, one after the other:
+//!                                     u_from, u_to, v_from, v_to   the rectangle in use
+//!                                     knots along u   (n_u + degree_u + 1, written out
+//!                                                      with their multiplicities)
+//!                                     knots along v   (n_v + degree_v + 1)
+//!                                     poles           (3 × n_u × n_v: x, y, z; pole (i, j),
+//!                                                      i along u, at i · n_v + j)
+//!                                     weights         (n_u × n_v, same order)
+//! points     f64 × 3 × n_points
+//! triangles  u32 × 3 × n_tris
+//! faces      u32 × n_tris           per triangle the index of its surface; any number
+//!                                   that is no index (≥ n_surfaces, e.g. 0xFFFFFFFF): the
+//!                                   triangle's surface was not sent
+//! ```
+//! Reply: grid 3 × 1 – the key, the number of triangles on sent surfaces, and how many of
+//! those got no parameters (points near them will be undecided). An error for a surface
+//! that is not a sound non-periodic B-spline (knot count ≠ poles + degree + 1, knots not
+//! ascending, degree outside 1 … 25, a weight ≤ 0, the rectangle outside the knots),
+//! numbers that are not finite, a tolerance that is not positive.
+//!
+//! **op 30 – foot points on the stored surfaces** (server mode only). flags: 0.
+//! ```text
+//! key        u64
+//! n_queries  u64
+//! reach      f64      points whose mesh distance is above reach + tolerance are "too far"
+//!                     (≥ 0; +inf: none is)
+//! queries    f64 × 3 × n_queries
+//! ```
+//! Reply: grid `n_queries × 11`, per point: status, distance, foot x, y, z, surface index,
+//! u, v, normal x, y, z. Status 0 = sure: the foot is the closest point of the part, the
+//! distance exact to rounding; the normal is the unit vector along `S_u × S_v` there.
+//! Status 1 = undecided: distance and foot are those of the closest *mesh* point (within
+//! the tolerance of the truth), surface −1, u, v and normal NaN – ask the CAD kernel.
+//! Status 2 = too far: distance +inf, surface −1, everything else NaN. Error "unknown
+//! surfaces" when the key is not (or no longer) stored – the caller stores it again.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -437,6 +484,7 @@ use crate::geodesic::GeodesicJob;
 use crate::harmonic::HarmonicJob;
 use crate::height_mesh::HeightMeshJob;
 use crate::load_window::{self, Block, LoadWindowJob};
+use crate::nurbs;
 use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
@@ -444,6 +492,7 @@ use crate::section::SectionJob;
 use crate::simplify::{self, SimplifyJob};
 use crate::stencil::{self, StencilCountJob};
 use crate::stock::{HeightField, Move};
+use crate::surface_foot::{self, FootJob};
 use crate::sweep::SweepJob;
 use crate::tilted_stock::TiltedStockJob;
 use crate::voxelbar::VoxelBarJob;
@@ -480,6 +529,8 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_STENCIL_COUNT, "stencil-count"),
     (OP_ENVELOPE, "line-envelope"),
     (OP_SIMPLIFY, "polyline-simplify"),
+    (OP_STORE_SURFACES, "store-surfaces"),
+    (OP_FOOT_STORED, "surface-foot-stored"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -509,6 +560,8 @@ const OP_LOAD_WINDOW: u32 = 25;
 const OP_STENCIL_COUNT: u32 = 26;
 const OP_ENVELOPE: u32 = 27;
 const OP_SIMPLIFY: u32 = 28;
+const OP_STORE_SURFACES: u32 = 29;
+const OP_FOOT_STORED: u32 = 30;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -598,6 +651,19 @@ impl<'a> Reader<'a> {
             let mut item = [0u32; K];
             for (slot, b) in item.iter_mut().zip(chunk.chunks_exact(4)) {
                 *slot = u32::from_le_bytes(b.try_into().unwrap());
+            }
+            out.push(item);
+        }
+        Ok(out)
+    }
+    fn u64_arrays<const K: usize>(&mut self, n: usize) -> Result<Vec<[u64; K]>, String> {
+        let stride = K * 8;
+        let bytes = self.take(n.checked_mul(stride).ok_or("request too large")?)?;
+        let mut out = Vec::with_capacity(n);
+        for chunk in bytes.chunks_exact(stride) {
+            let mut item = [0u64; K];
+            for (slot, b) in item.iter_mut().zip(chunk.chunks_exact(8)) {
+                *slot = u64::from_le_bytes(b.try_into().unwrap());
             }
             out.push(item);
         }
@@ -709,7 +775,9 @@ impl Request {
             | OP_STORE_MESH
             | OP_POSES_STORED
             | OP_STORE_CAPSULE_MESH
-            | OP_CAPSULES_STORED => Err("this operation needs the server mode (--serve)".into()),
+            | OP_CAPSULES_STORED
+            | OP_STORE_SURFACES
+            | OP_FOOT_STORED => Err("this operation needs the server mode (--serve)".into()),
             other => Err(format!("unknown operation {other}")),
         }
     }
@@ -1347,6 +1415,15 @@ pub enum StateRequest {
         reach: f64,
         stop: f64,
     },
+    StoreSurfaces {
+        key: u64,
+        job: FootJob,
+    },
+    FootStored {
+        key: u64,
+        queries: Vec<[f64; 3]>,
+        reach: f64,
+    },
 }
 
 impl StateRequest {
@@ -1364,6 +1441,8 @@ impl StateRequest {
             OP_POSES_STORED,
             OP_STORE_CAPSULE_MESH,
             OP_CAPSULES_STORED,
+            OP_STORE_SURFACES,
+            OP_FOOT_STORED,
         ];
         if !state.contains(&op) {
             return None;
@@ -1388,6 +1467,8 @@ impl StateRequest {
                 },
                 other => other,
             }),
+            OP_STORE_SURFACES => parse_store_surfaces(&mut r),
+            OP_FOOT_STORED => parse_foot_stored(&mut r),
             _ => parse_capsules_stored(&mut r),
         })
     }
@@ -1460,6 +1541,51 @@ fn parse_capsules_stored(r: &mut Reader) -> Result<StateRequest, String> {
         segments,
         reach,
         stop,
+    })
+}
+
+fn parse_store_surfaces(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let n_surfaces = r.count()?;
+    let n_points = r.count()?;
+    let n_tris = r.count()?;
+    let n_numbers = r.count()?;
+    let tolerance = r.f64()?;
+    let shapes = r.u64_arrays::<4>(n_surfaces)?;
+    let numbers = r.f64s(n_numbers)?;
+    let (points, triangles) = r.mesh(n_points, n_tris)?;
+    let faces = r
+        .u32_arrays::<1>(n_tris)?
+        .into_iter()
+        .map(|f| f[0])
+        .collect();
+    let surfaces = nurbs::unpack(&shapes, &numbers)?;
+    // Everything else (tolerance, finite points) is checked where the job is prepared.
+    Ok(StateRequest::StoreSurfaces {
+        key,
+        job: FootJob {
+            surfaces,
+            points,
+            triangles,
+            faces,
+            tolerance,
+        },
+    })
+}
+
+fn parse_foot_stored(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let n_queries = r.count()?;
+    let reach = r.f64()?;
+    let queries = r.f64_arrays::<3>(n_queries)?;
+    surface_foot::check_reach(reach)?;
+    if queries.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("a query point is not finite".into());
+    }
+    Ok(StateRequest::FootStored {
+        key,
+        queries,
+        reach,
     })
 }
 

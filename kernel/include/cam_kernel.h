@@ -334,6 +334,50 @@ int32_t cam_kernel_polyline_simplify(size_t n, size_t dim, int32_t closed, doubl
                                      double short_length, const double *points,
                                      uint8_t *keep_out, int32_t *decided_out);
 
+/* Foot points on the exact surfaces of a part: per point in space the closest point of the
+ * part, its distance and the surface normal there, to rounding - or "undecided" where the
+ * kernel cannot vouch for it (near edges, on surfaces that were not sent, at ties, at a
+ * centre of curvature); the caller then asks its CAD kernel for that one point. Replaces
+ * hundreds of thousands of OpenCascade distToShape calls. Prepares the part and answers
+ * in one call; the program's server mode (ops 29 and 30) keeps the prepared part.
+ *
+ * shapes       4 * n_surfaces counts - per surface: degree along u, degree along v, poles
+ *              along u (n_u), poles along v (n_v). Non-periodic B-spline surfaces only.
+ * numbers      n_numbers doubles - per surface, one after the other: the parameter
+ *              rectangle in use (u from, u to, v from, v to); the knots along u
+ *              (n_u + degree_u + 1, written out with multiplicities); the knots along v;
+ *              the poles (x, y, z; pole (i, j), i along u, at i * n_v + j); the weights
+ *              (same order)
+ * points       3 * n_points doubles, triangles 3 * n_triangles point indices: the mesh of
+ *              the whole part
+ * faces        n_triangles numbers: the index of each triangle's surface; any number that
+ *              is no index (e.g. 0xFFFFFFFF) for a surface that was not sent. A surface
+ *              counts only where its triangles cover it.
+ * tolerance    the mesh strays at most this far from the true surfaces (> 0)
+ * queries      3 * n_queries doubles
+ * reach        points whose mesh distance is above reach + tolerance are "too far" and
+ *              cost almost nothing (>= 0, may be infinite)
+ * out          11 * n_queries doubles, per point: status, distance, foot x, y, z, surface
+ *              index, u, v, normal x, y, z.
+ *              status 0 (sure): the foot is the closest point of the part; the normal is
+ *              the unit vector along S_u x S_v at the foot.
+ *              status 1 (undecided): distance and foot of the closest mesh point (within
+ *              the tolerance of the truth); surface -1; u, v, normal NaN.
+ *              status 2 (too far): distance +inf, surface -1, the rest NaN.
+ * threads      worker count, 0 for all cores
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for a surface that is not sound (knot count, knots not
+ * ascending, degree outside 1 ... 25, weight <= 0, rectangle outside the knots), numbers
+ * that are not finite, a triangle index out of range, a tolerance that is not positive,
+ * a negative reach. */
+int32_t cam_kernel_surface_foot(const uint64_t *shapes, size_t n_surfaces,
+                                const double *numbers, size_t n_numbers,
+                                const double *points, size_t n_points,
+                                const uint32_t *triangles, const uint32_t *faces,
+                                size_t n_triangles, double tolerance,
+                                const double *queries, size_t n_queries, double reach,
+                                double *out, uint32_t threads);
+
 #ifdef __cplusplus
 }
 #endif

@@ -18,6 +18,7 @@ use crate::geodesic::{self, GeodesicJob};
 use crate::harmonic::{self, HarmonicJob};
 use crate::height_mesh::{self, HeightMeshJob};
 use crate::load_window::{self, Block, LoadWindowJob};
+use crate::nurbs;
 use crate::poses::{self, PosesJob};
 use crate::profile::{Profile, Segment};
 use crate::raster::{self, MeshHeightsJob};
@@ -25,6 +26,7 @@ use crate::section::{self, SectionJob};
 use crate::simplify::{self, SimplifyJob};
 use crate::stencil::{self, StencilCountJob};
 use crate::stock::{HeightField, Move};
+use crate::surface_foot::{self, FootJob};
 use crate::sweep::{self, SweepJob};
 use crate::tilted_stock::{self, TiltedStockJob};
 use crate::voxelbar::{self, VoxelBarJob};
@@ -1458,6 +1460,107 @@ pub unsafe extern "C" fn cam_kernel_polyline_simplify(
                 }
             }
             *decided_out = i32::from(answer.decided);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Foot points on the exact surfaces of a part (`surface_foot.rs`): per point the closest
+/// point of the part, its distance and the surface normal there – or "undecided". Prepares
+/// the part and answers in one call; callers that ask often use the program's server mode
+/// (ops 29 and 30), which keeps the prepared part.
+///
+/// * `shapes`: `4 * n_surfaces` counts – per surface degree along u, degree along v, poles
+///   along u, poles along v
+/// * `numbers`: `n_numbers` doubles – per surface the rectangle in use (u from, u to, v
+///   from, v to), the knots along u, the knots along v, the poles (x, y, z; pole (i, j) at
+///   `i * n_v + j`), the weights
+/// * `points`, `triangles`: the mesh of the whole part; `faces`: per triangle the index of
+///   its surface, any other number for a surface that was not sent
+/// * `tolerance`: the mesh strays at most this far from the true surfaces
+/// * `queries`: `3 * n_queries` doubles; `reach`: farther points are "too far"
+/// * `out`: `11 * n_queries` doubles – status (0 sure, 1 undecided, 2 too far), distance,
+///   foot x, y, z, surface (−1: none), u, v, normal x, y, z
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_surface_foot(
+    shapes: *const u64,
+    n_surfaces: usize,
+    numbers: *const f64,
+    n_numbers: usize,
+    points: *const f64,
+    n_points: usize,
+    triangles: *const u32,
+    faces: *const u32,
+    n_triangles: usize,
+    tolerance: f64,
+    queries: *const f64,
+    n_queries: usize,
+    reach: f64,
+    out: *mut f64,
+    threads: u32,
+) -> i32 {
+    let (Some(shape_count), Some(point_count), Some(corner_count), Some(query_count)) = (
+        n_surfaces.checked_mul(4),
+        n_points.checked_mul(3),
+        n_triangles.checked_mul(3),
+        n_queries.checked_mul(3),
+    ) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    if (n_surfaces > 0 && shapes.is_null())
+        || (n_numbers > 0 && numbers.is_null())
+        || (n_points > 0 && points.is_null())
+        || (n_triangles > 0 && (triangles.is_null() || faces.is_null()))
+        || (n_queries > 0 && (queries.is_null() || out.is_null()))
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    crate::service::threads(threads);
+    let result = std::panic::catch_unwind(|| {
+        // An empty list may come with any pointer; never build a slice from it.
+        unsafe fn list<'a, T>(p: *const T, count: usize) -> &'a [T] {
+            if count == 0 {
+                &[]
+            } else {
+                std::slice::from_raw_parts(p, count)
+            }
+        }
+        let shapes: Vec<[u64; 4]> = list(shapes, shape_count)
+            .chunks_exact(4)
+            .map(|c| [c[0], c[1], c[2], c[3]])
+            .collect();
+        let triples = |flat: &[f64]| -> Vec<[f64; 3]> {
+            flat.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()
+        };
+        let job = FootJob {
+            surfaces: nurbs::unpack(&shapes, list(numbers, n_numbers)).map_err(|_| ())?,
+            points: triples(list(points, point_count)),
+            triangles: list(triangles, corner_count)
+                .chunks_exact(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
+            faces: list(faces, n_triangles).to_vec(),
+            tolerance,
+        };
+        let queries = triples(list(queries, query_count));
+        if queries.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(());
+        }
+        surface_foot::run(job, &queries, reach).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(feet)) => {
+            if n_queries > 0 {
+                let out = std::slice::from_raw_parts_mut(out, n_queries * surface_foot::ROW);
+                for (slot, foot) in out.chunks_exact_mut(surface_foot::ROW).zip(&feet) {
+                    slot.copy_from_slice(&foot.row());
+                }
+            }
             CAM_KERNEL_OK
         }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
