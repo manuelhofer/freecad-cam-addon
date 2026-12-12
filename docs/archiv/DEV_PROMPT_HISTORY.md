@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-11 Postprozessor: Kühlung-Aus im Messstopp nur einmal (0.450.2)
+
+- Rest aus P-2026-12-12-08. Zwei Ursachen: (1) Die Bearbeitung davor schaltet ihre Kühlung selbst aus, das rohe `M9` der Messstopp-Zeilen (`M5` / `M9` / `M0`) stand trotzdem noch da. (2) Im echten Job (nachgestellt mit `tests/test_gangfolge.py`, Siemens) trägt der Messstopp-Abschnitt die Kühlart seines Werkzeugs: Der Postprozessor schaltete die Kühlung vor dem Halt erst ein und danach ein drittes Mal aus (`M9 … M8 … M5 M9 M0 … M9`).
+- Jetzt: Ein Messstopp-Abschnitt schaltet keine Kühlung ein. Das rohe `M9` richtet sich nach `kuehlung_ist_aus`: schon aus → entfällt; von derselben Bearbeitung eingeschaltet → ihr eigener Aus-Befehl vor dem Halt (Haas innen `M89` statt des rohen `M9`), am Abschnittsende nicht noch einmal; Kühlung nie an, Haken „Kühlung“ aus oder kein Befehl zur Kühlart → das rohe `M9` bleibt vor dem Halt (nie mit laufender Kühlung in den Halt).
+- Neue Prüfungen in `tests/test_postprozessor.py`: alle Steuerungen × Kühlart außen/innen/Luft × mit/ohne Wechselpunkt × Messstopp mit/ohne Kennzeichen (vom letzten Ein bis zum Halt genau ein Aus, kein Ein vor dem Halt, kein Aus zwischen Halt und nächstem Ein), Haas `M88`/`M89`, Drehmaschine mit angetriebenem Werkzeug; mit dem alten Postprozessor rot.
+- Geprüft im Wochen-Build 27.1 dev: test_postprozessor, test_messen, test_gangfolge, test_nut, test_hobeln, test_abfahren, test_postprozessor_nachfahren, test_postprozessor_grbl, test_beispiele, test_postprozessor_zufall, test_einrichtblatt – grün. Keine Referenz geändert (keine enthält einen Messstopp). Nicht geprüft: Szenarien, „Messen statt Halt“ eigens mit Kühlung, an keiner Maschine gefahren.
+- Offen: Ein Messstopp-Abschnitt mit anderer Drehzahl als die Bearbeitung davor könnte die Spindel vor dem Halt erst einschalten (gleiches Muster, noch nicht nachgestellt).
+
 ## P-2026-12-12-12 Werkstatt/Magazine: Spalten „Kühlung“ und „Halter“ lesbar (0.450.1)
 
 - Befund aus dem Bild der Werkstatt (Beta): In der Magazin-Tabelle war der Eintrag der Spalte „Kühlung“ abgeschnitten („innen (du“), der der Spalte „Halter an dieser Maschine“ ebenso („wie das Werkz“). Die Tabelle kommt aus `gui_magazine.py`; die Spalten teilen sich die Breite nach festen Anteilen, für den vollen Text ist kein Platz.

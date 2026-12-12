@@ -2819,6 +2819,11 @@ def programm(
                 hinweise.append(hinweis)
                 if s.kommentare:
                     zeilen.append(_kommentar(s, hinweis))
+        if abschnitt.messstopp:
+            # Der Messstopp ist keine Bearbeitung: Er schaltet die Kühlung seines Werkzeugs nicht
+            # erst ein, um sie vor dem Halt gleich wieder auszuschalten (im echten Job stand
+            # „M9 / M8 / … / M5 / M9 / M0 / M9“; P-2026-12-12-11).
+            kuehlung = kuehlung_aus = ""
         if kuehlung:
             zeilen.extend(_zeilen(kuehlung))
             kuehlung_ist_aus = False
@@ -2955,6 +2960,18 @@ def programm(
                 # Programm – einmal vom Programm, einmal aus der Bahn –, und mit ausgeschaltetem
                 # Haken „Kühlung“ kam es aus der Bahn trotzdem. Der Messstopp schaltet sie selbst.
                 continue
+            if im_messstopp and gross in ("M9", "M09"):
+                # Kühlung aus vor dem Halt – nur, wenn sie nicht schon aus ist: Die Bearbeitung
+                # davor hat ihre Kühlung am Ende selbst ausgeschaltet (kein 2. M9; wie am
+                # Programmende, P-2026-12-12-08). Hat diese Bearbeitung sie eingeschaltet, steht
+                # hier ihr Befehl (Haas innen: M89 – das rohe M9 schaltete M88 nicht ab). War sie
+                # im Programm noch nie an, bleibt die rohe Zeile: nie mit Kühlung in den Halt.
+                if kuehlung_ist_aus:
+                    continue
+                if kuehlung:
+                    zeilen.extend(_zeilen(kuehlung_aus))
+                    kuehlung_ist_aus = True
+                    continue
             if im_messstopp and gross in ("M5", "M05"):
                 # Spindel aus – die, die läuft: an der Drehmaschine mit angetriebenem Werkzeug
                 # dessen Befehl (Siemens „M3=5“), nicht M5 der Hauptspindel, die als C-Achse
@@ -3293,7 +3310,7 @@ def programm(
             ebene = "G18"
             if info.x_durchmesser and s.durchmesser_ein:
                 zeilen.extend(_zeilen(s.durchmesser_ein))
-        if kuehlung:
+        if kuehlung and not kuehlung_ist_aus:  # im Messstopp schon ausgeschaltet: kein 2. Mal
             zeilen.extend(_zeilen(kuehlung_aus))
             kuehlung_ist_aus = True
         if abschnitt.fest is not None:
