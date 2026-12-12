@@ -2477,6 +2477,9 @@ def programm(
     werkzeug = None
     messungen = 0  # so oft hat ein Taster gemessen – für eindeutige Sprungmarken (Siemens)
     spindel_an = None  # ("haupt" oder Nummer des Antriebs, Drehzahl, Richtung)
+    # Hat das Programm die Kühlung ein- und danach wieder ausgeschaltet? Dann lässt der Schluss
+    # sein „Kühlung aus“ weg (wie bei der Spindel: der Zustand zählt, nicht die letzte Zeile).
+    kuehlung_ist_aus = False
     c_an = False
     g93 = False
     stand = {}  # Adresse → Wert, wie zuletzt angefahren (für den Vorschub ohne G93)
@@ -2818,6 +2821,7 @@ def programm(
                     zeilen.append(_kommentar(s, hinweis))
         if kuehlung:
             zeilen.extend(_zeilen(kuehlung))
+            kuehlung_ist_aus = False
         if transmit:
             if info.x_durchmesser and s.radius_ein:
                 zeilen.extend(_zeilen(s.radius_ein))  # unter TRANSMIT X im Radius, wie Y
@@ -3291,6 +3295,7 @@ def programm(
                 zeilen.extend(_zeilen(s.durchmesser_ein))
         if kuehlung:
             zeilen.extend(_zeilen(kuehlung_aus))
+            kuehlung_ist_aus = True
         if abschnitt.fest is not None:
             fest_stand = abschnitt.fest
     schon_aus = []  # die Zeilen „Spindel aus“ vom Ende der letzten Operation
@@ -3316,9 +3321,17 @@ def programm(
         zeilen.extend(_schwenken_aus(s, geschwenkt, zyklus, oben, info))
     if c_an and s.c_aus:
         zeilen.extend(_zeilen(_fuellen(s.c_aus, h=_haupt(info))))
+    kuehlung_schon_aus = set()  # jede Schreibweise „Kühlung aus“ dieser Steuerung
+    if kuehlung_ist_aus:
+        for befehl in (s.kuehlung_aus, s.kuehlung_innen_aus, s.kuehlung_luft_aus):
+            kuehlung_schon_aus.update(_zeilen(befehl))
     for zeile in _zeilen(s.ende):
         if zeile in schon_aus:  # die Spindel ist schon aus – vor dem Wechselpunkt (kein 2. M5)
             schon_aus.remove(zeile)
+            continue
+        if zeile in kuehlung_schon_aus:
+            # Die Kühlung ist schon aus – am Ende der letzten Bearbeitung, vor der Fahrt zum
+            # Wechselpunkt (kein 2. M9; P-2026-12-12-08). War sie nie an, bleibt die Zeile.
             continue
         if not (zeilen and zeile == zeilen[-1]):  # „M5“ nach „M5“: schon aus
             zeilen.append(zeile)

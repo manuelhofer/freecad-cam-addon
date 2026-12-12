@@ -67,7 +67,8 @@ pruefe(z[:3] == ["%", "(Platte)", "G17 G21 G40 G49 G80 G90 G94"], f"Kopf: {z[:3]
 pruefe("T3 M6" in z and "M3 S2000" in z and "M8" in z, f"Wechsel/Spindel/Kühlung: {z[3:10]}")
 pruefe("G1 Z-2.000 F300.000" in z, f"F mal 60: {[x for x in z if x.startswith('G1')]}")
 pruefe("G2 X20.000 Y5.000 I5.000 J0.000 F600.000" in z, "Bogen")
-pruefe(z[-4:] == ["M5", "M9", "M30", "%"], f"Ende: {z[-4:]}")
+# Das Ende: M9 am Ende der Bearbeitung, M5 – das feste Ende „M5 M9 M30“ wiederholt beides nicht.
+pruefe(z[-4:] == ["M9", "M5", "M30", "%"], f"Ende: {z[-4:]}")
 pruefe(prog.saetze == 3 and not prog.hinweise, f"Sätze {prog.saetze}, Hinweise {prog.hinweise}")
 # Die Bahn, wie FreeCAD (seit 1.1) sie mit „Flood“ an der Operation rechnet: M8 vor dem ersten
 # Vorschub, M9 nach dem letzten (GitHub-Issue 12, 2026-12-09: im Programm stand M8 zweimal). Das
@@ -113,7 +114,60 @@ pruefe(
     f"LinuxCNC innen: {p_k.zeilen} {p_k.hinweise}",
 )
 z_k = mit_kuehlung("innen", "linuxcnc", {"kuehlung_innen": "M50"}).zeilen
-pruefe("M50" in z_k and z_k.count("M9") == 2, f"eigener Befehl innen, aus M9: {z_k}")
+pruefe("M50" in z_k and z_k.count("M9") == 1, f"eigener Befehl innen, aus M9: {z_k}")
+# „Kühlung aus“ am Programmende nur einmal (P-2026-12-12-08): Die Bearbeitung schaltet ihre Kühlung
+# am Ende aus, dann kommen M5 und die Fahrt zum Wechselpunkt – das feste Ende der Steuerung
+# („M5 M9 M30“) schrieb M9 danach noch einmal („M9 / M5 / G0 SUPA D0 Z485 / M9 / M30“). Je
+# Steuerung: nach dem letzten Einschalten genau ein Ausschalten; ohne Kühlung (keine an der
+# Bearbeitung, oder Haken „Kühlung“ aus) bleibt das Ende, wie die Steuerung es vorgibt.
+info_wp = pp.Maschineninfo("Fräse", wechselpunkt={"Z": 485.0})
+
+
+def ohne_nummer(zeilen):
+    """Die Zeilen ohne Satznummer davor (Heidenhain zählt jeden Satz: „12 M9“)."""
+    return [re.sub(r"^N?\d+ ", "", x) for x in zeilen]
+
+
+for kennung in sorted(pp.STEUERUNGEN):
+    s_k = pp.steuerung(kennung)
+    ende_k = [x for x in s_k.ende.split("\n") if x.strip() and x != "%"]
+    ein_k, aus_k = pp.kuehlbefehle(s_k, "aussen") if s_k.kuehlung else ("", "")
+    for info_k in (pp.Maschineninfo("Fräse"), info_wp):
+        z_k = ohne_nummer(
+            pp.programm([dataclasses.replace(tasche, kuehlung="aussen")], s_k, info_k, "K").zeilen
+        )
+        if ein_k:
+            nach_ein = z_k[len(z_k) - z_k[::-1].index(ein_k) :]
+            pruefe(nach_ein.count(aus_k) == 1, f"{kennung}: Kühlung aus einmal: {nach_ein}")
+            pruefe(nach_ein.index(aus_k) < nach_ein.index("M5"), f"{kennung}: vor M5: {nach_ein}")
+        else:  # woodWOP: keine Kühlung – nichts davon im Programm
+            pruefe(not any(x in z_k for x in ("M7", "M8", "M9")), f"{kennung}: {z_k}")
+        for aenderung, art in ((None, "keine"), ({"kuehlung": False}, "aussen")):
+            z_k = ohne_nummer(
+                pp.programm(
+                    [dataclasses.replace(tasche, kuehlung=art)],
+                    pp.steuerung(kennung, aenderung),
+                    info_k,
+                    "K",
+                ).zeilen
+            )
+            hinten = [x for x in z_k if x in ende_k]
+            pruefe(
+                hinten[-len(ende_k) :] == ende_k if ende_k else True,
+                f"{kennung} {art} {aenderung}: Ende ohne Kühlung unverändert: {z_k[-6:]}",
+            )
+            pruefe(ein_k not in z_k if ein_k else True, f"{kennung} {art}: kein Ein: {z_k}")
+# Zwei Bearbeitungen, die zweite ohne Kühlung: die erste hat ausgeschaltet – kein M9 am Ende.
+z_k = pp.programm(
+    [tasche, dataclasses.replace(tasche, name="Ohne", kuehlung="keine")],
+    pp.steuerung("siemens"),
+    info_wp,
+    "K",
+).zeilen
+pruefe(z_k.count("M8") == 1 and z_k.count("M9") == 1, f"zweite ohne Kühlung: {z_k}")
+# Haas innen: M88/M89 – auch das allgemeine M9 des Endes entfällt (die Kühlung ist aus).
+z_k = mit_kuehlung("innen", "haas").zeilen
+pruefe(z_k.count("M89") == 1 and "M9" not in z_k, f"Haas innen, Ende: {z_k[-6:]}")
 z_k = mit_kuehlung("keine", "haas").zeilen
 pruefe(not any(x in z_k for x in ("M8", "M88", "M83")), f"keine: {z_k}")
 z_k = mit_kuehlung("innen", "haas", {"kuehlung": False}).zeilen
