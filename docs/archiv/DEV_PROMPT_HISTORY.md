@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-14 Postprozessor: Messstopp schaltet die Spindel nicht ein (0.450.3)
+
+- Nebenbefund aus P-2026-12-12-11, nachgestellt: Ein Messstopp-Abschnitt schaltete die Spindel vor dem Halt ein, wenn er eine andere Drehzahl hatte als die Bearbeitung davor (`M5 | M3 S900 | … | M5 | M0`), wenn er direkt auf einen Messstopp folgte oder der erste Abschnitt war – bei allen Steuerungen mit Halt, an der Drehmaschine auch der Werkzeugantrieb (`M3=3 S3=2000`).
+- Jetzt schaltet ein Messstopp-Abschnitt die Spindel nie ein. Das Aus vor dem Halt bleibt immer stehen, mit dem Befehl des Antriebs dieses Werkzeugs (Siemens-Drehmaschine `M3=5` statt `M5`). Die Bearbeitung danach schaltet wie bisher selbst ein. `docs/spezifikation_steuerung.md` Abschnitt 29 um Kühlung und Spindel im Messstopp ergänzt.
+- Neue Prüfungen in `tests/test_postprozessor.py` (alle Steuerungen × drei Fälle × mit/ohne Wechselpunkt, Drehmaschine mit angetriebenem Werkzeug); mit dem alten Postprozessor rot. Geprüft im Wochen-Build 27.1 dev: test_postprozessor, test_messen, test_gangfolge, test_beispiele, test_postprozessor_zufall, test_postprozessor_nachfahren, test_hobeln, test_nut, test_abfahren – grün; keine Referenz geändert. Nicht geprüft: Szenarien, an keiner Maschine gefahren.
+- Offen: Ein Messstopp als erster Abschnitt oder mit anderer Werkzeugnummer wechselt weiter das Werkzeug ein; der Hinweis „Drehzahl begrenzt“ kann für einen Messstopp-Abschnitt noch erscheinen.
+
 ## P-2026-12-12-11 Postprozessor: Kühlung-Aus im Messstopp nur einmal (0.450.2)
 
 - Rest aus P-2026-12-12-08. Zwei Ursachen: (1) Die Bearbeitung davor schaltet ihre Kühlung selbst aus, das rohe `M9` der Messstopp-Zeilen (`M5` / `M9` / `M0`) stand trotzdem noch da. (2) Im echten Job (nachgestellt mit `tests/test_gangfolge.py`, Siemens) trägt der Messstopp-Abschnitt die Kühlart seines Werkzeugs: Der Postprozessor schaltete die Kühlung vor dem Halt erst ein und danach ein drittes Mal aus (`M9 … M8 … M5 M9 M0 … M9`).

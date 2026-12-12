@@ -2783,7 +2783,11 @@ def programm(
             notiz(hinweis)
             drehzahl_ab = info.drehzahl_max
         soll = (antrieb or "haupt", round(drehzahl_ab, 3), abschnitt.rueckwaerts)
-        if drehzahl_ab > 0 and soll != spindel_an:
+        # Der Messstopp ist keine Bearbeitung: Er schaltet die Spindel nicht ein (auch nicht den
+        # Werkzeugantrieb der Drehmaschine) – mit anderer Drehzahl als davor oder nach einem
+        # Messstopp stand sonst „M3 S…“ vor der Fahrt zum Halt (P-2026-12-12-14). Läuft sie noch,
+        # schaltet sein M5 sie aus; steht sie schon, bleibt sein M5 trotzdem (sicher ist sicher).
+        if drehzahl_ab > 0 and soll != spindel_an and not abschnitt.messstopp:
             if spindel_an is not None:
                 zeilen.extend(_spindel_aus(s, spindel_an))
             m = 4 if abschnitt.rueckwaerts else 3
@@ -2979,6 +2983,10 @@ def programm(
                 if spindel_an is not None:
                     zeilen.extend(_spindel_aus(s, spindel_an))
                     spindel_an = None
+                elif abschnitt.messstopp:
+                    # Sie steht schon (ein Messstopp davor, oder noch nie an): das Aus bleibt –
+                    # mit dem Befehl des Antriebs dieses Werkzeugs, nicht M5 der Hauptspindel.
+                    zeilen.extend(_spindel_aus(s, soll))
                 else:
                     zeilen.append("M5")
                 continue

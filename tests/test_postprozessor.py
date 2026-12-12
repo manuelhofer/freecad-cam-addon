@@ -1545,6 +1545,81 @@ for flag in (False, True):
     )
     pruefe(vor is not None and vor.count("M9") == 1, f"Drehmaschine {flag}, nie an: {vor}")
 
+# Der Messstopp schaltet die Spindel nicht ein (P-2026-12-12-14): Mit anderer Drehzahl als die
+# Bearbeitung davor stand „M5 / M3 S900“ vor der Fahrt zum Halt, nach einem Messstopp und als
+# erster Abschnitt „M3 S2000“ – eine laufende Spindel auf dem Weg zum Messen. Je Steuerung: vor
+# dem Halt kein Einschalten aus dem Messstopp, die Spindel aus; steht sie schon, bleibt das Aus
+# trotzdem. Die Bearbeitung danach schaltet selbst ein.
+def spindel_ein(zeile):
+    """Schaltet die Zeile eine Spindel ein? „M3 S2000“, „M3“ (Heidenhain), „M3=3 S3=2000“."""
+    return re.match(r"M(\d+=)?0?[34]( |$)", zeile) is not None
+
+
+def stopp_s(drehzahl, name="Messstopp", werkzeug=3):
+    return pp.Abschnitt(
+        name,
+        werkzeug,
+        drehzahl,
+        False,
+        "aussen",
+        [C(z) for z in ms.zeilen(25.0, drehzahl)],
+        "Fräser Ø 12",
+        messstopp=True,
+    )
+
+
+for kennung in sorted(pp.STEUERUNGEN):
+    s_k = pp.steuerung(kennung)
+    aus_s = s_k.spindel_aus.split("\n")[-1] if s_k.spindel_aus else "M5"
+    for fall, folge_k, ein_soll, halte in (
+        ("andere Drehzahl", [tasche, stopp_s(900.0), tasche], 1, 1),
+        ("zwei Stopps", [tasche, stopp_s(2000.0), stopp_s(2000.0, "Messstopp 2"), tasche], 1, 2),
+        ("Stopp zuerst", [stopp_s(2000.0), tasche], 0, 1),
+    ):
+        for info_k in (fraese, mit_wp):
+            z_k = ohne_nummer(pp.programm(folge_k, s_k, info_k, "K").zeilen)
+            stopp_ = max((n for n, x in enumerate(z_k) if "MESSSTOPP" in x.upper()), default=None)
+            if stopp_ is None or "M0" not in z_k[stopp_:]:
+                continue  # woodWOP: kein Halt
+            halt_ = stopp_ + z_k[stopp_:].index("M0")
+            vor, nach = z_k[:halt_], z_k[halt_ + 1 :]
+            text_k = f"{kennung} {fall}"
+            pruefe(
+                sum(spindel_ein(x) for x in vor) == ein_soll,
+                f"{text_k}: Spindel ein vor dem Halt: {[x for x in vor if spindel_ein(x)]}",
+            )
+            letzte = [x for x in vor if spindel_ein(x) or x == aus_s]
+            pruefe(letzte and letzte[-1] == aus_s, f"{text_k}: aus vor dem Halt: {vor[-8:]}")
+            pruefe(
+                vor.count(aus_s) >= halte, f"{text_k}: je Halt ein Aus: {vor.count(aus_s)}"
+            )
+            pruefe(any(spindel_ein(x) for x in nach), f"{text_k}: danach wieder ein: {nach[:10]}")
+# Drehmaschine mit angetriebenem Werkzeug (Siemens): kein „M3=3 S3=…“ aus dem Messstopp, auch
+# nicht mit anderer Drehzahl und nach einem Messstopp; das Aus ist immer das des Antriebs
+# („M3=5“), nie M5 der Hauptspindel – auch wenn der Antrieb schon steht.
+for fall, folge_k in (
+    ("andere Drehzahl", [rundum, stopp_s(2000.0, werkzeug=1), rundum]),
+    (
+        "zwei Stopps",
+        [rundum, stopp_s(3000.0, werkzeug=1), stopp_s(3000.0, "Messstopp 2", 1), rundum],
+    ),
+    ("Stopp zuerst", [stopp_s(3000.0, werkzeug=1), rundum]),
+):
+    z_k = pp.programm(folge_k, pp.steuerung("siemens"), dreh, "Welle").zeilen
+    halt_ = len(z_k) - 1 - z_k[::-1].index("M0")
+    vor, nach = z_k[:halt_], z_k[halt_ + 1 :]
+    ein_vor = [x for x in vor if spindel_ein(x)]
+    pruefe(
+        len(ein_vor) == (0 if fall == "Stopp zuerst" else 1) and "M5" not in vor,
+        f"Drehmaschine {fall}: {ein_vor} {vor[-10:]}",
+    )
+    pruefe(
+        vor.count("M3=5") == z_k.count("M0")
+        and [x for x in vor if spindel_ein(x) or x == "M3=5"][-1] == "M3=5",
+        f"Drehmaschine {fall}: Antrieb aus je Halt: {vor[-10:]}",
+    )
+    pruefe("M3=3 S3=3000" in nach, f"Drehmaschine {fall}: danach wieder ein: {nach[:8]}")
+
 # --- Keine Dopplungen (P-2026-10-04-15): derselbe Eilgang zweimal hintereinander und „M5“ nach
 # „M5“ am Ende schreibt er nur einmal; zwei gleiche G1 bleiben (nicht angefasst).
 doppelt = pp.Abschnitt(
