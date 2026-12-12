@@ -894,8 +894,15 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
   Bohrzyklus, kein Antasten, kein M-Befehl), bekommt keinen Abschnitt mit Werkzeugwechsel, Spindel
   und Kühlung mehr, sondern einen ohne Werkzeug mit Hinweis `pp.hinweis.leer` (W-038: der
   Assistent legte am 5-Achs-Testteil „tief“ ein leeres „3D-Schruppen T1“ an – das Programm
-  wechselte dafür das Werkzeug). Ein Messstopp (M5, M9, M0) und eigene Operationen mit M-Befehlen
-  bleiben.
+  wechselte dafür das Werkzeug). Ein Messstopp (seine Zeilen: M5, M9, M0) und eigene Operationen
+  mit M-Befehlen bleiben.
+- Der Messstopp ist keine Bearbeitung (P-2026-12-12-11, -14): Sein Abschnitt schaltet weder die
+  Spindel (auch nicht den Werkzeugantrieb der Drehmaschine) noch die Kühlung seines Werkzeugs ein.
+  Vor dem Halt steht „Spindel aus“ immer – mit dem Befehl der Spindel, die läuft, sonst mit dem
+  des Antriebs seines Werkzeugs (Siemens-Drehmaschine „M3=5“, nicht M5 der Hauptspindel).
+  „Kühlung aus“ steht dort nur, wenn sie nicht schon aus ist: Hat die Bearbeitung davor sie
+  ausgeschaltet, entfällt das rohe M9; hat das Programm sie noch nie geschaltet (auch Haken
+  `kuehlung` aus), bleibt es. Nach dem Halt schaltet die nächste Bearbeitung beides selbst ein.
 
 ## 30. TRANSMIT an der Stirnseite (P-2026-10-26-03)
 
