@@ -7,7 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: twenty-six operations exist and the addon uses them through the bridge
+Status: twenty-eight operations exist and the addon uses them through the bridge
 `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
@@ -36,6 +36,7 @@ Status: twenty-six operations exist and the addon uses them through the bridge
 | 25 | cutting load of a path in a sliding window | `src/load_window.rs` | `raeumen_bahn._last_auswerten` (does a clearing path keep its load?) |
 | 26 | set cells of a mask under a stencil, at many places | `src/stencil.rs` | `raeumen_bahn._Feld.ungeschnitten` (uncut stock under the tool face – may a lead-in go here?) |
 | 27 | per grid node the smallest of "value on a line + squared distance to the line" | `src/envelope.rs` | `ringgrenze._quer`, `raeumen_bahn._Feld.abstand_zu` (distance of every node to a boundary, second axis) |
+| 28 | points of a polyline that stay when it is simplified (Douglas–Peucker), plane and space | `src/simplify.rs` | `raeumen_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht3d` (fewer corners in outlines and finishing passes) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -62,10 +63,11 @@ call the same function directly, without a process and without copying the mesh.
 The C interface offers every stateless operation: drop cutter, stock cut, mesh heights,
 poses, capsule distance, mesh section, voxel bar, capsule coverage, sweep cut, harmonic
 field, 3D surface distance, 2D geodesic distance, tilted-tool stock cut, arc fitting,
-height-field mesh, bar stock cut and load window (ops 1–7, 15, 16, 18–25). The server operations
+height-field mesh, bar stock cut, load window, stencil count, line envelope and polyline
+simplification (ops 1–7, 15, 16, 18–28). The server operations
 (9–14) keep state between calls; a C caller keeps its own
 mesh and calls the stateless function instead. `tests/ffi.rs` checks that the C functions
-give the same answers as the program, bit for bit (for ops 15, 16 and 18–24). Every function honours `threads`
+give the same answers as the program, bit for bit (for ops 15, 16 and 18–28). Every function honours `threads`
 (0 = all cores) – until 2026-11-29 the C functions accepted it but did not apply it.
 
 New operations are added to the library once and are then reachable all three ways.
@@ -314,6 +316,44 @@ Measured 2026-12-12 on whole test files, every field computed twice: 1814 fields
 `ringgrenze._quer` and 782 of `_Feld.abstand_zu`, none different. `_quer` for one 3D roughing
 (1254 fields, 52 million nodes): 5.3 s as one numpy block, 3.3 s line by line in numpy, 1.05 s
 here. `abstand_zu` for one clearing test (297 fields): 1.53 s → 0.43 s.
+
+## Simplifying a polyline
+
+Outlines from a grid and finishing passes come as dense polylines; before they become tool
+moves, the points that lie on the chord within a tolerance are left out (Douglas–Peucker).
+In Python that is a loop of small numpy calls per span – 0.1 to 1 ms per polyline, and a
+3D finishing job has ten thousand of them.
+
+Operation 28 (`src/simplify.rs`) answers which points stay. The condition is harder than
+"an equally good choice": the tool paths and their reference files are built from exactly
+the points Python keeps, so the answer has to be the same points.
+
+* **In space** (`dim = 3`, `schlichten3d_bahn._vereinfacht3d`) Python uses only `+ − × ÷`
+  and `sqrt` on doubles. Those round the same way everywhere; the kernel repeats the steps
+  in the same order and gets the same numbers bit for bit.
+* **In the plane** (`dim = 2`, `raeumen_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht`)
+  Python takes the chord length with `math.hypot`, whose last bit depends on the Python
+  version and cannot be reproduced reliably (the C library's `hypot` – which Rust's
+  `f64::hypot` calls – differs again, per platform). So the kernel does not try. It
+  computes the length as `sqrt(dx² + dy²)`, which is provably within a few neighbouring
+  doubles of any sound `hypot`, and takes a decision only where it is the same for all of
+  them: the numerators of the distances are the same doubles as in Python, dividing them by
+  one positive length keeps their order, and only a point within 1e-14 of the tolerance or
+  of the largest distance can fall either way. Those cases are evaluated for every
+  possible length (just one where the length is exact: along an axis, or 3-4-5 on a grid);
+  if the lengths disagree, the reply says **undecided** and the addon computes that one
+  polyline in Python. A chord without length (Python then uses numpy's `hypot`) is
+  undecided too.
+
+An answer is therefore Python's answer on every platform, without relying on any `hypot`.
+
+Measured 2026-12-12, every call of five test files computed both ways inside the run:
+32 384 polylines with 5.75 million points, all with the same points; of 30 697 questions the
+kernel answered 30 645 and left 52 undecided. `math.hypot` against `sqrt(dx² + dy²)` on 5.8
+million chords (Python 3.13 and 3.14): never more than one neighbouring double apart (the
+kernel allows four). Time for the 23 486 polylines of four test files: 9.4 s in Python,
+1.2 s through the kernel (0.03–0.05 ms per question up to 256 points). Below 32 points in
+the plane (16 for a finishing row, 8 in space) Python is as fast and keeps the work.
 
 ## Extending the kernel
 

@@ -6,7 +6,7 @@
 //! * **from Rust** – use this crate: [`dropcutter::run`], [`stock::HeightField`],
 //!   [`raster::run`], [`poses::run`], [`capsules::run`],
 //!   [`section::run`], [`voxelbar::run`], [`coverage::run`], [`sweep::run`], [`contour::run`], [`load_window::run`],
-//!   [`stencil::run`], [`envelope::run`]
+//!   [`stencil::run`], [`envelope::run`], [`simplify::run`]
 //! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
 //!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
 //!   static library
@@ -41,6 +41,7 @@ pub mod profile;
 pub mod raster;
 pub mod section;
 pub mod service;
+pub mod simplify;
 pub mod stencil;
 pub mod stock;
 pub mod sweep;

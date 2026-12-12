@@ -18,8 +18,8 @@ use crate::poses::PoseBase;
 use crate::stock::HeightField;
 use crate::{
     arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, envelope, geodesic,
-    harmonic, height_mesh, load_window, poses, raster, section, stencil, sweep, tilted_stock,
-    voxelbar, wire,
+    harmonic, height_mesh, load_window, poses, raster, section, simplify, stencil, sweep,
+    tilted_stock, voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -175,6 +175,16 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
                 Err(message) => wire::reply_error(&message),
             }
         }
+        Ok(wire::Request::Simplify(job)) => match simplify::run(&job) {
+            Ok(result) => {
+                // One column: decided (1 or 0), then one flag per point.
+                let mut values = Vec::with_capacity(1 + result.keep.len());
+                values.push(if result.decided { 1.0 } else { 0.0 });
+                values.extend(result.keep.iter().map(|&k| if k { 1.0 } else { 0.0 }));
+                wire::reply_grid(values.len(), 1, &values)
+            }
+            Err(message) => wire::reply_error(&message),
+        },
         Err(message) => wire::reply_error(&message),
     }
 }

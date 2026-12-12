@@ -376,6 +376,22 @@
 //! in `g`, a position that is not finite, or more than `envelope::MAX_SUMS` sums in the
 //! worst case (`n · m · m`).
 //!
+//! **op 28 – points of a polyline that stay when it is simplified** (`src/simplify.rs`).
+//! ```text
+//! n          u64      points
+//! dim        u64      2: points (x, y), plane rules; 3: points (x, y, z), space rules
+//! closed     u64      1: closed polyline (done as two halves), 0: open
+//! tolerance  f64      a point left out is at most this far from the chord
+//! short      f64      a chord shorter than this counts as a point
+//! points     f64 × n × dim
+//! ```
+//! Reply: grid `(1 + n) × 1` – first `1` (decided) or `0` (undecided), then per point `1`
+//! (stays) or `0`. Decided answers are the points the addon's Python code keeps, bit for
+//! bit. Undecided (only `dim = 2`): a decision hung on the last bit of a chord length, which
+//! Python takes with `math.hypot` – the caller computes itself; the flags are all `0` then.
+//! An error for another `dim`, a coordinate that is not finite, a tolerance below
+//! `simplify::MIN_TOLERANCE` or more than `simplify::MAX_VISITS` point visits.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -425,6 +441,7 @@ use crate::poses::PosesJob;
 use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
 use crate::section::SectionJob;
+use crate::simplify::{self, SimplifyJob};
 use crate::stencil::{self, StencilCountJob};
 use crate::stock::{HeightField, Move};
 use crate::sweep::SweepJob;
@@ -462,6 +479,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_LOAD_WINDOW, "load-window"),
     (OP_STENCIL_COUNT, "stencil-count"),
     (OP_ENVELOPE, "line-envelope"),
+    (OP_SIMPLIFY, "polyline-simplify"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -490,6 +508,7 @@ const OP_BAR_STOCK_CUT: u32 = 24;
 const OP_LOAD_WINDOW: u32 = 25;
 const OP_STENCIL_COUNT: u32 = 26;
 const OP_ENVELOPE: u32 = 27;
+const OP_SIMPLIFY: u32 = 28;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -521,6 +540,7 @@ pub enum Request {
     LoadWindow(LoadWindowJob, u32),
     StencilCount(StencilCountJob, u32),
     Envelope(EnvelopeJob, u32),
+    Simplify(SimplifyJob),
 }
 
 struct Reader<'a> {
@@ -683,6 +703,7 @@ impl Request {
                 parse_stencil_count(&mut r).map(|job| Request::StencilCount(job, threads))
             }
             OP_ENVELOPE => parse_envelope(&mut r).map(|job| Request::Envelope(job, threads)),
+            OP_SIMPLIFY => parse_simplify(&mut r).map(Request::Simplify),
             OP_STORE_FIELD
             | OP_CUT_STORED
             | OP_STORE_MESH
@@ -1215,6 +1236,30 @@ fn parse_envelope(r: &mut Reader) -> Result<EnvelopeJob, String> {
     let y = r.f64s(m)?;
     let job = EnvelopeJob { n, m, g, y };
     envelope::check(&job)?;
+    Ok(job)
+}
+
+fn parse_simplify(r: &mut Reader) -> Result<SimplifyJob, String> {
+    let n = r.count()?;
+    let dim = r.count()?;
+    let closed = r.u64()?;
+    let tolerance = r.f64()?;
+    let short = r.f64()?;
+    if dim != 2 && dim != 3 {
+        return Err(format!("{dim} coordinates per point, 2 or 3 are known"));
+    }
+    if closed > 1 {
+        return Err(format!("closed is {closed}, 0 or 1 are known"));
+    }
+    let points = r.f64s(n.checked_mul(dim).ok_or("request too large")?)?;
+    let job = SimplifyJob {
+        dim,
+        closed: closed == 1,
+        tolerance,
+        short,
+        points,
+    };
+    simplify::check(&job)?;
     Ok(job)
 }
 

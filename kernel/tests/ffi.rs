@@ -656,3 +656,63 @@ fn line_envelope_matches_the_program() {
     };
     assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
 }
+
+#[test]
+fn polyline_simplify_matches_the_program() {
+    // A wavy line in space and its projection into the plane, open and closed.
+    let space: Vec<f64> = path().iter().flatten().copied().collect();
+    let plane: Vec<f64> = path().iter().flat_map(|p| [p[0], p[1]]).collect();
+    for (dim, points) in [(3usize, &space), (2usize, &plane)] {
+        let n = points.len() / dim;
+        for closed in [0u64, 1] {
+            let mut body = Vec::new();
+            for v in [n as u64, dim as u64, closed] {
+                body.extend_from_slice(&v.to_le_bytes());
+            }
+            put(&mut body, &[0.2, 1e-9]);
+            put(&mut body, points);
+            let wire = request(28, 0, &body);
+            assert_eq!(wire.len(), 1 + n);
+
+            let mut keep = vec![9u8; n];
+            let mut decided = -1;
+            let status = unsafe {
+                ffi::cam_kernel_polyline_simplify(
+                    n,
+                    dim,
+                    closed as i32,
+                    0.2,
+                    1e-9,
+                    points.as_ptr(),
+                    keep.as_mut_ptr(),
+                    &mut decided,
+                )
+            };
+            assert_eq!(status, ffi::CAM_KERNEL_OK);
+            assert_eq!(decided, 1);
+            assert_eq!(wire[0], 1.0);
+            let flags: Vec<u8> = wire[1..].iter().map(|&v| v as u8).collect();
+            assert_eq!(flags, keep);
+            // Both ends stay, some points go, some in between stay.
+            let staying = keep.iter().filter(|&&k| k == 1).count();
+            assert!(keep[0] == 1 && (closed == 1 || keep[n - 1] == 1));
+            assert!(staying > 4 && staying < n, "{staying} of {n}");
+        }
+    }
+    // Refused: four coordinates per point.
+    let mut keep = vec![0u8; 2];
+    let mut decided = 0;
+    let status = unsafe {
+        ffi::cam_kernel_polyline_simplify(
+            2,
+            4,
+            0,
+            0.02,
+            1e-9,
+            space.as_ptr(),
+            keep.as_mut_ptr(),
+            &mut decided,
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
+}

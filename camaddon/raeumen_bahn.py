@@ -218,6 +218,10 @@ AUFWEITEN_OHNE_FFT = True
 # _Feld.abstand_zu ab so vielen Summen (Zeilen × Spalten × Spalten) im Rechenkern (Rechnung 27,
 # kern.linien_kleinstes) – wie ringgrenze.KERN_AB_SUMMEN.
 KERN_AB_ABSTAND_SUMMEN = 100_000
+# _vereinfacht ab so vielen Punkten im Rechenkern (Rechnung 28, kern.punkte_vereinfachen).
+# Gemessen 2026-12-12 an 9397 Linien aus vier Prüfdateien: Eine Frage kostet 0,03 ms, Python bis
+# 24 Punkte ebenso viel, bei 33–64 Punkten 0,05 ms, bei 129–256 0,32 ms, darüber 1,1 ms und mehr.
+KERN_AB_ECKEN = 32
 KERN_STEMPEL_ZELLEN_JE_STELLE = 600
 # Die Suche nach einem Eingang auf einem ganzen Ring (_eingang_irgendwo) fragt mit Kern so viele
 # Stellen des Rings auf einmal – erst wenige (meist passt schon eine der nächsten), dann je Frage
@@ -363,6 +367,7 @@ class Raeumbahn:
 
 
 # --- Das Raster: Hüllfläche, Rohteil, Freies ---------------------------------------------------
+
 
 def _scheibe_zeilen(scheibe):
     """Die Scheibe ((2m + 1)², wahr = gehört dazu) als Zeilen für _aufgeweitet: eine Liste
@@ -906,14 +911,27 @@ def _verketten(segmente):
 
 
 def _vereinfacht(punkte, toleranz, geschlossen):
-    """Douglas–Peucker: so wenige Ecken, dass der Linienzug höchstens `toleranz` abweicht."""
+    """Douglas–Peucker: so wenige Ecken, dass der Linienzug höchstens `toleranz` abweicht. Ab
+    KERN_AB_ECKEN Punkten im Rechenkern (Rechnung 28) – dieselben Punkte wie
+    `_vereinfacht_selbst`; ohne Kern und wo er sich nicht festlegt, rechnet Python."""
+    if len(punkte) >= KERN_AB_ECKEN:
+        from . import kern
+
+        bleibt = kern.punkte_vereinfachen(punkte, toleranz, _WINZIG, geschlossen)
+        if bleibt is not None:
+            return punkte[bleibt]
+    return _vereinfacht_selbst(punkte, toleranz, geschlossen)
+
+
+def _vereinfacht_selbst(punkte, toleranz, geschlossen):
+    """`_vereinfacht` in Python – der Maßstab für Rechnung 28."""
     if len(punkte) < 3:
         return punkte
     if geschlossen:
         # Zwei Hälften, damit das Ende nicht mit dem Anfang verschmilzt.
         h = len(punkte) // 2
-        a = _vereinfacht(punkte[: h + 1], toleranz, False)
-        b = _vereinfacht(np.vstack([punkte[h:], punkte[:1]]), toleranz, False)
+        a = _vereinfacht_selbst(punkte[: h + 1], toleranz, False)
+        b = _vereinfacht_selbst(np.vstack([punkte[h:], punkte[:1]]), toleranz, False)
         return np.vstack([a[:-1], b[:-1]])
     behalten = np.zeros(len(punkte), dtype=bool)
     behalten[0] = behalten[-1] = True
