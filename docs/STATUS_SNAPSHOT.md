@@ -12,6 +12,9 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 ## Projektstatus
 
 - **Version:** 0.450.0 auf `main` (P-2026-12-12-10).
+- **Voller Lauf am 12.12. auf f4fcf40b** (Wochen-Build 27.1 dev vom 09.12.): 168 Prüfdateien grün, dazu
+  `test_simultan_gesamt` und `test_simultan_folge` ohne Kern grün. Szenarien der Oberfläche liefen nur einzeln zu den
+  geänderten Fenstern; die stabile Version 26.3 und Windows sind nicht gelaufen.
 - **Eingang für Wünsche und Fehler:** die GitHub-Issues; Fragen und Wochen-Updates laufen über die
   Discussions („Announcements“). Das Forum ist aufgegeben (Manuel, 2026-11-02), dort wird nichts mehr gepostet.
 - **Geprüft wird** gegen die stabile FreeCAD-Version – seit 2026-12-03 ist das **26.3** (Melder von
