@@ -441,12 +441,14 @@ def netzhoehen(netz, x, y, innen=False, faeden=0):
     )
 
 
-def huellflaeche_stellungen(punkte_auv, dreiecke, form, phi, q, a, faeden=0):
+def huellflaeche_stellungen(punkte_auv, dreiecke, form, phi, q, a, faeden=0, schluessel=None):
     """Die Hüllfläche für freie Stellungen rund um die Rundachse wie
     vierachs_huelle.je_stellung_stueck: je Stellung k kommt der Fräser aus der Richtung phi[k]
     (rad), seine Achse um q[k] quer versetzt, an der Stelle a[k] längs – zurück die Höhe der
     Spitze längs seiner Achse, -inf, wo er nichts trifft. `punkte_auv`: die Punkte des Netzes im
-    Rahmen der Stange (längs, quer u, quer v). None, wenn der Kern fehlt oder scheitert."""
+    Rahmen der Stange (längs, quer u, quer v). None, wenn der Kern fehlt oder scheitert.
+    `schluessel`: der Fingerabdruck dieses Netzes (netz_schluessel), wenn der Aufrufer ihn schon
+    hat – wer dasselbe Netz oft fragt, rechnet ihn so nur einmal (ringgrenze.Nachrechner)."""
     profil = _profil(form)
     if profil is None:
         return None
@@ -458,7 +460,7 @@ def huellflaeche_stellungen(punkte_auv, dreiecke, form, phi, q, a, faeden=0):
     )
     if not np.isfinite(stellungen).all():
         return None
-    im_dauerlaeufer = _stellungen_im_dauerlaeufer(punkte, dreiecke, profil, stellungen)
+    im_dauerlaeufer = _stellungen_im_dauerlaeufer(punkte, dreiecke, profil, stellungen, schluessel)
     if im_dauerlaeufer is not None:
         return im_dauerlaeufer
     kopf = struct.pack("<4Q", len(punkte), len(dreiecke), len(stellungen), len(profil) // 8)
@@ -862,13 +864,24 @@ def _netz_schluessel(punkte, dreiecke):
     return int.from_bytes(h.digest(), "little") & 0xFFFFFFFFFFFFFF
 
 
-def _stellungen_im_dauerlaeufer(punkte, dreiecke, profil, stellungen):
+def netz_fuer_stellungen(punkte_auv, dreiecke):
+    """(Punkte, Dreiecke, Fingerabdruck) eines Netzes so, wie huellflaeche_stellungen sie braucht
+    – für Aufrufer, die dasselbe Netz oft fragen: Sie geben die drei Stücke unverändert wieder
+    hinein (`schluessel`), und je Frage entfällt das Umpacken und der Fingerabdruck über alle
+    Punkte. Die Felder danach nicht mehr ändern."""
+    punkte = np.ascontiguousarray(punkte_auv, dtype="<f8")
+    dreiecke = np.ascontiguousarray(dreiecke, dtype="<u4")
+    return punkte, dreiecke, _netz_schluessel(punkte, dreiecke)
+
+
+def _stellungen_im_dauerlaeufer(punkte, dreiecke, profil, stellungen, schluessel=None):
     """Rechnung 4 am Netz im Dauerläufer (Rechnung 11 und 12): Das Netz geht nur beim ersten Mal
     hin, danach nur die Stellungen. None, wenn es nicht ging."""
     dauer = _dauerlaeufer()
     if dauer is None:
         return None
-    schluessel = _netz_schluessel(punkte, dreiecke)
+    if schluessel is None:
+        schluessel = _netz_schluessel(punkte, dreiecke)
     frage_teile = (
         _MAGIC_HIN,
         struct.pack("<4I", _OP_STELLUNGEN_ABGELEGT, 0, 0, 0),
