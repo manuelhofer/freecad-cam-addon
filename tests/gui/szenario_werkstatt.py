@@ -157,20 +157,28 @@ def schritte(h):
     # Zugeklappt ist die Kühlung ganz zu lesen (stand als „innen (du“ da): der volle Text oder,
     # wenn die Spalte dafür zu schmal ist, die Kurzform – der volle Text dann im Tooltip.
     gezeigt = kuehlung.gezeigter_text()
-    option = QtGui.QStyleOptionComboBox()
-    kuehlung.initStyleOption(option)
     h.pruefe(
         gezeigt in ("innen", kuehlung.currentText())
-        and kuehlung.fontMetrics().horizontalAdvance(gezeigt) <= kuehlung._platz(option)
+        and kuehlung.fontMetrics().horizontalAdvance(gezeigt) <= kuehlung.platz()
         and kuehlung.currentText() in kuehlung.toolTip(),
-        f"Kühlung zugeklappt: {gezeigt!r}, Platz {kuehlung._platz(option)} px, "
+        f"Kühlung zugeklappt: {gezeigt!r}, Platz {kuehlung.platz()} px, "
         f"Tooltip {kuehlung.toolTip()[:40]!r}",
     )
     # Auch die Vorgabe („wie an der Bearbeitung“) passt als Kurzform ins Feld.
     kurz = wz.kuehlart_kurz("")
     h.pruefe(
-        kuehlung.fontMetrics().horizontalAdvance(kurz) <= kuehlung._platz(option),
-        f"{kurz!r} passt nicht in die Spalte Kühlung ({kuehlung._platz(option)} px)",
+        kuehlung.fontMetrics().horizontalAdvance(kurz) <= kuehlung.platz(),
+        f"{kurz!r} passt nicht in die Spalte Kühlung ({kuehlung.platz()} px)",
+    )
+    # Ebenso der Halter (stand als „wie das Werkz“ da): „wie Werkzeug“, voll im Tooltip.
+    halter = m.tabelle.cellWidget(0, gui_magazine.SPALTE_HALTER)
+    gezeigt = halter.gezeigter_text()
+    h.pruefe(
+        gezeigt in ("wie Werkzeug", halter.currentText())
+        and halter.fontMetrics().horizontalAdvance(gezeigt) <= halter.platz()
+        and halter.currentText() in halter.toolTip(),
+        f"Halter zugeklappt: {gezeigt!r}, Platz {halter.platz()} px, "
+        f"Tooltip {halter.toolTip()[:40]!r}",
     )
     # Die Spannmittel kennen den Job des Dokuments (Seite „Aufspannung im Job“ ist wählbar).
     s = d.seite("spannmittel")

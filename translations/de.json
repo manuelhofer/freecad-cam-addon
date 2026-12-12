@@ -607,6 +607,7 @@
     "mg.heraus.wie_liste": "leer: wie in der Werkzeugliste",
     "mg.spalte.halter": "Halter an dieser Maschine",
     "mg.halter.wie_werkzeug": "wie das Werkzeug ({halter})",
+    "mg.halter.wie_werkzeug.kurz": "wie Werkzeug",
     "mg.halter.tooltip": "In diesem Halter steckt das Werkzeug an dieser Maschine – an der Fräse ein anderer als am Revolver der Drehmaschine. Leer: der Halter aus der Werkzeugliste. Reichweite, Kollision, Rüstliste und der 4-Achs-Assistent rechnen mit dem Halter von hier.",
     "mg.spalte.kuehlung": "Kühlung",
     "mg.kuehlung.tooltip": "Wie das Werkzeug an diesem Platz gekühlt wird – das entscheidet sich beim Beladen: Kühlschmierstoff außen aus den Düsen, innen durch Spindel und Werkzeug, Druckluft, Nebel (Minimalmenge) oder keine. Das Programm schaltet dafür den Befehl ein, der unter „Programm schreiben“ für diese Kühlart steht. „Wie an der Bearbeitung“: die Kühlung, die an der CAM-Operation eingestellt ist (Coolant Mode).",

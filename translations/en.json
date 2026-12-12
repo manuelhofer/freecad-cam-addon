@@ -607,6 +607,7 @@
     "mg.heraus.wie_liste": "empty: as in the tool list",
     "mg.spalte.halter": "Holder on this machine",
     "mg.halter.wie_werkzeug": "as the tool ({halter})",
+    "mg.halter.wie_werkzeug.kurz": "as the tool",
     "mg.halter.tooltip": "The holder the tool sits in on this machine – a different one on the mill than in the lathe's turret. Empty: the holder from the tool list. Reach, collision, setup list and the 4-axis assistant use the holder from here.",
     "mg.spalte.kuehlung": "Coolant",
     "mg.kuehlung.tooltip": "How the tool is cooled at this pocket – you decide when loading it: flood coolant from the nozzles, through-spindle coolant, air blast, mist (minimum quantity) or none. The program switches on the command entered for this coolant type under “Write program”. “As in the operation”: the coolant set on the CAM operation (Coolant Mode).",
