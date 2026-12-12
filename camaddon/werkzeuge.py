@@ -1748,6 +1748,17 @@ def kuehlart_text(art):
     }.get(art, tr("kuehlart.wie_bearbeitung"))
 
 
+def kuehlart_kurz(art):
+    """Die Kühlart in einem Wort, für schmale Felder (Spalte „Kühlung“ der Magazine)."""
+    return {
+        "keine": tr("kuehlart.kurz.keine"),
+        "aussen": tr("kuehlart.kurz.aussen"),
+        "innen": tr("kuehlart.kurz.innen"),
+        "luft": tr("kuehlart.kurz.luft"),
+        "nebel": tr("kuehlart.kurz.nebel"),
+    }.get(art, tr("kuehlart.kurz.wie_bearbeitung"))
+
+
 def kuehlart_vorschlag(werkzeug):
     """Die Kühlart, mit der ein Werkzeug ins Magazin kommt: innen, wenn es laut Werkzeugliste
     Innenkühlung hat, sonst außen."""

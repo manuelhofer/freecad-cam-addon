@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-12 Werkstatt/Magazine: Spalten „Kühlung“ und „Halter“ lesbar (0.450.1)
+
+- Befund aus dem Bild der Werkstatt (Beta): In der Magazin-Tabelle war der Eintrag der Spalte „Kühlung“ abgeschnitten („innen (du“), der der Spalte „Halter an dieser Maschine“ ebenso („wie das Werkz“). Die Tabelle kommt aus `gui_magazine.py`; die Spalten teilen sich die Breite nach festen Anteilen, für den vollen Text ist kein Platz.
+- Neu `_Kurzwahl` in `gui_magazine.py`: zugeklappt der volle Text, wenn er passt, sonst die Kurzform („innen“, „wie Werkzeug“), sonst mit „…“ gekürzt; aufgeklappt alles ausgeschrieben, der Tooltip nennt das Gewählte voll. Anteile: Kühlung 170 → 195, Halter 210 → 225, dafür „T“, „Name an der Steuerung“ und „Schaut heraus“ etwas schmaler; „Werkzeug“ unverändert, das Fenster nicht breiter.
+- Geprüft im Wochen-Build 27.1 dev: szenario_werkstatt (prüft jetzt, dass der gezeigte Text ins Feld passt und der volle im Tooltip steht), szenario_magazine, test_sprache grün; Bilder der Werkstatt und des gewohnten Magazin-Fensters angesehen. Nicht im Bild gesehen: aufgeklappte Liste, Tooltip, ein langer Halternamen; übrige Magazin-Szenarien nicht gelaufen.
+
 ## P-2026-12-12-10 Rechenkern mit Rechnung 27 ausgeliefert (0.450.0)
 
 - Programme für Linux und Windows aus dem GitHub-Lauf 48914077331 (Commit 10239cb3); beide nennen 27 Rechnungen (Windows unter wine).

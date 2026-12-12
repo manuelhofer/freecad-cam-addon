@@ -41,7 +41,9 @@ SPALTE_KUEHLUNG = 6
 # Die Anteile der Spalten an der Breite der Tabelle am Anfang (sie füllen sie immer ganz, Manuel,
 # 2026-10-18: „das komplette fenster ausgefüllt wird wenn wir es von der größe her verziehen aber
 # halt auch einzeln“); mit der Maus ziehen, gemerkt in SPALTEN_GEMERKT.
-SPALTEN_ANTEILE = (90, 330, 170, 110, 170, 220, 170)
+# Halter und Kühlung so breit, dass in der Werkstatt (schmalste Tabelle) auch „wie Werkzeug“ und
+# „wie Bearb.“ ganz ins Feld passen – die längeren Texte stehen dort als Kurzform (_Kurzwahl).
+SPALTEN_ANTEILE = (85, 330, 165, 110, 150, 225, 195)
 SPALTEN_GEMERKT = "MagazinSpalten4"  # mit der Spalte „Kühlung“ (P-2026-12-09-03)
 SPALTE_MINDESTENS = 40  # Pixel – schmaler wird keine Spalte
 ROLLE = (
@@ -494,15 +496,16 @@ class MagazinDialog(QtGui.QDialog):
             heraus.textEdited.connect(lambda text, e=eintrag: self._heraus_gesetzt(e, text))
             self.tabelle.setCellWidget(zeile, SPALTE_HERAUS, heraus)
             # Der Halter an dieser Maschine (W-024): leer heißt der des Werkzeugs.
-            halter = QtGui.QComboBox()
-            halter.setToolTip(tr("mg.halter.tooltip"))
+            halter = _Kurzwahl(tr("mg.halter.tooltip"))
             werkzeug = self.bibliothek.werkzeug_mit_kennung(eintrag.werkzeug)
             eigener = self.bibliothek.halter_von(werkzeug) if werkzeug is not None else None
-            halter.addItem(
-                tr("mg.halter.wie_werkzeug", halter=hl.text(eigener) if eigener else "–"), ""
+            halter.eintrag(
+                tr("mg.halter.wie_werkzeug", halter=hl.text(eigener) if eigener else "–"),
+                "",
+                tr("mg.halter.wie_werkzeug.kurz"),
             )
             for h in self.bibliothek.sortierte_halter():
-                halter.addItem(hl.text(h), h.kennung)
+                halter.eintrag(hl.text(h), h.kennung)
             index = halter.findData(eintrag.halter) if eintrag.halter else 0
             halter.setCurrentIndex(max(index, 0))
             halter.currentIndexChanged.connect(
@@ -511,10 +514,9 @@ class MagazinDialog(QtGui.QDialog):
             self.tabelle.setCellWidget(zeile, SPALTE_HALTER, halter)
             # Wie es an diesem Platz gekühlt wird (Manuel, 2026-12-09: „wenn ich das Werkzeug
             # belade … muss ich ja entscheiden“); leer heißt wie an der Bearbeitung.
-            kuehlung = QtGui.QComboBox()
-            kuehlung.setToolTip(tr("mg.kuehlung.tooltip"))
+            kuehlung = _Kurzwahl(tr("mg.kuehlung.tooltip"))
             for art in ("", *wz.KUEHLARTEN):
-                kuehlung.addItem(wz.kuehlart_text(art), art)
+                kuehlung.eintrag(wz.kuehlart_text(art), art, wz.kuehlart_kurz(art))
             kuehlung.setCurrentIndex(max(kuehlung.findData(eintrag.kuehlung), 0))
             kuehlung.currentIndexChanged.connect(
                 lambda _i, e=eintrag, w=kuehlung: self._setze(e, "kuehlung", w.currentData() or "")
@@ -690,6 +692,70 @@ class MagazinDialog(QtGui.QDialog):
     def reject(self):
         MagazinDialog.offen = None
         super().reject()
+
+
+class _Kurzwahl(QtGui.QComboBox):
+    """Eine Auswahl in einer schmalen Spalte der Tabelle (Halter, Kühlung). Die Spalten sollen
+    schmal bleiben (die Tabelle füllt ihr Fenster, breiter wird sie nicht): Passt der volle Text
+    des Gewählten nicht ins Feld („innen (durch das Werkzeug)“ stand als „innen (du“ da, „wie das
+    Werkzeug (–)“ als „wie das Werkz“), zeigt es seine Kurzform („innen“, „wie Werkzeug“) – und
+    passt auch die nicht oder gibt es keine (Namen von Haltern), den Text sauber mit „…“ gekürzt.
+    Aufgeklappt steht jeder Eintrag ausgeschrieben da – die Liste ist so breit wie ihr längster
+    Eintrag –, und der Tooltip nennt das Gewählte voll vor der Erklärung."""
+
+    KURZ = QtCore.Qt.UserRole + 1  # an einem Eintrag: seine Kurzform (oder nichts)
+
+    def __init__(self, erklaerung, parent=None):
+        super().__init__(parent)
+        self.erklaerung = erklaerung
+        self.setToolTip(erklaerung)
+        self.currentIndexChanged.connect(self._tooltip_setzen)
+
+    def eintrag(self, text, daten, kurz=""):
+        """Hängt einen Eintrag an; `kurz`: was im zu schmalen Feld statt `text` steht."""
+        self.addItem(text, daten)
+        self.setItemData(self.count() - 1, kurz, self.KURZ)
+
+    def _tooltip_setzen(self, _index=None):
+        self.setToolTip(f"{self.currentText()}\n\n{self.erklaerung}")
+
+    def platz(self):
+        """Die Breite in Pixeln, die das zugeklappte Feld für seinen Text hat."""
+        option = QtGui.QStyleOptionComboBox()
+        self.initStyleOption(option)
+        feld = self.style().subControlRect(
+            QtGui.QStyle.CC_ComboBox, option, QtGui.QStyle.SC_ComboBoxEditField, self
+        )
+        return feld.width() - 4
+
+    def gezeigter_text(self):
+        """Was zugeklappt im Feld steht: der volle Text, wenn er passt, sonst die Kurzform,
+        sonst mit „…“ gekürzt."""
+        platz = self.platz()
+        schrift = self.fontMetrics()
+        voll = self.currentText()
+        if schrift.horizontalAdvance(voll) <= platz:
+            return voll
+        kurz = self.itemData(self.currentIndex(), self.KURZ) or voll
+        if schrift.horizontalAdvance(kurz) <= platz:
+            return kurz
+        return schrift.elidedText(kurz, QtCore.Qt.ElideRight, platz)
+
+    def showPopup(self):  # noqa: N802 – Name von Qt
+        liste = self.view()
+        rand = 2 * liste.frameWidth() + self.style().pixelMetric(
+            QtGui.QStyle.PM_ScrollBarExtent, None, self
+        )
+        liste.setMinimumWidth(liste.sizeHintForColumn(0) + rand)
+        super().showPopup()
+
+    def paintEvent(self, ereignis):  # noqa: N802 – Name von Qt
+        maler = QtGui.QStylePainter(self)
+        option = QtGui.QStyleOptionComboBox()
+        self.initStyleOption(option)
+        option.currentText = self.gezeigter_text()
+        maler.drawComplexControl(QtGui.QStyle.CC_ComboBox, option)
+        maler.drawControl(QtGui.QStyle.CE_ComboBoxLabel, option)
 
 
 class _Spalten(QtCore.QObject):
