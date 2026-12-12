@@ -155,6 +155,11 @@ def normalen(form, spitzen, radius, aufmass=0.0, kontakt=KONTAKT, cache=None, fo
             gesehen.add(key)
             fehlend.append(p)
     if len(fehlend) >= PARALLEL_AB_SPITZEN:
+        # Zuerst der Rechenkern (Fußpunkt auf den genauen Flächen, P-2026-12-12-21): Was er sicher
+        # weiß, steht danach im Cache; nur der Rest (Fußpunkt auf einer Kante, unklare Stellen)
+        # geht wie bisher an OpenCascade.
+        fehlend = _normalen_kern(form, fehlend, radius, aufmass, kontakt, cache)
+    if len(fehlend) >= PARALLEL_AB_SPITZEN:
         neu = _normalen_verteilt(form, fehlend, radius, aufmass, kontakt, fortschritt)
         if neu is not None:
             for p, n in zip(fehlend, neu, strict=True):
@@ -189,6 +194,83 @@ def _normale(form, spitze, radius, aufmass, kontakt):
     n = mitte - paare[0][0]
     n.normalize()
     return (n.x, n.y, n.z)
+
+
+KERN_FLAECHEN_HOECHSTENS = 300  # darüber liest das Auslesen der Flächen länger, als es spart
+_kern_teile = {}  # Kennung der Form -> Schlüssel im Kern (kern.flaechen_ablegen), höchstens zwei
+
+
+def _kern_schluessel(form):
+    """Der Schlüssel, unter dem der Kern die Flächen von `form` kennt – None, wenn er sie nicht
+    bekommt (kein Kern, im Nebenrechner, zu viele Flächen, ein Teil aus einem STL)."""
+    import os
+
+    from . import flaechen_nurbs, kern, stl_teil
+    from . import vierachs_flaechen as vf
+    from . import vierachs_huelle as vh
+
+    if os.environ.get("CAMADDON_ARBEITER") == "1" or not kern.bereit():
+        return None
+    try:
+        kennung = vf.kennung(form)
+    except Exception:
+        return None
+    if kennung in _kern_teile:
+        return _kern_teile[kennung]
+    schluessel = None
+    if len(form.Faces) <= KERN_FLAECHEN_HOECHSTENS and stl_teil.flaechennetz_fuer(form) is None:
+        fnetz = vf.vernetze(form, vh.TOLERANZ)
+        # Das Netz darf laut OpenCascade um die Toleranz abweichen; dem Kern das Doppelte nennen
+        # (zu groß kostet nur Zeit, zu klein wäre falsch).
+        schluessel = kern.flaechen_ablegen(
+            flaechen_nurbs.flaechen(form),
+            fnetz.netz.punkte,
+            fnetz.netz.dreiecke,
+            fnetz.flaeche,
+            2 * vh.TOLERANZ,
+        )
+    _kern_teile[kennung] = schluessel
+    while len(_kern_teile) > 2:
+        del _kern_teile[next(iter(_kern_teile))]
+    return schluessel
+
+
+def _normalen_kern(form, spitzen, radius, aufmass, kontakt, cache):
+    """Trägt in `cache` die Normalen ein, die der Rechenkern sicher weiß (Rechnung 30), und gibt
+    die Spitzen zurück, die er offen lässt – alle, wenn er nicht rechnen kann. Dieselbe Regel wie
+    _normale: die Richtung vom nächsten Punkt des Teils zur Kugelmitte, None außer Reichweite."""
+    import numpy as np
+
+    from . import kern
+
+    for _versuch in range(2):
+        schluessel = _kern_schluessel(form)
+        if schluessel is None:
+            return spitzen
+        mitten = np.asarray(spitzen, dtype=float).reshape(-1, 3) + (0.0, 0.0, radius)
+        weit = radius + aufmass + kontakt
+        werte = kern.fusspunkte(schluessel, mitten, weit)
+        if werte is not None:
+            break
+        _kern_teile.clear()  # der Kern hat das Teil nicht mehr: einmal neu ablegen
+    else:
+        return spitzen
+    zustand = werte[:, 0]
+    abstand = werte[:, 1]
+    offen = []
+    for i, p in enumerate(spitzen):
+        if zustand[i] == kern.FUSS_ZU_WEIT:
+            n = None
+        elif zustand[i] != kern.FUSS_SICHER:
+            offen.append(p)
+            continue
+        elif abstand[i] < 1e-9 or abstand[i] > weit:
+            n = None
+        else:
+            v = (mitten[i] - werte[i, 2:5]) / abstand[i]
+            n = (float(v[0]), float(v[1]), float(v[2]))
+        cache[_schluessel(p, radius, aufmass, kontakt)] = n
+    return offen
 
 
 def normalen_stueck(form, spitzen, radius, aufmass, kontakt):

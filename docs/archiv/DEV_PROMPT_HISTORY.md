@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-21 Simultan-Planung: Normalen an den Kugelspitzen aus dem Rechenkern (0.452.0)
+
+- Rechnung 29/30 (Fußpunkt auf den genauen Flächen, P-2026-12-12-18) ist eingehängt: `kern.flaechen_ablegen` / `kern.fusspunkte` (Brücke), und `angestellt.normalen` fragt ab 400 neuen Spitzen zuerst den Kern. Was er „sicher“ oder „zu weit“ nennt, gilt; „unentschieden“ (Fußpunkt auf einer Kante, nah am Flächenrand) geht wie bisher an OpenCascade (`distToShape`, Nebenrechner). Nicht im Kern: in den Nebenrechnern, Teile über 300 Flächen, Teile aus einem STL.
+- Doppelt gerechnet, bevor es eingehängt wurde (jede Normalenfrage der Planung, Kern gegen OpenCascade; `~/freecad_cam/wip/freiform_zeit/doppelt/`): Freiform 170 058 Fragen – 149 131 sicher, 19 707 unentschieden, 1 220 zu weit; kein Punkt mit anderem „berührt / berührt nicht“, Abstand an 3 198 nachgemessenen Punkten ≤ 2,6e-14 mm, Normale ≤ 2e-6 °. Kuppel 15 636 Fragen – 5 739 sicher, 9 565 unentschieden (Fußpunkt auf der Außenkante), Abstand ≤ 1,2e-14 mm. Der Kern braucht für alle Fragen der Freiform 0,13 s (OpenCascade in den Nebenrechnern: 16,5 s).
+- Rechenzeit der Planung (`"rechenzeit_s"`, mit Kern): Freiform 95 → 84 s, Kuppel 8 s. Dem Kern wird das Doppelte der Netztoleranz genannt (0,04 mm bei 0,02 mm Netz).
+- Der Kern mit 30 Rechnungen liegt bei (Lauf 48944534450, Commit cdf9eb57, Linux und Windows).
+- Geprüft im Wochen-Build 27.1 dev: test_kern (neu: Fußpunkte gegen OpenCascade, Normalen mit Kern wie ohne) mit dem beiliegenden Kern; test_simultan_planung an der Kuppel ohne Kern (streng gegen die Referenz) und mit Kern, an der Freiform mit Kern – grün. Nicht geprüft: Szenarien, Windows (dort nur „kennt die Rechnungen“ unter Wine), Teile mit dünnen Wänden oder geschlossenen Zylindern (Zweifel aus P-2026-12-12-18 bleiben; dort gäbe es höchstens mehr „unentschieden“ – belegt ist das nicht).
+- Offen (Rechenkern-Plan, Abschnitt 7): Randzüge (`schlicht_rand`), Kugelschnitt (Strecke statt Punkt, neue Rechnung 31), die unentschiedenen 12 % (Kanten) im Kern beantworten.
+
 ## P-2026-12-12-18 Rechenkern: Rechnung 29/30 Fußpunkt auf NURBS-Flächen – Quelltext, noch nicht eingehängt
 
 - Manuel, 2026-12-12: die Abstandsfragen an OpenCascade (`distToShape`, 124 s Rechenzeit am Freiformbeispiel) in den Kern. Rechnung 29 `store-surfaces` legt die Flächen eines Teils als NURBS samt Netz ab, Rechnung 30 `surface-foot-stored` gibt je Punkt Status (sicher / unentschieden / zu weit), Abstand, Fußpunkt, Fläche, (u, v) und Flächennormale. Unentschieden (Rand, Kante, Gleichstand, Fläche ohne NURBS, Newton ohne Ende) heißt: diesen Punkt fragt Python weiter bei OpenCascade. Von einem Unteragenten gebaut (`kernel/src/nurbs.rs`, `surface_foot.rs`); Drahtformat und Konstanten in `kernel/README.md` und im Kopf von `wire.rs`.

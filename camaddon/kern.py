@@ -52,6 +52,8 @@ _OP_LASTFENSTER = 25
 _OP_STEMPEL_ZAEHLEN = 26
 _OP_LINIEN_KLEINSTES = 27
 _OP_VEREINFACHEN = 28
+_OP_FLAECHEN_ABLEGEN = 29
+_OP_FUSSPUNKTE = 30
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -722,6 +724,7 @@ def _dauerlaeufer():
         _abmelden(programm, fehler)
     _netze_abgelegt.clear()  # ein neuer Dauerläufer hat noch kein Netz
     _kapselnetze_abgelegt.clear()
+    _flaechen_abgelegt.clear()
     return _dauer
 
 
@@ -965,6 +968,119 @@ def kapsel_abstaende_abgelegt(schluessel, ecken, von, nach, radien, flach, reich
         if schluessel in _kapselnetze_abgelegt:
             _kapselnetze_abgelegt.remove(schluessel)
         dauer = _dauerlaeufer()
+        if dauer is None:
+            return None
+    return None
+
+
+_flaechen_abgelegt = []  # Schlüssel, die der Dauerläufer gerade hat
+_flaechen_teile = {}  # Schlüssel -> die Anfrage zum Ablegen (zum Wiederholen, höchstens zwei)
+
+FUSS_SICHER, FUSS_UNENTSCHIEDEN, FUSS_ZU_WEIT = 0, 1, 2
+
+
+def flaechen_ablegen(nurbs_liste, punkte, dreiecke, flaeche_je_dreieck, toleranz):
+    """Merkt die Flächen eines Teils (`flaechen_nurbs.flaechen(form)`: je Fläche Nurbs oder None)
+    samt seinem Netz für fusspunkte() vor (Rechnung 29) und gibt den Schlüssel zurück – None
+    ohne Kern, ohne eine einzige lesbare Fläche oder bei einem kaputten Netz. `toleranz`: so weit
+    (mm) weicht das Netz höchstens von den Flächen ab; lieber zu groß als zu klein angeben.
+    Hingeschickt wird erst bei der ersten Frage, und wieder, wenn der Kern das Teil nicht mehr
+    hat."""
+    if _dauer_fuer(_OP_FUSSPUNKTE) is None:
+        return None
+    punkte = np.ascontiguousarray(np.asarray(punkte, float).reshape(-1, 3), dtype="<f8")
+    dreiecke = np.ascontiguousarray(np.asarray(dreiecke).reshape(-1, 3), dtype="<u4")
+    nummern = np.asarray(flaeche_je_dreieck, dtype=np.int64).reshape(-1)
+    if (
+        len(nummern) != len(dreiecke)
+        or not len(dreiecke)
+        or not np.isfinite(punkte).all()
+        or not toleranz > 0
+    ):
+        return None
+    # Nur die lesbaren Flächen reisen; die Dreiecke der anderen zeigen auf „keine“.
+    neue_nummer = np.full(len(nurbs_liste) + 1, 0xFFFFFFFF, dtype=np.int64)
+    formen, zahlen = [], []
+    for i, n in enumerate(nurbs_liste):
+        if n is None:
+            continue
+        neue_nummer[i] = len(formen)
+        formen.append((n.grad_u, n.grad_v, n.pole.shape[0], n.pole.shape[1]))
+        zahlen.extend(
+            (
+                np.asarray(n.bereich, float),
+                np.asarray(n.knoten_u, float),
+                np.asarray(n.knoten_v, float),
+                np.asarray(n.pole, float).reshape(-1),
+                np.asarray(n.gewichte, float).reshape(-1),
+            )
+        )
+    if not formen:
+        return None
+    nummern = np.where((nummern >= 0) & (nummern < len(nurbs_liste)), nummern, len(nurbs_liste))
+    flaeche = np.ascontiguousarray(neue_nummer[nummern], dtype="<u4")
+    formen = np.ascontiguousarray(formen, dtype="<u8")
+    zahlen = np.ascontiguousarray(np.concatenate(zahlen), dtype="<f8")
+    import hashlib
+
+    h = hashlib.blake2b(digest_size=8)
+    for teil in (formen, zahlen, punkte, dreiecke, flaeche, struct.pack("<d", float(toleranz))):
+        h.update(_puffer(teil))
+    schluessel = int.from_bytes(h.digest(), "little") & 0xFFFFFFFFFFFFFF
+    _flaechen_teile.pop(schluessel, None)
+    _flaechen_teile[schluessel] = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_FLAECHEN_ABLEGEN, 0, 0, 0),
+        struct.pack(
+            "<5Qd", schluessel, len(formen), len(punkte), len(dreiecke), len(zahlen),
+            float(toleranz),
+        ),
+        formen,
+        zahlen,
+        punkte,
+        dreiecke,
+        flaeche,
+    )  # fmt: skip
+    while len(_flaechen_teile) > 2:  # der Kern behält höchstens zwei (SURFACE_SETS_KEPT)
+        del _flaechen_teile[next(iter(_flaechen_teile))]
+    return schluessel
+
+
+def fusspunkte(schluessel, punkte, reichweite=np.inf):
+    """Je Punkt der nächste Punkt des Teils auf seinen genauen Flächen (Rechnung 30), am Teil
+    aus flaechen_ablegen(): Feld (k, 11) – Zustand (FUSS_SICHER, FUSS_UNENTSCHIEDEN,
+    FUSS_ZU_WEIT), Abstand, Fußpunkt (3), Fläche (Nummer unter den lesbaren), u, v, Normale (3).
+    Nur „sicher“ ist genau; „unentschieden“ fragt der Aufrufer bei OpenCascade nach, „zu weit“
+    heißt weiter weg als `reichweite`. None, wenn es nicht ging – dann rechnet der Aufrufer
+    alles wie bisher."""
+    teile = _flaechen_teile.get(schluessel)
+    dauer = _dauer_fuer(_OP_FUSSPUNKTE)
+    if teile is None or dauer is None:
+        return None
+    punkte = np.ascontiguousarray(np.asarray(punkte, float).reshape(-1, 3), dtype="<f8")
+    if not np.isfinite(punkte).all() or not reichweite >= 0:
+        return None
+    if not len(punkte):
+        return np.zeros((0, 11))
+    frage_teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_FUSSPUNKTE, 0, 0, 0),
+        struct.pack("<2Qd", schluessel, len(punkte), float(reichweite)),
+        punkte,
+    )
+    for _versuch in range(2):
+        if schluessel not in _flaechen_abgelegt:
+            if _antwort_feld(dauer.rufen_teile(teile)) is None:
+                return None
+            _flaechen_abgelegt.append(schluessel)
+            del _flaechen_abgelegt[:-2]
+        werte = _antwort_feld(dauer.rufen_teile(frage_teile))
+        if werte is not None and werte.shape == (len(punkte), 11):
+            return werte
+        # „unknown surfaces“: der Kern hat sie nicht mehr (oder ist neu) – noch einmal ablegen.
+        if schluessel in _flaechen_abgelegt:
+            _flaechen_abgelegt.remove(schluessel)
+        dauer = _dauer_fuer(_OP_FUSSPUNKTE)
         if dauer is None:
             return None
     return None

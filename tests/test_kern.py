@@ -1984,7 +1984,13 @@ gross_q[zufall_a.random((70, 80)) < 0.02] = 0.0
 ys_gross_q = -7.3 + 0.25 * np.arange(80)
 if vom_kern(27, "linien_kleinstes", kern.linien_kleinstes(gross_q, ys_gross_q)):
     faelle_27 = [(gross_q, ys_gross_q)]
-    for n_q, m_q, anteil_q in ((40, 31, 0.5), (7, 90, 0.1), (64, 64, 1.0), (30, 20, 0.0), (3, 1, 1.0)):
+    for n_q, m_q, anteil_q in (
+        (40, 31, 0.5),
+        (7, 90, 0.1),
+        (64, 64, 1.0),
+        (30, 20, 0.0),
+        (3, 1, 1.0),
+    ):
         g_q = zufall_a.uniform(0.0, 400.0, (n_q, m_q))
         g_q[:, zufall_a.random(m_q) >= anteil_q] = np.inf
         faelle_27.append((g_q, 1.25 + 0.3 * np.arange(m_q)))
@@ -1992,7 +1998,9 @@ if vom_kern(27, "linien_kleinstes", kern.linien_kleinstes(gross_q, ys_gross_q)):
     faelle_27.append((zufall_a.uniform(-5.0, 30.0, (20, 30)), zufall_a.uniform(0.0, 9.0, 30)))
     for g_q, ys_q in faelle_27:
         vom_kern_q = kern.linien_kleinstes(g_q, ys_q)
-        python_q = (g_q[:, None, :] + ((ys_q[:, None] - ys_q[None, :]) ** 2)[None, :, :]).min(axis=2)
+        python_q = (g_q[:, None, :] + ((ys_q[:, None] - ys_q[None, :]) ** 2)[None, :, :]).min(
+            axis=2
+        )
         pruefe(
             vom_kern_q is not None
             and vom_kern_q.shape == python_q.shape
@@ -2275,6 +2283,60 @@ if vom_kern(28, "punkte_vereinfachen", kern.punkte_vereinfachen(lang_v, 0.02, 1e
     )
 else:
     print("Rechnung 28: der geprüfte Kern kennt sie nicht (oder ist aus) – Python rechnet")
+
+# Rechnung 29/30: Fußpunkt auf den genauen Flächen – jeder „sichere“ Punkt gegen OpenCascade, und
+# angestellt.normalen mit Kern dasselbe wie ohne.
+if kennt(30):
+    from camaddon import angestellt as an_f
+    from camaddon import flaechen_nurbs as fn_f
+    from camaddon import vierachs_flaechen as vf
+
+    quader_f = Part.makeBox(30, 20, 10)
+    koerper_f = quader_f.makeFillet(3.0, quader_f.Edges[:4])
+    koerper_f = koerper_f.fuse(Part.makeSphere(6, FreeCAD.Vector(15, 10, 10))).removeSplitter()
+    fnetz_f = vf.vernetze(koerper_f, 0.02)
+    schluessel_f = kern.flaechen_ablegen(
+        fn_f.flaechen(koerper_f), fnetz_f.netz.punkte, fnetz_f.netz.dreiecke, fnetz_f.flaeche, 0.04
+    )
+    zufall_f30 = np.random.default_rng(30)
+    fragen_f = zufall_f30.uniform((-5, -5, -5), (35, 25, 22), (4000, 3))
+    werte_f = kern.fusspunkte(schluessel_f, fragen_f, 4.0)
+    if vom_kern(30, "Fußpunkte", werte_f):
+        sicher_f = np.flatnonzero(werte_f[:, 0] == kern.FUSS_SICHER)
+        pruefe(len(sicher_f) > 500, f"Fußpunkte: nur {len(sicher_f)} von 4000 sicher")
+        groesste_f = 0.0
+        for i in sicher_f[:1500]:
+            d_occ = koerper_f.distToShape(Part.Vertex(FreeCAD.Vector(*fragen_f[i])))[0]
+            groesste_f = max(groesste_f, abs(d_occ - werte_f[i, 1]))
+        pruefe(
+            groesste_f < 1e-9, f"Fußpunkte: Abstand weicht um {groesste_f} mm von OpenCascade ab"
+        )
+        for i in np.flatnonzero(werte_f[:, 0] == kern.FUSS_ZU_WEIT)[:300]:
+            d_occ = koerper_f.distToShape(Part.Vertex(FreeCAD.Vector(*fragen_f[i])))[0]
+            pruefe(d_occ > 4.0, f"Fußpunkte: „zu weit“ bei Abstand {d_occ} (Reichweite 4)")
+        spitzen_f = [tuple(p) for p in zufall_f30.uniform((0, 0, 8), (30, 20, 18), (1200, 3))]
+        mit_f = an_f.normalen(koerper_f, spitzen_f, 3.0)
+        with ohne_kern():
+            ohne_f = [an_f._normale(koerper_f, p, 3.0, 0.0, an_f.KONTAKT) for p in spitzen_f]
+        pruefe(
+            [n is None for n in mit_f] == [n is None for n in ohne_f],
+            "Normalen: mit Kern andere Stellen ohne Berührung als ohne",
+        )
+        abw_f = max(
+            (
+                float(np.abs(np.subtract(a, b)).max())
+                for a, b in zip(mit_f, ohne_f, strict=True)
+                if a is not None
+            ),
+            default=0.0,
+        )
+        pruefe(abw_f < 1e-9, f"Normalen: mit Kern um {abw_f} anders als ohne")
+        print(
+            f"Rechnung 30: {len(sicher_f)} von 4000 Fußpunkten sicher, größte Abweichung gegen "
+            f"OpenCascade {groesste_f:.1e} mm; {sum(n is not None for n in mit_f)} Normalen wie ohne Kern"
+        )
+else:
+    print("Rechnung 30: der geprüfte Kern kennt sie nicht (oder ist aus) – OpenCascade rechnet")
 
 if fehler:
     raise AssertionError("\n".join(fehler))
