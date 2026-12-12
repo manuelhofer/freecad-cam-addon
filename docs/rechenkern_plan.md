@@ -66,16 +66,17 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 24 | `kernel/src/bar_stock.rs` | Rest an der Stange (Raster längs × Winkel), Abtrag längs 4-Achs-Wegen – `restmaterial.Stange.fahre_stuecke` |
 | Rechnung 25 | `kernel/src/load_window.rs` | Last einer Bahn im gleitenden Fenster (größte Last, längste Strecke darüber, Stellen, Last je Satz) – `raeumen_bahn._last_auswerten`; Bit für Bit wie Python |
 | Rechnung 26 | `kernel/src/stencil.rs` | Gesetzte Zellen einer Maske unter einem Stempel, viele Stellen in einer Frage – `raeumen_bahn._Feld.ungeschnitten` (was steht unter der Stirn noch); ganze Zahlen, Bit für Bit wie Python |
+| Rechnung 27 | `kernel/src/envelope.rs` | Je Knoten das Kleinste von „Wert auf der Linie + Quadrat des Abstands zur Linie“ – die zweite Achse eines Abstandsfelds (`ringgrenze._quer`, `raeumen_bahn._Feld.abstand_zu`); dieselben Summen wie numpy, Bit für Bit das gleiche Kleinste |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
 | C-Schnittstelle | `kernel/src/ffi.rs`, `kernel/include/cam_kernel.h` | für C, C++ (FreeCAD), Python/ctypes |
-| Brücke | `camaddon/kern.py` | je Rechnung eine Funktion: `huellflaeche`, `abtragen`, `abtragen_gemessen`, `netzhoehen`, `huellflaeche_stellungen`, `kapsel_abstaende`, `kapsel_abstaende_abgelegt`, `schnitte`, `voxelstange`, `feld_ablegen`, `feld_abtragen`, `kapsel_deckung`, `strecken_abtragen`, `hoehenlinien`; dazu `an()`, `pfad()`, `bereit()`, der Dauerläufer (`_Dauerlaeufer`, `_dauerlaeufer()`); alles gibt None bei Fehlschlag; ab Rechnung 18: `harmonisch`, `abstandsfeld`, `geodaetisch`, `abtragen_schraeg`, `boegen_fassen`, `netz_aus_hoehen`, `stange_abtragen`, `lastfenster` (Rechnung 25) – sie fragen vorher mit `_dauer_fuer`, ob das Programm die Rechnung kennt (ein älteres beiliegendes Programm kostet dann nichts) |
+| Brücke | `camaddon/kern.py` | je Rechnung eine Funktion: `huellflaeche`, `abtragen`, `abtragen_gemessen`, `netzhoehen`, `huellflaeche_stellungen`, `kapsel_abstaende`, `kapsel_abstaende_abgelegt`, `schnitte`, `voxelstange`, `feld_ablegen`, `feld_abtragen`, `kapsel_deckung`, `strecken_abtragen`, `hoehenlinien`; dazu `an()`, `pfad()`, `bereit()`, der Dauerläufer (`_Dauerlaeufer`, `_dauerlaeufer()`); alles gibt None bei Fehlschlag; ab Rechnung 18: `harmonisch`, `abstandsfeld`, `geodaetisch`, `abtragen_schraeg`, `boegen_fassen`, `netz_aus_hoehen`, `stange_abtragen`, `lastfenster` (Rechnung 25), `stempel_zaehlen` (26), `linien_kleinstes` (27) – sie fragen vorher mit `_dauer_fuer`, ob das Programm die Rechnung kennt (ein älteres beiliegendes Programm kostet dann nichts) |
 | Einhängung 1 | `camaddon/hoehenfeld.py`, `_je_zeile` | ab `KERN_AB_STELLEN` Stellen oder `KERN_AB_ARBEIT` Stellen × Dreiecken |
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `Quader._kern_ab()`: ein Teilschritt je 300 Zellen, mindestens 64, höchstens `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_STELLUNGEN` Stellungen oder `KERN_AB_ARBEIT` Stellungen × Dreiecken; die Raster (`_raster_im_kern`) ab `KERN_AB_ARBEIT_RASTER` |
 | Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern`; `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
-| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14); seit P-2026-12-12-01: `raeumen_bahn._last_auswerten` (Rechnung 25, ab `KERN_AB_LASTSTUECKE`), und `ringgrenze.Nachrechner.hoehe` fragt den Kern schon ab `ringgrenze.KERN_AB_ARBEIT` (20 000 statt 500 000; seit P-2026-12-12-04: jede Frage); seit P-2026-12-12-04: `schlichten3d_bahn._Genau._rechnen`/`_ganz` (Rechnung 11/12, ab `KERN_AB_STELLEN_GENAU`) |
+| Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14); seit P-2026-12-12-01: `raeumen_bahn._last_auswerten` (Rechnung 25, ab `KERN_AB_LASTSTUECKE`), und `ringgrenze.Nachrechner.hoehe` fragt den Kern schon ab `ringgrenze.KERN_AB_ARBEIT` (20 000 statt 500 000; seit P-2026-12-12-04: jede Frage); seit P-2026-12-12-04: `schlichten3d_bahn._Genau._rechnen`/`_ganz` (Rechnung 11/12, ab `KERN_AB_STELLEN_GENAU`); seit P-2026-12-12-09: `ringgrenze._quer` (Rechnung 27, ab `ringgrenze.KERN_AB_SUMMEN`) und `raeumen_bahn._Feld.abstand_zu` (ab `KERN_AB_ABSTAND_SUMMEN`), und `ringgrenze.Nachrechner._im_kern` merkt je Teilnetz Punkte, Dreiecke und Fingerabdruck (`kern.netz_fuer_stellungen`) |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
 | Ausliefern | `scripts/kern_ausliefern.sh` | Programme aus dem GitHub-Lauf ins Addon legen (Abschnitt 5) |
@@ -203,6 +204,79 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-12 (P-2026-12-12-09): neu gemessen, Aufweiten ohne FFT, Grenze mit gemerktem
+Netz, Rechnung 27.** Skripte und Protokolle: `~/freecad_cam/wip/rust28_skripte/`, `rust28_logs/`.
+
+*Gemessen* (cProfile, ein Prozess, beiliegender Kern, Stand 0.449.0; der Profiler bläht reine
+Python-Schleifen auf das Zwei- bis Dreifache auf – die Zahlen ordnen, sie sind keine Laufzeiten).
+Gesamt alle Kerne / auf sechs begrenzt, dann die größten Posten (Eigenzeit/Gesamtzeit in s):
+
+| Prüfung | gesamt | eigener Python-Code | fremd (nur Zeit) |
+|---|---|---|---|
+| `test_schruppen3d` | 63,0 / 58,9 | `ringgrenze._quer` 3,3/5,6; `restmaterial.schnitte` 3,3/5,0 (nur das Messen der Prüfung); `raeumen_bahn._vereinfacht` 1,9/2,5; `_Feld.merke` 1,2/1,5; `_ueber_den_flaechen` 1,1/2,2 | Warten auf den Kern 8,9; FFT 7,7; `tessellate` 3,8 |
+| `test_schlichten3d` | 62,6 / 61,0 | `_vereinfacht3d` 2,4/6,5; `_vereinfacht` 2,1/2,9; `_fluss_kurve` 2,0/5,5; `fahrzeit.winkel` 1,8/4,7; `bahn.satzzeiten` 1,5/10,8 | `distToShape` 14,9 (13,8 davon ruft die Prüfung selbst); `tessellate` 3,5; `valueAt` 3,3; Kern 2,6; `normalAt` 1,2 |
+| `test_testteil` | 27,3 / 25,7 | `merke` 1,1/1,3; `restmaterial.schnitte` 0,9/1,5; `_vereinfacht` 0,9/1,1; `_last_stuecke` 0,5/1,1; `_mitten` 0,5/0,6 | FreeCADs Adaptiv 6,0; FFT 1,9; Kern 1,8 |
+| `test_materialstand` | 43,7 / 41,2 | `_quer` 1,5/2,7; `merke` 1,5/1,9; `freiwege._frei` 1,2/2,8; `_vereinfacht` 1,1/1,4; `kontur_bahn._abtasten` 1,0/4,0 | Kern 5,6; Adaptiv 3,2; FFT 3,2 |
+| `test_raeumen` | 47,2 / 46,6 | `merke` 2,3/2,9; `_vereinfacht` 1,9/2,4; `restmaterial.schnitte` 1,1/1,7; `freiwege._frei` 0,9/2,2; `_Feld.abstand_zu` 0,9/1,6 | Adaptiv 5,0; FFT 3,5; Kern 3,5 |
+| `test_restschlichten` | 25,0 / 25,9 | `restmaterial.schnitte` 1,3/3,3; `_vereinfacht3d` 1,0/2,9; `restmaterial._hoehe` 1,0/1,3; `_fluss_kurve` 0,9/2,2; `_vereinfacht` 0,7/1,0 | `tessellate` 1,1; Kern 1,0; `valueAt` 0,8 |
+| `test_vierachs_bahn` | 9,1 / 10,5 | `zwischen` 0,9; `leer` 0,4/0,5; `_zusammengefasst` 0,3; `passt` 0,2/1,2; `vierachs_quer._halten` 0,1 | Kern 4,1 |
+| `test_simultan_planung` | 23,2 / 27,0 | `kollision._stelle` 1,0/6,6; `verfahren.bewegung` 0,6; `_netzschranke` 0,3/3,0; `reichweite._glied_lage` 0,2/0,9; `freiwege._frei` 0,2/0,3 | `distToShape` 4,7; Kern 3,5; `tessellate` 2,9 |
+
+*Die Grenzfragen (`ringgrenze._verfeinern` und die anderen Rufer von `Nachrechner.hoehe`)*, ohne
+Profiler an `test_schruppen3d`: 9021 Fragen, 6,4 s; davon die Frage an Rechnung 12 selbst 4,5 s
+(Rechnen im Kern und Leitung, rund 70 %), der Weg: Fingerabdruck 0,65 s, Drehen der Punkte 0,57 s,
+Netz ablegen 651-mal 0,29 s, Packen 0,12 s, `_ueber` 0,61 s. Der Weg ist jetzt weg, soweit er sich
+wiederholt: `Nachrechner._im_kern` merkt je Punktefeld die gedrehten Punkte und je Teilnetz Dreiecke
+und Fingerabdruck (`kern.netz_fuer_stellungen`, vier Netze). 13 462 Fragen aus vier Prüfdateien doppelt
+gerechnet: Byte für Byte gleich; an `test_schruppen3d` 5,7 → 5,2 s. Mehr ist dort ohne den Kern nicht zu holen: die 0,5 ms
+je Frage sind Rechnen (`pose_scan` baut die Elemente aus allen Punkten des Teilnetzes).
+
+*Aufweiten ohne FFT* (`raeumen_bahn._aufgeweitet`, `AUFWEITEN_OHNE_FFT`): eine Maske um eine Scheibe
+aufweiten war eine Faltung im Frequenzraum mit Schwelle 0,5. Jetzt ganzzahlig und genau: je Zeile der
+Abstand zum nächsten wahren Knoten, je Zeile der Scheibe ein Vergleich. `_Lage._schneidet` fragt nur
+noch die Zellen des einen Rings (`_Feld.trifft_scheibe`) statt die ganze Maske aufzuweiten. Doppelt
+gerechnet an `test_schruppen3d` und `test_raeumen`: 6394 aufgeweitete Masken und 6564 Fragen von
+`_schneidet`, keine anders als die FFT; 11,3 → 2,3 s. Die FFT bleibt für `eingriff()` (dort zählt
+die Zahl, nicht die Schwelle) und als Rückfall.
+
+*Rechnung 27* (`kernel/src/envelope.rs`, Brücke `kern.linien_kleinstes`): die zweite Achse des
+Abstandsfelds – je Knoten das Kleinste von „Wert auf Linie j + Quadrat des Abstands zur Linie j“. In
+numpy ein Block aus Knoten × Linien × Linien Summen; Linie für Linie (ohne Kern, `QUER_JE_LINIE`)
+5,3 → 3,3 s, im Kern 1,05 s. Der Kern läuft von der eigenen Linie nach außen und hört auf, sobald der
+Abstand quer allein nicht mehr kleiner ist; jede Summe ist dieselbe wie in numpy, also Bit für Bit
+dasselbe Kleinste. Doppelt gerechnet an vier Prüfdateien: 1814 Felder von `_quer` und 782 von
+`_Feld.abstand_zu`, keins anders. Obergrenze 8 · 10⁹ Summen; NaN lehnt der Kern ab, dann rechnet
+Python. **Der beiliegende Kern (26 Rechnungen) kennt sie nicht – bis zum nächsten Bau nach Abschnitt 5
+rechnet Python, Linie für Linie.**
+
+*`_vereinfacht3d`*: Kreuzprodukt und Länge ausgeschrieben statt `np.cross`/`np.linalg.norm`, das Größte
+je Stück mit `reduceat`. 16 626 Linien aus `test_schlichten3d` und `test_restschlichten` doppelt
+gerechnet: dieselben Punkte bleiben; 6,1 → 3,8 s.
+
+*Laufzeiten der Prüfdateien* (je zweimal, s; vorher = 0.449.0 mit beiliegendem Kern):
+
+| Prüfung | vorher | nachher, beiliegender Kern | nachher, Kern mit Rechnung 27 | auf 6 Kerne: vorher | beiliegend | mit 27 |
+|---|---|---|---|---|---|---|
+| `test_schruppen3d` | 28,9 / 28,7 | 24,4 / 24,1 | 23,0 / 23,1 | 30,7 / 30,7 | 26,5 / 26,4 | 25,8 / 25,8 |
+| `test_materialstand` | 18,2 / 18,2 | 16,4 / 16,3 | 16,0 / 16,1 | 19,1 / 19,2 | 17,4 / 17,5 | 17,5 / 17,5 |
+| `test_raeumen` | 27,6 / 27,5 | 25,7 / 25,7 | 25,2 / 25,2 | 27,4 / 27,3 | 25,5 / 25,5 | 25,1 / 24,9 |
+| `test_testteil` | 15,7 / 15,8 | 15,0 / 15,0 | 14,9 / 14,8 | 15,6 / 15,7 | 15,0 / 15,0 | 14,7 / 14,8 |
+| `test_schlichten3d` | 37,9 / 38,0 | 36,9 / 37,0 | 36,9 / 37,0 | 39,0 / 39,6 | 38,2 / 38,1 | 38,2 / 38,2 |
+| `test_restschlichten` | 12,3 / 12,2 | 11,8 / 11,8 | 11,9 / 11,9 | 12,7 / 12,6 | 12,3 / 12,3 | 12,3 / 12,4 |
+
+*Nicht gemacht, mit Grund:* `bahn.satzzeiten`/`fahrzeit` in numpy (nicht beweisbar bitgleich: `sum()`
+gleicht in Python aus, `**2` und `acos` gehen über andere Wege als numpy); `raeumen_bahn._vereinfacht`
+(stufenweise in numpy an kurzen Linien und Treppen bis viermal langsamer – die meisten Linien sind
+kurz); `_Feld.merke` (kleine Felder, viele Rufe; als Sammelfrage schon in P-2026-12-12-03 als zu wenig
+bewertet); `_fluss_kurve`/`_fluss_gitter` (die Zeit sind `valueAt`/`normalAt` je Punkt – OpenCascade);
+`restmaterial.schnitte` und `distToShape` in den Prüfungen (Messen der Prüfung, kein Bahnenrechnen).
+
+*Was als Nächstes lohnt:* (1) den Kern mit Rechnung 27 ausliefern (Abschnitt 5) – 1 bis 1,4 s am
+3D-Schruppen; (2) `_fluss_kurve`: Punkte und Normalen einer Kurve als ein Ruf an OpenCascade, falls
+FreeCAD dafür einen Sammelruf bietet (nicht geprüft – erst nachsehen); (3) `raeumen_bahn._vereinfacht`
+und `schlichten3d_bahn._vereinfacht` als eine Rechnung im Kern – zusammen 2 bis 5 s je Prüfung im
+Profil, aber nur, wenn die Abstände dort mit denselben Schritten gerechnet werden (`hypot`).
 
 **Nachtrag 2026-12-11 (P-2026-12-12-04): drei Schleifen je Stelle weniger – ohne neue Rechnung im
 Kern.** Die drei Posten, die der Nachtrag darunter übrig ließ. Skripte und Protokolle:

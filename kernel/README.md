@@ -310,6 +310,11 @@ smallest of them: the answer is the same **bit for bit** (`tests/test_kern.py` c
 the bytes; where the short cut does not hold – positions that do not ascend, negative
 values – every line is looked at). NaN is refused, the caller then computes in Python.
 
+Measured 2026-12-12 on whole test files, every field computed twice: 1814 fields of
+`ringgrenze._quer` and 782 of `_Feld.abstand_zu`, none different. `_quer` for one 3D roughing
+(1254 fields, 52 million nodes): 5.3 s as one numpy block, 3.3 s line by line in numpy, 1.05 s
+here. `abstand_zu` for one clearing test (297 fields): 1.53 s → 0.43 s.
+
 ## Extending the kernel
 
 The kernel is built to grow. A new operation is one module in the library, one number
