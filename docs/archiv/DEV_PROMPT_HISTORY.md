@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-26 Schräge mit dem Schaftfräser: erst schruppen, dann schlichten (0.455.0)
+
+- Manuel, 2026-12-12: „das mit dem Schruppen kann aber durchaus drinnen bleiben als Option warum ist das rausgeflogen?? Generell würde ich nie was rausnehmen lassen“, „ich finde einfach ein Schruppen und ein schlichten wäre am einfachsten“.
+- Herausgeflogen war es nicht: Es hing am Haken „Entlang fahren, in Zustellungen – statt in Höhenlagen vorzuschruppen“ im 3D-Schlichten (seit P-2026-11-28-07 vorbelegt an). Der steht im Schritt Schlichten, die Frage zur Schräge im Schritt Schruppen – dort war nichts davon zu sehen.
+- Jetzt (`BearbeitungPanel._entlang_verteilen`): Die Vorbelegung richtet sich nach dem Fräser, mit dem geschlichtet wird. Radienfräser und Kugel: an, wie bisher (entlang, in Zustellungen, eine Operation). Schaftfräser mit scharfer Ecke: aus – 3D-Schruppen in Höhenlagen, dann 3D-Schlichten. Der Haken bleibt in beiden Fällen als Wahl; wer ihn anklickt, behält seine Wahl.
+- Am „testteil schräge“ ohne Kugel und Torus: 3D-Schruppen T1 3,8 min + 3D-Schlichten T1 269 Zeilen, 38 min = 42 min (vorher in 0.454.1: 1 h 12 min in einer Operation). Mit Torus Ø 12 R 3 unverändert eine Operation, 55 Zeilen, 10 min. Manuels Variante Schruppen 0,5 mm / Stufe 0,02 mm gerechnet: 20 min + 1 345 Zeilen, 3 h 11 min.
+- Neu `tests/gui/szenario_schraege_schaft.py`: der Weg ohne rundes Werkzeug war nie durchgespielt (alle Szenarien zur Schräge liefen mit Torus) – deshalb fielen die 2 Zeilen seit dem 28.11. nicht auf.
+- Geprüft im Wochen-Build 27.1 dev: szenario_schraege_schaft (Bilder Übersicht und Vorschau angesehen), szenario_testteil_schraege, szenario_schraege_wie – grün. Nicht geprüft: andere Teile mit „Entlang fahren“ und Schaftfräser (Kehlnut, einzelne Schräge) – dort schruppt er jetzt ebenfalls erst in Höhenlagen.
+
 ## P-2026-12-12-25 3D-Schlichten: Schaftfräser zeilt Schrägen wirklich ab (0.454.1)
 
 - Manuel, 2026-12-12, am „testteil schräge“ im Assistenten (Schritt Schruppen, „Schön – von oben abzeilen“, kein Kugel- oder Torusfräser im Magazin): „so wird das aber nichts mit dem abzeilen“, „abzeilen müsste doch einfach sein das alles versucht wird so exakt wie möglich darzustellen mit dem 12er fräser“.

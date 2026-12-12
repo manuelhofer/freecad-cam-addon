@@ -10349,6 +10349,28 @@ class BearbeitungPanel:
                 kasten.setChecked(True)
             finally:
                 self._fuellt = vorher
+        if moeglich and kasten is not None and self.zu_aendern is None:
+            # Vorbelegung nach dem Fräser: Entlang fahren in Zustellungen ist der Weg des
+            # Radienfräsers (Manuel, 2026-11-28: „das geht meistens mit einem radien fräser“). Ein
+            # Schaftfräser mit scharfer Ecke schruppt erst in Höhenlagen und schlichtet dann –
+            # Manuel, 2026-12-12: „einfach ein Schruppen und ein schlichten wäre am einfachsten“.
+            # Der Haken bleibt als Wahl; hat man ihn selbst angefasst, gilt das.
+            block = self.schlichten3d
+            if not block.__dict__.get("_entlang_verbunden"):
+                block._entlang_verbunden = True
+                kasten.clicked.connect(lambda *_: setattr(block, "_entlang_von_hand", True))
+            # Womit wird geschlichtet? Selbst gewählt: damit. Sonst nimmt das 3D-Schlichten ein
+            # rundes Werkzeug, sobald eines da ist (_schraege_werkzeuge läuft erst danach).
+            womit = block.fraeser()
+            if not block.fraeser_von_hand:
+                womit = self._schraeg_kugel() or womit
+            soll = not _scharfe_ecke(womit)
+            if not block.__dict__.get("_entlang_von_hand") and kasten.isChecked() != soll:
+                vorher, self._fuellt = self._fuellt, True
+                try:
+                    kasten.setChecked(soll)
+                finally:
+                    self._fuellt = vorher
         an = moeglich and (kasten is None or kasten.isChecked())
         self.schruppen3d.s.entlang = frozenset(namen) if an else frozenset()
         if kasten is not None:
