@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-18 Rechenkern: Rechnung 29/30 Fußpunkt auf NURBS-Flächen – Quelltext, noch nicht eingehängt
+
+- Manuel, 2026-12-12: die Abstandsfragen an OpenCascade (`distToShape`, 124 s Rechenzeit am Freiformbeispiel) in den Kern. Rechnung 29 `store-surfaces` legt die Flächen eines Teils als NURBS samt Netz ab, Rechnung 30 `surface-foot-stored` gibt je Punkt Status (sicher / unentschieden / zu weit), Abstand, Fußpunkt, Fläche, (u, v) und Flächennormale. Unentschieden (Rand, Kante, Gleichstand, Fläche ohne NURBS, Newton ohne Ende) heißt: diesen Punkt fragt Python weiter bei OpenCascade. Von einem Unteragenten gebaut (`kernel/src/nurbs.rs`, `surface_foot.rs`); Drahtformat und Konstanten in `kernel/README.md` und im Kopf von `wire.rs`.
+- Gemessen im Kern (wellige Bikubik, 1 Mio. Dreiecke, 24 Fäden): Ablegen 0,36 s, 100 000 Fragen 0,10 s; Abweichung gegen sture Abtastung ≤ 1,7e-14 mm.
+- Geprüft: `cargo test --release` 81 + 15 grün (Ebene, Zylinder, Kugel gegen die Formel; Bikubik gegen Abtastung; getrimmte Scheibe, V-Nut, Außenkante, Naht; kaputte Eingaben), clippy, fmt, Bau für musl. **Nicht geprüft: an keinem echten FreeCAD-Teil** – ob OpenCascades Netze die Toleranz halten und wie viele Punkte unentschieden bleiben, zeigt erst das Doppeltrechnen. Windows nur `cargo check`.
+- Dazu `camaddon/flaechen_nurbs.py`: liest die Flächen eines Teils als NURBS aus (`Face.toNurbs()`), noch von niemandem gerufen. An Freiform und Kuppel probiert: alle Flächen kommen als B-Spline, die Kugel periodisch (wird aufgelöst).
+- Offen (Rechenkern-Plan, Abschnitt 7): Brücke in `kern.py`, Einhängen in `angestellt._normale`, `schlicht_rand`, dann Kugelschnitt (Strecke statt Punkt – Erweiterung der Rechnung); jeder Aufruf doppelt gegen OpenCascade; erst dann ausliefern.
+
 ## P-2026-12-12-20 Begleiter: Zeit über einen echten Nebenrechner geprüft
 
 - Offen aus P-2026-12-12-07 (bisher nur nachgestellt): `tests/gui/szenario_cockpit.py` schickt die Zeiten der beiden Operationen jetzt zusätzlich an den wirklichen Pool. Die Antwort des Arbeiters kommt an, die Summe stimmt mit dem Einrichtblatt (2,164498 gegen 2,164488 min – der Arbeiter liest die Bahn als G-Code mit gerundeten Zahlen; gezeigt wird auf Zehntel). Am Addon nichts geändert.
