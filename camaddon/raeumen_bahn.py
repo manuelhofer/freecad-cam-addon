@@ -215,6 +215,9 @@ KERN_AB_STEMPELSTELLEN = 40
 # ganzen Zahlen gerechnet (_aufgeweitet). Der Schalter ist für den Vergleich da – an ganzen
 # Prüfdateien jede Maske doppelt gerechnet (2026-12-12), keine einzige Zelle anders.
 AUFWEITEN_OHNE_FFT = True
+# _Feld.abstand_zu ab so vielen Summen (Zeilen × Spalten × Spalten) im Rechenkern (Rechnung 27,
+# kern.linien_kleinstes) – wie ringgrenze.KERN_AB_SUMMEN.
+KERN_AB_ABSTAND_SUMMEN = 100_000
 KERN_STEMPEL_ZELLEN_JE_STELLE = 600
 # Die Suche nach einem Eingang auf einem ganzen Ring (_eingang_irgendwo) fragt mit Kern so viele
 # Stellen des Rings auf einmal – erst wenige (meist passt schon eine der nächsten), dann je Frage
@@ -746,11 +749,20 @@ class _Feld:
         dx = np.where(unten >= 0, xs[:, None] - xs[np.clip(unten, 0, nx - 1)], np.inf)
         dx = np.minimum(dx, np.where(oben < nx, xs[np.clip(oben, 0, nx - 1)] - xs[:, None], np.inf))
         dx2 = dx * dx
-        dy2 = (ys[:, None] - ys[None, :]) ** 2
-        abstand = np.empty((nx, ny))
-        block = max(1, 2_000_000 // max(ny * ny, 1))
-        for a in range(0, nx, block):
-            abstand[a : a + block] = (dx2[a : a + block, None, :] + dy2[None, :, :]).min(axis=2)
+        abstand = None
+        if nx * ny * ny >= KERN_AB_ABSTAND_SUMMEN:
+            # Dasselbe Kleinste derselben Summen im Rechenkern (Rechnung 27), Bit für Bit.
+            from . import kern
+
+            abstand = kern.linien_kleinstes(dx2, ys)
+        if abstand is None:
+            dy2 = (ys[:, None] - ys[None, :]) ** 2
+            abstand = np.empty((nx, ny))
+            block = max(1, 2_000_000 // max(ny * ny, 1))
+            for a in range(0, nx, block):
+                abstand[a : a + block] = (dx2[a : a + block, None, :] + dy2[None, :, :]).min(
+                    axis=2
+                )
         abstand = np.sqrt(abstand)
         return np.where(gesperrt, -abstand - self.schritt, abstand)
 

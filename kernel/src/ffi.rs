@@ -13,6 +13,7 @@ use crate::capsules::{self, CapsulesJob};
 use crate::coverage::{self, CoverageJob};
 use crate::distance::{self, SurfaceDistanceJob};
 use crate::dropcutter::{self, DropCutterJob};
+use crate::envelope::{self, EnvelopeJob};
 use crate::geodesic::{self, GeodesicJob};
 use crate::harmonic::{self, HarmonicJob};
 use crate::height_mesh::{self, HeightMeshJob};
@@ -1345,6 +1346,59 @@ pub unsafe extern "C" fn cam_kernel_stencil_count(
         Ok(Ok(counts)) => {
             if n_places > 0 {
                 std::slice::from_raw_parts_mut(counts_out, n_places).copy_from_slice(&counts);
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Per node the smallest of "value on a line plus squared distance to the line"
+/// (`envelope.rs`, `ringgrenze._quer`).
+///
+/// * `g`: `n * m` doubles, node `i` of line `j` at `i * m + j`; `+inf`: nothing there
+/// * `y`: `m` doubles, the position of every line across
+/// * `out`: `n * m` doubles, node `(i, j')` at `i * m + j'`
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_line_envelope(
+    n: usize,
+    m: usize,
+    g: *const f64,
+    y: *const f64,
+    out: *mut f64,
+    threads: u32,
+) -> i32 {
+    let Some(cells) = n.checked_mul(m) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    if (cells > 0 && (g.is_null() || out.is_null())) || (m > 0 && y.is_null()) {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let doubles = |p: *const f64, count: usize| -> Vec<f64> {
+            if count == 0 {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(p, count).to_vec()
+            }
+        };
+        let job = EnvelopeJob {
+            n,
+            m,
+            g: doubles(g, cells),
+            y: doubles(y, m),
+        };
+        crate::service::threads(threads);
+        envelope::run(&job).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(values)) => {
+            if cells > 0 {
+                std::slice::from_raw_parts_mut(out, cells).copy_from_slice(&values);
             }
             CAM_KERNEL_OK
         }

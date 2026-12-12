@@ -50,6 +50,7 @@ _OP_HOEHEN_NETZ = 23
 _OP_STANGE_ABTRAG = 24
 _OP_LASTFENSTER = 25
 _OP_STEMPEL_ZAEHLEN = 26
+_OP_LINIEN_KLEINSTES = 27
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1340,3 +1341,32 @@ def stempel_zaehlen(maske, stempel, i, j):
     if ergebnis is None or ergebnis.shape != (len(zellen), 1):
         return None
     return ergebnis[:, 0]
+
+
+def linien_kleinstes(g, ys):
+    """Je Knoten (i, j') das Kleinste über die Linien j von g[i, j] + (ys[j'] − ys[j])²
+    (Rechnung 27, kernel/src/envelope.rs) – die zweite Hälfte eines Abstandsfelds, das nach
+    Achsen getrennt gerechnet wird (ringgrenze._quer, raeumen_bahn._Feld.abstand_zu). `g`
+    (n, m): je Knoten und Linie das Quadrat des Abstands längs der Linie, inf ohne Punkt. Bit
+    für Bit dasselbe wie (g[:, None, :] + (ys[:, None] − ys[None, :])**2).min(axis=2): dieselben
+    Summen, das Kleinste davon; der Kern lässt nur Linien aus, die nicht kleiner sein können.
+    Immer über den Dauerläufer. None ohne Kern, mit einem Kern ohne diese Rechnung oder wenn er
+    ablehnt (NaN in g)."""
+    dauer = _dauer_fuer(_OP_LINIEN_KLEINSTES)
+    if dauer is None:
+        return None
+    g = np.ascontiguousarray(g, dtype="<f8")
+    ys = np.ascontiguousarray(ys, dtype="<f8")
+    if g.ndim != 2 or ys.shape != (g.shape[1],) or not g.size:
+        return None
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_LINIEN_KLEINSTES, 0, 0, 0),
+        struct.pack("<2Q", g.shape[0], g.shape[1]),
+        g,
+        ys,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis.shape != g.shape:
+        return None
+    return ergebnis

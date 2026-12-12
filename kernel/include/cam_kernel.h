@@ -300,6 +300,21 @@ int32_t cam_kernel_stencil_count(size_t nx, size_t ny, const uint8_t *mask, size
                                  const uint8_t *stencil, size_t n_places,
                                  const int64_t *cells, double *counts_out, uint32_t threads);
 
+/* Per node of a grid the smallest of "value on a line plus squared distance to the line"
+ * (ringgrenze._quer: the second half of a distance field done one axis after the other).
+ *
+ * n, m     nodes along a line, lines
+ * g        n * m doubles, node i of line j at i * m + j; +inf: nothing on that line there
+ * y        m doubles: the position of every line across
+ * out      n * m doubles: per node (i, j') the smallest of g[i][j] + (y[j'] - y[j])^2 over
+ *          the lines j - bit for bit the plain search over all lines
+ * threads  worker count, 0 for all cores
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for NaN in g, a position that is not finite, or more than 8e9
+ * sums in the worst case (n * m * m). */
+int32_t cam_kernel_line_envelope(size_t n, size_t m, const double *g, const double *y,
+                                 double *out, uint32_t threads);
+
 #ifdef __cplusplus
 }
 #endif

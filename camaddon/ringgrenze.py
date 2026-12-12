@@ -73,6 +73,10 @@ _NETZE_GEMERKT = 4
 # _quer Linie für Linie statt als ein Feld (Knoten × Linien × Linien). Der Schalter ist für den
 # Vergleich da: an ganzen Prüfdateien jedes Feld doppelt gerechnet (2026-12-12), Byte für Byte gleich.
 QUER_JE_LINIE = True
+# _quer ab so vielen Summen (Knoten × Linien × Linien) im Rechenkern (Rechnung 27): dieselben
+# Summen, er lässt nur aus, was nicht kleiner sein kann – Bit für Bit gleich. Auch
+# raeumen_bahn._Feld.abstand_zu nimmt diese Schwelle.
+KERN_AB_SUMMEN = 100_000
 
 
 @dataclass
@@ -378,6 +382,12 @@ def _quer(g, ys):
     """(n, m) mm²: je Knoten das Kleinste über die Linien j von g[i, j] + (ys[j'] − ys[j])² – wie
     raeumen_bahn._Feld.abstand_zu, nach Achsen getrennt."""
     n, m = g.shape
+    if QUER_JE_LINIE and n * m * m >= KERN_AB_SUMMEN:
+        from . import kern
+
+        aus = kern.linien_kleinstes(g, ys)
+        if aus is not None:
+            return aus
     dy2 = (ys[:, None] - ys[None, :]) ** 2
     if not QUER_JE_LINIE:
         aus = np.empty((n, m))

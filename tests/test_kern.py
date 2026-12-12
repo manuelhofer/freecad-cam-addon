@@ -1975,6 +1975,74 @@ for n_q, m_q, anteil_q in ((40, 31, 0.5), (7, 90, 0.1), (64, 64, 1.0), (30, 20, 
     )
 print(f"Abstand quer: {felder_q} Felder Byte für Byte wie vorher")
 
+# Rechnung 27 (kern.linien_kleinstes): dasselbe Kleinste derselben Summen im Kern – gegen das
+# ganze Feld in Python, Byte für Byte; über ringgrenze._quer und raeumen_bahn._Feld.abstand_zu.
+# Ein Kern ohne Rechnung 27 gibt None, und beide rechnen still wie bisher.
+gross_q = zufall_a.uniform(0.0, 900.0, (70, 80))
+gross_q[:, zufall_a.random(80) < 0.6] = np.inf
+gross_q[zufall_a.random((70, 80)) < 0.02] = 0.0
+ys_gross_q = -7.3 + 0.25 * np.arange(80)
+if vom_kern(27, "linien_kleinstes", kern.linien_kleinstes(gross_q, ys_gross_q)):
+    faelle_27 = [(gross_q, ys_gross_q)]
+    for n_q, m_q, anteil_q in ((40, 31, 0.5), (7, 90, 0.1), (64, 64, 1.0), (30, 20, 0.0), (3, 1, 1.0)):
+        g_q = zufall_a.uniform(0.0, 400.0, (n_q, m_q))
+        g_q[:, zufall_a.random(m_q) >= anteil_q] = np.inf
+        faelle_27.append((g_q, 1.25 + 0.3 * np.arange(m_q)))
+    # Auch wo die Abkürzung des Kerns nicht gilt: Linien nicht aufsteigend, negative Werte.
+    faelle_27.append((zufall_a.uniform(-5.0, 30.0, (20, 30)), zufall_a.uniform(0.0, 9.0, 30)))
+    for g_q, ys_q in faelle_27:
+        vom_kern_q = kern.linien_kleinstes(g_q, ys_q)
+        python_q = (g_q[:, None, :] + ((ys_q[:, None] - ys_q[None, :]) ** 2)[None, :, :]).min(axis=2)
+        pruefe(
+            vom_kern_q is not None
+            and vom_kern_q.shape == python_q.shape
+            and vom_kern_q.tobytes() == python_q.tobytes(),
+            f"Rechnung 27 {g_q.shape}: nicht Byte für Byte wie Python",
+        )
+    mit_nan_q = gross_q.copy()
+    mit_nan_q[3, 4] = np.nan
+    pruefe(kern.linien_kleinstes(mit_nan_q, ys_gross_q) is None, "Rechnung 27: NaN angenommen")
+    pruefe(
+        kern.huellflaeche(netz, ff.scheibe(6.0), v, u0, SCHRITT, anzahl) is not None,
+        "Rechnung 27: nach der abgelehnten Frage rechnet der Kern nicht mehr",
+    )
+    with gezaehlt("linien_kleinstes") as rufe_q:
+        quer_kern_q = rg_q._quer(gross_q, ys_gross_q)
+    pruefe(len(rufe_q) == 1, f"ringgrenze._quer: {len(rufe_q)} Fragen an Rechnung 27 statt 1")
+    with ohne_kern():
+        quer_python_q = rg_q._quer(gross_q, ys_gross_q)
+    pruefe(
+        quer_kern_q.tobytes() == quer_python_q.tobytes(),
+        "ringgrenze._quer: mit Kern nicht Byte für Byte wie ohne",
+    )
+    felder_27 = 0
+    for r_q, schritt_q, breite_q, tiefe_q in ((6.0, 0.5, 60.0, 40.0), (3.0, 0.25, 30.0, 22.0)):
+        feld_q = feld_26(zufall_a, r_q, schritt_q, breite_q, tiefe_q)
+        for dichte_q in (0.0005, 0.02, 0.6):
+            gesperrt_q = zufall_a.random(feld_q.frei.shape) < dichte_q
+            gesperrt_q[: feld_q.nx // 5, : feld_q.ny // 2] = True
+            with gezaehlt("linien_kleinstes") as rufe_q:
+                mit_q = feld_q.abstand_zu(gesperrt_q)
+            pruefe(len(rufe_q) == 1, "abstand_zu: nicht über Rechnung 27")
+            with ohne_kern():
+                ohne_q = feld_q.abstand_zu(gesperrt_q)
+            felder_27 += 1
+            pruefe(
+                mit_q.tobytes() == ohne_q.tobytes(),
+                f"abstand_zu {gesperrt_q.shape}, Dichte {dichte_q}: mit Kern nicht Byte für Byte "
+                f"wie ohne",
+            )
+    print(
+        f"Rechnung 27: {len(faelle_27)} Felder, _quer und {felder_27}-mal abstand_zu Byte für "
+        f"Byte wie Python"
+    )
+else:
+    pruefe(
+        rg_q._quer(gross_q, ys_gross_q).shape == gross_q.shape,
+        "ringgrenze._quer ohne Rechnung 27: kein Ergebnis",
+    )
+    print("Rechnung 27: der geprüfte Kern kennt sie nicht (oder ist aus) – Python rechnet")
+
 # (c) Die Fragen der Grenze an den Kern mit gemerktem Netz und Fingerabdruck
 # (ringgrenze.Nachrechner._im_kern) gegen den Weg, der je Frage dreht, packt und den Fingerabdruck
 # rechnet (vierachs_huelle._je_stellung_im_kern): dieselben Bytes – am ganzen Netz, an Teilnetzen

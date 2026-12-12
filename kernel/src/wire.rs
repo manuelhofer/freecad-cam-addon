@@ -363,6 +363,19 @@
 //! `side`, a cell index that is not a whole number, or more than
 //! `stencil::MAX_ROW_VISITS` row visits (`n_places · side`).
 //!
+//! **op 27 – smallest of "value on a line plus squared distance to the line"**
+//! (`src/envelope.rs`).
+//! ```text
+//! n          u64      nodes along a line
+//! m          u64      lines
+//! g          f64 × n × m   g[i · m + j]: value of node i on line j, +inf: nothing there
+//! y          f64 × m       position of every line across
+//! ```
+//! Reply: grid `n × m` – per node `(i, j')` the smallest of `g[i][j] + (y[j'] − y[j])²` over
+//! the lines `j`, bit for bit what the plain search over all lines gives. An error for NaN
+//! in `g`, a position that is not finite, or more than `envelope::MAX_SUMS` sums in the
+//! worst case (`n · m · m`).
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -403,6 +416,7 @@ use crate::contour::ContourJob;
 use crate::coverage::CoverageJob;
 use crate::distance::SurfaceDistanceJob;
 use crate::dropcutter::DropCutterJob;
+use crate::envelope::{self, EnvelopeJob};
 use crate::geodesic::GeodesicJob;
 use crate::harmonic::HarmonicJob;
 use crate::height_mesh::HeightMeshJob;
@@ -447,6 +461,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_BAR_STOCK_CUT, "bar-stock-cut"),
     (OP_LOAD_WINDOW, "load-window"),
     (OP_STENCIL_COUNT, "stencil-count"),
+    (OP_ENVELOPE, "line-envelope"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -474,6 +489,7 @@ const OP_HEIGHT_MESH: u32 = 23;
 const OP_BAR_STOCK_CUT: u32 = 24;
 const OP_LOAD_WINDOW: u32 = 25;
 const OP_STENCIL_COUNT: u32 = 26;
+const OP_ENVELOPE: u32 = 27;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -504,6 +520,7 @@ pub enum Request {
     BarStockCut(BarStockJob),
     LoadWindow(LoadWindowJob, u32),
     StencilCount(StencilCountJob, u32),
+    Envelope(EnvelopeJob, u32),
 }
 
 struct Reader<'a> {
@@ -665,6 +682,7 @@ impl Request {
             OP_STENCIL_COUNT => {
                 parse_stencil_count(&mut r).map(|job| Request::StencilCount(job, threads))
             }
+            OP_ENVELOPE => parse_envelope(&mut r).map(|job| Request::Envelope(job, threads)),
             OP_STORE_FIELD
             | OP_CUT_STORED
             | OP_STORE_MESH
@@ -1187,6 +1205,16 @@ fn parse_stencil_count(r: &mut Reader) -> Result<StencilCountJob, String> {
         cells,
     };
     stencil::check(&job)?;
+    Ok(job)
+}
+
+fn parse_envelope(r: &mut Reader) -> Result<EnvelopeJob, String> {
+    let n = r.count()?;
+    let m = r.count()?;
+    let g = r.f64s(n.checked_mul(m).ok_or("request too large")?)?;
+    let y = r.f64s(m)?;
+    let job = EnvelopeJob { n, m, g, y };
+    envelope::check(&job)?;
     Ok(job)
 }
 
