@@ -262,7 +262,7 @@ nebeneinander, deshalb kommt von der Rechenzeit nur ein Teil als Laufzeit an; St
 | `test_testteil` | 15,6 / 15,0 | 15,0 / 15,8 |
 | `test_restschlichten` | 12,4 / 12,3 | 11,8 / 12,5 |
 
-**Der beiliegende Kern (27 Rechnungen) kennt Rechnung 28 nicht – bis zum nächsten Bau nach Abschnitt 5
+**Ausgeliefert mit 0.451.0 (P-2026-12-12-16).** Davor galt: **Der beiliegende Kern (27 Rechnungen) kennt Rechnung 28 nicht – bis zum nächsten Bau nach Abschnitt 5
 rechnet Python.** Nicht geprüft: Windows (weder das Windows-Programm noch Python unter Windows); der Weg
 ist so gebaut, dass er von keinem `hypot` abhängt, belegt ist das nur unter Linux (glibc-Bau; der
 ausgelieferte musl-Bau benutzt für Rechnung 28 keine Funktion der C-Bibliothek).
