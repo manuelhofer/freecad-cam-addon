@@ -12,7 +12,7 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
-## P-2026-12-12-24 Rechenkern: Rechnung 32 – kleinster Abstand ganzer Strecken zum Teil; der Kugelschnitt fragt den Kern (Quelltext)
+## P-2026-12-12-24 Rechenkern: Rechnung 32 – kleinster Abstand ganzer Strecken zum Teil; der Kugelschnitt fragt den Kern (0.454.0)
 
 - Nachgemessen (Wanduhr im echten Betrieb, Freiform, 76 s): größter Posten bei jeder Planung war der Kugelschnitt (`simultan_abtrag.einschnitt`, 34 420 × `distToShape` Strecke–Teil, 15,7 s trotz Nebenrechnern). Das feine Netz des Prüfstands (29 s, einmal je Teil und Sitzung) bleibt bei OpenCascade – Entscheidung und Grund in `docs/rechenkern_plan.md`, Abschnitt 7 (Manuel, 2026-12-12: „ich frage mich warum du mich das fragst arbeite durch“).
 - Rechnung 32 `segment-distance-stored` (von einem Unteragenten gebaut, `kernel/src/surface_foot/segment.rs`): am abgelegten Teil (Rechnung 29/31) je Strecke Zustand, Abstand, Stelle t, Fußpunkt. Suche über (u, v, t) von jedem nahen Netzdreieck und über (s, t) an jeder nahen Kantenkurve; „sicher“ nach den Regeln der Rechnung 30/31, dazu eine belegbare Abbruchregel für das flache Tal (Strecke parallel zur Fläche – der Alltagsfall einer Schlichtbahn). Zustand 4 „im Teil“ (Abstand 0): Der Kern prüft am geschlossenen Netz mit Strahlen, auf welcher Seite die Strecke liegt.
@@ -22,7 +22,7 @@ patch_naming:
 - Unterschied, bewusst: Im Vollkörper meldet OpenCascade Abstand 0, an einem Verbund, der den Körper nur enthält, den Abstand zur Haut; der Kern in beiden Fällen 0 (die sichere Seite). Rechnung 30 (Punkte) kennt „im Teil“ weiterhin nicht – für die Normalen an den Kugelspitzen unerheblich, solange keine Spitze im Teil liegt; offen.
 - Rechenzeit der Planung (`"rechenzeit_s"`, lokal gebauter Kern): Freiform 76 → 61 s (Kugelschnitt 15,7 → 1,0 s).
 - Geprüft: `cargo test --release` 98 + 16 grün, clippy, fmt. Im Wochen-Build 27.1 dev: test_kern (neu: 1500 Strecken gegen OpenCascade am Vollkörper, „im Teil“, Selbstvergleich) mit dem lokal gebauten Kern; test_simultan_planung an der Kuppel ohne Kern (streng gegen die Referenz), mit dem beiliegenden Kern (ohne Rechnung 32) und mit dem lokalen, an der Freiform mit dem lokalen – grün. Nicht geprüft: Szenarien, Windows, Teile aus mehreren Körpern (dort fragt der Kugelschnitt den Kern nicht).
-- Die beiliegenden Programme kennen Rechnung 32 noch nicht; sie folgen mit 0.454.0.
+- Der Kern mit 32 Rechnungen liegt bei (Lauf 48965352334, Commit 96dacf91, Linux und Windows); damit test_kern und test_simultan_planung an der Freiform grün (61 s). Version 0.454.0.
 
 ## P-2026-12-12-23 Rechenkern: Rechnung 31 – Fußpunkte auch auf Kanten und am Flächenrand (0.453.0)
 
