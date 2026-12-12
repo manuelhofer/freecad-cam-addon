@@ -202,14 +202,22 @@ class _Aufweiten:
     def __init__(self, feld):
         self.feld = feld
         self._kerne = {}
+        self._zeilen = {}  # je Radius die Scheibe in Zeilen (raeumen_bahn._scheibe_zeilen)
 
     def __call__(self, maske, radius):
         if radius <= 0:
             return maske.copy()
         feld = self.feld
+        m = max(0, int(math.ceil(radius / feld.schritt)))
+        schluessel = (m, round(radius, 6))
+        if schluessel not in self._zeilen:
+            self._zeilen[schluessel] = rb._scheibe_zeilen(_scheibe(radius, feld.schritt)[0])
+        zeilen = self._zeilen[schluessel]
+        if rb.AUFWEITEN_OHNE_FFT and zeilen is not None and maske.dtype == bool:
+            # Dieselbe Maske in ganzen Zahlen, ohne FFT (raeumen_bahn._aufgeweitet).
+            return rb._aufgeweitet(maske, zeilen)
         scheibe, m = _scheibe(radius, feld.schritt)
         groesse = (feld.nx + 2 * m + 1, feld.ny + 2 * m + 1)
-        schluessel = (m, round(radius, 6))
         if schluessel not in self._kerne:
             kern = np.zeros(groesse)
             kern[: 2 * m + 1, : 2 * m + 1] = scheibe
