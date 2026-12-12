@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-12-15 Freiform-Simultan: Referenzen nachgezogen, Prüfung mit Kern mit einem Promille Spiel
+
+- Anlass: `SIMULTAN_TEST_FORM=freiform` war rot – 41305 statt 41322 Punkte, Fahrzeit 322,1 statt 317,9 s (+1,3 %), Rest 0,014077 statt 0,014079 mm.
+- Ursache gesucht statt vermutet: Der Stand vom 13.11. (f64cc74f, an dem die Referenz geschrieben wurde, noch ohne Kern) liefert mit dem heutigen Wochen-Build 27.1 dev (09.12.) unverändert dieselbe neue Bahn – Rest auf alle Stellen gleich der neuen Referenz, alte Referenz „verändert“. Der Sprung kommt also nicht aus dem Addon, sondern aus dem neueren FreeCAD (OpenCascade/numpy des Builds). Welcher Build ihn brachte, ist nicht eingegrenzt; mit 26.3 nicht gerechnet.
+- Referenzen `freiform_simultan.json`, `freiform_simultan_gesamt.json`, `…_gesamt_nc.json` ohne Kern neu geschrieben. Die Zeitbestmarke steigt damit von 317,9 auf 322,1 s – nicht durch eine Änderung an der Bahnplanung.
+- Mit Kern liefert die Freiform 41307 statt 41305 Punkte (auch auf 437871fd und c11f8bc9, also vor den Umbauten der Nacht): `test_simultan_planung` und `test_simultan_nc` lassen dort ein Promille bei der Punktzahl zu; Rest, Deckung, Fahrzeit werden weiter geprüft. Die Kuppel bleibt streng. Dateikopf von `test_simultan_gesamt.py` berichtigt (mit Kern etwa 5 min, nicht „über eine Stunde“).
+- Geprüft im Wochen-Build 27.1 dev: test_simultan_gesamt (mit Planung und NC) an der Freiform mit Kern, an der Kuppel mit und ohne Kern – grün; ruff, black.
+- `docs/rechenkern_plan.md`, Abschnitt 7: Plan „Simultan-Planung an der Freiform schneller“ (messen, dann die größten Posten in den Kern).
+
 ## P-2026-12-12-16 Rechenkern mit Rechnung 28 ausgeliefert (0.451.0)
 
 - Programme für Linux und Windows aus dem GitHub-Lauf 48939610745 (Commit e128ab3e); beide nennen 28 Rechnungen (Windows unter wine). Damit rechnet der Kern das Vereinfachen der Bahnpunkte, nicht mehr Python.

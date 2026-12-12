@@ -206,6 +206,34 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 
 ## 7. Was als Nächstes in den Kern soll
 
+**Plan 2026-12-12: Simultan-Planung an der Freiform schneller** (Manuel: „analysier das mal die zeit
+bitte und schau das wir so viel wie möglich in das schnellere rust rein bekommen“). Stand vorher: Die
+reine Bahnplanung der Freiform (`SIMULTAN_TEST_FORM=freiform`, `tests/test_simultan_planung.py`) rechnet
+mit Kern 116–118 s (der Stand vom 13.11., noch ohne Kern, 177 s); der ganze Prüflauf mit Kern rund 270 s. Aufgeschlüsselt gemessen ist
+bisher nur die Kuppel (Tabelle unten, 23 s: gut ein Drittel OpenCascade – `distToShape`, `tessellate` –,
+3,5 s Kern, der Rest eigenes Python: `kollision._stelle`, `verfahren.bewegung`, `_netzschranke`,
+`reichweite._glied_lage`).
+
+1. **Messen** – die Freiform-Planung in einem Prozess unter cProfile (`CAMADDON_ARBEITER=1`), getrennt nach
+   eigenem Python, Kern (Warten auf die Antwort) und Fremdem (OpenCascade, numpy). Skript und Protokolle:
+   `~/freecad_cam/wip/freiform_zeit/` (`profil.py`, `vorher/log_profil.txt`, `vorher.prof`). Dazu die
+   Laufzeit mit Nebenrechnern, weil nur sie bei Manuel ankommt.
+2. **Reihenfolge nach Größe** – je Posten über etwa 3 % der Rechenzeit entscheiden: (a) eigenes Python mit
+   Schleife je Stellung oder je Punkt → Sammelfrage an den Kern; (b) Abstandsfragen an OpenCascade
+   (`distToShape`) → Abstand zum Dreiecksnetz im Kern (Rechnung 5/13/14/19 gibt es schon, `netzabstand.Netz`),
+   nur wo die Netzgenauigkeit reicht und die Entscheidung mit Sicherheitsabstand fällt; (c) `tessellate` →
+   einmal je Fläche rechnen und ablegen statt je Frage; (d) was der Kern schon rechnet, aber in vielen
+   kleinen Fragen → bündeln.
+3. **Je Posten wie in Abschnitt 4** – Python-Fassung bleibt als Rückfall, Schwelle `KERN_AB_…` gemessen,
+   jeder Aufruf im Prüflauf doppelt gerechnet (Kern gegen Python), Prüfung in `test_kern.py`.
+4. **Belegen** – Kuppel streng gegen die Referenz ohne Kern; Freiform mit Kern innerhalb der Grenzen aus
+   `test_simultan_planung` (Rest, Deckung, Einschnitt, Zeit an der Maschine nicht schlechter). Vorher/nachher
+   als Tabelle hier, Rechenzeit und Laufzeit.
+5. **Ausliefern** nach Abschnitt 5, mittlere Versionsstelle.
+
+Nicht Teil davon: die Bahn selbst ändern (Strategie, Punktzahl, Fahrzeit) – nur dieselbe Bahn schneller.
+Ergebnisse der Messung und die Posten stehen im Nachtrag, der hierunter folgt, sobald gemessen ist.
+
 **Nachtrag 2026-12-12 (P-2026-12-12-13): Rechnung 28, Bahnpunkte vereinfachen.** Punkt 3 des Nachtrags
 darunter. Skripte und Protokolle: `~/freecad_cam/wip/rust29_skripte/` (`r29_messen.py` hängt sich zum
 Messen und Doppeltrechnen um die Funktionen, `nachspielen.py`, `hypot_probe.py`), `rust29_logs/`.

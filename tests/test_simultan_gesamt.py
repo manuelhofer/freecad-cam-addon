@@ -2,7 +2,10 @@
 """Die ganze Richtungsfolge („frei – ganze Bahn“) mit Planung und NC-Nachfahren an derselben
 Geometrie wie test_simultan_planung – Vorgabe die Kuppel, mit eigener Referenz
 (`tests/golden/kuppel_simultan_gesamt.json`, `…_gesamt_nc.json`). `SIMULTAN_TEST_FORM=freiform`
-rechnet das Freiformbeispiel: über eine Stunde, von Hand, keine Prüfung (P-2026-10-09-10)."""
+rechnet das Freiformbeispiel: von Hand, nicht im vollen Lauf (mit Kern etwa 5 min, ohne Kern
+länger, 12 GB; P-2026-10-09-10). Referenzen neu schreiben nur ohne Kern
+(`CAMADDON_KERN=aus GOLDENE_BAHNEN_SCHREIBEN=1`), dazu `freiform_simultan.json` über
+test_simultan_planung mit `SIMULTAN_TEST_ANSTELLUNG=frei`."""
 
 import os
 import pathlib

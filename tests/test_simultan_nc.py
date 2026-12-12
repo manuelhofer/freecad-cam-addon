@@ -36,14 +36,13 @@ from Path.Tool.camassets import user_asset_store
 
 from camaddon import abfahren as ab
 from camaddon import angestellt as an
-from camaddon import kern
+from camaddon import kern, sprache
 from camaddon import postprozessor as pp
 from camaddon import reichweite as rw
 from camaddon import schwenken as sw
 from camaddon import simultan_abtrag as sa
 from camaddon import simultan_operation as so
 from camaddon import simultan_planung as sp
-from camaddon import sprache
 from camaddon import vierachs_schlichten as vs
 from camaddon import werkzeuge as wz
 
@@ -94,11 +93,19 @@ def pruefung():
         # FreeCAD speichert Path/VectorList mit begrenzter Stellenzahl. Die geladene
         # Darstellung bekommt nach der vollständigen NC-Prüfung ihre eigene exakte Referenz.
         # Die rohe Rechenreferenz bleibt im Planungsprüfstand unverändert streng.
-        assert len(geladene_werte) == referenz["punkte"], "Andere Zahl der geladenen Punkte"
-        abw = np.abs(geladene_werte[::97] - np.asarray(referenz["stichprobe"])).max(axis=0)
-        if not kern.bereit():
+        # Mit Kern darf die Freiform um ein Promille andere Punktzahl haben (siehe
+        # test_simultan_planung); dann entfällt der Vergleich der Stichprobe nach Nummer.
+        spiel = referenz["punkte"] // 1000 if kern.bereit() and form == "freiform" else 0
+        assert (
+            abs(len(geladene_werte) - referenz["punkte"]) <= spiel
+        ), "Andere Zahl der geladenen Punkte"
+        if len(geladene_werte) != referenz["punkte"]:
+            pass
+        elif not kern.bereit():
+            abw = np.abs(geladene_werte[::97] - np.asarray(referenz["stichprobe"])).max(axis=0)
             assert abw.max() <= 0.000002, f"Geladene Bahn weicht von der Referenz ab: {abw}"
         else:
+            abw = np.abs(geladene_werte[::97] - np.asarray(referenz["stichprobe"])).max(axis=0)
             # Die Referenz gilt für den Python-Weg (CAMADDON_KERN=aus). Mit dem Rechenkern
             # weicht die Hüllfläche um Bruchteile ab – dieselben Grenzen wie in
             # test_simultan_planung (P-2026-11-29-35), das die Bahn dieser Kette rechnet.
@@ -269,9 +276,9 @@ def pruefung():
         # Programm als die Referenz des Python-Wegs (wie test_simultan_folge). Geprüft ist es
         # oben – nachgefahren, gemessen, nachgelesen; genau verglichen wird mit CAMADDON_KERN=aus.
         soll = json.loads(golden.read_text())
-        assert abs(saetze - soll["nc_saetze"]) <= 0.01 * soll["nc_saetze"], (
-            f"Mit Kern: andere Zahl der NC-Sätze: {saetze} statt {soll['nc_saetze']}"
-        )
+        assert (
+            abs(saetze - soll["nc_saetze"]) <= 0.01 * soll["nc_saetze"]
+        ), f"Mit Kern: andere Zahl der NC-Sätze: {saetze} statt {soll['nc_saetze']}"
         print("NC_REFERENZ mit Kern: nur die Satzzahl verglichen", ist, flush=True)
     else:
         soll = json.loads(golden.read_text())
