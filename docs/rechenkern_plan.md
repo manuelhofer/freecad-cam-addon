@@ -235,6 +235,13 @@ Nicht Teil davon: die Bahn selbst ändern (Strategie, Punktzahl, Fahrzeit) – n
 
 *Gemessen 2026-12-12* (Freiform, mit Kern, Hauptprozess unter cProfile; `vorher_echt.prof`): 108 s Rechenzeit.
 
+*Nachgemessen 2026-12-12 nach P-2026-12-12-23* (Wanduhr im echten Betrieb, mit Nebenrechnern;
+`~/freecad_cam/wip/freiform_zeit/p24/`, `test_profil_wand.py`, `test_netz.py`): 76 s Rechenzeit. Davon
+Vernetzen für den `Pruefstand` 29 s (0,001 mm: 9 s, fällt durch; 0,0005 mm: 20 s – einmal je Teil und
+Sitzung), Kugelschnitt 16 s (auch verteilt auf die Nebenrechner), 3D-Schlichten als Grundlage 10 s,
+Kollision 9 s, Deckung 5 s, Normalen und Randzüge je unter 3 s. Der Abstand Punkt–Teil ist damit kein
+großer Posten mehr. Ob der Kern das feine Netz liefern darf: `docs/OFFENE_FRAGEN.md`.
+
 | Posten | s | wem es gehört | was damit geschieht |
 |---|---|---|---|
 | Vernetzen (`tessellate`, 7 Netze, vier davon je 7,5 s im `Pruefstand`) | 30 | OpenCascade | erledigt zur Hälfte (P-2026-12-12-17: Netz gemerkt, 108 → 96 s); die zwei verbleibenden feinen Netze (0,001 und 0,0005 mm) bleiben |
