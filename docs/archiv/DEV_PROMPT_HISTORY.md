@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-13-01 „Auf der Maschine prüfen“ zeigt die Maschine auch, wenn ihre Datei unsichtbar offen ist (0.455.1)
+
+- Manuel, 2026-12-13, am Testteil „schräge Bohrung“ (Assistent „Bearbeitung“, Maschine 3-Achs-Fräse, anlegen, „Maschine prüfen“): „manchmal … lädt er die Maschine nicht … ich kann jetzt hier auf Abspielen drücken, aber es geht keine Maschine auf“. Im Bild: Die Maschine steht links im Baum, hat aber keinen Reiter mit 3D-Ansicht; vorn bleibt das Teil.
+- Ursache: `maschinenzugang._maschine` öffnet die Datei der Maschine unsichtbar, um zu rechnen, ob eine Operation auf ihr erreichbar ist (Materialstand beim Anlegen), und lässt sie offen – ihre Objekte werden weiter gebraucht. `gui_reichweite.oeffne_datei` findet sie danach „schon offen“, `zeige_dokument` fand keine Ansicht und tat nichts: kein Bild, keine Maschine. War die Maschine vorher sichtbar offen, ging es – deshalb „manchmal“.
+- Jetzt gibt `zeige_dokument` einem Dokument ohne 3D-Ansicht eine (`createView`, von schräg, alles im Bild) und holt sie nach vorn. Das gilt für alle Wege, die darüber gehen (Prüfen, Bestückung, Maschine bearbeiten, 4-Achs-Assistent).
+- Neu `tests/gui/szenario_maschine_unsichtbar.py`: Job mit gemerkter Maschine, Datei unsichtbar offen, Fenster öffnen. Gegenprobe am alten Code: rot (keine Ansicht, kein Bild); jetzt grün, Bild angesehen (Maschine, Teil und Werkzeug in der Ansicht, Reiter „Fraese“ vorn).
+- Geprüft im Wochen-Build 27.1 dev: dieses eine Szenario. Nicht geprüft: stabile Version; Manuels Klickweg am echten Teil.
+
 ## P-2026-12-12-26 Schräge mit dem Schaftfräser: erst schruppen, dann schlichten (0.455.0)
 
 - Manuel, 2026-12-12: „das mit dem Schruppen kann aber durchaus drinnen bleiben als Option warum ist das rausgeflogen?? Generell würde ich nie was rausnehmen lassen“, „ich finde einfach ein Schruppen und ein schlichten wäre am einfachsten“.

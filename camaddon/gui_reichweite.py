@@ -504,13 +504,25 @@ def waehle_maschine(maschinen):
 
 
 def zeige_dokument(dokument):
-    """Holt die 3D-Ansicht des Dokuments nach vorn."""
-    if dokument is FreeCAD.ActiveDocument:
-        return
+    """Holt die 3D-Ansicht des Dokuments nach vorn. Hat es keine – das Addon hat die Datei der
+    Maschine vorher unsichtbar geöffnet, um mit ihr zu rechnen (maschinenzugang), und sie offen
+    gelassen –, bekommt es jetzt eine: Sonst stünde das Fenster „Auf der Maschine prüfen“ ohne
+    Maschine da (Manuel, 2026-12-13)."""
     gui_dokument = FreeCADGui.getDocument(dokument.Name)
-    ansichten = gui_dokument.mdiViewsOfType("Gui::View3DInventor") if gui_dokument else []
-    if ansichten:
-        FreeCADGui.getMainWindow().setActiveWindow(ansichten[0])
+    if gui_dokument is None:
+        return
+    ansichten = gui_dokument.mdiViewsOfType("Gui::View3DInventor")
+    if not ansichten:
+        ansicht = gui_dokument.createView("Gui::View3DInventor")
+        if ansicht is None:
+            return
+        with contextlib.suppress(Exception):  # nur die Blickrichtung – ohne geht es auch
+            ansicht.viewIsometric()
+            ansicht.fitAll()
+        ansichten = [ansicht]
+    elif dokument is FreeCAD.ActiveDocument:
+        return
+    FreeCADGui.getMainWindow().setActiveWindow(ansichten[0])
 
 
 def _bibliothek():
