@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-13-02 Abfahren: Beim Werkzeugwechsel steht die Maschine, danach fährt sie im Eilgang (0.455.2)
+
+- Manuel, 2026-12-13, im Fenster „Auf der Maschine prüfen“ (schräge Bohrung, T1 → T2): „jetzt fährt's irgendwie sehr langsam wieder zu seiner Startposition … ist die irgendwie in G1 geschrieben?“
+- Nein, die Fahrt ist Eilgang, im Programm wie in der Rechnung. Aber die Zeit des Wechsels (10 s, `maschine.wechselzeit`) hängt an der ersten Station nach dem Wechselpunkt, und `Abfahrt.stellungen_bei` verteilte die Bewegung gleichmäßig über Wechselzeit + Fahrzeit: Die Maschine kroch 10 s lang vom Wechselpunkt über den Startpunkt.
+- Jetzt: In dieser Spanne steht die Maschine erst die Wechselzeit lang am Wechselpunkt, dann fährt sie in der Eilgangzeit. Zeiten, Stationen, Kollision und Programm unverändert – nur das Abspielen.
+- Geprüft im Wochen-Build 27.1 dev: test_abfahren (neu: 9,9 s nach dem Wechselpunkt steht sie noch dort; danach fährt sie wie ohne Wechselzeit) – grün. Nicht geprüft: im Fenster angesehen.
+
 ## P-2026-12-13-01 „Auf der Maschine prüfen“ zeigt die Maschine auch, wenn ihre Datei unsichtbar offen ist (0.455.1)
 
 - Manuel, 2026-12-13, am Testteil „schräge Bohrung“ (Assistent „Bearbeitung“, Maschine 3-Achs-Fräse, anlegen, „Maschine prüfen“): „manchmal … lädt er die Maschine nicht … ich kann jetzt hier auf Abspielen drücken, aber es geht keine Maschine auf“. Im Bild: Die Maschine steht links im Baum, hat aber keinen Reiter mit 3D-Ansicht; vorn bleibt das Teil.

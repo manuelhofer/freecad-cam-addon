@@ -303,6 +303,10 @@ class Abfahrt:
         else:
             nach = self._wirksam[i + 1]
             t0, t1 = self.stationen[i].zeit, self.stationen[i + 1].zeit
+            if i + 1 in self.wechsel_vor:
+                # Erst wird gewechselt – die Maschine steht am Wechselpunkt –, dann fährt sie im
+                # Eilgang los. Über beides verteilt kroch sie zum Startpunkt (Manuel, 2026-12-13).
+                t0 = min(t0 + self.wechselzeit, t1)
             anteil = min(max((zeit - t0) / (t1 - t0), 0.0), 1.0) if t1 > t0 else 1.0
             werte = [
                 a if b is None else b if a is None else a + anteil * (b - a)

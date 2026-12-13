@@ -257,6 +257,23 @@ pruefe(
     mit_zeit.werkzeugwechsel == 1 and abs(mit_zeit.dauer - mit_heim - 10.0) < 1e-6,
     f"Wechselzeit: {mit_zeit.dauer - mit_heim:.3f} s mehr, {mit_zeit.werkzeugwechsel} Wechsel",
 )
+# Beim Abspielen steht die Maschine während des Wechsels am Wechselpunkt und fährt erst danach
+# im Eilgang los – die 10 s nicht über die Fahrt zum Startpunkt verteilt (Manuel, 2026-12-13).
+(nach_wechsel,) = mit_zeit.wechsel_vor
+t_davor = mit_zeit.stationen[nach_wechsel - 1].zeit
+pruefe(
+    mit_zeit.stellungen_bei(t_davor + 9.9) == mit_zeit.stellungen_an(nach_wechsel - 1),
+    "Während des Werkzeugwechsels fährt die Maschine schon",
+)
+t_mitte = (t_davor + 10.0 + mit_zeit.stationen[nach_wechsel].zeit) / 2.0
+mit_w = mit_zeit.stellungen_bei(t_mitte)
+ohne_w = fahrt.stellungen_bei(
+    (fahrt.stationen[nach_wechsel - 1].zeit + fahrt.stationen[nach_wechsel].zeit) / 2.0
+)
+pruefe(
+    mit_w.keys() == ohne_w.keys() and all(abs(mit_w[a] - ohne_w[a]) < 1e-6 for a in ohne_w),
+    f"Nach dem Werkzeugwechsel fährt die Maschine nicht wie ohne Wechselzeit: {mit_w} / {ohne_w}",
+)
 vor_v, vor_e = fahrt.anteile()
 mit_v, mit_e = mit_zeit.anteile()
 pruefe(
