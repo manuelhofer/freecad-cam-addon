@@ -53,7 +53,6 @@ Neueste zuerst. Jeder Punkt ist offen oder angefangen.
   die Spindel als C-Achse eingerichtet ist (Verlauf P-2026-12-04-01).
 - **Fläche hobeln:** Liegt die Skizze nur auf einem Teil der Fläche, bleiben die 0,2 mm auf der ganzen
   Fläche stehen (Verlauf P-2026-12-01-05).
-- **Programmcode auf Englisch?** Frage 2 in [OFFENE_FRAGEN.md](OFFENE_FRAGEN.md).
 - **Rechenkern:** weiter nach [Rechenkern-Plan](rechenkern_plan.md), Abschnitt 7.
 - **Workflow `pp-fehlerfrei`** (jede Steuerungsfamilie gegen das Handbuch prüfen) ist gestoppt und neu
   zu starten – ohne `siemens/alle_vergleich.py` in zwölf Prozessen. Skript und Regeln:

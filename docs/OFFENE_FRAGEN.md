@@ -17,23 +17,5 @@ Frage 1 vom 01.12. (Erhöhung hobeln) hat Manuel am selben Tag beantwortet: umla
 Fläche über eine Skizze auf der Fertigfläche wählen, das Fräsen lässt 0,2 mm stehen (Verlauf
 P-2026-12-01-05).
 
-## Frage 2 (2026-12-01): Den Programmcode auf Englisch umstellen?
-
-Manuel, 2026-12-01: „was du im Programm machst, sollte ja Englisch sein, also programmiertechnisch,
-damit man das auch für alle anderen lesen kann.“
-
-**Die Frage:** Nur neuer Code auf Englisch – oder auch der bestehende Python-Code des Addons?
-
-- **a – Neues auf Englisch:** Der Rechenkern (kernel/) ist es schon. Neue Python-Module schreibe ich
-  ab jetzt mit englischen Namen und Kommentaren; das Bestehende bleibt, bis es ohnehin umgebaut wird.
-- **b – Alles umstellen:** Etwa 210 Python-Dateien mit deutschen Namen und Kommentaren übersetzen.
-  Mehrere Wochen, und Modul- und Klassennamen stehen in jeder gespeicherten FreeCAD-Datei – dafür
-  braucht es Umleitungen, sonst öffnen sich alte Jobs nicht mehr.
-
-Mein Vorschlag: a. Die Oberfläche bleibt zweisprachig wie bisher (Deutsch und Englisch).
-
-*Warum nur Manuel:* Es betrifft das ganze Projekt und wie viel Zeit hineingeht.
-
-*Was die Antwort ändert:* In welcher Sprache ich neuen Code schreibe, und ob ein großer Umbau ansteht.
-
-Seit 2026-12-01.
+Frage 2 vom 01.12. (Programmcode auf Englisch) hat Manuel am 13.12. beantwortet: Neues englisch,
+Bestehendes beim Umbau; die Oberfläche bleibt zweisprachig (Arbeitsregeln, Abschnitt 7).

@@ -227,14 +227,24 @@ Nur was dafür zu groß ist (z. B. ganze Vorlagensätze), kommt als Datei unter
   einem Docstring, was es tut und wie es in das Ganze passt; jede
   öffentliche Funktion und Klasse hat einen Docstring. Lieber eine kleine
   Hilfsfunktion mit gutem Namen als dieselben drei Zeilen an drei Stellen.
-- **Deutsch:** eigene Bezeichner, Kommentare, Dokumentation. Namen aus
-  FreeCAD und Qt bleiben, wie sie sind. Texte der Oberfläche stehen **nie** im
-  Code, sondern in den Sprachdateien (Abschnitt 8).
+- **Code auf Englisch, nach und nach (Manuel, 2026-12-13, Antwort auf Frage 2 vom 01.12.: „neues
+  auf englisch ... altest im zuge umstellen wenn man es anfasst“):** Neue Module, Klassen,
+  Funktionen, Variablen, Kommentare und Docstrings sind englisch. Bestehender deutscher Code wird
+  umgestellt, wenn ein Patch ihn ohnehin umbaut – dann **das ganze Modul in einem eigenen Commit**
+  (erst umbenennen, Prüfdatei grün, dann die eigentliche Änderung), nie halb deutsch, halb englisch
+  in einer Datei. Kein Umbau nur fürs Umbenennen.
+  **Nie umbenannt** wird, was außerhalb des Codes gespeichert ist: Modul- und Klassennamen von
+  Proxys (stehen in jeder `.FCStd`), Eigenschaftsnamen an Objekten (`CamAddon…`), Schlüssel in
+  Einstellungen, JSON-Dateien (Werkzeugkiste, Bibliotheken) und Sprachdateien. Muss so ein Name
+  doch weg, nur mit Umleitung, damit alte Jobs sich weiter öffnen.
+  Deutsch bleiben: Dokumentation unter `docs/`, Verlauf, Snapshot, Commit-Texte (für Manuel). Namen
+  aus FreeCAD und Qt bleiben, wie sie sind. Texte der Oberfläche stehen **nie** im Code, sondern in
+  den Sprachdateien (Abschnitt 8) – **die Oberfläche bleibt zweisprachig** (Manuel, 2026-12-13).
 - **Ausnahme Rechenkern (Manuel, 2026-11-29):** Alles unter `kernel/` (der Rechenkern
   `cam-kernel`, Rust) ist englisch – Namen, Kommentare, `kernel/README.md` –, damit Leute aus dem
   FreeCAD-Projekt es lesen und übernehmen können („dann muss sich wenn die was übernehmen wollen
   die freecad jungs halt einlesen“). Die Begründung, warum es den Kern gibt, steht dort und muss
-  mit jeder neuen Rechnung im Kern aktuell bleiben. Deutsch bleibt die Brücke `camaddon/kern.py`.
+  mit jeder neuen Rechnung im Kern aktuell bleiben. Die Brücke `camaddon/kern.py` folgt der Regel oben (englisch, sobald sie umgebaut wird).
 - **Umlaute schreiben, nicht umschreiben:** `ä ö ü ß` überall, wo Text für
   Menschen steht – Oberfläche, Kommentare, Dokumentation, Verlauf. Nie
   `ae oe ue ss`. Ausgenommen bleiben Bezeichner, Dateinamen,
