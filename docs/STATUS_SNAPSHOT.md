@@ -102,8 +102,8 @@ Neueste zuerst. Jeder Punkt ist offen oder angefangen.
 - **Postprozessoren müssen fehlerfrei sein** (Manuel, 2026-11-28).
 - **Planfräsen** ist nur für Flächen, deren Rand rundum offen ist; ein Absatz geht an Räumen und Kontur.
 - **Empfehlen:** erst mit dem Vorhandenen, dann Schwenken oder eine andere Strategie, zuletzt bestellen.
-- **Kataloge:** Das Sammeln ruht (Manuel, 2026-11-06); Hoffmann läuft täglich und langsam, bei einer
-  Sperre ist Schluss. Mit Manuels Zugangsdaten meldet sich Claude nirgends an; vor jedem Download fragen.
+- **Kataloge:** Das Sammeln ruht (Manuel, 2026-11-06); der tägliche Hoffmann-Abruf ist seit
+  2026-12-15 auf Manuels Wunsch gestoppt (584 von 1199 Gruppen). Mit Manuels Zugangsdaten meldet sich Claude nirgends an; vor jedem Download fragen.
 - **Vertraulich:** Alltagsteile und ihre Quellen kommen nie ins Repo. Manuels Testteile unter
   `~/freecad_cam/testteile/` werden nur gelesen (Kopie); die 5-Achs-Testteile liegen nur bei ihm.
 - **Nach außen:** Beitragstexte liegen nur bei Manuel, Bilder dazu im Zweig `forum`, dort auch das
