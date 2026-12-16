@@ -10,17 +10,18 @@ nimmt die Zeile als B. Gerechnet wird in schnittdaten.py.
 
 from PySide import QtCore, QtGui
 
-from . import einheiten
+from . import einheiten, farben
 from . import schnittdaten as sd
 from . import werkzeuge as wz
 from .gui_hilfe import kopfzeile
-from .gui_teile import ruhiges_mausrad
+from .gui_teile import karte_stil, knopfleiste_beschriften, ruhiges_mausrad
 from .gui_zahlen import dezimal, groesse_fest, groesse_zeigen, zahl_zeigen, zahlenformat
 from .sprache import tr
 
 FARBE_A = QtGui.QColor("#e67e22")
 FARBE_B = QtGui.QColor("#2e86c1")
 BALKEN_BREITE, BALKEN_HOEHE = 170, 14  # Pixel
+ZEILEN_HOEHE = 22  # genug Platz für Unterlängen (g, j, p) neben dem Balken
 FENSTER_BREITE = 760  # Pixel
 
 # Spalten der Übersicht aller Einsätze.
@@ -60,10 +61,15 @@ class Balken(QtGui.QWidget):
 
     def paintEvent(self, _ereignis):
         maler = QtGui.QPainter(self)
-        maler.fillRect(self.rect(), self.palette().color(QtGui.QPalette.AlternateBase))
+        maler.setRenderHint(QtGui.QPainter.Antialiasing)
+        spur = QtGui.QColor("#323842") if farben.dunkel() else QtGui.QColor("#e5e7eb")
+        maler.setPen(QtCore.Qt.NoPen)
+        maler.setBrush(spur)
+        maler.drawRoundedRect(self.rect(), 4, 4)
         breite = int(self.width() * self.anteil)
         if breite > 0:
-            maler.fillRect(0, 0, breite, self.height(), self.farbe)
+            maler.setBrush(self.farbe)
+            maler.drawRoundedRect(0, 0, max(6, breite), self.height(), 4, 4)
         maler.end()
 
 
@@ -82,46 +88,69 @@ class StrategieDialog(QtGui.QDialog):
         self.setMinimumWidth(FENSTER_BREITE)
 
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(8)
         aufbau.addWidget(kopfzeile(tr("wv.strategie.titel"), "strategien"))
+
+        kopf_karte = QtGui.QFrame()
+        kopf_karte.setObjectName("stWahlCard")
+        kopf_karte.setStyleSheet(karte_stil("stWahlCard"))
+        kopf_aufbau = QtGui.QVBoxLayout(kopf_karte)
+        kopf_aufbau.setContentsMargins(12, 9, 12, 9)
+        kopf_aufbau.setSpacing(8)
         self.kopf = QtGui.QLabel(
             tr("wv.strategie.kopf", werkzeug=dezimal(wz.zeile(werkzeug)), werkstoff=werkstoff_text)
         )
         self.kopf.setWordWrap(True)
-        aufbau.addWidget(self.kopf)
+        kopf_aufbau.addWidget(self.kopf)
 
         wahl = QtGui.QHBoxLayout()
         self.wahl_a = self._wahl(FARBE_A, "A", wahl)
         wahl.addWidget(QtGui.QLabel(tr("wv.strategie.gegen")))
         self.wahl_b = self._wahl(FARBE_B, "B", wahl)
         wahl.addStretch()
-        aufbau.addLayout(wahl)
+        kopf_aufbau.addLayout(wahl)
+        aufbau.addWidget(kopf_karte)
 
-        self.gitter = QtGui.QGridLayout()
+        vergleich_karte = QtGui.QFrame()
+        vergleich_karte.setObjectName("stVergleichCard")
+        vergleich_karte.setStyleSheet(karte_stil("stVergleichCard"))
+        self.gitter = QtGui.QGridLayout(vergleich_karte)
+        self.gitter.setContentsMargins(12, 10, 12, 10)
         self.gitter.setHorizontalSpacing(10)
+        self.gitter.setVerticalSpacing(6)
         self._zeilen = {}
         for zeile, (schluessel, text, tooltip) in enumerate(self._kennzahlen()):
             beschriftung = QtGui.QLabel(text)
             beschriftung.setToolTip(tooltip)
+            beschriftung.setMinimumHeight(ZEILEN_HOEHE)
             self.gitter.addWidget(beschriftung, zeile, 0)
             balken_a, wert_a = Balken(FARBE_A), QtGui.QLabel()
             balken_b, wert_b = Balken(FARBE_B), QtGui.QLabel()
+            wert_a.setMinimumHeight(ZEILEN_HOEHE)
+            wert_b.setMinimumHeight(ZEILEN_HOEHE)
             for spalte, widget in enumerate((balken_a, wert_a, balken_b, wert_b), start=1):
                 self.gitter.addWidget(widget, zeile, spalte)
             self._zeilen[schluessel] = (balken_a, wert_a, balken_b, wert_b)
-        aufbau.addLayout(self.gitter)
+        aufbau.addWidget(vergleich_karte)
 
         self.urteil = QtGui.QLabel()
         self.urteil.setWordWrap(True)
         self.urteil.setTextFormat(QtCore.Qt.RichText)
-        self.urteil.setFrameShape(QtGui.QFrame.StyledPanel)
-        self.urteil.setMargin(8)
+        if farben.dunkel():
+            urteil_bg, urteil_bd, urteil_fg = "#1e2a3a", "#2f4a6d", "#dbeafe"
+        else:
+            urteil_bg, urteil_bd, urteil_fg = "#eff6ff", "#bfdbfe", "#1e3a8a"
+        self.urteil.setStyleSheet(
+            f"QLabel {{ background: {urteil_bg}; border: 1px solid {urteil_bd};"
+            f" color: {urteil_fg}; border-radius: 6px; padding: 8px 12px; }}"
+        )
         aufbau.addWidget(self.urteil)
 
         aufbau.addWidget(QtGui.QLabel(f"<b>{tr('wv.strategie.alle')}</b>"))
         self.uebersicht = self._baue_uebersicht()
         aufbau.addWidget(self.uebersicht)
 
-        knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close)
+        knoepfe = knopfleiste_beschriften(QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close))
         knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(knoepfe)
         ruhiges_mausrad(self)
@@ -147,6 +176,8 @@ class StrategieDialog(QtGui.QDialog):
         """Alle Einsätze mit ihren Kennzahlen; das Beste je Spalte fett."""
         tabelle = QtGui.QTableWidget(len(self.einsaetze), 8)
         tabelle.verticalHeader().hide()
+        tabelle.verticalHeader().setDefaultSectionSize(26)
+        tabelle.setAlternatingRowColors(True)
         tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
         tabelle.setSelectionMode(QtGui.QAbstractItemView.NoSelection)
         tabelle.setToolTip(tr("wv.strategie.alle.tooltip"))

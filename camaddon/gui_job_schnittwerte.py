@@ -16,13 +16,22 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, einheiten, job_zero, symbol
+from . import PARAMETER_PFAD, einheiten, farben, job_zero, symbol
 from . import job_schnittwerte as js
 from . import uebergabe_werkzeuge as ue
 from . import werkstoffe as ws
 from . import werkzeuge as wz
 from .gui_hilfe import kopfzeile
-from .gui_teile import fenster_merken, grau, hinweiszeile, ruhiges_mausrad, weiter
+from .gui_teile import (
+    fenster_merken,
+    grau,
+    hinweiszeile,
+    karte_stil,
+    knopfleiste_beschriften,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+    weiter,
+)
 from .gui_werkzeuge import WerkzeugDialog, werkstoffe_anbieten
 from .gui_zahlen import dezimal, groesse_fest, groesse_zeigen, zahl_zeigen, zahlenformat
 from .sprache import tr
@@ -167,8 +176,13 @@ class SchnittwerteJobDialog(QtGui.QDialog):
         fenster_merken(self, "Schnittwerte", FENSTER_GROESSE)
 
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(8)
         aufbau.addWidget(kopfzeile(tr("sj.titel"), "werkzeuge"))
-        formular = QtGui.QFormLayout()
+        kopf_karte = QtGui.QFrame()
+        kopf_karte.setObjectName("sjKopfCard")
+        kopf_karte.setStyleSheet(karte_stil("sjKopfCard"))
+        formular = QtGui.QFormLayout(kopf_karte)
+        formular.setContentsMargins(12, 9, 12, 9)
         self.wahl_job = QtGui.QComboBox()
         for job in self.jobs:
             self.wahl_job.addItem(job.Label)
@@ -181,6 +195,7 @@ class SchnittwerteJobDialog(QtGui.QDialog):
         formular.addRow(tr("wv.werkstoff"), self.wahl_werkstoff)
         self.herkunft = QtGui.QLabel()
         self.herkunft.setWordWrap(True)
+        self.herkunft.setStyleSheet(f"color: {farben.GRAU};")
         self.knopf_am_rohteil = QtGui.QPushButton(tr("sj.am_rohteil"))
         self.knopf_am_rohteil.setToolTip(tr("sj.am_rohteil.tooltip"))
         self.knopf_am_rohteil.setAutoDefault(False)
@@ -189,9 +204,11 @@ class SchnittwerteJobDialog(QtGui.QDialog):
         zeile.addWidget(self.herkunft, 1)
         zeile.addWidget(self.knopf_am_rohteil)
         formular.addRow("", zeile)
-        aufbau.addLayout(formular)
+        aufbau.addWidget(kopf_karte)
 
         self.tabelle = QtGui.QTableWidget(0, 7)
+        self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.verticalHeader().setDefaultSectionSize(30)
         self.tabelle.setHorizontalHeaderLabels(
             [
                 tr("sj.spalte.tc"),
@@ -208,7 +225,8 @@ class SchnittwerteJobDialog(QtGui.QDialog):
         self.tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
         kopf = self.tabelle.horizontalHeader()
         kopf.setSectionResizeMode(QtGui.QHeaderView.ResizeToContents)
-        kopf.setSectionResizeMode(WERKZEUG, QtGui.QHeaderView.Stretch)
+        kopf.setSectionResizeMode(ZUSTELLUNG, QtGui.QHeaderView.Stretch)
+        self.tabelle.verticalHeader().setMinimumSectionSize(34)
         aufbau.addWidget(self.tabelle, 1)
         # Controller, die nichts tun und nicht aus der Werkzeugverwaltung kommen (D-30).
         self.unbenutzt = QtGui.QLabel()
@@ -254,12 +272,15 @@ class SchnittwerteJobDialog(QtGui.QDialog):
 
         self.hinweis = QtGui.QLabel(tr("sj.hinweis"))
         self.hinweis.setWordWrap(True)
+        self.hinweis.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(self.hinweis)
 
-        self.knoepfe = QtGui.QDialogButtonBox(
-            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+        self.knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
         )
-        self.knoepfe.button(QtGui.QDialogButtonBox.Ok).setText(tr("sj.uebernehmen"))
+        ok_knopf = self.knoepfe.button(QtGui.QDialogButtonBox.Ok)
+        ok_knopf.setText(tr("sj.uebernehmen"))
+        ok_knopf.setStyleSheet(primaer_knopf_stil())
         self.knoepfe.accepted.connect(self.uebernehmen)
         self.knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(self.knoepfe)

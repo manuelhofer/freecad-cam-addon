@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-15 Strategien vergleichen & Schnittwerte in den Job: Balken im Dark Theme, Karten, Spaltenbreiten und Dialogknöpfe
+
+- Anlass: Im Dialog „Strategien vergleichen“ (`gui_strategie.py`) malten die Balken ihre Spur mit `QPalette.AlternateBase` im dunklen Theme hell, das Urteil stand in einem schlichten Rahmen, und unten stand „Close“ auf Englisch; im Dialog „Schnittwerte in den Job“ (`gui_job_schnittwerte.py`) drückte ein langer Text in „Schrittweite · Zustelltiefe“ die Spalte „Werkzeug“ so schmal, dass „T3 Schaftfräser Ø 12“ auf vier Zeilen zerbrach, und unten stand „Cancel“.
+- Geändert: In `gui_strategie.py` abgerundete Balken mit dunkler/heller Spur (`#323842` / `#e5e7eb`) und sicherer Zeilenhöhe ohne abgeschnittene Unterlängen, zwei gerundete Abschnittskarten (`stWahlCard`, `stVergleichCard`), sanft blau getönter Urteils-Kasten, wechselnde Zeilenfarben in der Übersichtstabelle und lokalisiertes „Schließen“; in `gui_job_schnittwerte.py` gerundete Kopfkarte (`sjKopfCard`), Spalte „Werkzeug“ auf volle Inhaltsbreite und „Schrittweite · Zustelltiefe“ als `Stretch` mit angenehmer Mindesthöhe, wechselnde Zeilenfarben, blauer Hauptknopf „Übernehmen“ und lokalisiertes „Abbrechen“.
+- Akzeptanz: „Strategien vergleichen“ und „Schnittwerte in den Job“ im hellen und dunklen Theme öffnen → abgerundete Vergleichsbalken, lesbare Werkzeuge auf einer Zeile, klare Kartenstruktur und deutsche Knöpfe.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_strategien` und `szenario_schnittwerte_job` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-14 Hersteller-Kataloge (Werkzeuge, Halter, Spannmittel): Infokarte, Suchleiste, Zeilenfarben, Primärknopf und Abbrechen
 
 - Anlass: In den Hersteller-Katalogen (`gui_katalog.py` für Halter und Spannmittel, `KisteDialog` in `gui_werkzeuge.py` für Werkzeuge) standen unten bis zu sechs Knöpfe gedrängt in einer Zeile, der Abbrechen-Knopf war englisch („Cancel“), der Hauptknopf („Hinzufügen“ / „Übernehmen“) hob sich nicht ab und lange Katalogbäume hatten keine wechselnden Zeilenfarben.
