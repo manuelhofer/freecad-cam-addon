@@ -414,8 +414,14 @@ class BetaPanel(BearbeitungPanel):
         # Nach den Schritten die Übersicht: was der Assistent für die Aufspannung vorschlägt, je
         # Bearbeitung Werkzeug und Zeit – dorthin führt „Alles vorschlagen“ (alles_vorschlagen).
         self.uebersicht_seite = QtGui.QWidget()
-        uebersicht = QtGui.QVBoxLayout(self.uebersicht_seite)
-        uebersicht.setContentsMargins(0, 0, 0, 0)
+        uebersicht_aussen = QtGui.QVBoxLayout(self.uebersicht_seite)
+        uebersicht_aussen.setContentsMargins(0, 0, 0, 0)
+        uebersicht_karte = QtGui.QFrame()
+        uebersicht_karte.setObjectName("bfUebersichtCard")
+        uebersicht_karte.setStyleSheet(karte_stil("bfUebersichtCard"))
+        uebersicht = QtGui.QVBoxLayout(uebersicht_karte)
+        uebersicht.setContentsMargins(12, 10, 12, 10)
+        uebersicht.setSpacing(8)
         self.uebersicht_text = QtGui.QLabel()
         self.uebersicht_text.setWordWrap(True)
         self.uebersicht_text.setTextFormat(QtCore.Qt.RichText)
@@ -435,6 +441,8 @@ class BetaPanel(BearbeitungPanel):
         )
         self.knopf_abspielen.hide()
         uebersicht.addWidget(self.knopf_abspielen, 0, QtCore.Qt.AlignLeft)
+        uebersicht_aussen.addWidget(uebersicht_karte)
+        uebersicht_aussen.addStretch()
         aufbau.insertWidget(aufbau.indexOf(self._beta_seiten[KANTEN]) + 1, self.uebersicht_seite)
         self.seiten.append(self.uebersicht_seite)
         self._spannmittel_bauen()
@@ -457,6 +465,12 @@ class BetaPanel(BearbeitungPanel):
         # Unter dem Schritt grau die ganze Folge, der eigene fett.
         self.schrittleiste = _grau()
         self.schrittleiste.setTextFormat(QtCore.Qt.RichText)
+        leiste_bg = "rgba(255, 255, 255, 11)" if farben.dunkel() else "rgba(0, 0, 0, 6)"
+        leiste_rand = "rgba(255, 255, 255, 26)" if farben.dunkel() else "rgba(0, 0, 0, 20)"
+        self.schrittleiste.setStyleSheet(
+            f"color: {farben.GRAU}; background-color: {leiste_bg};"
+            f" border: 1px solid {leiste_rand}; border-radius: 5px; padding: 4px 8px;"
+        )
         aufbau.insertWidget(aufbau.indexOf(self.schritt_text) + 1, self.schrittleiste)
         # Über den Knöpfen: warum „Weiter“ noch nicht geht – als nächster Schritt zum Lesen.
         self.warum_text = QtGui.QLabel()
@@ -607,9 +621,12 @@ class BetaPanel(BearbeitungPanel):
         fläche auswählt und wie tief das teil eingespannt ist“)."""
         self._beta_sammlung = None
         self._beta_aufspannung = None  # gewählt, bevor es einen Job gibt
-        box = QtGui.QWidget()
+        box = QtGui.QFrame()
+        box.setObjectName("bfSpannCard")
+        box.setStyleSheet(karte_stil("bfSpannCard"))
         aufbau = QtGui.QVBoxLayout(box)
-        aufbau.setContentsMargins(0, 0, 0, 6)
+        aufbau.setContentsMargins(10, 8, 10, 8)
+        aufbau.setSpacing(6)
         zeile = QtGui.QHBoxLayout()
         zeile.addWidget(QtGui.QLabel(tr("beta.spannmittel")))
         self.wahl_spannmittel = QtGui.QComboBox()
@@ -630,6 +647,9 @@ class BetaPanel(BearbeitungPanel):
         aufbau.addWidget(self.spannmittel_text)
         seite = self.seiten[0].layout()
         _aus_layout(seite, self.spannungfelder)  # die Spanntiefe gleich darunter
+        gespannt = self.felder_spannung.get("gespannt")
+        if gespannt is not None:
+            gespannt.setMaximumWidth(96)
         aufbau.addWidget(self.spannungfelder)
         oben = self.knopf_unten_waehlen.parentWidget().parentWidget()
         seite.insertWidget(max(seite.indexOf(oben), 0), box)
@@ -1094,7 +1114,7 @@ class BetaPanel(BearbeitungPanel):
             ohne = ERSTER_ABSCHNITT <= i < UEBERSICHT and self.job is not None
             if not ohne or self._abschnitt_hat_etwas(i - ERSTER_ABSCHNITT):
                 if i < self._seite:
-                    teile.append(f'<span style="color: {erledigt_farbe};">✓ {escaped}</span>')
+                    teile.append(f'<span style="color: {erledigt_farbe};">✓&nbsp;{escaped}</span>')
                 else:
                     teile.append(escaped)
         return " › ".join(teile)

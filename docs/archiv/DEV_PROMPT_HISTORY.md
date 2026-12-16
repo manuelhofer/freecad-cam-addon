@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-34 Bearbeitungs-Assistent: Schritt-Leiste, Spann-Karte in Schritt 1 und Übersichts-Karte
+
+- Anlass: Im Bearbeitungs-Assistenten (`camaddon/gui_bearbeitung_beta.py`) stand die Schritt-Leiste ungerahmt unter dem Titel (und konnte bei Zeilenumbruch ein `✓` allein am Zeilenende zurücklassen), in Schritt 1 („Aufspannung“) gingen Spannmittel-Wahl und das breit gezogene Spanntiefe-Feld nahtlos in die Maschinenzeilen über, und die finale „Übersicht“ lag ohne Karten-Rahmen im Fenster.
+- Geändert: In `camaddon/gui_bearbeitung_beta.py` die Schritt-Leiste (`self.schrittleiste`) als dezente gerundete Leiste gestaltet und `✓&nbsp;` statt `✓ ` verwendet (kein einsamer Haken am Zeilenende); in Schritt 1 die Spannmittel-Auswahl samt Spanntiefe (`bfSpannCard`, `gespannt`-Feld auf `96 px` begrenzt) und auf der letzten Seite die Übersicht samt „▶ Abspielen“ (`bfUebersichtCard`) jeweils als gerundete Karte gerahmt.
+- Akzeptanz: Bearbeitungs-Assistent im hellen und dunklen Theme durchlaufen → klare Schritt-Leiste ohne abgetrennten Haken, sauber abgesetzte Spann-Karte mit kompaktem Spanntiefe-Feld und einheitliche Übersichts-Karte.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_schritte_alles` im hellen und dunklen Theme (`FreeCAD Dark`) – beide grün, alle Bilder angesehen.
+
 ## P-2026-12-16-33 Spannmittel: sicherer Feldwechsel ohne sporadischen Qt6-Absturz
 
 - Anlass: Beim Wechsel zwischen Spannmitteln mit unterschiedlichen Maßfeldern (`camaddon/gui_spannmittel.py`, `_massfelder_bauen`) löschte `self.gitter_masse.removeRow(0)` die Eingabefelder synchron – in Qt6 führte das beim Fokuswechsel aus einem Zahlenfeld sporadisch zu einem Absturz (`double free or corruption (out)`), genau wie früher in `gui_details.py`.
