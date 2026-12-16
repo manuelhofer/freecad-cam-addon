@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-38 Strategien vergleichen & Schnittwerte in den Job: einheitliche ruhige Tabellen ohne Gitterlinien
+
+- Anlass: Als letzte zwei Tabellen im gesamten Addon zeigten „Strategien vergleichen“ (`camaddon/gui_strategie.py`) und „Schnittwerte in den Job“ (`camaddon/gui_job_schnittwerte.py`) noch dichte Standard-Gitterlinien, während alle anderen Tabellen bereits auf ruhige, gitterlose Darstellung mit wechselnden Zeilenfarben umgestellt waren.
+- Geändert: In `camaddon/gui_strategie.py` und `camaddon/gui_job_schnittwerte.py` `setShowGrid(False)` an der jeweiligen `QTableWidget` ergänzt. Damit sind alle zehn Datentabellen des Addons einheitlich ruhig gestaltet.
+- Akzeptanz: „Strategien vergleichen“ und „Schnittwerte in den Job“ im hellen und dunklen Theme öffnen → ruhige Tabellen ohne störende Zellgitter.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_strategien` (hell & `FreeCAD Dark`) und `szenario_schnittwerte_job` (hell & `FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-37 Hersteller-Kataloge: Live-Auswahlzähler und flüssiges Scrollen bei tausenden Einträgen
 
 - Anlass: In den großen Katalogfenstern für Spannmittel, Halter (`camaddon/gui_katalog.py`, `KatalogDialog`) und Werkzeuge (`camaddon/gui_werkzeuge.py`, `KisteDialog`) war beim Durchsuchen und Anhaken über mehrere Gruppen und Suchfilter hinweg nicht sichtbar, wie viele Größen insgesamt angehakt sind; zudem fehlte `setUniformRowHeights(True)` für flüssiges Scrollen bei über 1700 Halter- bzw. 45 000 Werkzeug-Einträgen.

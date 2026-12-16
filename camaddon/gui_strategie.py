@@ -178,6 +178,7 @@ class StrategieDialog(QtGui.QDialog):
         tabelle.verticalHeader().hide()
         tabelle.verticalHeader().setDefaultSectionSize(26)
         tabelle.setAlternatingRowColors(True)
+        tabelle.setShowGrid(False)
         tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
         tabelle.setSelectionMode(QtGui.QAbstractItemView.NoSelection)
         tabelle.setToolTip(tr("wv.strategie.alle.tooltip"))

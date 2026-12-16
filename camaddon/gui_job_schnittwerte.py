@@ -208,6 +208,7 @@ class SchnittwerteJobDialog(QtGui.QDialog):
 
         self.tabelle = QtGui.QTableWidget(0, 7)
         self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setShowGrid(False)
         self.tabelle.verticalHeader().setDefaultSectionSize(30)
         self.tabelle.setHorizontalHeaderLabels(
             [
