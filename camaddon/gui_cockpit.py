@@ -91,6 +91,88 @@ def _svg_bild(svg_text, breite=108, hoehe=68):
     return pix.scaled(breite, hoehe, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
 
 
+def _schritt_knopf_stil(erledigt=False):
+    """Stil eines Schritt-Knopfs in der 4-Schritt-Leiste (hell/dunkel, offen/erledigt/aktiv).
+    Nie palette(button-text): FreeCAD Dark lässt QPalette.ButtonText auf Schwarz."""
+    dunkel = farben.dunkel()
+    akzent = "#60a5fa" if dunkel else "#2563eb"
+    aktiv_bg = "rgba(59, 130, 246, 56)" if dunkel else "rgba(37, 99, 235, 24)"
+    aktiv_text = "#ffffff" if dunkel else "#0f172a"
+    if erledigt:
+        rand = "rgba(138, 226, 52, 95)" if dunkel else "rgba(46, 125, 50, 85)"
+        bg = "rgba(138, 226, 52, 22)" if dunkel else "rgba(46, 125, 50, 16)"
+        text = farben.GRUEN
+    else:
+        rand = "rgba(255, 255, 255, 42)" if dunkel else "rgba(0, 0, 0, 34)"
+        bg = "rgba(255, 255, 255, 12)" if dunkel else "rgba(0, 0, 0, 8)"
+        text = "#e2e8f0" if dunkel else "#1e293b"
+    hover_bg = "rgba(255, 255, 255, 26)" if dunkel else "rgba(0, 0, 0, 16)"
+    return (
+        f"QPushButton {{ background-color: {bg}; color: {text}; border: 1px solid {rand};"
+        f" border-radius: 5px; padding: 5px 6px; min-width: 0px; }}"
+        f"QPushButton:hover {{ background-color: {hover_bg}; }}"
+        f"QPushButton:checked {{ background-color: {aktiv_bg}; color: {aktiv_text};"
+        f" border: 1px solid {akzent}; border-bottom: 3px solid {akzent}; font-weight: bold; }}"
+    )
+
+
+def _hero_karten_stil():
+    """Abgehobene Schritt-Karte (weiß im hellen Theme, leicht angehoben im dunklen)."""
+    if farben.dunkel():
+        return (
+            "QFrame#cpHeroCard { background-color: rgba(255, 255, 255, 14);"
+            " border: 1px solid rgba(255, 255, 255, 38); border-radius: 8px; }"
+        )
+    return (
+        "QFrame#cpHeroCard { background-color: rgba(255, 255, 255, 235);"
+        " border: 1px solid rgba(0, 0, 0, 36); border-radius: 8px; }"
+    )
+
+
+def _neben_knopf_stil():
+    """Klar klickbarer, aber ruhiger Zweitknopf unter dem blauen Hauptknopf."""
+    if farben.dunkel():
+        return (
+            "QPushButton { background-color: rgba(255, 255, 255, 10);"
+            " border: 1px solid rgba(255, 255, 255, 42); border-radius: 5px;"
+            " padding: 5px 10px; text-align: center; }"
+            "QPushButton:hover { background-color: rgba(255, 255, 255, 24); }"
+        )
+    return (
+        "QPushButton { background-color: rgba(0, 0, 0, 6);"
+        " border: 1px solid rgba(0, 0, 0, 40); border-radius: 5px;"
+        " padding: 5px 10px; text-align: center; }"
+        "QPushButton:hover { background-color: rgba(0, 0, 0, 16); }"
+    )
+
+
+def _ampel_stil(bereit):
+    """Sanft getöntes Status-Banner (grün = bereit, gelb = Hinweis mit Knopf)."""
+    if bereit:
+        bg = "rgba(138, 226, 52, 26)" if farben.dunkel() else "rgba(46, 125, 50, 22)"
+        rand = "rgba(138, 226, 52, 95)" if farben.dunkel() else "rgba(46, 125, 50, 80)"
+    else:
+        bg = "rgba(242, 201, 76, 28)" if farben.dunkel() else "rgba(185, 119, 14, 22)"
+        rand = "rgba(242, 201, 76, 105)" if farben.dunkel() else "rgba(185, 119, 14, 90)"
+    return (
+        f"QFrame#cpAmpel {{ background-color: {bg}; border: 1px solid {rand};"
+        " border-radius: 6px; }"
+    )
+
+
+def _uebersicht_karten_stil():
+    """Dezente 4-Schritte-Übersicht, solange noch kein Job im Dokument liegt."""
+    if farben.dunkel():
+        return (
+            "QFrame#cpFlowCard { background-color: rgba(255, 255, 255, 8);"
+            " border: 1px solid rgba(255, 255, 255, 26); border-radius: 7px; }"
+        )
+    return (
+        "QFrame#cpFlowCard { background-color: rgba(0, 0, 0, 7);"
+        " border: 1px solid rgba(0, 0, 0, 24); border-radius: 7px; }"
+    )
+
+
 def _jobs_sammeln():
     """Alle CAM-Jobs der offenen Dokumente – die des aktiven Dokuments zuerst."""
     aktiv = FreeCAD.ActiveDocument
@@ -258,6 +340,7 @@ class CockpitDock(QtGui.QDockWidget):
         self._baue_schrittleiste(aufbau)
         self._baue_karte(aufbau)
         self._baue_ampel(aufbau)
+        self._baue_leer_uebersicht(aufbau)
         self._baue_bearbeitungen(aufbau)
         self._fueller = QtGui.QWidget()
         self._fueller.setSizePolicy(QtGui.QSizePolicy.Preferred, QtGui.QSizePolicy.Expanding)
@@ -293,13 +376,11 @@ class CockpitDock(QtGui.QDockWidget):
             k = QtGui.QPushButton(f"{nummer}. {text()}")
             k.setCheckable(True)
             k.setAutoDefault(False)
-            k.setStyleSheet(
-                "QPushButton:checked { border-bottom: 3px solid #2563eb; font-weight: bold; }"
-            )
+            k.setStyleSheet(_schritt_knopf_stil(erledigt=False))
             k.clicked.connect(lambda _an=False, s=schluessel: self.phase_waehlen(s, manuell=True))
             self._phase_gruppe.addButton(k, nummer - 1)
             self._phase_knoepfe[schluessel] = k
-            zeile.addWidget(k)
+            zeile.addWidget(k, 1)
         # ein QToolButton: FreeCADs Farbschema gibt jedem QPushButton eine Mindestbreite
         hilfe = QtGui.QToolButton()
         hilfe.setText("?")
@@ -312,15 +393,15 @@ class CockpitDock(QtGui.QDockWidget):
         """Die Karte „Nächster Schritt“: Bild, Überschrift, ein Satz, der Hauptknopf – und
         höchstens ein leiser zweiter Knopf darunter."""
         karte = QtGui.QFrame()
-        karte.setFrameShape(QtGui.QFrame.StyledPanel)
-        karte.setFrameShadow(QtGui.QFrame.Plain)
+        karte.setObjectName("cpHeroCard")
+        karte.setStyleSheet(_hero_karten_stil())
         karte.setSizePolicy(QtGui.QSizePolicy.Preferred, QtGui.QSizePolicy.Maximum)
         in_karte = QtGui.QVBoxLayout(karte)
-        in_karte.setContentsMargins(10, 10, 10, 10)
-        in_karte.setSpacing(8)
+        in_karte.setContentsMargins(12, 12, 12, 12)
+        in_karte.setSpacing(10)
 
         oben = QtGui.QHBoxLayout()
-        oben.setSpacing(10)
+        oben.setSpacing(12)
         self.lbl_grafik = QtGui.QLabel()
         self.lbl_grafik.setFixedSize(112, 72)
         self.lbl_grafik.setAlignment(QtCore.Qt.AlignCenter)
@@ -343,12 +424,13 @@ class CockpitDock(QtGui.QDockWidget):
 
         self.knopf_haupt = QtGui.QPushButton()
         self.knopf_haupt.setAutoDefault(False)
-        self.knopf_haupt.setMinimumHeight(34)
+        self.knopf_haupt.setMinimumHeight(36)
         # Weiß auf Blau, in jedem Farbschema von FreeCAD gleich gut zu lesen.
         self.knopf_haupt.setStyleSheet(
             "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
-            " border-radius: 4px; padding: 6px 12px; }"
+            " border: none; border-radius: 6px; padding: 6px 14px; }"
             "QPushButton:hover { background-color: #1d4ed8; }"
+            "QPushButton:pressed { background-color: #1e40af; }"
             "QPushButton:disabled { background-color: #64748b; }"
         )
         self.knopf_haupt.clicked.connect(self._hauptaktion_ausfuehren)
@@ -356,19 +438,21 @@ class CockpitDock(QtGui.QDockWidget):
 
         self.knopf_neben = QtGui.QPushButton()
         self.knopf_neben.setAutoDefault(False)
-        self.knopf_neben.setFlat(True)
+        self.knopf_neben.setMinimumHeight(30)
+        self.knopf_neben.setStyleSheet(_neben_knopf_stil())
         self.knopf_neben.clicked.connect(self._nebenaktion_ausfuehren)
         self.knopf_neben.hide()
-        in_karte.addWidget(self.knopf_neben, 0, QtCore.Qt.AlignLeft)
+        in_karte.addWidget(self.knopf_neben)
         aufbau.addWidget(karte)
 
     def _baue_ampel(self, aufbau):
         """Eine Zeile „was fehlt noch“ – mit dem Knopf, der es behebt (Arbeitsregeln, Abschnitt 8:
         der nächste Schritt ist ein Knopf)."""
-        self._ampel_zeile = QtGui.QWidget()
+        self._ampel_zeile = QtGui.QFrame()
+        self._ampel_zeile.setObjectName("cpAmpel")
         zeile = QtGui.QHBoxLayout(self._ampel_zeile)
-        zeile.setContentsMargins(0, 0, 0, 0)
-        zeile.setSpacing(6)
+        zeile.setContentsMargins(10, 6, 10, 6)
+        zeile.setSpacing(8)
         self.lbl_ampel = QtGui.QLabel()
         self.lbl_ampel.setWordWrap(True)
         zeile.addWidget(self.lbl_ampel, 1)
@@ -378,6 +462,48 @@ class CockpitDock(QtGui.QDockWidget):
         self.knopf_ampel_aktion.hide()
         zeile.addWidget(self.knopf_ampel_aktion)
         aufbau.addWidget(self._ampel_zeile)
+
+    def _baue_leer_uebersicht(self, aufbau):
+        """Kompakte 4-Schritte-Übersicht, solange noch kein Job angelegt ist – füllt die leere
+        Fläche sinnvoll und zeigt sofort den ganzen Ablauf."""
+        self._leer_uebersicht = QtGui.QFrame()
+        self._leer_uebersicht.setObjectName("cpFlowCard")
+        self._leer_uebersicht.setStyleSheet(_uebersicht_karten_stil())
+        box = QtGui.QVBoxLayout(self._leer_uebersicht)
+        box.setContentsMargins(12, 10, 12, 10)
+        box.setSpacing(6)
+        titel = QtGui.QLabel(tr("cp.ablauf.titel"))
+        schrift = titel.font()
+        schrift.setBold(True)
+        titel.setFont(schrift)
+        box.addWidget(titel)
+        for nummer, schritt_text in enumerate(
+            (
+                tr("cp.ablauf.aufspannung"),
+                tr("cp.ablauf.bearbeitung"),
+                tr("cp.ablauf.pruefen"),
+                tr("cp.ablauf.programm"),
+            ),
+            1,
+        ):
+            zeile = QtGui.QHBoxLayout()
+            zeile.setSpacing(8)
+            badge = QtGui.QLabel(str(nummer))
+            badge.setFixedSize(20, 20)
+            badge.setAlignment(QtCore.Qt.AlignCenter)
+            akzent = "#93c5fd" if farben.dunkel() else "#2563eb"
+            badge_bg = "rgba(96, 165, 250, 48)" if farben.dunkel() else "rgba(37, 99, 235, 24)"
+            badge.setStyleSheet(
+                f"background-color: {badge_bg}; color: {akzent};"
+                " border-radius: 10px; font-weight: bold;"
+            )
+            zeile.addWidget(badge, 0, QtCore.Qt.AlignTop)
+            text = QtGui.QLabel(schritt_text)
+            text.setWordWrap(True)
+            text.setStyleSheet(f"color: {farben.GRAU};")
+            zeile.addWidget(text, 1)
+            box.addLayout(zeile)
+        aufbau.addWidget(self._leer_uebersicht)
 
     def _baue_bearbeitungen(self, aufbau):
         """Die Bearbeitungen des Jobs mit Werkzeug und Zeit, darunter „◀ Zurück / Nächste ▶“ zum
@@ -461,8 +587,11 @@ class CockpitDock(QtGui.QDockWidget):
         aufbau.addWidget(self._bereich_ops, 1)
 
     def _baue_sicht(self, aufbau):
-        """Vier Schalter für die 3D-Ansicht: Rohteil · Durchsichtig · Alle Bahnen · Einpassen."""
-        raster = QtGui.QGridLayout()
+        """Vier Schalter für die 3D-Ansicht: Rohteil · Durchsichtig · Alle Bahnen · Einpassen.
+        Sichtbar nur, wenn ein Job vorhanden ist – sonst keine vier grauen Knöpfe."""
+        self._sicht_bereich = QtGui.QWidget()
+        raster = QtGui.QGridLayout(self._sicht_bereich)
+        raster.setContentsMargins(0, 0, 0, 0)
         raster.setSpacing(6)
         self.knopf_rohteil = QtGui.QPushButton(tr("cp.sicht.rohteil"))
         self.knopf_rohteil.setToolTip(tr("cp.sicht.rohteil.tooltip"))
@@ -484,7 +613,7 @@ class CockpitDock(QtGui.QDockWidget):
         raster.addWidget(self.knopf_durchsichtig, 0, 1)
         raster.addWidget(self.knopf_alle_bahnen, 1, 0)
         raster.addWidget(self.knopf_einpassen, 1, 1)
-        aufbau.addLayout(raster)
+        aufbau.addWidget(self._sicht_bereich)
 
     def _baue_fuss(self, aufbau):
         """Unten: „Werkstatt …“ und das Menü „Weitere …“ mit den selteneren Befehlen."""
@@ -616,6 +745,8 @@ class CockpitDock(QtGui.QDockWidget):
             self._letzter_job = job
         self._ops = list(job.Operations.Group) if job is not None else []
         self._bereich_ops.setVisible(bool(self._ops))
+        self._leer_uebersicht.setVisible(job is None)
+        self._sicht_bereich.setVisible(job is not None)
         self._fueller.setVisible(not self._ops)
         self._ampel_zeile.setVisible(job is not None)
         self._tabelle_fuellen(job)
@@ -827,8 +958,11 @@ class CockpitDock(QtGui.QDockWidget):
             "programm": geschrieben,
         }
         for nummer, (schluessel, text) in enumerate(PHASEN, 1):
-            vorn = "✓ " if fertig[schluessel] else f"{nummer}. "
-            self._phase_knoepfe[schluessel].setText(f"{vorn}{text()}")
+            ist_fertig = fertig[schluessel]
+            vorn = "✓ " if ist_fertig else f"{nummer}. "
+            knopf_ = self._phase_knoepfe[schluessel]
+            knopf_.setText(f"{vorn}{text()}")
+            knopf_.setStyleSheet(_schritt_knopf_stil(erledigt=ist_fertig))
 
     def _karte_setzen(self, bild, titel, text, knopf_text, aktion, neben=None):
         """Füllt die Karte; `neben`: (Text, Aktion) des leisen zweiten Knopfs."""
@@ -951,10 +1085,12 @@ class CockpitDock(QtGui.QDockWidget):
             warnungen.append(tr("cp.ampel.leere_ops", n=self._leere_ops))
         self._ampel_aktion = None
         if not warnungen:
-            self.lbl_ampel.setStyleSheet(f"color: {farben.GRUEN};")
+            self._ampel_zeile.setStyleSheet(_ampel_stil(bereit=True))
+            self.lbl_ampel.setStyleSheet(f"color: {farben.GRUEN}; font-weight: bold;")
             self.lbl_ampel.setText("✓ " + tr("cp.ampel.bereit"))
         else:
-            self.lbl_ampel.setStyleSheet(f"color: {farben.GELB};")
+            self._ampel_zeile.setStyleSheet(_ampel_stil(bereit=False))
+            self.lbl_ampel.setStyleSheet(f"color: {farben.GELB}; font-weight: bold;")
             self.lbl_ampel.setText("⚠ " + " · ".join(warnungen))
             if ohne_maschine:
                 self.knopf_ampel_aktion.setText(tr("cp.ampel.maschine_waehlen"))

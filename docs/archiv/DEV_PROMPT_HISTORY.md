@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-03 CAM-Begleiter: abgehobene Karte, farbige Schritt-Leiste, Status-Banner und Leerzustand
+
+- Anlass: Im CAM-Begleiter (`gui_cockpit.py`) verschmolz die Schritt-Karte ohne Rahmen mit dem Hintergrund, der flache Zweitknopf („Programm schreiben …“) sah wie normaler Text aus, erledigte Schritte in der 4-Schritt-Leiste unterschieden sich optisch kaum von offenen, und ohne Job füllten vier ausgegraute 3D-Schalter den unteren Bereich über einer großen Leere.
+- Geändert: Abgehobene, gerundete Schritt-Karte (weiß im hellen Theme, sanft angehoben im dunklen); 4-Schritt-Leiste mit grüner Markierung erledigter Schritte, blauem Akzent für den aktiven Schritt und expliziten hellen/dunklen Textfarben (in FreeCAD Dark blieb `palette(button-text)` schwarz – bei der Sichtprüfung entdeckt und behoben); klar umrahmter, ruhiger Zweitknopf unter dem Hauptknopf; sanft grün/gelb getöntes Status-Banner („Ampel“); ohne Job werden die 3D-Schalter ausgeblendet und durch eine kompakte 4-Schritte-Ablaufkarte ersetzt (`cp.ablauf.*` in `de.json`/`en.json`).
+- Akzeptanz: CAM-Begleiter ohne Dokument öffnen → abgehobene Karte mit 4-Schritte-Übersicht, keine ausgegrauten 3D-Knöpfe; mit Job → erledigte Schritte grün, aktiver Schritt blau, Zweitknopf klar klickbar, Status-Banner farbig getönt (hell und dunkel, deutsch und englisch).
+- Geprüft im Wochen-Build vom 16.12.: `test_sprache`, `szenario_cockpit` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-02 Kompaktes Bearbeitungsfenster: Karte, Ausrichtung, Platzhalter, kein Abschneiden
 
 - Anlass: Sichtprüfung des kompakten Bearbeitungsfensters (`gui_operation_panel.py`) im hellen und dunklen Theme – der Rollbalken schnitt „mm“ und „°“ rechts ab, der „…“-Knopf neben dem Werkzeug war ~80 px breit, oben stand „Job Job“, „Überlauf“ und „Raster“ zeigten leere Felder (0 = automatisch), „Raster“ fehlte in `FELDNAMEN` (auf Englisch stand „Raster“), Zahlenfelder und Drehfelder fluchteten nicht.

@@ -97,6 +97,8 @@ def schritte(h):
     if dock is None:
         return
     h.pruefe(dock.aktueller_job() is None, "Job ohne Dokument")
+    h.pruefe(dock._leer_uebersicht.isVisible(), "Ablauf-Übersicht fehlt ohne Job")
+    h.pruefe(not dock._sicht_bereich.isVisible(), "3D-Schalter sichtbar ohne Job")
     h.bild("1_begleiter_ohne_teil", dock)
 
     doc = FreeCAD.newDocument("Block")
@@ -132,6 +134,8 @@ def schritte(h):
     h.pruefe(pause < 0.5, f"das Füllen des Begleiters hält das Fenster {pause:.2f} s an")
 
     h.pruefe(dock.aktueller_job() is job, "der Job wird nicht erkannt")
+    h.pruefe(not dock._leer_uebersicht.isVisible(), "Ablauf-Übersicht bleibt trotz Job sichtbar")
+    h.pruefe(dock._sicht_bereich.isVisible(), "3D-Schalter fehlen trotz Job")
     h.pruefe(dock._phase == "pruefen", f"empfohlener Schritt: {dock._phase}")
     h.pruefe(dock.op_tabelle.rowCount() == 2, f"Zeilen: {dock.op_tabelle.rowCount()}")
     h.pruefe(dock.lbl_ampel.text().startswith("✓"), f"Ampel: {dock.lbl_ampel.text()!r}")
