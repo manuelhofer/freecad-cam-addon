@@ -102,6 +102,21 @@ def karte_stil(objektname):
     )
 
 
+def akzent_karte_stil(objektname):
+    """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien und Hinweise."""
+    if farben.dunkel():
+        return (
+            f"QFrame#{objektname} {{ background: #262e3a;"
+            " border: 1px solid #3c4a5e;"
+            " border-left: 3px solid #60a5fa; border-radius: 6px; }"
+        )
+    return (
+        f"QFrame#{objektname} {{ background: #f2f6ff;"
+        " border: 1px solid #c7d7f4;"
+        " border-left: 3px solid #2563eb; border-radius: 6px; }"
+    )
+
+
 def mit_einheit(feld, einheit):
     """Feld mit der Einheit rechts daneben; `zeile.einheit` ist die Beschriftung der Einheit
     (für den Wechsel zwischen mm und inch)."""

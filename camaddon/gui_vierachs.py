@@ -91,6 +91,7 @@ from .gui_hilfe import dialog_schliessen, kopfzeile
 from .gui_maschine import _EnterBleibtImDialog
 from .gui_teile import (
     ROT,
+    akzent_karte_stil,
     karte_stil,
     knopf,
     knopfleiste_beschriften,
@@ -1582,6 +1583,18 @@ class VierachsPanel:
             aufbau.addWidget(rahmen)
             return innen
 
+        def _karte_aktiv_verbinden(layout, objektname, schalter):
+            rahmen = layout.parentWidget()
+
+            def _stil(_an=False):
+                aktiv = schalter.isChecked()
+                rahmen.setStyleSheet(
+                    akzent_karte_stil(objektname) if aktiv else karte_stil(objektname)
+                )
+
+            schalter.toggled.connect(_stil)
+            _stil()
+
         def zahlenfeld(felder, name, text, tooltip, reihen, einheit=None):
             eingabe = QtGui.QLineEdit()
             eingabe.setValidator(Zahlenpruefer(eingabe))
@@ -1761,6 +1774,7 @@ class VierachsPanel:
         self.mit_schruppen = haken(
             tr("va.schruppen"), tr("va.schruppen.tooltip"), self._schruppen_umgeschaltet, an=True
         )
+        _karte_aktiv_verbinden(ziel, "vaSchruppenCard", self.mit_schruppen)
         self.erklaerung_schruppen = erklaerung(self.mit_schruppen, tr("va.schruppen.text"))
         self.erklaerung_schruppen.setTextFormat(QtCore.Qt.RichText)
         self.erklaerung_schruppen.linkActivated.connect(self._werkzeug_oeffnen)
@@ -1853,6 +1867,7 @@ class VierachsPanel:
         self.mit_schlichten = haken(
             tr("va.schlichten"), tr("va.schlichten.tooltip"), self._schlichten_umgeschaltet
         )
+        _karte_aktiv_verbinden(ziel, "vaSchlichtenCard", self.mit_schlichten)
         self.erklaerung_schlichten = erklaerung(self.mit_schlichten, tr("va.schlichten.text"))
         schlichten = _Reihen()
         # Schruppen – messen – schlichten (Manuel, 2026-10-17: „ich will schruppen .. messen ..
@@ -1988,6 +2003,7 @@ class VierachsPanel:
         # --- Plan indexiert (V4c) ---
         ziel = _karte("vaPlanCard")
         self.mit_plan = haken(tr("va.plan"), tr("va.plan.tooltip"), self._plan_umgeschaltet)
+        _karte_aktiv_verbinden(ziel, "vaPlanCard", self.mit_plan)
         self.erklaerung_plan = erklaerung(self.mit_plan, tr("va.plan.text"))
         self.plan_grund = grau()  # der Vorschlag mit Grund – oder warum es nicht geht
         plan = _Reihen()
@@ -2076,6 +2092,7 @@ class VierachsPanel:
         self.mit_entgraten = haken(
             tr("va.entgraten"), tr("va.entgraten.tooltip"), self._entgraten_umgeschaltet
         )
+        _karte_aktiv_verbinden(ziel, "vaEntgratenCard", self.mit_entgraten)
         self.erklaerung_entgraten = erklaerung(self.mit_entgraten, tr("va.entgraten.text"))
         self.entgrat_grund = grau()  # der Vorschlag mit Grund – oder warum es nicht geht
         self.entgrat_grund.linkActivated.connect(self._werkzeug_oeffnen)

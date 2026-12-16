@@ -46,7 +46,13 @@ from .gui_bearbeitung import (
     _klappknopf,
     mit_flaechen,
 )
-from .gui_teile import karte_stil, knopf, knopfleiste_beschriften, primaer_knopf_stil
+from .gui_teile import (
+    akzent_karte_stil,
+    karte_stil,
+    knopf,
+    knopfleiste_beschriften,
+    primaer_knopf_stil,
+)
 from .gui_zahlen import Zahlenpruefer, dezimal, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
@@ -80,26 +86,11 @@ ALTES_FENSTER = (
 )
 
 
-def _akzent_karte_stil(objektname):
-    """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien und Hinweise."""
-    if farben.dunkel():
-        return (
-            f"QFrame#{objektname} {{ background: #262e3a;"
-            " border: 1px solid #3c4a5e;"
-            " border-left: 3px solid #60a5fa; border-radius: 6px; }"
-        )
-    return (
-        f"QFrame#{objektname} {{ background: #f2f6ff;"
-        " border: 1px solid #c7d7f4;"
-        " border-left: 3px solid #2563eb; border-radius: 6px; }"
-    )
-
-
 def _strategie_karte_stil(aktiv):
     """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien im Bearbeitungs-Assistenten."""
     if not aktiv:
         return "QFrame#bfStratCard { background: transparent; border: none; }"
-    return _akzent_karte_stil("bfStratCard")
+    return akzent_karte_stil("bfStratCard")
 
 
 def beta_an():
@@ -288,7 +279,7 @@ class BetaPanel(BearbeitungPanel):
         # Schritte. Darunter der Satz zur Tasche, mit zwei Knöpfen.
         self.tasche_box = QtGui.QFrame()
         self.tasche_box.setObjectName("bfTascheCard")
-        self.tasche_box.setStyleSheet(_akzent_karte_stil("bfTascheCard"))
+        self.tasche_box.setStyleSheet(akzent_karte_stil("bfTascheCard"))
         box = QtGui.QVBoxLayout(self.tasche_box)
         box.setContentsMargins(10, 8, 10, 8)
         box.setSpacing(6)

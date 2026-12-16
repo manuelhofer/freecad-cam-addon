@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-47 4-Achs-Assistent: aktive Strategien mit blauem Akzentrand (gemeinsamer Stil mit 3-Achs)
+
+- Anlass: Im 4-Achs-Assistenten (`camaddon/gui_vierachs.py`) trugen aktive und inaktive Strategiekarten (`Rundum schruppen`, `Rundum schlichten`, `Plan indexiert`, `Rundum entgraten`) denselben neutralen Kartenrahmen, während im 3-Achs-Bearbeitungs-Assistenten angehakte Strategien bereits über einen klaren blauen Akzentrand sofort ins Auge springen.
+- Geändert: `akzent_karte_stil(objektname)` zentral in `camaddon/gui_teile.py` gelegt (und das private Duplikat in `camaddon/gui_bearbeitung_beta.py` entfernt); in `camaddon/gui_vierachs.py` über `_karte_aktiv_verbinden` alle vier Strategiekarten (`vaSchruppenCard`, `vaSchlichtenCard`, `vaPlanCard`, `vaEntgratenCard`) live an ihre jeweiligen Haken gekoppelt.
+- Akzeptanz: 4-Achs-Assistent im hellen und dunklen Theme öffnen und Strategien an-/abhaken → aktive Strategien stechen sofort mit blauem Akzentrand hervor, abgewählte bleiben ruhig neutral.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_vierachs_schruppen` im hellen und dunklen Theme (`FreeCAD Dark`) – beide grün, Bilder angesehen.
+
 ## P-2026-12-16-46 Einstellungsseite: sechs ruhige Karten statt GroupBox-Rahmen und kompakter Update-Knopf
 
 - Anlass: Auf der Einstellungsseite „CAM-Addon“ (`camaddon/gui_sprachwahl.py` und `camaddon/gui_aktualisierung.py`) lagen die sechs Bereiche (`Sprache`, `Zahlen`, `Bearbeitung`, `Dateien`, `Rechnen`, `Updates`) noch in klassischen `QGroupBox`-Rahmen mit außenliegenden Titeln (im dunklen Theme blass und visuell uneinheitlich zu den übrigen Dialogen), und „Jetzt nach Updates suchen“ zog sich über die gesamte Fensterbreite.
