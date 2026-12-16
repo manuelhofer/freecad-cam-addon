@@ -128,12 +128,12 @@ def grau(text):
     return zelle
 
 
-def bild_hintergrund(maler, rechteck, radius=6.0):
+def bild_hintergrund(maler, rechteck, radius=6.0, hell=False):
     """Zeichnet eine ruhige, gerundete Zeichenfläche für Werkzeug-, Eingriffs-, Halter-,
     Spannmittel- und Winkelbilder – im dunklen Theme dunkel statt weiß (QPalette.Base bleibt
-    in FreeCAD Dark auf Weiß)."""
+    in FreeCAD Dark auf Weiß). Mit `hell=True` immer weiß (z. B. fürs gedruckte Einrichtblatt)."""
     flaeche = QtCore.QRectF(rechteck).adjusted(0.5, 0.5, -0.5, -0.5)
-    if farben.dunkel():
+    if farben.dunkel() and not hell:
         fuellung = QtGui.QColor("#2a2d32")
         rand = QtGui.QColor(255, 255, 255, 42)
     else:

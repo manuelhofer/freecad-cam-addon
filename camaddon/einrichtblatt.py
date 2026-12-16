@@ -924,11 +924,16 @@ def html(blatt, tr, laenge, minuten_text):
     Dezimalzeichen des Benutzers („12“, „40,5“), `minuten_text(min)` eine Zeit („3,2 min“)."""
     teile = [
         "<html><head><meta charset='utf-8'><style>",
-        "body{font-family:sans-serif;font-size:10pt} h1{font-size:15pt;margin-bottom:2pt}",
-        "h2{font-size:12pt;margin-top:12pt;border-bottom:1px solid #888}",
-        "table{border-collapse:collapse;width:100%} td,th{border:1px solid #999;padding:3px}",
-        "th{background:#e8e8e8;text-align:left} .klein{color:#555;font-size:8pt}",
-        "td.lage{background:#f2f2f2;font-weight:bold}",
+        "body{font-family:sans-serif;font-size:10pt;background:#ffffff;color:#111827;margin:10px}",
+        "h1{font-size:16pt;color:#0f172a;margin:0 0 3pt 0}",
+        "h2{font-size:12pt;color:#1e3a8a;margin-top:14pt;margin-bottom:6pt;"
+        "padding-bottom:3pt;border-bottom:2px solid #2563eb}",
+        "table{border-collapse:collapse;width:100%;margin-bottom:6pt}",
+        "td,th{border:1px solid #cbd5e1;padding:5px 7px;vertical-align:top}",
+        "th{background:#f1f5f9;color:#1e293b;text-align:left;font-weight:bold}",
+        "a{color:#2563eb} .klein{color:#64748b;font-size:8.5pt}",
+        "td.lage{background:#eff6ff;color:#1e3a8a;font-weight:bold}",
+        "td.zahl{text-align:right;white-space:nowrap}",
         "</style></head><body>",
         f"<h1>{_e(tr('eb.titel', dokument=blatt.dokument))}</h1>",
         "<p class='klein'>"
@@ -966,8 +971,9 @@ def html(blatt, tr, laenge, minuten_text):
             halter += f"<br><img src='{_e(w.bild)}' width='100'>"
         schneide = laenge(w.schneidenlaenge) if w.schneidenlaenge > 0 else "–"
         teile.append(
-            f"<tr><td>T{w.nummer}</td><td>{_e(w.name)}<br><span class='klein'>{_e(w.art)}"
-            f"</span></td><td>{_e(laenge(w.durchmesser))}</td><td>{_e(schneide)}</td>"
+            f"<tr><td><b>T{w.nummer}</b></td><td>{_e(w.name)}<br><span class='klein'>{_e(w.art)}"
+            f"</span></td><td class='zahl'>{_e(laenge(w.durchmesser))}</td>"
+            f"<td class='zahl'>{_e(schneide)}</td>"
             f"<td><b>{_e(ausspannung)}</b></td><td>{_e(gesamt)}</td><td>{halter}</td></tr>"
         )
     teile.append("</table>")
@@ -1006,14 +1012,16 @@ def html(blatt, tr, laenge, minuten_text):
             lage = s.lage
             zeit = minuten_text(s.minuten) if s.minuten > 0 else "–"
             teile.append(
-                f"<tr><td>{s.nummer}</td><td>{_e(s.name)}</td><td>{_e(s.werkzeug)}</td>"
-                f"<td>{_e(s.werte)}</td><td>{_e(s.kuehlung or '–')}</td><td>{_e(zeit)}</td></tr>"
+                f"<tr><td class='zahl'>{s.nummer}</td><td>{_e(s.name)}</td><td>{_e(s.werkzeug)}</td>"
+                f"<td>{_e(s.werte)}</td><td>{_e(s.kuehlung or '–')}</td>"
+                f"<td class='zahl'>{_e(zeit)}</td></tr>"
             )
         gesamt = sum(s.minuten for s in a.schritte)
         if gesamt > 0:
             teile.append(
-                f"<tr><td colspan='5' style='text-align:right'>{_e(tr('eb.summe'))}</td>"
-                f"<td><b>{_e(minuten_text(gesamt))}</b></td></tr>"
+                f"<tr><td colspan='5' style='text-align:right;background:#f8fafc'>"
+                f"{_e(tr('eb.summe'))}</td>"
+                f"<td class='zahl' style='background:#f8fafc'><b>{_e(minuten_text(gesamt))}</b></td></tr>"
             )
         teile.append("</table>")
     if blatt.hinweise:

@@ -924,8 +924,9 @@ class HalterBild(QtGui.QWidget):
     Schneide blau – wie im Bild des Werkzeugs). Die Drehung um die Aufnahmeachse zeigt es
     nicht: gezeichnet ist die Ebene des Knicks."""
 
-    def __init__(self):
+    def __init__(self, hell=False):
         super().__init__()
+        self._hell = hell
         self.setFixedSize(BILD_BREITE, BILD_HOEHE)
         self.halter = None
         self.werkzeug = None
@@ -947,7 +948,7 @@ class HalterBild(QtGui.QWidget):
     def paintEvent(self, _ereignis):
         maler = QtGui.QPainter(self)
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
-        bild_hintergrund(maler, self.rect())
+        bild_hintergrund(maler, self.rect(), hell=self._hell)
         h = self.halter
         if h is not None and (h.kontur() or h.gewinkelt):
             self._zeichne(maler, h)

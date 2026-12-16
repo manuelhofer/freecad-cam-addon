@@ -11,9 +11,9 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import VERSION, einheiten, symbol
+from . import VERSION, einheiten, farben, symbol
 from . import einrichtblatt as eb
-from .gui_teile import fenster_merken
+from .gui_teile import fenster_merken, primaer_knopf_stil
 from .gui_zahlen import dezimal, groesse_zeigen
 from .sprache import tr
 
@@ -52,15 +52,22 @@ class EinrichtblattDialog(QtGui.QDialog):
         self._werkzeugbilder(self._ordner)
         self.text = eb.html(self.blatt, tr, _laenge, _minuten)
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(8)
         self.vorschau = QtGui.QTextBrowser()
+        rand = "#4b5563" if farben.dunkel() else "#cbd5e1"
+        self.vorschau.setStyleSheet(
+            f"QTextBrowser {{ background: #ffffff; color: #111827; border: 1px solid {rand};"
+            " border-radius: 6px; padding: 4px; }"
+        )
         self.vorschau.setHtml(self.text)
         aufbau.addWidget(self.vorschau)
         self.stand = QtGui.QLabel()
-        self.stand.setStyleSheet("color: gray;")
+        self.stand.setStyleSheet(f"color: {farben.GRAU};")
         self.stand.hide()
         aufbau.addWidget(self.stand)
         knoepfe = QtGui.QHBoxLayout()
         self.knopf_pdf = QtGui.QPushButton(tr("eb.pdf"))
+        self.knopf_pdf.setStyleSheet(primaer_knopf_stil())
         self.knopf_pdf.clicked.connect(lambda: self.als_pdf())
         self.knopf_drucken = QtGui.QPushButton(tr("eb.drucken"))
         self.knopf_drucken.clicked.connect(self.drucken)
@@ -256,11 +263,8 @@ class EinrichtblattDialog(QtGui.QDialog):
             if h is None or werkzeug is None or h.gewinkelt or w.laenge <= h.laenge:
                 continue
             with _ignoriert():
-                bild = HalterBild()
+                bild = HalterBild(hell=True)
                 bild.setFixedSize(BILD_BREITE, BILD_HOEHE)
-                farben = bild.palette()
-                farben.setColor(QtGui.QPalette.Base, QtGui.QColor("white"))
-                bild.setPalette(farben)
                 bild.zeige(h, werkzeug, w.laenge)
                 pfad = os.path.join(ordner, f"werkzeug_t{w.nummer}.png")
                 if bild.grab().save(pfad):

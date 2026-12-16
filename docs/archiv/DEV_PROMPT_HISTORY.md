@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-13 Einrichtblatt: echte Papier-Vorschau im dunklen Theme, weiße Halterbilder und klare Druck-Typografie
+
+- Anlass: Im dunklen Theme (`FreeCAD Dark`) erbte die Vorschau des Einrichtblatts (`gui_einrichtblatt.py`) weiße Schrift auf hellgrauen Tabellenköpfen (`#e8e8e8`), und `HalterBild` zeichnete im dunklen Theme einen dunklen Kasten auf das weiße Blatt; die HTML-Tabellen wirkten eng und grau.
+- Geändert: Optionaler Parameter `hell=False` in `bild_hintergrund()` (`gui_teile.py`) und `HalterBild` (`gui_halter.py`), den `gui_einrichtblatt._werkzeugbilder` mit `hell=True` nutzt – Halter- und Werkzeugzeichnungen erscheinen fürs Drucken und PDF immer sauber auf Weiß; `einrichtblatt.html` setzt explizites Papier-Weiß mit dunkler Schrift, dunkelblaue Abschnittsüberschriften, ruhige Tabellenränder, großzügigere Zellabstände, fette `T`-Nummern und rechtsbündige Zahlen-/Zeitspalten; `gui_einrichtblatt.py` rahmt die Vorschau als weißes Blatt (im hellen wie dunklen Theme), nutzt `farben.GRAU` für die Fortschrittszeile und hebt „Als PDF speichern …“ als blauen Hauptknopf hervor.
+- Akzeptanz: „Einrichtblatt …“ im hellen und dunklen Theme öffnen → Vorschau zeigt ein klares, weißes Blatt mit sauber gerahmten Halterbildern und lesbaren Tabellenköpfen; PDF- und HTML-Export bleiben unverändert funktionsfähig.
+- Geprüft im Wochen-Build vom 16.12.: `test_einrichtblatt` und `szenario_einrichtblatt` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-12 Beispiele laden: Sofortsuche, grüne Statusmarkierung, Auswahlzähler, Infokarte und Statusbanner
 
 - Anlass: Im Fenster „Beispiele laden“ (`gui_beispiele.py`) standen 40 Dateipfade ohne Suchfeld in einer schmalen Liste mit horizontalem Rollbalken, bereits geladene Dateien fielen optisch kaum auf, und der Fortschritts-/Fertig-Text stand ungerahmt zwischen Liste und Knöpfen.
