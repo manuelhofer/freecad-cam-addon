@@ -25,19 +25,19 @@ from . import einheiten, farben, symbol
 from . import spannmittel as sm
 from .gui_hilfe import kopfzeile
 from .gui_teile import (
-    GRAU,
     bild_hintergrund,
     fenster_merken,
+    karte_stil,
     knopf,
     knopfleiste_beschriften,
     mit_einheit,
+    primaer_knopf_stil,
     ruhiges_mausrad,
 )
 from .gui_zahlen import Zahlenpruefer, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
 FENSTER_GROESSE = (980, 640)  # Pixel
-ORANGE = "#b8650f"
 FARBE_SPANNMITTEL = QtGui.QColor("#9aa3ab")
 FARBE_SPANNMITTEL_RAND = QtGui.QColor("#4d555c")
 FARBE_UNTERBAU = QtGui.QColor("#6f7a84")
@@ -134,6 +134,9 @@ class SpannmittelDialog(QtGui.QDialog):
         knoepfe = knopfleiste_beschriften(
             QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
         )
+        ok_knopf = knoepfe.button(QtGui.QDialogButtonBox.Ok)
+        if ok_knopf is not None:
+            ok_knopf.setStyleSheet(primaer_knopf_stil())
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(knoepfe)
@@ -157,6 +160,8 @@ class SpannmittelDialog(QtGui.QDialog):
         self.liste = QtGui.QTreeWidget()
         self.liste.setHeaderHidden(True)
         self.liste.setIndentation(12)
+        self.liste.setAlternatingRowColors(True)
+        self.liste.setUniformRowHeights(True)
         self.liste.currentItemChanged.connect(lambda *_a: self._zeigen())
         links.addWidget(self.liste, 1)
         zeile = QtGui.QHBoxLayout()
@@ -184,9 +189,11 @@ class SpannmittelDialog(QtGui.QDialog):
         rechts = QtGui.QVBoxLayout()
         self._leer_karte = self._baue_leer_karte()
         rechts.addWidget(self._leer_karte, 1)
-        self.rahmen = QtGui.QWidget()
+        self.rahmen = QtGui.QFrame()
+        self.rahmen.setObjectName("smDetailCard")
+        self.rahmen.setStyleSheet(karte_stil("smDetailCard"))
         innen = QtGui.QHBoxLayout(self.rahmen)
-        innen.setContentsMargins(0, 0, 0, 0)
+        innen.setContentsMargins(12, 10, 12, 10)
         innen.setSpacing(10)
         # Die Felder rollen, wenn die Quelle lang ist – sonst drückte sie die Felder zusammen.
         rolle = QtGui.QScrollArea()
@@ -242,7 +249,7 @@ class SpannmittelDialog(QtGui.QDialog):
         self.quelle = QtGui.QLabel()
         self.quelle.setWordWrap(True)
         self.quelle.setMinimumWidth(0)
-        self.quelle.setStyleSheet(f"color: {GRAU.name()};")
+        self.quelle.setStyleSheet(f"color: {farben.GRAU};")
         self.quelle.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         felder.addWidget(self.quelle)
         felder.addStretch()
@@ -496,9 +503,15 @@ class SpannmittelDialog(QtGui.QDialog):
     def _seite_aufspannung(self):
         seite = QtGui.QWidget()
         teilung = QtGui.QHBoxLayout(seite)
-        links = QtGui.QVBoxLayout()
+        links_karte = QtGui.QFrame()
+        links_karte.setObjectName("smAufCard")
+        links_karte.setStyleSheet(karte_stil("smAufCard"))
+        links = QtGui.QVBoxLayout(links_karte)
+        links.setContentsMargins(12, 10, 12, 10)
+        links.setSpacing(8)
         erklaerung = QtGui.QLabel(tr("sm.auf.erklaerung"))
         erklaerung.setWordWrap(True)
+        erklaerung.setStyleSheet(f"color: {farben.GRAU};")
         links.addWidget(erklaerung)
         gitter = QtGui.QFormLayout()
         self.wahl_job = QtGui.QComboBox()
@@ -536,14 +549,14 @@ class SpannmittelDialog(QtGui.QDialog):
         links.addLayout(gitter)
         self.auf_hinweis = QtGui.QLabel()
         self.auf_hinweis.setWordWrap(True)
-        self.auf_hinweis.setStyleSheet(f"color: {ORANGE};")
+        self.auf_hinweis.setStyleSheet(f"color: {farben.GELB};")
         links.addWidget(self.auf_hinweis)
         self.auf_nullpunkt = QtGui.QLabel()
         self.auf_nullpunkt.setWordWrap(True)
-        self.auf_nullpunkt.setStyleSheet(f"color: {GRAU.name()};")
+        self.auf_nullpunkt.setStyleSheet(f"color: {farben.GRAU};")
         links.addWidget(self.auf_nullpunkt)
         links.addStretch()
-        teilung.addLayout(links, 2)
+        teilung.addWidget(links_karte, 2)
         self.auf_bild = SpannmittelBild(auf_dem_tisch=True)
         self.auf_bild.setToolTip(tr("sm.auf.bild.tooltip"))
         teilung.addWidget(self.auf_bild, 3)
@@ -893,8 +906,9 @@ class SpannmittelBild(QtGui.QWidget):
         maler = QtGui.QPainter(self)
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
         bild_hintergrund(maler, self.rect())
+        grau = QtGui.QColor(farben.GRAU)
         if not self._teile:
-            maler.setPen(GRAU)
+            maler.setPen(grau)
             maler.drawText(self.rect(), QtCore.Qt.AlignCenter, tr("sm.bild.leer"))
             return
         alle = [p for _f, _r, punkte in self._teile for p in punkte]
@@ -905,7 +919,7 @@ class SpannmittelBild(QtGui.QWidget):
         tief = max(max(ys) - min(ys), 1.0)
         hoch = max(max(zs) - min(zs), 1.0)
         w = self.width() - 2 * BILD_RAND
-        h = self.height() - 3 * BILD_RAND - 2 * 14
+        h = self.height() - 3 * BILD_RAND - 2 * 14 - (16 if self.auf_dem_tisch else 0)
         massstab = min(w / breite, h / (tief + hoch))
         links = BILD_RAND + (w - breite * massstab) / 2
         oben_seite = BILD_RAND + 14
@@ -922,7 +936,7 @@ class SpannmittelBild(QtGui.QWidget):
                 links + (x - min(xs)) * massstab, oben_draufsicht + (max(ys) - y) * massstab
             )
 
-        maler.setPen(GRAU)
+        maler.setPen(grau)
         maler.drawText(QtCore.QPointF(BILD_RAND, oben_seite - 3), tr("sm.bild.seite"))
         maler.drawText(QtCore.QPointF(BILD_RAND, oben_draufsicht - 3), tr("sm.bild.oben"))
         # Von der Seite: hinten zuerst – die Teile nach ihrer Tiefe (y), das vorderste zuletzt.
@@ -940,10 +954,10 @@ class SpannmittelBild(QtGui.QWidget):
             maler.drawLine(
                 QtCore.QPointF(BILD_RAND, tisch), QtCore.QPointF(self.width() - BILD_RAND, tisch)
             )
-            maler.setPen(GRAU)
+            maler.setPen(grau)
             maler.drawText(QtCore.QPointF(BILD_RAND + 90, tisch + 13), tr("sm.bild.tisch"))
         if self.auf_dem_tisch:  # wo Bediener und Maschine stehen – fürs Ausrichten
-            maler.setPen(GRAU)
+            maler.setPen(grau)
             unten = draufsicht(min(xs), min(ys)).y()
             oben = draufsicht(min(xs), max(ys)).y()
             maler.drawText(

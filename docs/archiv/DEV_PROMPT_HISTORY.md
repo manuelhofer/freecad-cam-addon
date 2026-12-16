@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-29 Spannmittel & Katalog-Download: Karten, Dark-Theme-Kontrast und unbeschnittene Beschriftungen
+
+- Anlass: Im Spannmittel-Dialog (`camaddon/gui_spannmittel.py`) lagen Formular und Aufspannungs-Felder ungerahmt im Hintergrund, Warnungen und Bildbeschriftungen nutzten starres `ORANGE = "#b8650f"` bzw. `GRAU`, der Hauptknopf „OK“ war nicht hervorgehoben und die untere Beschriftung „▼ Bediener (−Y)“ berührte den unteren Bildrand; im Katalog-Download (`camaddon/gui_kataloge.py`) fehlten Karten-Rahmen, blauer Primärknopf „Ja, laden“, Theme-angepasstes Gelb (`farben.GELB`) und genügend Zeilenhöhe im Fortschrittsfenster (zweizeiliger Abschlusstext wurde leicht abgeschnitten).
+- Geändert: In `camaddon/gui_spannmittel.py` gerundete Karten (`smDetailCard`, `smAufCard`), wechselnde Zeilenfarben und einheitliche Zeilenhöhe im Spannmittelbaum, dynamisches `farben.GRAU` und `farben.GELB` (auch in `SpannmittelBild`), 16 px Sicherheitsrand unten bei `auf_dem_tisch` für „▼ Bediener (−Y)“ sowie blauer Primärknopf „OK“; in `camaddon/gui_kataloge.py` gerundete Karten (`kgFrageCard`, `kgLadenCard`), blauer Primärknopf „Ja, laden“, zweizeilige Mindesthöhe im Ladefenster gegen Abschneiden sowie `farben.GELB` statt festem `#d08000`.
+- Akzeptanz: Spannmittel (Sammlung & Aufspannung) sowie Katalog-Frage und Ladefenster im hellen und dunklen Theme öffnen → klare Karten-Struktur, gut lesbare Hinweise/Diagramm-Beschriftungen ohne Abschneiden und blaue Hauptaktionen.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_spannmittel` (hell & `FreeCAD Dark`) und `szenario_kataloge` (hell & `FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-28 Halter, Magazine & Maschinen: Detail-Karten, zweizeilige Spaltenköpfe und ruhige Tabellen
 
 - Anlass: In den Dialogen „Halter“ (`camaddon/gui_halter.py`) und „Magazine“ (`camaddon/gui_magazine.py`) standen die Detailfelder rechts ungerahmt neben der Liste, die Tabellen zeigten Gitterlinien, Hinweistexte nutzten starres `GRAU.name()`, Hauptknöpfe („OK“ / „Schließen“) waren nicht hervorgehoben, und im eigenständigen Magazin-Fenster waren lange Spaltenköpfe („Name an der Steuerung“, „Halter an dieser Maschine“) seitlich abgeschnitten; in „Maschinen“ (`camaddon/gui_maschinen.py`) nutzten Texte und Warnungen noch starres `GRAU`/`ROT`.

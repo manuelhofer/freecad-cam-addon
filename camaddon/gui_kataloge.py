@@ -18,8 +18,8 @@ import threading
 import FreeCAD
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, kataloge, uhren
-from .gui_teile import knopf
+from . import PARAMETER_PFAD, farben, kataloge, uhren
+from .gui_teile import karte_stil, knopf, primaer_knopf_stil
 from .sprache import tr
 
 VERZOEGERUNG_MS = 8000
@@ -96,12 +96,20 @@ class KatalogFrage(QtGui.QDialog):
         self.setWindowTitle(tr("kg.titel"))
         self.setMinimumWidth(480)
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(10)
+        karte = QtGui.QFrame()
+        karte.setObjectName("kgFrageCard")
+        karte.setStyleSheet(karte_stil("kgFrageCard"))
+        karte_aufbau = QtGui.QVBoxLayout(karte)
+        karte_aufbau.setContentsMargins(14, 12, 14, 12)
         text = QtGui.QLabel(tr("kg.frage") + "\n\n" + _download_text())
         text.setWordWrap(True)
-        aufbau.addWidget(text)
+        karte_aufbau.addWidget(text)
+        aufbau.addWidget(karte)
         zeile = QtGui.QHBoxLayout()
         zeile.addStretch()
         self.knopf_ja = knopf(tr("kg.ja"), tr("kg.ja.tooltip"), self.ja)
+        self.knopf_ja.setStyleSheet(primaer_knopf_stil())
         self.knopf_spaeter = knopf(tr("kg.spaeter"), tr("kg.spaeter.tooltip"), self.spaeter)
         self.knopf_nein = knopf(tr("kg.nein"), tr("kg.nein.tooltip"), self.nein)
         for k in (self.knopf_ja, self.knopf_spaeter, self.knopf_nein):
@@ -141,11 +149,21 @@ class LadenFenster(QtGui.QDialog):
         self._fertig = fertig
         self._adresse = adresse
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(10)
+        karte = QtGui.QFrame()
+        karte.setObjectName("kgLadenCard")
+        karte.setStyleSheet(karte_stil("kgLadenCard"))
+        karte_aufbau = QtGui.QVBoxLayout(karte)
+        karte_aufbau.setContentsMargins(14, 12, 14, 12)
+        karte_aufbau.setSpacing(8)
         self.text = QtGui.QLabel(tr("kg.laden.start"))
         self.text.setWordWrap(True)
-        aufbau.addWidget(self.text)
+        self.text.setMinimumHeight(2 * self.text.fontMetrics().lineSpacing() + 8)
+        self.text.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
+        karte_aufbau.addWidget(self.text)
         self.balken = QtGui.QProgressBar()
-        aufbau.addWidget(self.balken)
+        karte_aufbau.addWidget(self.balken)
+        aufbau.addWidget(karte)
         zeile = QtGui.QHBoxLayout()
         zeile.addStretch()
         self.knopf_nochmal = knopf(tr("kg.nochmal"), tr("kg.nochmal.tooltip"), self.starten)
@@ -233,7 +251,7 @@ def zeile(eltern, danach=None):
     aufbau.setContentsMargins(0, 0, 0, 0)
     satz = QtGui.QLabel(tr("kg.fehlen"))
     satz.setWordWrap(True)
-    satz.setStyleSheet("color: #d08000;")
+    satz.setStyleSheet(f"color: {farben.GELB};")
     aufbau.addWidget(satz, 1)
 
     def laden():
