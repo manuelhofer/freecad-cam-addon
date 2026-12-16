@@ -1257,18 +1257,26 @@ def _schruppen_kontur(
         spitze_max = float(feld.roh[teil_zellen].max()) + zugabe
         if oben > spitze_max + 2.0:
             raise rb._KeinMorph()
-        # Neigung der Hüllfläche über den Freiformbereichen: hat das Teil eine breite flache
-        # Kuppel (viel Fläche zwischen 10° und 42°), bleibt es bei den feinen Zwischenlagen.
-        roh_z = np.where(teil_zellen, feld.roh, np.nan)
-        dx = (roh_z[2:, 1:-1] - roh_z[:-2, 1:-1]) / (2.0 * schritt)
-        dy = (roh_z[1:-1, 2:] - roh_z[1:-1, :-2]) / (2.0 * schritt)
+        # Neigung der echten Teile-Oberfläche über den Freiformbereichen (via Rust-Kern
+        # hf.hoehen, werkzeugunabhängig): ein Torusfräser rundet scharfe Kanten in feld.roh ab
+        # und würde steile Schrägen sonst als flache Kuppel verkennen. Hat das Teil selbst viel
+        # flache Kuppel-Fläche (10° … 42°), bleibt es bei den feinen Zwischenlagen.
+        xs_t = feld.xs[(feld.xs >= x0) & (feld.xs <= x1)]
+        ys_t = feld.ys[(feld.ys >= y0) & (feld.ys <= y1)]
+        if len(xs_t) >= 3 and len(ys_t) >= 3:
+            z_teil = hf.hoehen(netz, xs_t, ys_t)
+            teil_z = np.where(np.isfinite(z_teil) & (z_teil > z_unten + GLEICH), z_teil, np.nan)
+        else:
+            teil_z = np.where(teil_zellen, feld.roh, np.nan)
+        dx = (teil_z[2:, 1:-1] - teil_z[:-2, 1:-1]) / (2.0 * schritt)
+        dy = (teil_z[1:-1, 2:] - teil_z[1:-1, :-2]) / (2.0 * schritt)
         gueltig = np.isfinite(dx) & np.isfinite(dy)
         if gueltig.any():
             steigung = np.hypot(dx[gueltig], dy[gueltig])
             flache_kuppel = (steigung >= math.tan(math.radians(10.0))) & (
                 steigung <= math.tan(math.radians(42.0))
             )
-            if float(flache_kuppel.mean()) > 0.35:
+            if float(flache_kuppel.mean()) > 0.34:
                 raise rb._KeinMorph()
 
     anzahl = max(1, int(math.ceil((oben - ziel - hf.LAGEN_SPIEL) / dz)))

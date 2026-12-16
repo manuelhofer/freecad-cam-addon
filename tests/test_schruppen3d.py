@@ -609,6 +609,23 @@ if os.path.isfile(datei_schraege):
     )
     b_v = r3.planen(teil_s, fl_s, w_v, schritt=r3.VORSCHAU_SCHRITT, von_unten=True)
     pruefe(b_v.variante == r3.KONTUR, f"testteil schraege Vorschau: erwartet kontur, bekam {b_v.variante}")
+    # Torusfräser (R2): Eckradius darf die Neigungsprüfung nicht als flache Kuppel fehlleiten
+    form_torus = ff.torus(5.0, 2.0)
+    rt_t = (bb_s.XMin - 1.0, bb_s.XMax + 1.0, bb_s.YMin - 1.0, bb_s.YMax + 1.0)
+    w_t = rb.Raeumwerte(
+        form=form_torus, zustellung=5.0, zeilenabstand=2.0, aufmass=0.3, oben=bb_s.ZMax,
+        sicher=bb_s.ZMax + 5.0, rohteil=rt_t, schneidenlaenge=26.0,
+        eintauchwinkel=3.0, vorschub=902.0, eintauchen=270.0,
+    )
+    b_t = r3.planen(teil_s, fl_s, w_t, von_unten=True)
+    pruefe(b_t.variante == r3.KONTUR, f"testteil schraege Torus: erwartet kontur, bekam {b_t.variante}")
+    pruefe(b_t.laeufe <= 3, f"testteil schraege Torus: erwartet <= 3 Laeufe, bekam {b_t.laeufe}")
+    k_t = ps.messen(
+        [ps.Bahnlauf(b_t.punkte, 902.0, 270.0)], teil_s, rt_t, bb_s.ZMax, form_torus, 2.0, 5.0
+    )
+    pruefe(k_t.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"testteil schraege Torus: Einschnitt {k_t.einschnitt:.3f}")
+    pruefe(k_t.eilgang_abtrag <= 1e-9, f"testteil schraege Torus: Eilgang {k_t.eilgang_abtrag:.1f}")
+    pruefe(k_t.eintauchungen == 0, f"testteil schraege Torus: {k_t.eintauchungen} Eintauchungen")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

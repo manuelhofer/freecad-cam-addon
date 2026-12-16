@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-36 3D-Kontur-Schruppen Automatik auch für Torusfräser (Teile-Neigung über Rust-Kern)
+
+- Anlass: Im Automatik-Modus des 3D-Kontur-Schruppens (`camaddon/schruppen3d_bahn.py`) wurde die Flächenneigung bisher aus der werkzeugabhängigen Hüllfläche `feld.roh` ermittelt. Bei Torusfräsern (z. B. Ø 10 R2 am `beispiele/testteil schräge.FCStd`) verrundete der Eckradius die Kanten der Hüllfläche, sodass der Anteil zwischen 10° und 42° fälschlich auf `0,423` stieg (statt `0,276` am Teil) und die Automatik auf das alte Räumen mit 96 Abhebevorgängen (7,11 min) zurückfiel statt 2 sauberer Konturstufen (5,55 min).
+- Geändert: In `camaddon/schruppen3d_bahn.py` (`_schruppen_kontur`) die Neigungsprüfung für den Automatik-Modus auf das werkzeugunabhängige Teile-Höhenfeld über den Rust-Kern (`hf.hoehen(netz, xs_t, ys_t)` → `kern.netzhoehen`, Schwelle `0,34`) umgestellt; damit erkennt die Automatik flache Kuppeln (`>= 0,35`) und steile Schrägen (`0,276`) unabhängig von Schaft- oder Torusfräser. In `tests/test_schruppen3d.py` Regressionstest mit Torus Ø 10 R2 am `testteil schräge.FCStd` ergänzt (Kontur-Variante, ≤ 3 Läufe, 0 Einschnitt, 0 Eilgang-Abtrag, 0 Eintauchungen).
+- Akzeptanz: `beispiele/testteil schräge.FCStd` mit Torusfräser Ø 10 R2 und Strategie „Automatisch“ schruppen → wählt Kontur-Stufen mit 2 Läufen / 5,55 min (statt 96 Läufen / 7,11 min), ohne Einschnitt oder Eintauchung; flache Kuppeln bleiben beim feinen Zwischenlagen-Räumen.
+- Geprüft im Wochen-Build vom 16.12.: `tests/test_schruppen3d.py` und `tests/test_schruppen3d_anlauf.py` – beide grün.
+
 ## P-2026-12-16-35 Bleistift-Bahn über den Rust-Kern: 36× schneller bei identischer Geometrie
 
 - Anlass: In `camaddon/bleistift_bahn.py` rechneten `huelle_an()` (exakte Fräser-Hüllfläche an allen Punkten der Kehle, der versetzten Nebenbahnen und der kurzen Übergangshübe) sowie `_vereinfacht3d()` (Douglas-Peucker im Raum) noch komplett in Python-Schleifen (`vh._form_treffen` Punkt für Punkt), obwohl der Rust-Kern (`cam-kernel`) beides bereits bereitstellt (`kern.huellflaeche_stellungen`, `kern.punkte_vereinfachen`).
