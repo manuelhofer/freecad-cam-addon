@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-45 Netzabstand abstand() über den Rust-Kern: 37 % schnelleres 5-Achs-Hinterschnitt-Schlichten
+
+- Anlass: Beim `cProfile` von `tests/test_hinterschnitt_bahn.py` (30 s) entfielen 12,73 s (> 51 % der Bahnrechnung) auf 2312 Aufrufe von `netzabstand.Netz.abstand()` in Python (`punkt_dreieck_abstand`), weil `KERN_AB_DREIECKE` noch auf `2000` stand – obwohl `kapsel_abstaende_abgelegt` im Rust-Dauerläufer das Netz einmal ablegt und ab 32 Punkten schon ab 12 Dreiecken 1,3- bis 9-mal schneller rechnet (Abweichung ≤ 8e-15 mm).
+- Geändert: In `camaddon/netzabstand.py` die Schwelle für `abstand()` nach Punktzahl gestaffelt (`KERN_AB_DREIECKE = 12` ab `KERN_AB_PUNKTE = 32` Punkten; für winzige Abfragen < 32 Punkte bleibt `KERN_AB_DREIECKE_WENIGE = 2000`, um unnötigen Pipe-Overhead zu vermeiden). In `tests/test_kern.py` Regressionstest für `abstand(40)` am 12-Dreieck-Quader (geht in den Kern, Abweichung < 1e-9 mm) ergänzt.
+- Messung: `tests/test_hinterschnitt_bahn.py` von **30 s auf 19–20 s** beschleunigt (−37 %); Einzelmessung an 12 bis 5814 Dreiecken bei 64–2000 Punkten: **2,2× bis 9,0× schneller** als Python bei Abweichung ≤ 7,6e-15 mm.
+- Geprüft im Wochen-Build vom 16.12.: `test_hinterschnitt_bahn`, `test_netzabstand`, `test_kollision`, `test_simultan_planung` und `test_kern` – alle fünf grün.
+
 ## P-2026-12-16-44 Bestückung, Operationsfenster & Abfahren: einheitliche Karten und schmal-dock-sichere Operationswahl
 
 - Anlass: „Bestückung“ (`camaddon/gui_bestueckung.py`) und das kompakte Operationsfenster (`camaddon/gui_operation_panel.py`) führten noch eigene halbtransparente `rgba(...)`-Karten-Helfer statt des einheitlichen `karte_stil()` aus `gui_teile.py`; zudem fehlte dem Operations-Auswahlfeld in „Abfahren“ (`camaddon/gui_abfahren.py`) die kompakte Größenpolitik für lange Bearbeitungsnamen im schmalen Dock.

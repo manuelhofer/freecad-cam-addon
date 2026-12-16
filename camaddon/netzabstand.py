@@ -21,10 +21,13 @@ STAPEL = 4096  # so viele Paare (Strecke, Dreieck) rechnet `kapseln` höchstens 
 STAPEL_ERSTER = 256  # der erste Stapel (die nächsten Paare) – oft entscheidet er schon
 # Mehr Paare als das: zu teuer, die Abfrage gibt auf (die Kollision fragt dann OpenCascade).
 PAARE_HOECHSTENS = 60000
-# Ab so vielen Dreiecken fragt abstand() den Rechenkern. Gemessen 2026-12-11: Für Punkte sind
-# Python und Kern etwa gleich schnell (0,4- bis 3-mal, je nach Netz und Zahl der Punkte) – die
-# Schwelle bleibt.
-KERN_AB_DREIECKE = 2000
+# Ab so vielen Dreiecken fragt abstand() den Rechenkern (wie kapseln(), über den Dauerläufer mit
+# abgelegtem Netz). Gemessen 2026-12-16 (12 … 5814 Dreiecke, 1 … 2000 Punkte): ab 32 Punkten ist
+# der Kern schon ab 12 Dreiecken 1,3- bis 9-mal schneller als Python (Abweichung ≤ 8e-15 mm;
+# test_hinterschnitt_bahn 30 s → 19 s); bei ganz wenigen Punkten (< 32) erst ab 2000 Dreiecken.
+KERN_AB_DREIECKE = 12
+KERN_AB_PUNKTE = 32
+KERN_AB_DREIECKE_WENIGE = 2000
 # kapseln() fragt ihn schon ab einem Quader: Die Schwelle 2000 stammte aus der Zeit vor dem
 # Dauerläufer. Gemessen 2026-12-11 (50 … 71 442 Dreiecke, 1 … 1000 Kapseln; 24 Kerne und auf 6
 # begrenzt gleich): Der Kern ist überall schneller, 2- bis 47-mal (50 Dreiecke, 3 Kapseln: 0,04
@@ -417,9 +420,10 @@ class Netz:
         punkte = np.asarray(punkte, dtype=np.float64).reshape(-1, 3)
         if not len(punkte):
             return np.full(0, self.zelle - self.toleranz)
+        ab = KERN_AB_DREIECKE if len(punkte) >= KERN_AB_PUNKTE else KERN_AB_DREIECKE_WENIGE
         im_kern = self._kapseln_im_kern(
             punkte, punkte, self.zelle, np.zeros(len(punkte)), np.zeros(len(punkte), dtype=bool),
-            KERN_AB_DREIECKE,
+            ab,
         )  # fmt: skip
         if im_kern is not None:
             return im_kern - self.toleranz

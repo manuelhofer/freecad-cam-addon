@@ -1814,6 +1814,14 @@ if kern.bereit():
     ab_k = float(np.abs(k_k - p_k).max())
     pruefe(ab_k < 1e-9, f"Schwellen: Kapseln am Quader weichen {ab_k:.2e} ab")
     pruefe(np.array_equal(k_p, p_p), "Schwellen: abstand() am Quader rechnet nicht in Python")
+    viele_p = np.vstack([von_k] * 4)  # 40 Punkte >= KERN_AB_PUNKTE → im Kern
+    with gezaehlt("kapsel_abstaende_abgelegt") as rufe_v:
+        kv_p = klein_ab.abstand(viele_p)
+    pruefe(len(rufe_v) == 1, f"Schwellen: abstand(40) am Quader {len(rufe_v)}-mal im Kern statt 1")
+    with ohne_kern():
+        pv_p = klein_ab.abstand(viele_p)
+    ab_vp = float(np.abs(kv_p - pv_p).max())
+    pruefe(ab_vp < 1e-9, f"Schwellen: abstand(40) am Quader weicht {ab_vp:.2e} ab")
     print("Schwellen: kleine Fragen gehen an den Kern und geben dasselbe wie Python")
 
 # Lässt sich das Programm nicht starten (keine ausführbare Datei, sofort beendet – etwa von einem
