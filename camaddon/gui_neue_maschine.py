@@ -19,10 +19,9 @@ import os
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import beispielmaschine, einheiten, symbol
+from . import beispielmaschine, einheiten, farben, symbol
 from .gui_hilfe import kopfzeile
 from .gui_teile import (
-    GRAU,
     hinweiszeile,
     karte_stil,
     knopfleiste_beschriften,
@@ -117,7 +116,7 @@ class NeueMaschineDialog(QtGui.QDialog):
         self.masse_bereich = self._baue_masse()
         self.fest = QtGui.QLabel(tr("neu.masse.fest"))
         self.fest.setWordWrap(True)
-        self.fest.setStyleSheet(f"color: {GRAU.name()};")
+        self.fest.setStyleSheet(f"color: {farben.GRAU};")
         masse_karte = QtGui.QFrame()
         masse_karte.setObjectName("nmMasseCard")
         masse_karte.setStyleSheet(karte_stil("nmMasseCard"))
@@ -218,7 +217,7 @@ class NeueMaschineDialog(QtGui.QDialog):
         # „ich glaube man muss das etwas konkretisieren“).
         self.wege_drehmaschine = QtGui.QLabel(tr("neu.wege.drehmaschine"))
         self.wege_drehmaschine.setWordWrap(True)
-        self.wege_drehmaschine.setStyleSheet(f"color: {GRAU.name()};")
+        self.wege_drehmaschine.setStyleSheet(f"color: {farben.GRAU};")
         # Im Formular bekäme die umbrochene Zeile nur die Höhe einer – zwei Zeilen fest.
         self.wege_drehmaschine.setMinimumHeight(2 * self.fontMetrics().lineSpacing() + 4)
         formular.addRow(self.wege_drehmaschine)

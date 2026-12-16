@@ -20,7 +20,7 @@ from . import PARAMETER_PFAD, einheiten, farben
 from . import kollision as kb
 from . import reichweite as rw
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, ROT, mit_einheit
+from .gui_teile import ROT, mit_einheit
 from .gui_zahlen import Zahlenpruefer, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
@@ -34,7 +34,7 @@ def hinweis_label():
     label = QtGui.QLabel()
     label.setWordWrap(True)
     label.setTextFormat(QtCore.Qt.RichText)
-    label.setStyleSheet(f"color: {GRAU.name()};")
+    label.setStyleSheet(f"color: {farben.GRAU};")
     label.setTextInteractionFlags(
         QtCore.Qt.TextSelectableByMouse | QtCore.Qt.LinksAccessibleByMouse
     )
@@ -135,6 +135,7 @@ class KollisionsBereich(QtGui.QWidget):
         aufbau.addWidget(self.urteil)
         self.liste = QtGui.QListWidget()
         self.liste.setWordWrap(True)
+        self.liste.setAlternatingRowColors(True)
         self.liste.setSizeAdjustPolicy(QtGui.QAbstractScrollArea.AdjustToContents)
         self.liste.setSizePolicy(QtGui.QSizePolicy.Preferred, QtGui.QSizePolicy.Maximum)
         self.liste.setToolTip(tr("kb.liste.tooltip"))
@@ -150,7 +151,7 @@ class KollisionsBereich(QtGui.QWidget):
         aufbau.addWidget(self.ausspannen_zeile)
         self.notiz = QtGui.QLabel()
         self.notiz.setWordWrap(True)
-        self.notiz.setStyleSheet(f"color: {GRAU.name()};")
+        self.notiz.setStyleSheet(f"color: {farben.GRAU};")
         self.notiz.hide()
         aufbau.addWidget(self.notiz)
         self.hinweise = hinweis_label()
@@ -187,7 +188,7 @@ class KollisionsBereich(QtGui.QWidget):
         self.hinweise.hide()
         self.ausspannen_zeile.hide()
         self.notiz.hide()
-        self._urteil(tr("kb.laeuft"), GRAU.name())
+        self._urteil(tr("kb.laeuft"), farben.GRAU)
         self._sperren(True)
         self._melde()
         try:
@@ -225,7 +226,7 @@ class KollisionsBereich(QtGui.QWidget):
         self.liste.hide()
         self.hinweise.hide()
         self.ausspannen_zeile.hide()
-        self._urteil(tr("kb.noch_nicht"), GRAU.name(), fett=False)
+        self._urteil(tr("kb.noch_nicht"), farben.GRAU, fett=False)
         self._melde()
 
     def zeige(self, ergebnis):
@@ -238,7 +239,7 @@ class KollisionsBereich(QtGui.QWidget):
         self.liste.setVisible(bool(ergebnis.befunde))
         abstand = rw.weg_text(ergebnis.warnabstand)
         if ergebnis.abgebrochen:
-            self._urteil(tr("kb.abgebrochen.urteil"), GRAU.name())
+            self._urteil(tr("kb.abgebrochen.urteil"), farben.GRAU)
         elif ergebnis.beruehrungen:
             self._urteil(tr("kb.beruehrt"), ROT)
         elif ergebnis.befunde:
@@ -306,14 +307,14 @@ class KollisionsBereich(QtGui.QWidget):
         hat Verweise: „kollision:pruefen“ prüft, „kollision:wo“ führt zu diesem Bereich –
         mit Doppelpunkt, damit sie nicht wie ein Hilfethema aussehen."""
         if self.laeuft:
-            return tr("kb.laeuft"), GRAU.name(), False
+            return tr("kb.laeuft"), farben.GRAU, False
         e = self.ergebnis
         pruefen = f'<a href="kollision:pruefen">{tr("kb.kurz.pruefen")}</a>'
         if e is None:
-            return f"{tr('kb.kurz.noch_nicht')} – {pruefen}", GRAU.name(), False
+            return f"{tr('kb.kurz.noch_nicht')} – {pruefen}", farben.GRAU, False
         if e.abgebrochen:
             nochmal = f'<a href="kollision:pruefen">{tr("kb.kurz.nochmal")}</a>'
-            return f"{tr('kb.abgebrochen.urteil')} {nochmal}", GRAU.name(), False
+            return f"{tr('kb.abgebrochen.urteil')} {nochmal}", farben.GRAU, False
         wo = f' – <a href="kollision:wo">{tr("kb.kurz.wo")}</a>'
         abstand = rw.weg_text(e.warnabstand)
         if e.beruehrungen:

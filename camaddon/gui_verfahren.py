@@ -20,13 +20,12 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import beispielmaschine, einheiten, schraege_achse, symbol, uhren
+from . import beispielmaschine, einheiten, farben, schraege_achse, symbol, uhren
 from . import maschine as m
 from . import verfahren as vf
 from .gui_hilfe import einleitung, kopfzeile
 from .gui_maschine import beispiel_waehlen, gewaehlte_assembly
 from .gui_teile import (
-    GRAU,
     RuhigerRegler,
     fett,
     hinweiszeile,
@@ -181,7 +180,7 @@ class VerfahrPanel:
         aufbau.addWidget(kopfzeile(tr("vf.titel"), "verfahren"))
         erklaerung = einleitung(tr("vf.erklaerung"))
         erklaerung.setWordWrap(True)
-        erklaerung.setStyleSheet(f"color: {GRAU.name()};")
+        erklaerung.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(erklaerung)
         if self.programm is not None:
             aufbau.addWidget(self._baue_umschalter())
@@ -280,7 +279,7 @@ class VerfahrPanel:
                 # breiter als den Aufgabenbereich.
                 self.info = QtGui.QLabel()
                 self.info.setWordWrap(True)
-                self.info.setStyleSheet(f"color: {GRAU.name()};")
+                self.info.setStyleSheet(f"color: {farben.GRAU};")
                 gitter.addWidget(self.info, zeile, 1, 1, -1)
                 zeile += 1
         self._rasterplatz.addWidget(ruhiges_mausrad(self.raster))
@@ -362,7 +361,7 @@ class VerfahrPanel:
             )
         grenzen = QtGui.QLabel(text)
         grenzen.setWordWrap(True)
-        grenzen.setStyleSheet(f"color: {GRAU.name()};")
+        grenzen.setStyleSheet(f"color: {farben.GRAU};")
         grenzen.setToolTip(tr("vf.grenzen.tooltip"))
         gitter.addWidget(grenzen, zeile + 1, 1, 1, -1)
         return zeile + 2
@@ -430,7 +429,7 @@ class VerfahrPanel:
         # Umbrechend und bis zum Rand – als eine Zeile zwischen Regler und Feld
         # machte sie das Fenster breiter als den Aufgabenbereich.
         grenzen.setWordWrap(True)
-        grenzen.setStyleSheet(f"color: {GRAU.name()};")
+        grenzen.setStyleSheet(f"color: {farben.GRAU};")
         grenzen.setToolTip(tr("vf.grenzen.tooltip"))
         gitter.addWidget(grenzen, zeile + 1, 1, 1, 1 if plaetze else -1)
         return zeile + 2

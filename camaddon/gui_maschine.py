@@ -39,7 +39,6 @@ from .gui_bericht import BerichtFenster
 from .gui_details import DetailKasten
 from .gui_hilfe import kopfzeile
 from .gui_teile import (
-    GRAU,
     karte_stil,
     knopfleiste_beschriften,
     primaer_knopf_stil,
@@ -366,7 +365,7 @@ class MaschinenPanel:
         linear = [ba for ba in m.betriebsarten(self.maschine) if ba.Art == m.ART_LINEAR]
         if not linear:
             leer = QtGui.QLabel(tr("dialog.punkte.leer"))
-            leer.setStyleSheet(f"color: {GRAU.name()};")
+            leer.setStyleSheet(f"color: {farben.GRAU};")
             leer.setWordWrap(True)
             self.punkte_formular.addRow(leer)
             return
@@ -552,7 +551,7 @@ class MaschinenPanel:
         # funktionieren“) – ein grauer Satz sagt, wo.
         self.bestueckung_hinweis = QtGui.QLabel(tr("dialog.bestueckung_im_job"))
         self.bestueckung_hinweis.setWordWrap(True)
-        self.bestueckung_hinweis.setStyleSheet(f"color: {GRAU.name()};")
+        self.bestueckung_hinweis.setStyleSheet(f"color: {farben.GRAU};")
         self._aufbau.addWidget(self.bestueckung_hinweis)
 
     def _baue_glieder(self):

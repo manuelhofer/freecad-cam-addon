@@ -21,7 +21,7 @@ from PySide import QtCore, QtGui
 
 from . import einheiten, farben
 from .gui_hilfe import zeige_hilfe
-from .gui_teile import knopf, ruhiges_mausrad
+from .gui_teile import knopf, primaer_knopf_stil, ruhiges_mausrad
 from .gui_zahlen import Zahlenpruefer, zahl_lesen, zahl_zeigen
 from .sprache import tr
 
@@ -671,6 +671,8 @@ class OperationPanel:
             knopf_ = leiste.button(welcher)
             if knopf_ is not None:
                 knopf_.setText(text)
+                if welcher == QtGui.QDialogButtonBox.Ok:
+                    knopf_.setStyleSheet(primaer_knopf_stil())
 
     def _aenderungen(self):
         """[(Name, neuer Wert)] – nur, was der Benutzer wirklich geändert hat. Ein unberührtes

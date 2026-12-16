@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-30 Operation-Panel & globaler Dark-Theme-Kontrast: blauer OK-Knopf und kein starres GRAU.name() mehr
+
+- Anlass: Im kompakten Operation-Panel (`camaddon/gui_operation_panel.py`) war der Hauptknopf „OK“ im Aufgabenbereich nicht blau hervorgehoben; zudem nutzten acht weitere Oberflächen-Module (`gui_abfahren.py`, `gui_kollision.py`, `gui_reichweite.py`, `gui_bestueckung.py`, `gui_maschine.py`, `gui_neue_maschine.py`, `gui_verfahren.py`) noch das beim Import fixierte `GRAU.name()` statt des Theme-dynamischen `farben.GRAU`, und die Befundliste in `gui_kollision.py` hatte noch keine wechselnden Zeilenfarben.
+- Geändert: In `camaddon/gui_operation_panel.py` blauer Primärknopf (`primaer_knopf_stil()`) für „OK“ in `modifyStandardButtons`; in `gui_abfahren.py`, `gui_kollision.py`, `gui_reichweite.py`, `gui_bestueckung.py`, `gui_maschine.py`, `gui_neue_maschine.py` und `gui_verfahren.py` alle verbliebenen `GRAU.name()`/`GRAU`-Verwendungen auf `farben.GRAU` umgestellt (inkl. Bereinigung der lokalen Variable `farben` in `gui_bestueckung.py`) sowie wechselnde Zeilenfarben in `KollisionsBereich.liste`. Damit gibt es im gesamten Addon kein `GRAU.name()` mehr.
+- Akzeptanz: Operation-Panel, Bestückung, Kollision und Reichweite im hellen und dunklen Theme öffnen → blauer „OK“-Knopf im Operation-Panel, gut lesbare Hinweise und Statuszeilen in beiden Themes.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_operation_panel` (hell & `FreeCAD Dark`), `szenario_kollision` (hell & `FreeCAD Dark`), `szenario_bestueckung` (`FreeCAD Dark`) und `szenario_reichweite` (`FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-29 Spannmittel & Katalog-Download: Karten, Dark-Theme-Kontrast und unbeschnittene Beschriftungen
 
 - Anlass: Im Spannmittel-Dialog (`camaddon/gui_spannmittel.py`) lagen Formular und Aufspannungs-Felder ungerahmt im Hintergrund, Warnungen und Bildbeschriftungen nutzten starres `ORANGE = "#b8650f"` bzw. `GRAU`, der Hauptknopf „OK“ war nicht hervorgehoben und die untere Beschriftung „▼ Bediener (−Y)“ berührte den unteren Bildrand; im Katalog-Download (`camaddon/gui_kataloge.py`) fehlten Karten-Rahmen, blauer Primärknopf „Ja, laden“, Theme-angepasstes Gelb (`farben.GELB`) und genügend Zeilenhöhe im Fortschrittsfenster (zweizeiliger Abschlusstext wurde leicht abgeschnitten).

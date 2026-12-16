@@ -52,7 +52,6 @@ from . import werkzeuge as wz
 from .gui_hilfe import kopfzeile
 from .gui_job_schnittwerte import dokument_mit_job
 from .gui_teile import (
-    GRAU,
     ROT,
     blaettere_zu,
     knopfleiste_beschriften,
@@ -247,7 +246,7 @@ class Achsbalken(QtGui.QWidget):
         breite = max(10, self.width() - self.NAME - 4)
         stelle = lambda anteil: self.NAME + int(round(breite * anteil))  # noqa: E731
         maler.setPen(QtCore.Qt.NoPen)
-        maler.setBrush(QtGui.QColor(GRAU.name()))
+        maler.setBrush(QtGui.QColor(farben.GRAU))
         mitte = self.height() - unten // 2
         maler.drawRoundedRect(stelle(g0), mitte - 2, max(4, stelle(g1) - stelle(g0)), 4, 2, 2)
         maler.setBrush(QtGui.QColor(GRUEN if reicht else ROT))
@@ -843,7 +842,7 @@ class PruefPanel:
         aufbau.addWidget(_in_karte("rwKollisionCard", self.kollision))
         self.bereiche = QtGui.QLabel()
         self.bereiche.setWordWrap(True)
-        self.bereiche.setStyleSheet(f"color: {GRAU.name()};")
+        self.bereiche.setStyleSheet(f"color: {farben.GRAU};")
         self.bereiche.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         aufbau.addWidget(self.bereiche)
         # Gezeigt statt aufgezählt (Manuel, 2026-11-11: zu viel Text): je Achse ein Balken – grau
@@ -852,7 +851,7 @@ class PruefPanel:
         # aber verborgen.
         self.bereiche.hide()
         self.bereiche_titel = QtGui.QLabel()
-        self.bereiche_titel.setStyleSheet(f"color: {GRAU.name()};")
+        self.bereiche_titel.setStyleSheet(f"color: {farben.GRAU};")
         self.bereiche_titel.hide()
         # Gleich unter den Urteilen und dem Satz zur Überschreitung – „wo, steht darunter“.
         stelle = aufbau.indexOf(self.liste) + 1
@@ -1214,7 +1213,7 @@ class PruefPanel:
         self.abspieler.setEnabled(not an)
         self.kollision.knopf.setEnabled(not an)
         if an:
-            self._urteil(tr("rw.rechnet"), GRAU.name())
+            self._urteil(tr("rw.rechnet"), farben.GRAU)
             self.liste.setVisible(False)
             self.abspieler.stelle.setText(tr("rw.rechnet"))
 
@@ -1396,7 +1395,7 @@ class PruefPanel:
         elif e.punkte:
             self._urteil(tr("rw.in_grenzen"), GRUEN)
         else:
-            self._urteil(tr("rw.keine_punkte"), GRAU.name())
+            self._urteil(tr("rw.keine_punkte"), farben.GRAU)
         zeilen = [b.text() for b in e.bereiche]
         if zeilen:
             zeilen.insert(0, tr("rw.bereiche", anzahl=e.punkte))

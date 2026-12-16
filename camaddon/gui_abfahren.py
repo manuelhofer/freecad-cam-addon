@@ -26,10 +26,10 @@ from . import kollision as kb
 from . import maschine as m
 from . import reichweite as rw
 from . import restmaterial as rm
-from . import uhren
+from . import farben, uhren
 from .abfahren import zeit_text
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, ROT
+from .gui_teile import ROT
 from .kette import LINEAR
 from .sprache import tr
 from .verfahren import namen
@@ -856,7 +856,7 @@ class Abspieler(QtGui.QWidget):
         aufbau.addWidget(self.spitze)
         self.hinweise = QtGui.QLabel()
         self.hinweise.setWordWrap(True)
-        self.hinweise.setStyleSheet(f"color: {GRAU.name()};")
+        self.hinweise.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(self.hinweise)
         self.rest = QtGui.QLabel()  # Rohteil und Fertigteil: was auf dem Teil bleibt
         self.rest.setWordWrap(True)

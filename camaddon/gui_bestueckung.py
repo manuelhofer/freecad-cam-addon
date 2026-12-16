@@ -34,7 +34,7 @@ from . import reichweite as rw
 from . import werkzeuge as wz
 from .gui_hilfe import einleitung, kopfzeile
 from .gui_job_schnittwerte import dokument_mit_job
-from .gui_teile import GRAU, ROT, knopfleiste_beschriften, ruhiges_mausrad
+from .gui_teile import ROT, knopfleiste_beschriften, ruhiges_mausrad
 from .gui_zahlen import dezimal
 from .sprache import tr
 
@@ -282,10 +282,10 @@ class BestueckungsPanel:
         raster.addWidget(maschine, 1, 1)
         aufbau.addWidget(info_karte)
         # Ein Grundjob mit geschwenkten Ebenen (3+2): ein Programm, eine Bestückung.
-        self.aufspannung = _satz(GRAU)
+        self.aufspannung = _satz(farben.GRAU)
         aufbau.addWidget(self.aufspannung)
 
-        self.hinweis = _satz(GRAU)
+        self.hinweis = _satz(farben.GRAU)
         aufbau.addWidget(self.hinweis)
         plaetze = QtGui.QWidget()
         gitter = QtGui.QGridLayout(plaetze)
@@ -346,7 +346,7 @@ class BestueckungsPanel:
         self.knopf_nummern.setToolTip(tr("bs.nummern_aus_magazin.tooltip"))
         self.knopf_nummern.clicked.connect(self.nummern_aus_magazin)
         aufbau.addWidget(self.knopf_nummern)
-        self.ohne_magazin = _satz(GRAU)
+        self.ohne_magazin = _satz(farben.GRAU)
         self.ohne_magazin.linkActivated.connect(lambda _ziel: self.magazine_oeffnen())
         aufbau.addWidget(self.ohne_magazin)
         self.knopf_hinsehen = QtGui.QPushButton(tr("bs.hinsehen"))
@@ -536,8 +536,8 @@ class BestueckungsPanel:
         from .gui_kollision import GELB
 
         magazin = self.magazin()
-        farben = {
-            mg.GERUESTET: GRAU.name(),
+        status_farben = {
+            mg.GERUESTET: farben.GRAU,
             mg.EINSETZEN: GELB,
             mg.ANLEGEN: GELB,
             mg.UMNUMMERIEREN: ROT,
@@ -547,7 +547,7 @@ class BestueckungsPanel:
             werkzeug = html.escape(dezimal(bs.text(eintrag)), quote=False)
             zeilen.append(
                 f"T{nummer}&nbsp;&nbsp;{werkzeug} – "
-                f'<span style="color: {farben[art]};">{html.escape(satz, quote=False)}</span>'
+                f'<span style="color: {status_farben[art]};">{html.escape(satz, quote=False)}</span>'
             )
         mit = magazin is not None and bool(self.eintraege)
         self.ruest_titel.setText(
