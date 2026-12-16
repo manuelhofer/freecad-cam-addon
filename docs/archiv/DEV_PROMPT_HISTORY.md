@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-12 Beispiele laden: Sofortsuche, grüne Statusmarkierung, Auswahlzähler, Infokarte und Statusbanner
+
+- Anlass: Im Fenster „Beispiele laden“ (`gui_beispiele.py`) standen 40 Dateipfade ohne Suchfeld in einer schmalen Liste mit horizontalem Rollbalken, bereits geladene Dateien fielen optisch kaum auf, und der Fortschritts-/Fertig-Text stand ungerahmt zwischen Liste und Knöpfen.
+- Geändert: Infokarte oben (`bspInfoCard`); Sofort-Suchfeld (`bsp.suche`) mit Löschknopf, das die Liste live filtert („Alle anhaken“ / „Alle abhaken“ wirken auf die sichtbaren Einträge); Live-Auswahlzähler (`bsp.gewaehlt`, Anzahl und Gesamtgröße); breiteres Fenster (`660 × 480`) mit wechselnden Zeilenfarben und angenehmer Zeilenhöhe ohne waagerechten Rollbalken; bereits geladene Dateien erscheinen grün mit `✓ schon da`; grün/gelb getöntes Statusbanner für das Ergebnis; blauer Hauptknopf „Laden“.
+- Akzeptanz: „Beispiele laden …“ öffnen → suchen filtert sofort, angehakte Dateien zeigen Anzahl und Größe, geladene Dateien sind grün mit `✓ schon da` hervorgehoben, Fertigmeldung erscheint im grünen Banner (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `test_sprache` und `szenario_beispiele` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-11 Bearbeitungs-Assistent: Schrittleiste mit Haken, Zeitbalken im dunklen Theme, Primärknöpfe und Abbrechen
 
 - Anlass: Im Bearbeitungs-Assistenten (`gui_bearbeitung_beta.py`, `gui_bearbeitung.py`) war die Schrittleiste einfarbig grau, `_Zeitbalken` malte die Minutenangabe im dunklen Theme mit `QPalette.WindowText` dunkel auf dunklem Grund, wichtige Hauptknöpfe („Alles vorschlagen →“, „Weiter →“, „Anlegen“, „Programm schreiben …“) hoben sich nur durch Fettschrift ab, und in „Weiter bearbeiten“ (`WeiterFrage`) sowie oben im Aufgabenfenster stand „Cancel“ auf Englisch.

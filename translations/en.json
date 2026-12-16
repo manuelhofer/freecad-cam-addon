@@ -1123,6 +1123,8 @@
     "bsp.alle.tooltip": "Ticks every file.",
     "bsp.keine": "Untick all",
     "bsp.keine.tooltip": "Removes every tick.",
+    "bsp.suche": "Filter examples …",
+    "bsp.gewaehlt": "{n} selected ({groesse})",
     "bsp.laden": "Load",
     "bsp.laden.tooltip": "Downloads the checked files from GitHub. Files already in the folder unchanged stay.",
     "bsp.oeffnen": "Open",

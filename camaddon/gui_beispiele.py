@@ -11,11 +11,35 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import ADDON_ORDNER, symbol, uhren
+from . import ADDON_ORDNER, farben, symbol, uhren
 from . import aktualisierung as a
 from . import beispiele as bsp
+from .gui_teile import primaer_knopf_stil
 from .gui_zahlen import dezimal
 from .sprache import tr
+
+
+def _karte_stil(objektname):
+    if farben.dunkel():
+        return (
+            f"QFrame#{objektname} {{ background: #2b3038; border: 1px solid #3f4754;"
+            " border-radius: 6px; }"
+        )
+    return (
+        f"QFrame#{objektname} {{ background: #f8fafc; border: 1px solid #dbe2ea;"
+        " border-radius: 6px; }"
+    )
+
+
+def _stand_stil(fehler=False):
+    if farben.dunkel():
+        bg, bd, fg = ("#3b2a1e", "#b45309", "#fde68a") if fehler else ("#1f3328", "#2f6b48", "#bbf7d0")
+    else:
+        bg, bd, fg = ("#fef3c7", "#d97706", "#78350f") if fehler else ("#ecfdf5", "#86efac", "#14532d")
+    return (
+        f"QLabel {{ background: {bg}; border: 1px solid {bd}; color: {fg};"
+        " border-radius: 5px; padding: 6px 10px; }"
+    )
 
 NACHSEHEN_MS = 200
 # Was „Öffnen“ in FreeCAD öffnet (FreeCADGui.open) – alles andere mit dem Programm des Systems.
@@ -44,6 +68,12 @@ class BeispieleDialog(QtGui.QDialog):
         self._ergebnis = None
         self._stand = (0, 0, None)
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(8)
+        info_karte = QtGui.QFrame()
+        info_karte.setObjectName("bspInfoCard")
+        info_karte.setStyleSheet(_karte_stil("bspInfoCard"))
+        info_aufbau = QtGui.QVBoxLayout(info_karte)
+        info_aufbau.setContentsMargins(12, 9, 12, 9)
         text = QtGui.QLabel(
             tr(
                 "bsp.text",
@@ -54,27 +84,39 @@ class BeispieleDialog(QtGui.QDialog):
         )
         text.setWordWrap(True)
         text.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        aufbau.addWidget(text)
-        # Zu Beginn nichts angehakt, darüber „Alle anhaken“ und „Alle abhaken“ wie in der
+        info_aufbau.addWidget(text)
+        aufbau.addWidget(info_karte)
+        # Zu Beginn nichts angehakt, darüber Suche, „Alle anhaken“ und „Alle abhaken“ wie in der
         # Werkzeugkiste (Manuel, 2026-10-16: „hier erstmal alles nicht angeklickt .. und nen button
         # wie in der werkzeuglsite ... alles anhacken und nichts anhacken“).
         oben = QtGui.QHBoxLayout()
+        self.suche = QtGui.QLineEdit()
+        self.suche.setPlaceholderText(tr("bsp.suche"))
+        self.suche.setClearButtonEnabled(True)
+        self.suche.textChanged.connect(self._filtern)
+        oben.addWidget(self.suche, 1)
         self.knopf_alle = QtGui.QPushButton(tr("bsp.alle"))
         self.knopf_alle.setToolTip(tr("bsp.alle.tooltip"))
+        self.knopf_alle.setStyleSheet("QPushButton { min-width: 0px; padding: 4px 10px; }")
         self.knopf_alle.clicked.connect(lambda: self.alle_setzen(True))
         self.knopf_keine = QtGui.QPushButton(tr("bsp.keine"))
         self.knopf_keine.setToolTip(tr("bsp.keine.tooltip"))
+        self.knopf_keine.setStyleSheet("QPushButton { min-width: 0px; padding: 4px 10px; }")
         self.knopf_keine.clicked.connect(lambda: self.alle_setzen(False))
         oben.addWidget(self.knopf_alle)
         oben.addWidget(self.knopf_keine)
-        oben.addStretch()
+        self.auswahl_text = QtGui.QLabel()
+        self.auswahl_text.setStyleSheet(f"color: {farben.GRAU};")
+        oben.addWidget(self.auswahl_text)
         aufbau.addLayout(oben)
         self.liste = QtGui.QListWidget()
+        self.liste.setAlternatingRowColors(True)
         self.da = []  # je Beispiel: liegt es schon im Ordner?
         for _beispiel in self.beispiele:
             eintrag = QtGui.QListWidgetItem()
             eintrag.setFlags(eintrag.flags() | QtCore.Qt.ItemIsUserCheckable)
             eintrag.setCheckState(QtCore.Qt.Unchecked)
+            eintrag.setSizeHint(QtCore.QSize(0, 25))
             self.liste.addItem(eintrag)
         self._da_zeigen()
         self.liste.itemChanged.connect(lambda _eintrag: self._laden_freigeben())
@@ -83,13 +125,15 @@ class BeispieleDialog(QtGui.QDialog):
         # ausgegraut ist wenn das beispiel noch nicht geladen ist“.
         self.liste.currentRowChanged.connect(lambda _zeile: self._oeffnen_freigeben())
         self.liste.itemDoubleClicked.connect(lambda _eintrag: self.oeffnen())
-        aufbau.addWidget(self.liste)
+        aufbau.addWidget(self.liste, 1)
         self.stand = QtGui.QLabel()
         self.stand.setWordWrap(True)
+        self.stand.hide()
         aufbau.addWidget(self.stand)
         knoepfe = QtGui.QHBoxLayout()
         self.knopf_laden = QtGui.QPushButton(tr("bsp.laden"))
         self.knopf_laden.setToolTip(tr("bsp.laden.tooltip"))
+        self.knopf_laden.setStyleSheet(primaer_knopf_stil())
         self.knopf_laden.clicked.connect(self.laden)
         self.knopf_oeffnen = QtGui.QPushButton(tr("bsp.oeffnen"))
         self.knopf_oeffnen.setToolTip(tr("bsp.oeffnen.tooltip"))
@@ -109,21 +153,29 @@ class BeispieleDialog(QtGui.QDialog):
         self.uhr = QtCore.QTimer(self)
         self.uhr.setInterval(NACHSEHEN_MS)
         self.uhr.timeout.connect(uhren.aus_der_schleife(self.uhr, self._nachsehen))
-        self.resize(560, 420)
+        self.resize(660, 480)
         self._laden_freigeben()
         self._oeffnen_freigeben()
+
+    def _filtern(self, text):
+        begriff = (text or "").strip().lower()
+        for i, beispiel in enumerate(self.beispiele):
+            self.liste.item(i).setHidden(bool(begriff) and begriff not in beispiel.name.lower())
 
     def _da_zeigen(self):
         """Je Eintrag Name, Größe und „schon da“ – nach dem Laden neu nachgesehen."""
         self.da = [bsp.schon_da(b, self.wohin) for b in self.beispiele]
+        gruen = QtGui.QBrush(QtGui.QColor(farben.GRUEN))
+        normal = QtGui.QListWidgetItem().foreground()
         self.liste.blockSignals(True)
         try:
             for i, beispiel in enumerate(self.beispiele):
                 zeile = f"{beispiel.name} – {_groesse(beispiel.bytes)}"
                 if self.da[i]:
-                    zeile += " – " + tr("bsp.schon_da")
+                    zeile += " – ✓ " + tr("bsp.schon_da")
                 eintrag = self.liste.item(i)
                 eintrag.setText(zeile)
+                eintrag.setForeground(gruen if self.da[i] else normal)
                 eintrag.setToolTip(tr("bsp.eintrag.da") if self.da[i] else "")
         finally:
             self.liste.blockSignals(False)
@@ -169,15 +221,24 @@ class BeispieleDialog(QtGui.QDialog):
         return pfad
 
     def alle_setzen(self, an):
-        """Hakt alle Dateien an (`an`) oder ab."""
+        """Hakt alle sichtbaren Dateien an (`an`) oder ab."""
         zustand = QtCore.Qt.Checked if an else QtCore.Qt.Unchecked
         for i in range(self.liste.count()):
-            self.liste.item(i).setCheckState(zustand)
+            eintrag = self.liste.item(i)
+            if not eintrag.isHidden():
+                eintrag.setCheckState(zustand)
 
     def _laden_freigeben(self):
         """„Laden“ geht, sobald etwas angehakt ist – und nicht, solange geladen wird."""
+        auswahl = self.gewaehlt()
+        if auswahl:
+            self.auswahl_text.setText(
+                tr("bsp.gewaehlt", n=len(auswahl), groesse=_groesse(sum(b.bytes for b in auswahl)))
+            )
+        else:
+            self.auswahl_text.setText("")
         if not self.uhr_laeuft():
-            self.knopf_laden.setEnabled(bool(self.gewaehlt()))
+            self.knopf_laden.setEnabled(bool(auswahl))
 
     def uhr_laeuft(self):
         uhr = getattr(self, "uhr", None)
@@ -220,7 +281,9 @@ class BeispieleDialog(QtGui.QDialog):
         if self._ergebnis is None:
             i, anzahl, beispiel = self._stand
             if beispiel is not None:
+                self.stand.setStyleSheet("")
                 self.stand.setText(tr("bsp.laedt", nummer=i + 1, anzahl=anzahl, name=beispiel.name))
+                self.stand.show()
             return
         self.uhr.stop()
         geladen, da, fehler = self._ergebnis
@@ -228,7 +291,9 @@ class BeispieleDialog(QtGui.QDialog):
         if fehler:
             namen = ", ".join(b.name if b is not None else "?" for b, _g in fehler[:3])
             satz += " " + tr("bsp.fehler", anzahl=len(fehler), namen=namen, grund=fehler[0][1])
+        self.stand.setStyleSheet(_stand_stil(fehler=bool(fehler)))
         self.stand.setText(satz)
+        self.stand.show()
         self._da_zeigen()
         self._laden_freigeben()
         self._oeffnen_freigeben()
