@@ -13,9 +13,9 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import einheiten, farben, gui_aktualisierung, klone_speichern, sprache
+from . import einheiten, farben, gui_aktualisierung, klone_speichern, sprache, symbol
 from .gui_hilfe import einleitung
-from .gui_teile import ruhiges_mausrad
+from .gui_teile import karte_stil, knopfleiste_beschriften, primaer_knopf_stil, ruhiges_mausrad
 from .gui_zahlen import dezimalzeichen
 from .sprache import tr
 
@@ -69,28 +69,74 @@ class ErsterStartDialog(QtGui.QDialog):
 
     def __init__(self, eltern=None):
         super().__init__(eltern)
+        self.setWindowIcon(QtGui.QIcon(symbol("camaddon.svg")))
         self.liste = _sprachliste(sprache.aktuelle_sprache())
+        self._titel_label = QtGui.QLabel()
+        schrift_t = self._titel_label.font()
+        schrift_t.setBold(True)
+        schrift_t.setPointSize(schrift_t.pointSize() + 2)
+        self._titel_label.setFont(schrift_t)
+        self._titel_label.setWordWrap(True)
+
         self.frage = QtGui.QLabel()
         self.frage.setWordWrap(True)
+        schrift_f = self.frage.font()
+        schrift_f.setBold(True)
+        self.frage.setFont(schrift_f)
         self.frage_zahlen = QtGui.QLabel()
         self.frage_zahlen.setWordWrap(True)
+        self.frage_zahlen.setFont(schrift_f)
         self.wahl_masssystem = masssystemliste()
         self.wahl_dezimalzeichen = _dezimalzeichenliste()
         self.hinweis = QtGui.QLabel()
         self.hinweis.setWordWrap(True)
+        self.hinweis.setStyleSheet(f"color: {farben.GRAU};")
         self.knopf = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok)
+        knopfleiste_beschriften(self.knopf)
+        ok_knopf = self.knopf.button(QtGui.QDialogButtonBox.Ok)
+        if ok_knopf is not None:
+            ok_knopf.setStyleSheet(primaer_knopf_stil())
         self.knopf.accepted.connect(self.accept)
 
         aufbau = QtGui.QVBoxLayout(self)
-        aufbau.addWidget(self.frage)
-        aufbau.addWidget(self.liste)
-        aufbau.addSpacing(8)
-        aufbau.addWidget(self.frage_zahlen)
-        aufbau.addWidget(self.wahl_masssystem)
-        aufbau.addWidget(self.wahl_dezimalzeichen)
+        aufbau.setContentsMargins(14, 14, 14, 14)
+        aufbau.setSpacing(10)
+
+        kopf = QtGui.QHBoxLayout()
+        kopf.setSpacing(10)
+        bild = QtGui.QLabel()
+        pix = QtGui.QIcon(symbol("camaddon.svg")).pixmap(32, 32)
+        if not pix.isNull():
+            bild.setPixmap(pix)
+        bild.setFixedSize(32, 32)
+        kopf.addWidget(bild, 0, QtCore.Qt.AlignVCenter)
+        kopf.addWidget(self._titel_label, 1)
+        aufbau.addLayout(kopf)
+
+        sprache_karte = QtGui.QFrame()
+        sprache_karte.setObjectName("esSpracheCard")
+        sprache_karte.setStyleSheet(karte_stil("esSpracheCard"))
+        sk_aufbau = QtGui.QVBoxLayout(sprache_karte)
+        sk_aufbau.setContentsMargins(12, 10, 12, 10)
+        sk_aufbau.setSpacing(6)
+        sk_aufbau.addWidget(self.frage)
+        sk_aufbau.addWidget(self.liste)
+        aufbau.addWidget(sprache_karte)
+
+        zahlen_karte = QtGui.QFrame()
+        zahlen_karte.setObjectName("esZahlenCard")
+        zahlen_karte.setStyleSheet(karte_stil("esZahlenCard"))
+        zk_aufbau = QtGui.QVBoxLayout(zahlen_karte)
+        zk_aufbau.setContentsMargins(12, 10, 12, 10)
+        zk_aufbau.setSpacing(6)
+        zk_aufbau.addWidget(self.frage_zahlen)
+        zk_aufbau.addWidget(self.wahl_masssystem)
+        zk_aufbau.addWidget(self.wahl_dezimalzeichen)
+        aufbau.addWidget(zahlen_karte)
+
         aufbau.addWidget(self.hinweis)
         aufbau.addWidget(self.knopf)
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(460)
 
         self.liste.currentIndexChanged.connect(self._beschriften)
         self._platz_fuer_alle_sprachen()
@@ -113,7 +159,9 @@ class ErsterStartDialog(QtGui.QDialog):
         self._texte_setzen(self.gewaehlt())
 
     def _texte_setzen(self, code):
-        self.setWindowTitle(tr("sprachwahl.titel", sprache=code))
+        titel = tr("sprachwahl.titel", sprache=code)
+        self.setWindowTitle(titel)
+        self._titel_label.setText(titel)
         self.frage.setText(tr("sprachwahl.frage", sprache=code))
         self.frage_zahlen.setText(tr("zahlen.frage", sprache=code))
         _masssystem_beschriften(self.wahl_masssystem, code)
@@ -180,6 +228,7 @@ class Einstellungsseite:
         self.liste = _sprachliste(sprache.aktuelle_sprache())
         hinweis = QtGui.QLabel(tr("einstellungen.sprache.neustart"))
         hinweis.setWordWrap(True)
+        hinweis.setStyleSheet(f"color: {farben.GRAU};")
 
         gruppe = QtGui.QGroupBox(tr("einstellungen.sprache.gruppe"))
         gruppen_aufbau = QtGui.QFormLayout()
@@ -198,6 +247,7 @@ class Einstellungsseite:
             tr("einstellungen.zahlen.hinweis")
         )  # der Rest ist der Tooltip
         self.zahlen_hinweis.setWordWrap(True)
+        self.zahlen_hinweis.setStyleSheet(f"color: {farben.GRAU};")
         _mit_satz(zahlen, zahlen_aufbau, self.zahlen_hinweis)
         self.gruppe_updates = gui_aktualisierung.einstellungen_gruppe(self)
         dateien = QtGui.QGroupBox(tr("einstellungen.dateien.gruppe"))
@@ -208,6 +258,7 @@ class Einstellungsseite:
             tr("einstellungen.dateien.klone.hinweis")
         )  # der Rest ist der Tooltip
         self.klone_hinweis.setWordWrap(True)
+        self.klone_hinweis.setStyleSheet(f"color: {farben.GRAU};")
         _mit_satz(dateien, dateien_aufbau, self.klone_hinweis)
 
         # Wie viele Nebenrechner (nebenrechner) – vorgegeben alle Kerne (Manuel, 2026-10-24: „alle
@@ -240,6 +291,7 @@ class Einstellungsseite:
             tr("einstellungen.rechnen.hinweis")
         )  # der Rest ist der Tooltip
         self.rechnen_hinweis.setWordWrap(True)
+        self.rechnen_hinweis.setStyleSheet(f"color: {farben.GRAU};")
         self.wahl_nebenrechner.setToolTip(tr("einstellungen.rechnen.tooltip"))
         self.rechnen_hinweis.setToolTip(tr("einstellungen.rechnen.tooltip"))
         # Weniger als alle Kerne: gleich darunter, dass es dann länger dauert (Manuel, 2026-10-25).
@@ -282,6 +334,7 @@ class Einstellungsseite:
         bearbeitung.layout().addWidget(self.vierachs_offen)
 
         aufbau = QtGui.QVBoxLayout(self.form)
+        aufbau.setSpacing(8)
         aufbau.addWidget(gruppe)
         aufbau.addWidget(zahlen)
         aufbau.addWidget(bearbeitung)

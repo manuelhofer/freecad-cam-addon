@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-23 Erster Start & Einstellungen: Willkommenskopf, Karten, Primärknopf und ruhige Hinweise
+
+- Anlass: Der Dialog beim ersten Start (`ErsterStartDialog` in `camaddon/gui_sprachwahl.py`) stapelte Sprache, Maßsystem, Dezimalzeichen und Hinweis ungerahmt ohne Kopfzeile und mit schlichtem grauem „OK“-Knopf; in der Einstellungsseite standen die langen Erklärungen in derselben schweren Schrift wie die eigentlichen Einstellungen.
+- Geändert: In `ErsterStartDialog` Icon + fette Kopfzeile, zwei gerundete Karten für Sprache (`esSpracheCard`) und Zahlen (`esZahlenCard`), ruhiger grauer Hinweis (`farben.GRAU`), lokalisiertes `knopfleiste_beschriften()` und blauer Hauptknopf „OK“ (`primaer_knopf_stil`); in `Einstellungsseite` alle erklärenden Sätze in ruhigem `farben.GRAU` abgesetzt und den Gruppenabstand leicht erhöht.
+- Akzeptanz: Erster-Start-Dialog (Englisch → Deutsch) und Einstellungsseite im hellen und dunklen Theme öffnen → klarer Willkommensdialog, gute visuelle Hierarchie, alle Texte passen ohne Abschneiden in jede Sprache.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_erster_start` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-22 3D-Kontur-Schruppen: Material-, Luft- und Abtragsrechnung ueber den Rust-Kern
 
 - Anlass: Manuel (2026-12-16): „Ich möchte noch erwähnen... Bitte für Bahnberechnungen den Rust Kern nutzen!!!!“. Im neuen Kontur-Schruppen (`_schruppen_kontur` in `camaddon/schruppen3d_bahn.py`) nutzten Hüllfläche, Abstandsfeld, Höhenlinien und Vereinfachung bereits `cam-kernel`, aber die Punkt-/Linien-Freiprüfung, die Luftabschnitts-Erkennung und der Höhenfeld-Abtrag je Ring liefen noch in Python-Schleifen und doppelten Raster-Faltungen.
