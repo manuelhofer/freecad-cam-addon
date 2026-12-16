@@ -17,7 +17,7 @@ import math
 
 from PySide import QtCore, QtGui
 
-from . import einheiten
+from . import einheiten, farben, symbol
 from . import halter as hl
 from . import werkzeuge as wz
 from .gui_eingriff import FARBE_KANTE, FARBE_SCHAFT, FARBE_WERKZEUG, FARBE_WERKZEUG_RAND
@@ -172,9 +172,8 @@ class HalterDialog(QtGui.QDialog):
 
     def _bereich_halter(self):
         aufbau = QtGui.QVBoxLayout()
-        self.leer = QtGui.QLabel(tr("hd.leer"))
-        self.leer.setWordWrap(True)
-        aufbau.addWidget(self.leer)
+        self._leer_karte = self._baue_leer_karte()
+        aufbau.addWidget(self._leer_karte, 1)
         self.rahmen = QtGui.QWidget()
         innen = QtGui.QVBoxLayout(self.rahmen)
         innen.setContentsMargins(0, 0, 0, 0)
@@ -485,10 +484,67 @@ class HalterDialog(QtGui.QDialog):
 
     # --- Der gewählte Halter ------------------------------------------------------------
 
+    def _baue_leer_karte(self):
+        """Freundlicher Leerzustand rechts mit Symbol, Text und direkten Knöpfen („Neu“ / „Katalog …“)."""
+        wrapper = QtGui.QWidget()
+        mitte = QtGui.QVBoxLayout(wrapper)
+        mitte.addStretch(1)
+        karte = QtGui.QFrame()
+        karte.setObjectName("hdLeerKarte")
+        if farben.dunkel():
+            stil = (
+                "QFrame#hdLeerKarte { background-color: rgba(255, 255, 255, 10);"
+                " border: 1px solid rgba(255, 255, 255, 32); border-radius: 10px; }"
+            )
+        else:
+            stil = (
+                "QFrame#hdLeerKarte { background-color: rgba(0, 0, 0, 7);"
+                " border: 1px solid rgba(0, 0, 0, 26); border-radius: 10px; }"
+            )
+        karte.setStyleSheet(stil)
+        karte.setMaximumWidth(460)
+        in_karte = QtGui.QVBoxLayout(karte)
+        in_karte.setContentsMargins(24, 22, 24, 22)
+        in_karte.setSpacing(12)
+        bild = QtGui.QLabel()
+        bild.setPixmap(QtGui.QIcon(symbol("halter.svg")).pixmap(42, 42))
+        bild.setAlignment(QtCore.Qt.AlignCenter)
+        in_karte.addWidget(bild)
+        self.leer = QtGui.QLabel(tr("hd.leer"))
+        self.leer.setWordWrap(True)
+        self.leer.setAlignment(QtCore.Qt.AlignCenter)
+        in_karte.addWidget(self.leer)
+        aktionen = QtGui.QHBoxLayout()
+        aktionen.setSpacing(8)
+        aktionen.addStretch(1)
+        k_katalog = knopf(
+            tr("hd.katalog.knopf"), tr("hd.katalog.knopf.tooltip"), self.aus_katalog
+        )
+        k_katalog.setStyleSheet(
+            "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
+            " border: none; border-radius: 5px; padding: 6px 14px; }"
+            "QPushButton:hover { background-color: #1d4ed8; }"
+        )
+        k_neu = QtGui.QPushButton(tr("hd.neu"))
+        k_neu.setToolTip(tr("hd.neu.tooltip"))
+        k_neu.setAutoDefault(False)
+        k_neu.setMenu(self.menue_neu)
+        aktionen.addWidget(k_katalog)
+        aktionen.addWidget(k_neu)
+        aktionen.addStretch(1)
+        in_karte.addLayout(aktionen)
+        zeile = QtGui.QHBoxLayout()
+        zeile.addStretch(1)
+        zeile.addWidget(karte)
+        zeile.addStretch(1)
+        mitte.addLayout(zeile)
+        mitte.addStretch(1)
+        return wrapper
+
     def _zeigen(self):
         """Zeigt den gewählten Halter in den Feldern, der Tabelle und dem Bild."""
         h = self.gewaehlt
-        self.leer.setVisible(h is None)
+        self._leer_karte.setVisible(h is None)
         self.rahmen.setVisible(h is not None)
         self.knopf_kopieren.setEnabled(h is not None)
         self.knopf_loeschen.setEnabled(h is not None)

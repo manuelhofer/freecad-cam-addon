@@ -112,8 +112,14 @@ class MaschinenDialog(QtGui.QDialog):
         self.tabelle.setSelectionBehavior(QtGui.QAbstractItemView.SelectRows)
         self.tabelle.setSelectionMode(QtGui.QAbstractItemView.SingleSelection)
         self.tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
+        self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setShowGrid(False)
         self.tabelle.verticalHeader().setVisible(False)
-        self.tabelle.horizontalHeader().setStretchLastSection(True)
+        self.tabelle.verticalHeader().setDefaultSectionSize(28)
+        kopf = self.tabelle.horizontalHeader()
+        kopf.setSectionResizeMode(0, QtGui.QHeaderView.ResizeToContents)
+        kopf.setSectionResizeMode(1, QtGui.QHeaderView.ResizeToContents)
+        kopf.setSectionResizeMode(2, QtGui.QHeaderView.Stretch)
         self.tabelle.itemSelectionChanged.connect(self._knoepfe_schalten)
         self.tabelle.itemDoubleClicked.connect(lambda _eintrag: self.bearbeiten())
         aufbau.addWidget(self.tabelle, 1)
@@ -167,7 +173,8 @@ class MaschinenDialog(QtGui.QDialog):
                 if fehlt:
                     zelle.setForeground(QtGui.QColor(ROT))
                 self.tabelle.setItem(zeile, spalte, zelle)
-        self.tabelle.resizeColumnsToContents()
+        self.tabelle.resizeColumnToContents(0)
+        self.tabelle.resizeColumnToContents(1)
         self.leer.setVisible(not self.eintraege)
         gewaehlt = next(
             (i for i, e in enumerate(self.eintraege) if ms.gleiche_datei(e.datei, auswahl)), None

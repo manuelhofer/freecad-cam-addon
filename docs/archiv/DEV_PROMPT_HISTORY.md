@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-05 Werkstatt: moderne Seitenleiste, sofortiger Prüfungszähler, klare Leerzustände und Maschinen-Tabelle
+
+- Anlass: In der Werkstatt (`gui_werkstatt.py`) wirkte die linke Bereichsliste gedrängt und zeigte den Zähler der Prüfung erst nach dem Anklicken; die Maschinen-Tabelle (`gui_maschinen.py`) nutzte nach `resizeColumnsToContents()` nur etwa ein Drittel der Breite; leere Halter- und Spannmittel-Seiten (`gui_halter.py`, `gui_spannmittel.py`) zeigten eine einzelne Textzeile im leeren Raum statt direkter Handlungsknöpfe; der Werkstatt-Prüfung fehlten visuelles Status-Banner, Zeilen-Symbole und Enter-Kürzel.
+- Geändert: Ruhige, gerundete Seitenleiste in `gui_werkstatt.py` mit 36-px-Zeilen, klaren hellen/dunklen Textfarben und sofortigem Live-Zähler für „Maschinen“ und „Prüfung“ (gelb bei Hinweisen, grün mit ✓ bei 0, ohne die Seiten vorzeitig zu bauen); Werkstatt-Prüfung mit getöntem Status-Banner, Warnsymbol je Zeile, Enter-Sprung und blauem Hauptknopf; `MaschinenDialog` dehnt Spalte „Datei“ dauerhaft auf die volle Breite; `HalterDialog` und `SpannmittelDialog` zeigen im Leerzustand eine zentrierte Karte mit Symbol und direkten Knöpfen „Katalog …“ / „Neu“.
+- Akzeptanz: Werkstatt öffnen → Seitenleiste zeigt sofort den Prüfungszähler, „Halter“ und „Spannmittel“ bieten im Leerzustand direkte Knöpfe, „Maschinen“ füllt die volle Breite, „Prüfung“ zeigt farbiges Banner und Warnsymbole (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_werkstatt` (hell und `FreeCAD Dark`), `szenario_halter`, `szenario_spannmittel` – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-04 CAM-Begleiter: echte Zeitbalken, Status-Symbole und 1-Klick-Aktionsleiste
 
 - Anlass: In der Bearbeitungstabelle des CAM-Begleiters (`gui_cockpit.py`) standen grobe Unicode-Blöcke („▬▬▬▬▬▬▬▬“) als Zeitbalken und monochrome Punkte („●“/„○“) vor dem Namen; Reihenfolge ändern, Pausieren, schnelles Bearbeiten und Entfernen waren nur im Rechtsklick-Menü oder über Kürzel versteckt.

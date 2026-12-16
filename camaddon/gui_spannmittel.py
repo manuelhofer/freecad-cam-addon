@@ -21,7 +21,7 @@ import math
 import FreeCAD
 from PySide import QtCore, QtGui
 
-from . import einheiten
+from . import einheiten, farben, symbol
 from . import spannmittel as sm
 from .gui_hilfe import kopfzeile
 from .gui_teile import GRAU, fenster_merken, knopf, mit_einheit, ruhiges_mausrad
@@ -158,6 +158,7 @@ class SpannmittelDialog(QtGui.QDialog):
         menue.addSeparator()
         for art in sm.ARTEN:
             menue.addAction(tr("sm.neu.leer", art=sm.art_text(art)), lambda a=art: self.neu(a))
+        self._menue_neu = menue
         self.knopf_neu.setMenu(menue)
         self.knopf_katalog = knopf(
             tr("sm.katalog.knopf"), tr("sm.katalog.knopf.tooltip"), self.aus_katalog
@@ -170,9 +171,8 @@ class SpannmittelDialog(QtGui.QDialog):
         teilung.addLayout(links, 2)
 
         rechts = QtGui.QVBoxLayout()
-        self.leer = QtGui.QLabel(tr("sm.leer"))
-        self.leer.setWordWrap(True)
-        rechts.addWidget(self.leer)
+        self._leer_karte = self._baue_leer_karte()
+        rechts.addWidget(self._leer_karte, 1)
         self.rahmen = QtGui.QWidget()
         innen = QtGui.QHBoxLayout(self.rahmen)
         innen.setContentsMargins(0, 0, 0, 0)
@@ -282,10 +282,67 @@ class SpannmittelDialog(QtGui.QDialog):
         self.suche.blockSignals(False)
         self._fuellen(auswahl=spannmittel)
 
+    def _baue_leer_karte(self):
+        """Freundlicher Leerzustand rechts mit Symbol, Text und direkten Knöpfen („Katalog …“ / „Neu“)."""
+        wrapper = QtGui.QWidget()
+        mitte = QtGui.QVBoxLayout(wrapper)
+        mitte.addStretch(1)
+        karte = QtGui.QFrame()
+        karte.setObjectName("smLeerKarte")
+        if farben.dunkel():
+            stil = (
+                "QFrame#smLeerKarte { background-color: rgba(255, 255, 255, 10);"
+                " border: 1px solid rgba(255, 255, 255, 32); border-radius: 10px; }"
+            )
+        else:
+            stil = (
+                "QFrame#smLeerKarte { background-color: rgba(0, 0, 0, 7);"
+                " border: 1px solid rgba(0, 0, 0, 26); border-radius: 10px; }"
+            )
+        karte.setStyleSheet(stil)
+        karte.setMaximumWidth(460)
+        in_karte = QtGui.QVBoxLayout(karte)
+        in_karte.setContentsMargins(24, 22, 24, 22)
+        in_karte.setSpacing(12)
+        bild = QtGui.QLabel()
+        bild.setPixmap(QtGui.QIcon(symbol("spannmittel.svg")).pixmap(42, 42))
+        bild.setAlignment(QtCore.Qt.AlignCenter)
+        in_karte.addWidget(bild)
+        self.leer = QtGui.QLabel(tr("sm.leer"))
+        self.leer.setWordWrap(True)
+        self.leer.setAlignment(QtCore.Qt.AlignCenter)
+        in_karte.addWidget(self.leer)
+        aktionen = QtGui.QHBoxLayout()
+        aktionen.setSpacing(8)
+        aktionen.addStretch(1)
+        k_katalog = knopf(
+            tr("sm.katalog.knopf"), tr("sm.katalog.knopf.tooltip"), self.aus_katalog
+        )
+        k_katalog.setStyleSheet(
+            "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
+            " border: none; border-radius: 5px; padding: 6px 14px; }"
+            "QPushButton:hover { background-color: #1d4ed8; }"
+        )
+        k_neu = QtGui.QPushButton(tr("sm.neu"))
+        k_neu.setToolTip(tr("sm.neu.tooltip"))
+        k_neu.setAutoDefault(False)
+        k_neu.setMenu(self._menue_neu)
+        aktionen.addWidget(k_katalog)
+        aktionen.addWidget(k_neu)
+        aktionen.addStretch(1)
+        in_karte.addLayout(aktionen)
+        zeile = QtGui.QHBoxLayout()
+        zeile.addStretch(1)
+        zeile.addWidget(karte)
+        zeile.addStretch(1)
+        mitte.addLayout(zeile)
+        mitte.addStretch(1)
+        return wrapper
+
     def _zeigen(self):
         """Die Felder und das Bild des gewählten Spannmittels."""
         s = self.gewaehlt
-        self.leer.setVisible(s is None)
+        self._leer_karte.setVisible(s is None)
         self.rahmen.setVisible(s is not None)
         self.knopf_kopieren.setEnabled(s is not None)
         self.knopf_loeschen.setEnabled(s is not None)

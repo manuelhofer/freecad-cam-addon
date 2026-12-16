@@ -33,8 +33,55 @@ from .gui_werkzeuge import WerkzeugDialog, iso_symbol
 from .sprache import tr
 
 FENSTER_GROESSE = (1180, 760)  # Pixel
-NAV_BREITE = 185  # Pixel: die Liste der Bereiche links
+NAV_BREITE = 200  # Pixel: die Liste der Bereiche links
 KOPF_RAND = 12  # Pixel: Luft über und unter einem zweizeiligen Spaltenkopf
+
+
+def _nav_stil():
+    """Ruhige, gut lesbare Seitenleiste links (hell und dunkel, ohne Qt-Default-Schwarz)."""
+    dunkel = farben.dunkel()
+    bg = "rgba(255, 255, 255, 10)" if dunkel else "rgba(0, 0, 0, 7)"
+    rand = "rgba(255, 255, 255, 32)" if dunkel else "rgba(0, 0, 0, 28)"
+    text = "#e2e8f0" if dunkel else "#1e293b"
+    hover = "rgba(255, 255, 255, 24)" if dunkel else "rgba(0, 0, 0, 14)"
+    return (
+        f"QListWidget {{ background-color: {bg}; border: 1px solid {rand};"
+        f" border-radius: 8px; padding: 6px 4px; outline: none; color: {text}; }}"
+        "QListWidget::item { padding: 7px 10px; border-radius: 6px; margin: 1px 2px; }"
+        f"QListWidget::item:hover {{ background-color: {hover}; }}"
+        "QListWidget::item:selected { background-color: #2563eb; color: #ffffff;"
+        " font-weight: bold; }"
+    )
+
+
+def _diag_banner_stil(ok):
+    """Sanft grün/gelb getöntes Status-Banner über der Prüfungs-Tabelle."""
+    if ok:
+        bg = "rgba(138, 226, 52, 26)" if farben.dunkel() else "rgba(46, 125, 50, 22)"
+        rand = "rgba(138, 226, 52, 95)" if farben.dunkel() else "rgba(46, 125, 50, 80)"
+    else:
+        bg = "rgba(242, 201, 76, 28)" if farben.dunkel() else "rgba(185, 119, 14, 22)"
+        rand = "rgba(242, 201, 76, 105)" if farben.dunkel() else "rgba(185, 119, 14, 90)"
+    return (
+        f"QFrame#wsDiagBanner {{ background-color: {bg}; border: 1px solid {rand};"
+        " border-radius: 6px; }"
+    )
+
+
+def _warn_symbol():
+    """Kleines 12×12-Warndreieck für Zeilen der Werkstatt-Prüfung."""
+    pix = QtGui.QPixmap(12, 12)
+    pix.fill(QtCore.Qt.transparent)
+    maler = QtGui.QPainter(pix)
+    maler.setRenderHint(QtGui.QPainter.Antialiasing)
+    maler.setPen(QtCore.Qt.NoPen)
+    maler.setBrush(QtGui.QColor(farben.GELB))
+    dreieck = QtGui.QPolygonF(
+        [QtCore.QPointF(6.0, 1.2), QtCore.QPointF(11.2, 10.6), QtCore.QPointF(0.8, 10.6)]
+    )
+    maler.drawPolygon(dreieck)
+    maler.end()
+    return QtGui.QIcon(pix)
 
 # Die Bereiche in der Reihenfolge der Liste: (Schlüssel, Titel, Bild, Satz über der Seite).
 BEREICHE = (
@@ -154,13 +201,20 @@ class _DiagnoseSeite(QtGui.QWidget):
         super().__init__(eltern)
         self._bei_sprung = bei_sprung
         self.befunde = []  # [(Schlüssel des Bereichs, Satz, Werkzeug/Magazin oder None)]
+        self._warn_icon = _warn_symbol()
         aufbau = QtGui.QVBoxLayout(self)
         aufbau.setContentsMargins(0, 0, 0, 0)
-        aufbau.setSpacing(8)
+        aufbau.setSpacing(10)
         aufbau.addWidget(kopfzeile(tr("ws_hub.diag.titel"), "werkstatt"))
+
+        self._banner = QtGui.QFrame()
+        self._banner.setObjectName("wsDiagBanner")
+        banner_aufbau = QtGui.QHBoxLayout(self._banner)
+        banner_aufbau.setContentsMargins(12, 8, 12, 8)
         self.summe = QtGui.QLabel()
         self.summe.setWordWrap(True)
-        aufbau.addWidget(self.summe)
+        banner_aufbau.addWidget(self.summe, 1)
+        aufbau.addWidget(self._banner)
 
         self.tabelle = QtGui.QTableWidget(0, 2)
         self.tabelle.setHorizontalHeaderLabels(
@@ -170,16 +224,28 @@ class _DiagnoseSeite(QtGui.QWidget):
         self.tabelle.setSelectionMode(QtGui.QAbstractItemView.SingleSelection)
         self.tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
         self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setShowGrid(False)
+        self.tabelle.setIconSize(QtCore.QSize(12, 12))
         self.tabelle.verticalHeader().hide()
+        self.tabelle.verticalHeader().setDefaultSectionSize(30)
         self.tabelle.horizontalHeader().setSectionResizeMode(0, QtGui.QHeaderView.Interactive)
-        self.tabelle.setColumnWidth(0, 130)
+        self.tabelle.setColumnWidth(0, 145)
         self.tabelle.horizontalHeader().setSectionResizeMode(1, QtGui.QHeaderView.Stretch)
         self.tabelle.cellDoubleClicked.connect(lambda zeile, _s: self.springen(zeile))
+        for taste in ("Return", "Enter"):
+            kuerzel = QtGui.QShortcut(QtGui.QKeySequence(taste), self.tabelle)
+            kuerzel.setContext(QtCore.Qt.WidgetShortcut)
+            kuerzel.activated.connect(lambda: self.springen(self.tabelle.currentRow()))
         aufbau.addWidget(self.tabelle, 1)
 
         zeile = QtGui.QHBoxLayout()
         self.knopf_sprung = knopf(
             tr("ws_hub.diag.oeffnen"), "", lambda: self.springen(self.tabelle.currentRow())
+        )
+        self.knopf_sprung.setStyleSheet(
+            "QPushButton:enabled { background-color: #2563eb; color: #ffffff; font-weight: bold;"
+            " border: none; border-radius: 5px; padding: 6px 14px; }"
+            "QPushButton:hover:enabled { background-color: #1d4ed8; }"
         )
         zeile.addWidget(self.knopf_sprung)
         zeile.addStretch()
@@ -191,14 +257,16 @@ class _DiagnoseSeite(QtGui.QWidget):
         titel = {schluessel: text() for schluessel, text, _bild, _satz in BEREICHE}
         self.tabelle.setRowCount(len(self.befunde))
         for zeile, (bereich, satz, _ziel) in enumerate(self.befunde):
-            self.tabelle.setItem(zeile, 0, QtGui.QTableWidgetItem(titel[bereich]))
+            self.tabelle.setItem(zeile, 0, QtGui.QTableWidgetItem(self._warn_icon, titel[bereich]))
             self.tabelle.setItem(zeile, 1, QtGui.QTableWidgetItem(satz))
         if self.befunde:
             self.tabelle.selectRow(0)
-            self.summe.setStyleSheet(f"color: {farben.GELB};")
+            self._banner.setStyleSheet(_diag_banner_stil(ok=False))
+            self.summe.setStyleSheet(f"color: {farben.GELB}; font-weight: bold;")
             self.summe.setText("⚠ " + tr("ws_hub.diag.anzahl", n=len(self.befunde)))
         else:
-            self.summe.setStyleSheet(f"color: {farben.GRUEN};")
+            self._banner.setStyleSheet(_diag_banner_stil(ok=True))
+            self.summe.setStyleSheet(f"color: {farben.GRUEN}; font-weight: bold;")
             self.summe.setText("✓ " + tr("ws_hub.diag.alles_ok"))
         self.knopf_sprung.setEnabled(bool(self.befunde))
 
@@ -281,12 +349,14 @@ class WerkstattDialog(QtGui.QDialog):
         fenster_merken(self, "Werkstatt", FENSTER_GROESSE)
 
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(10)
         mitte = QtGui.QHBoxLayout()
-        mitte.setSpacing(10)
+        mitte.setSpacing(12)
         self.nav = QtGui.QListWidget()
         self.nav.setFixedWidth(NAV_BREITE)
-        self.nav.setIconSize(QtCore.QSize(22, 22))
-        self.nav.setSpacing(3)
+        self.nav.setIconSize(QtCore.QSize(20, 20))
+        self.nav.setSpacing(2)
+        self.nav.setStyleSheet(_nav_stil())
         self.nav.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         for schluessel, titel, bild, satz in BEREICHE:
             eintrag = QtGui.QListWidgetItem(QtGui.QIcon(symbol(bild)), titel())
@@ -299,10 +369,18 @@ class WerkstattDialog(QtGui.QDialog):
         mitte.addWidget(self.stapel, 1)
         aufbau.addLayout(mitte, 1)
 
+        linie = QtGui.QFrame()
+        linie.setFrameShape(QtGui.QFrame.HLine)
+        linie.setFrameShadow(QtGui.QFrame.Plain)
+        linie_farbe = "rgba(255, 255, 255, 30)" if farben.dunkel() else "rgba(0, 0, 0, 26)"
+        linie.setStyleSheet(f"color: {linie_farbe};")
+        aufbau.addWidget(linie)
+
         # Kein eigener „?“-Knopf hier unten: Jede Seite hat ihren oben rechts (die Prüfung den zur
         # Werkstatt) – zwei nebeneinander waren einer zu viel.
         unten = QtGui.QHBoxLayout()
         self.status = QtGui.QLabel()
+        self.status.setStyleSheet(f"color: {farben.GRUEN}; font-weight: bold;")
         unten.addWidget(self.status, 1)
         self.knoepfe = QtGui.QDialogButtonBox(
             QtGui.QDialogButtonBox.Apply | QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
@@ -454,27 +532,39 @@ class WerkstattDialog(QtGui.QDialog):
         self._zaehler_zeigen()
 
     def _zaehler_zeigen(self):
-        """„Werkzeuge (24)“ in der Liste links – aus dem, was schon geladen ist (ein Bereich,
-        der noch nie offen war, bekommt keine Zahl und kostet keinen Dateizugriff); an der
-        Prüfung die Zahl der Hinweise oder „✓“."""
+        """„Werkzeuge (24)“ in der Liste links – aus dem, was schon geladen ist; die Prüfung zählt
+        sofort mit (ohne ihre Seite vorzeitig zu bauen) und zeigt Hinweise oder „✓“."""
         zahl = {}
+        hinweise = None
         if "werkzeuge" in self._seiten:
             bibliothek = self.werkzeuge.bibliothek
             zahl["werkzeuge"] = len(bibliothek.werkzeuge)
             zahl["halter"] = len(bibliothek.halter)
             zahl["magazine"] = len(bibliothek.magazine)
+            maschinen = (
+                self._seiten["maschinen"].eintraege
+                if "maschinen" in self._seiten
+                else msp.laden()
+            )
+            zahl["maschinen"] = len(maschinen)
+            hinweise = (
+                len(self._seiten["diagnose"].befunde)
+                if "diagnose" in self._seiten
+                else len(befunde(bibliothek, maschinen))
+            )
         if "spannmittel" in self._seiten:
             zahl["spannmittel"] = len(self._seiten["spannmittel"].sammlung.spannmittel)
         if "maschinen" in self._seiten:
             zahl["maschinen"] = len(self._seiten["maschinen"].eintraege)
         for zeile, (schluessel, titel, _bild, _satz) in enumerate(BEREICHE):
+            eintrag = self.nav.item(zeile)
             text = titel()
-            if schluessel == "diagnose" and "diagnose" in self._seiten:
-                hinweise = len(self._seiten["diagnose"].befunde)
+            if schluessel == "diagnose" and hinweise is not None:
                 text += f" ({hinweise})" if hinweise else " ✓"
+                eintrag.setForeground(QtGui.QColor(farben.GELB if hinweise else farben.GRUEN))
             elif schluessel in zahl:
                 text += f" ({zahl[schluessel]})"
-            self.nav.item(zeile).setText(text)
+            eintrag.setText(text)
 
     # --- Speichern und Schließen --------------------------------------------------------
 
