@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-41 Bearbeitungs-Assistent: Taschen-Hinweis, Entscheidungsfragen als Karten und ruhigere Flächenliste
+
+- Anlass: Im Bearbeitungs-Assistenten stand in Schritt 2 („Flächen“) die Taschen-Abfrage (`self.tasche_box` mit den drei Entscheidungsknöpfen) ohne Abgrenzung direkt über den allgemeinen Flächen-Knöpfen („Oberseite“, „Alles aus dieser Aufspannung“, „Auswahl leeren“); Entscheidungsfragen wie „Wie soll das Material raus, wo der Fräser ins Volle muss?“ (`_Frage`) saßen ohne Rahmen über der Werkzeug-Karte, und der Flächenliste fehlten wechselnde Zeilenfarben.
+- Geändert: In `camaddon/gui_bearbeitung_beta.py` `_akzent_karte_stil(objektname)` als gemeinsame Hilfsfunktion für blaue Akzentkarten herausgezogen und `self.tasche_box` als `QFrame#bfTascheCard` gerahmt (passend zur blauen Hervorhebung der Tasche im 3D-Modell); in `camaddon/gui_bearbeitung.py` `_Frage.widget` als `QFrame#baFrageCard` mit `karte_stil("baFrageCard")` gerahmt und `setAlternatingRowColors(True)` an `self.flaechen_liste` ergänzt.
+- Akzeptanz: Bearbeitungs-Assistent im hellen und dunklen Theme bis Schritt 2 (Tasche) und Schritt 3 (Eintauchen/Tauchfräsen) öffnen → Taschen-Abfrage klar als blau akzentuierte Karte abgesetzt, Entscheidungsfragen sauber gerahmt und lange Flächenlisten dank wechselnder Zeilenfarben leicht lesbar.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_beta_schritte` im hellen und dunklen Theme (`FreeCAD Dark`) – beide grün, alle Bilder angesehen.
+
 ## P-2026-12-16-40 Bearbeitungs-Assistent: aktive Strategien als Karten mit blauem Akzentrand und Werkzeug-Empfehlungskarte
 
 - Anlass: In den Schritten „Schruppen“, „Löcher“, „Schlichten“ und „Kanten“ des Bearbeitungs-Assistenten (`camaddon/gui_bearbeitung_beta.py`) standen aktive und abgewählte Strategien visuell flach untereinander; auch die Werkzeug-Empfehlung über den Schrupp-Strategien hatte keinen eigenen Kartenrahmen.

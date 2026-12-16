@@ -80,21 +80,26 @@ ALTES_FENSTER = (
 )
 
 
-def _strategie_karte_stil(aktiv):
-    """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien im Bearbeitungs-Assistenten."""
-    if not aktiv:
-        return "QFrame#bfStratCard { background: transparent; border: none; }"
+def _akzent_karte_stil(objektname):
+    """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien und Hinweise."""
     if farben.dunkel():
         return (
-            "QFrame#bfStratCard { background: #262e3a;"
+            f"QFrame#{objektname} {{ background: #262e3a;"
             " border: 1px solid #3c4a5e;"
             " border-left: 3px solid #60a5fa; border-radius: 6px; }"
         )
     return (
-        "QFrame#bfStratCard { background: #f2f6ff;"
+        f"QFrame#{objektname} {{ background: #f2f6ff;"
         " border: 1px solid #c7d7f4;"
         " border-left: 3px solid #2563eb; border-radius: 6px; }"
     )
+
+
+def _strategie_karte_stil(aktiv):
+    """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien im Bearbeitungs-Assistenten."""
+    if not aktiv:
+        return "QFrame#bfStratCard { background: transparent; border: none; }"
+    return _akzent_karte_stil("bfStratCard")
 
 
 def beta_an():
@@ -281,9 +286,12 @@ class BetaPanel(BearbeitungPanel):
         alt = flaechen.layout()
         # Auf der Seite „Flächen“ bleibt die Wahl; die Fragen und Strategien kommen auf ihre
         # Schritte. Darunter der Satz zur Tasche, mit zwei Knöpfen.
-        self.tasche_box = QtGui.QWidget()
+        self.tasche_box = QtGui.QFrame()
+        self.tasche_box.setObjectName("bfTascheCard")
+        self.tasche_box.setStyleSheet(_akzent_karte_stil("bfTascheCard"))
         box = QtGui.QVBoxLayout(self.tasche_box)
-        box.setContentsMargins(0, 0, 0, 0)
+        box.setContentsMargins(10, 8, 10, 8)
+        box.setSpacing(6)
         self.tasche_text = QtGui.QLabel()
         self.tasche_text.setWordWrap(True)
         self.tasche_text.setTextFormat(QtCore.Qt.RichText)

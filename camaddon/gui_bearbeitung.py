@@ -94,7 +94,7 @@ from . import zugang as zg
 from .gui_hilfe import dialog_schliessen, kopfzeile
 from .gui_kollision import GELB
 from .gui_maschine import _EnterBleibtImDialog
-from .gui_teile import ROT, knopf, knopfleiste_beschriften, mit_einheit, ruhiges_mausrad
+from .gui_teile import ROT, karte_stil, knopf, knopfleiste_beschriften, mit_einheit, ruhiges_mausrad
 from .gui_vierachs import (
     GRAU_TEXT,
     GRUEN,
@@ -352,9 +352,12 @@ class _Frage:
     BILD = (48, 36)  # Breite, Höhe der Bilder
 
     def __init__(self, titel, wege, gewaehlt, gewechselt, vorschau, bilder=None):
-        self.widget = QtGui.QWidget()
+        self.widget = QtGui.QFrame()
+        self.widget.setObjectName("baFrageCard")
+        self.widget.setStyleSheet(karte_stil("baFrageCard"))
         aufbau = QtGui.QVBoxLayout(self.widget)
-        aufbau.setContentsMargins(0, 4, 0, 4)
+        aufbau.setContentsMargins(10, 8, 10, 8)
+        aufbau.setSpacing(6)
         kopf = QtGui.QLabel(f"<b>{html.escape(titel)}</b>")
         kopf.setWordWrap(True)
         aufbau.addWidget(kopf)
@@ -8268,6 +8271,7 @@ class BearbeitungPanel:
         self.rohteil_kurz = grautext()
         titel(tr("ba.flaechen"), tr("ba.flaechen.tooltip"))
         self.flaechen_liste = QtGui.QListWidget()
+        self.flaechen_liste.setAlternatingRowColors(True)
         self.flaechen_liste.setToolTip(tr("ba.flaechen.liste.tooltip"))
         self.flaechen_liste.itemDoubleClicked.connect(
             lambda eintrag: self.flaeche_umschalten(eintrag.data(QtCore.Qt.UserRole))
