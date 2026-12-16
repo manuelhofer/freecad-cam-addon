@@ -111,19 +111,35 @@ def satzzeiten(punkte, vorschub, eintauchen=None, eilgang=None, beschleunigung=N
     (hobeln.vorschau, je Nut in einem Nebenrechner)."""
     from . import fahrzeit as fz
 
+    if len(punkte) < 2:
+        return []
     schnell = (eilgang or fz.EILGANG) / 60.0
     a = fz.BESCHLEUNIGUNG if beschleunigung is None else beschleunigung
+    tempi_e = (schnell, schnell, schnell)
+    a_e = (a, a, a)
+    Satz = fz.Satz
+    eilgangzeit = fz.eilgangzeit
+    sqrt = math.sqrt
     saetze = []
-    for von, nach in zip(punkte, punkte[1:], strict=False):
+    append = saetze.append
+    von = punkte[0]
+    for nach in punkte[1:]:
         if nach.eilgang:
-            wege = (nach.x - von.x, nach.y - von.y, nach.z - von.z)
-            fest = fz.eilgangzeit(wege, (schnell, schnell, schnell), (a, a, a))
-            saetze.append(fz.Satz(0.0, schnell, a, fest=fest))
-            continue
-        f = (eintauchen if nach.eintauchen and eintauchen else vorschub) * nach.anteil / 60.0
-        saetze.append(
-            fz.Satz(weg(von, nach), f, a, _richtung(von, nach, True), _richtung(von, nach, False))
-        )
+            fest = eilgangzeit((nach.x - von.x, nach.y - von.y, nach.z - von.z), tempi_e, a_e)
+            append(Satz(0.0, schnell, a, fest=fest))
+        else:
+            f = (eintauchen if nach.eintauchen and eintauchen else vorschub) * nach.anteil / 60.0
+            if nach.bogen is None:
+                dx = nach.x - von.x
+                dy = nach.y - von.y
+                dz = nach.z - von.z
+                r = (dx, dy, dz)
+                append(Satz(sqrt(dx * dx + dy * dy + dz * dz), f, a, r, r))
+            else:
+                append(
+                    Satz(weg(von, nach), f, a, _richtung(von, nach, True), _richtung(von, nach, False))
+                )
+        von = nach
     return fz.zeiten(saetze)
 
 

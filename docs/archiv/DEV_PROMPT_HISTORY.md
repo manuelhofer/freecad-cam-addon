@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-51 Fahrzeit & Satzzeiten: 2× schneller für große Bahnen und NaN-Warnung in 3D-Schlichten behoben
+
+- Anlass: Beim `cProfile` von `tests/test_schlichten3d.py` entfielen über 3 s auf `bahn.satzzeiten()` und `fahrzeit.zeiten()` (374 862 Aufrufe von `fahrzeit.winkel` mit Generator-Ausdrücken/`zip`/`acos`, dreifache Differenzberechnung je geradem G1-Satz); zudem warf `schlichten3d_bahn._ecken` eine `RuntimeWarning: invalid value encountered in cast` bei NaN-Stellen.
+- Geändert: In `camaddon/fahrzeit.py` `Satz` mit `slots=True` versehen, in `winkel()` und `zeiten()` einen 3D-Schnellpfad ohne Generator-Ausdrücke und mit direktem Kosinus-Schwellenvergleich (`cos_ecke ± 1e-9`, an der Grenze exakt `acos`) ergänzt; in `camaddon/bahn.py` (`satzzeiten`) für gerade Sätze `(dx, dy, dz)` einmal berechnet und als gemeinsames Richtungstupel weitergereicht; in `camaddon/schlichten3d_bahn.py` (`_ecken`) `fx`/`fy` vor `.astype(int)` über `np.where(drin, ..., 0.0)` abgesichert.
+- Messung (50 000 3D-Sätze): `bahn.satzzeiten()` **134–141 ms → 68–71 ms (2,0× schneller)**, maximale Abweichung `6,9e-18 s` (1 ULP); keine `RuntimeWarning` mehr in `schlichten3d_bahn._ecken`.
+- Geprüft im Wochen-Build vom 16.12.: `test_fahrzeit`, `test_einrichtblatt`, `test_abfahren`, `test_goldene_bahnen`, `test_testteil` und `test_schlichten3d` – alle sechs grün.
+
 ## P-2026-12-16-50 4-Achs-Rundgewinde: aktive Akzentkarte und schmal-dock-sichere Auswahlfelder
 
 - Anlass: Als letzter ungerahmter Strategieblock im 4-Achs-Assistenten stand „Rundgewinde fräsen“ (`camaddon/gui_rundgewinde.py`) noch direkt ohne Karte über „Rundum schruppen“, und seine drei `QComboBox`-Auswahlfelder (`Kugel`, `Kanten mit`, `Radienfräser`) hatten noch keine schmal-dock-sichere Größenpolitik.

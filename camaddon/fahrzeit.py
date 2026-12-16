@@ -29,7 +29,7 @@ _GLEICH = 1e-12
 GLEICH_WEG = _GLEICH  # so kurz gilt ein Weg als keiner (trapez)
 
 
-@dataclass
+@dataclass(slots=True)
 class Satz:
     """Ein Satz der Bahn: der Weg entlang der Bahn (mm; Rundachsen: Grad), das Tempo (mm/s), die
     Beschleunigung entlang der Bahn (mm/s²), die Richtung am Anfang und am Ende (Einheitsvektor
@@ -65,11 +65,20 @@ def trapez(weg, v_von, v_bis, tempo, a):
 
 def winkel(a, b):
     """Der Winkel zwischen zwei Richtungen (Grad, 0 … 180); 180, wenn eine keine Länge hat."""
-    la = math.sqrt(sum(x * x for x in a))
-    lb = math.sqrt(sum(x * x for x in b))
-    if la <= _GLEICH or lb <= _GLEICH:
-        return 180.0
-    cos = sum(x * y for x, y in zip(a, b, strict=True)) / (la * lb)
+    if len(a) == 3 and len(b) == 3:
+        ax, ay, az = a
+        bx, by, bz = b
+        la = math.sqrt(ax * ax + ay * ay + az * az)
+        lb = math.sqrt(bx * bx + by * by + bz * bz)
+        if la <= _GLEICH or lb <= _GLEICH:
+            return 180.0
+        cos = (ax * bx + ay * by + az * bz) / (la * lb)
+    else:
+        la = math.sqrt(sum(x * x for x in a))
+        lb = math.sqrt(sum(x * x for x in b))
+        if la <= _GLEICH or lb <= _GLEICH:
+            return 180.0
+        cos = sum(x * y for x, y in zip(a, b, strict=True)) / (la * lb)
     return math.degrees(math.acos(min(max(cos, -1.0), 1.0)))
 
 
@@ -79,35 +88,58 @@ def zeiten(saetze, ecke=ECKE):
     n = len(saetze)
     if n == 0:
         return []
+    sqrt = math.sqrt
+    cos_ecke = math.cos(math.radians(ecke))
+    cos_oben = cos_ecke + 1e-9
+    cos_unten = cos_ecke - 1e-9
+    gleich = _GLEICH
     grenze = [0.0] * (n + 1)  # Geschwindigkeit am Anfang von Satz i; grenze[n]: am Ende
+    vorher = saetze[0]
     for i in range(1, n):
-        vorher, jetzt = saetze[i - 1], saetze[i]
+        jetzt = saetze[i]
         if (
-            vorher.fest is not None
-            or jetzt.fest is not None
-            or vorher.richtung_bis is None
-            or jetzt.richtung_von is None
-            or winkel(vorher.richtung_bis, jetzt.richtung_von) >= ecke
+            vorher.fest is None
+            and jetzt.fest is None
+            and (rb := vorher.richtung_bis) is not None
+            and (rv := jetzt.richtung_von) is not None
         ):
-            continue
-        grenze[i] = max(min(vorher.tempo, jetzt.tempo), 0.0)
+            if len(rb) == 3 and len(rv) == 3:
+                ax, ay, az = rb
+                bx, by, bz = rv
+                la = sqrt(ax * ax + ay * ay + az * az)
+                lb = sqrt(bx * bx + by * by + bz * bz)
+                if la > gleich and lb > gleich:
+                    cos = (ax * bx + ay * by + az * bz) / (la * lb)
+                    if cos > cos_oben or (
+                        cos >= cos_unten
+                        and math.degrees(math.acos(min(max(cos, -1.0), 1.0))) < ecke
+                    ):
+                        t = vorher.tempo if vorher.tempo < jetzt.tempo else jetzt.tempo
+                        if t > 0.0:
+                            grenze[i] = t
+            elif winkel(rb, rv) < ecke:
+                t = vorher.tempo if vorher.tempo < jetzt.tempo else jetzt.tempo
+                if t > 0.0:
+                    grenze[i] = t
+        vorher = jetzt
     for i in range(n - 1, -1, -1):  # rückwärts: so schnell, dass der Satz noch bremsen kann
         s = saetze[i]
         if s.fest is None and s.beschleunigung > 0:
-            grenze[i] = min(
-                grenze[i], math.sqrt(grenze[i + 1] ** 2 + 2.0 * s.beschleunigung * s.weg)
-            )
+            v = sqrt(grenze[i + 1] ** 2 + 2.0 * s.beschleunigung * s.weg)
+            if v < grenze[i]:
+                grenze[i] = v
     for i in range(n):  # vorwärts: so schnell, wie der Satz beschleunigen kann
         s = saetze[i]
         if s.fest is None and s.beschleunigung > 0:
-            grenze[i + 1] = min(
-                grenze[i + 1], math.sqrt(grenze[i] ** 2 + 2.0 * s.beschleunigung * s.weg)
-            )
+            v = sqrt(grenze[i] ** 2 + 2.0 * s.beschleunigung * s.weg)
+            if v < grenze[i + 1]:
+                grenze[i + 1] = v
+    trapez_ = trapez
     return [
         (
             s.fest
             if s.fest is not None
-            else trapez(s.weg, grenze[i], grenze[i + 1], s.tempo, s.beschleunigung)
+            else trapez_(s.weg, grenze[i], grenze[i + 1], s.tempo, s.beschleunigung)
         )
         for i, s in enumerate(saetze)
     ]

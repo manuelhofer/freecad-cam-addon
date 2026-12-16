@@ -2467,8 +2467,8 @@ def _ecken(raster, x, y, stufe=None):
     fx = (np.asarray(x, dtype=float) - xs[0]) / sx
     fy = (np.asarray(y, dtype=float) - ys[0]) / sy
     drin = (fx >= 0) & (fy >= 0) & (fx <= len(xs) - 1) & (fy <= len(ys) - 1)
-    i0 = np.clip(np.floor(fx).astype(int), 0, len(xs) - 2)
-    j0 = np.clip(np.floor(fy).astype(int), 0, len(ys) - 2)
+    i0 = np.clip(np.floor(np.where(drin, fx, 0.0)).astype(int), 0, len(xs) - 2)
+    j0 = np.clip(np.floor(np.where(drin, fy, 0.0)).astype(int), 0, len(ys) - 2)
     tx, ty = fx - i0, fy - j0
     ecken = (z[i0, j0], z[i0 + 1, j0], z[i0, j0 + 1], z[i0 + 1, j0 + 1])
     endlich = np.all([np.isfinite(e) for e in ecken], axis=0) & drin
