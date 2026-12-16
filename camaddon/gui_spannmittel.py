@@ -29,6 +29,7 @@ from .gui_teile import (
     bild_hintergrund,
     fenster_merken,
     knopf,
+    knopfleiste_beschriften,
     mit_einheit,
     ruhiges_mausrad,
 )
@@ -130,7 +131,9 @@ class SpannmittelDialog(QtGui.QDialog):
             self.seiten.setTabToolTip(1, tr("sm.auf.kein_job"))
         self.seiten.currentChanged.connect(lambda _i: self._aufspannung_zeigen())
         aufbau.addWidget(self.seiten, 1)
-        knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
+        knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
+        )
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(knoepfe)
@@ -173,9 +176,10 @@ class SpannmittelDialog(QtGui.QDialog):
         self.knopf_kopieren = knopf(tr("sm.kopieren"), tr("sm.kopieren.tooltip"), self.kopieren)
         self.knopf_loeschen = knopf(tr("sm.loeschen"), tr("sm.loeschen.tooltip"), self.loeschen)
         for k in (self.knopf_neu, self.knopf_katalog, self.knopf_kopieren, self.knopf_loeschen):
+            k.setStyleSheet("QPushButton { min-width: 0px; padding: 4px 8px; }")
             zeile.addWidget(k)
         links.addLayout(zeile)
-        teilung.addLayout(links, 2)
+        teilung.addLayout(links, 3)
 
         rechts = QtGui.QVBoxLayout()
         self._leer_karte = self._baue_leer_karte()
@@ -183,16 +187,21 @@ class SpannmittelDialog(QtGui.QDialog):
         self.rahmen = QtGui.QWidget()
         innen = QtGui.QHBoxLayout(self.rahmen)
         innen.setContentsMargins(0, 0, 0, 0)
+        innen.setSpacing(10)
         # Die Felder rollen, wenn die Quelle lang ist – sonst drückte sie die Felder zusammen.
         rolle = QtGui.QScrollArea()
         rolle.setWidgetResizable(True)
         rolle.setFrameShape(QtGui.QFrame.NoFrame)
         rolle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         spalte = QtGui.QWidget()
+        spalte.setMinimumWidth(0)
         felder = QtGui.QVBoxLayout(spalte)
-        felder.setContentsMargins(0, 0, 4, 0)
+        # Rechter Rand lässt Platz für den Rollbalken, damit kein Feld rechts abgeschnitten wird.
+        felder.setContentsMargins(2, 2, 16, 4)
+        felder.setSpacing(8)
         rolle.setWidget(spalte)
         gitter = QtGui.QFormLayout()
+        gitter.setFieldGrowthPolicy(QtGui.QFormLayout.ExpandingFieldsGrow)
         self.feld_name = QtGui.QLineEdit()
         self.feld_hersteller = QtGui.QLineEdit()
         self.feld_bezeichnung = QtGui.QLineEdit()
@@ -206,11 +215,14 @@ class SpannmittelDialog(QtGui.QDialog):
             (self.feld_artikel, "artikel"),
             (self.feld_link, "link"),
         ):
+            feld.setMinimumWidth(0)
             feld.textEdited.connect(lambda text, e=eigenschaft: self._text_geaendert(e, text))
         knopf_link = knopf(tr("sm.link.oeffnen"), tr("sm.link.tooltip"), self.link_oeffnen)
+        knopf_link.setStyleSheet("QPushButton { min-width: 0px; padding: 3px 10px; }")
         zeile_link = QtGui.QWidget()
         link_aufbau = QtGui.QHBoxLayout(zeile_link)
         link_aufbau.setContentsMargins(0, 0, 0, 0)
+        link_aufbau.setSpacing(6)
         link_aufbau.addWidget(self.feld_link, 1)
         link_aufbau.addWidget(knopf_link)
         self.art_text = QtGui.QLabel()
@@ -224,20 +236,22 @@ class SpannmittelDialog(QtGui.QDialog):
         masse = QtGui.QLabel(f"<b>{tr('sm.masse')}</b>")
         felder.addWidget(masse)
         self.gitter_masse = QtGui.QFormLayout()
+        self.gitter_masse.setFieldGrowthPolicy(QtGui.QFormLayout.ExpandingFieldsGrow)
         felder.addLayout(self.gitter_masse)
         self._massfelder = {}
         self.quelle = QtGui.QLabel()
         self.quelle.setWordWrap(True)
+        self.quelle.setMinimumWidth(0)
         self.quelle.setStyleSheet(f"color: {GRAU.name()};")
         self.quelle.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         felder.addWidget(self.quelle)
         felder.addStretch()
-        innen.addWidget(rolle, 3)
+        innen.addWidget(rolle, 4)
         self.bild = SpannmittelBild()
         self.bild.setToolTip(tr("sm.bild.tooltip"))
-        innen.addWidget(self.bild, 2)
+        innen.addWidget(self.bild, 3)
         rechts.addWidget(self.rahmen, 1)
-        teilung.addLayout(rechts, 5)
+        teilung.addLayout(rechts, 7)
         return seite
 
     def _fuellen(self, auswahl=None):

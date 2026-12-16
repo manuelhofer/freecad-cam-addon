@@ -16,7 +16,7 @@ from . import maschine as m
 from . import maschinenspeicher as ms
 from . import symbol
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, ROT, fenster_merken, knopf
+from .gui_teile import GRAU, ROT, fenster_merken, knopf, knopfleiste_beschriften
 from .sprache import tr
 
 FENSTER_GROESSE = (760, 380)
@@ -148,7 +148,7 @@ class MaschinenDialog(QtGui.QDialog):
         ):
             knoepfe.addWidget(k)
         knoepfe.addStretch()
-        schliessen = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close)
+        schliessen = knopfleiste_beschriften(QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close))
         schliessen.rejected.connect(self.reject)
         knoepfe.addWidget(schliessen)
         aufbau.addLayout(knoepfe)

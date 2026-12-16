@@ -27,6 +27,7 @@ from .gui_teile import (
     bild_hintergrund,
     fenster_merken,
     knopf,
+    knopfleiste_beschriften,
     mit_einheit,
     ruhiges_mausrad,
 )
@@ -93,8 +94,8 @@ class HalterDialog(QtGui.QDialog):
         self.ok_hinweis.setWordWrap(True)
         self.ok_hinweis.setStyleSheet(f"color: {GRAU.name()};")
         aufbau.addWidget(self.ok_hinweis)
-        self.knoepfe = QtGui.QDialogButtonBox(
-            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+        self.knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
         )
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)
@@ -173,6 +174,7 @@ class HalterDialog(QtGui.QDialog):
             self.knopf_kopieren,
             self.knopf_loeschen,
         ):
+            element.setStyleSheet("QPushButton { min-width: 0px; padding: 4px 8px; }")
             zeile.addWidget(element)
         aufbau.addLayout(zeile)
         return aufbau

@@ -56,6 +56,23 @@ def knopf(text, tooltip, aktion):
     return k
 
 
+def knopfleiste_beschriften(leiste):
+    """Beschriftet OK / Anwenden / Abbrechen / Schließen einer QDialogButtonBox in der Sprache
+    des Addons – sonst nimmt Qt die Sprache von FreeCAD („Cancel“ / „Close“ unter deutschen
+    Feldern)."""
+    box = QtGui.QDialogButtonBox
+    for welcher, schluessel in (
+        (box.Ok, "ws_hub.knopf.ok"),
+        (box.Apply, "ws_hub.knopf.anwenden"),
+        (box.Cancel, "ws_hub.knopf.abbrechen"),
+        (box.Close, "weiter.schliessen"),
+    ):
+        k = leiste.button(welcher)
+        if k is not None:
+            k.setText(tr(schluessel))
+    return leiste
+
+
 def mit_einheit(feld, einheit):
     """Feld mit der Einheit rechts daneben; `zeile.einheit` ist die Beschriftung der Einheit
     (für den Wechsel zwischen mm und inch)."""

@@ -30,6 +30,7 @@ from .gui_teile import (
     fenster_merken,
     hinweiszeile,
     knopf,
+    knopfleiste_beschriften,
     kurze_liste,
     mit_einheit,
     ruhiges_mausrad,
@@ -636,8 +637,12 @@ class WerkzeugDialog(QtGui.QDialog):
         return feld
 
     def _knoepfe(self):
-        self.knoepfe = QtGui.QDialogButtonBox(
-            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Apply | QtGui.QDialogButtonBox.Cancel
+        self.knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(
+                QtGui.QDialogButtonBox.Ok
+                | QtGui.QDialogButtonBox.Apply
+                | QtGui.QDialogButtonBox.Cancel
+            )
         )
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)

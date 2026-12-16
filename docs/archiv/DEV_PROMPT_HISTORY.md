@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-07 Spannmittel: kein Abschneiden im Formular; einheitliche Dialogknöpfe (OK / Abbrechen / Schließen)
+
+- Anlass: Im Fenster „Spannmittel“ (`gui_spannmittel.py`) drückten die vier breiten Knöpfe links das mittlere Formular so eng zusammen, dass der Rollbalken die rechte Hälfte der Felder, alle „mm“-Einheiten und die Quellenangabe abschnitt; zudem zeigten die Einzelfenster (Spannmittel, Halter, Maschinen, Werkzeugverwaltung) englische Qt-Knöpfe („Cancel“ / „Close“) unter deutschen Feldern.
+- Geändert: Gemeinsamer Helfer `knopfleiste_beschriften()` in `gui_teile.py` (beschriftet `OK`, `Anwenden`, `Abbrechen`, `Schließen` in der Sprache des Addons) – eingesetzt in `gui_spannmittel.py`, `gui_halter.py`, `gui_maschinen.py`, `gui_werkzeuge.py`; in `gui_spannmittel.py` und `gui_halter.py` kompakte Knöpfe unter der Liste (`min-width: 0px`), in `gui_spannmittel.py` besseres Breitenverhältnis (`3:7`), rechter Abstand gegen den Rollbalken (`16 px`) und `ExpandingFieldsGrow`.
+- Akzeptanz: Spannmittel mit einem Katalog-Zentrischspanner öffnen → alle Felder, „Öffnen“, alle „mm“-Einheiten und die Quelle sind vollständig ohne Abschneiden lesbar; unten steht „OK“ und „Abbrechen“ in der gewählten Sprache (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_spannmittel` und `szenario_halter` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-06 Zeichenflächen im dunklen Theme und Spaltenbreite der Werkzeugverwaltung
 
 - Anlass: Im dunklen Theme (`FreeCAD Dark`) malten alle fünf selbst gezeichneten Bilder (`WerkzeugBild`, `EingriffBild`, `HalterBild`, `SpannmittelBild`, `WinkelBild`) einen blendenweißen Kasten (`QPalette.Base` bleibt in FreeCAD Dark auf Weiß), und im Eingriffs- sowie Winkelbild waren Pfeile und Achsen auf dunklem Grund kaum lesbar; außerdem war in der Werkzeugverwaltung (`gui_werkzeuge.py`) Spalte 1 so schmal, dass das Feld „Bestellen“ nur ~35 px breit blieb.
