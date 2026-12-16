@@ -1436,6 +1436,7 @@ class PruefPanel:
             warum = f'<a href="abschnitt:hinweise">{tr("rw.urteil.warum")}</a>'
             text = f"{tr('rw.spannung.rein', operationen=namen)} – {warum}"
             _zeige_urteil(self.urteil_spannung, text, ROT)
+            self._spannung_farbe = ROT
         elif e.gespannt > 0:
             gespannt = rw.weg_text(e.gespannt)
             if e.stange:  # die N-Eck-Stange (W-018)
@@ -1445,6 +1446,10 @@ class PruefPanel:
             else:
                 frei = tr("rw.spannung.frei", gespannt=gespannt)
             _zeige_urteil(self.urteil_spannung, frei, GRUEN)
+            self._spannung_farbe = GRUEN
+        else:
+            self._spannung_farbe = None
+        self._urteil_karte_faerben()
         for widget in (self.urteil_spannung, self._beschriftung[self.urteil_spannung]):
             widget.setVisible(e.gespannt > 0)
         self._reitstock_zeigen()
@@ -1480,15 +1485,33 @@ class PruefPanel:
         js.uebernimm(self.job().Document, veraltet, tr("rw.schnittwerte.schritt"))
         self.pruefe()
 
+    def _urteil_karte_faerben(self):
+        """Färbt die Urteilskarte rot, sobald Achsen, Kollision ODER Spannung einen Fehler
+        melden – grün nur, wenn die Achsen passen und weder Kollision noch Spannung anschlagen."""
+        farben_ = (
+            getattr(self, "_urteil_farbe", None),
+            getattr(self, "_kollision_farbe", None),
+            getattr(self, "_spannung_farbe", None),
+        )
+        if ROT in farben_:
+            ton = "rot"
+        elif getattr(self, "_urteil_farbe", None) == GRUEN:
+            ton = "gruen"
+        else:
+            ton = "neutral"
+        self._urteil_karte.setStyleSheet(_karten_stil("rwUrteilCard", ton))
+
     def _urteil(self, text, farbe):
         _zeige_urteil(self.urteil, text, farbe)
-        ton = "gruen" if farbe == GRUEN else ("rot" if farbe == ROT else "neutral")
-        self._urteil_karte.setStyleSheet(_karten_stil("rwUrteilCard", ton))
+        self._urteil_farbe = farbe
+        self._urteil_karte_faerben()
 
     def _kollision_gemeldet(self, text, farbe, fett):
         """Das Urteil der Kollision, oben im Fenster – und ihre Berührungen für den Abspieler
         (er hält dort an; „Zur nächsten Kollision“)."""
         _zeige_urteil(self.urteil_kollision, text, farbe, fett)
+        self._kollision_farbe = farbe
+        self._urteil_karte_faerben()
         ergebnis = self.kollision.ergebnis if hasattr(self, "kollision") else None
         self.abspieler.kollisionen_setzen(ergebnis.befunde if ergebnis is not None else [])
 

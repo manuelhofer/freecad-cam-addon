@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-53 Auf der Maschine prüfen: Urteilskarte wird bei Kollision oder Spannungs-Treffer unmissverständlich rot
+
+- Anlass: Im Screenshot von `szenario_kollision` fiel ein Sicherheits-Manko auf: Die Urteilskarte oben in „Auf der Maschine prüfen“ (`camaddon/gui_reichweite.py`) färbte sich bisher nur nach dem Achsgrenzen-Urteil – meldete die Kollisionsprüfung „Es stößt etwas an“ oder fuhr ein Werkzeug in die Spannung, blieb der gesamte Kartenrahmen trotzdem grün.
+- Geändert: In `camaddon/gui_reichweite.py` `_urteil_karte_faerben()` ergänzt, das Achsen- (`_urteil_farbe`), Kollisions- (`_kollision_farbe`) und Spannungs-Urteil (`_spannung_farbe`) gemeinsam auswertet: Sobald eines der drei `ROT` meldet, färbt sich die Urteilskarte samt 3-px-Akzentrand unmissverständlich rot; grün erscheint nur, wenn die Achsen passen und weder Kollision noch Spannung anschlagen.
+- Akzeptanz: „Auf der Maschine prüfen“ mit einer erkannten Kollision im hellen und dunklen Theme öffnen → die Urteilskarte leuchtet sofort rot mit rotem Akzentrand.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_kollision` im hellen und dunklen Theme (`FreeCAD Dark`) – beide grün, Bilder angesehen.
+
 ## P-2026-12-16-52 Raum-Material schaftschnitt(): kein Abriss mehr bei fast liegender Werkzeugachse (Pivot-Wahl)
 
 - Anlass: Bekannter offener Fehler aus `docs/STATUS_SNAPSHOT.md` (`raum_material.schaftschnitt`): Bei fast waagerechter Werkzeugachse (z. B. `hz = 1e-6` bis `1e-12`, wie an einer Horizontalspindel oder 90°-Schwenkebene mit numerischer Restneigung) teilte die Stirnflächen-Prüfung durch das winzige `hz`, was durch Auslöschung in `r @ r` den gesamten Zylinderschnitt verlor (Abweichung bis `∞` / `3 mm`).
