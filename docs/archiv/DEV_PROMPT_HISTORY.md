@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-20 4-Achs-Assistent: Kartenstruktur, Primärknöpfe, schmale Auswahlen und deutsches Abbrechen
+
+- Anlass: Im 4-Achs-Assistenten (`camaddon/gui_vierachs.py`) standen in der FreeCAD-Knopfleiste noch englisches „Cancel“, die Hauptknöpfe „Weiter“ und „Anlegen“/„Übernehmen“ waren schlicht grau statt klar hervorgehoben, lange Auswahlen (Maschine, Rundachse, Fräser) konnten das Aufgabenfenster verbreitern und alle Eingaben sowie Strategien in Schritt 1 und Schritt 2 liefen ungerahmt in einer langen Liste untereinander.
+- Geändert: In `camaddon/gui_vierachs.py` FreeCAD-Knopfleiste über `knopfleiste_beschriften()` lokalisiert („Abbrechen“); in Schritt 1 die Rohteil- und Maschinenfelder als gerundete Karte (`vaRohteilCard`) mit ruhiger Anleitung und blauem Hauptknopf „Weiter“ gestaltet; in Schritt 2 Werkstoff/Flächen (`vaKopfCard`), jede Strategie (`vaSchruppenCard`, `vaSchlichtenCard`, `vaPlanCard`, `vaEntgratenCard`) sowie „Abstände“ (`vaAbstaendeCard`) als eigenständige gerundete Karten strukturiert, wechselnde Zeilenfarben in der Flächenliste ergänzt, blauen Hauptknopf „Anlegen“/„Übernehmen“ gesetzt sowie `form.setMinimumWidth(0)` und schmale, mitwachsende Auswahlen (`AdjustToMinimumContentsLengthWithIcon`) eingeführt.
+- Akzeptanz: 4-Achs-Assistent (Schritt 1 und Schritt 2, offen und eingeklappt) im hellen und dunklen Theme öffnen → klare Kartenstruktur, gut lesbare Hierarchie, blauer Hauptknopf, kein Abschneiden im schmalen Aufgabenfenster und lokalisiertes „Abbrechen“.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_vierachs_rohteil` (hell & `FreeCAD Dark`), `szenario_vierachs_schruppen` (hell & `FreeCAD Dark`) und `szenario_vierachs_eingeklappt` (`FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-19 3D-Schruppen: Kontur-Stufen ohne unnoetiges Abheben und Strategie-Auswahl
 
 - Anlass: Manuel (2026-12-16) am Beispielteil `beispiele/testteil schräge.FCStd`: „ich versteh nicht bei dem teil warum das schruppen so komplex rechnet .. oder fährt .. das kann doch ganz normal wie das schlichten auch die kontur des bauteils abfahren ohne einmal wirklich abheben zu müssen ... und dann einfach nur die höhe verändern also einfach nur gröbere stufen fahren“. Bisher erzeugte „3D-Schruppen“ dort 0 Hauptlagen + 19–20 feine Zwischenlagen mit 22–24 Abhebern, 778–919 Sätzen und 4,21–4,58 min Fahrzeit.

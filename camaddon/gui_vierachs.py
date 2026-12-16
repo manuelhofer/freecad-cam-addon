@@ -89,7 +89,15 @@ from . import vierachs_vorschau as vv
 from . import werkzeuge as wz
 from .gui_hilfe import dialog_schliessen, kopfzeile
 from .gui_maschine import _EnterBleibtImDialog
-from .gui_teile import ROT, knopf, mit_einheit, ruhiges_mausrad
+from .gui_teile import (
+    ROT,
+    karte_stil,
+    knopf,
+    knopfleiste_beschriften,
+    mit_einheit,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import (
     Zahlenpruefer,
     dezimal,
@@ -1163,6 +1171,7 @@ class VierachsPanel:
         CAM macht es ebenso (Path.Op.Gui.Base.TaskPanel).
         """
         self._knoepfe = knoepfe
+        knopfleiste_beschriften(knoepfe)
         with contextlib.suppress(Exception):  # links neben den Knöpfen: das Rad (gui_rechnet)
             knoepfe.layout().insertWidget(0, self._rechnet.rad())
         self._knoepfe_beschriften()
@@ -1355,11 +1364,13 @@ class VierachsPanel:
 
     def _baue(self):
         form = QtGui.QWidget()
+        form.setMinimumWidth(0)
         form.setWindowTitle(tr("va.titel"))
         form.setWindowIcon(QtGui.QIcon(symbol("vierachs.svg")))
         self._enter_filter = _EnterBleibtImDialog(form)  # Enter schließt den Dialog nicht
         form.installEventFilter(self._enter_filter)
         aussen = QtGui.QVBoxLayout(form)
+        aussen.setSpacing(8)
         kopf = kopfzeile(tr("va.kopf"), "vierachs")
         self._kopf_text = kopf.findChild(QtGui.QLabel)
         aussen.addWidget(kopf)
@@ -1370,10 +1381,12 @@ class VierachsPanel:
         rohteil = QtGui.QWidget()
         aufbau = QtGui.QVBoxLayout(rohteil)
         aufbau.setContentsMargins(0, 0, 0, 0)
+        aufbau.setSpacing(8)
         self.seiten.addWidget(rohteil)
         self.seiten.addWidget(self._baue_bearbeitung())
         self.anleitung = QtGui.QLabel(tr("va.anleitung"))
         self.anleitung.setWordWrap(True)
+        self.anleitung.setStyleSheet(f"color: {GRAU_TEXT};")
         aufbau.addWidget(self.anleitung)
         # Ein Teil aus einem STL: statt einer Fläche eine seiner Achsen längs der Stange (Manuel,
         # 2026-10-11: „X, Y oder Z zur Wahl – beides ja“).
@@ -1393,9 +1406,19 @@ class VierachsPanel:
         self.teilachsen.hide()
         aufbau.addWidget(self.teilachsen)
 
-        self.felder = QtGui.QWidget()
+        def _combo_schmal(wahl):
+            wahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            wahl.setMinimumContentsLength(10)
+            wahl.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
+            return wahl
+
+        self.felder = QtGui.QFrame()
+        self.felder.setObjectName("vaRohteilCard")
+        self.felder.setStyleSheet(karte_stil("vaRohteilCard"))
         raster = QtGui.QGridLayout(self.felder)
-        raster.setContentsMargins(0, 0, 0, 0)
+        raster.setContentsMargins(10, 10, 10, 10)
+        raster.setVerticalSpacing(6)
+        raster.setHorizontalSpacing(8)
         zeile = 0
 
         def beschriftung(text, tooltip=""):
@@ -1419,7 +1442,7 @@ class VierachsPanel:
 
         # Maschine zuerst (Manuel, 2026-09-29: „vll sollte man als erstes die abfrage machen
         # ‚hey was hast du für ne maschine‘“): Sie gibt die Rundachse vor (V2a, V3f).
-        self.wahl_maschine = QtGui.QComboBox()
+        self.wahl_maschine = _combo_schmal(QtGui.QComboBox())
         self.wahl_maschine.setToolTip(tr("va.maschine.tooltip"))
         raster.addWidget(beschriftung(tr("va.maschine"), tr("va.maschine.tooltip")), zeile, 0)
         raster.addWidget(self.wahl_maschine, zeile, 1, 1, 2)
@@ -1431,7 +1454,7 @@ class VierachsPanel:
         # Welches Magazin der Maschine gilt – verschiedene Standard-Beladungen (Manuel,
         # 2026-10-18: „das man von der maschine das magazin auswählen kann welches man haben
         # will“); die Fräserlisten in Schritt 2 sind seine Plätze (magazin.je_platz).
-        self.wahl_magazin = QtGui.QComboBox()
+        self.wahl_magazin = _combo_schmal(QtGui.QComboBox())
         self.wahl_magazin.setToolTip(tr("mg.wahl.tooltip"))
         self.magazin_beschriftung = beschriftung(tr("mg.wahl"), tr("mg.wahl.tooltip"))
         raster.addWidget(self.magazin_beschriftung, zeile, 0)
@@ -1440,7 +1463,7 @@ class VierachsPanel:
         self.wahl_magazin.currentIndexChanged.connect(
             lambda _i: None if self._fuellt else self._magazin_gewaehlt()
         )
-        self.wahl_achse = QtGui.QComboBox()
+        self.wahl_achse = _combo_schmal(QtGui.QComboBox())
         self.wahl_achse.setToolTip(tr("va.rundachse.tooltip"))
         raster.addWidget(beschriftung(tr("va.rundachse"), tr("va.rundachse.tooltip")), zeile, 0)
         raster.addWidget(self.wahl_achse, zeile, 1, 1, 2)
@@ -1527,6 +1550,7 @@ class VierachsPanel:
         # Unten rechts „Weiter“ wie im Assistenten „Bearbeitung“ (Manuel, 2026-10-03: „wenn ein
         # Zurück steht, bitte auch ein Anlegen unten rechts, wo das Weiter stand“).
         self.knopf_weiter = knopf(tr("va.weiter"), tr("va.weiter.tooltip"), self.accept)
+        self.knopf_weiter.setStyleSheet(primaer_knopf_stil())
         zeile = QtGui.QHBoxLayout()
         zeile.addStretch()
         zeile.addWidget(self.knopf_weiter)
@@ -1540,6 +1564,23 @@ class VierachsPanel:
         seite = QtGui.QWidget()
         aufbau = QtGui.QVBoxLayout(seite)
         aufbau.setContentsMargins(0, 0, 0, 0)
+        aufbau.setSpacing(8)
+
+        def _combo_schmal(wahl):
+            wahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            wahl.setMinimumContentsLength(10)
+            wahl.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
+            return wahl
+
+        def _karte(objektname):
+            rahmen = QtGui.QFrame()
+            rahmen.setObjectName(objektname)
+            rahmen.setStyleSheet(karte_stil(objektname))
+            innen = QtGui.QVBoxLayout(rahmen)
+            innen.setContentsMargins(10, 8, 10, 8)
+            innen.setSpacing(5)
+            aufbau.addWidget(rahmen)
+            return innen
 
         def zahlenfeld(felder, name, text, tooltip, reihen, einheit=None):
             eingabe = QtGui.QLineEdit()
@@ -1573,6 +1614,8 @@ class VierachsPanel:
             )
             felder[name].setPlaceholderText(zahl_zeigen(rundum))
 
+        ziel = aufbau
+
         def haken(text, tooltip, umgeschaltet, an=False):
             kasten = QtGui.QCheckBox(text)
             # Vor dem Verbinden: Die Felder, die `umgeschaltet` schaltet, gibt es noch nicht.
@@ -1582,14 +1625,14 @@ class VierachsPanel:
             schrift.setBold(True)
             kasten.setFont(schrift)
             kasten.toggled.connect(umgeschaltet)
-            aufbau.addWidget(kasten)
+            ziel.addWidget(kasten)
             return kasten
 
         def grau(text=""):
             etikett = self._grau()
             etikett.setText(text)
             etikett.setWordWrap(True)
-            aufbau.addWidget(etikett)
+            ziel.addWidget(etikett)
             return etikett
 
         def erklaerung(kasten, text):
@@ -1598,7 +1641,7 @@ class VierachsPanel:
             etikett = _Erklaerung(kasten, text)
             etikett.setStyleSheet(f"color: {GRAU_TEXT};")
             etikett.setWordWrap(True)
-            aufbau.addWidget(etikett)
+            ziel.addWidget(etikett)
             return etikett
 
         self._klappknoepfe = []
@@ -1608,7 +1651,7 @@ class VierachsPanel:
             Zeile, der Knopf klappt die Felder auf. Mit dem Haken „alle Werte offen“ in den
             Einstellungen wie früher: die Felder offen."""
             if werte_offen():
-                aufbau.addWidget(felder)
+                ziel.addWidget(felder)
                 return
             zeile = QtGui.QWidget()
             reihe = QtGui.QHBoxLayout(zeile)
@@ -1635,8 +1678,8 @@ class VierachsPanel:
                 taste.setArrowType(QtCore.Qt.DownArrow if offen else QtCore.Qt.RightArrow)
 
             taste.toggled.connect(klappen)
-            aufbau.addWidget(zeile)
-            aufbau.addWidget(huelle)
+            ziel.addWidget(zeile)
+            ziel.addWidget(huelle)
             _Mitgehen(felder, zeile)
             self._klappknoepfe.append(taste)
 
@@ -1654,12 +1697,13 @@ class VierachsPanel:
             etikett.setStyleSheet(f"color: {GELB};")
             etikett.linkActivated.connect(self._werkzeug_oeffnen)
             etikett.hide()
-            aufbau.addWidget(etikett)
+            ziel.addWidget(etikett)
             return etikett
 
-        # Werkstoff und Werkzeugverwaltung gelten für beide Bearbeitungen.
+        # Werkstoff, Werkzeugverwaltung und Flächen in einer gemeinsamen Kopf-Karte.
+        ziel = _karte("vaKopfCard")
         oben = _Reihen()
-        self.wahl_werkstoff = QtGui.QComboBox()
+        self.wahl_werkstoff = _combo_schmal(QtGui.QComboBox())
         self.wahl_werkstoff.currentIndexChanged.connect(lambda _i: self._werkstoff_gewaehlt())
         oben.reihe(tr("va.werkstoff"), tr("va.werkstoff.tooltip"), self.wahl_werkstoff)
         zeile = QtGui.QWidget()
@@ -1674,7 +1718,7 @@ class VierachsPanel:
         )
         knoepfe.addStretch()
         oben.ganz(zeile)
-        aufbau.addWidget(oben.widget)
+        ziel.addWidget(oben.widget)
 
         # --- Flächen (V4) ---
         self.flaechen_titel = QtGui.QLabel(tr("va.flaechen"))
@@ -1682,14 +1726,15 @@ class VierachsPanel:
         schrift = self.flaechen_titel.font()
         schrift.setBold(True)
         self.flaechen_titel.setFont(schrift)
-        aufbau.addWidget(self.flaechen_titel)
+        ziel.addWidget(self.flaechen_titel)
         self.flaechen_liste = QtGui.QListWidget()
+        self.flaechen_liste.setAlternatingRowColors(True)
         self.flaechen_liste.setToolTip(tr("va.flaechen.liste.tooltip"))
         self.flaechen_liste.itemDoubleClicked.connect(
             lambda eintrag: self.flaeche_umschalten(eintrag.data(QtCore.Qt.UserRole))
         )
         self.flaechen_liste.hide()  # erst, wenn eine Fläche gewählt ist
-        aufbau.addWidget(self.flaechen_liste)
+        ziel.addWidget(self.flaechen_liste)
         self.flaechen_text = grau(tr("va.flaechen.rundum"))
         zeile = QtGui.QWidget()
         knoepfe = QtGui.QHBoxLayout(zeile)
@@ -1705,12 +1750,14 @@ class VierachsPanel:
         knoepfe.addWidget(self.knopf_alle_flaechen)
         knoepfe.addWidget(self.knopf_flaechen_leeren)
         knoepfe.addStretch()
-        aufbau.addWidget(zeile)
+        ziel.addWidget(zeile)
 
         # --- Rundgewinde (W-043): von selbst angeboten, wenn das Teil eines hat ---
+        ziel = aufbau
         self.rundgewinde = grg.Block(self, aufbau, haken, grau, gelb, klappbar, _Reihen)
 
         # --- Rundum schruppen ---
+        ziel = _karte("vaSchruppenCard")
         self.mit_schruppen = haken(
             tr("va.schruppen"), tr("va.schruppen.tooltip"), self._schruppen_umgeschaltet, an=True
         )
@@ -1721,9 +1768,9 @@ class VierachsPanel:
         self.hinweis_aendern.setWordWrap(True)
         self.hinweis_aendern.setStyleSheet(f"color: {ROT};")
         self.hinweis_aendern.hide()
-        aufbau.addWidget(self.hinweis_aendern)
+        ziel.addWidget(self.hinweis_aendern)
         schruppen = _Reihen()
-        self.wahl_fraeser = QtGui.QComboBox()
+        self.wahl_fraeser = _combo_schmal(QtGui.QComboBox())
         self.wahl_fraeser.currentIndexChanged.connect(lambda _i: self._fraeser_gewaehlt())
         schruppen.reihe(tr("va.fraeser"), tr("va.fraeser.tooltip"), self.wahl_fraeser)
         # Welche Fräser axial stecken und darum nicht in den Listen stehen (_axial_zeigen).
@@ -1733,7 +1780,7 @@ class VierachsPanel:
         self.axial_hinweis.linkActivated.connect(self._werkzeug_oeffnen)
         self.axial_hinweis.hide()
         schruppen.ganz(self.axial_hinweis)
-        self.wahl_einsatz = QtGui.QComboBox()
+        self.wahl_einsatz = _combo_schmal(QtGui.QComboBox())
         self.wahl_einsatz.currentIndexChanged.connect(lambda _i: self._einsatz_gewaehlt())
         schruppen.reihe(tr("va.einsatz"), tr("va.einsatz.tooltip"), self.wahl_einsatz)
         self.schnittwerte = self._grau()
@@ -1802,6 +1849,7 @@ class VierachsPanel:
         self.lage_schruppen = gelb()  # der Fräser säße auf der Maschine nicht radial
 
         # --- Rundum schlichten (V5d) ---
+        ziel = _karte("vaSchlichtenCard")
         self.mit_schlichten = haken(
             tr("va.schlichten"), tr("va.schlichten.tooltip"), self._schlichten_umgeschaltet
         )
@@ -1813,14 +1861,14 @@ class VierachsPanel:
         self.schlichten_messstopp = QtGui.QCheckBox(tr("va.messstopp"))
         self.schlichten_messstopp.setToolTip(tr("va.messstopp.tooltip"))
         schlichten.ganz(self.schlichten_messstopp)
-        self.wahl_schlichtfraeser = QtGui.QComboBox()
+        self.wahl_schlichtfraeser = _combo_schmal(QtGui.QComboBox())
         self.wahl_schlichtfraeser.currentIndexChanged.connect(
             lambda _i: self._schlichtfraeser_gewaehlt()
         )
         schlichten.reihe(
             tr("va.fraeser"), tr("va.schlichtfraeser.tooltip"), self.wahl_schlichtfraeser
         )
-        self.wahl_schlichteinsatz = QtGui.QComboBox()
+        self.wahl_schlichteinsatz = _combo_schmal(QtGui.QComboBox())
         self.wahl_schlichteinsatz.currentIndexChanged.connect(
             lambda _i: self._schlichteinsatz_gewaehlt()
         )
@@ -1872,7 +1920,7 @@ class VierachsPanel:
         )
         # Das Muster (V4c): Spirale oder Linien längs – vorgeschlagen nach den Flächen, der
         # Grund steht grau darunter (W-006 E5: Vorschlag mit Grund, änderbar).
-        self.wahl_muster = QtGui.QComboBox()
+        self.wahl_muster = _combo_schmal(QtGui.QComboBox())
         for muster, text in (
             (vb.SPIRALE, tr("va.muster.spirale")),
             (vb.LINIEN, tr("va.muster.linien")),
@@ -1929,7 +1977,7 @@ class VierachsPanel:
         self.vorschlichten.setToolTip(tr("va.vorschlichten.tooltip"))
         self.vorschlichten.toggled.connect(self._vorschlichten_umgeschaltet)
         self.vorschlichten.hide()
-        aufbau.addWidget(self.vorschlichten)
+        ziel.addWidget(self.vorschlichten)
         self.ergebnis_vorschlichten = grau()
         self.ergebnis_vorschlichten.hide()
         self.halter_schlichten = gelb()
@@ -1938,14 +1986,15 @@ class VierachsPanel:
         self.schlichtfelder.setVisible(False)
 
         # --- Plan indexiert (V4c) ---
+        ziel = _karte("vaPlanCard")
         self.mit_plan = haken(tr("va.plan"), tr("va.plan.tooltip"), self._plan_umgeschaltet)
         self.erklaerung_plan = erklaerung(self.mit_plan, tr("va.plan.text"))
         self.plan_grund = grau()  # der Vorschlag mit Grund – oder warum es nicht geht
         plan = _Reihen()
-        self.wahl_planfraeser = QtGui.QComboBox()
+        self.wahl_planfraeser = _combo_schmal(QtGui.QComboBox())
         self.wahl_planfraeser.currentIndexChanged.connect(lambda _i: self._planfraeser_gewaehlt())
         plan.reihe(tr("va.fraeser"), tr("va.planfraeser.tooltip"), self.wahl_planfraeser)
-        self.wahl_planeinsatz = QtGui.QComboBox()
+        self.wahl_planeinsatz = _combo_schmal(QtGui.QComboBox())
         self.wahl_planeinsatz.currentIndexChanged.connect(lambda _i: self._planeinsatz_gewaehlt())
         plan.reihe(tr("va.einsatz"), tr("va.planeinsatz.tooltip"), self.wahl_planeinsatz)
         self.schnittwerte_plan = self._grau()
@@ -1973,7 +2022,7 @@ class VierachsPanel:
         )
         # Der Weg über der Fläche (P-2026-10-12-146; Manuel, 2026-10-12: „außenrum ist alles frei
         # … so dass er D's fährt“): Zeilen hin und her oder Stiche von der offenen Seite.
-        self.wahl_plan_weg = QtGui.QComboBox()
+        self.wahl_plan_weg = _combo_schmal(QtGui.QComboBox())
         for weg, text in (
             (vp.WEG_ZEILEN, tr("va.plan.weg.zeilen")),
             (vp.WEG_STICHE_GLEICHLAUF, tr("va.plan.weg.stiche_gleichlauf")),
@@ -2023,6 +2072,7 @@ class VierachsPanel:
         self.mit_plan.setEnabled(False)  # bis eine ebene Fläche längs der Stange gewählt ist
 
         # --- Rundum entgraten (V4d) ---
+        ziel = _karte("vaEntgratenCard")
         self.mit_entgraten = haken(
             tr("va.entgraten"), tr("va.entgraten.tooltip"), self._entgraten_umgeschaltet
         )
@@ -2030,12 +2080,12 @@ class VierachsPanel:
         self.entgrat_grund = grau()  # der Vorschlag mit Grund – oder warum es nicht geht
         self.entgrat_grund.linkActivated.connect(self._werkzeug_oeffnen)
         entgraten = _Reihen()
-        self.wahl_entgratfraeser = QtGui.QComboBox()
+        self.wahl_entgratfraeser = _combo_schmal(QtGui.QComboBox())
         self.wahl_entgratfraeser.currentIndexChanged.connect(
             lambda _i: self._entgratfraeser_gewaehlt()
         )
         entgraten.reihe(tr("va.fraeser"), tr("va.entgratfraeser.tooltip"), self.wahl_entgratfraeser)
-        self.wahl_entgrateinsatz = QtGui.QComboBox()
+        self.wahl_entgrateinsatz = _combo_schmal(QtGui.QComboBox())
         self.wahl_entgrateinsatz.currentIndexChanged.connect(
             lambda _i: self._entgrateinsatz_gewaehlt()
         )
@@ -2077,13 +2127,13 @@ class VierachsPanel:
         self.mit_entgraten.setEnabled(False)  # bis es Außenkanten und einen Fräser dafür gibt
 
         # --- Abstände für alle ---
-        aufbau.addSpacing(6)
+        ziel = _karte("vaAbstaendeCard")
         self.abstaende_titel = QtGui.QLabel(tr("va.abstaende"))
         self.abstaende_titel.setToolTip(tr("va.abstaende.tooltip"))
         schrift = self.abstaende_titel.font()
         schrift.setBold(True)
         self.abstaende_titel.setFont(schrift)
-        aufbau.addWidget(self.abstaende_titel)
+        ziel.addWidget(self.abstaende_titel)
         abstaende = _Reihen()
         for feld, text, tooltip in (
             ("ueberlauf", tr("va.ueberlauf"), tr("va.ueberlauf.tooltip")),
@@ -2092,7 +2142,7 @@ class VierachsPanel:
         ):
             zahlenfeld(self.felder_schruppen, feld, text, tooltip, abstaende)
         self.abstandsfelder = abstaende.widget
-        aufbau.addWidget(self.abstandsfelder)
+        ziel.addWidget(self.abstandsfelder)
         # Die Beschriftungen aller Blöcke gleich breit: die Felder stehen untereinander.
         bloecke = (oben, self.rundgewinde.reihen, schruppen, schlichten, plan, entgraten, abstaende)
         breite = max(r.breite_beschriftung() for r in bloecke)
@@ -2101,6 +2151,7 @@ class VierachsPanel:
 
         self.ausspannen = grau()  # wie weit die Stange aus dem Futter ragen muss
         self.radius_hinweis = grau(tr("va.radius"))
+        ziel = aufbau
         self.hinweis_bearbeitung = QtGui.QLabel()
         self.hinweis_bearbeitung.setWordWrap(True)
         self.hinweis_bearbeitung.setStyleSheet(f"color: {ROT};")
@@ -2116,6 +2167,7 @@ class VierachsPanel:
         )
         # Rechts daneben „Anlegen“ (beim Ändern „Übernehmen“) – dasselbe wie OK oben.
         self.knopf_fertig = knopf(tr("va.anlegen"), tr("va.anlegen.tooltip"), self.accept)
+        self.knopf_fertig.setStyleSheet(primaer_knopf_stil())
         zeile = QtGui.QHBoxLayout()
         zeile.addWidget(self.knopf_zurueck)
         zeile.addStretch()
