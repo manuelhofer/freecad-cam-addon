@@ -3804,6 +3804,8 @@
     "kt.keine": "Keine anhaken",
     "kt.keine.tooltip": "Nimmt alle Haken weg – auch die, die die Suche gerade verbirgt.",
     "kt.uebernehmen": "Übernehmen",
+    "kt.gewaehlt": "{n} gewählt",
+    "kt.nichts_gewaehlt": "Noch nichts angehakt",
     "kt.nichts": "Noch nichts angehakt – Haken an die Größen setzen, die übernommen werden sollen.",
     "kt.reihe": "{hersteller} · {titel} ({anzahl})",
     "kt.sm.backen": "Backen {wert}",

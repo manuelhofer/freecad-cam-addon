@@ -1576,10 +1576,13 @@ class KisteDialog(QtGui.QDialog):
         self.baum.setHeaderHidden(True)
         self.baum.setIndentation(16)
         self.baum.setAlternatingRowColors(True)
+        self.baum.setUniformRowHeights(True)
         self.baum.itemExpanded.connect(self._groessen_fuellen)
+        self.baum.itemChanged.connect(lambda *_a: self._auswahl_aktualisieren())
         self._reihen = []  # die Zeilen der Reihen, in der Reihenfolge der Anzeige
         self._nach_kennung = {}  # Kennung → Reihe
         self.bericht = None  # die letzte Prüfung von „Aus Datei einlesen …“ (für die Szenarien)
+        self.auswahl_info = QtGui.QLabel()
         self.fuellen()
         aufbau.addWidget(self.baum, 1)
         unten = QtGui.QHBoxLayout()
@@ -1594,6 +1597,8 @@ class KisteDialog(QtGui.QDialog):
         for k in (self.knopf_einlesen, self.knopf_vorlage):
             k.setStyleSheet(kompakt)
             unten.addWidget(k)
+        unten.addSpacing(8)
+        unten.addWidget(self.auswahl_info)
         unten.addStretch()
         knoepfe = knopfleiste_beschriften(
             QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
@@ -1630,40 +1635,65 @@ class KisteDialog(QtGui.QDialog):
         finally:
             QtGui.QApplication.restoreOverrideCursor()
         self._nach_kennung = {r.kennung: r for r in reihen}
-        for art in wz.ARTEN:
-            der_art = [r for r in reihen if r.art == art]
-            if not der_art:
-                continue
-            anzahl = sum(r.anzahl for r in der_art)
-            gruppe = QtGui.QTreeWidgetItem([f"{wz.art_text(art)} ({anzahl})"])
-            gruppe.setIcon(0, art_symbol(art))
-            gruppe.setFlags(haken)
-            schrift = gruppe.font(0)
-            schrift.setBold(True)
-            gruppe.setFont(0, schrift)
-            self.baum.addTopLevelItem(gruppe)
-            for reihe in der_art:
-                zeile = QtGui.QTreeWidgetItem(
-                    [
-                        tr(
-                            "wv.kiste.reihe",
-                            hersteller=reihe.hersteller or tr("wv.kiste.beispiel"),
-                            titel=reihe.titel,
-                            anzahl=reihe.anzahl,
-                        )
-                    ]
-                )
-                zeile.setData(0, QtCore.Qt.UserRole, reihe.kennung)
-                zeile.setToolTip(0, reihe.quelle)
-                zeile.setFlags(haken)
-                zeile.setCheckState(0, QtCore.Qt.Unchecked)
-                # Die Größen erst beim Aufklappen (_groessen_fuellen) – zwölftausend auf einmal
-                # hielten das Fenster an.
-                zeile.setChildIndicatorPolicy(QtGui.QTreeWidgetItem.ShowIndicator)
-                gruppe.addChild(zeile)
-                self._reihen.append(zeile)
-            gruppe.setExpanded(True)
+        self.baum.blockSignals(True)
+        try:
+            for art in wz.ARTEN:
+                der_art = [r for r in reihen if r.art == art]
+                if not der_art:
+                    continue
+                anzahl = sum(r.anzahl for r in der_art)
+                gruppe = QtGui.QTreeWidgetItem([f"{wz.art_text(art)} ({anzahl})"])
+                gruppe.setIcon(0, art_symbol(art))
+                gruppe.setFlags(haken)
+                schrift = gruppe.font(0)
+                schrift.setBold(True)
+                gruppe.setFont(0, schrift)
+                self.baum.addTopLevelItem(gruppe)
+                for reihe in der_art:
+                    zeile = QtGui.QTreeWidgetItem(
+                        [
+                            tr(
+                                "wv.kiste.reihe",
+                                hersteller=reihe.hersteller or tr("wv.kiste.beispiel"),
+                                titel=reihe.titel,
+                                anzahl=reihe.anzahl,
+                            )
+                        ]
+                    )
+                    zeile.setData(0, QtCore.Qt.UserRole, reihe.kennung)
+                    zeile.setToolTip(0, reihe.quelle)
+                    zeile.setFlags(haken)
+                    zeile.setCheckState(0, QtCore.Qt.Unchecked)
+                    # Die Größen erst beim Aufklappen (_groessen_fuellen) – zwölftausend auf einmal
+                    # hielten das Fenster an.
+                    zeile.setChildIndicatorPolicy(QtGui.QTreeWidgetItem.ShowIndicator)
+                    gruppe.addChild(zeile)
+                    self._reihen.append(zeile)
+                gruppe.setExpanded(True)
+        finally:
+            self.baum.blockSignals(False)
         self.filtern()
+        self._auswahl_aktualisieren()
+
+    def _auswahl_aktualisieren(self):
+        n = 0
+        for zeile in self._reihen:
+            kinder = zeile.childCount()
+            if not kinder:
+                if zeile.checkState(0) == QtCore.Qt.Checked:
+                    reihe = self._nach_kennung.get(zeile.data(0, QtCore.Qt.UserRole))
+                    n += reihe.anzahl if reihe is not None else 1
+            else:
+                n += sum(
+                    1 for i in range(kinder) if zeile.child(i).checkState(0) == QtCore.Qt.Checked
+                )
+        if n:
+            akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
+            self.auswahl_info.setText(tr("kt.gewaehlt", n=n))
+            self.auswahl_info.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+        else:
+            self.auswahl_info.setText(tr("kt.nichts_gewaehlt"))
+            self.auswahl_info.setStyleSheet(f"color: {farben.GRAU};")
 
     def _nachsehen(self):
         """Ist die Werkzeugkiste vorbereitet, den Baum füllen – sonst gleich wieder nachsehen."""
@@ -1683,14 +1713,18 @@ class KisteDialog(QtGui.QDialog):
             return
         zustand = zeile.checkState(0)
         haken = QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable
-        for nummer, werkzeug in enumerate(wk.werkzeuge(reihe, mit_werten=False)):
-            groesse = QtGui.QTreeWidgetItem([dezimal(wz.zeile_ohne_nummer(werkzeug))])
-            groesse.setData(0, QtCore.Qt.UserRole, (reihe.kennung, nummer))
-            groesse.setFlags(haken)
-            groesse.setCheckState(
-                0, QtCore.Qt.Checked if zustand == QtCore.Qt.Checked else QtCore.Qt.Unchecked
-            )
-            zeile.addChild(groesse)
+        self.baum.blockSignals(True)
+        try:
+            for nummer, werkzeug in enumerate(wk.werkzeuge(reihe, mit_werten=False)):
+                groesse = QtGui.QTreeWidgetItem([dezimal(wz.zeile_ohne_nummer(werkzeug))])
+                groesse.setData(0, QtCore.Qt.UserRole, (reihe.kennung, nummer))
+                groesse.setFlags(haken)
+                groesse.setCheckState(
+                    0, QtCore.Qt.Checked if zustand == QtCore.Qt.Checked else QtCore.Qt.Unchecked
+                )
+                zeile.addChild(groesse)
+        finally:
+            self.baum.blockSignals(False)
 
     def filtern(self, _text=None):
         """Nur die Reihen, deren Hersteller, Marke oder Titel jedes Wort der Suche enthält."""
@@ -1785,8 +1819,13 @@ class KisteDialog(QtGui.QDialog):
     def alle_setzen(self, an):
         """„Alle anhaken“ / „Alle abhaken“."""
         zustand = QtCore.Qt.Checked if an else QtCore.Qt.Unchecked
-        for i in range(self.baum.topLevelItemCount()):
-            self.baum.topLevelItem(i).setCheckState(0, zustand)
+        self.baum.blockSignals(True)
+        try:
+            for i in range(self.baum.topLevelItemCount()):
+                self.baum.topLevelItem(i).setCheckState(0, zustand)
+        finally:
+            self.baum.blockSignals(False)
+        self._auswahl_aktualisieren()
 
     def gewaehlt(self):
         """Was angehakt ist: je Reihe ihre Kennung, wenn alle Größen angehakt sind, sonst

@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-37 Hersteller-Kataloge: Live-Auswahlzähler und flüssiges Scrollen bei tausenden Einträgen
+
+- Anlass: In den großen Katalogfenstern für Spannmittel, Halter (`camaddon/gui_katalog.py`, `KatalogDialog`) und Werkzeuge (`camaddon/gui_werkzeuge.py`, `KisteDialog`) war beim Durchsuchen und Anhaken über mehrere Gruppen und Suchfilter hinweg nicht sichtbar, wie viele Größen insgesamt angehakt sind; zudem fehlte `setUniformRowHeights(True)` für flüssiges Scrollen bei über 1700 Halter- bzw. 45 000 Werkzeug-Einträgen.
+- Geändert: In `camaddon/gui_katalog.py` und `camaddon/gui_werkzeuge.py` `setUniformRowHeights(True)` am Baum sowie eine Live-Auswahlanzeige (`self.auswahl_info`: „Noch nichts angehakt“ in `farben.GRAU` bzw. „{n} gewählt“ in fettem Akzentblau, auch über aktive Suchfilter und noch zugeklappte Werkzeugreihen hinweg) ergänzt; Signalblockierung beim Befüllen/Leeren verhindert unnötige Zwischenberechnungen. Neue Schlüssel `kt.gewaehlt` und `kt.nichts_gewaehlt` in `translations/de.json` und `translations/en.json` ergänzt.
+- Akzeptanz: Hersteller-Katalog für Werkzeuge, Halter oder Spannmittel im hellen und dunklen Theme öffnen, Einträge anhaken und filtern → die Fußzeile zeigt jederzeit exakt, wie viele Einträge gewählt sind; flüssiges Scrollen.
+- Geprüft im Wochen-Build vom 16.12.: `tests/test_sprache.py`, `szenario_spannmittel` (hell & `FreeCAD Dark`), `szenario_kataloge` (hell & `FreeCAD Dark`) und `szenario_werkzeugkiste` (`FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-36 3D-Kontur-Schruppen Automatik auch für Torusfräser (Teile-Neigung über Rust-Kern)
 
 - Anlass: Im Automatik-Modus des 3D-Kontur-Schruppens (`camaddon/schruppen3d_bahn.py`) wurde die Flächenneigung bisher aus der werkzeugabhängigen Hüllfläche `feld.roh` ermittelt. Bei Torusfräsern (z. B. Ø 10 R2 am `beispiele/testteil schräge.FCStd`) verrundete der Eckradius die Kanten der Hüllfläche, sodass der Anteil zwischen 10° und 42° fälschlich auf `0,423` stieg (statt `0,276` am Teil) und die Automatik auf das alte Räumen mit 96 Abhebevorgängen (7,11 min) zurückfiel statt 2 sauberer Konturstufen (5,55 min).

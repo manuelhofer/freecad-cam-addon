@@ -6,6 +6,7 @@ Suche über Hersteller, Reihe und Größe. Der Tooltip einer Reihe sagt, woher d
 
 from PySide import QtCore, QtGui
 
+from . import farben
 from .gui_teile import karte_stil, knopf, knopfleiste_beschriften, primaer_knopf_stil
 from .sprache import tr
 
@@ -65,8 +66,12 @@ class KatalogDialog(QtGui.QDialog):
         self.baum.setHeaderHidden(True)
         self.baum.setIndentation(16)
         self.baum.setAlternatingRowColors(True)
+        self.baum.setUniformRowHeights(True)
+        self.baum.itemChanged.connect(lambda *_a: self._auswahl_aktualisieren())
         aufbau.addWidget(self.baum, 1)
         unten = QtGui.QHBoxLayout()
+        self.auswahl_info = QtGui.QLabel()
+        unten.addWidget(self.auswahl_info)
         unten.addStretch()
         knoepfe = knopfleiste_beschriften(
             QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
@@ -84,61 +89,79 @@ class KatalogDialog(QtGui.QDialog):
     def fuellen(self):
         """Der Baum aus den Reihen, die zur Suche passen; die Haken bleiben."""
         self._merken()
-        self.baum.clear()
-        self._reihen = []
-        worte = self.suche.text().lower().split()
-        flags = (
-            QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsAutoTristate
-        )
-        for schluessel, titel in self._gruppen:
-            der_gruppe = []
-            for reihe in self._alle:
-                if self._gruppe_von(reihe) != schluessel:
-                    continue
-                groessen = [
-                    (n, g)
-                    for n, g in enumerate(reihe.groessen)
-                    if all(
-                        w in f"{reihe.hersteller} {reihe.titel} {g['name']} {g['artikel']}".lower()
-                        for w in worte
-                    )
-                ]
-                if groessen:
-                    der_gruppe.append((reihe, groessen))
-            if not der_gruppe:
-                continue
-            anzahl = sum(len(g) for _r, g in der_gruppe)
-            gruppe = QtGui.QTreeWidgetItem([f"{titel} ({anzahl})"])
-            gruppe.setFlags(flags)
-            schrift = gruppe.font(0)
-            schrift.setBold(True)
-            gruppe.setFont(0, schrift)
-            self.baum.addTopLevelItem(gruppe)
-            for reihe, groessen in der_gruppe:
-                zeile = QtGui.QTreeWidgetItem(
-                    [
-                        tr(
-                            "kt.reihe",
-                            hersteller=reihe.hersteller,
-                            titel=reihe.titel,
-                            anzahl=len(groessen),
+        self.baum.blockSignals(True)
+        try:
+            self.baum.clear()
+            self._reihen = []
+            worte = self.suche.text().lower().split()
+            flags = (
+                QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsAutoTristate
+            )
+            for schluessel, titel in self._gruppen:
+                der_gruppe = []
+                for reihe in self._alle:
+                    if self._gruppe_von(reihe) != schluessel:
+                        continue
+                    groessen = [
+                        (n, g)
+                        for n, g in enumerate(reihe.groessen)
+                        if all(
+                            w in f"{reihe.hersteller} {reihe.titel} {g['name']} {g['artikel']}".lower()
+                            for w in worte
                         )
                     ]
-                )
-                zeile.setData(0, QtCore.Qt.UserRole, reihe.kennung)
-                zeile.setToolTip(0, reihe.quelle)
-                zeile.setFlags(flags)
-                gruppe.addChild(zeile)
-                self._reihen.append(zeile)
-                for nummer, groesse in groessen:
-                    eintrag = QtGui.QTreeWidgetItem([self._groesse_text(reihe, groesse)])
-                    eintrag.setData(0, QtCore.Qt.UserRole, (reihe.kennung, nummer))
-                    eintrag.setToolTip(0, reihe.quelle)
-                    eintrag.setFlags(flags)
-                    angehakt = self._haken.get((reihe.kennung, nummer), False)
-                    eintrag.setCheckState(0, QtCore.Qt.Checked if angehakt else QtCore.Qt.Unchecked)
-                    zeile.addChild(eintrag)
-            gruppe.setExpanded(bool(worte) or len(self._gruppen) == 1)
+                    if groessen:
+                        der_gruppe.append((reihe, groessen))
+                if not der_gruppe:
+                    continue
+                anzahl = sum(len(g) for _r, g in der_gruppe)
+                gruppe = QtGui.QTreeWidgetItem([f"{titel} ({anzahl})"])
+                gruppe.setFlags(flags)
+                schrift = gruppe.font(0)
+                schrift.setBold(True)
+                gruppe.setFont(0, schrift)
+                self.baum.addTopLevelItem(gruppe)
+                for reihe, groessen in der_gruppe:
+                    zeile = QtGui.QTreeWidgetItem(
+                        [
+                            tr(
+                                "kt.reihe",
+                                hersteller=reihe.hersteller,
+                                titel=reihe.titel,
+                                anzahl=len(groessen),
+                            )
+                        ]
+                    )
+                    zeile.setData(0, QtCore.Qt.UserRole, reihe.kennung)
+                    zeile.setToolTip(0, reihe.quelle)
+                    zeile.setFlags(flags)
+                    gruppe.addChild(zeile)
+                    self._reihen.append(zeile)
+                    for nummer, groesse in groessen:
+                        eintrag = QtGui.QTreeWidgetItem([self._groesse_text(reihe, groesse)])
+                        eintrag.setData(0, QtCore.Qt.UserRole, (reihe.kennung, nummer))
+                        eintrag.setToolTip(0, reihe.quelle)
+                        eintrag.setFlags(flags)
+                        angehakt = self._haken.get((reihe.kennung, nummer), False)
+                        eintrag.setCheckState(
+                            0, QtCore.Qt.Checked if angehakt else QtCore.Qt.Unchecked
+                        )
+                        zeile.addChild(eintrag)
+                gruppe.setExpanded(bool(worte) or len(self._gruppen) == 1)
+        finally:
+            self.baum.blockSignals(False)
+        self._auswahl_aktualisieren()
+
+    def _auswahl_aktualisieren(self):
+        self._merken()
+        n = sum(1 for an in self._haken.values() if an)
+        if n:
+            akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
+            self.auswahl_info.setText(tr("kt.gewaehlt", n=n))
+            self.auswahl_info.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+        else:
+            self.auswahl_info.setText(tr("kt.nichts_gewaehlt"))
+            self.auswahl_info.setStyleSheet(f"color: {farben.GRAU};")
 
     def _merken(self):
         for zeile in self._reihen:
@@ -154,8 +177,13 @@ class KatalogDialog(QtGui.QDialog):
     def keine(self):
         """„Keine anhaken“: alle Haken weg, auch die, die die Suche verbirgt."""
         self._haken.clear()
-        for i in range(self.baum.topLevelItemCount()):
-            self.baum.topLevelItem(i).setCheckState(0, QtCore.Qt.Unchecked)
+        self.baum.blockSignals(True)
+        try:
+            for i in range(self.baum.topLevelItemCount()):
+                self.baum.topLevelItem(i).setCheckState(0, QtCore.Qt.Unchecked)
+        finally:
+            self.baum.blockSignals(False)
+        self._auswahl_aktualisieren()
 
     def gewaehlt(self):
         """[(Kennung, Nummer)] – alles Angehakte, auch was die Suche gerade verbirgt."""

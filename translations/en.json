@@ -3804,6 +3804,8 @@
     "kt.keine": "Untick all",
     "kt.keine.tooltip": "Removes all ticks – including those the search currently hides.",
     "kt.uebernehmen": "Take over",
+    "kt.gewaehlt": "{n} selected",
+    "kt.nichts_gewaehlt": "Nothing ticked yet",
     "kt.nichts": "Nothing ticked yet – tick the sizes to take over.",
     "kt.reihe": "{hersteller} · {titel} ({anzahl})",
     "kt.sm.backen": "jaws {wert}",
