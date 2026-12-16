@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-17 Neue Maschine, Maschine verfahren & Maschine bearbeiten: Karten, Primärknopf und deutsches Abbrechen
+
+- Anlass: Im Dialog „Neue Maschine“ (`gui_neue_maschine.py`) lagen Bauart-Beschreibung und Maßfelder ungerahmt untereinander, der Hauptknopf „Maschine bauen“ hob sich nicht ab und „Cancel“ war englisch; in den Aufgabenfenstern „Maschine verfahren“ (`gui_verfahren.py`) und „Maschine bearbeiten“ (`gui_maschine.py`) fehlte `modifyStandardButtons` („Cancel“ auf Englisch), und die Achsenregler standen ungerahmt.
+- Geändert: In `gui_neue_maschine.py` wechselnde Zeilenfarben in der Bauart-Liste, gerundete Karten für Beschreibung (`nmInfoCard`) und Maße (`nmMasseCard`), blauer Hauptknopf „Maschine bauen“ und lokalisiertes „Abbrechen“; in `gui_verfahren.py` gerundete Achsen-Karte (`vfAchsenCard`), ruhige graue Erklärung und `modifyStandardButtons` mit `knopfleiste_beschriften()`; in `gui_maschine.py` ebenfalls `modifyStandardButtons` mit `knopfleiste_beschriften()`.
+- Akzeptanz: „Neue Maschine …“, „Maschine verfahren“ und „Maschine bearbeiten“ im hellen und dunklen Theme öffnen → klare Kartenstruktur, blauer „Maschine bauen“-Knopf und „OK“ / „Abbrechen“ in der Sprache des Addons.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_neue_maschine` und `szenario_verfahren` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-16 Werkstoffe & Werkstoff bearbeiten: ruhige Tabelle, Detailkarte, Such-Löschknopf und Dialogknöpfe
 
 - Anlass: Im Werkstoff-Fenster (`gui_werkstoffe.py`) fehlte am Suchfeld der Löschknopf, die Tabelle zeigte dichte Gitterlinien ohne wechselnde Zeilenfarben, die Werkstoffangaben standen ungerahmt darunter, Aktionen und „Close“ stapelten sich in zwei Zeilen auf Englisch, und im Bearbeiten-Dialog stand „Cancel“ auf Englisch.

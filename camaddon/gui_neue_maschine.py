@@ -21,7 +21,14 @@ from PySide import QtCore, QtGui
 
 from . import beispielmaschine, einheiten, symbol
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, hinweiszeile, ruhiges_mausrad
+from .gui_teile import (
+    GRAU,
+    hinweiszeile,
+    karte_stil,
+    knopfleiste_beschriften,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import zahlenformat
 from .sprache import tr
 
@@ -79,6 +86,8 @@ class NeueMaschineDialog(QtGui.QDialog):
         text.setWordWrap(True)
         text.setToolTip(lang)
         self.liste = QtGui.QListWidget()
+        self.liste.setAlternatingRowColors(True)
+        self.liste.setSpacing(2)
         # Je Bauart ein kleines Bild (resources/icons/bauart_<art>.svg): Woran man seine Maschine
         # erkennt, sieht man schneller, als man es liest (Zeigen statt sagen, Arbeitsregeln 8).
         self.liste.setIconSize(QtCore.QSize(40, 40))
@@ -91,33 +100,51 @@ class NeueMaschineDialog(QtGui.QDialog):
             self.liste.addItem(eintrag)
         # So hoch, dass alle Bauarten ohne Rollbalken hineinpassen.
         self.liste.setFixedHeight(
-            self.liste.sizeHintForRow(0) * self.liste.count() + 2 * self.liste.frameWidth() + 4
+            (self.liste.sizeHintForRow(0) + 4) * self.liste.count()
+            + 2 * self.liste.frameWidth()
+            + 8
         )
+        info_karte = QtGui.QFrame()
+        info_karte.setObjectName("nmInfoCard")
+        info_karte.setStyleSheet(karte_stil("nmInfoCard"))
+        info_aufbau = QtGui.QVBoxLayout(info_karte)
+        info_aufbau.setContentsMargins(12, 8, 12, 8)
         self.beschreibung = QtGui.QLabel()
         self.beschreibung.setWordWrap(True)
         self.beschreibung.setMinimumHeight(3 * self.fontMetrics().lineSpacing())
         self.beschreibung.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
+        info_aufbau.addWidget(self.beschreibung)
         self.masse_bereich = self._baue_masse()
         self.fest = QtGui.QLabel(tr("neu.masse.fest"))
         self.fest.setWordWrap(True)
+        self.fest.setStyleSheet(f"color: {GRAU.name()};")
+        masse_karte = QtGui.QFrame()
+        masse_karte.setObjectName("nmMasseCard")
+        masse_karte.setStyleSheet(karte_stil("nmMasseCard"))
+        masse_aufbau = QtGui.QVBoxLayout(masse_karte)
+        masse_aufbau.setContentsMargins(12, 9, 12, 9)
+        masse_aufbau.setSpacing(6)
+        masse_aufbau.addWidget(kopfzeile(tr("neu.masse"), "neue_maschine"))
+        masse_aufbau.addWidget(self.masse_bereich)
+        masse_aufbau.addWidget(self.fest)
         self.fehler = hinweiszeile()
         self.fehler.hide()
-        self.knoepfe = QtGui.QDialogButtonBox(
-            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+        self.knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
         )
-        self.knoepfe.button(QtGui.QDialogButtonBox.Ok).setText(tr("neu.bauen"))
+        ok_knopf = self.knoepfe.button(QtGui.QDialogButtonBox.Ok)
+        ok_knopf.setText(tr("neu.bauen"))
+        ok_knopf.setStyleSheet(primaer_knopf_stil())
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)
         self.liste.currentItemChanged.connect(self._gewechselt)
         self.liste.itemDoubleClicked.connect(lambda _eintrag: self.accept())
 
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(8)
         # Nie kleiner als der Inhalt: Sonst quetschte Qt die Zeilen der Drehmaschine übereinander.
         aufbau.setSizeConstraint(QtGui.QLayout.SetMinimumSize)
-        for widget in (text, self.liste, self.beschreibung):
-            aufbau.addWidget(widget)
-        aufbau.addWidget(kopfzeile(tr("neu.masse"), "neue_maschine"))
-        for widget in (self.masse_bereich, self.fest, self.fehler):
+        for widget in (text, self.liste, info_karte, masse_karte, self.fehler):
             aufbau.addWidget(widget)
         # Hat die Bauart weniger Felder, bleibt der Platz über den Knöpfen – nicht als Lücke
         # über „Maße“.

@@ -38,7 +38,7 @@ from . import maschine as m
 from .gui_bericht import BerichtFenster
 from .gui_details import DetailKasten
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, ruhiges_mausrad
+from .gui_teile import GRAU, knopfleiste_beschriften, ruhiges_mausrad
 from .gui_verteilhilfe import VerteilDialog
 from .gui_zahlen import (
     Zahlenpruefer,
@@ -203,6 +203,9 @@ class MaschinenPanel:
 
     def getStandardButtons(self):
         return QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+
+    def modifyStandardButtons(self, knoepfe):
+        knopfleiste_beschriften(knoepfe)
 
     def accept(self):
         self._vor_dem_schliessen()

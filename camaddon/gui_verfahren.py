@@ -25,7 +25,15 @@ from . import maschine as m
 from . import verfahren as vf
 from .gui_hilfe import einleitung, kopfzeile
 from .gui_maschine import beispiel_waehlen, gewaehlte_assembly
-from .gui_teile import GRAU, RuhigerRegler, fett, hinweiszeile, ruhiges_mausrad
+from .gui_teile import (
+    GRAU,
+    RuhigerRegler,
+    fett,
+    hinweiszeile,
+    karte_stil,
+    knopfleiste_beschriften,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import zahlenformat
 from .kette import LINEAR
 from .sprache import tr
@@ -141,6 +149,9 @@ class VerfahrPanel:
     def getStandardButtons(self):
         return QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
 
+    def modifyStandardButtons(self, knoepfe):
+        knopfleiste_beschriften(knoepfe)
+
     def accept(self):
         VerfahrPanel.offen = None
         self.doc.commitTransaction()
@@ -166,16 +177,22 @@ class VerfahrPanel:
         form.setWindowTitle(tr("vf.titel"))
         form.setWindowIcon(QtGui.QIcon(symbol("verfahren.svg")))
         aufbau = QtGui.QVBoxLayout(form)
+        aufbau.setSpacing(8)
         aufbau.addWidget(kopfzeile(tr("vf.titel"), "verfahren"))
         erklaerung = einleitung(tr("vf.erklaerung"))
         erklaerung.setWordWrap(True)
+        erklaerung.setStyleSheet(f"color: {GRAU.name()};")
         aufbau.addWidget(erklaerung)
         if self.programm is not None:
             aufbau.addWidget(self._baue_umschalter())
 
-        # Das Raster der Regler wird beim Umschalten neu gebaut – hier steht es.
-        self._rasterplatz = QtGui.QVBoxLayout()
-        aufbau.addLayout(self._rasterplatz)
+        # Das Raster der Regler wird beim Umschalten neu gebaut – in einer ruhigen Karte.
+        achsen_karte = QtGui.QFrame()
+        achsen_karte.setObjectName("vfAchsenCard")
+        achsen_karte.setStyleSheet(karte_stil("vfAchsenCard"))
+        self._rasterplatz = QtGui.QVBoxLayout(achsen_karte)
+        self._rasterplatz.setContentsMargins(10, 9, 10, 9)
+        aufbau.addWidget(achsen_karte)
         self.raster = None
         self._baue_raster()
         self.anschlag = hinweiszeile()
