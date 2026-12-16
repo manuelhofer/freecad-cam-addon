@@ -15,7 +15,16 @@ from PySide import QtCore, QtGui
 
 from . import werkstoffe as ws
 from .gui_hilfe import kopfzeile
-from .gui_teile import fenster_merken, fett, hinweiszeile, knopf, ruhiges_mausrad
+from .gui_teile import (
+    fenster_merken,
+    fett,
+    hinweiszeile,
+    karte_stil,
+    knopf,
+    knopfleiste_beschriften,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import Zahlenpruefer, dezimal, zahl_lesen, zahl_zeigen
 from .sprache import tr
 
@@ -68,11 +77,13 @@ class WerkstoffDialog(QtGui.QDialog):
         fenster_merken(self, "Werkstoffe", FENSTER_GROESSE)
 
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(8)
         aufbau.addWidget(kopfzeile(tr("ws.titel"), "werkstoffe"))
         zeile = QtGui.QHBoxLayout()
         self.suche = QtGui.QLineEdit()
         self.suche.setPlaceholderText(tr("ws.suche.platzhalter"))
         self.suche.setToolTip(tr("wv.werkstoff.tooltip"))
+        self.suche.setClearButtonEnabled(True)
         self.suche.textChanged.connect(self._fuellen)
         zeile.addWidget(self.suche, 1)
         self.filter_iso = QtGui.QComboBox()
@@ -97,7 +108,10 @@ class WerkstoffDialog(QtGui.QDialog):
         self.tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
         self.tabelle.setSelectionBehavior(QtGui.QAbstractItemView.SelectRows)
         self.tabelle.setSelectionMode(QtGui.QAbstractItemView.SingleSelection)
+        self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setShowGrid(False)
         self.tabelle.verticalHeader().hide()
+        self.tabelle.verticalHeader().setDefaultSectionSize(26)
         kopf = self.tabelle.horizontalHeader()
         kopf.setSectionResizeMode(QtGui.QHeaderView.ResizeToContents)
         kopf.setSectionResizeMode(GRUPPE, QtGui.QHeaderView.Stretch)
@@ -105,12 +119,19 @@ class WerkstoffDialog(QtGui.QDialog):
         self.tabelle.cellDoubleClicked.connect(lambda *_: self.bearbeiten())
         aufbau.addWidget(self.tabelle, 1)
 
+        detail_karte = QtGui.QFrame()
+        detail_karte.setObjectName("wsDetailCard")
+        detail_karte.setStyleSheet(karte_stil("wsDetailCard"))
+        detail_aufbau = QtGui.QVBoxLayout(detail_karte)
+        detail_aufbau.setContentsMargins(12, 9, 12, 9)
         self.angaben = QtGui.QLabel()
         self.angaben.setWordWrap(True)
         self.angaben.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        aufbau.addWidget(self.angaben)
+        detail_aufbau.addWidget(self.angaben)
+        aufbau.addWidget(detail_karte)
 
-        zeile = QtGui.QHBoxLayout()
+        unten = QtGui.QHBoxLayout()
+        kompakt = "QPushButton { min-width: 0px; padding: 4px 10px; }"
         self.knopf_neu = knopf(tr("ws.neu"), tr("ws.neu.tooltip"), self.neu)
         self.knopf_kopieren = knopf(tr("ws.kopieren"), tr("ws.kopieren.tooltip"), self.kopieren)
         self.knopf_bearbeiten = knopf(
@@ -123,13 +144,13 @@ class WerkstoffDialog(QtGui.QDialog):
             self.knopf_bearbeiten,
             self.knopf_loeschen,
         ):
-            zeile.addWidget(element)
-        zeile.addStretch()
-        aufbau.addLayout(zeile)
-
-        knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close)
+            element.setStyleSheet(kompakt)
+            unten.addWidget(element)
+        unten.addStretch()
+        knoepfe = knopfleiste_beschriften(QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close))
         knoepfe.rejected.connect(self.reject)
-        aufbau.addWidget(knoepfe)
+        unten.addWidget(knoepfe)
+        aufbau.addLayout(unten)
         ruhiges_mausrad(self)
         self._fuellen()
 
@@ -283,7 +304,15 @@ class WerkstoffBearbeiten(QtGui.QDialog):
         self.werkstoff = werkstoff
         self.setWindowTitle(tr("ws.neu.titel") if neu else tr("ws.bearbeiten.titel"))
         self.setMinimumWidth(520)
-        formular = QtGui.QFormLayout(self)
+        aussen = QtGui.QVBoxLayout(self)
+        aussen.setSpacing(8)
+        karte = QtGui.QFrame()
+        karte.setObjectName("wsEditCard")
+        karte.setStyleSheet(karte_stil("wsEditCard"))
+        formular = QtGui.QFormLayout(karte)
+        formular.setContentsMargins(12, 10, 12, 10)
+        formular.setFieldGrowthPolicy(QtGui.QFormLayout.ExpandingFieldsGrow)
+        aussen.addWidget(karte)
         w = werkstoff
 
         self.feld_nummer = _textfeld(w.nummer, tr("ws.feld.nummer.platzhalter"))
@@ -325,13 +354,14 @@ class WerkstoffBearbeiten(QtGui.QDialog):
         formular.addRow(tr("ws.feld.mc"), self.feld_mc)
 
         self.hinweis = hinweiszeile(tr("ws.hinweis.kurzname"))
-        formular.addRow(self.hinweis)
-        self.knoepfe = QtGui.QDialogButtonBox(
-            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+        aussen.addWidget(self.hinweis)
+        self.knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
         )
+        self.knoepfe.button(QtGui.QDialogButtonBox.Ok).setStyleSheet(primaer_knopf_stil())
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)
-        formular.addRow(self.knoepfe)
+        aussen.addWidget(self.knoepfe)
         ruhiges_mausrad(self)
         self._pruefen()
 

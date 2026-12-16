@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-16 Werkstoffe & Werkstoff bearbeiten: ruhige Tabelle, Detailkarte, Such-Löschknopf und Dialogknöpfe
+
+- Anlass: Im Werkstoff-Fenster (`gui_werkstoffe.py`) fehlte am Suchfeld der Löschknopf, die Tabelle zeigte dichte Gitterlinien ohne wechselnde Zeilenfarben, die Werkstoffangaben standen ungerahmt darunter, Aktionen und „Close“ stapelten sich in zwei Zeilen auf Englisch, und im Bearbeiten-Dialog stand „Cancel“ auf Englisch.
+- Geändert: Suchfeld mit Löschknopf (`setClearButtonEnabled(True)`); ruhige Tabelle ohne Gitterlinien mit wechselnden Zeilenfarben und 26-px-Zeilen; gerundete Detailkarte (`wsDetailCard`) für die Angaben des gewählten Werkstoffs; eine gemeinsame Fußzeile mit kompakten Aktionsknöpfen links und lokalisiertem „Schließen“ rechts; in `WerkstoffBearbeiten` gerundete Formular-Karte (`wsEditCard`), blauer Hauptknopf „OK“ und lokalisiertes „Abbrechen“.
+- Akzeptanz: Werkstoffliste und „Werkstoff bearbeiten“ im hellen und dunklen Theme öffnen → ruhige Tabelle, klare Detailkarte, Such-Löschknopf, einzeilige Fußzeile und deutsche Dialogknöpfe.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_werkstoffe` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-15 Strategien vergleichen & Schnittwerte in den Job: Balken im Dark Theme, Karten, Spaltenbreiten und Dialogknöpfe
 
 - Anlass: Im Dialog „Strategien vergleichen“ (`gui_strategie.py`) malten die Balken ihre Spur mit `QPalette.AlternateBase` im dunklen Theme hell, das Urteil stand in einem schlichten Rahmen, und unten stand „Close“ auf Englisch; im Dialog „Schnittwerte in den Job“ (`gui_job_schnittwerte.py`) drückte ein langer Text in „Schrittweite · Zustelltiefe“ die Spalte „Werkzeug“ so schmal, dass „T3 Schaftfräser Ø 12“ auf vier Zeilen zerbrach, und unten stand „Cancel“.
