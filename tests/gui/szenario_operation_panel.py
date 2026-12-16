@@ -106,6 +106,21 @@ def schritte(h):
         )
         h.bild("2b_kompakt_mit_knoepfen", leisten[0].parentWidget())
     h.bild("2_kompakt_deutsch", panel.form)
+    h.bild("2c_kompakt_im_fenster")
+    # Kein doppeltes „Job Job“, kompakter „…“-Knopf, „automatisch“-Platzhalter bei Überlauf.
+    h.pruefe(
+        not any("Job Job" in e.text() for e in panel.form.findChildren(QtGui.QLabel)),
+        "doppeltes „Job Job“ im Kopf",
+    )
+    h.pruefe(
+        panel.knopf_tc_werkstatt.width() <= 34,
+        f"„…“-Knopf zu breit: {panel.knopf_tc_werkstatt.width()} px",
+    )
+    h.pruefe(
+        panel.felder["Ueberlauf"][1].placeholderText() == "automatisch",
+        f"Platzhalter Überlauf: {panel.felder['Ueberlauf'][1].placeholderText()!r}",
+    )
+    h.pruefe(not panel.lbl_aenderungen.isVisible(), "Änderungshinweis sichtbar ohne Änderung")
     # Die Auswahl „Kühlung“ wie im Assistenten: zuerst die Vorgabe.
     h.pruefe(
         panel.wahl_kuehlung is not None
@@ -144,6 +159,10 @@ def schritte(h):
     tiefe = tiefste()
     h.pruefe(abs(tiefe - 20.5) < 1e-6, f"Bahn vor der Änderung auf Z {tiefe}")
     panel.felder["Aufmass"][1].setText("0,2")
+    h.pruefe(
+        panel.lbl_aenderungen.isVisible() and "1 Änderung" in panel.lbl_aenderungen.text(),
+        f"Änderungshinweis nach Eingabe: {panel.lbl_aenderungen.text()!r}",
+    )
     panel.accept()
     yield 800
     h.pruefe(gop.OperationPanel.offen is None, "das Fenster bleibt nach OK offen")
@@ -195,7 +214,10 @@ def schritte(h):
         return
     h.bild("3_kompakt_english", panel.form)
     texte = [e.text() for e in panel.form.findChildren(QtGui.QLabel)]
-    h.pruefe("Allowance" in texte and "Depth of cut" in texte, f"englische Beschriftungen: {texte}")
+    h.pruefe(
+        "Allowance" in texte and "Depth of cut" in texte and "Grid spacing" in texte,
+        f"englische Beschriftungen: {texte}",
+    )
     alle = " ".join(texte) + " ".join(
         e.text() for e in panel.form.findChildren(QtGui.QAbstractButton)
     )
@@ -209,6 +231,7 @@ def schritte(h):
         "U/min",
         "Bearbeit",
         "Sätze",
+        "Raster",
     ):
         h.pruefe(wort not in alle, f"deutsches Wort im englischen Fenster: {wort}")
     sprache.setze_sprache("de")

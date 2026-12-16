@@ -19,7 +19,8 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import einheiten
+from . import einheiten, farben
+from .gui_hilfe import zeige_hilfe
 from .gui_teile import knopf, ruhiges_mausrad
 from .gui_zahlen import Zahlenpruefer, zahl_lesen, zahl_zeigen
 from .sprache import tr
@@ -100,6 +101,8 @@ FELDNAMEN = {
     "Radiuskorrektur": lambda: tr("op_panel.feld.radiuskorrektur"),
     "Rampenanlauf": lambda: tr("op_panel.feld.rampenanlauf"),
     "Randgang": lambda: tr("op_panel.feld.randgang"),
+    "Raster": lambda: tr("op_panel.feld.raster"),
+    "RasterRundum": lambda: tr("op_panel.feld.rasterrundum"),
     "Rest": lambda: tr("op_panel.feld.rest"),
     "RestBoden": lambda: tr("op_panel.feld.restboden"),
     "RestUnten": lambda: tr("op_panel.feld.restunten"),
@@ -153,6 +156,9 @@ FELDNAMEN = {
     "SafeHeight": lambda: tr("op_panel.feld.safeheight"),
     "ClearanceHeight": lambda: tr("op_panel.feld.clearanceheight"),
 }
+
+# Felder, bei denen 0 „automatisch“ (Vorschlag der Strategie) bedeutet.
+AUTO_FELDER = {"Ueberlauf", "Raster", "RasterRundum"}
 
 # Oben stehen die Werte, die man am häufigsten ändert; der Rest folgt nach dem Abc.
 REIHENFOLGE = (
@@ -259,10 +265,11 @@ def aenderbare(op):
 
 
 def _kurzinfo(op, job):
-    """„Job Deckel · 3 Fläche(n) · 412 Sätze“ – eine Zeile unter dem Namen."""
+    """„Job · 3 Fläche(n) · 412 Sätze“ – eine Zeile unter dem Namen (ohne doppeltes „Job Job“)."""
     teile = []
     if job is not None:
-        teile.append(tr("op_panel.job", name=job.Label))
+        name = job.Label.strip()
+        teile.append(name if name.lower().startswith("job") else tr("op_panel.job", name=name))
     basis = getattr(op, "Base", None) or ()
     flaechen = sum(len(namen) for _obj, namen in basis) if isinstance(basis, (list, tuple)) else 0
     if flaechen:
@@ -271,6 +278,37 @@ def _kurzinfo(op, job):
     if saetze:
         teile.append(tr("op_panel.saetze", n=saetze))
     return " · ".join(teile)
+
+
+def _karten_stil():
+    """Dezente Karte für Werkzeug und Kühlung – passt im hellen wie im dunklen Theme."""
+    if farben.dunkel():
+        return (
+            "QFrame#opToolCard { background-color: rgba(255, 255, 255, 13);"
+            " border: 1px solid rgba(255, 255, 255, 36); border-radius: 6px; }"
+        )
+    return (
+        "QFrame#opToolCard { background-color: rgba(0, 0, 0, 9);"
+        " border: 1px solid rgba(0, 0, 0, 32); border-radius: 6px; }"
+    )
+
+
+def _trennlinie():
+    linie = QtGui.QFrame()
+    linie.setFrameShape(QtGui.QFrame.HLine)
+    linie.setFrameShadow(QtGui.QFrame.Plain)
+    farbe = "rgba(255, 255, 255, 32)" if farben.dunkel() else "rgba(0, 0, 0, 28)"
+    linie.setStyleSheet(f"color: {farbe};")
+    return linie
+
+
+def _abschnitt_titel(text):
+    label = QtGui.QLabel(text)
+    schrift = label.font()
+    schrift.setBold(True)
+    label.setFont(schrift)
+    label.setStyleSheet(f"color: {farben.GRAU};")
+    return label
 
 
 def _schmal(form):
@@ -302,6 +340,7 @@ class OperationPanel:
         self._bib_magazin = None  # (Bibliothek, Magazin) – erst gelesen, wenn gebraucht
         self.lbl_tc_werte = None
         self.haken_aktiv = None
+        self.lbl_aenderungen = None
         self.form = self._baue()
         _schmal(self.form)
 
@@ -309,26 +348,81 @@ class OperationPanel:
         form = QtGui.QWidget()
         form.setWindowTitle(tr("op_panel.titel", name=self.objekt.Label))
         aufbau = QtGui.QVBoxLayout(form)
+        aufbau.setContentsMargins(6, 6, 6, 6)
         aufbau.setSpacing(8)
+
+        kopf = QtGui.QHBoxLayout()
+        kopf.setContentsMargins(0, 0, 0, 0)
+        kopf.setSpacing(6)
         kurz = _kurzinfo(self.objekt, self.job)
-        if kurz:
-            aufbau.addWidget(QtGui.QLabel(kurz))
+        lbl_kurz = QtGui.QLabel(kurz)
+        lbl_kurz.setWordWrap(True)
+        lbl_kurz.setStyleSheet(f"color: {farben.GRAU};")
+        kopf.addWidget(lbl_kurz, 1)
+        hilfe = QtGui.QToolButton()
+        hilfe.setText("?")
+        hilfe.setToolTip(tr("hilfe.knopf.tooltip"))
+        hilfe.clicked.connect(lambda: zeige_hilfe(self.form, "bearbeitung"))
+        kopf.addWidget(hilfe, 0, QtCore.Qt.AlignTop)
+        aufbau.addLayout(kopf)
+
         self._baue_werkzeug(aufbau)
-        if hasattr(self.objekt, "Active"):
-            self.haken_aktiv = QtGui.QCheckBox(tr("op_panel.aktiv"))
-            self.haken_aktiv.setChecked(bool(self.objekt.Active))
-            aufbau.addWidget(self.haken_aktiv)
 
         rollfeld = QtGui.QScrollArea()
         rollfeld.setWidgetResizable(True)
         rollfeld.setFrameShape(QtGui.QFrame.NoFrame)
+        rollfeld.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         innen = QtGui.QWidget()
-        zeilen = QtGui.QFormLayout(innen)
-        zeilen.setContentsMargins(0, 0, 0, 0)
-        for name, typ in aenderbare(self.objekt):
-            self._baue_zeile(zeilen, name, typ)
+        innen_aufbau = QtGui.QVBoxLayout(innen)
+        # Rechter Rand lässt Platz für den Rollbalken, damit „mm“ und „°“ nie abgeschnitten werden.
+        innen_aufbau.setContentsMargins(2, 2, 14, 4)
+        innen_aufbau.setSpacing(8)
+
+        alle = aenderbare(self.objekt)
+        werte = [(n, t) for n, t in alle if t != BOOL]
+        schalter = [(n, t) for n, t in alle if t == BOOL]
+
+        # Einheits-Spalte über alle Zahlenfelder gleich breit → alle Eingabefelder fluchten sauber.
+        schrift = form.fontMetrics()
+        einheit_breite = 0
+        for name, typ in werte:
+            if typ in ZAHLEN:
+                _g, _f, einheit = _anzeige(self.objekt, name)
+                if einheit:
+                    einheit_breite = max(einheit_breite, schrift.horizontalAdvance(einheit) + 6)
+
+        if werte:
+            innen_aufbau.addWidget(_abschnitt_titel(tr("op_panel.abschnitt.werte")))
+            zeilen = QtGui.QFormLayout()
+            zeilen.setContentsMargins(0, 0, 0, 0)
+            zeilen.setHorizontalSpacing(10)
+            zeilen.setVerticalSpacing(6)
+            for name, typ in werte:
+                self._baue_zeile(zeilen, name, typ, einheit_breite)
+            innen_aufbau.addLayout(zeilen)
+
+        if schalter:
+            if werte:
+                innen_aufbau.addWidget(_trennlinie())
+            innen_aufbau.addWidget(_abschnitt_titel(tr("op_panel.abschnitt.optionen")))
+            opt_zeilen = QtGui.QFormLayout()
+            opt_zeilen.setContentsMargins(0, 0, 0, 0)
+            opt_zeilen.setHorizontalSpacing(10)
+            opt_zeilen.setVerticalSpacing(6)
+            for name, typ in schalter:
+                self._baue_zeile(opt_zeilen, name, typ, 0)
+            innen_aufbau.addLayout(opt_zeilen)
+
+        innen_aufbau.addStretch(1)
         rollfeld.setWidget(innen)
         aufbau.addWidget(rollfeld, 1)
+
+        self.lbl_aenderungen = QtGui.QLabel()
+        self.lbl_aenderungen.setWordWrap(True)
+        akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
+        self.lbl_aenderungen.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+        self.lbl_aenderungen.hide()
+        aufbau.addWidget(self.lbl_aenderungen)
 
         self.knopf_assistent = knopf(
             tr("op_panel.assistent"), tr("op_panel.assistent.tooltip"), self.im_assistenten_oeffnen
@@ -338,47 +432,73 @@ class OperationPanel:
         return form
 
     def _baue_werkzeug(self, aufbau):
-        """Die Auswahl des Werkzeugs (der Controller des Jobs), daneben „…“ in die Werkstatt,
-        darunter seine Drehzahl und Vorschübe."""
-        if not hasattr(self.objekt, "ToolController") or self.job is None:
+        """Karte oben: Werkzeug mit „…“-Sprung in die Werkstatt, Drehzahl/Vorschübe, Kühlung und
+        „Bearbeitung aktiv“."""
+        hat_tc = hasattr(self.objekt, "ToolController") and self.job is not None
+        controller = list(self.job.Tools.Group) if hat_tc else []
+        hat_aktiv = hasattr(self.objekt, "Active")
+        if not controller and not hat_aktiv:
             return
-        controller = list(self.job.Tools.Group)
-        if not controller:
-            return
-        gitter = QtGui.QGridLayout()
-        gitter.setColumnStretch(1, 1)
-        gitter.addWidget(QtGui.QLabel(tr("op_panel.werkzeug")), 0, 0)
-        self.wahl_tc = QtGui.QComboBox()
-        for tc in controller:
-            nummer = f"T{tc.ToolNumber}"  # die Controller des Addons heißen schon „T3 …“
-            self.wahl_tc.addItem(
-                tc.Label if tc.Label.split(" ")[0] == nummer else f"{nummer} {tc.Label}", tc
-            )
-            if tc is self.objekt.ToolController:
-                self.wahl_tc.setCurrentIndex(self.wahl_tc.count() - 1)
-        self.wahl_tc.currentIndexChanged.connect(lambda _i: self._tc_gewaehlt())
-        gitter.addWidget(self.wahl_tc, 0, 1)
-        self.knopf_tc_werkstatt = knopf(
-            "…", tr("cp.aktion.werkzeug_werkstatt"), self._werkzeug_in_werkstatt
-        )
-        self.knopf_tc_werkstatt.setFixedWidth(28)
-        gitter.addWidget(self.knopf_tc_werkstatt, 0, 2)
-        self.lbl_tc_werte = QtGui.QLabel()
-        gitter.addWidget(self.lbl_tc_werte, 1, 0, 1, 3)
-        # Die Kühlart des Werkzeugs in diesem Job – die Auswahl, die der Assistent unter dem
-        # Fräser zeigt (kuehlung; gewählt wird wie im Fenster „Bestückung“).
-        text = QtGui.QLabel(tr("op_panel.kuehlung"))
-        text.setToolTip(tr("bs.kuehlung.tooltip"))
-        gitter.addWidget(text, 2, 0)
-        self.wahl_kuehlung = QtGui.QComboBox()
-        self.wahl_kuehlung.setToolTip(tr("bs.kuehlung.tooltip"))
-        gitter.addWidget(self.wahl_kuehlung, 2, 1, 1, 2)
-        aufbau.addLayout(gitter)
-        self._tc_gewaehlt()
+
+        karte = QtGui.QFrame()
+        karte.setObjectName("opToolCard")
+        karte.setStyleSheet(_karten_stil())
+        in_karte = QtGui.QVBoxLayout(karte)
+        in_karte.setContentsMargins(10, 8, 10, 8)
+        in_karte.setSpacing(6)
+
+        if controller:
+            gitter = QtGui.QGridLayout()
+            gitter.setContentsMargins(0, 0, 0, 0)
+            gitter.setHorizontalSpacing(8)
+            gitter.setVerticalSpacing(6)
+            gitter.setColumnStretch(1, 1)
+            gitter.addWidget(QtGui.QLabel(tr("op_panel.werkzeug")), 0, 0)
+            self.wahl_tc = QtGui.QComboBox()
+            for tc in controller:
+                nummer = f"T{tc.ToolNumber}"  # die Controller des Addons heißen schon „T3 …“
+                self.wahl_tc.addItem(
+                    tc.Label if tc.Label.split(" ")[0] == nummer else f"{nummer} {tc.Label}", tc
+                )
+                if tc is self.objekt.ToolController:
+                    self.wahl_tc.setCurrentIndex(self.wahl_tc.count() - 1)
+            self.wahl_tc.currentIndexChanged.connect(lambda _i: self._tc_gewaehlt())
+            gitter.addWidget(self.wahl_tc, 0, 1)
+            # QToolButton statt QPushButton: FreeCADs Theme gibt jedem QPushButton ~80 px Breite.
+            self.knopf_tc_werkstatt = QtGui.QToolButton()
+            self.knopf_tc_werkstatt.setText("…")
+            self.knopf_tc_werkstatt.setToolTip(tr("cp.aktion.werkzeug_werkstatt"))
+            self.knopf_tc_werkstatt.setFixedWidth(28)
+            self.knopf_tc_werkstatt.clicked.connect(self._werkzeug_in_werkstatt)
+            gitter.addWidget(self.knopf_tc_werkstatt, 0, 2)
+            self.lbl_tc_werte = QtGui.QLabel()
+            self.lbl_tc_werte.setWordWrap(True)
+            self.lbl_tc_werte.setStyleSheet(f"color: {farben.GRAU};")
+            gitter.addWidget(self.lbl_tc_werte, 1, 0, 1, 3)
+            # Die Kühlart des Werkzeugs in diesem Job – die Auswahl, die der Assistent unter dem
+            # Fräser zeigt (kuehlung; gewählt wird wie im Fenster „Bestückung“).
+            text = QtGui.QLabel(tr("op_panel.kuehlung"))
+            text.setToolTip(tr("bs.kuehlung.tooltip"))
+            gitter.addWidget(text, 2, 0)
+            self.wahl_kuehlung = QtGui.QComboBox()
+            self.wahl_kuehlung.setToolTip(tr("bs.kuehlung.tooltip"))
+            self.wahl_kuehlung.currentIndexChanged.connect(lambda _i: self._aenderungsstand())
+            gitter.addWidget(self.wahl_kuehlung, 2, 1, 1, 2)
+            in_karte.addLayout(gitter)
+            self._tc_gewaehlt()
+
+        if hat_aktiv:
+            self.haken_aktiv = QtGui.QCheckBox(tr("op_panel.aktiv"))
+            self.haken_aktiv.setChecked(bool(self.objekt.Active))
+            self.haken_aktiv.toggled.connect(lambda _v: self._aenderungsstand())
+            in_karte.addWidget(self.haken_aktiv)
+
+        aufbau.addWidget(karte)
 
     def _tc_gewaehlt(self):
         self._tc_werte_zeigen()
         self._kuehlung_fuellen()
+        self._aenderungsstand()
 
     def _kuehlung_fuellen(self):
         """Die Auswahl „Kühlung“ zum gewählten Werkzeug, wie im Fenster „Bestückung“: zuerst die
@@ -433,7 +553,7 @@ class OperationPanel:
         tc = self.wahl_tc.currentData()
         kl.setze([c for c in self.job.Tools.Group if c.ToolNumber == tc.ToolNumber], art)
 
-    def _baue_zeile(self, zeilen, name, typ):
+    def _baue_zeile(self, zeilen, name, typ, einheit_breite=0):
         """Eine Zeile je Eigenschaft: Haken, Drehfeld oder Zahlenfeld mit Einheit. Der Tooltip
         ist der Satz, den die Operation selbst zu ihrer Eigenschaft führt."""
         hilfe = self.objekt.getDocumentationOfProperty(name) or ""
@@ -443,6 +563,7 @@ class OperationPanel:
         if typ == BOOL:
             feld = QtGui.QCheckBox()
             feld.setChecked(bool(wert))
+            feld.toggled.connect(lambda _v: self._aenderungsstand())
             vorher = bool(wert)
         elif typ in GANZZAHLEN:
             feld = QtGui.QSpinBox()
@@ -452,23 +573,53 @@ class OperationPanel:
             else:
                 feld.setRange(-1000000, 1000000)
             feld.setValue(int(wert))
+            feld.valueChanged.connect(lambda _v: self._aenderungsstand())
             vorher = int(wert)
+            if einheit_breite:
+                zeile = QtGui.QHBoxLayout()
+                zeile.setContentsMargins(0, 0, 0, 0)
+                zeile.setSpacing(6)
+                zeile.addWidget(feld, 1)
+                platz = QtGui.QLabel("")
+                platz.setMinimumWidth(einheit_breite)
+                zeile.addWidget(platz)
         else:
             feld = QtGui.QLineEdit()
             feld.setValidator(Zahlenpruefer(feld, mit_minus=typ in ZAHLEN_MIT_MINUS))
             gezeigt, faktor, einheit = _anzeige(self.objekt, name)
             feld.setText(zahl_zeigen(gezeigt))
+            feld.setPlaceholderText(tr("op_panel.auto") if name in AUTO_FELDER else "0")
+            feld.textChanged.connect(lambda _t: self._aenderungsstand())
             vorher = feld.text()
-            if einheit:
+            if einheit or einheit_breite:
                 zeile = QtGui.QHBoxLayout()
                 zeile.setContentsMargins(0, 0, 0, 0)
+                zeile.setSpacing(6)
                 zeile.addWidget(feld, 1)
-                zeile.addWidget(QtGui.QLabel(einheit))
+                lbl_einh = QtGui.QLabel(einheit)
+                lbl_einh.setStyleSheet(f"color: {farben.GRAU};")
+                if einheit_breite:
+                    lbl_einh.setMinimumWidth(einheit_breite)
+                zeile.addWidget(lbl_einh)
         feld.setToolTip(hilfe)
         text = QtGui.QLabel(beschriftung(name))
         text.setToolTip(hilfe)
         zeilen.addRow(text, zeile if zeile is not None else feld)
         self.felder[name] = (typ, feld, faktor, vorher)
+
+    def _aenderungsstand(self):
+        """Zeigt unter den Feldern dezent an, wie viele Änderungen OK übernehmen wird."""
+        if self.lbl_aenderungen is None:
+            return
+        anzahl = len(self._aenderungen()) + (1 if self._kuehlung_geaendert() is not None else 0)
+        if anzahl <= 0:
+            self.lbl_aenderungen.hide()
+        elif anzahl == 1:
+            self.lbl_aenderungen.setText(tr("op_panel.aenderung_eins"))
+            self.lbl_aenderungen.show()
+        else:
+            self.lbl_aenderungen.setText(tr("op_panel.aenderungen", n=anzahl))
+            self.lbl_aenderungen.show()
 
     def _tc_werte_zeigen(self):
         if self.wahl_tc is None:

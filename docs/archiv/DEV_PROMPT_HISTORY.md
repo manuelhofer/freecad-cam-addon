@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-02 Kompaktes Bearbeitungsfenster: Karte, Ausrichtung, Platzhalter, kein Abschneiden
+
+- Anlass: Sichtprüfung des kompakten Bearbeitungsfensters (`gui_operation_panel.py`) im hellen und dunklen Theme – der Rollbalken schnitt „mm“ und „°“ rechts ab, der „…“-Knopf neben dem Werkzeug war ~80 px breit, oben stand „Job Job“, „Überlauf“ und „Raster“ zeigten leere Felder (0 = automatisch), „Raster“ fehlte in `FELDNAMEN` (auf Englisch stand „Raster“), Zahlenfelder und Drehfelder fluchteten nicht.
+- Geändert: Kopfzeile ohne doppeltes „Job Job“ und mit kompaktem „?“-Hilfeknopf; dezente gerundete Karte (hell/dunkel) für Werkzeug, Schnittwerte, Kühlung und „Bearbeitung aktiv“; „…“ als kompakter `QToolButton` (28 px); rechter Abstand gegen den Rollbalken und einheitliche Breite der Einheits-Spalte über Zahlen- und Drehfelder; klare Abschnitte „Schnittparameter“ und „Optionen“; Platzhalter „automatisch“ / „auto“ für `Ueberlauf`, `Raster` und `RasterRundum` sowie „0“ für sonstige leere Zahlen; `Raster` und `RasterRundum` in `FELDNAMEN` + `de.json`/`en.json`; dezenter Live-Hinweis „1 Änderung · OK übernimmt“ unter den Feldern.
+- Akzeptanz: Beta-Funktionen ein, Doppelklick auf eine Planfräs-Operation → Werkzeug-Karte mit schmalem „…“-Knopf, sauber ausgerichtete Schnittparameter mit lesbaren Einheiten, „automatisch“ bei Überlauf/Raster und Änderungszähler beim Ändern eines Werts (hell und dunkel, deutsch und englisch).
+- Geprüft im Wochen-Build vom 16.12.: `test_sprache`, `szenario_operation_panel` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-01 „Set Origin“ im neuen Wochen-Build: Teil und Rohteil wandern weiter zum Ursprung (0.455.3)
 
 - Anlass: Der Wochen-Build vom 16.12. (FreeCAD PR 34709) gibt jedem Job einen eigenen Nullpunkt (`Job.Zero`). „Set Origin“ verschiebt seitdem ihn statt des Teils, und FreeCADs Operationen legen ihre Bahn relativ dazu ab. Das Addon rechnet Bahnen, Materialstand, Kollision, Einrichtblatt und Programm vom Ursprung des Dokuments – beides läge um die Verschiebung auseinander. Manuel, 2026-12-16: „es wird immer nach dem neuesten wochenbuild gearbeitet !“
