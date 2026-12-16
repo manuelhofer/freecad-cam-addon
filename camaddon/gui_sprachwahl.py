@@ -230,17 +230,19 @@ class Einstellungsseite:
         hinweis.setWordWrap(True)
         hinweis.setStyleSheet(f"color: {farben.GRAU};")
 
-        gruppe = QtGui.QGroupBox(tr("einstellungen.sprache.gruppe"))
+        gruppe, gruppe_box = _einstellungs_karte(tr("einstellungen.sprache.gruppe"))
         gruppen_aufbau = QtGui.QFormLayout()
+        gruppen_aufbau.setVerticalSpacing(4)
         gruppen_aufbau.addRow(tr("einstellungen.sprache.feld"), self.liste)
-        _mit_satz(gruppe, gruppen_aufbau, hinweis)
+        _mit_satz(gruppe_box, gruppen_aufbau, hinweis)
 
         self.wahl_masssystem = masssystemliste()
         _masssystem_beschriften(self.wahl_masssystem)
         self.wahl_dezimalzeichen = _dezimalzeichenliste()
         _dezimalzeichen_beschriften(self.wahl_dezimalzeichen)
-        zahlen = QtGui.QGroupBox(tr("einstellungen.zahlen.gruppe"))
+        zahlen, zahlen_box = _einstellungs_karte(tr("einstellungen.zahlen.gruppe"))
         zahlen_aufbau = QtGui.QFormLayout()
+        zahlen_aufbau.setVerticalSpacing(4)
         zahlen_aufbau.addRow(tr("einstellungen.zahlen.masssystem"), self.wahl_masssystem)
         zahlen_aufbau.addRow(tr("einstellungen.zahlen.feld"), self.wahl_dezimalzeichen)
         self.zahlen_hinweis = einleitung(
@@ -248,18 +250,19 @@ class Einstellungsseite:
         )  # der Rest ist der Tooltip
         self.zahlen_hinweis.setWordWrap(True)
         self.zahlen_hinweis.setStyleSheet(f"color: {farben.GRAU};")
-        _mit_satz(zahlen, zahlen_aufbau, self.zahlen_hinweis)
+        _mit_satz(zahlen_box, zahlen_aufbau, self.zahlen_hinweis)
         self.gruppe_updates = gui_aktualisierung.einstellungen_gruppe(self)
-        dateien = QtGui.QGroupBox(tr("einstellungen.dateien.gruppe"))
+        dateien, dateien_box = _einstellungs_karte(tr("einstellungen.dateien.gruppe"))
         self.klone_einmal = QtGui.QCheckBox(tr("einstellungen.dateien.klone"))
         dateien_aufbau = QtGui.QFormLayout()
+        dateien_aufbau.setVerticalSpacing(4)
         dateien_aufbau.addRow(self.klone_einmal)
         self.klone_hinweis = einleitung(
             tr("einstellungen.dateien.klone.hinweis")
         )  # der Rest ist der Tooltip
         self.klone_hinweis.setWordWrap(True)
         self.klone_hinweis.setStyleSheet(f"color: {farben.GRAU};")
-        _mit_satz(dateien, dateien_aufbau, self.klone_hinweis)
+        _mit_satz(dateien_box, dateien_aufbau, self.klone_hinweis)
 
         # Wie viele Nebenrechner (nebenrechner) – vorgegeben alle Kerne (Manuel, 2026-10-24: „alle
         # cpus müssen genutzt werden!“); weniger für den, dessen Rechner nebenbei anderes tut. Von
@@ -269,12 +272,13 @@ class Einstellungsseite:
         from . import nebenrechner
 
         kerne = nebenrechner.anzahl_kerne()
-        rechnen = QtGui.QGroupBox(tr("einstellungen.rechnen.gruppe"))
+        rechnen, rechnen_box = _einstellungs_karte(tr("einstellungen.rechnen.gruppe"))
         self.wahl_nebenrechner = QtGui.QSpinBox()
         self.wahl_nebenrechner.setRange(1, kerne)
         self.wahl_nebenrechner.setValue(kerne)
         self.wahl_nebenrechner.setSuffix(tr("einstellungen.rechnen.von", kerne=kerne))
         rechnen_aufbau = QtGui.QFormLayout()
+        rechnen_aufbau.setVerticalSpacing(4)
         # Daneben „Rechnen prüfen …“: misst, wie viele wirklich rechnen (gui_rechnen_pruefen) – ein
         # Knopf in der Zeile, keine neue Zeile: Die Seite ist voll.
         from . import gui_rechnen_pruefen
@@ -306,7 +310,7 @@ class Einstellungsseite:
         self.kern_an.setToolTip(tr("einstellungen.rechenkern.tooltip"))
         # Oben, damit der Satz unter der Gruppe beim Feld „Nebenrechner“ steht, zu dem er gehört.
         rechnen_aufbau.insertRow(0, self.kern_an)
-        _mit_satz(rechnen, rechnen_aufbau, self.rechnen_hinweis)
+        _mit_satz(rechnen_box, rechnen_aufbau, self.rechnen_hinweis)
 
         # Die Beta (Manuel, 2026-10-30): neue Wege zum Ausprobieren, das Gewohnte bleibt.
         # Ein Haken in der Gruppe „Updates“, die Erklärung im Tooltip – eine eigene Gruppe mit Satz
@@ -314,27 +318,28 @@ class Einstellungsseite:
         # (szenario_erster_start, 680 hoch).
         self.beta_an = QtGui.QCheckBox(tr("einstellungen.beta.haken"))
         self.beta_an.setToolTip(tr("einstellungen.beta.hinweis"))
-        self.gruppe_updates.layout().insertWidget(1, self.beta_an)
+        upd_layout = self.gruppe_updates.layout()
+        upd_layout.insertWidget(upd_layout.indexOf(self.update_beim_start) + 1, self.beta_an)
         # „Bearbeitung“ öffnet die Schritte; das alte Fenster ist dieser Haken – in einer eigenen
         # Gruppe, unter „Updates“ suchte ihn niemand. Den Platz dafür gibt der gekürzte Satz zu den
         # Nebenrechnern (der Rest steht im Tooltip).
-        bearbeitung = QtGui.QGroupBox(tr("einstellungen.bearbeitung.gruppe"))
+        bearbeitung, bearbeitung_box = _einstellungs_karte(tr("einstellungen.bearbeitung.gruppe"))
         self.altes_fenster = QtGui.QCheckBox(tr("einstellungen.altes_fenster.haken"))
         self.altes_fenster.setToolTip(tr("einstellungen.altes_fenster.hinweis"))
-        QtGui.QVBoxLayout(bearbeitung).addWidget(self.altes_fenster)
+        bearbeitung_box.addWidget(self.altes_fenster)
         # Der Haken stand in jedem Schritt des Assistenten – hier und im Fenster „Angelegt“ selbst
         # genügt er (Manuel, 2026-11-11: zu viel Text in den Fenstern).
         self.fertig_zeigen = QtGui.QCheckBox(tr("einstellungen.fertig_zeigen.haken"))
         self.fertig_zeigen.setToolTip(tr("einstellungen.fertig_zeigen.hinweis"))
-        bearbeitung.layout().addWidget(self.fertig_zeigen)
+        bearbeitung_box.addWidget(self.fertig_zeigen)
         # Der 4-Achs-Assistent klappt die Felder je Strategie ein; wer sie alle offen will (wie
         # bis 0.360), hakt das an.
         self.vierachs_offen = QtGui.QCheckBox(tr("einstellungen.vierachs_offen.haken"))
         self.vierachs_offen.setToolTip(tr("einstellungen.vierachs_offen.hinweis"))
-        bearbeitung.layout().addWidget(self.vierachs_offen)
+        bearbeitung_box.addWidget(self.vierachs_offen)
 
         aufbau = QtGui.QVBoxLayout(self.form)
-        aufbau.setSpacing(8)
+        aufbau.setSpacing(6)
         aufbau.addWidget(gruppe)
         aufbau.addWidget(zahlen)
         aufbau.addWidget(bearbeitung)
@@ -421,10 +426,25 @@ def einstellungsseite_anmelden():
     FreeCADGui.addPreferencePage(Einstellungsseite, tr("einstellungen.gruppe"))
 
 
-def _mit_satz(gruppe, formular, satz):
-    """Das Formular und darunter ein Satz mit Umbruch in der Gruppe. Als Zeile im Formular bekam
+def _einstellungs_karte(titel):
+    """Gerundete Einstellungs-Karte mit fetter Überschrift im Inneren (hell und dunkel)."""
+    karte = QtGui.QFrame()
+    karte.setObjectName("esKarte")
+    karte.setStyleSheet(karte_stil("esKarte"))
+    box = QtGui.QVBoxLayout(karte)
+    box.setContentsMargins(10, 7, 10, 7)
+    box.setSpacing(4)
+    kopf = QtGui.QLabel(titel)
+    schrift = kopf.font()
+    schrift.setBold(True)
+    kopf.setFont(schrift)
+    box.addWidget(kopf)
+    return karte, box
+
+
+def _mit_satz(box, formular, satz):
+    """Das Formular und darunter ein Satz mit Umbruch in der Karte. Als Zeile im Formular bekam
     der Satz nicht die Höhe seines Umbruchs und lief in die nächste Gruppe (Durchsicht 3,
     D-50)."""
-    senkrecht = QtGui.QVBoxLayout(gruppe)
-    senkrecht.addLayout(formular)
-    senkrecht.addWidget(satz)
+    box.addLayout(formular)
+    box.addWidget(satz)

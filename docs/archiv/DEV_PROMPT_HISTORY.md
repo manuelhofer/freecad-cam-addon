@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-46 Einstellungsseite: sechs ruhige Karten statt GroupBox-Rahmen und kompakter Update-Knopf
+
+- Anlass: Auf der Einstellungsseite „CAM-Addon“ (`camaddon/gui_sprachwahl.py` und `camaddon/gui_aktualisierung.py`) lagen die sechs Bereiche (`Sprache`, `Zahlen`, `Bearbeitung`, `Dateien`, `Rechnen`, `Updates`) noch in klassischen `QGroupBox`-Rahmen mit außenliegenden Titeln (im dunklen Theme blass und visuell uneinheitlich zu den übrigen Dialogen), und „Jetzt nach Updates suchen“ zog sich über die gesamte Fensterbreite.
+- Geändert: In `camaddon/gui_sprachwahl.py` (`_einstellungs_karte`) und `camaddon/gui_aktualisierung.py` (`einstellungen_gruppe`) alle sechs Abschnitte auf gerundete `karte_stil()`-Karten mit fetter Überschrift im Inneren und kompakten Innenabständen umgestellt sowie „Jetzt nach Updates suchen“ sauber linksbündig gesetzt.
+- Akzeptanz: Bearbeiten → Einstellungen → CAM-Addon im hellen und dunklen Theme öffnen → sechs ruhige, klar lesbare Karten passen vollständig in 500 × 680 px ohne Stauchung.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_erster_start` und `szenario_update` jeweils im hellen und dunklen Theme (`FreeCAD Dark`) – alle vier Läufe grün, Bilder angesehen.
+
 ## P-2026-12-16-45 Netzabstand abstand() über den Rust-Kern: 37 % schnelleres 5-Achs-Hinterschnitt-Schlichten
 
 - Anlass: Beim `cProfile` von `tests/test_hinterschnitt_bahn.py` (30 s) entfielen 12,73 s (> 51 % der Bahnrechnung) auf 2312 Aufrufe von `netzabstand.Netz.abstand()` in Python (`punkt_dreieck_abstand`), weil `KERN_AB_DREIECKE` noch auf `2000` stand – obwohl `kapsel_abstaende_abgelegt` im Rust-Dauerläufer das Netz einmal ablegt und ab 32 Punkten schon ab 12 Dreiecken 1,3- bis 9-mal schneller rechnet (Abweichung ≤ 8e-15 mm).

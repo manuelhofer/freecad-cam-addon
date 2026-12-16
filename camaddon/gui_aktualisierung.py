@@ -242,7 +242,13 @@ class UpdateDialog(QtGui.QDialog):
 
 def einstellungen_gruppe(seite):
     """Die Gruppe für die Einstellungsseite; legt `seite.update_beim_start` an."""
-    gruppe = QtGui.QGroupBox(tr("update.gruppe"))
+    gruppe = QtGui.QFrame()
+    gruppe.setObjectName("updKarte")
+    gruppe.setStyleSheet(karte_stil("updKarte"))
+    kopf = QtGui.QLabel(tr("update.gruppe"))
+    schrift = kopf.font()
+    schrift.setBold(True)
+    kopf.setFont(schrift)
     seite.update_beim_start = QtGui.QCheckBox(tr("update.beim_start"))
     seite.update_beim_start.setToolTip(tr("update.beim_start.tooltip"))
     knopf = QtGui.QPushButton(tr("update.jetzt_suchen"))
@@ -253,8 +259,11 @@ def einstellungen_gruppe(seite):
 
     knopf.clicked.connect(jetzt_suchen)
     aufbau = QtGui.QVBoxLayout(gruppe)
+    aufbau.setContentsMargins(10, 7, 10, 7)
+    aufbau.setSpacing(4)
+    aufbau.addWidget(kopf)
     aufbau.addWidget(seite.update_beim_start)
-    aufbau.addWidget(knopf)
+    aufbau.addWidget(knopf, 0, QtCore.Qt.AlignLeft)
     return gruppe
 
 
