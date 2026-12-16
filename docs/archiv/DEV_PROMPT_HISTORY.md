@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-18 Maschine bearbeiten: schmal genug fürs Aufgabenfenster, Detail- und Punktekarte
+
+- Anlass: Im Aufgabenfenster „Maschine bearbeiten“ (`gui_maschine.py`, `gui_details.py`) drückte die breite Auswahl „Wechselpunkt zählt in“ das Formular breiter als FreeCADs Aufgabenbereich, sodass rechts „Entfernen“ auf „Er“ und die „?“-Knöpfe abgeschnitten wurden; der Detailkasten stand im schlichten Standardrahmen und „Home und Werkzeugwechsel“ ohne eigene Karte.
+- Geändert: Schmale, aber im verfügbaren Platz voll mitwachsende Auswahlen (`AdjustToMinimumContentsLengthWithIcon`, `Expanding`) in `gui_maschine.py` und `gui_details.py`, `form.setMinimumWidth(0)` und kompakte Knöpfe (`min-width: 0px`) gegen Abschneiden; gerundete Karten für `DetailKasten` (`mdDetailCard`, mit fettem Titel) und „Home und Werkzeugwechsel“ (`mdPunkteCard`); wechselnde Zeilenfarben in den Bäumen und blauer Hauptknopf „Maschine für CAM speichern“.
+- Akzeptanz: „Maschine bearbeiten“ im schmalen Aufgabenfenster öffnen → alle Knöpfe („+ Betriebsart“, „Entfernen“), alle „?“-Knöpfe, Detailkarte und „Home und Werkzeugwechsel“ passen ungekürzt hinein (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_maschine_bearbeiten` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-17 Neue Maschine, Maschine verfahren & Maschine bearbeiten: Karten, Primärknopf und deutsches Abbrechen
 
 - Anlass: Im Dialog „Neue Maschine“ (`gui_neue_maschine.py`) lagen Bauart-Beschreibung und Maßfelder ungerahmt untereinander, der Hauptknopf „Maschine bauen“ hob sich nicht ab und „Cancel“ war englisch; in den Aufgabenfenstern „Maschine verfahren“ (`gui_verfahren.py`) und „Maschine bearbeiten“ (`gui_maschine.py`) fehlte `modifyStandardButtons` („Cancel“ auf Englisch), und die Achsenregler standen ungerahmt.

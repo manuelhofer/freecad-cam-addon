@@ -38,7 +38,13 @@ from . import maschine as m
 from .gui_bericht import BerichtFenster
 from .gui_details import DetailKasten
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, knopfleiste_beschriften, ruhiges_mausrad
+from .gui_teile import (
+    GRAU,
+    karte_stil,
+    knopfleiste_beschriften,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_verteilhilfe import VerteilDialog
 from .gui_zahlen import (
     Zahlenpruefer,
@@ -235,6 +241,7 @@ class MaschinenPanel:
 
     def _baue(self):
         form = QtGui.QWidget()
+        form.setMinimumWidth(0)
         form.setWindowTitle(tr("dialog.titel"))
         form.setWindowIcon(QtGui.QIcon(symbol("maschine.svg")))
         self._enter_filter = _EnterBleibtImDialog(form)  # Enter schließt den Dialog nicht
@@ -255,6 +262,8 @@ class MaschinenPanel:
         if export.verfuegbar():
             tooltip = tr("dialog.uebergeben.tooltip")
         self.knopf_uebergeben = _knopf(tr("dialog.uebergeben"), self.uebergeben, tooltip)
+        if export.verfuegbar():
+            self.knopf_uebergeben.setStyleSheet(primaer_knopf_stil())
         self._aufbau.addWidget(self.knopf_uebergeben)
         # Die Felder des Kastens kommen später dazu – ruhig sind sie in gui_details.
         return ruhiges_mausrad(form)
@@ -275,6 +284,7 @@ class MaschinenPanel:
         self._aufbau.addWidget(self.achsen)
 
         self.knopf_betriebsart = QtGui.QPushButton(tr("dialog.betriebsart_neu"))
+        self.knopf_betriebsart.setStyleSheet("QPushButton { min-width: 0px; padding: 4px 8px; }")
         self.knopf_betriebsart.setToolTip(tr("dialog.betriebsart_neu.tooltip"))
         # Der Knopf klappt ein Menü mit den Betriebsarten auf, die zum
         # gewählten Gelenk passen; gefüllt wird es erst beim Aufklappen.
@@ -298,9 +308,12 @@ class MaschinenPanel:
         Werkzeugwechselpunkt … sollte MKS, also nicht WKS sein … oder es sollte wechselbar
         sein“). Dieselben Werte wie in den Details einer Linearachse."""
         self._aufbau.addWidget(kopfzeile(tr("dialog.punkte"), "achsen"))
-        self.punkte_kasten = QtGui.QWidget()
+        self.punkte_kasten = QtGui.QFrame()
+        self.punkte_kasten.setObjectName("mdPunkteCard")
+        self.punkte_kasten.setStyleSheet(karte_stil("mdPunkteCard"))
         self.punkte_formular = QtGui.QFormLayout(self.punkte_kasten)
-        self.punkte_formular.setContentsMargins(0, 0, 0, 0)
+        self.punkte_formular.setContentsMargins(10, 9, 10, 9)
+        self.punkte_formular.setFieldGrowthPolicy(QtGui.QFormLayout.ExpandingFieldsGrow)
         self._aufbau.addWidget(self.punkte_kasten)
         self.punkte_felder = {}  # (Betriebsart-Name, "Home"/"Wechsel") -> QLineEdit
 
@@ -314,6 +327,14 @@ class MaschinenPanel:
             gd._spaeter_weg(zeile.fieldItem)
         self.punkte_felder = {}
         self.wahl_wechsel_bezug = QtGui.QComboBox()
+        self.wahl_wechsel_bezug.setSizeAdjustPolicy(
+            QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.wahl_wechsel_bezug.setMinimumContentsLength(10)
+        self.wahl_wechsel_bezug.setMinimumWidth(0)
+        self.wahl_wechsel_bezug.setSizePolicy(
+            QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed
+        )
         for bezug, text in (
             (m.WECHSEL_MKS, tr("dialog.wechsel_bezug.mks")),
             (m.WECHSEL_WKS, tr("dialog.wechsel_bezug.wks")),
@@ -383,6 +404,14 @@ class MaschinenPanel:
         self.feld_schwenkdatensatz.editingFinished.connect(self._schwenkdaten_gesetzt)
         self.punkte_formular.addRow(tr("dialog.schwenkdatensatz"), self.feld_schwenkdatensatz)
         self.wahl_schwenk_bezug = QtGui.QComboBox()
+        self.wahl_schwenk_bezug.setSizeAdjustPolicy(
+            QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.wahl_schwenk_bezug.setMinimumContentsLength(10)
+        self.wahl_schwenk_bezug.setMinimumWidth(0)
+        self.wahl_schwenk_bezug.setSizePolicy(
+            QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed
+        )
         for nummer in m.SCHWENK_BEZUEGE:
             self.wahl_schwenk_bezug.addItem(tr("dialog.schwenk_bezug.ohne", nummer=nummer), nummer)
         self.wahl_schwenk_bezug.setCurrentIndex(
@@ -547,6 +576,7 @@ class MaschinenPanel:
         """Eine Liste mit eingerückten Zeilen; Verweilen mit der Maus zeigt die Zeile in 3D."""
         baum = QtGui.QTreeWidget()
         baum.setHeaderHidden(True)
+        baum.setAlternatingRowColors(True)
         baum.setToolTip(tooltip)
         baum.setMinimumHeight(mindesthoehe)
         baum.setMouseTracking(True)  # sonst kommt itemEntered nur mit gedrückter Taste
@@ -1293,6 +1323,7 @@ def _meldungs_symbol(meldung):
 def _knopf(text, aktion, tooltip=""):
     """Ein Knopf, der `aktion()` ohne Argumente aufruft."""
     knopf = QtGui.QPushButton(text)
+    knopf.setStyleSheet("QPushButton { min-width: 0px; padding: 4px 8px; }")
     knopf.setToolTip(tooltip)
     # Die Lambda schluckt das Argument „checked“ von clicked – sonst landete
     # es etwa in uebergeben(nachfragen=…).

@@ -13,7 +13,7 @@ from PySide import QtGui
 from . import einheiten, export, farben, schraege_achse
 from . import maschine as m
 from .gui_hilfe import zeige_hilfe
-from .gui_teile import hinweiszeile, mit_einheit, ruhiges_mausrad
+from .gui_teile import hinweiszeile, karte_stil, mit_einheit, ruhiges_mausrad
 from .gui_winkelbild import WinkelBild
 from .gui_zahlen import (
     Zahlenpruefer,
@@ -63,12 +63,18 @@ class DetailKasten(QtGui.QFrame):
     def __init__(self, setze):
         super().__init__()
         self._setze = setze
-        self.setFrameShape(QtGui.QFrame.StyledPanel)
+        self.setObjectName("mdDetailCard")
+        self.setStyleSheet(karte_stil("mdDetailCard"))
         self.titel = QtGui.QLabel()
         self.titel.setWordWrap(True)
+        schrift = self.titel.font()
+        schrift.setBold(True)
+        self.titel.setFont(schrift)
         self.formular = QtGui.QFormLayout()
         self.formular.setContentsMargins(0, 0, 0, 0)
+        self.formular.setFieldGrowthPolicy(QtGui.QFormLayout.ExpandingFieldsGrow)
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setContentsMargins(10, 9, 10, 9)
         aufbau.addWidget(self.titel)
         aufbau.addLayout(self.formular)
         self.hide()
@@ -380,6 +386,10 @@ class DetailKasten(QtGui.QFrame):
         from . import halter as hl
 
         liste = QtGui.QComboBox()
+        liste.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        liste.setMinimumContentsLength(10)
+        liste.setMinimumWidth(0)
+        liste.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
         liste.addItem(tr("dialog.aufnahme.keine", vorgabe=hl.VORGABE_AUFNAHME), "")
         for name, (norm, _d, _l) in hl.AUFNAHMEN.items():
             liste.addItem(f"{name} ({norm})", name)
@@ -410,6 +420,10 @@ class DetailKasten(QtGui.QFrame):
         selbst – über den Namen findet das Dokument es sicher wieder.
         """
         liste = QtGui.QComboBox()
+        liste.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        liste.setMinimumContentsLength(10)
+        liste.setMinimumWidth(0)
+        liste.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
         for text, ziel in eintraege:
             liste.addItem(text, ziel.Name if ziel is not None else "")
         aktuell = getattr(objekt, eigenschaft)
