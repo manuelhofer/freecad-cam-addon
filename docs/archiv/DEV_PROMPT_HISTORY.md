@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-43 Bearbeitungs-Assistent: kein Abschneiden im schmalen Aufgaben-Dock und primärer Weiter-/Anlegen-Knopf
+
+- Anlass: Im normal schmalen Aufgaben-Dock von FreeCAD (sichtbar im Bild von `szenario_dunkles_theme`) drückten lange Auswahltexte der `QComboBox`-Felder (Standard-Größenpolitik `AdjustToContentsOnFirstShow`) die Mindestbreite von `BearbeitungPanel` über die Dock-Breite hinaus – Hilfetexte, rote Warnhinweise und sogar der „?“-Knopf oben rechts wurden rechts abgeschnitten. Zudem fehlte `Weiter →` und `Anlegen` im klassischen Modus der blaue Primärstil.
+- Geändert: In `camaddon/gui_bearbeitung.py` alle `QComboBox`-Auswahlfelder am Ende von `_baue()` auf `AdjustToMinimumContentsLengthWithIcon` mit `minimumContentsLength(10)` umgestellt (wirkt sowohl im klassischen als auch im schrittweisen Beta-Assistenten) und `self.knopf_weiter` sowie `self.knopf_fertig` mit `primaer_knopf_stil()` gestaltet.
+- Akzeptanz: Bearbeitungs-Assistent im schmalen Aufgaben-Dock von FreeCAD öffnen → alle Sätze, Hinweise, Auswahlfelder und der „?“-Knopf bleiben vollständig innerhalb der Dock-Breite lesbar, ohne waagerechtes Blättern; `Weiter →` / `Anlegen` ist klar als Primäraktion erkennbar.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_dunkles_theme` (`FreeCAD Dark`) und `szenario_zielzeit` (hell & `FreeCAD Dark`) – alle grün, Vorher/Nachher-Bilder verglichen.
+
 ## P-2026-12-16-42 Auf der Maschine prüfen: kontraststarke Karten mit Status-Akzentrand und ruhigere Überschreitungsliste
 
 - Anlass: In „Auf der Maschine prüfen“ (`camaddon/gui_reichweite.py`) nutzten alle vier Abschnittskarten (Job/Nullpunkt, Urteilskarte, Abfahren, Kollision) sehr blasse, halbtransparente Hintergründe (`rgba(...)`), die sich im dunklen Theme kaum vom Hintergrund absetzten; zudem fehlten der Achsgrenzen-Liste wechselnde Zeilenfarben.

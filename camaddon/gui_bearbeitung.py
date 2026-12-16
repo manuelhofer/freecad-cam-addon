@@ -94,7 +94,15 @@ from . import zugang as zg
 from .gui_hilfe import dialog_schliessen, kopfzeile
 from .gui_kollision import GELB
 from .gui_maschine import _EnterBleibtImDialog
-from .gui_teile import ROT, karte_stil, knopf, knopfleiste_beschriften, mit_einheit, ruhiges_mausrad
+from .gui_teile import (
+    ROT,
+    karte_stil,
+    knopf,
+    knopfleiste_beschriften,
+    mit_einheit,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_vierachs import (
     GRAU_TEXT,
     GRUEN,
@@ -8644,9 +8652,11 @@ class BearbeitungPanel:
         knoepfe.addWidget(self.knopf_zurueck)
         knoepfe.addStretch()
         self.knopf_weiter = knopf(tr("ba.weiter"), tr("ba.weiter.tooltip"), self.weiter)
+        self.knopf_weiter.setStyleSheet(primaer_knopf_stil())
         knoepfe.addWidget(self.knopf_weiter)
         # Dasselbe wie „OK“ der Aufgabe: „Anlegen“, beim Ändern „Übernehmen“.
         self.knopf_fertig = knopf(tr("va.anlegen"), tr("ba.anlegen.tooltip"), self.accept)
+        self.knopf_fertig.setStyleSheet(primaer_knopf_stil())
         self.knopf_fertig.hide()
         from . import gui_rechnet
 
@@ -8661,6 +8671,9 @@ class BearbeitungPanel:
         for r in reihen:
             r.raster.setColumnMinimumWidth(0, breite)
         aufbau.addStretch()
+        for feld in form.findChildren(QtGui.QComboBox):
+            feld.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            feld.setMinimumContentsLength(10)
         ruhiges_mausrad(form)
         return form
 
