@@ -82,6 +82,20 @@ def pruefen():
             np.array([10.0]), np.array([10.0]), (0, 0, 0), (0, 0, 0), (0, 0, 1), 1, 25
         )
         assert np.isinf(lo).all() and np.isinf(hi).all()
+    # Fast liegende Werkzeugachse (winziges hz): darf nicht durch hz dividieren und abreißen.
+    xs_flach = np.linspace(0.5, 17.5, 35)
+    ys_flach = np.zeros_like(xs_flach)
+    lo0, hi0 = raum.schaftschnitt(
+        xs_flach, ys_flach, (0, 0, 5), (10, 0, 5), (1.0, 0.0, 0.0), 3.0, 8.0
+    )
+    assert np.isfinite(lo0).all() and np.isfinite(hi0).all()
+    for hz in (1e-6, 1e-8, 1e-10, 1e-12, -1e-9):
+        lo_h, hi_h = raum.schaftschnitt(
+            xs_flach, ys_flach, (0, 0, 5), (10, 0, 5), (1.0, 0.0, hz), 3.0, 8.0
+        )
+        assert np.isfinite(lo_h).all() and np.isfinite(hi_h).all(), f"hz={hz}"
+        assert np.max(np.abs(lo_h - lo0)) < 1e-4, f"lo hz={hz}"
+        assert np.max(np.abs(hi_h - hi0)) < 1e-4, f"hi hz={hz}"
     for achse in ((0, 0, 1), (1, 0, 0), (0, 1, 0), (0.6, 0, 0.8), *rng.normal(size=(5, 3))):
         u = np.asarray(achse, dtype=float)
         u /= np.linalg.norm(u)

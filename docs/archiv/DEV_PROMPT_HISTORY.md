@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-52 Raum-Material schaftschnitt(): kein Abriss mehr bei fast liegender Werkzeugachse (Pivot-Wahl)
+
+- Anlass: Bekannter offener Fehler aus `docs/STATUS_SNAPSHOT.md` (`raum_material.schaftschnitt`): Bei fast waagerechter Werkzeugachse (z. B. `hz = 1e-6` bis `1e-12`, wie an einer Horizontalspindel oder 90°-Schwenkebene mit numerischer Restneigung) teilte die Stirnflächen-Prüfung durch das winzige `hz`, was durch Auslöschung in `r @ r` den gesamten Zylinderschnitt verlor (Abweichung bis `∞` / `3 mm`).
+- Geändert: In `camaddon/raum_material.py` (`schaftschnitt`, Schleife `for h in (0.0, laenge)`) Pivot-Wahl nach dem größeren Koeffizienten (`|hz| >= |hd|` löst nach `z` auf, `|hd| > |hz|` löst nach `t = (h0 - h)/hd + (hz/hd)*z` mit Begrenzung auf `t ∈ [0, 1]` auf). In `tests/test_raum_material.py` Regressionstest für `hz ∈ (1e-6, 1e-8, 1e-10, 1e-12, -1e-9)` ergänzt (Abweichung `≤ 8e-6 mm`, bei `1e-12`: `0,000000000 mm`).
+- Geprüft im Wochen-Build vom 16.12.: `test_raum_material`, `test_schraeg_abtrag` und `test_simultan_abtrag` – alle drei grün.
+
 ## P-2026-12-16-51 Fahrzeit & Satzzeiten: 2× schneller für große Bahnen und NaN-Warnung in 3D-Schlichten behoben
 
 - Anlass: Beim `cProfile` von `tests/test_schlichten3d.py` entfielen über 3 s auf `bahn.satzzeiten()` und `fahrzeit.zeiten()` (374 862 Aufrufe von `fahrzeit.winkel` mit Generator-Ausdrücken/`zip`/`acos`, dreifache Differenzberechnung je geradem G1-Satz); zudem warf `schlichten3d_bahn._ecken` eine `RuntimeWarning: invalid value encountered in cast` bei NaN-Stellen.

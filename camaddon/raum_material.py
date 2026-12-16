@@ -864,7 +864,10 @@ def schaftschnitt(xs, ys, von, nach, achse, radius, laenge):
         nimm(lo, np.full(xs.shape, t))
         nimm(hi, np.full(xs.shape, t))
     for h in (0.0, laenge):
-        if abs(hz) > 1e-14:
+        # Den größeren Koeffizienten (|hz| vs. |hd|) als Divisor wählen: bei fast liegender
+        # Achse (winziges hz, z. B. 1e-9 an der waagerechten Spindel) verhindert das Auslöschung
+        # in r@r, indem nach t statt nach z aufgelöst wird.
+        if abs(hz) >= abs(hd) and abs(hz) > 1e-14:
             z0, zt = (h - h0) / hz, hd / hz
             r, s = v + z0[..., None] * vz, zt * vz - dz
             lo, hi = _nullstellen(float(s @ s), 2 * (r @ s), np.sum(r * r, axis=-1) - radius**2)
@@ -872,11 +875,15 @@ def schaftschnitt(xs, ys, von, nach, achse, radius, laenge):
                 z = z0 + np.where(np.isfinite(t), t, 0) * zt
                 nimm(np.where(np.isfinite(t), z, np.inf), t)
         elif abs(hd) > 1e-14:
-            t = (h0 - h) / hd
-            r = v - t[..., None] * dz
-            lo, hi = _nullstellen(float(vz @ vz), 2 * (r @ vz), np.sum(r * r, axis=-1) - radius**2)
-            nimm(lo, t)
-            nimm(hi, t)
+            t0, tz = (h0 - h) / hd, hz / hd
+            r, s = v - t0[..., None] * dz, vz - tz * dz
+            lo, hi = _nullstellen(float(s @ s), 2 * (r @ s), np.sum(r * r, axis=-1) - radius**2)
+            if abs(tz) > 1e-14:
+                grenzen = (-t0 / tz, (1.0 - t0) / tz)
+                lo = np.maximum(lo, np.minimum(*grenzen))
+                hi = np.minimum(hi, np.maximum(*grenzen))
+            nimm(lo, t0 + np.where(np.isfinite(lo), lo, 0) * tz)
+            nimm(hi, t0 + np.where(np.isfinite(hi), hi, 0) * tz)
     dd = float(dz @ dz)
     if dd > 1e-14:
         t0, tz = (v @ dz) / dd, float(vz @ dz) / dd
