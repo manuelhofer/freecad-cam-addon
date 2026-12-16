@@ -10,7 +10,7 @@ Ebene als eigenen Job an (schwenken.lege_an) und öffnet auf Wunsch gleich den A
 
 import FreeCAD
 import FreeCADGui
-from PySide import QtGui
+from PySide import QtCore, QtGui
 
 from . import farben, symbol, uhren
 from . import job_schnittwerte as js
@@ -19,7 +19,7 @@ from . import schwenken as sw
 from . import vierachs_rohteil as vr
 from . import werkzeuge as wz
 from .gui_hilfe import dialog_schliessen, einleitung, kopfzeile
-from .gui_teile import weiter
+from .gui_teile import karte_stil, knopfleiste_beschriften, weiter
 from .gui_zahlen import zahlenformat
 from .sprache import tr
 
@@ -128,6 +128,13 @@ class SchwenkenPanel:
         self.vorhanden = None  # der Job einer gleichen Ebene, die es schon gibt
         self._knoepfe = None
         self.werkzeugwahl = QtGui.QComboBox()
+        self.werkzeugwahl.setSizeAdjustPolicy(
+            QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.werkzeugwahl.setMinimumContentsLength(10)
+        self.werkzeugwahl.setSizePolicy(
+            QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed
+        )
         self.werkzeugwahl.setToolTip(tr("sw.panel.werkzeug.tooltip"))
         for tc in js.werkzeug_controller(grundjob):
             self.werkzeugwahl.addItem(tc.Label, tc.Name)
@@ -143,13 +150,21 @@ class SchwenkenPanel:
             else (None, "")
         )
         self.form = QtGui.QWidget()
+        self.form.setMinimumWidth(0)
         self.form.setWindowTitle(tr("sw.titel"))
         aufbau = QtGui.QVBoxLayout(self.form)
+        aufbau.setSpacing(8)
         aufbau.addWidget(kopfzeile(tr("sw.titel"), "schwenken"))
         text = einleitung(tr("sw.panel.text"))
         text.setWordWrap(True)
         aufbau.addWidget(text)
-        raster = QtGui.QFormLayout()
+        karte = QtGui.QFrame()
+        karte.setObjectName("swFormCard")
+        karte.setStyleSheet(karte_stil("swFormCard"))
+        raster = QtGui.QFormLayout(karte)
+        raster.setContentsMargins(10, 10, 10, 10)
+        raster.setVerticalSpacing(6)
+        raster.setHorizontalSpacing(10)
         raster.addRow(tr("sw.panel.grundjob"), QtGui.QLabel(grundjob.Label))
         self.maschine_text = QtGui.QLabel(
             tr("sw.panel.maschine", maschine=maschinenname)
@@ -163,29 +178,34 @@ class SchwenkenPanel:
         self.grenzen_text.setWordWrap(True)
         raster.addRow(tr("sw.panel.grenzen"), self.grenzen_text)
         self.flaeche_text = QtGui.QLabel(tr("sw.panel.anklicken"))
+        self.flaeche_text.setWordWrap(True)
         raster.addRow(tr("sw.panel.flaeche"), self.flaeche_text)
         # Oder ohne Fläche: Neigung und Richtung (angestellter Kugelfräser, Bohrung im Winkel).
         winkel = QtGui.QWidget()
-        winkel_aufbau = QtGui.QHBoxLayout(winkel)
+        winkel_aufbau = QtGui.QGridLayout(winkel)
         winkel_aufbau.setContentsMargins(0, 0, 0, 0)
+        winkel_aufbau.setHorizontalSpacing(6)
+        winkel_aufbau.setVerticalSpacing(4)
         self.feld_neigung = self._winkelfeld(0.0, 180.0, tr("sw.panel.neigung.tooltip"))
         self.feld_richtung = self._winkelfeld(-180.0, 180.0, tr("sw.panel.richtung.tooltip"))
-        for beschriftung, feld in (
-            (tr("sw.panel.neigung"), self.feld_neigung),
-            (tr("sw.panel.richtung"), self.feld_richtung),
-        ):
-            winkel_aufbau.addWidget(QtGui.QLabel(beschriftung))
-            winkel_aufbau.addWidget(feld)
+        winkel_aufbau.addWidget(QtGui.QLabel(tr("sw.panel.neigung")), 0, 0)
+        winkel_aufbau.addWidget(self.feld_neigung, 0, 1)
+        winkel_aufbau.addWidget(QtGui.QLabel(tr("sw.panel.richtung")), 0, 2)
+        winkel_aufbau.addWidget(self.feld_richtung, 0, 3)
         knopf_winkel = QtGui.QPushButton(tr("sw.panel.winkel_knopf"))
         knopf_winkel.setToolTip(tr("sw.panel.winkel_knopf.tooltip"))
         knopf_winkel.setAutoDefault(False)
+        knopf_winkel.setStyleSheet("QPushButton { min-width: 0px; padding: 3px 10px; }")
         knopf_winkel.clicked.connect(self.winkel_nehmen)
-        winkel_aufbau.addWidget(knopf_winkel)
-        winkel_aufbau.addStretch()
+        winkel_aufbau.addWidget(knopf_winkel, 1, 0, 1, 4, QtCore.Qt.AlignLeft)
+        winkel_aufbau.setColumnStretch(4, 1)
         raster.addRow(tr("sw.panel.winkel"), winkel)
-        aufbau.addLayout(raster)
+        aufbau.addWidget(karte)
         self.ergebnis = QtGui.QLabel("")
         self.ergebnis.setWordWrap(True)
+        schrift_erg = self.ergebnis.font()
+        schrift_erg.setBold(True)
+        self.ergebnis.setFont(schrift_erg)
         aufbau.addWidget(self.ergebnis)
         self.haken_bearbeiten = QtGui.QCheckBox(tr("sw.panel.bearbeiten"))
         self.haken_bearbeiten.setChecked(True)
@@ -270,6 +290,7 @@ class SchwenkenPanel:
         feld.setRange(von, bis)
         feld.setDecimals(1)
         feld.setSuffix(" °")
+        feld.setMaximumWidth(74)
         feld.setToolTip(tooltip)
         return feld
 
@@ -362,6 +383,7 @@ class SchwenkenPanel:
     def modifyStandardButtons(self, knoepfe):
         """FreeCADs OK nur für eine mit der gewählten Maschine zulässige Richtung freigeben."""
         self._knoepfe = knoepfe
+        knopfleiste_beschriften(knoepfe)
         self._ok_freigeben()
 
     def _ok_freigeben(self):

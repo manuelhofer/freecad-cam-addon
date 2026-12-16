@@ -9,14 +9,20 @@ import FreeCADGui as Gui
 from PySide import QtCore, QtGui
 
 from . import abfahren as ab
-from . import einheiten, symbol, uhren
+from . import einheiten, farben, symbol, uhren
 from . import reichweite as rw
 from . import schlichten3d as s3
 from . import simultan_folge as sf
 from . import simultan_planung as sp
 from . import werkzeuge as wz
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, mit_einheit, weiter
+from .gui_teile import (
+    karte_stil,
+    knopfleiste_beschriften,
+    mit_einheit,
+    primaer_knopf_stil,
+    weiter,
+)
 from .gui_zahlen import dezimalzeichen, groesse_fest, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
@@ -116,21 +122,30 @@ class SimultanPanel:
         self._gezeichnet = 0.0  # time.monotonic des letzten Fortschritts
         self._zeilen = {}
         self.form = QtGui.QWidget()
+        self.form.setMinimumWidth(0)
         self.form.setWindowTitle(tr("s5p.titel"))
         layout = QtGui.QVBoxLayout(self.form)
+        layout.setSpacing(8)
         layout.addWidget(kopfzeile(tr("s5p.titel"), "simultan_planung"))
         text = QtGui.QLabel(tr("s5p.text", operation=op.Label, maschine=pruefung.maschine.Label))
         text.setWordWrap(True)
+        text.setStyleSheet(f"color: {farben.GRAU};")
         layout.addWidget(text)
+        optionen_karte = QtGui.QFrame()
+        optionen_karte.setObjectName("s5pOptionCard")
+        optionen_karte.setStyleSheet(karte_stil("s5pOptionCard"))
+        opt_layout = QtGui.QVBoxLayout(optionen_karte)
+        opt_layout.setContentsMargins(10, 8, 10, 8)
+        opt_layout.setSpacing(6)
         grob = sf.schruppen_vor(op)
         self.mit_schruppen = QtGui.QCheckBox(tr("s5f.mit_schruppen"))
         self.mit_schruppen.setToolTip(tr("s5f.tooltip"))
         self.mit_schruppen.setEnabled(grob is not None)
         self.mit_schruppen.setChecked(grob is not None)
-        layout.addWidget(self.mit_schruppen)
+        opt_layout.addWidget(self.mit_schruppen)
         self.alle = QtGui.QCheckBox(tr("s5p.alle"))
         self.alle.setToolTip(tr("s5p.alle.tooltip"))
-        layout.addWidget(self.alle)
+        opt_layout.addWidget(self.alle)
         # Die Bahnfeinheit (P-2026-10-09-14): leer heißt Vorschlag – ein Viertel der Grathöhe; eine
         # frühere Übernahme steht schon an der Operation (BahnGrathoehe) und wird gezeigt.
         feinheit_zeile = QtGui.QHBoxLayout()
@@ -148,7 +163,7 @@ class SimultanPanel:
             self.feinheit.setText(groesse_zeigen(bisher, einheiten.LAENGE, 4))
         feinheit_zeile.addWidget(mit_einheit(self.feinheit, einheiten.einheit(einheiten.LAENGE)))
         feinheit_zeile.addStretch()
-        layout.addLayout(feinheit_zeile)
+        opt_layout.addLayout(feinheit_zeile)
         self.feinheit_hinweis = QtGui.QLabel(
             tr(
                 "s5p.feinheit.hinweis",
@@ -157,8 +172,8 @@ class SimultanPanel:
             )
         )
         self.feinheit_hinweis.setWordWrap(True)
-        self.feinheit_hinweis.setStyleSheet(f"color: {GRAU.name()};")
-        layout.addWidget(self.feinheit_hinweis)
+        self.feinheit_hinweis.setStyleSheet(f"color: {farben.GRAU};")
+        opt_layout.addWidget(self.feinheit_hinweis)
         self.lagenbereich = QtGui.QWidget()
         zeile = QtGui.QGridLayout(self.lagenbereich)
         zeile.setContentsMargins(0, 0, 0, 0)
@@ -175,11 +190,12 @@ class SimultanPanel:
             feld.setSingleStep(0.5)
             feld.setSuffix(" mm")
             feld.setValue(wert)
-            feld.setMaximumWidth(110)
+            feld.setMaximumWidth(100)
             zeile.addWidget(feld, reihe, spalte + 1)
         self.lagenbereich.setEnabled(grob is not None)
         self.mit_schruppen.toggled.connect(self.lagenbereich.setEnabled)
-        layout.addWidget(self.lagenbereich)
+        opt_layout.addWidget(self.lagenbereich)
+        layout.addWidget(optionen_karte)
         self.tabelle = QtGui.QTreeWidget()
         self.tabelle.setColumnCount(7)
         self.tabelle.setHeaderLabels(
@@ -194,17 +210,25 @@ class SimultanPanel:
             ]
         )
         self.tabelle.setRootIsDecorated(False)
+        self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setUniformRowHeights(True)
         self.tabelle.setMinimumHeight(180)
         layout.addWidget(self.tabelle)
         self.status = QtGui.QLabel(tr("s5p.bereit"))
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        aktionen = QtGui.QHBoxLayout()
+        aktionen.setSpacing(6)
         self.start = QtGui.QPushButton(tr("s5p.vergleichen"))
+        self.start.setAutoDefault(False)
         self.start.clicked.connect(self.vergleichen)
-        layout.addWidget(self.start)
+        aktionen.addWidget(self.start)
+        aktionen.addStretch()
         self.uebernehmen = QtGui.QPushButton(
             tr("s5f.uebernehmen") if self.mit_schruppen.isChecked() else tr("s5p.uebernehmen")
         )
+        self.uebernehmen.setAutoDefault(False)
+        self.uebernehmen.setStyleSheet(primaer_knopf_stil())
         self.mit_schruppen.toggled.connect(
             lambda an: self.uebernehmen.setText(
                 tr("s5f.uebernehmen") if an else tr("s5p.uebernehmen")
@@ -212,7 +236,8 @@ class SimultanPanel:
         )
         self.uebernehmen.setEnabled(False)
         self.uebernehmen.clicked.connect(self.accept)
-        layout.addWidget(self.uebernehmen)
+        aktionen.addWidget(self.uebernehmen)
+        layout.addLayout(aktionen)
         self.mit_schruppen.toggled.connect(self.bereich_pruefen)
         for feld in (self.von, self.bis, self.lagenschritt):
             feld.valueChanged.connect(self.bereich_pruefen)
@@ -241,6 +266,9 @@ class SimultanPanel:
 
     def getStandardButtons(self):
         return getattr(QtGui.QDialogButtonBox.Cancel, "value", QtGui.QDialogButtonBox.Cancel)
+
+    def modifyStandardButtons(self, knoepfe):
+        knopfleiste_beschriften(knoepfe)
 
     def vergleichen(self):
         self.start.setEnabled(False)

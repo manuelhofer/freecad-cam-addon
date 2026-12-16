@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-21 Ebene schwenken (3+2) & 5-Achs-Schlichten vergleichen: Karten, schmale Winkelzeile und deutsches Abbrechen
+
+- Anlass: In den Aufgabenfenstern „Ebene schwenken (3+2)“ (`camaddon/gui_schwenken.py`) und „5-Achs-Schlichten vergleichen …“ (`camaddon/gui_simultan_planung.py`) stand in FreeCADs Knopfleiste noch englisches „Cancel“; alle Angaben und Suchoptionen lagen ungerahmt im Fenster, und bei „Ebene schwenken“ ragte die Winkelzeile („Neigung … nach … Übernehmen“) im schmalen Aufgabenfenster rechts aus dem Rand.
+- Geändert: In `camaddon/gui_schwenken.py` Knopfleiste über `knopfleiste_beschriften()` lokalisiert, `form.setMinimumWidth(0)` und schmale Werkzeugauswahl (`AdjustToMinimumContentsLengthWithIcon`) gesetzt, das Formular in einer gerundeten Karte (`swFormCard`) gruppiert, die Winkelzeile als kompaktes Zweizeilen-Raster (`Neigung` + `nach`, darunter `Übernehmen`) aufgebaut und das Ergebnis fett hervorgehoben; in `camaddon/gui_simultan_planung.py` `modifyStandardButtons` mit `knopfleiste_beschriften()` ergänzt, Optionen und Lagenbereich in einer gerundeten Karte (`s5pOptionCard`) mit Dark-Theme-sicherem `farben.GRAU` gerahmt, wechselnde Zeilenfarben in der Vergleichstabelle aktiviert sowie „Vergleichen“ und blauen Hauptknopf „Übernehmen“ (`primaer_knopf_stil`) in einer gemeinsamen Aktionszeile angeordnet.
+- Akzeptanz: Beide Aufgabenfenster im hellen und dunklen Theme öffnen → deutsches „Abbrechen“, klare Kartenstruktur, keine abgeschnittene Winkelzeile im schmalen Aufgabenfenster und gute Lesbarkeit im Dark Theme.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_schwenken` (hell & `FreeCAD Dark`) und `szenario_simultan_planung` (hell & `FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-20 4-Achs-Assistent: Kartenstruktur, Primärknöpfe, schmale Auswahlen und deutsches Abbrechen
 
 - Anlass: Im 4-Achs-Assistenten (`camaddon/gui_vierachs.py`) standen in der FreeCAD-Knopfleiste noch englisches „Cancel“, die Hauptknöpfe „Weiter“ und „Anlegen“/„Übernehmen“ waren schlicht grau statt klar hervorgehoben, lange Auswahlen (Maschine, Rundachse, Fräser) konnten das Aufgabenfenster verbreitern und alle Eingaben sowie Strategien in Schritt 1 und Schritt 2 liefen ungerahmt in einer langen Liste untereinander.
