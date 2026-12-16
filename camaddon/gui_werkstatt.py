@@ -27,7 +27,7 @@ from .gui_hilfe import kopfzeile
 from .gui_magazine import MagazinDialog
 from .gui_maschinen import MaschinenDialog
 from .gui_spannmittel import SpannmittelDialog
-from .gui_teile import fenster_merken, knopf, ruhiges_mausrad
+from .gui_teile import fenster_merken, knopf, primaer_knopf_stil, ruhiges_mausrad
 from .gui_werkstoffe import WerkstoffDialog
 from .gui_werkzeuge import WerkzeugDialog, iso_symbol
 from .sprache import tr
@@ -395,6 +395,7 @@ class WerkstattDialog(QtGui.QDialog):
         ):
             self.knoepfe.button(welcher).setText(text)
             self.knoepfe.button(welcher).setToolTip(tipp)
+        self.knoepfe.button(box.Ok).setStyleSheet(primaer_knopf_stil())
         self.knoepfe.button(QtGui.QDialogButtonBox.Apply).clicked.connect(self.speichern)
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)

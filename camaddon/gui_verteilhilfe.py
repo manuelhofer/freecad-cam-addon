@@ -8,8 +8,9 @@ Revolverachse.
 
 from PySide import QtGui
 
+from . import farben
 from . import maschine as m
-from .gui_teile import ruhiges_mausrad
+from .gui_teile import karte_stil, knopfleiste_beschriften, primaer_knopf_stil, ruhiges_mausrad
 from .sprache import tr
 
 VORGABE_ANZAHL = 12  # häufigste Revolvergröße
@@ -26,14 +27,27 @@ class VerteilDialog(QtGui.QDialog):
     def __init__(self, eltern, revolver, lcs_fuer):
         super().__init__(eltern)
         self.setWindowTitle(tr("dialog.plaetze_verteilen"))
+        self.setMinimumWidth(400)
         self.revolver = revolver
         self.lcs_fuer = lcs_fuer
         self._angeboten = []  # die Koordinatensysteme in der Liste „erster Platz“
 
-        aufbau = QtGui.QFormLayout(self)
+        aussen = QtGui.QVBoxLayout(self)
+        aussen.setContentsMargins(12, 12, 12, 12)
+        aussen.setSpacing(10)
+
         erklaerung = QtGui.QLabel(tr("verteilen.erklaerung"))
         erklaerung.setWordWrap(True)
-        aufbau.addRow(erklaerung)
+        erklaerung.setStyleSheet(f"color: {farben.GRAU};")
+        aussen.addWidget(erklaerung)
+
+        karte = QtGui.QFrame()
+        karte.setObjectName("vhFormCard")
+        karte.setStyleSheet(karte_stil("vhFormCard"))
+        aufbau = QtGui.QFormLayout(karte)
+        aufbau.setContentsMargins(12, 10, 12, 10)
+        aufbau.setVerticalSpacing(8)
+        aufbau.setHorizontalSpacing(10)
 
         self.wahl_revolver = QtGui.QComboBox()
         for ba in revolver:
@@ -48,17 +62,23 @@ class VerteilDialog(QtGui.QDialog):
         self.anzahl.setRange(KLEINSTE_ANZAHL, GROESSTE_ANZAHL)
         self.anzahl.setValue(VORGABE_ANZAHL)
         aufbau.addRow(tr("verteilen.anzahl"), self.anzahl)
+        aussen.addWidget(karte)
 
         self.hinweis = QtGui.QLabel()
         self.hinweis.setWordWrap(True)
-        aufbau.addRow(self.hinweis)
+        self.hinweis.setStyleSheet(f"color: {farben.ROT};")
+        aussen.addWidget(self.hinweis)
 
         self.knoepfe = QtGui.QDialogButtonBox(
             QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
         )
+        knopfleiste_beschriften(self.knoepfe)
+        ok_knopf = self.knoepfe.button(QtGui.QDialogButtonBox.Ok)
+        if ok_knopf is not None:
+            ok_knopf.setStyleSheet(primaer_knopf_stil())
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)
-        aufbau.addRow(self.knoepfe)
+        aussen.addWidget(self.knoepfe)
         ruhiges_mausrad(self)
 
         self._erste_plaetze_anbieten()

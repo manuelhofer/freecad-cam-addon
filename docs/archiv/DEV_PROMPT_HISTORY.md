@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-25 Schruppwerte planen, Verteilhilfe & Werkstatt: Dark-Theme-Lesbarkeit, Karten und Primärknöpfe
+
+- Anlass: Im Dialog „Schruppwerte planen“ (`camaddon/gui_schruppwerte.py`) war die grün hervorgehobene Vorschlagszeile im dunklen Theme mit festem `#d5f5dc` hinter weißer Schrift kaum lesbar, Hinweise nutzten starres `GRAU.name()`, der Abbrechen-Knopf war englisch („Cancel“) und die Tabelle zeigte dichte Gitterlinien; in der Verteilhilfe (`camaddon/gui_verteilhilfe.py`) standen die Felder ungerahmt mit englischem „Cancel“; in der Werkstatt (`camaddon/gui_werkstatt.py`) fehlte die Hervorhebung des Hauptknopfs „OK“.
+- Geändert: In `camaddon/gui_schruppwerte.py` Theme-abhängige Vorschlagszeilen-Farbe (`_vorschlag_hintergrund()`, sattes Dunkelgrün im Dark Theme), dynamisches `farben.GRAU` statt `GRAU.name()`, ruhige Tabelle ohne Gitterlinien mit wechselnden Zeilenfarben, gerundete Ergebniskarte (`spErgebnisCard`), lokalisiertes „Abbrechen“ über `knopfleiste_beschriften()` und blauer Primärknopf „Als Einsatz übernehmen“; in `camaddon/gui_verteilhilfe.py` gerundete Formular-Karte (`vhFormCard`), graue Erklärung, lokalisiertes „Abbrechen“ und blauer Primärknopf „OK“; in `camaddon/gui_werkstatt.py` blauer Primärknopf „OK“.
+- Akzeptanz: „Schruppwerte planen“, „Plätze verteilen“ und „Werkstatt“ im hellen und dunklen Theme öffnen → Vorschlagszeile in beiden Themes klar lesbar, einheitliche Karten, blaue Hauptknöpfe und deutsches „Abbrechen“.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_schruppwerte` (hell & `FreeCAD Dark`), `szenario_werkstatt` (`FreeCAD Dark`) und `szenario_maschine_bearbeiten` (`FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-24 Hilfefenster & Übergabebericht: Lesetypografie, Zurück/Vor-Navigation und deutsches Schließen
 
 - Anlass: Im Hilfefenster (`camaddon/gui_hilfe.py`) und im Übergabebericht (`camaddon/gui_bericht.py`) stand unten noch englisches „Close“, das Hilfefenster hatte keine Zurück-/Vorwärts-Navigation für interne Querverweise, und der `QTextBrowser` nutzte ohne eigenes Stylesheet enge Ränder und im dunklen Theme schlecht lesbare Standard-Linkfarben.

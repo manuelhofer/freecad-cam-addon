@@ -12,13 +12,22 @@ Gerechnet wird in schruppwerte.py.
 import FreeCAD
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, einheiten
+from . import PARAMETER_PFAD, einheiten, farben
 from . import reichweite as rw
 from . import schnittdaten as sd
 from . import schruppwerte as sw
 from . import werkzeuge as wz
 from .gui_hilfe import einleitung, kopfzeile
-from .gui_teile import GRAU, ROT, fenster_merken, hinweiszeile, knopf, mit_einheit
+from .gui_teile import (
+    ROT,
+    fenster_merken,
+    hinweiszeile,
+    karte_stil,
+    knopf,
+    knopfleiste_beschriften,
+    mit_einheit,
+    primaer_knopf_stil,
+)
 from .gui_zahlen import (
     Zahlenpruefer,
     dezimal,
@@ -34,7 +43,12 @@ from .sprache import tr
 AE, PROZENT, FZ, VF, Q, LEISTUNG, HINWEIS = range(7)
 FENSTER_GROESSE = (820, 700)  # Pixel
 FELD_BREITE = 90  # Pixel
-FARBE_VORSCHLAG = QtGui.QColor("#d5f5dc")  # Hintergrund der vorgeschlagenen Zeile
+FARBE_VORSCHLAG = QtGui.QColor("#d5f5dc")  # Hintergrund der vorgeschlagenen Zeile (hell)
+
+
+def _vorschlag_hintergrund():
+    """Gut lesbarer grüner Zeilenhintergrund für den Vorschlag im hellen und dunklen Theme."""
+    return QtGui.QColor(34, 197, 94, 58) if farben.dunkel() else FARBE_VORSCHLAG
 
 # Was der Planer sich für die Maschine merkt: Feld → Schlüssel in den
 # Einstellungen. Die Warngrenze für ae gehört zum Werkzeug.
@@ -83,16 +97,21 @@ class SchruppDialog(QtGui.QDialog):
         fenster_merken(self, "Schruppwerte", FENSTER_GROESSE)
 
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setContentsMargins(12, 12, 12, 12)
+        aufbau.setSpacing(8)
         aufbau.addWidget(kopfzeile(tr("sp.titel"), "schruppwerte"))
         # Ohne dezimal() für den Werkstoff: 1.0503 ist keine Kommazahl.
         kopf = QtGui.QLabel(
             tr("wv.strategie.kopf", werkzeug=dezimal(wz.zeile(werkzeug)), werkstoff=werkstoff_text)
         )
         kopf.setWordWrap(True)
+        schrift_k = kopf.font()
+        schrift_k.setBold(True)
+        kopf.setFont(schrift_k)
         aufbau.addWidget(kopf)
         erklaerung = einleitung(tr("sp.erklaerung"))
         erklaerung.setWordWrap(True)
-        erklaerung.setStyleSheet(f"color: {GRAU.name()};")
+        erklaerung.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(erklaerung)
 
         self._groesse = {}  # Feld -> Größe (einheiten.LAENGE …): mm oder inch, m/min oder SFM
@@ -170,7 +189,7 @@ class SchruppDialog(QtGui.QDialog):
             tr("sp.von_maschine.vorbelegt", maschine=von_maschine) if von_maschine else ""
         )
         self.vorbelegt.setWordWrap(True)
-        self.vorbelegt.setStyleSheet(f"color: {GRAU.name()};")
+        self.vorbelegt.setStyleSheet(f"color: {farben.GRAU};")
         self.vorbelegt.setVisible(bool(von_maschine))
         formular.addRow("", self.vorbelegt)
         felder.addWidget(maschine, 1)
@@ -180,7 +199,7 @@ class SchruppDialog(QtGui.QDialog):
             tr("sp.beispiel", schneidstoff=wz.schneidstoff_text(werkzeug.schneidstoff))
         )
         self.beispiel_hinweis.setWordWrap(True)
-        self.beispiel_hinweis.setStyleSheet(f"color: {GRAU.name()};")
+        self.beispiel_hinweis.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(self.beispiel_hinweis)
         self.beispiele = {
             feld
@@ -188,7 +207,7 @@ class SchruppDialog(QtGui.QDialog):
             if beispiel
         }
         for feld in self.beispiele:
-            feld.setStyleSheet(f"color: {GRAU.name()};")
+            feld.setStyleSheet(f"color: {farben.GRAU};")
             feld.textEdited.connect(lambda _text, f=feld: self._eigener_wert(f))
         self.beispiel_hinweis.setVisible(bool(self.beispiele))
 
@@ -200,7 +219,10 @@ class SchruppDialog(QtGui.QDialog):
         self.tabelle.setSelectionBehavior(QtGui.QAbstractItemView.SelectRows)
         self.tabelle.setSelectionMode(QtGui.QAbstractItemView.SingleSelection)
         self.tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
+        self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setShowGrid(False)
         self.tabelle.verticalHeader().hide()
+        self.tabelle.verticalHeader().setDefaultSectionSize(26)
         koepfe = [
             ("ae\n" + einheiten.einheit(einheiten.LAENGE), tr("wv.spalte.ae.tooltip")),
             (tr("sp.spalte.prozent"), tr("sp.spalte.prozent.tooltip")),
@@ -225,16 +247,21 @@ class SchruppDialog(QtGui.QDialog):
         aufbau.addWidget(self.warnung)
 
         self.ergebnis = QtGui.QLabel()
+        self.ergebnis.setObjectName("spErgebnisCard")
         self.ergebnis.setWordWrap(True)
         self.ergebnis.setTextFormat(QtCore.Qt.RichText)
-        self.ergebnis.setFrameShape(QtGui.QFrame.StyledPanel)
-        self.ergebnis.setMargin(8)
+        self.ergebnis.setStyleSheet(
+            karte_stil("spErgebnisCard").replace("QFrame#spErgebnisCard", "QLabel#spErgebnisCard")
+            + " QLabel#spErgebnisCard { padding: 8px 12px; }"
+        )
         aufbau.addWidget(self.ergebnis)
 
         self.knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Cancel)
+        knopfleiste_beschriften(self.knoepfe)
         self.knopf_uebernehmen = knopf(
             uebernehmen_text, tr("sp.uebernehmen.tooltip"), self.uebernehmen
         )
+        self.knopf_uebernehmen.setStyleSheet(primaer_knopf_stil())
         self.knoepfe.addButton(self.knopf_uebernehmen, QtGui.QDialogButtonBox.AcceptRole)
         self.knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(self.knoepfe)
@@ -348,12 +375,12 @@ class SchruppDialog(QtGui.QDialog):
             if spalte != HINWEIS:
                 zelle.setTextAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
             if vorschlag:
-                zelle.setBackground(FARBE_VORSCHLAG)
+                zelle.setBackground(_vorschlag_hintergrund())
                 schrift = zelle.font()
                 schrift.setBold(True)
                 zelle.setFont(schrift)
             elif stufe.ueber_leistung:
-                zelle.setForeground(GRAU)
+                zelle.setForeground(QtGui.QColor(farben.GRAU))
             elif stufe.ueber_ae:
                 # Über der Warngrenze: rot, aber wählbar.
                 zelle.setForeground(QtGui.QColor(ROT))
