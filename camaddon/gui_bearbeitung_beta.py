@@ -80,6 +80,23 @@ ALTES_FENSTER = (
 )
 
 
+def _strategie_karte_stil(aktiv):
+    """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien im Bearbeitungs-Assistenten."""
+    if not aktiv:
+        return "QFrame#bfStratCard { background: transparent; border: none; }"
+    if farben.dunkel():
+        return (
+            "QFrame#bfStratCard { background: #262e3a;"
+            " border: 1px solid #3c4a5e;"
+            " border-left: 3px solid #60a5fa; border-radius: 6px; }"
+        )
+    return (
+        "QFrame#bfStratCard { background: #f2f6ff;"
+        " border: 1px solid #c7d7f4;"
+        " border-left: 3px solid #2563eb; border-radius: 6px; }"
+    )
+
+
 def beta_an():
     return FreeCAD.ParamGet(PARAMETER_PFAD).GetBool(BETA_AN, False)
 
@@ -295,6 +312,7 @@ class BetaPanel(BearbeitungPanel):
         self._beta_seiten = {}
         self._beta_leer = {}
         self._beta_werte = {}  # Kennung → (Zeile mit Fräser und Klappknopf, Hülle, Klappknopf)
+        self._beta_karten = {}  # Kennung → (QFrame, QVBoxLayout) je Strategieblock
         self._beta_balken = {}  # Kennung → _Zeitbalken neben dem Haken
         self._beta_grund = {}  # Kennung → grauer Halbsatz neben einem nicht angehakten Haken
         position = aufbau.indexOf(alt_strategien)
@@ -322,9 +340,12 @@ class BetaPanel(BearbeitungPanel):
         self.ebene_text.hide()
         schruppen.addWidget(self.ebene_text)
         # Welche Werkzeuge für die Tasche passen – eigene und aus dem Katalog (Plan C2).
-        self.werkzeuge_box = QtGui.QWidget()
+        self.werkzeuge_box = QtGui.QFrame()
+        self.werkzeuge_box.setObjectName("bfWerkzeugCard")
+        self.werkzeuge_box.setStyleSheet(karte_stil("bfWerkzeugCard"))
         box = QtGui.QVBoxLayout(self.werkzeuge_box)
-        box.setContentsMargins(0, 4, 0, 4)
+        box.setContentsMargins(10, 8, 10, 8)
+        box.setSpacing(6)
         self.werkzeuge_text = QtGui.QLabel()
         self.werkzeuge_text.setWordWrap(True)
         self.werkzeuge_text.setTextFormat(QtCore.Qt.RichText)
@@ -348,8 +369,14 @@ class BetaPanel(BearbeitungPanel):
         einstellungen = alt_strategien.layout()
         for block in self.bloecke:
             ziel = self._beta_seiten[abschnitt(block)].layout()
+            karte = QtGui.QFrame()
+            karte.setObjectName("bfStratCard")
+            karte.setStyleSheet(_strategie_karte_stil(False))
+            karte_aufbau = QtGui.QVBoxLayout(karte)
+            karte_aufbau.setContentsMargins(4, 2, 4, 2)
+            karte_aufbau.setSpacing(4)
             _aus_layout(self._block_aufbau, block.widget)
-            ziel.addWidget(block.widget)
+            karte_aufbau.addWidget(block.widget)
             _aus_layout(einstellungen, block.einstellungen)
             # Die Werte eingeklappt hinter „Werte ändern“ – sonst wird die Seite so lang wie der
             # alte Schritt „Einstellungen“ (Manuel: „das ist zu groß geworden“).
@@ -384,8 +411,10 @@ class BetaPanel(BearbeitungPanel):
             )
             zeilen_aufbau.addWidget(fraeser, 1)
             zeilen_aufbau.addWidget(klapp)
-            ziel.addWidget(zeile)
-            ziel.addWidget(huelle)
+            karte_aufbau.addWidget(zeile)
+            karte_aufbau.addWidget(huelle)
+            ziel.addWidget(karte)
+            self._beta_karten[block.s.kennung] = (karte, karte_aufbau)
             self._beta_werte[block.s.kennung] = (zeile, huelle, klapp)
             # Der graue Satz („→ 6 Lagen, 206 Zeilen … 319 % langsamer als Räumen“) und der zum
             # Material stehen bei den Werten und als Tooltip – in der Zeile steht die Zeit als
@@ -1159,7 +1188,14 @@ class BetaPanel(BearbeitungPanel):
             leer.setVisible(not self._abschnitt_hat_etwas(a))
         for block in self.bloecke:
             zeile, huelle, klapp = self._beta_werte[block.s.kennung]
+            karte, karte_aufbau = self._beta_karten[block.s.kennung]
             an = block.moeglich and block.aktiv()
+            karte.setVisible(block.moeglich)
+            karte.setStyleSheet(_strategie_karte_stil(an))
+            if an:
+                karte_aufbau.setContentsMargins(9, 7, 9, 7)
+            else:
+                karte_aufbau.setContentsMargins(4, 2, 4, 2)
             zeile.setVisible(an)
             huelle.setVisible(an and klapp.isChecked())
         self.knopf_fertig.setVisible(self._seite == UEBERSICHT)
@@ -1973,6 +2009,8 @@ class BetaPanel(BearbeitungPanel):
             return super()._bloecke_ordnen()
         for block in self.bloecke:
             block.widget.setVisible(block.moeglich)
+            if block.s.kennung in self._beta_karten:
+                self._beta_karten[block.s.kennung][0].setVisible(block.moeglich)
         self.passt_nicht.hide()
         self.nichts_angehakt.hide()
         if hasattr(self, "_seite"):

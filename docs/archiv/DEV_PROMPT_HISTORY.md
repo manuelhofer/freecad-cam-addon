@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-40 Bearbeitungs-Assistent: aktive Strategien als Karten mit blauem Akzentrand und Werkzeug-Empfehlungskarte
+
+- Anlass: In den Schritten „Schruppen“, „Löcher“, „Schlichten“ und „Kanten“ des Bearbeitungs-Assistenten (`camaddon/gui_bearbeitung_beta.py`) standen aktive und abgewählte Strategien visuell flach untereinander; auch die Werkzeug-Empfehlung über den Schrupp-Strategien hatte keinen eigenen Kartenrahmen.
+- Geändert: In `camaddon/gui_bearbeitung_beta.py` `_strategie_karte_stil(aktiv)` ergänzt (dunkel: `#262e3a` mit `#3c4a5e`-Rahmen und `3 px` Akzentrand `#60a5fa`; hell: `#f2f6ff` mit `#c7d7f4`-Rahmen und `3 px` Akzentrand `#2563eb`; abgewählt kompakt und transparent), jeden Strategieblock in eine `QFrame#bfStratCard` gehüllt (`self._beta_karten`, live aktualisiert in `_beta_knoepfe()` und `_bloecke_ordnen()`) und `self.werkzeuge_box` mit `karte_stil("bfWerkzeugCard")` gerahmt.
+- Akzeptanz: Bearbeitungs-Assistent im hellen und dunklen Theme bis „Schruppen“ und „Schlichten“ öffnen → aktive Strategien stechen sofort als gerundete Karten mit blauem Akzentrand hervor, abgewählte bleiben schlank; Werkzeug-Empfehlung und Katalog-Vorschläge sitzen in einer sauberen Karte.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_beta_schritte` im hellen und dunklen Theme (`FreeCAD Dark`) – beide grün, alle Bilder angesehen.
+
 ## P-2026-12-16-39 3D-Entgraten: O(1)-Zellenindex und Frühfilterung (~3× schnellere Bahnrechnung)
 
 - Anlass: Beim Profiling von `camaddon/entgrat3d_bahn.py` entfielen über 16 s auf `Wolke.nah` (1,48 Mio. `np.searchsorted`-Aufrufe), `_verletzung` (Abstands- und Flächenprüfungen auf allen Quader-Punkten statt nur auf den wenigen Punkten im Werkzeug) und `_aufbau_im_teil` (`np.unique` + `np.outer` + `np.linalg.norm` auf allen Nachbarpunkten).
