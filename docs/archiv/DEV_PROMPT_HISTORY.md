@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-33 Spannmittel: sicherer Feldwechsel ohne sporadischen Qt6-Absturz
+
+- Anlass: Beim Wechsel zwischen Spannmitteln mit unterschiedlichen Maßfeldern (`camaddon/gui_spannmittel.py`, `_massfelder_bauen`) löschte `self.gitter_masse.removeRow(0)` die Eingabefelder synchron – in Qt6 führte das beim Fokuswechsel aus einem Zahlenfeld sporadisch zu einem Absturz (`double free or corruption (out)`), genau wie früher in `gui_details.py`.
+- Geändert: In `camaddon/gui_spannmittel.py` `_massfelder_bauen` auf `self.gitter_masse.takeRow(0)` mit `_spaeter_weg` (`hide()` + `deleteLater()` aus `gui_details.py`) umgestellt und `self._massfelder` vor dem Abräumen geleert. Damit existiert kein `QFormLayout.removeRow()` mehr im gesamten Addon.
+- Akzeptanz: Im Spannmittel-Dialog mehrfach zwischen Schraubstock, Zentrischspanner und Nullpunktspannsystem wechseln → kein Absturz, alle Maßfelder werden sauber neu aufgebaut.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_spannmittel` dreimal in Folge (2× `FreeCAD Dark`, 1× hell) – alle grün.
+
 ## P-2026-12-16-32 CAM-Begleiter: Schmal-Dock-Schutz gegen abgeschnittene Dauer und sauberes Auslassungszeichen
 
 - Anlass: Im schmalen CAM-Begleiter-Dock (`camaddon/gui_cockpit.py`) drückte die Spalte „Werkzeug“ (`ResizeToContents`) bei längeren Werkzeugnamen die Tabelle über den rechten Rand hinaus, sodass in der Spalte „Dauer“ die Einheit abgeschnitten wurde („4,3 mi“ / „22 mi“); außerdem hatte `_ZeitBalkenDelegate` eine starre Balkenbreite (`46 px`) und die Tipp-Box darunter kein `setMinimumWidth(0)`.

@@ -390,9 +390,15 @@ class SpannmittelDialog(QtGui.QDialog):
         self._bild_zeigen()
 
     def _massfelder_bauen(self, s):
-        while self.gitter_masse.rowCount():
-            self.gitter_masse.removeRow(0)
+        from .gui_details import _spaeter_weg
+
         self._massfelder = {}
+        while self.gitter_masse.rowCount():
+            # takeRow + deleteLater statt removeRow: in Qt6 stürzt sofortiges Löschen beim
+            # Fokuswechsel aus einem Zahlenfeld sonst sporadisch ab („double free or corruption“).
+            zeile = self.gitter_masse.takeRow(0)
+            _spaeter_weg(zeile.labelItem)
+            _spaeter_weg(zeile.fieldItem)
         mm = einheiten.einheit(einheiten.LAENGE)
         for feld, _beispiel in sm.FELDER[s.art]:
             if feld == "anzahl":
