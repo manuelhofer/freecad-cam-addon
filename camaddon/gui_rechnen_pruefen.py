@@ -19,7 +19,7 @@ import FreeCADGui
 from PySide import QtCore, QtGui
 
 from . import farben, nebenrechner, rechnen_pruefen, symbol
-from .gui_teile import knopf
+from .gui_teile import knopf, primaer_knopf_stil
 from .sprache import tr
 
 HOECHSTENS_S = 120.0  # so lange wartet die Messung mit Rückruf höchstens
@@ -33,26 +33,43 @@ class Fenster(QtGui.QDialog):
     def __init__(self, eltern=None):
         super().__init__(eltern)
         self.setWindowTitle(tr("rp.titel"))
+        self.setWindowIcon(QtGui.QIcon(symbol("camaddon.svg")))
         self.zeilen = []
         self.laeuft = False
         self._zu = False
+        dunkel = farben.dunkel()
+        hintergrund = "#23272e" if dunkel else "#ffffff"
+        textfarbe = "#e2e8f0" if dunkel else "#1e293b"
+        rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
         self.text = QtGui.QPlainTextEdit()
         self.text.setReadOnly(True)
+        self.text.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+        self.text.setStyleSheet(
+            f"QPlainTextEdit {{ background-color: {hintergrund}; color: {textfarbe};"
+            f" border: 1px solid {rand}; border-radius: 6px; padding: 8px 10px; }}"
+        )
         self.stand = QtGui.QLabel()
         self.stand.setWordWrap(True)
+        schrift_s = self.stand.font()
+        schrift_s.setBold(True)
+        self.stand.setFont(schrift_s)
         self.kopieren = knopf(tr("rp.kopieren"), tr("rp.kopieren.tooltip"), self._kopieren)
+        self.kopieren.setStyleSheet(primaer_knopf_stil())
         self.nochmal = knopf(tr("rp.nochmal"), tr("rp.nochmal.tooltip"), self.messen)
         schliessen = knopf(tr("weiter.schliessen"), "", self.close)
         unten = QtGui.QHBoxLayout()
+        unten.setSpacing(6)
         unten.addWidget(self.kopieren)
         unten.addWidget(self.nochmal)
         unten.addStretch()
         unten.addWidget(schliessen)
         aufbau = QtGui.QVBoxLayout(self)
-        aufbau.addWidget(self.text)
+        aufbau.setContentsMargins(12, 12, 12, 12)
+        aufbau.setSpacing(8)
+        aufbau.addWidget(self.text, 1)
         aufbau.addWidget(self.stand)
         aufbau.addLayout(unten)
-        self.resize(720, 440)
+        self.resize(740, 460)
         Fenster.offen = self
 
     def messen(self):

@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-26 STL-Import, Aktualisierung & Rechnen prüfen: Karten, Monospace-Bericht, Primärknöpfe und Abbrechen
+
+- Anlass: Im STL-Importdialog (`camaddon/gui_stl.py`) stand noch englisches „Cancel“, und Maßstab, Höhe sowie Zielmaße lagen ungerahmt im Fenster; im Update-Hinweis (`camaddon/gui_aktualisierung.py`) fehlte die visuelle Betonung von Textkarte und Hauptaktion; im Fenster „Rechnen prüfen“ (`camaddon/gui_rechnen_pruefen.py`) nutzte das Diagnose-Protokoll Proportionalschrift ohne gerundeten Rahmen und ohne hervorgehobenen Kopieren-Knopf.
+- Geändert: In `camaddon/gui_stl.py` gerundete Maßstabs-Karte (`stlMassCard`) mit fetter Maß-Vorschau, ruhiger grauer Einleitung (`farben.GRAU`), lokalisiertem „Abbrechen“ über `knopfleiste_beschriften()` und blauem Hauptknopf „Umwandeln“/„Weiter“; in `camaddon/gui_aktualisierung.py` gerundete Info-Karte (`updInfoCard`) und blaue Primärknöpfe für „Jetzt aktualisieren“ und „Neu starten“; in `camaddon/gui_rechnen_pruefen.py` feste Monospace-Schrift in gerundeter Theme-Konsole, fette Statuszeile und blauer Hauptknopf „Kopieren“.
+- Akzeptanz: Alle drei Dialoge im hellen und dunklen Theme öffnen → einheitliches Karten-Design, deutsches „Abbrechen“, klare Primäraktionen und sauber ausgerichtetes Monospace-Protokoll.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_update` (hell & `FreeCAD Dark`), `szenario_rechnen_pruefen` (hell & `FreeCAD Dark`) und `szenario_vierachs_stl` (`FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-25 Schruppwerte planen, Verteilhilfe & Werkstatt: Dark-Theme-Lesbarkeit, Karten und Primärknöpfe
 
 - Anlass: Im Dialog „Schruppwerte planen“ (`camaddon/gui_schruppwerte.py`) war die grün hervorgehobene Vorschlagszeile im dunklen Theme mit festem `#d5f5dc` hinter weißer Schrift kaum lesbar, Hinweise nutzten starres `GRAU.name()`, der Abbrechen-Knopf war englisch („Cancel“) und die Tabelle zeigte dichte Gitterlinien; in der Verteilhilfe (`camaddon/gui_verteilhilfe.py`) standen die Felder ungerahmt mit englischem „Cancel“; in der Werkstatt (`camaddon/gui_werkstatt.py`) fehlte die Hervorhebung des Hauptknopfs „OK“.

@@ -20,6 +20,7 @@ from PySide import QtCore, QtGui
 
 from . import ADDON_ORDNER, PARAMETER_PFAD, symbol, uhren
 from . import aktualisierung as a
+from .gui_teile import karte_stil, primaer_knopf_stil
 from .sprache import tr
 
 # Ist diese Umgebungsvariable gesetzt, sucht das Addon beim Start nicht – die
@@ -189,17 +190,26 @@ class UpdateDialog(QtGui.QDialog):
         UpdateDialog.offen = self
         self.ordner = ordner
         self.setWindowTitle(tr("update.titel"))
+        self.setWindowIcon(QtGui.QIcon(symbol("update.svg")))
         self.setMinimumWidth(DIALOG_BREITE)
+        karte = QtGui.QFrame()
+        karte.setObjectName("updInfoCard")
+        karte.setStyleSheet(karte_stil("updInfoCard"))
+        k_aufbau = QtGui.QVBoxLayout(karte)
+        k_aufbau.setContentsMargins(12, 10, 12, 10)
         self.text = QtGui.QLabel(
             tr("update.neu", neu=ergebnis.version_neu, jetzt=ergebnis.version_jetzt)
         )
         self.text.setWordWrap(True)
+        k_aufbau.addWidget(self.text)
         knoepfe = QtGui.QDialogButtonBox()
         self.knopf_jetzt = knoepfe.addButton(tr("update.jetzt"), QtGui.QDialogButtonBox.AcceptRole)
+        self.knopf_jetzt.setStyleSheet(primaer_knopf_stil())
         # Erst nach dem Aktualisieren: FreeCAD gleich neu starten.
         self.knopf_neustart = knoepfe.addButton(
             tr("update.neu_starten"), QtGui.QDialogButtonBox.ActionRole
         )
+        self.knopf_neustart.setStyleSheet(primaer_knopf_stil())
         self.knopf_neustart.setToolTip(tr("update.neu_starten.tooltip"))
         self.knopf_neustart.hide()
         self.knopf_neustart.clicked.connect(neu_starten)
@@ -207,7 +217,9 @@ class UpdateDialog(QtGui.QDialog):
         knoepfe.accepted.connect(self._aktualisieren)
         knoepfe.rejected.connect(self.close)
         aufbau = QtGui.QVBoxLayout(self)
-        aufbau.addWidget(self.text)
+        aufbau.setContentsMargins(12, 12, 12, 12)
+        aufbau.setSpacing(10)
+        aufbau.addWidget(karte)
         aufbau.addWidget(knoepfe)
 
     def _aktualisieren(self):

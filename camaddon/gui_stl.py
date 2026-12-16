@@ -8,8 +8,8 @@ ohne die Kanten der Dreiecke gezeigt – er sieht aus wie das Netz."""
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import stl_anzeige, stl_teil
-from .gui_teile import ruhiges_mausrad
+from . import farben, stl_anzeige, stl_teil, symbol
+from .gui_teile import karte_stil, knopfleiste_beschriften, primaer_knopf_stil, ruhiges_mausrad
 from .gui_zahlen import dezimal, zahlenformat
 from .sprache import tr
 
@@ -26,9 +26,13 @@ class StlDialog(QtGui.QDialog):
         StlDialog.offen = self
         self.netzobjekt = netzobjekt
         self.setWindowTitle(tr("stl.titel"))
+        self.setWindowIcon(QtGui.QIcon(symbol("camaddon.svg")))
+        self.setMinimumWidth(440)
         breite, tiefe, hoehe = stl_teil.masse(netzobjekt.Mesh)
         self._hoehe = hoehe
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setContentsMargins(12, 12, 12, 12)
+        aufbau.setSpacing(10)
         text = QtGui.QLabel(
             dezimal(
                 tr(
@@ -42,8 +46,18 @@ class StlDialog(QtGui.QDialog):
             )
         )
         text.setWordWrap(True)
+        text.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(text)
+
+        mass_karte = QtGui.QFrame()
+        mass_karte.setObjectName("stlMassCard")
+        mass_karte.setStyleSheet(karte_stil("stlMassCard"))
+        mass_innen = QtGui.QVBoxLayout(mass_karte)
+        mass_innen.setContentsMargins(12, 10, 12, 10)
+        mass_innen.setSpacing(8)
         raster = QtGui.QGridLayout()
+        raster.setHorizontalSpacing(8)
+        raster.setVerticalSpacing(6)
         raster.addWidget(QtGui.QLabel(tr("stl.massstab")), 0, 0)
         self.feld_massstab = QtGui.QDoubleSpinBox()
         self.feld_massstab.setLocale(zahlenformat())
@@ -73,22 +87,26 @@ class StlDialog(QtGui.QDialog):
         auf_hoehe.setAutoDefault(False)
         auf_hoehe.clicked.connect(self._auf_hoehe)
         raster.addWidget(auf_hoehe, 1, 2)
-        aufbau.addLayout(raster)
+        mass_innen.addLayout(raster)
         self.masse_text = QtGui.QLabel()
         self.masse_text.setWordWrap(True)
-        aufbau.addWidget(self.masse_text)
+        schrift_m = self.masse_text.font()
+        schrift_m.setBold(True)
+        self.masse_text.setFont(schrift_m)
+        mass_innen.addWidget(self.masse_text)
+        aufbau.addWidget(mass_karte)
+
         self.n_eck = None
         if n_eck:
             self.n_eck = self._n_eck_gruppe()
             aufbau.addWidget(self.n_eck)
         if nur_rohteil:
-            for i in range(raster.count()):
-                raster.itemAt(i).widget().setVisible(False)
-            self.masse_text.setVisible(False)
+            mass_karte.setVisible(False)
         knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
-        knoepfe.button(QtGui.QDialogButtonBox.Ok).setText(
-            tr("stl.weiter") if nur_rohteil else tr("stl.umwandeln")
-        )
+        knopfleiste_beschriften(knoepfe)
+        ok_knopf = knoepfe.button(QtGui.QDialogButtonBox.Ok)
+        ok_knopf.setText(tr("stl.weiter") if nur_rohteil else tr("stl.umwandeln"))
+        ok_knopf.setStyleSheet(primaer_knopf_stil())
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(knoepfe)
