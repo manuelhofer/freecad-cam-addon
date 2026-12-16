@@ -15,7 +15,7 @@ import math
 import FreeCAD
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, einheiten
+from . import PARAMETER_PFAD, einheiten, farben
 from . import schnittdaten as sd
 from . import schruppwerte as sw
 from . import werkstoffe as ws
@@ -26,7 +26,7 @@ from .gui_eingriff import EingriffBild
 from .gui_hilfe import kopfzeile
 from .gui_schruppwerte import SchruppDialog
 from .gui_strategie import StrategieDialog
-from .gui_teile import GRAU, hinweiszeile, knopf, kurze_liste, ruhiges_mausrad
+from .gui_teile import hinweiszeile, karte_stil, knopf, kurze_liste, ruhiges_mausrad
 from .gui_zahlen import (
     Zahlenpruefer,
     dezimal,
@@ -86,22 +86,32 @@ class SchnittwertBereich(QtGui.QWidget):
         self._werkstoffe = QtGui.QComboBox()
         self._werkstoffe.hide()
 
-        aufbau = QtGui.QVBoxLayout(self)
-        aufbau.setContentsMargins(0, 0, 0, 0)
+        aussen = QtGui.QVBoxLayout(self)
+        aussen.setContentsMargins(0, 0, 0, 0)
+        karte = QtGui.QFrame()
+        karte.setObjectName("wzSchnittCard")
+        karte.setStyleSheet(karte_stil("wzSchnittCard"))
+        aussen.addWidget(karte, 1)
+        aufbau = QtGui.QVBoxLayout(karte)
+        aufbau.setContentsMargins(10, 8, 10, 8)
+        aufbau.setSpacing(6)
         aufbau.addWidget(kopfzeile(tr("wv.schnittwerte"), "schnittwerte"))
         # Drehwerkzeuge und Taster haben (noch) keine Schnittwerte: ein Satz statt der Tabelle.
         self.ohne_tabelle = QtGui.QLabel()
         self.ohne_tabelle.setWordWrap(True)
+        self.ohne_tabelle.setStyleSheet(f"color: {farben.GRAU};")
         self.ohne_tabelle.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
         aufbau.addWidget(self.ohne_tabelle, 1)
         self.inhalt = QtGui.QWidget()
         aufbau.addWidget(self.inhalt, 1)
         aufbau = QtGui.QVBoxLayout(self.inhalt)
         aufbau.setContentsMargins(0, 0, 0, 0)
+        aufbau.setSpacing(6)
 
         zeile = QtGui.QHBoxLayout()
         self.zustand = QtGui.QLabel()
         self.zustand.setWordWrap(True)
+        self.zustand.setStyleSheet(f"color: {farben.GRAU};")
         zeile.addWidget(self.zustand, 1)
         # ae und ap in mm oder in % von D – eine Wahl für die ganze Tabelle, gemerkt.
         self.wahl_einheit = QtGui.QComboBox()
@@ -123,7 +133,10 @@ class SchnittwertBereich(QtGui.QWidget):
         self.tabelle.setMinimumHeight(TABELLE_MINDESTHOEHE)
         self.tabelle.setSelectionBehavior(QtGui.QAbstractItemView.SelectRows)
         self.tabelle.setSelectionMode(QtGui.QAbstractItemView.SingleSelection)
+        self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setShowGrid(False)
         self.tabelle.verticalHeader().hide()
+        self.tabelle.verticalHeader().setDefaultSectionSize(26)
         self.tabelle.setItemDelegate(_Zahlendelegat(self.tabelle))
         self._kopf_setzen()
         kopf = self.tabelle.horizontalHeader()
@@ -139,7 +152,7 @@ class SchnittwertBereich(QtGui.QWidget):
         # (Manuel, 2026-10-02: „die Bedienung schön“).
         self.leer_hinweis = QtGui.QLabel(tr("wv.schnittwerte.leer"))
         self.leer_hinweis.setWordWrap(True)
-        self.leer_hinweis.setStyleSheet(f"color: {GRAU.name()};")
+        self.leer_hinweis.setStyleSheet(f"color: {farben.GRAU};")
         self.leer_hinweis.hide()
         # Ein neues Werkzeug bekommt Richtwerte je Werkstoffklasse mit einem Klick (P-2026-10-02-47;
         # Manuel: „direkt mit anbieten, wenn jemand einen Fräser erstellen will“).
@@ -197,7 +210,7 @@ class SchnittwertBereich(QtGui.QWidget):
             ("ap", tr("wv.eingriff.titel.ap"), tr("wv.eingriff.von_der_seite")),
         ):
             ueberschrift = QtGui.QLabel(
-                f"<b>{kurz}</b> – {name}<br><span style='color: {GRAU.name()};'>{ansicht}</span>"
+                f"<b>{kurz}</b> – {name}<br><span style='color: {farben.GRAU};'>{ansicht}</span>"
             )
             ueberschrift.setWordWrap(True)
             ueberschrift.setAlignment(QtCore.Qt.AlignHCenter | QtCore.Qt.AlignBottom)
@@ -662,7 +675,7 @@ class SchnittwertBereich(QtGui.QWidget):
         ):
             text = text if wert else ""
             zelle = self._zelle(text, bearbeitbar=False)
-            zelle.setForeground(GRAU)
+            zelle.setForeground(QtGui.QColor(farben.GRAU))
             self.tabelle.setItem(zeile, spalte, zelle)
 
     def _zelle(self, text, bearbeitbar):
@@ -671,7 +684,7 @@ class SchnittwertBereich(QtGui.QWidget):
         if bearbeitbar:
             flags |= QtCore.Qt.ItemIsEditable
         else:
-            zelle.setForeground(GRAU)
+            zelle.setForeground(QtGui.QColor(farben.GRAU))
         zelle.setFlags(flags)
         return zelle
 

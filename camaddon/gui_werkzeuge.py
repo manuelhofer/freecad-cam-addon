@@ -15,7 +15,7 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, einheiten, symbol
+from . import PARAMETER_PFAD, einheiten, farben, symbol
 from . import halter as hl
 from . import uebergabe_werkzeuge as ue
 from . import werkstoffe as ws
@@ -170,6 +170,8 @@ class Werkzeugbaum(QtGui.QTreeWidget):
         self.setHeaderHidden(True)
         self.setRootIsDecorated(True)
         self.setIndentation(14)
+        self.setAlternatingRowColors(True)
+        self.setUniformRowHeights(True)
         # Mehrere markieren (Strg, Umschalt) oder eine ganze Gruppe – zum Löschen auf einmal
         # (Manuel, 2026-10-03: „eine Mehrfachauswahl … vll sogar komplette Kategorien“).
         self.setSelectionMode(QtGui.QAbstractItemView.ExtendedSelection)
@@ -407,16 +409,22 @@ class WerkzeugDialog(QtGui.QDialog):
         rahmen = QtGui.QWidget()
         aufbau = QtGui.QVBoxLayout(rahmen)
         aufbau.setContentsMargins(0, 0, 0, 0)
+        aufbau.setSpacing(8)
         aufbau.addWidget(kopfzeile(tr("wv.werkzeug"), "werkzeuge"))
         self.leer = QtGui.QLabel(tr("wv.leer"))
         self.leer.setWordWrap(True)
+        self.leer.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(self.leer)
 
         # Zwei Spalten aus Beschriftung und Feld, damit unten Platz für die
-        # Schnittwerte bleibt.
-        self.formular_rahmen = QtGui.QWidget()
+        # Schnittwerte bleibt – gerahmt als ruhige Karte.
+        self.formular_rahmen = QtGui.QFrame()
+        self.formular_rahmen.setObjectName("wzFormCard")
+        self.formular_rahmen.setStyleSheet(karte_stil("wzFormCard"))
         gitter = QtGui.QGridLayout(self.formular_rahmen)
-        gitter.setContentsMargins(0, 0, 0, 0)
+        gitter.setContentsMargins(10, 8, 10, 8)
+        gitter.setVerticalSpacing(5)
+        gitter.setHorizontalSpacing(8)
         gitter.setColumnStretch(1, 1)
         gitter.setColumnStretch(3, 1)
         # Spalte 1 mindestens so breit, dass „leer: geschätzt 101 mm“ und das Bestellen-Feld
@@ -587,12 +595,12 @@ class WerkzeugDialog(QtGui.QDialog):
         # Grau: Beispielwerte eines neuen Werkzeugs – sie gelten trotzdem.
         self.beispiel_hinweis = QtGui.QLabel(tr("wv.beispiel"))
         self.beispiel_hinweis.setWordWrap(True)
-        self.beispiel_hinweis.setStyleSheet(f"color: {GRAU.name()};")
+        self.beispiel_hinweis.setStyleSheet(f"color: {farben.GRAU};")
         self.hinweis = hinweiszeile()
         # Grau: was es laut Hersteller kann (Werkzeugkiste, Format Abschnitt 3a).
         self.kann = QtGui.QLabel()
         self.kann.setWordWrap(True)
-        self.kann.setStyleSheet(f"color: {GRAU.name()};")
+        self.kann.setStyleSheet(f"color: {farben.GRAU};")
         self.kann.setToolTip(tr("wv.kann.tooltip"))
         # Rechts neben den Feldern das Werkzeug im richtigen Verhältnis.
         self.werkzeugbild = WerkzeugBild()
@@ -649,6 +657,7 @@ class WerkzeugDialog(QtGui.QDialog):
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)
         self.knoepfe.button(QtGui.QDialogButtonBox.Apply).clicked.connect(self.uebernehmen)
+        self.knoepfe.button(QtGui.QDialogButtonBox.Ok).setStyleSheet(primaer_knopf_stil())
         return self.knoepfe
 
     def keyPressEvent(self, ereignis):
@@ -909,7 +918,7 @@ class WerkzeugDialog(QtGui.QDialog):
         tooltip = tr("wv.ausspannlaenge.tooltip")
         if plaetze:
             genauer = html.escape(tr("wv.ausspannlaenge.genauer"), quote=False)
-            text += f' <span style="color: {GRAU.name()};">{genauer}</span>'
+            text += f' <span style="color: {farben.GRAU};">{genauer}</span>'
             tooltip += "\n\n" + tr("wv.ausspannlaenge.plaetze", plaetze=", ".join(plaetze))
         self.beschriftung_ausspannlaenge.setText(text)
         self.beschriftung_ausspannlaenge.setToolTip(tooltip)
@@ -940,7 +949,7 @@ class WerkzeugDialog(QtGui.QDialog):
         """Beispielwerte grau, dazu der Satz, dass sie gelten."""
         beispiel = self.werkzeug.beispiel if self.werkzeug is not None else set()
         for eigenschaft, feld in self._beispielfelder().items():
-            feld.setStyleSheet(f"color: {GRAU.name()};" if eigenschaft in beispiel else "")
+            feld.setStyleSheet(f"color: {farben.GRAU};" if eigenschaft in beispiel else "")
         self.beispiel_hinweis.setVisible(bool(beispiel))
 
     def _beispiel_weg(self, eigenschaft):
@@ -1097,7 +1106,7 @@ class WerkzeugDialog(QtGui.QDialog):
             return
         if hl.ist_vorschlag(halter):
             self.feld_halter.setItemText(0, tr("wv.halter.vorschlag", halter=hl.text(halter)))
-            self.feld_halter.setItemData(0, GRAU, QtCore.Qt.ForegroundRole)
+            self.feld_halter.setItemData(0, QtGui.QColor(farben.GRAU), QtCore.Qt.ForegroundRole)
         else:
             self.feld_halter.setItemText(0, tr("wv.halter.ohne"))
             self.feld_halter.setItemData(0, None, QtCore.Qt.ForegroundRole)

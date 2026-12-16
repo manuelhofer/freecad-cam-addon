@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-27 Werkzeugverwaltung & Schnittwerte: Karten, Dark-Theme-Lesbarkeit und ruhige Tabelle
+
+- Anlass: In der Werkzeugverwaltung (`camaddon/gui_werkzeuge.py`) und im Schnittwertbereich (`camaddon/gui_schnittwerte.py`) lagen Formular und Schnittwerte ohne visuelle Gruppierung direkt im Hintergrund; berechnete Spalten (`n`, `vf`, `Q`) und Hinweistexte nutzten starres `GRAU`, wodurch Werte im dunklen Theme sehr kontrastarm waren; die Schnittwerttabelle zeigte dichte Gitterlinien und der Hauptknopf „OK“ war nicht hervorgehoben.
+- Geändert: In `camaddon/gui_werkzeuge.py` gerundete Formular-Karte (`wzFormCard`), wechselnde Zeilenfarben und einheitliche Zeilenhöhe im Werkzeugbaum, dynamisches `farben.GRAU` statt `GRAU` für Hinweise und Beispielwerte sowie blauer Primärknopf „OK“; in `camaddon/gui_schnittwerte.py` gerundete Schnittwerte-Karte (`wzSchnittCard`), ruhige Tabelle ohne Gitterlinien mit wechselnden Zeilenfarben und `26 px`-Zeilen sowie dynamisches `farben.GRAU` für berechnete Spalten (`n`, `vf`, `Q`) und Hilfetexte.
+- Akzeptanz: Werkzeugverwaltung (eigenständig und in der Werkstatt) im hellen und dunklen Theme öffnen → klare Trennung zwischen Werkzeugdaten und Schnittwerten, gut lesbare `n`/`vf`/`Q`-Spalten auch im Dark Theme, ruhige Tabellenzeilen und blauer Hauptknopf „OK“.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_werkzeugverwaltung` (hell & `FreeCAD Dark`) und `szenario_werkstatt` (`FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-26 STL-Import, Aktualisierung & Rechnen prüfen: Karten, Monospace-Bericht, Primärknöpfe und Abbrechen
 
 - Anlass: Im STL-Importdialog (`camaddon/gui_stl.py`) stand noch englisches „Cancel“, und Maßstab, Höhe sowie Zielmaße lagen ungerahmt im Fenster; im Update-Hinweis (`camaddon/gui_aktualisierung.py`) fehlte die visuelle Betonung von Textkarte und Hauptaktion; im Fenster „Rechnen prüfen“ (`camaddon/gui_rechnen_pruefen.py`) nutzte das Diagnose-Protokoll Proportionalschrift ohne gerundeten Rahmen und ohne hervorgehobenen Kopieren-Knopf.
