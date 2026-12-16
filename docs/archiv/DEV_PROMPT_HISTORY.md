@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-42 Auf der Maschine prüfen: kontraststarke Karten mit Status-Akzentrand und ruhigere Überschreitungsliste
+
+- Anlass: In „Auf der Maschine prüfen“ (`camaddon/gui_reichweite.py`) nutzten alle vier Abschnittskarten (Job/Nullpunkt, Urteilskarte, Abfahren, Kollision) sehr blasse, halbtransparente Hintergründe (`rgba(...)`), die sich im dunklen Theme kaum vom Hintergrund absetzten; zudem fehlten der Achsgrenzen-Liste wechselnde Zeilenfarben.
+- Geändert: In `camaddon/gui_reichweite.py` `_karten_stil(name, ton)` für neutrale Karten auf `karte_stil(name)` und für die Urteilskarte auf solide, kontraststarke Statusflächen mit `3 px` linkem Akzentrand umgestellt (grün dunkel `#1e3126`/`#8ae234`, hell `#eefaf1`/`#2e7d32`; rot dunkel `#382224`/`#ff7b72`, hell `#fef2f2`/`#c0392b`) sowie `setAlternatingRowColors(True)` an `self.liste` ergänzt.
+- Akzeptanz: „Auf der Maschine prüfen“ im hellen und dunklen Theme öffnen (grüner und roter Zustand) → alle vier Abschnitte sind klar getrennt, die Urteilskarte hebt den Status sofort hervor und die Liste der Überschreitungen bleibt leicht lesbar.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_abfahren` im hellen und dunklen Theme (`FreeCAD Dark`) – beide grün, alle Bilder angesehen.
+
 ## P-2026-12-16-41 Bearbeitungs-Assistent: Taschen-Hinweis, Entscheidungsfragen als Karten und ruhigere Flächenliste
 
 - Anlass: Im Bearbeitungs-Assistenten stand in Schritt 2 („Flächen“) die Taschen-Abfrage (`self.tasche_box` mit den drei Entscheidungsknöpfen) ohne Abgrenzung direkt über den allgemeinen Flächen-Knöpfen („Oberseite“, „Alles aus dieser Aufspannung“, „Auswahl leeren“); Entscheidungsfragen wie „Wie soll das Material raus, wo der Fräser ins Volle muss?“ (`_Frage`) saßen ohne Rahmen über der Werkzeug-Karte, und der Flächenliste fehlten wechselnde Zeilenfarben.

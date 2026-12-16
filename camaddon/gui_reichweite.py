@@ -54,6 +54,7 @@ from .gui_job_schnittwerte import dokument_mit_job
 from .gui_teile import (
     ROT,
     blaettere_zu,
+    karte_stil,
     knopfleiste_beschriften,
     mit_einheit,
     ruhiges_mausrad,
@@ -271,21 +272,25 @@ class Achsbalken(QtGui.QWidget):
 
 
 def _karten_stil(name, ton="neutral"):
-    """Dezente Abschnittskarte für „Auf der Maschine prüfen“ (neutral, gruen, rot; hell/dunkel)."""
+    """Abschnittskarte für „Auf der Maschine prüfen“ (neutral, gruen, rot; hell/dunkel)."""
     dunkel = farben.dunkel()
     if ton == "gruen":
-        bg = "rgba(138, 226, 52, 22)" if dunkel else "rgba(46, 125, 50, 18)"
-        rand = "rgba(138, 226, 52, 90)" if dunkel else "rgba(46, 125, 50, 75)"
-    elif ton == "rot":
-        bg = "rgba(255, 123, 114, 24)" if dunkel else "rgba(192, 57, 43, 18)"
-        rand = "rgba(255, 123, 114, 100)" if dunkel else "rgba(192, 57, 43, 85)"
-    else:
-        bg = "rgba(255, 255, 255, 12)" if dunkel else "rgba(0, 0, 0, 8)"
-        rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
-    return (
-        f"QFrame#{name} {{ background-color: {bg}; border: 1px solid {rand};"
-        " border-radius: 6px; }"
-    )
+        bg, rand, akzent = (
+            ("#1e3126", "#3b7a4a", "#8ae234") if dunkel else ("#eefaf1", "#9fd3ad", "#2e7d32")
+        )
+        return (
+            f"QFrame#{name} {{ background: {bg}; border: 1px solid {rand};"
+            f" border-left: 3px solid {akzent}; border-radius: 6px; }}"
+        )
+    if ton == "rot":
+        bg, rand, akzent = (
+            ("#382224", "#8f3b3b", "#ff7b72") if dunkel else ("#fef2f2", "#e5a4a4", "#c0392b")
+        )
+        return (
+            f"QFrame#{name} {{ background: {bg}; border: 1px solid {rand};"
+            f" border-left: 3px solid {akzent}; border-radius: 6px; }}"
+        )
+    return karte_stil(name)
 
 
 def _in_karte(name, inhalt):
@@ -817,6 +822,7 @@ class PruefPanel:
         aufbau.addWidget(self._urteil_karte)
         self.liste = QtGui.QListWidget()
         self.liste.setWordWrap(True)
+        self.liste.setAlternatingRowColors(True)
         # So hoch wie ihre Sätze, nicht höher – sonst schöbe sie die Bereiche und
         # Hinweise aus dem Aufgabenbereich.
         self.liste.setSizeAdjustPolicy(QtGui.QAbstractScrollArea.AdjustToContents)
