@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-49 Schruppwerte planen & STL als Teil: letzte drei GroupBoxes auf einheitliche Karten umgestellt
+
+- Anlass: Als letzte drei `QGroupBox`-Rahmen im gesamten Addon zeigten „Schruppwerte planen“ (`camaddon/gui_schruppwerte.py`, Gruppen „Schnitt“ und „Maschine“) sowie „STL als Teil“ (`camaddon/gui_stl.py`, ankreuzbare Gruppe „Aus einer N-Eck-Stange im Schraubstock“) noch klassische GroupBox-Rahmen statt der einheitlichen gerundeten Karten.
+- Geändert: In `camaddon/gui_schruppwerte.py` beide Gruppen auf `karte_stil()`-Karten (`spSchnittCard`, `spMaschineCard`) mit oben bündig ausgerichteten fetten Überschriften (`addStretch()`) umgestellt; in `camaddon/gui_stl.py` die N-Eck-Gruppe auf eine umschaltbare Karte (`stlNeckCard`) mit fetter Checkbox und blauem Akzentrand (`akzent_karte_stil`) im aktiven Zustand umgestellt (API `isChecked()` / `setChecked()` erhalten). Damit existieren im gesamten Addon keine `QGroupBox`-Rahmen mehr.
+- Akzeptanz: „Schruppwerte planen“ und „STL als Teil (N-Eck)“ im hellen und dunklen Theme öffnen → durchgängige, bündig ausgerichtete Kartenoptik im gesamten Addon.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_schruppwerte` und `szenario_bearbeitung_n_eck` jeweils im hellen und dunklen Theme (`FreeCAD Dark`) – alle Läufe grün, Bilder angesehen.
+
 ## P-2026-12-16-48 Über-Dialog: modernes Karten-Layout mit Live-Status des Rust-Rechenkerns und Schnellzugriffen
 
 - Anlass: „Über das CAM-Addon“ (`camaddon/gui_start.py`, `BefehlUeber`) nutzte bisher noch eine schlichte `QMessageBox.about` ohne Versionsplakette, ohne Hinweis auf den aktiven Rust-Rechenkern und ohne direkte Sprungknöpfe zu „So geht’s“ oder „Rechnen prüfen …“.

@@ -120,9 +120,27 @@ class SchruppDialog(QtGui.QDialog):
         beispiel_vc, beispiel_h = sw.beispiel_schnitt(werkzeug)
         vc_beispiel, h_beispiel = not vc, not h
         vc, h = vc or beispiel_vc, h or beispiel_h
+        def _karte(objektname, titel):
+            rahmen = QtGui.QFrame()
+            rahmen.setObjectName(objektname)
+            rahmen.setStyleSheet(karte_stil(objektname))
+            innen = QtGui.QVBoxLayout(rahmen)
+            innen.setContentsMargins(10, 8, 10, 8)
+            innen.setSpacing(6)
+            ueberschrift = QtGui.QLabel(titel)
+            schrift = ueberschrift.font()
+            schrift.setBold(True)
+            ueberschrift.setFont(schrift)
+            innen.addWidget(ueberschrift)
+            form = QtGui.QFormLayout()
+            form.setVerticalSpacing(5)
+            innen.addLayout(form)
+            innen.addStretch()
+            return rahmen, form
+
         felder = QtGui.QHBoxLayout()
-        schnitt = QtGui.QGroupBox(tr("sp.gruppe.schnitt"))
-        formular = QtGui.QFormLayout(schnitt)
+        felder.setSpacing(10)
+        schnitt, formular = _karte("spSchnittCard", tr("sp.gruppe.schnitt"))
         self.feld_vc = self._feld(
             formular, tr("sp.vc"), tr("sp.vc.tooltip"), vc, groesse=einheiten.SCHNITT
         )
@@ -141,8 +159,7 @@ class SchruppDialog(QtGui.QDialog):
         )
         felder.addWidget(schnitt, 1)
 
-        maschine = QtGui.QGroupBox(tr("sp.gruppe.maschine"))
-        formular = QtGui.QFormLayout(maschine)
+        maschine, formular = _karte("spMaschineCard", tr("sp.gruppe.maschine"))
         gemerkt = _parameter()
         gefundene = sw.maschinen()
         drehzahl, vorschub, leistung, von_maschine = sw.vorbelegung(

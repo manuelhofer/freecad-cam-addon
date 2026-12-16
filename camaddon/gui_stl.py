@@ -9,7 +9,13 @@ import FreeCADGui
 from PySide import QtCore, QtGui
 
 from . import farben, stl_anzeige, stl_teil, symbol
-from .gui_teile import karte_stil, knopfleiste_beschriften, primaer_knopf_stil, ruhiges_mausrad
+from .gui_teile import (
+    akzent_karte_stil,
+    karte_stil,
+    knopfleiste_beschriften,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import dezimal, zahlenformat
 from .sprache import tr
 
@@ -118,11 +124,24 @@ class StlDialog(QtGui.QDialog):
         Stange, Umdrehen, die Spannlänge."""
         from . import n_eck as ne
 
-        gruppe = QtGui.QGroupBox(tr("stl.neck"))
-        gruppe.setCheckable(True)
-        gruppe.setChecked(False)
+        gruppe = QtGui.QFrame()
+        gruppe.setObjectName("stlNeckCard")
+        gruppe.setStyleSheet(karte_stil("stlNeckCard"))
         gruppe.setToolTip(tr("stl.neck.tooltip"))
-        raster = QtGui.QGridLayout(gruppe)
+        box = QtGui.QVBoxLayout(gruppe)
+        box.setContentsMargins(10, 8, 10, 8)
+        box.setSpacing(6)
+        schalter = QtGui.QCheckBox(tr("stl.neck"))
+        schrift = schalter.font()
+        schrift.setBold(True)
+        schalter.setFont(schrift)
+        schalter.setChecked(False)
+        box.addWidget(schalter)
+
+        inhalt = QtGui.QWidget()
+        inhalt.setEnabled(False)
+        raster = QtGui.QGridLayout(inhalt)
+        raster.setContentsMargins(0, 0, 0, 0)
         raster.addWidget(QtGui.QLabel(tr("stl.neck.n")), 0, 0)
         self.feld_n = QtGui.QSpinBox()
         self.feld_n.setRange(4, 24)
@@ -147,6 +166,17 @@ class StlDialog(QtGui.QDialog):
         self.feld_spannlaenge.setValue(ne.SPANNLAENGE)
         self.feld_spannlaenge.setSuffix(" mm")
         raster.addWidget(self.feld_spannlaenge, 2, 1)
+        box.addWidget(inhalt)
+
+        def _umgeschaltet(an):
+            inhalt.setEnabled(bool(an))
+            gruppe.setStyleSheet(
+                akzent_karte_stil("stlNeckCard") if an else karte_stil("stlNeckCard")
+            )
+
+        schalter.toggled.connect(_umgeschaltet)
+        gruppe.isChecked = schalter.isChecked
+        gruppe.setChecked = schalter.setChecked
         return gruppe
 
     def n_eck_wahl(self):
