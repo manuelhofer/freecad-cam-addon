@@ -45,6 +45,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import bogenfit as bf
+from . import job_zero
 from . import messstopp as ms
 from . import schwenken as sw
 from . import simultan as si
@@ -3943,6 +3944,11 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
         ):
             befehle = []
             hinweis = tr("pp.hinweis.simultan_ausgelassen", grund=tr("mz.fehler.zuordnung"))
+        if job_zero.moved_zero(job) or job_zero.is_shifted(getattr(op, "Placement", None)):
+            # Die Sätze zählen nicht vom Ursprung, von dem aus Programm und Prüfung rechnen: lieber
+            # keine Bearbeitung als eine an der falschen Stelle.
+            befehle = []
+            hinweis = tr("pp.hinweis.nullpunkt_ausgelassen")
         if geschwenkt and (fuer_op is None or schwenkung is None or schwenkung.abbildung is None):
             befehle = []
             hinweis = tr("pp.hinweis.ebene_ausgelassen", ebene=job.Flaeche or job.Label)

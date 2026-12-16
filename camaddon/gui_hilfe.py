@@ -78,6 +78,10 @@ def arbeitsdokument():
                 dokument = andere[0]
     if dokument is not None and dokument is not FreeCAD.ActiveDocument:
         FreeCAD.setActiveDocument(dokument.Name)  # die Oberfläche folgt (auch ihre Ansicht)
+    if dokument is not None:
+        from . import job_zero
+
+        job_zero.reset_zeros(dokument)  # das Addon misst vom Ursprung des Dokuments
     return dokument
 
 

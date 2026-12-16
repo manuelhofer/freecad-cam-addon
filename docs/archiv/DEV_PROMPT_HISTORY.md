@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-01 „Set Origin“ im neuen Wochen-Build: Teil und Rohteil wandern weiter zum Ursprung (0.455.3)
+
+- Anlass: Der Wochen-Build vom 16.12. (FreeCAD PR 34709) gibt jedem Job einen eigenen Nullpunkt (`Job.Zero`). „Set Origin“ verschiebt seitdem ihn statt des Teils, und FreeCADs Operationen legen ihre Bahn relativ dazu ab. Das Addon rechnet Bahnen, Materialstand, Kollision, Einrichtblatt und Programm vom Ursprung des Dokuments – beides läge um die Verschiebung auseinander. Manuel, 2026-12-16: „es wird immer nach dem neuesten wochenbuild gearbeitet !“
+- Neu `camaddon/job_zero.py`: Liegt der Nullpunkt daneben, wandern Modell, Rohteil, freie Arbeitsebenen und Startpunkte so, dass er am Ursprung liegt; Ebenen (3+2) und Aufspannungen behalten ihren Platz am Teil. Am Teil ändert sich nichts. Das geschieht sofort, wenn der Job eine Operation des Addons hat (Beobachter; im offenen Job-Fenster nimmt Abbrechen beides zurück), sonst erst, wenn ein Fenster des Addons aufgeht. Jobs ohne das Addon bleiben, wie FreeCAD sie will.
+- Ein gedrehter Nullpunkt und Operationen auf einer Arbeitsebene von FreeCAD kommen nicht ins Programm; es sagt, warum. Vorher wären ihre Sätze ohne die Lage ausgegeben worden.
+- Warum so und nicht überall umrechnen: Rund 40 Stellen lesen Bahn und Modell; das Teil zu verschieben ist genau das Verhalten bis zum Build vom 09.12., auf dem alle Prüfungen beruhen.
+- Nebenwirkung: Mehrere Jobs mit eigenem Nullpunkt auf einem gemeinsamen Tisch (FreeCADs Ziel dahinter) gehen mit dem Addon nicht.
+- Geprüft im Wochen-Build vom 16.12.: neu `test_job_zero` (Kontur, Entgraten, FreeCADs Profil, Ebene, Rückgängig, gedrehter Nullpunkt), `test_schwenken`, `test_postprozessor`; neu `tests/gui/szenario_set_origin.py` mit dem echten Knopf (Abbrechen, OK, Job ohne Addon → „Programm schreiben“), Bilder angesehen. In 26.3: `test_schwenken`, `test_postprozessor`; `test_job_zero` dort übersprungen (kein Job-Nullpunkt). Nicht gelaufen: voller Lauf im neuen Build.
+
 ## P-2026-12-13-02 Abfahren: Beim Werkzeugwechsel steht die Maschine, danach fährt sie im Eilgang (0.455.2)
 
 - Manuel, 2026-12-13, im Fenster „Auf der Maschine prüfen“ (schräge Bohrung, T1 → T2): „jetzt fährt's irgendwie sehr langsam wieder zu seiner Startposition … ist die irgendwie in G1 geschrieben?“

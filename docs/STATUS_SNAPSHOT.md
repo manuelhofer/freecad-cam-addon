@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.455.2 auf `main` (P-2026-12-13-02: beim Abspielen steht die Maschine während des Werkzeugwechsels, statt langsam zu fahren; P-2026-12-13-01: „Auf der Maschine prüfen“ zeigt die Maschine auch, wenn ihre Datei unsichtbar offen war; P-2026-12-12-26: Schräge mit dem Schaftfräser erst schruppen, dann schlichten; P-2026-12-12-25: Schaftfräser zeilt Schrägen wirklich ab; P-2026-12-12-24; Rechenkern mit 32 Rechnungen liegt bei – Fußpunkte auch auf Kanten, Abstand ganzer Strecken für den Kugelschnitt).
+- **Version:** 0.455.3 auf `main` (P-2026-12-16-01: „Set Origin“ im Wochen-Build vom 16.12. – Teil und Rohteil wandern weiter zum Ursprung; P-2026-12-13-02: beim Abspielen steht die Maschine während des Werkzeugwechsels, statt langsam zu fahren; P-2026-12-13-01: „Auf der Maschine prüfen“ zeigt die Maschine auch, wenn ihre Datei unsichtbar offen war; P-2026-12-12-26: Schräge mit dem Schaftfräser erst schruppen, dann schlichten; P-2026-12-12-25: Schaftfräser zeilt Schrägen wirklich ab; P-2026-12-12-24; Rechenkern mit 32 Rechnungen liegt bei – Fußpunkte auch auf Kanten, Abstand ganzer Strecken für den Kugelschnitt).
 - **Voller Lauf am 12.12. auf f4fcf40b** (Wochen-Build 27.1 dev vom 09.12.): 168 Prüfdateien grün, dazu
   `test_simultan_gesamt` und `test_simultan_folge` ohne Kern grün. Szenarien der Oberfläche liefen nur einzeln zu den
   geänderten Fenstern; die stabile Version 26.3 und Windows sind nicht gelaufen.
@@ -28,6 +28,9 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 Neueste zuerst. Jeder Punkt ist offen oder angefangen.
 
+- **Wochen-Build vom 16.12.** ist geholt und Manuels Starter zeigt darauf; gelaufen sind darin erst die Prüfungen zum
+  Job-Nullpunkt (P-2026-12-16-01), der volle Lauf (Arbeitsregeln, Abschnitt 9) steht aus. Dateien mit Bahnen, die er
+  speichert, liest 26.3 nicht mehr.
 - **Windows (Manuels Arbeitsrechner, 25 % CPU):** seit 0.446.0 Wecker statt 30-ms-Uhr und „Rechnen prüfen …“ –
   unter Windows ungeprüft; Manuel schickt den Bericht aus Menü CAM-Addon → Rechnen prüfen …
 - **Beta seit 0.444.0:** CAM-Begleiter, Werkstatt, kompaktes Fenster zur Bearbeitung – Manuel probiert sie aus;

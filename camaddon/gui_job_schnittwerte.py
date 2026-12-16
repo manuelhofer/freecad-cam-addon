@@ -16,7 +16,7 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, einheiten, symbol
+from . import PARAMETER_PFAD, einheiten, job_zero, symbol
 from . import job_schnittwerte as js
 from . import uebergabe_werkzeuge as ue
 from . import werkstoffe as ws
@@ -57,6 +57,15 @@ class BefehlSchnittwerteJob:
 
 
 def dokument_mit_job(titel, kein_job):
+    """Das Dokument, dessen Jobs gemeint sind (_gemeintes_dokument) – mit den Nullpunkten seiner
+    Jobs am Ursprung, von dem aus das Addon misst (job_zero). None ohne Job."""
+    dokument = _gemeintes_dokument(titel, kein_job)
+    if dokument is not None:
+        job_zero.reset_zeros(dokument)
+    return dokument
+
+
+def _gemeintes_dokument(titel, kein_job):
     """Das Dokument, dessen Jobs gemeint sind (Durchsicht W-004, D-21): das eines
     gewählten Jobs – in jedem offenen Dokument –, sonst das aktive, wenn es Jobs hat,
     sonst das einzige offene mit Jobs; bei mehreren fragt es. Gibt es nirgends einen

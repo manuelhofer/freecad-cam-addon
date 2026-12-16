@@ -42,6 +42,7 @@ from . import (
     gui_vierachs,
     gui_werkstatt,
     gui_werkzeuge,
+    job_zero,
     klone_speichern,
     sprache,
     stl_anzeige,
@@ -161,6 +162,7 @@ def starten():
     gui_maschinen.beobachten()  # gespeicherte Maschinen kommen in die Liste (W-011)
     gui_materialstand.beobachten()  # Operationen mit Materialstand rechnen nach (W-012)
     aufraeumen.beobachten()  # verwaiste Klone nach einem Rückgängig (B-016)
+    job_zero.observe()  # ein verschobener Job-Nullpunkt: Teil und Rohteil ziehen nach
     klone_speichern.beobachten()  # schwere Modellklone ohne ihre Form speichern (W-017)
     stl_anzeige.beobachten()  # ein Teil aus einem STL als Netz (W-017)
     gui_sprachwahl.beim_ersten_start_fragen()
