@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-44 Bestückung, Operationsfenster & Abfahren: einheitliche Karten und schmal-dock-sichere Operationswahl
+
+- Anlass: „Bestückung“ (`camaddon/gui_bestueckung.py`) und das kompakte Operationsfenster (`camaddon/gui_operation_panel.py`) führten noch eigene halbtransparente `rgba(...)`-Karten-Helfer statt des einheitlichen `karte_stil()` aus `gui_teile.py`; zudem fehlte dem Operations-Auswahlfeld in „Abfahren“ (`camaddon/gui_abfahren.py`) die kompakte Größenpolitik für lange Bearbeitungsnamen im schmalen Dock.
+- Geändert: In `camaddon/gui_bestueckung.py` und `camaddon/gui_operation_panel.py` `_karten_stil` auf `karte_stil(...)` aus `gui_teile.py` vereinheitlicht (solide, kontraststarke Karten in Hell & Dunkel, 22 Zeilen Duplikat-CSS entfernt); in `camaddon/gui_abfahren.py` `self.wahl_operation` auf `AdjustToMinimumContentsLengthWithIcon` mit `minimumContentsLength(10)` gestellt.
+- Akzeptanz: „Bestückung“ und kompaktes Operationsfenster im hellen und dunklen Theme öffnen → kontraststarke, einheitliche Karten; lange Bearbeitungsnamen in „Abfahren“ dehnen das Dock nicht mehr auf.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_bestueckung` und `szenario_operation_panel` jeweils im hellen und dunklen Theme (`FreeCAD Dark`, inkl. Englisch) – alle vier Läufe grün, Bilder angesehen.
+
 ## P-2026-12-16-43 Bearbeitungs-Assistent: kein Abschneiden im schmalen Aufgaben-Dock und primärer Weiter-/Anlegen-Knopf
 
 - Anlass: Im normal schmalen Aufgaben-Dock von FreeCAD (sichtbar im Bild von `szenario_dunkles_theme`) drückten lange Auswahltexte der `QComboBox`-Felder (Standard-Größenpolitik `AdjustToContentsOnFirstShow`) die Mindestbreite von `BearbeitungPanel` über die Dock-Breite hinaus – Hilfetexte, rote Warnhinweise und sogar der „?“-Knopf oben rechts wurden rechts abgeschnitten. Zudem fehlte `Weiter →` und `Anlegen` im klassischen Modus der blaue Primärstil.

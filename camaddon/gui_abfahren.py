@@ -752,6 +752,10 @@ class Abspieler(QtGui.QWidget):
         aufbau.setContentsMargins(0, 0, 0, 0)
         aufbau.addWidget(kopfzeile(tr("ab.titel"), "reichweite"))
         self.wahl_operation = QtGui.QComboBox()
+        self.wahl_operation.setSizeAdjustPolicy(
+            QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.wahl_operation.setMinimumContentsLength(10)
         self.wahl_operation.setToolTip(tr("ab.operation.tooltip"))
         self.wahl_operation.activated.connect(self.springe_zu_operation)
         aufbau.addWidget(self.wahl_operation)

@@ -21,7 +21,7 @@ from PySide import QtCore, QtGui
 
 from . import einheiten, farben
 from .gui_hilfe import zeige_hilfe
-from .gui_teile import knopf, primaer_knopf_stil, ruhiges_mausrad
+from .gui_teile import karte_stil, knopf, primaer_knopf_stil, ruhiges_mausrad
 from .gui_zahlen import Zahlenpruefer, zahl_lesen, zahl_zeigen
 from .sprache import tr
 
@@ -290,16 +290,8 @@ def _kurzinfo(op, job):
 
 
 def _karten_stil():
-    """Dezente Karte für Werkzeug und Kühlung – passt im hellen wie im dunklen Theme."""
-    if farben.dunkel():
-        return (
-            "QFrame#opToolCard { background-color: rgba(255, 255, 255, 13);"
-            " border: 1px solid rgba(255, 255, 255, 36); border-radius: 6px; }"
-        )
-    return (
-        "QFrame#opToolCard { background-color: rgba(0, 0, 0, 9);"
-        " border: 1px solid rgba(0, 0, 0, 32); border-radius: 6px; }"
-    )
+    """Gerundete Karte für Werkzeug und Kühlung – passt im hellen wie im dunklen Theme."""
+    return karte_stil("opToolCard")
 
 
 def _trennlinie():

@@ -34,7 +34,7 @@ from . import reichweite as rw
 from . import werkzeuge as wz
 from .gui_hilfe import einleitung, kopfzeile
 from .gui_job_schnittwerte import dokument_mit_job
-from .gui_teile import ROT, knopfleiste_beschriften, ruhiges_mausrad
+from .gui_teile import ROT, karte_stil, knopfleiste_beschriften, ruhiges_mausrad
 from .gui_zahlen import dezimal
 from .sprache import tr
 
@@ -169,16 +169,8 @@ def _name(coin, text):
 
 
 def _karten_stil(name):
-    """Dezente gerundete Abschnittskarte für das Bestückungsfenster (hell und dunkel)."""
-    if farben.dunkel():
-        return (
-            f"QFrame#{name} {{ background-color: rgba(255, 255, 255, 12);"
-            " border: 1px solid rgba(255, 255, 255, 34); border-radius: 6px; }"
-        )
-    return (
-        f"QFrame#{name} {{ background-color: rgba(0, 0, 0, 8);"
-        " border: 1px solid rgba(0, 0, 0, 28); border-radius: 6px; }"
-    )
+    """Gerundete Abschnittskarte für das Bestückungsfenster (hell und dunkel)."""
+    return karte_stil(name)
 
 
 def _platz_badge_stil(zustand):
