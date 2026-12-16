@@ -299,6 +299,17 @@ def schritte(h):
     )
     seite.form.close()
 
+    # „Über das CAM-Addon“: zeigt Version und Rust-Kern-Status in sauberem Karten-Dialog.
+    from camaddon import VERSION, gui_start
+
+    ueber = gui_start.UeberDialog()
+    ueber.show()
+    yield 200
+    ueber_texte = " ".join(lbl.text() for lbl in ueber.findChildren(QtGui.QLabel))
+    h.pruefe(VERSION in ueber_texte, f"Über-Dialog ohne Version {VERSION}: {ueber_texte[:120]}")
+    h.bild("6_ueber", ueber)
+    ueber.close()
+
     # Ohne Wahl gilt die Sprache, in der FreeCAD läuft – hier nachgestellt.
     FreeCADGui.setLocale("German")
     sprache._freecad.clear()

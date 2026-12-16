@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-48 Über-Dialog: modernes Karten-Layout mit Live-Status des Rust-Rechenkerns und Schnellzugriffen
+
+- Anlass: „Über das CAM-Addon“ (`camaddon/gui_start.py`, `BefehlUeber`) nutzte bisher noch eine schlichte `QMessageBox.about` ohne Versionsplakette, ohne Hinweis auf den aktiven Rust-Rechenkern und ohne direkte Sprungknöpfe zu „So geht’s“ oder „Rechnen prüfen …“.
+- Geändert: In `camaddon/gui_start.py` `UeberDialog(QtGui.QDialog)` mit 48×48-Symbol, Versionsplakette (`v{VERSION}`), gerundeter Funktionskarte (`ueberCard`), Systemkarte (`ueberSysCard`: Live-Status `Rechenkern (Rust): aktiv (32 Rechnungen)` bzw. Python-Rückfall, FreeCAD-Version, Lizenz/GitHub-Link) sowie Direktknöpfen „So geht’s“, „Rechnen prüfen …“ und primärblauem „Schließen“ ergänzt. Neue Übersetzungsschlüssel (`ueber.untertitel`, `ueber.kern`, `ueber.kern.aktiv`, `ueber.kern.aus`, `ueber.freecad`, `ueber.lizenz`, `ueber.schliessen`) in `translations/de.json` und `translations/en.json` ergänzt; Prüfung und Bild `6_ueber.png` in `tests/gui/szenario_erster_start.py` ergänzt.
+- Akzeptanz: Menü CAM-Addon → „Über das CAM-Addon“ im hellen und dunklen Theme öffnen → aufgeräumter Karten-Dialog zeigt Version, aktiven Rust-Rechenkern, FreeCAD-Version und Direktknöpfe.
+- Geprüft im Wochen-Build vom 16.12.: `tests/test_sprache.py` sowie `szenario_erster_start` im hellen und dunklen Theme (`FreeCAD Dark`) – alle grün, Bilder angesehen.
+
 ## P-2026-12-16-47 4-Achs-Assistent: aktive Strategien mit blauem Akzentrand (gemeinsamer Stil mit 3-Achs)
 
 - Anlass: Im 4-Achs-Assistenten (`camaddon/gui_vierachs.py`) trugen aktive und inaktive Strategiekarten (`Rundum schruppen`, `Rundum schlichten`, `Plan indexiert`, `Rundum entgraten`) denselben neutralen Kartenrahmen, während im 3-Achs-Bearbeitungs-Assistenten angehakte Strategien bereits über einen klaren blauen Akzentrand sofort ins Auge springen.
