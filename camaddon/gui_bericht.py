@@ -6,9 +6,11 @@ Die Sätze stammen aus export.Bericht; hier werden sie nur gezeigt.
 
 from PySide import QtGui
 
+from . import farben, symbol
+from .gui_teile import knopfleiste_beschriften
 from .sprache import tr
 
-FENSTER_GROESSE = (520, 420)  # Breite, Höhe in Pixeln
+FENSTER_GROESSE = (540, 440)  # Breite, Höhe in Pixeln
 
 
 class BerichtFenster(QtGui.QDialog):
@@ -17,13 +19,30 @@ class BerichtFenster(QtGui.QDialog):
     def __init__(self, eltern, name, bericht):
         super().__init__(eltern)
         self.setWindowTitle(tr("dialog.uebergeben"))
+        self.setWindowIcon(QtGui.QIcon(symbol("camaddon.svg")))
         self.resize(*FENSTER_GROESSE)
+        dunkel = farben.dunkel()
+        hintergrund = "#23272e" if dunkel else "#ffffff"
+        textfarbe = "#e2e8f0" if dunkel else "#1e293b"
+        rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
         self.text = QtGui.QTextBrowser()
+        self.text.setStyleSheet(
+            f"QTextBrowser {{ background-color: {hintergrund}; color: {textfarbe};"
+            f" border: 1px solid {rand}; border-radius: 6px; padding: 10px 14px; }}"
+        )
+        self.text.document().setDefaultStyleSheet(
+            f"body {{ color: {textfarbe}; font-size: 10pt; }}"
+            "h4 { font-size: 10.5pt; margin-top: 10px; margin-bottom: 4px; }"
+            "p, li { margin-bottom: 5px; }"
+        )
         self.text.setHtml(_als_html(name, bericht))
         knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close)
+        knopfleiste_beschriften(knoepfe)
         knoepfe.rejected.connect(self.close)
         aufbau = QtGui.QVBoxLayout(self)
-        aufbau.addWidget(self.text)
+        aufbau.setContentsMargins(12, 12, 12, 12)
+        aufbau.setSpacing(8)
+        aufbau.addWidget(self.text, 1)
         aufbau.addWidget(knoepfe)
 
 

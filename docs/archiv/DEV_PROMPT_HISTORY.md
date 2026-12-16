@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-24 Hilfefenster & Übergabebericht: Lesetypografie, Zurück/Vor-Navigation und deutsches Schließen
+
+- Anlass: Im Hilfefenster (`camaddon/gui_hilfe.py`) und im Übergabebericht (`camaddon/gui_bericht.py`) stand unten noch englisches „Close“, das Hilfefenster hatte keine Zurück-/Vorwärts-Navigation für interne Querverweise, und der `QTextBrowser` nutzte ohne eigenes Stylesheet enge Ränder und im dunklen Theme schlecht lesbare Standard-Linkfarben.
+- Geändert: In `camaddon/gui_hilfe.py` (`HilfeFenster`) gerundete Lese-Karte mit ruhigen Innenrändern, Theme-angepasster Typografie (heller/dunkler Hintergrund, klare Linkfarbe `#60a5fa` / `#2563eb`, abgesetztes `code`), Zurück-/Vor-Knöpfe (`◀` / `▶` an `browser.backward` / `browser.forward`) und lokalisiertes „Schließen“ über `knopfleiste_beschriften()`; dieselbe Lese-Karte und lokalisiertes „Schließen“ in `camaddon/gui_bericht.py` (`BerichtFenster`).
+- Akzeptanz: Hilfefenster (inkl. Link-Wechsel auf eine zweite Seite) und Übergabebericht im hellen und dunklen Theme öffnen → angenehm lesbare Seite, funktionierende `◀`/`▶`-Navigation und deutsches „Schließen“.
+- Geprüft im Wochen-Build vom 16.12.: `test_hilfe`, `szenario_hilfe` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-23 Erster Start & Einstellungen: Willkommenskopf, Karten, Primärknopf und ruhige Hinweise
 
 - Anlass: Der Dialog beim ersten Start (`ErsterStartDialog` in `camaddon/gui_sprachwahl.py`) stapelte Sprache, Maßsystem, Dezimalzeichen und Hinweis ungerahmt ohne Kopfzeile und mit schlichtem grauem „OK“-Knopf; in der Einstellungsseite standen die langen Erklärungen in derselben schweren Schrift wie die eigentlichen Einstellungen.

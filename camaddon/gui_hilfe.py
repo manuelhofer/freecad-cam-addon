@@ -8,10 +8,11 @@ zu seinem Thema öffnet.
 
 from PySide import QtCore, QtGui
 
-from . import hilfe, symbol
+from . import farben, hilfe, symbol
+from .gui_teile import knopfleiste_beschriften
 from .sprache import tr
 
-FENSTER_GROESSE = (560, 520)  # Breite, Höhe in Pixeln
+FENSTER_GROESSE = (620, 560)  # Breite, Höhe in Pixeln
 
 
 def lebt(panel):
@@ -169,8 +170,29 @@ class HilfeFenster(QtGui.QDialog):
         super().__init__(eltern)
         HilfeFenster.offen = self
         self.setWindowTitle(tr("hilfe.titel"))
+        self.setWindowIcon(QtGui.QIcon(symbol("so_gehts.svg")))
         self.resize(*FENSTER_GROESSE)
+        dunkel = farben.dunkel()
+        hintergrund = "#23272e" if dunkel else "#ffffff"
+        textfarbe = "#e2e8f0" if dunkel else "#1e293b"
+        rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
+        link = "#60a5fa" if dunkel else "#2563eb"
+        code_bg = "#2f3540" if dunkel else "#f1f5f9"
+
         self.browser = QtGui.QTextBrowser()
+        self.browser.setStyleSheet(
+            f"QTextBrowser {{ background-color: {hintergrund}; color: {textfarbe};"
+            f" border: 1px solid {rand}; border-radius: 6px; padding: 10px 14px; }}"
+        )
+        self.browser.document().setDefaultStyleSheet(
+            f"body {{ color: {textfarbe}; font-size: 10pt; }}"
+            f"h1 {{ font-size: 14pt; margin-top: 4px; margin-bottom: 10px; }}"
+            f"h2 {{ font-size: 11.5pt; margin-top: 14px; margin-bottom: 6px; }}"
+            f"h3, h4 {{ font-size: 10.5pt; margin-top: 10px; margin-bottom: 4px; }}"
+            f"p, li {{ margin-bottom: 6px; }}"
+            f"a {{ color: {link}; }}"
+            f"code {{ background-color: {code_bg}; padding: 1px 4px; }}"
+        )
         # Verweise wie href="beschleunigung.html" sucht der Browser hier.
         self.browser.setSearchPaths([hilfe.hilfe_ordner()])
         self.browser.setOpenExternalLinks(True)
@@ -180,8 +202,32 @@ class HilfeFenster(QtGui.QDialog):
             if anker:
                 adresse.setFragment(anker)
             self.browser.setSource(adresse)
+
+        knopf_zurueck = QtGui.QToolButton()
+        knopf_zurueck.setText("◀")
+        knopf_zurueck.setEnabled(False)
+        knopf_zurueck.clicked.connect(self.browser.backward)
+        self.browser.backwardAvailable.connect(knopf_zurueck.setEnabled)
+
+        knopf_vor = QtGui.QToolButton()
+        knopf_vor.setText("▶")
+        knopf_vor.setEnabled(False)
+        knopf_vor.clicked.connect(self.browser.forward)
+        self.browser.forwardAvailable.connect(knopf_vor.setEnabled)
+
         knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close)
+        knopfleiste_beschriften(knoepfe)
         knoepfe.rejected.connect(self.close)
+
+        fuss = QtGui.QHBoxLayout()
+        fuss.setSpacing(4)
+        fuss.addWidget(knopf_zurueck)
+        fuss.addWidget(knopf_vor)
+        fuss.addStretch()
+        fuss.addWidget(knoepfe)
+
         aufbau = QtGui.QVBoxLayout(self)
-        aufbau.addWidget(self.browser)
-        aufbau.addWidget(knoepfe)
+        aufbau.setContentsMargins(12, 12, 12, 12)
+        aufbau.setSpacing(8)
+        aufbau.addWidget(self.browser, 1)
+        aufbau.addLayout(fuss)
