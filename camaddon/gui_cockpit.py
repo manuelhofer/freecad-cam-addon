@@ -271,7 +271,7 @@ class _ZeitBalkenDelegate(QtGui.QStyledItemDelegate):
     """Malt die Spalte „Dauer“ mit einem sauberen, abgerundeten Balken (proportional zur längsten
     aktiven Bearbeitung) und rechtsbündiger Zeit – lesbar im hellen, dunklen und markierten Zustand."""
 
-    BALKEN_BREITE = 46
+    BALKEN_BREITE = 38
     BALKEN_HOEHE = 6
 
     def paint(self, maler, option, index):
@@ -287,27 +287,32 @@ class _ZeitBalkenDelegate(QtGui.QStyledItemDelegate):
         markiert = bool(opt.state & QtGui.QStyle.State_Selected)
         anteil = index.data(QtCore.Qt.UserRole)
         innen = opt.rect.adjusted(6, 0, -6, 0)
+        text_b = opt.fontMetrics.horizontalAdvance(text)
 
         text_links = innen.left()
         if isinstance(anteil, float) and anteil > 0.0:
-            y = innen.center().y() - self.BALKEN_HOEHE / 2.0
-            spur = QtCore.QRectF(innen.left(), y, self.BALKEN_BREITE, self.BALKEN_HOEHE)
-            if markiert:
-                spur_farbe = QtGui.QColor(255, 255, 255, 65)
-                balken_farbe = QtGui.QColor(255, 255, 255, 230)
-            elif farben.dunkel():
-                spur_farbe = QtGui.QColor(255, 255, 255, 26)
-                balken_farbe = QtGui.QColor("#60a5fa")
-            else:
-                spur_farbe = QtGui.QColor(0, 0, 0, 22)
-                balken_farbe = QtGui.QColor("#2563eb")
-            maler.setPen(QtCore.Qt.NoPen)
-            maler.setBrush(spur_farbe)
-            maler.drawRoundedRect(spur, 3.0, 3.0)
-            fuell = max(4.0, self.BALKEN_BREITE * min(1.0, anteil))
-            maler.setBrush(balken_farbe)
-            maler.drawRoundedRect(QtCore.QRectF(innen.left(), y, fuell, self.BALKEN_HOEHE), 3.0, 3.0)
-            text_links = innen.left() + self.BALKEN_BREITE + 6
+            balken_b = min(self.BALKEN_BREITE, innen.width() - text_b - 6)
+            if balken_b >= 12:
+                y = innen.center().y() - self.BALKEN_HOEHE / 2.0
+                spur = QtCore.QRectF(innen.left(), y, balken_b, self.BALKEN_HOEHE)
+                if markiert:
+                    spur_farbe = QtGui.QColor(255, 255, 255, 65)
+                    balken_farbe = QtGui.QColor(255, 255, 255, 230)
+                elif farben.dunkel():
+                    spur_farbe = QtGui.QColor(255, 255, 255, 26)
+                    balken_farbe = QtGui.QColor("#60a5fa")
+                else:
+                    spur_farbe = QtGui.QColor(0, 0, 0, 22)
+                    balken_farbe = QtGui.QColor("#2563eb")
+                maler.setPen(QtCore.Qt.NoPen)
+                maler.setBrush(spur_farbe)
+                maler.drawRoundedRect(spur, 3.0, 3.0)
+                fuell = max(4.0, balken_b * min(1.0, anteil))
+                maler.setBrush(balken_farbe)
+                maler.drawRoundedRect(
+                    QtCore.QRectF(innen.left(), y, fuell, self.BALKEN_HOEHE), 3.0, 3.0
+                )
+                text_links = innen.left() + balken_b + 6
 
         if markiert:
             text_farbe = opt.palette.color(QtGui.QPalette.HighlightedText)
@@ -321,7 +326,9 @@ class _ZeitBalkenDelegate(QtGui.QStyledItemDelegate):
                 text_farbe = QtGui.QColor("#f1f5f9" if farben.dunkel() else "#1e293b")
         maler.setPen(text_farbe)
         maler.setFont(opt.font)
-        text_rect = QtCore.QRect(text_links, innen.top(), max(0, innen.right() - text_links + 1), innen.height())
+        text_rect = QtCore.QRect(
+            text_links, innen.top(), max(0, innen.right() - text_links + 1), innen.height()
+        )
         maler.drawText(text_rect, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight, text)
         maler.restore()
 
@@ -329,7 +336,7 @@ class _ZeitBalkenDelegate(QtGui.QStyledItemDelegate):
         basis = super().sizeHint(option, index)
         text = str(index.data(QtCore.Qt.DisplayRole) or "")
         text_b = option.fontMetrics.horizontalAdvance(text)
-        return QtCore.QSize(max(114, self.BALKEN_BREITE + text_b + 20), max(28, basis.height()))
+        return QtCore.QSize(max(96, self.BALKEN_BREITE + text_b + 18), max(28, basis.height()))
 
 
 def _erklaerung_stil():
@@ -680,15 +687,17 @@ class CockpitDock(QtGui.QDockWidget):
         self.op_tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
         self.op_tabelle.setAlternatingRowColors(True)
         self.op_tabelle.setShowGrid(False)
+        self.op_tabelle.setTextElideMode(QtCore.Qt.ElideRight)
         self.op_tabelle.setIconSize(QtCore.QSize(12, 12))
         self.op_tabelle.verticalHeader().hide()
         self.op_tabelle.verticalHeader().setDefaultSectionSize(28)
         kopfzeile = self.op_tabelle.horizontalHeader()
+        kopfzeile.setMinimumSectionSize(48)
         kopfzeile.setSectionResizeMode(0, QtGui.QHeaderView.Stretch)
-        kopfzeile.setSectionResizeMode(1, QtGui.QHeaderView.ResizeToContents)
+        kopfzeile.setSectionResizeMode(1, QtGui.QHeaderView.Stretch)
         kopfzeile.setSectionResizeMode(2, QtGui.QHeaderView.ResizeToContents)
         self.op_tabelle.setItemDelegateForColumn(2, _ZeitBalkenDelegate(self.op_tabelle))
-        self.op_tabelle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+        self.op_tabelle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         self.op_tabelle.setMinimumWidth(0)
         self.op_tabelle.cellClicked.connect(lambda zeile, _s: self._op_auswaehlen(zeile))
         self.op_tabelle.itemSelectionChanged.connect(self._erklaerung_aktualisieren)
@@ -714,6 +723,7 @@ class CockpitDock(QtGui.QDockWidget):
 
         self.lbl_op_erklaerung = QtGui.QLabel()
         self.lbl_op_erklaerung.setWordWrap(True)
+        self.lbl_op_erklaerung.setMinimumWidth(0)
         self.lbl_op_erklaerung.setStyleSheet(_erklaerung_stil())
         in_ops.addWidget(self.lbl_op_erklaerung)
 
@@ -949,9 +959,13 @@ class CockpitDock(QtGui.QDockWidget):
                 self._zeit_offen.append((op, schluessel, dynamik))
             zustand = "pause" if not aktiv else ("aktiv" if saetze else "warnung")
             op_zelle = QtGui.QTableWidgetItem(self._status_symbole[zustand], op.Label)
+            op_zelle.setToolTip(op.Label)
+            wz_text = _operation_werkzeug(op)
+            wz_zelle = QtGui.QTableWidgetItem(wz_text)
+            wz_zelle.setToolTip(wz_text)
             zellen = (
                 op_zelle,
-                QtGui.QTableWidgetItem(_operation_werkzeug(op)),
+                wz_zelle,
                 QtGui.QTableWidgetItem(""),
             )
             for spalte, zelle in enumerate(zellen):

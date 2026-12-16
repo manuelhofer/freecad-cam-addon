@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-32 CAM-Begleiter: Schmal-Dock-Schutz gegen abgeschnittene Dauer und sauberes Auslassungszeichen
+
+- Anlass: Im schmalen CAM-Begleiter-Dock (`camaddon/gui_cockpit.py`) drückte die Spalte „Werkzeug“ (`ResizeToContents`) bei längeren Werkzeugnamen die Tabelle über den rechten Rand hinaus, sodass in der Spalte „Dauer“ die Einheit abgeschnitten wurde („4,3 mi“ / „22 mi“); außerdem hatte `_ZeitBalkenDelegate` eine starre Balkenbreite (`46 px`) und die Tipp-Box darunter kein `setMinimumWidth(0)`.
+- Geändert: In `camaddon/gui_cockpit.py` in `_ZeitBalkenDelegate` adaptive Balkenbreite (`BALKEN_BREITE = 38`, schrumpft automatisch vor dem Text bzw. blendet sich bei extrem enger Spalte unter `12 px` aus), sodass die Dauer nie abgeschnitten wird; Spalte „Werkzeug“ auf `Stretch` mit `ElideRight` und vollem Namen als Tooltip (ebenso bei „Bearbeitung“), `ScrollBarAlwaysOff` und `setMinimumWidth(0)` auf der Erklärungsleiste.
+- Akzeptanz: CAM-Begleiter-Dock im hellen und dunklen Theme auch bei schmaler Breite und langen Werkzeugnamen öffnen → „Dauer“ immer vollständig lesbar (inkl. „min“), kein horizontaler Rollbalken, lange Werkzeugnamen sauber mit „…“ gekürzt und per Tooltip lesbar.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_cockpit` im hellen und dunklen Theme (`FreeCAD Dark`) – beide grün, alle Bilder angesehen.
+
 ## P-2026-12-16-31 Bearbeitungs-Assistent (Beta): Dark-Theme-Warnfarben und Karten für Weiter bearbeiten & Angelegt
 
 - Anlass: Im Bearbeitungs-Assistenten (`camaddon/gui_bearbeitung_beta.py`) nutzten der Hinweis und Rahmen für fehlende Angaben (`WARUM_FARBE`) starres `#d08000` und Warnungen in der Übersicht („Nicht dabei“, „Achtung“) starres `#c03030` (im dunklen Theme sehr dunkel); die beiden Dialoge „Weiter bearbeiten“ (`WeiterFrage`) und „Angelegt“ (`FertigFenster`) stapelten Auswahl, Optionen und Ergebnisliste ungerahmt im Fenster.
