@@ -94,7 +94,7 @@ from . import zugang as zg
 from .gui_hilfe import dialog_schliessen, kopfzeile
 from .gui_kollision import GELB
 from .gui_maschine import _EnterBleibtImDialog
-from .gui_teile import ROT, knopf, mit_einheit, ruhiges_mausrad
+from .gui_teile import ROT, knopf, knopfleiste_beschriften, mit_einheit, ruhiges_mausrad
 from .gui_vierachs import (
     GRAU_TEXT,
     GRUEN,
@@ -8727,6 +8727,7 @@ class BearbeitungPanel:
 
     def modifyStandardButtons(self, knoepfe):
         self._knoepfe = knoepfe
+        knopfleiste_beschriften(knoepfe)
         with contextlib.suppress(Exception):  # links neben den Knöpfen: das Rad (gui_rechnet)
             knoepfe.layout().insertWidget(0, self._rechnet.rad())
         oben = knoepfe.button(QtGui.QDialogButtonBox.Ok)

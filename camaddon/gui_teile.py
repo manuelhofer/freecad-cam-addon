@@ -73,6 +73,22 @@ def knopfleiste_beschriften(leiste):
     return leiste
 
 
+def primaer_knopf_stil():
+    """Ruhiger, deutlich sichtbarer Primärknopf (helles und dunkles Theme)."""
+    if farben.dunkel():
+        deakt_bg, deakt_fg = "#3a404a", "#7f8896"
+    else:
+        deakt_bg, deakt_fg = "#cbd5e1", "#64748b"
+    return (
+        "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
+        " border: 1px solid #1d4ed8; border-radius: 5px; padding: 5px 12px; min-width: 0px; }"
+        "QPushButton:hover { background-color: #1d4ed8; border-color: #1e40af; }"
+        "QPushButton:pressed { background-color: #1e40af; }"
+        f"QPushButton:disabled {{ background-color: {deakt_bg}; color: {deakt_fg};"
+        f" border-color: {deakt_bg}; }}"
+    )
+
+
 def mit_einheit(feld, einheit):
     """Feld mit der Einheit rechts daneben; `zeile.einheit` ist die Beschriftung der Einheit
     (für den Wechsel zwischen mm und inch)."""

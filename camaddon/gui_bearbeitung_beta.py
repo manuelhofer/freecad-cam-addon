@@ -31,7 +31,7 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, einheiten, symbol
+from . import PARAMETER_PFAD, einheiten, farben, symbol
 from . import reichweite as rw
 from . import spannmittel as sm
 from . import taschen_wahl as tw
@@ -46,7 +46,7 @@ from .gui_bearbeitung import (
     _klappknopf,
     mit_flaechen,
 )
-from .gui_teile import knopf
+from .gui_teile import knopf, knopfleiste_beschriften, primaer_knopf_stil
 from .gui_zahlen import Zahlenpruefer, dezimal, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
@@ -164,13 +164,19 @@ class _Zeitbalken(QtGui.QWidget):
         maler = QtGui.QPainter(self)
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
         palette = self.palette()
-        farbe = QtGui.QColor(getattr(self, "_farbe", BALKEN_FARBE) if self._an else BLASS)
+        dunkel = farben.dunkel()
+        inaktiv = "#9ca3af" if dunkel else BLASS
+        farbe = QtGui.QColor(getattr(self, "_farbe", BALKEN_FARBE) if self._an else inaktiv)
         hoehe = 8
         oben = (self.height() - hoehe) // 2
         maler.setPen(QtCore.Qt.NoPen)
         maler.setBrush(farbe)
         maler.drawRoundedRect(0, oben, max(4, int(self.BALKEN * self._anteil)), hoehe, 3, 3)
-        maler.setPen(palette.color(QtGui.QPalette.WindowText) if self._an else QtGui.QColor(BLASS))
+        if self._an:
+            text_farbe = QtGui.QColor("#e2e8f0") if dunkel else palette.color(QtGui.QPalette.WindowText)
+        else:
+            text_farbe = QtGui.QColor(inaktiv)
+        maler.setPen(text_farbe)
         flaeche = QtCore.QRect(self.BALKEN + 6, 0, self.width() - self.BALKEN - 6, self.height())
         maler.drawText(flaeche, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight, self._text)
         maler.end()
@@ -479,11 +485,9 @@ class BetaPanel(BearbeitungPanel):
         # statt sechs Schritte – alles aus der Aufspannung, vorgeschlagen, mit Übersicht.
         self.knopf_alles = knopf(tr("beta.alles"), tr("beta.alles.tooltip"), self.alles_vorschlagen)
         zeile.layout().insertWidget(zeile.layout().indexOf(self.knopf_weiter), self.knopf_alles)
-        # Der eine Knopf, der zum Ziel führt, fällt auf (fett) – „Weiter“ ist der Weg für den, der
-        # Schritt für Schritt entscheiden will.
-        schrift = self.knopf_alles.font()
-        schrift.setBold(True)
-        self.knopf_alles.setFont(schrift)
+        # Der eine Knopf, der zum Ziel führt, fällt auf (Primärstil) – „Weiter“ ist der Weg für
+        # den, der Schritt für Schritt entscheiden will.
+        self.knopf_alles.setStyleSheet(primaer_knopf_stil())
         # Was „Anlegen“ in diesem Schritt anlegt – es legt ja nur bis hier an – und was danach
         # noch angehakt ist (kommt mit „Weiter bearbeiten“).
         self.anlegen_text = _grau()
@@ -1071,8 +1075,11 @@ class BetaPanel(BearbeitungPanel):
         super()._vor_dem_schliessen()
 
     def _schrittleiste(self):
-        """„Aufspannung › **Flächen** › Schruppen …“ – ohne die Schritte, die nichts haben."""
+        """„✓ Aufspannung › **Flächen** › Schruppen …“ – ohne die Schritte, die nichts haben."""
         teile = []
+        dunkel = farben.dunkel()
+        aktiv_farbe = "#60a5fa" if dunkel else "#1d4ed8"
+        erledigt_farbe = farben.GRUEN
         kurz = [
             tr("ba.schritt.aufspannung"),
             tr("beta.schritt.flaechen"),
@@ -1080,12 +1087,16 @@ class BetaPanel(BearbeitungPanel):
             tr("beta.schritt.uebersicht"),
         ]
         for i, name in enumerate(kurz):
+            escaped = html.escape(name)
             if i == self._seite:
-                teile.append(f"<b>{html.escape(name)}</b>")
+                teile.append(f'<b style="color: {aktiv_farbe};">{escaped}</b>')
                 continue
             ohne = ERSTER_ABSCHNITT <= i < UEBERSICHT and self.job is not None
             if not ohne or self._abschnitt_hat_etwas(i - ERSTER_ABSCHNITT):
-                teile.append(html.escape(name))
+                if i < self._seite:
+                    teile.append(f'<span style="color: {erledigt_farbe};">✓ {escaped}</span>')
+                else:
+                    teile.append(escaped)
         return " › ".join(teile)
 
     def _beta_knoepfe(self):
@@ -1099,7 +1110,7 @@ class BetaPanel(BearbeitungPanel):
         self.knopf_weiter.setVisible(weiter_da)
         am_ende = self._seite == UEBERSICHT  # dort stehen „Anlegen“ und „… Teil umspannen …“
         self.beispiel_box.setVisible(self._seite >= ERSTER_ABSCHNITT and self._ohne_fraeser())
-        self.knopf_alles.setVisible(
+        alles_da = (
             self._seite < ERSTER_ABSCHNITT
             and (self.job is not None or self._einziges_teil() is not None)
             and self.zu_aendern is None
@@ -1107,6 +1118,11 @@ class BetaPanel(BearbeitungPanel):
             and not self.nur_vierachs()
             and not self._ebene_der_kette()
         )
+        self.knopf_alles.setVisible(alles_da)
+        # Genau ein Primärknopf pro Schritt: „Alles vorschlagen →“ wenn sichtbar, sonst „Weiter →“
+        # (und in der Übersicht „Anlegen“).
+        self.knopf_weiter.setStyleSheet(primaer_knopf_stil() if (weiter_da and not alles_da) else "")
+        self.knopf_fertig.setStyleSheet(primaer_knopf_stil() if am_ende else "")
         # Nicht grau, weil etwas fehlt (Arbeitsregeln, Abschnitt 8): Der Klick zeigt, was fehlt
         # (_warum_betonen). Grau nur ohne Teil und an der Drehmaschine – das sagt Schritt 1.
         self.knopf_weiter.setEnabled(geht or bool(warum))
@@ -2857,8 +2873,12 @@ class WeiterFrage(QtGui.QDialog):
         # Noch einmal, jetzt mit dem Messstopp: Mit zwei Schnitten steht er zwischen ihnen – bis
         # 0.379 hieß er „davor“, bis man den Schritt wechselte.
         self._aufmass_zeigen()
-        knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
-        knoepfe.button(QtGui.QDialogButtonBox.Ok).setText(tr("beta.weiter.los"))
+        knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
+        )
+        ok_knopf = knoepfe.button(QtGui.QDialogButtonBox.Ok)
+        ok_knopf.setText(tr("beta.weiter.los"))
+        ok_knopf.setStyleSheet(primaer_knopf_stil())
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(knoepfe)
@@ -3445,7 +3465,7 @@ UNTERKANTE_BREITE = 4  # Pixel – die Wege sind 2 breit
 TASCHE_FARBE = "#2f9be0"  # gehört zur Tasche der Auswahl, ist aber nicht gewählt
 EBENE_FARBE = "#12a594"  # kommt in einer eigenen Ebene dran (geschwenkt oder von oben)
 BLASS = "#909090"
-WARN_ROT = "#c03030"
+WARN_ROT = farben.ROT
 BALKEN_FARBE = "#3584e4"  # der Zeitbalken einer angehakten Strategie
 BALKEN_ZEICHEN = 8  # so viele „▬“ hat in der Übersicht die längste Bearbeitung
 
@@ -3538,6 +3558,7 @@ class FertigFenster(QtGui.QDialog):
         aufbau.addWidget(kopf)
         self.liste = QtGui.QTreeWidget()
         self.liste.setRootIsDecorated(False)
+        self.liste.setAlternatingRowColors(True)
         # Zwischen Name und Zeit ein Balken: Was am längsten dauert, sieht man (wie in der Übersicht).
         self.liste.setHeaderLabels([tr("beta.fertig.operation"), "", tr("beta.fertig.zeit")])
         self._zeilen = []
@@ -3605,9 +3626,7 @@ class FertigFenster(QtGui.QDialog):
         )
         # Der Knopf zum Ziel fällt auf (wie „Alles vorschlagen →“): Wer nicht liest, findet
         # „Programm schreiben …“.
-        schrift = self.knopf_programm.font()
-        schrift.setBold(True)
-        self.knopf_programm.setFont(schrift)
+        self.knopf_programm.setStyleSheet(primaer_knopf_stil())
         for k in (self.knopf_pruefen, self.knopf_programm, self.knopf_blatt, self.knopf_weiter):
             zeile.addWidget(k)
         zeile.addStretch()

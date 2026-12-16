@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-11 Bearbeitungs-Assistent: Schrittleiste mit Haken, Zeitbalken im dunklen Theme, Primärknöpfe und Abbrechen
+
+- Anlass: Im Bearbeitungs-Assistenten (`gui_bearbeitung_beta.py`, `gui_bearbeitung.py`) war die Schrittleiste einfarbig grau, `_Zeitbalken` malte die Minutenangabe im dunklen Theme mit `QPalette.WindowText` dunkel auf dunklem Grund, wichtige Hauptknöpfe („Alles vorschlagen →“, „Weiter →“, „Anlegen“, „Programm schreiben …“) hoben sich nur durch Fettschrift ab, und in „Weiter bearbeiten“ (`WeiterFrage`) sowie oben im Aufgabenfenster stand „Cancel“ auf Englisch.
+- Geändert: Gemeinsamer Primärknopf-Stil `primaer_knopf_stil()` in `gui_teile.py`; `BearbeitungPanel.modifyStandardButtons` und `WeiterFrage` nutzen `knopfleiste_beschriften()` für deutsches/englisches „Abbrechen“; `_schrittleiste` zeigt erledigte Schritte grün mit `✓` und den aktuellen Schritt fett blau; `_Zeitbalken.paintEvent` nutzt lesbares Hellgrau im dunklen Theme; genau ein blauer Hauptknopf je Schritt („Alles vorschlagen →“, sonst „Weiter →“, in der Übersicht „Anlegen“) sowie im Dialog „Weiter bearbeiten“ und im Fenster „Angelegt“ („Programm schreiben …“); wechselnde Zeilenfarben und Theme-konformes Warnrot (`farben.ROT`) im Fenster „Angelegt“.
+- Akzeptanz: Bearbeitungs-Assistent durchklicken → erledigte Schritte tragen grüne Haken, der aktuelle Schritt ist blau, Zeitbalken sind im dunklen Theme klar lesbar, pro Schritt sticht genau ein blauer Hauptknopf hervor, „Weiter bearbeiten“ zeigt „Weiter“ und „Abbrechen“ (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_beta_schritte` (hell und `FreeCAD Dark`) und `szenario_schritte_alles` – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-10 Auf der Maschine prüfen: Abschnittskarten, live getönte Urteils-Karte, Dark-Theme-Achsnamen und Schließen
 
 - Anlass: Im Aufgabenfenster „Auf der Maschine prüfen“ (`gui_reichweite.py`) liefen Job/Nullpunkt, Prüfurteile, Abfahren und Kollision ohne visuelle Trennung auf einer Fläche ineinander; im dunklen Theme malte `Achsbalken` die Achsnamen (`X1`, `Y1`, `Z1`) mit `QPalette.WindowText` dunkel auf dunklem Grund, und der Knopf „Close“ war englisch.
