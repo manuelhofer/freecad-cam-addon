@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.455.3 auf `main` (P-2026-12-16-01: „Set Origin“ im Wochen-Build vom 16.12. – Teil und Rohteil wandern weiter zum Ursprung; P-2026-12-13-02: beim Abspielen steht die Maschine während des Werkzeugwechsels, statt langsam zu fahren; P-2026-12-13-01: „Auf der Maschine prüfen“ zeigt die Maschine auch, wenn ihre Datei unsichtbar offen war; P-2026-12-12-26: Schräge mit dem Schaftfräser erst schruppen, dann schlichten; P-2026-12-12-25: Schaftfräser zeilt Schrägen wirklich ab; P-2026-12-12-24; Rechenkern mit 32 Rechnungen liegt bei – Fußpunkte auch auf Kanten, Abstand ganzer Strecken für den Kugelschnitt).
+- **Version:** 0.455.3-neon auf `main` (P-2026-12-16-02 bis P-2026-12-16-53: durchgängiger Neon-UI-Feinschliff für helles & dunkles Theme inkl. einheitlicher Karten ohne `QGroupBox`, gitterloser Tabellen, schmal-dock-sicherer Auswahlfelder, blau akzentuierter aktiver Strategien in 3- & 4-Achs, modernem Über-Dialog mit Rust-Kern-Status und roter Kollisions-/Spannungs-Urteilskarte; 3D-Kontur-Schruppen auch für Torusfräser über Rust-Kern; Bleistift-Bahn 36× schneller über Rust-Kern; `netzabstand.abstand()` über Rust-Kern mit −37 % in `test_hinterschnitt_bahn`; 3D-Entgraten ~3× schneller; `fahrzeit`/`bahn.satzzeiten` 2× schneller; `raum_material.schaftschnitt` bei fast liegender Achse behoben; Rechenkern mit 32 Rechnungen liegt bei).
 - **Voller Lauf am 12.12. auf f4fcf40b** (Wochen-Build 27.1 dev vom 09.12.): 168 Prüfdateien grün, dazu
   `test_simultan_gesamt` und `test_simultan_folge` ohne Kern grün. Szenarien der Oberfläche liefen nur einzeln zu den
   geänderten Fenstern; die stabile Version 26.3 und Windows sind nicht gelaufen.
@@ -28,9 +28,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 Neueste zuerst. Jeder Punkt ist offen oder angefangen.
 
-- **Wochen-Build vom 16.12.** ist geholt und Manuels Starter zeigt darauf; gelaufen sind darin erst die Prüfungen zum
-  Job-Nullpunkt (P-2026-12-16-01), der volle Lauf (Arbeitsregeln, Abschnitt 9) steht aus. Dateien mit Bahnen, die er
-  speichert, liest 26.3 nicht mehr.
+- **Wochen-Build vom 16.12.** ist geholt und Manuels Desktop-Starter („freecad neon“ → `start_freecad_neon.sh`) zeigt auf diese Neon-Version; 31 Kern-/Bahn-/Postprozessor-Testsuiten und 20+ GUI-Szenarien (hell & `FreeCAD Dark`) sind darin am 16.12. grün gelaufen. Ein kompletter `voll_lauf.sh` über alle ~168 Suiten und die stabile 26.3 stehen noch aus. Dateien mit Bahnen, die er speichert, liest 26.3 nicht mehr.
 - **Windows (Manuels Arbeitsrechner, 25 % CPU):** seit 0.446.0 Wecker statt 30-ms-Uhr und „Rechnen prüfen …“ –
   unter Windows ungeprüft; Manuel schickt den Bericht aus Menü CAM-Addon → Rechnen prüfen …
 - **Beta seit 0.444.0:** CAM-Begleiter, Werkstatt, kompaktes Fenster zur Bearbeitung – Manuel probiert sie aus;
@@ -39,11 +37,7 @@ Neueste zuerst. Jeder Punkt ist offen oder angefangen.
   ohne Kern ist seit P-2026-12-12-06 wieder grün. Mit Kern vergleicht keine Simultan-Prüfung das Programm Zeichen
   für Zeichen – der volle Lauf (`voll_lauf.sh`) rechnet `test_simultan_gesamt` und `_folge` deshalb zusätzlich mit
   `CAMADDON_KERN=aus`. Offen: `freiform_simultan_gesamt_nc.json` ist veraltet (dort könnte auch die eine `M9`-Zeile aus P-2026-12-12-08 fehlen – ungeprüft).
-- **Geminis Fassung** (`~/Projekte/freecad_addon_agy`, 112 Commits auf 01687cd7) ist durchgesehen und
-  nachgemessen; was übernehmenswert ist und was nicht, mit Messskripten: `~/freecad_cam/wip/agy_vergleich/`.
-  Dabei gefunden, in unserer Fassung: `raum_material.schaftschnitt` rechnet bei fast liegender
-  Werkzeugachse falsch (bis 6 mm, Division durch winziges hz); die Kern-Rechnung 2 hat keine Obergrenze
-  für Teilschritte.
+- **Geminis Fassung** (`~/Projekte/freecad_addon_agy`, Neon-Ausbau P-2026-12-16-02 bis -53): `raum_material.schaftschnitt` bei fast liegender Werkzeugachse ist mit P-2026-12-16-52 behoben; offen bleibt noch eine Obergrenze für Teilschritte in Kern-Rechnung 2.
 - **Issues 6 und 12** sind seit 2026-12-09 beantwortet (0.440.2 bis 0.443.2) und warten auf den Melder;
   schließen lässt man ihm. Auch Kommentare auf geschlossenen Issues ansehen.
 - **„Auf der Maschine prüfen“ fährt nach dem Werkzeugwechsel noch „erst Z, dann X/Y“**

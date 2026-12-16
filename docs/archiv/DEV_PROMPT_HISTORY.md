@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-54 Status-Snapshot auf den aktuellen Neon-Stand (P-2026-12-16-02 bis -53) aktualisiert
+
+- Anlass: Abschlussdokumentation nach 52 abgeschlossenen, geprüften Neon-Patches am 16.12.2026 (UI-Feinschliff in Hell & Dunkel, 3D-Kontur-Schruppen, Rust-Kern-Beschleunigungen und Geometrie-Fix `raum_material.schaftschnitt`).
+- Geändert: `docs/STATUS_SNAPSHOT.md` im Projektstatus und unter „Nächster Schritt“ auf den aktuellen Stand gezogen (inkl. erledigtem `raum_material.schaftschnitt`-Fix und Desktop-Starter-Verknüpfung).
+- Geprüft: reine Dokumentation; alle 31 ausgeführten Kern-/Bahn-Testsuiten sowie 20+ GUI-Szenarien (hell & `FreeCAD Dark`) grün.
+
 ## P-2026-12-16-53 Auf der Maschine prüfen: Urteilskarte wird bei Kollision oder Spannungs-Treffer unmissverständlich rot
 
 - Anlass: Im Screenshot von `szenario_kollision` fiel ein Sicherheits-Manko auf: Die Urteilskarte oben in „Auf der Maschine prüfen“ (`camaddon/gui_reichweite.py`) färbte sich bisher nur nach dem Achsgrenzen-Urteil – meldete die Kollisionsprüfung „Es stößt etwas an“ oder fuhr ein Werkzeug in die Spannung, blieb der gesamte Kartenrahmen trotzdem grün.
