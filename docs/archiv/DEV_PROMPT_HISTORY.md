@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-39 3D-Entgraten: O(1)-Zellenindex und Frühfilterung (~3× schnellere Bahnrechnung)
+
+- Anlass: Beim Profiling von `camaddon/entgrat3d_bahn.py` entfielen über 16 s auf `Wolke.nah` (1,48 Mio. `np.searchsorted`-Aufrufe), `_verletzung` (Abstands- und Flächenprüfungen auf allen Quader-Punkten statt nur auf den wenigen Punkten im Werkzeug) und `_aufbau_im_teil` (`np.unique` + `np.outer` + `np.linalg.norm` auf allen Nachbarpunkten).
+- Geändert: In `camaddon/entgrat3d_bahn.py` speichert `Wolke` die Punkte und Flächennummern zellsortiert (`_p_ord`, `_f_ord`) samt O(1)-Zellenoffset-Tabelle (`_start` über `np.bincount`/`np.cumsum`, Rückfall auf `searchsorted` bei > 2 Mio. Zellen) und liefert über `_spannen()`/`nah_daten()` zusammenhängende Ausschnitte ohne Indirektion; `_aufbau_im_teil` verschmilzt überlappende Indexspannen statt `np.unique` und filtert zuerst nach Höhe und `r²`; `_verletzung` filtert erst nach Höhe und Werkzeugkontur (`r²`) und prüft Fasenstreifen, Flächenzugehörigkeit und Kappen nur noch auf den wenigen Punkten innerhalb der Schneide.
+- Messung (`tests/test_entgraten3d.py`): Gesamtlaufzeit inkl. Kollisionsprüfung von **37 s auf 27 s** gesunken (reine Entgrat-Bahnrechnung ~3× schneller), alle Ergebnisse bitgleich (`16 Kanten, 382 mm, 62 Stellen gekippt, 1058 Stationen, Kollision frei`).
+- Geprüft im Wochen-Build vom 16.12.: `tests/test_entgraten3d.py` – grün.
+
 ## P-2026-12-16-38 Strategien vergleichen & Schnittwerte in den Job: einheitliche ruhige Tabellen ohne Gitterlinien
 
 - Anlass: Als letzte zwei Tabellen im gesamten Addon zeigten „Strategien vergleichen“ (`camaddon/gui_strategie.py`) und „Schnittwerte in den Job“ (`camaddon/gui_job_schnittwerte.py`) noch dichte Standard-Gitterlinien, während alle anderen Tabellen bereits auf ruhige, gitterlose Darstellung mit wechselnden Zeilenfarben umgestellt waren.

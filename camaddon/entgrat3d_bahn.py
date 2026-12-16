@@ -452,27 +452,77 @@ class Wolke:
         schluessel = (zellen[:, 0] * self._n[1] + zellen[:, 1]) * self._n[2] + zellen[:, 2]
         self._ordnung = np.argsort(schluessel, kind="stable")
         self._schluessel = schluessel[self._ordnung]
+        self._p_ord = np.ascontiguousarray(self.punkte[self._ordnung])
+        self._f_ord = np.ascontiguousarray(self.flaechen[self._ordnung])
+        gesamt = int(self._n[0]) * int(self._n[1]) * int(self._n[2])
+        if len(self._schluessel) and gesamt <= 2_000_000:
+            anzahl = np.bincount(self._schluessel, minlength=gesamt)
+            start = np.empty(gesamt + 1, dtype=np.int64)
+            start[0] = 0
+            np.cumsum(anzahl, out=start[1:])
+            self._start = start
+        else:
+            self._start = None
+
+    def _spannen(self, unten, oben):
+        """(anfang, ende) je nicht-leerer z-Spanne in `_p_ord`/`_ordnung`."""
+        if not len(self.punkte):
+            return ()
+        u0, u1, u2 = self._unten
+        r = self.raster
+        n0, n1, n2 = int(self._n[0]), int(self._n[1]), int(self._n[2])
+        a0 = max(0, int(math.floor((unten[0] - u0) / r)))
+        a1 = max(0, int(math.floor((unten[1] - u1) / r)))
+        a2 = max(0, int(math.floor((unten[2] - u2) / r)))
+        b0 = min(n0 - 1, int(math.floor((oben[0] - u0) / r)))
+        b1 = min(n1 - 1, int(math.floor((oben[1] - u1) / r)))
+        b2 = min(n2 - 1, int(math.floor((oben[2] - u2) / r)))
+        if b0 < a0 or b1 < a1 or b2 < a2:
+            return ()
+        start = self._start
+        spannen = []
+        if start is not None:
+            for i in range(a0, b0 + 1):
+                zeile_i = i * n1
+                for j in range(a1, b1 + 1):
+                    basis = (zeile_i + j) * n2
+                    k0 = int(start[basis + a2])
+                    k1 = int(start[basis + b2 + 1])
+                    if k1 > k0:
+                        spannen.append((k0, k1))
+        else:
+            schl = self._schluessel
+            for i in range(a0, b0 + 1):
+                zeile_i = i * n1
+                for j in range(a1, b1 + 1):
+                    basis = (zeile_i + j) * n2
+                    k0 = int(np.searchsorted(schl, basis + a2, "left"))
+                    k1 = int(np.searchsorted(schl, basis + b2, "right"))
+                    if k1 > k0:
+                        spannen.append((k0, k1))
+        return spannen
 
     def nah(self, unten, oben):
         """Die Nummern der Punkte in den Zellen, die den Quader unten … oben berühren."""
-        if not len(self.punkte):
+        spannen = self._spannen(unten, oben)
+        if not spannen:
             return np.zeros(0, dtype=np.int64)
-        a = np.floor((np.asarray(unten) - self._unten) / self.raster).astype(np.int64)
-        b = np.floor((np.asarray(oben) - self._unten) / self.raster).astype(np.int64)
-        a = np.maximum(a, 0)
-        b = np.minimum(b, self._n - 1)
-        if np.any(b < a):
-            return np.zeros(0, dtype=np.int64)
-        teile = []
-        for i in range(a[0], b[0] + 1):
-            for j in range(a[1], b[1] + 1):
-                von = (i * self._n[1] + j) * self._n[2] + a[2]
-                bis = (i * self._n[1] + j) * self._n[2] + b[2]
-                k0 = np.searchsorted(self._schluessel, von, "left")
-                k1 = np.searchsorted(self._schluessel, bis, "right")
-                if k1 > k0:
-                    teile.append(self._ordnung[k0:k1])
-        return np.concatenate(teile) if teile else np.zeros(0, dtype=np.int64)
+        if len(spannen) == 1:
+            k0, k1 = spannen[0]
+            return self._ordnung[k0:k1]
+        return np.concatenate([self._ordnung[k0:k1] for k0, k1 in spannen])
+
+    def nah_daten(self, unten, oben):
+        """(punkte, flaechen) direkt aus den zellsortierten Feldern ohne Indirektion."""
+        spannen = self._spannen(unten, oben)
+        if not spannen:
+            return self._p_ord[:0], self._f_ord[:0]
+        if len(spannen) == 1:
+            k0, k1 = spannen[0]
+            return self._p_ord[k0:k1], self._f_ord[k0:k1]
+        p = np.concatenate([self._p_ord[k0:k1] for k0, k1 in spannen])
+        f = np.concatenate([self._f_ord[k0:k1] for k0, k1 in spannen])
+        return p, f
 
 
 def wolke(form, kanten_, reichweite, punktabstand=PUNKTABSTAND, raster=RASTER):
@@ -723,24 +773,55 @@ def _aufbau_im_teil(spitze, achse, w, grob):
     h_unten = min(s[0] for s in stuecke)
     h_oben = max(s[1] for s in stuecke)
     r_max = max(max(s[2], s[3]) for s in stuecke) + ABSTAND
+    sx, sy, sz = float(spitze[0]), float(spitze[1]), float(spitze[2])
+    ax, ay, az = float(achse[0]), float(achse[1]), float(achse[2])
     # Je Stück sein eigener Quader – der weite Flansch oben liegt meist über allem.
     teile = []
     for h0, h1, r0, r1 in stuecke:
         r = max(r0, r1) + ABSTAND
-        ecken = np.array([spitze + (h0 - ABSTAND) * achse, spitze + (h1 + ABSTAND) * achse])
-        teil = grob.nah(ecken.min(axis=0) - r, ecken.max(axis=0) + r)
-        if len(teil):
-            teile.append(teil)
+        lo, hi = h0 - ABSTAND, h1 + ABSTAND
+        x0, x1 = sx + lo * ax, sx + hi * ax
+        y0, y1 = sy + lo * ay, sy + hi * ay
+        z0, z1 = sz + lo * az, sz + hi * az
+        unten = (min(x0, x1) - r, min(y0, y1) - r, min(z0, z1) - r)
+        oben = (max(x0, x1) + r, max(y0, y1) + r, max(z0, z1) + r)
+        spannen = grob._spannen(unten, oben)
+        if spannen:
+            teile.extend(spannen)
     if not teile:
         return 0.0
-    nummern = np.unique(np.concatenate(teile)) if len(teile) > 1 else teile[0]
-    rel = grob.punkte[nummern] - spitze
+    # Spannen sortieren und überlappende verschmelzen statt teures np.unique auf Indizes:
+    if len(teile) == 1:
+        k0, k1 = teile[0]
+        pts = grob._p_ord[k0:k1]
+    else:
+        teile.sort()
+        verschmolzen = [teile[0]]
+        for k0, k1 in teile[1:]:
+            v0, v1 = verschmolzen[-1]
+            if k0 <= v1:
+                if k1 > v1:
+                    verschmolzen[-1] = (v0, k1)
+            else:
+                verschmolzen.append((k0, k1))
+        if len(verschmolzen) == 1:
+            k0, k1 = verschmolzen[0]
+            pts = grob._p_ord[k0:k1]
+        else:
+            pts = np.concatenate([grob._p_ord[k0:k1] for k0, k1 in verschmolzen])
+    rel = pts - spitze
     h = rel @ achse
-    radial = np.linalg.norm(rel - np.outer(h, achse), axis=1)
-    nah = (h > h_unten - ABSTAND) & (h < h_oben + ABSTAND) & (radial < r_max)
+    im_h = (h > h_unten - ABSTAND) & (h < h_oben + ABSTAND)
+    if not im_h.any():
+        return 0.0
+    rel = rel[im_h]
+    h = h[im_h]
+    r2 = np.einsum("ij,ij->i", rel, rel) - h * h
+    nah = r2 < r_max * r_max
     if not nah.any():
         return 0.0
-    h, radial = h[nah], radial[nah]
+    h = h[nah]
+    radial = np.sqrt(np.maximum(0.0, r2[nah]))
     nah = radial < w.aufbau.huelle(h)
     if not nah.any():
         return 0.0
@@ -751,13 +832,17 @@ def _aufbau_im_teil(spitze, achse, w, grob):
         if im.any():
             r = r0 + (h[im] - h0) / max(h1 - h0, 1e-9) * (r1 - r0)
             tief[im] = np.maximum(tief[im], r - radial[im] + ABSTAND)
-    p = np.stack([h, radial], axis=1)
     for (ha, ra), (hb, rb) in _umriss(w.aufbau, w.fraeser):  # draußen, zu nah
-        a = np.array([ha, ra])
-        ab = np.array([hb, rb]) - a
-        lang = float(ab @ ab)
-        s = np.clip(((p - a) @ ab) / lang, 0.0, 1.0) if lang > 1e-12 else np.zeros(len(p))
-        abstand = np.linalg.norm(p - (a + np.outer(s, ab)), axis=1)
+        dh = hb - ha
+        dr = rb - ra
+        lang = dh * dh + dr * dr
+        ph = h - ha
+        pr = radial - ra
+        if lang > 1e-12:
+            s = np.clip((ph * dh + pr * dr) / lang, 0.0, 1.0)
+            abstand = np.hypot(ph - s * dh, pr - s * dr)
+        else:
+            abstand = np.hypot(ph, pr)
         tief = np.maximum(tief, ABSTAND - abstand)
     return float(max(0.0, tief.max()))
 
@@ -768,45 +853,69 @@ def _verletzung(lage, e, t, k, w, wolke_, enden):
     f = w.fraeser
     a = lage.achse
     hoehe = f.schneidhoehe if w.aufbau is not None else f.hoehe
-    ecken = np.array([lage.spitze, lage.spitze + hoehe * a])
-    unten = ecken.min(axis=0) - f.radius
-    oben = ecken.max(axis=0) + f.radius
-    nummern = wolke_.nah(unten, oben)
-    if not len(nummern):
+    sp = lage.spitze
+    r_f = f.radius
+    x0, x1 = float(sp[0]), float(sp[0] + hoehe * a[0])
+    y0, y1 = float(sp[1]), float(sp[1] + hoehe * a[1])
+    z0, z1 = float(sp[2]), float(sp[2] + hoehe * a[2])
+    unten = (min(x0, x1) - r_f, min(y0, y1) - r_f, min(z0, z1) - r_f)
+    oben = (max(x0, x1) + r_f, max(y0, y1) + r_f, max(z0, z1) + r_f)
+    x, flaechen = wolke_.nah_daten(unten, oben)
+    if not len(x):
         return 0.0
-    x = wolke_.punkte[nummern]
-    rel = x - lage.spitze
+    rel = x - sp
     h = rel @ a
-    radial = np.linalg.norm(rel - np.outer(h, a), axis=1)
-    innen = (h > -RAND) & (h < hoehe) & (radial < f.radius_bei(h) - RAND)
+    im_h = (h > -RAND) & (h < hoehe)
+    if not im_h.any():
+        return 0.0
+    rel = rel[im_h]
+    h = h[im_h]
+    r2 = np.einsum("ij,ij->i", rel, rel) - h * h
+    rad_grenze = f.radius_bei(h) - RAND
+    innen = (rad_grenze > 0.0) & (r2 < rad_grenze * rad_grenze)
     # Die Stirn: flach schneidet sie nur bis zu ihrer Ebene, der Kegel bis zur Spitze.
     if not innen.any():
         return 0.0
-    # Erlaubt: auf den Flächen der Kante, auf der Seite der Fase, nahe der Kante, zwischen ihren
-    # Enden.
-    flaechen = wolke_.flaechen[nummern]
-    eigene = np.isin(flaechen, k.glatt or k.nummern)
-    ueber = (x - e) @ lage.normale >= -lage.tiefe - RAND
-    quer = (x - e) - np.outer((x - e) @ t, t)
+    # Nur die wenigen Punkte IM Werkzeug überhaupt gegen Fasenstreifen und Kappen prüfen!
+    idx_in = np.flatnonzero(im_h)[innen]
+    x_in = x[idx_in]
+    fl_in = flaechen[idx_in]
+    h_in = h[innen]
+    radial_in = np.sqrt(np.maximum(0.0, r2[innen]))
+    eigene_set = k.glatt or k.nummern
+    if len(fl_in) <= 32:
+        eigene = np.array([int(fn) in eigene_set for fn in fl_in], dtype=bool)
+    else:
+        eigene = np.isin(fl_in, tuple(eigene_set))
+    dx = x_in - e
+    ueber = dx @ lage.normale >= -lage.tiefe - RAND
+    dt = dx @ t
+    quer2 = np.einsum("ij,ij->i", dx, dx) - dt * dt
     weit = max(lage.schenkel) + STREIFEN
-    nahe = np.linalg.norm(quer, axis=1) <= weit
-    kappe = np.zeros(len(x), dtype=bool)
+    nahe = quer2 <= weit * weit
+    kappe = np.zeros(len(x_in), dtype=bool)
     if enden is None:  # eine geschlossene Kante (ein Kreis) hat keine Enden
-        zwischen = np.ones(len(x), dtype=bool)
+        zwischen = np.ones(len(x_in), dtype=bool)
     else:
         (p0, t0), (p1, t1) = enden
-        zwischen = ((x - p0) @ t0 >= -RAND) & ((p1 - x) @ t1 >= -RAND)
+        zwischen = ((x_in - p0) @ t0 >= -RAND) & ((p1 - x_in) @ t1 >= -RAND)
     # Dazu an einer Ecke die Fläche, die die Kante abschließt (_kappen), nahe dem Ende.
+    kappe_weit2 = (KAPPE_WEIT * weit) ** 2
     for (p_e, _t_e), nummern_e in zip(enden or (), k.kappen if enden else (), strict=True):
         if nummern_e:
-            kappe |= np.isin(flaechen, nummern_e) & (
-                np.linalg.norm(x - p_e, axis=1) <= KAPPE_WEIT * weit
+            in_e = (
+                np.array([int(fn) in nummern_e for fn in fl_in], dtype=bool)
+                if len(fl_in) <= 32
+                else np.isin(fl_in, tuple(nummern_e))
             )
+            if in_e.any():
+                de = x_in - p_e
+                kappe |= in_e & (np.einsum("ij,ij->i", de, de) <= kappe_weit2)
     erlaubt = ueber & nahe & ((eigene & zwischen) | kappe)
-    schlecht = innen & ~erlaubt
-    if not schlecht.any():
+    if erlaubt.all():
         return 0.0
-    return float(np.max(f.radius_bei(h[schlecht]) - radial[schlecht]))
+    schlecht = ~erlaubt
+    return float(np.max(f.radius_bei(h_in[schlecht]) - radial_in[schlecht]))
 
 
 # --- Die Bahn ---------------------------------------------------------------------------------
