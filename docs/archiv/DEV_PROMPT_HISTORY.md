@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-28 Halter, Magazine & Maschinen: Detail-Karten, zweizeilige Spaltenköpfe und ruhige Tabellen
+
+- Anlass: In den Dialogen „Halter“ (`camaddon/gui_halter.py`) und „Magazine“ (`camaddon/gui_magazine.py`) standen die Detailfelder rechts ungerahmt neben der Liste, die Tabellen zeigten Gitterlinien, Hinweistexte nutzten starres `GRAU.name()`, Hauptknöpfe („OK“ / „Schließen“) waren nicht hervorgehoben, und im eigenständigen Magazin-Fenster waren lange Spaltenköpfe („Name an der Steuerung“, „Halter an dieser Maschine“) seitlich abgeschnitten; in „Maschinen“ (`camaddon/gui_maschinen.py`) nutzten Texte und Warnungen noch starres `GRAU`/`ROT`.
+- Geändert: In `camaddon/gui_halter.py` gerundete Detail-Karte (`hdDetailCard`), fette Teilüberschrift „Kontur ab Spindelnase:“, ruhige Konturtabelle ohne Gitterlinien mit wechselnden Zeilenfarben (`26 px`) sowie wechselnde Zeilenfarben in der Halterliste, `farben.GRAU` und blauer Primärknopf „OK“; in `camaddon/gui_magazine.py` gerundete Detail-Karte (`mgDetailCard`), zweizeilig umbrechende Spaltenköpfe (damit auch das eigenständige Fenster nichts abschneidet), ruhige Tabelle ohne Gitterlinien (`28 px`), einheitliche Baumzeilen, `farben.GRAU` und blauer Hauptknopf „Schließen“; in `camaddon/gui_maschinen.py` dynamisches `farben.GRAU` und `farben.ROT`.
+- Akzeptanz: Halter, Magazine und Maschinen (eigenständig und in der Werkstatt) im hellen und dunklen Theme öffnen → klare Detail-Karten, vollständig lesbare Magazin-Spaltenköpfe, ruhige Tabellen und blaue Hauptknöpfe.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_halter` (hell & `FreeCAD Dark`), `szenario_magazine` (hell & `FreeCAD Dark`), `szenario_maschinen` (hell & `FreeCAD Dark`) und `szenario_werkstatt` (`FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-27 Werkzeugverwaltung & Schnittwerte: Karten, Dark-Theme-Lesbarkeit und ruhige Tabelle
 
 - Anlass: In der Werkzeugverwaltung (`camaddon/gui_werkzeuge.py`) und im Schnittwertbereich (`camaddon/gui_schnittwerte.py`) lagen Formular und Schnittwerte ohne visuelle Gruppierung direkt im Hintergrund; berechnete Spalten (`n`, `vf`, `Q`) und Hinweistexte nutzten starres `GRAU`, wodurch Werte im dunklen Theme sehr kontrastarm waren; die Schnittwerttabelle zeigte dichte Gitterlinien und der Hauptknopf „OK“ war nicht hervorgehoben.

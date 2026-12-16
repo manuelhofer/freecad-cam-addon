@@ -12,11 +12,11 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
+from . import farben, symbol
 from . import maschine as m
 from . import maschinenspeicher as ms
-from . import symbol
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, ROT, fenster_merken, knopf, knopfleiste_beschriften
+from .gui_teile import fenster_merken, knopf, knopfleiste_beschriften
 from .sprache import tr
 
 FENSTER_GROESSE = (760, 380)
@@ -103,7 +103,7 @@ class MaschinenDialog(QtGui.QDialog):
         aufbau.addWidget(kopfzeile(tr("ms.titel"), "maschinen"))
         text = QtGui.QLabel(tr("ms.text"))
         text.setWordWrap(True)
-        text.setStyleSheet(f"color: {GRAU.name()};")
+        text.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(text)
         self.tabelle = QtGui.QTableWidget(0, 3)
         self.tabelle.setHorizontalHeaderLabels(
@@ -125,7 +125,7 @@ class MaschinenDialog(QtGui.QDialog):
         aufbau.addWidget(self.tabelle, 1)
         self.leer = QtGui.QLabel(tr("ms.leer"))
         self.leer.setWordWrap(True)
-        self.leer.setStyleSheet(f"color: {GRAU.name()};")
+        self.leer.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(self.leer)
         knoepfe = QtGui.QHBoxLayout()
         self.knopf_hinzufuegen = knopf(
@@ -171,7 +171,7 @@ class MaschinenDialog(QtGui.QDialog):
                 zelle = QtGui.QTableWidgetItem(text)
                 zelle.setToolTip(datei if spalte == 2 else text)
                 if fehlt:
-                    zelle.setForeground(QtGui.QColor(ROT))
+                    zelle.setForeground(QtGui.QColor(farben.ROT))
                 self.tabelle.setItem(zeile, spalte, zelle)
         self.tabelle.resizeColumnToContents(0)
         self.tabelle.resizeColumnToContents(1)

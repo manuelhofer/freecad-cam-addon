@@ -23,12 +23,13 @@ from . import werkzeuge as wz
 from .gui_eingriff import FARBE_KANTE, FARBE_SCHAFT, FARBE_WERKZEUG, FARBE_WERKZEUG_RAND
 from .gui_hilfe import kopfzeile
 from .gui_teile import (
-    GRAU,
     bild_hintergrund,
     fenster_merken,
+    karte_stil,
     knopf,
     knopfleiste_beschriften,
     mit_einheit,
+    primaer_knopf_stil,
     ruhiges_mausrad,
 )
 from .gui_zahlen import (
@@ -92,11 +93,14 @@ class HalterDialog(QtGui.QDialog):
         aufbau.addLayout(teilung, 1)
         self.ok_hinweis = QtGui.QLabel()
         self.ok_hinweis.setWordWrap(True)
-        self.ok_hinweis.setStyleSheet(f"color: {GRAU.name()};")
+        self.ok_hinweis.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(self.ok_hinweis)
         self.knoepfe = knopfleiste_beschriften(
             QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
         )
+        ok_knopf = self.knoepfe.button(QtGui.QDialogButtonBox.Ok)
+        if ok_knopf is not None:
+            ok_knopf.setStyleSheet(primaer_knopf_stil())
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(self.knoepfe)
@@ -115,6 +119,7 @@ class HalterDialog(QtGui.QDialog):
         self.suche.textChanged.connect(lambda _text: self._fuellen())
         aufbau.addWidget(self.suche)
         self.liste = QtGui.QListWidget()
+        self.liste.setAlternatingRowColors(True)
         self.liste.currentRowChanged.connect(lambda _zeile: self._zeigen())
         aufbau.addWidget(self.liste, 1)
         zeile = QtGui.QHBoxLayout()
@@ -183,9 +188,12 @@ class HalterDialog(QtGui.QDialog):
         aufbau = QtGui.QVBoxLayout()
         self._leer_karte = self._baue_leer_karte()
         aufbau.addWidget(self._leer_karte, 1)
-        self.rahmen = QtGui.QWidget()
+        self.rahmen = QtGui.QFrame()
+        self.rahmen.setObjectName("hdDetailCard")
+        self.rahmen.setStyleSheet(karte_stil("hdDetailCard"))
         innen = QtGui.QVBoxLayout(self.rahmen)
-        innen.setContentsMargins(0, 0, 0, 0)
+        innen.setContentsMargins(12, 10, 12, 10)
+        innen.setSpacing(8)
 
         gitter = QtGui.QGridLayout()
         gitter.setColumnStretch(1, 1)
@@ -260,6 +268,7 @@ class HalterDialog(QtGui.QDialog):
         innen.addLayout(gitter)
 
         self.kontur = QtGui.QLabel(tr("hd.kontur"))
+        self.kontur.setStyleSheet("font-weight: bold;")
         self.kontur.setToolTip(tr("hd.kontur.tooltip"))
         innen.addWidget(self.kontur)
         unten = QtGui.QHBoxLayout()
@@ -285,6 +294,9 @@ class HalterDialog(QtGui.QDialog):
         self.tabelle.setMinimumWidth(3 * spalte + nummern + 2 * self.tabelle.frameWidth())
         self.tabelle.setSelectionBehavior(QtGui.QAbstractItemView.SelectRows)
         self.tabelle.setSelectionMode(QtGui.QAbstractItemView.SingleSelection)
+        self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setShowGrid(False)
+        self.tabelle.verticalHeader().setDefaultSectionSize(26)
         self.tabelle.setItemDelegate(_Zahlendelegat(self.tabelle))
         self.tabelle.setToolTip(tr("hd.kontur.tooltip"))
         self.tabelle.itemChanged.connect(self._zelle_geaendert)
@@ -306,7 +318,7 @@ class HalterDialog(QtGui.QDialog):
         links.addWidget(self.zusammenfassung)
         self.benutzt = QtGui.QLabel()
         self.benutzt.setWordWrap(True)
-        self.benutzt.setStyleSheet(f"color: {GRAU.name()};")
+        self.benutzt.setStyleSheet(f"color: {farben.GRAU};")
         links.addWidget(self.benutzt)
         unten.addLayout(links, 1)
         self.bild = HalterBild()

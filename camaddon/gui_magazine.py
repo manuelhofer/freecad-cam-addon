@@ -27,7 +27,13 @@ from . import maschine as m
 from . import maschinenspeicher as msp
 from . import werkzeuge as wz
 from .gui_hilfe import einleitung, kopfzeile
-from .gui_teile import GRAU, fenster_merken, knopf, ruhiges_mausrad
+from .gui_teile import (
+    fenster_merken,
+    karte_stil,
+    knopf,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import groesse_lesen, groesse_zeigen
 from .sprache import tr
 
@@ -137,7 +143,7 @@ class MagazinDialog(QtGui.QDialog):
         aufbau.addWidget(kopfzeile(tr("mg.titel"), "magazine"))
         erklaerung = einleitung(tr("mg.erklaerung"))
         erklaerung.setWordWrap(True)
-        erklaerung.setStyleSheet(f"color: {GRAU.name()};")
+        erklaerung.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(erklaerung)
         teilung = QtGui.QSplitter()
         teilung.addWidget(self._bereich_liste())
@@ -159,9 +165,10 @@ class MagazinDialog(QtGui.QDialog):
         aufbau.addLayout(unter)
         unten = QtGui.QHBoxLayout()
         speichern = QtGui.QLabel(tr("mg.speichern"))
-        speichern.setStyleSheet(f"color: {GRAU.name()};")
+        speichern.setStyleSheet(f"color: {farben.GRAU};")
         unten.addWidget(speichern, 1)
         schliessen = QtGui.QPushButton(tr("mg.schliessen"))
+        schliessen.setStyleSheet(primaer_knopf_stil())
         schliessen.clicked.connect(self.accept)
         unten.addWidget(schliessen)
         aufbau.addLayout(unten)
@@ -177,6 +184,8 @@ class MagazinDialog(QtGui.QDialog):
         self.liste = QtGui.QTreeWidget()
         self.liste.setHeaderHidden(True)
         self.liste.setRootIsDecorated(True)
+        self.liste.setAlternatingRowColors(True)
+        self.liste.setUniformRowHeights(True)
         self.liste.currentItemChanged.connect(self._zeile_gewaehlt)
         self.liste.itemExpanded.connect(lambda z: self._offen.add(z.data(0, ROLLE)[1]))
         self.liste.itemCollapsed.connect(lambda z: self._offen.discard(z.data(0, ROLLE)[1]))
@@ -195,9 +204,12 @@ class MagazinDialog(QtGui.QDialog):
         return rahmen
 
     def _bereich_magazin(self):
-        self.rechts = QtGui.QWidget()
+        self.rechts = QtGui.QFrame()
+        self.rechts.setObjectName("mgDetailCard")
+        self.rechts.setStyleSheet(karte_stil("mgDetailCard"))
         aufbau = QtGui.QVBoxLayout(self.rechts)
-        aufbau.setContentsMargins(0, 0, 0, 0)
+        aufbau.setContentsMargins(12, 10, 12, 10)
+        aufbau.setSpacing(8)
         formular = QtGui.QFormLayout()
         self.feld_name = QtGui.QLineEdit()
         self.feld_name.setToolTip(tr("mg.name.tooltip"))
@@ -219,7 +231,7 @@ class MagazinDialog(QtGui.QDialog):
         self.feld_plaetze.valueChanged.connect(self._plaetze_geaendert)
         plaetze.addWidget(self.feld_plaetze)
         self.plaetze_text = QtGui.QLabel()
-        self.plaetze_text.setStyleSheet(f"color: {GRAU.name()};")
+        self.plaetze_text.setStyleSheet(f"color: {farben.GRAU};")
         plaetze.addWidget(self.plaetze_text, 1)
         formular.addRow(tr("mg.plaetze"), plaetze)
         aufbau.addLayout(formular)
@@ -240,7 +252,13 @@ class MagazinDialog(QtGui.QDialog):
         # zusammen füllen sie die Tabelle immer ganz: Wird das Fenster verzogen, wachsen alle im
         # Verhältnis; zieht man einen Trennstrich, gibt die Spalte rechts davon ab (_Spalten).
         self.spalten = _Spalten(self.tabelle)
+        kopf = self.tabelle.horizontalHeader()
+        kopf.setDefaultAlignment(QtCore.Qt.AlignCenter | QtCore.Qt.TextWordWrap)
+        kopf.setFixedHeight(2 * kopf.fontMetrics().lineSpacing() + 10)
         self.tabelle.verticalHeader().setVisible(False)
+        self.tabelle.verticalHeader().setDefaultSectionSize(28)
+        self.tabelle.setAlternatingRowColors(True)
+        self.tabelle.setShowGrid(False)
         self.tabelle.setSelectionBehavior(QtGui.QAbstractItemView.SelectRows)
         aufbau.addWidget(self.tabelle, 1)
         zeile = QtGui.QHBoxLayout()
