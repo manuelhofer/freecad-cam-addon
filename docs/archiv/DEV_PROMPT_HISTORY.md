@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-35 Bleistift-Bahn über den Rust-Kern: 36× schneller bei identischer Geometrie
+
+- Anlass: In `camaddon/bleistift_bahn.py` rechneten `huelle_an()` (exakte Fräser-Hüllfläche an allen Punkten der Kehle, der versetzten Nebenbahnen und der kurzen Übergangshübe) sowie `_vereinfacht3d()` (Douglas-Peucker im Raum) noch komplett in Python-Schleifen (`vh._form_treffen` Punkt für Punkt), obwohl der Rust-Kern (`cam-kernel`) beides bereits bereitstellt (`kern.huellflaeche_stellungen`, `kern.punkte_vereinfachen`).
+- Geändert: In `camaddon/bleistift_bahn.py` `_kern_netz_fuer()` ergänzt, das das Dreiecksnetz einmal je `planen()`-Aufruf im dauerhaften Rust-Kern-Cache ablegt (`kern.netz_fuer_stellungen`), `huelle_an()` auf gebündelte Rust-Abfragen (`kern.huellflaeche_stellungen` bei `phi = 0` mit `a = x`, `u = z + hub`, `v = y`) und `_vereinfacht3d()` auf `kern.punkte_vereinfachen` (Rechnung 28) umgestellt – jeweils mit sauberem Python-Rückfall für `CAMADDON_KERN=aus`. In `tests/test_bleistift.py` Regressionstest (e) ergänzt, der Rust-Kern und Python-Rückfall punktweise vergleicht.
+- Messung (Kuppel auf Platte, Kugel Ø 6, 3 Bahnen je Seite = 7 Bahnen / 2547 Punkte): Python-Rückfall **4621 ms** → Rust-Kern **128 ms** (**36,0× schneller**), identische Punktzahl und Bahnlänge (`1222,421 mm`), maximale Koordinatenabweichung `0,000039 mm`.
+- Geprüft im Wochen-Build vom 16.12.: `tests/test_bleistift.py` (mit Rust-Kern und `CAMADDON_KERN=aus`) sowie `tests/gui/szenario_bleistift.py` (`FreeCAD Dark`) – alle grün.
+
 ## P-2026-12-16-34 Bearbeitungs-Assistent: Schritt-Leiste, Spann-Karte in Schritt 1 und Übersichts-Karte
 
 - Anlass: Im Bearbeitungs-Assistenten (`camaddon/gui_bearbeitung_beta.py`) stand die Schritt-Leiste ungerahmt unter dem Titel (und konnte bei Zeilenumbruch ein `✓` allein am Zeilenende zurücklassen), in Schritt 1 („Aufspannung“) gingen Spannmittel-Wahl und das breit gezogene Spanntiefe-Feld nahtlos in die Maschinenzeilen über, und die finale „Übersicht“ lag ohne Karten-Rahmen im Fenster.

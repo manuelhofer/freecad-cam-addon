@@ -36,6 +36,7 @@ import numpy as np
 from . import bahn as bn
 from . import formteile as ft
 from . import hoehenfeld as hf
+from . import kern
 from . import schlichten3d_bahn as sb
 from . import uhren
 from . import vierachs_bahn as vb
@@ -213,9 +214,38 @@ def _dichter(punkte, geschlossen, abstand):
     return np.array(ergebnis)
 
 
-def huelle_an(netz, form, x, y):
+def _kern_netz_fuer(netz):
+    """Bereitet `netz` einmal für wiederholte Rust-Kern-Abfragen (`huellflaeche_stellungen` mit
+    phi=0: a=x, u=z+hub, v=y) auf – gibt (punkte_auv, dreiecke, schluessel, hub) oder None zurück."""
+    if not kern.an() or not len(netz.punkte):
+        return None
+    punkte = netz.punkte
+    z = punkte[:, 2]
+    hub = hf._UEBER_NULL - float(z.min()) if z.min() <= 0.0 else 0.0
+    punkte_auv = np.column_stack([punkte[:, 0], z + hub, punkte[:, 1]])
+    p_c, d_c, schluessel = kern.netz_fuer_stellungen(punkte_auv, netz.dreiecke)
+    return (p_c, d_c, schluessel, hub)
+
+
+def huelle_an(netz, form, x, y, _kern_netz=None):
     """Die Hüllfläche (so tief darf die Spitze) an den Punkten (x, y) – genau, nicht aus dem
-    Raster; KEIN_TREFFER, wo der Fräser das Teil nicht trifft."""
+    Raster; KEIN_TREFFER, wo der Fräser das Teil nicht trifft. Läuft im Rust-Kern
+    (`kern.huellflaeche_stellungen` bei phi = 0) mit Python-Rückfall."""
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if not len(x):
+        return np.empty(0, dtype=float)
+    if kern.an() and len(netz.punkte):
+        vorbereitet = _kern_netz if _kern_netz is not None else _kern_netz_fuer(netz)
+        if vorbereitet is not None:
+            p_c, d_c, schluessel, hub = vorbereitet
+            phi = np.zeros(len(x), dtype=float)
+            treffer = kern.huellflaeche_stellungen(p_c, d_c, form, phi, y, x, schluessel=schluessel)
+            if treffer is not None:
+                ergebnis = np.asarray(treffer, dtype=float)
+                ok = np.isfinite(ergebnis)
+                ergebnis[ok] -= hub
+                return ergebnis
     punkte = netz.punkte
     a, quer, z = punkte[:, 0], punkte[:, 1], punkte[:, 2]
     hub = hf._UEBER_NULL - float(z.min()) if len(z) and z.min() <= 0.0 else 0.0
@@ -234,10 +264,17 @@ def huelle_an(netz, form, x, y):
 
 
 def _vereinfacht3d(punkte):
-    """Douglas-Peucker im Raum mit TOLERANZ_GERADE – die Indizes, die bleiben."""
+    """Douglas-Peucker im Raum mit TOLERANZ_GERADE – die Indizes, die bleiben. Nutzt den
+    Rust-Kern (`kern.punkte_vereinfachen`, Rechnung 28) mit Python-Rückfall."""
     n = len(punkte)
     if n <= 2:
         return list(range(n))
+    if kern.an():
+        bleibt = kern.punkte_vereinfachen(
+            np.asarray(punkte, dtype=np.float64), TOLERANZ_GERADE, 1e-12
+        )
+        if bleibt is not None:
+            return list(np.flatnonzero(bleibt))
     behalten = np.zeros(n, dtype=bool)
     behalten[0] = behalten[-1] = True
     stapel = [(0, n - 1)]
@@ -291,6 +328,7 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
     aufmass = max(w.aufmass, 0.0)
     geformt = w.form.mit_aufmass(aufmass)
     raster = sb._raster(netz_alle, netz_rest, geformt, box, w)
+    kern_netz = _kern_netz_fuer(netz_alle)
     schritt = float(raster.xs[1] - raster.xs[0])
     maske, versatz = knicke(raster.z, raster.gewaehlt, schritt)
     linien = []  # je Kehle die Bahnen in ihrer Reihenfolge: [(raum, geschlossen), …]
@@ -309,14 +347,16 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         if laenge < MINDESTLAENGE:
             continue
         dicht = _dichter(xy, geschlossen, ABSTAND)
-        z = huelle_an(netz_alle, geformt, dicht[:, 0], dicht[:, 1])
+        z = huelle_an(netz_alle, geformt, dicht[:, 0], dicht[:, 1], kern_netz)
         if not np.all(np.isfinite(z)):
             continue
         raum = np.column_stack([dicht, z + aufmass])
         bahnen = [(raum[_vereinfacht3d(raum)], geschlossen)]
         if w.bahnen > 0:
-            seiten = [_daneben(dicht, z, geschlossen, s, seitlich, w.bahnen, netz_alle, geformt)
-                      for s in (1.0, -1.0)]  # fmt: skip
+            seiten = [
+                _daneben(dicht, z, geschlossen, s, seitlich, w.bahnen, netz_alle, geformt, kern_netz)
+                for s in (1.0, -1.0)
+            ]
             neben = []
             for k in range(w.bahnen - 1, -1, -1):  # von außen zur Kehle
                 for seite in seiten:
@@ -327,10 +367,10 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         linien.append(bahnen)
     if not linien:
         raise ValueError(tr("bs.fehler.keine_kehle"))
-    return _fahren(linien, w, netz_alle, geformt, aufmass)
+    return _fahren(linien, w, netz_alle, geformt, aufmass, kern_netz)
 
 
-def _daneben(dicht, z, geschlossen, seite, seitlich, anzahl, netz, form):
+def _daneben(dicht, z, geschlossen, seite, seitlich, anzahl, netz, form, kern_netz=None):
     """Die Bahnen neben einer Kehle auf einer Seite (`seite` +1: links der Laufrichtung, −1:
     rechts): [Punkte (n, 3)] von innen nach außen, höchstens `anzahl`. Quer zur Linie (in der
     Ebene) so weit, dass die nächste Bahn im Raum `seitlich` neben der vorigen liegt – an einer
@@ -349,7 +389,7 @@ def _daneben(dicht, z, geschlossen, seite, seitlich, anzahl, netz, form):
     for _k in range(anzahl):
         versuch = weit + seitlich
         xy = dicht + normale * versuch[:, None]
-        z_versuch = huelle_an(netz, form, xy[:, 0], xy[:, 1])
+        z_versuch = huelle_an(netz, form, xy[:, 0], xy[:, 1], kern_netz)
         if not np.all(np.isfinite(z_versuch)):
             break
         # Im Raum soll die Bahn `seitlich` neben der vorigen liegen: quer nur so weit, wie es
@@ -357,7 +397,7 @@ def _daneben(dicht, z, geschlossen, seite, seitlich, anzahl, netz, form):
         dz = z_versuch - z_vorher
         weit = weit + seitlich * seitlich / np.sqrt(seitlich * seitlich + dz * dz)
         xy = _geglaettet(dicht + normale * weit[:, None], geschlossen)
-        z_neu = huelle_an(netz, form, xy[:, 0], xy[:, 1])  # genau dort, wo die Bahn liegt
+        z_neu = huelle_an(netz, form, xy[:, 0], xy[:, 1], kern_netz)  # genau dort, wo die Bahn liegt
         if not np.all(np.isfinite(z_neu)):
             break
         ergebnis.append(np.column_stack([xy, z_neu]))
@@ -365,20 +405,20 @@ def _daneben(dicht, z, geschlossen, seite, seitlich, anzahl, netz, form):
     return ergebnis
 
 
-def _hub(von, nach, w, netz, form, aufmass):
+def _hub(von, nach, w, netz, form, aufmass, kern_netz=None):
     """Wie hoch der kurze Hub zwischen zwei Bahnen einer Kehle geht: SICHERHEIT über dem
     Höheren der beiden Enden und der Hüllfläche dazwischen (fünf Stellen)."""
     t = np.linspace(0.0, 1.0, 5)
     x = von[0] + (nach[0] - von[0]) * t
     y = von[1] + (nach[1] - von[1]) * t
-    unter = huelle_an(netz, form, x, y)
+    unter = huelle_an(netz, form, x, y, kern_netz)
     hoechstes = (
         float(np.max(unter[np.isfinite(unter)])) + aufmass if np.isfinite(unter).any() else w.oben
     )
     return min(w.sicher, max(hoechstes, von[2], nach[2]) + w.sicherheit)
 
 
-def _fahren(linien, w, netz=None, form=None, aufmass=0.0):
+def _fahren(linien, w, netz=None, form=None, aufmass=0.0, kern_netz=None):
     """Die Kehlen abfahren, die nächste zuerst; je Kehle ihre Bahnen der Reihe nach (von außen
     zur Kehle), dazwischen ein kurzer Hub, die nächste Bahn vom näheren Ende."""
     knapp = min(w.sicher, w.oben + w.sicherheit)
@@ -424,7 +464,15 @@ def _fahren(linien, w, netz=None, form=None, aufmass=0.0):
             x0, y0, z0 = (float(v) for v in raum[0])
             if nummer:
                 letzter = punkte[-1]
-                hoch = _hub((letzter.x, letzter.y, letzter.z), (x0, y0, z0), w, netz, form, aufmass)
+                hoch = _hub(
+                    (letzter.x, letzter.y, letzter.z),
+                    (x0, y0, z0),
+                    w,
+                    netz,
+                    form,
+                    aufmass,
+                    kern_netz,
+                )
                 punkte.append(bn.Punkt(True, letzter.x, letzter.y, hoch))
                 punkte.append(bn.Punkt(True, x0, y0, hoch))
             else:

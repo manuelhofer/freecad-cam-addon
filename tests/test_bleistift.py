@@ -199,6 +199,31 @@ pruefe(op.Linien == 1, f"Linien {op.Linien}")
 pruefe(js.operationsart(op) == "bleistift", f"Art {js.operationsart(op)}")
 print(ascii(f"Operation: {len(op.Path.Commands)} Befehle"))
 
+# --- (e) Rust-Kern liefert dieselbe Bleistift-Bahn wie Python-Rückfall ----------------------------
+from camaddon import kern
+
+if kern.an():
+    vorher_kern = os.environ.get("CAMADDON_KERN")
+    bahn_kern = bs.planen(teil, kuppel, werte(bahnen=2))
+    os.environ["CAMADDON_KERN"] = "aus"
+    try:
+        bahn_py = bs.planen(teil, kuppel, werte(bahnen=2))
+    finally:
+        if vorher_kern is None:
+            os.environ.pop("CAMADDON_KERN", None)
+        else:
+            os.environ["CAMADDON_KERN"] = vorher_kern
+    pruefe(
+        len(bahn_kern.punkte) == len(bahn_py.punkte),
+        f"Kern vs Python Punkte: {len(bahn_kern.punkte)} != {len(bahn_py.punkte)}",
+    )
+    if len(bahn_kern.punkte) == len(bahn_py.punkte):
+        abw = max(
+            max(abs(a.x - b.x), abs(a.y - b.y), abs(a.z - b.z))
+            for a, b in zip(bahn_kern.punkte, bahn_py.punkte)
+        )
+        pruefe(abw < 1e-3, f"Kern vs Python Abweichung: {abw:.6f} mm")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()
