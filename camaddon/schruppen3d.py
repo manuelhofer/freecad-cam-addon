@@ -41,6 +41,8 @@ from .sprache import tr
 
 GRUPPE = "Fräsen"
 AUFMASS = ra.AUFMASS
+STRATEGIEN = ("Automatisch", "Kontur", "Raeumen")
+_STRATEGIE_VARIANTE = {"Automatisch": "", "Kontur": sr.KONTUR, "Raeumen": sr.RAEUMEN}
 
 
 class Schruppen3D(PathOp.ObjectOp):
@@ -68,6 +70,7 @@ class Schruppen3D(PathOp.ObjectOp):
         # Neu angelegt: die Zwischenlagen von unten (sr.VON_UNTEN); eine gespeicherte Operation
         # ohne die Eigenschaft bekommt sie beim Laden abgehakt – ihre Bahn bleibt, wie sie war.
         obj.ZwischenlagenVonUnten = sr.VON_UNTEN
+        obj.Strategie = STRATEGIEN[0]
         self._editormodi(obj)
 
     def opOnDocumentRestored(self, obj):
@@ -97,9 +100,13 @@ class Schruppen3D(PathOp.ObjectOp):
             ("App::PropertyBool", "Rampenanlauf", tr("s5p.eigenschaft.rampen")),
             ("App::PropertyBool", "NurUeber", tr("r3.eigenschaft.nur_ueber")),
             ("App::PropertyBool", "ZwischenlagenVonUnten", tr("r3.eigenschaft.von_unten")),
+            ("App::PropertyEnumeration", "Strategie", tr("r3.eigenschaft.strategie")),
         ):
             if name not in obj.PropertiesList:
                 obj.addProperty(typ, name, GRUPPE, text)
+                if name == "Strategie":
+                    obj.Strategie = list(STRATEGIEN)
+                    obj.Strategie = STRATEGIEN[0]
                 neu.append(name)
         return neu
 
@@ -181,6 +188,7 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         schritt=au.wert(obj, sr.SCHRITT),
         nur_ueber=bool(getattr(obj, "NurUeber", False)),
         von_unten=bool(getattr(obj, "ZwischenlagenVonUnten", False)),
+        strategie=str(getattr(obj, "Strategie", STRATEGIEN[0]) or STRATEGIEN[0]),
     )
     return bahn
 
@@ -219,6 +227,7 @@ def bahn_fuer(
     nachbereiten=None,
     nur_ueber=False,
     von_unten=False,
+    strategie="Automatisch",
 ):
     """Die Bahn „3D-Schruppen“ über den Freiformflächen `flaechen` für Modell und Rohteil des
     Jobs – mit `davor` (Form des größeren Fräsers davor) nur der Rest; mit `stand` (der
@@ -245,6 +254,7 @@ def bahn_fuer(
         eintauchwinkel=eintauchwinkel,
         vorschub=vorschub,
         eintauchen=eintauchen,
+        variante=_STRATEGIE_VARIANTE.get(strategie, ""),
     )
     from . import n_eck as ne
 

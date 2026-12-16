@@ -43,6 +43,13 @@ AUSLASSEN = {
     "Visibility",
 }
 BOOL = "App::PropertyBool"
+ENUM = "App::PropertyEnumeration"
+AUSWAHL_FELDER = {"Strategie"}
+ENUM_TEXTE = {
+    "Automatisch": lambda: tr("r3.strategie.auto"),
+    "Kontur": lambda: tr("r3.strategie.kontur"),
+    "Raeumen": lambda: tr("r3.strategie.raeumen"),
+}
 GANZZAHLEN = ("App::PropertyInteger", "App::PropertyPercent")
 # Zahlen, die nie negativ sind – und die, die es sein dürfen (eine Tiefe unter dem Nullpunkt).
 ZAHLEN_AB_NULL = ("App::PropertyLength", "App::PropertySpeed")
@@ -149,6 +156,7 @@ FELDNAMEN = {
     "Zustellung": lambda: tr("op_panel.feld.zustellung"),
     "Zwischenlagen": lambda: tr("op_panel.feld.zwischenlagen"),
     "ZwischenlagenVonUnten": lambda: tr("op_panel.feld.zwischenlagenvonunten"),
+    "Strategie": lambda: tr("op_panel.feld.strategie"),
     "BlockDelete": lambda: tr("op_panel.feld.blockdelete"),
     "StartDepth": lambda: tr("op_panel.feld.startdepth"),
     "FinalDepth": lambda: tr("op_panel.feld.finaldepth"),
@@ -162,6 +170,7 @@ AUTO_FELDER = {"Ueberlauf", "Raster", "RasterRundum"}
 
 # Oben stehen die Werte, die man am häufigsten ändert; der Rest folgt nach dem Abc.
 REIHENFOLGE = (
+    "Strategie",
     "Zustellung",
     "Zeilenabstand",
     "Schrittweite",
@@ -258,7 +267,7 @@ def aenderbare(op):
         if {"ReadOnly", "Hidden", "Output"} & set(op.getPropertyStatus(name)):
             continue
         typ = op.getTypeIdOfProperty(name)
-        if typ == BOOL or typ in GANZZAHLEN or typ in ZAHLEN:
+        if typ == BOOL or typ in GANZZAHLEN or typ in ZAHLEN or (typ == ENUM and name in AUSWAHL_FELDER):
             ergebnis.append((name, typ))
     ergebnis.sort(key=lambda e: (_RANG.get(e[0], len(_RANG)), beschriftung(e[0]).lower()))
     return ergebnis
@@ -565,6 +574,18 @@ class OperationPanel:
             feld.setChecked(bool(wert))
             feld.toggled.connect(lambda _v: self._aenderungsstand())
             vorher = bool(wert)
+        elif typ == ENUM:
+            feld = QtGui.QComboBox()
+            eintraege = list(self.objekt.getEnumerationsOfProperty(name) or ())
+            for schluessel in eintraege:
+                label_fn = ENUM_TEXTE.get(schluessel)
+                feld.addItem(label_fn() if label_fn is not None else str(schluessel), schluessel)
+            aktuell = str(wert)
+            idx = feld.findData(aktuell)
+            if idx >= 0:
+                feld.setCurrentIndex(idx)
+            feld.currentIndexChanged.connect(lambda _i: self._aenderungsstand())
+            vorher = aktuell
         elif typ in GANZZAHLEN:
             feld = QtGui.QSpinBox()
             if typ == "App::PropertyPercent":
@@ -666,6 +687,8 @@ class OperationPanel:
         for name, (typ, feld, faktor, vorher) in self.felder.items():
             if typ == BOOL:
                 jetzt = wert = feld.isChecked()
+            elif typ == ENUM:
+                jetzt = wert = feld.currentData()
             elif typ in GANZZAHLEN:
                 jetzt = wert = feld.value()
             else:

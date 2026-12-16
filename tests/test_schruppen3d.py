@@ -535,7 +535,80 @@ pruefe(op.ZwischenlagenVonUnten, "neu angelegt: Zwischenlagen nicht von unten")
 pruefe(op.Lagen == 1 and op.Zwischen >= 7, f"Operation: {op.Lagen} + {op.Zwischen} Lagen")
 pruefe(abs(float(op.FinalDepth) - 10.3) < 1e-6, f"Endtiefe {float(op.FinalDepth)}")
 pruefe(js.operationsart(op) == "schruppen3d", f"Art {js.operationsart(op)}")
+pruefe(getattr(op, "Strategie", None) == "Automatisch", f"Strategie {getattr(op, 'Strategie', None)}")
 print(ascii(f"Operation: {len(op.Path.Commands)} Befehle"))
+
+# --- (e) Kontur-Schruppen in Z-Stufen ohne unnötiges Abheben (testteil schräge) -------------------
+datei_schraege = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "beispiele", "testteil schräge.FCStd"
+)
+if os.path.isfile(datei_schraege):
+    doc_s = FreeCAD.openDocument(datei_schraege)
+    teil_s = next(o for o in doc_s.Objects if o.TypeId == "PartDesign::Body").Shape.copy()
+    FreeCAD.closeDocument(doc_s.Name)
+    bb_s = teil_s.BoundBox
+    fl_s = [f"Face{i + 1}" for i in range(len(teil_s.Faces))]
+    for titel_s, pad_s in (("Flachstahl 0mm", 0.0), ("Aufmass 1mm", 1.0)):
+        rt_s = (bb_s.XMin - pad_s, bb_s.XMax + pad_s, bb_s.YMin - pad_s, bb_s.YMax + pad_s)
+        ob_s = bb_s.ZMax + pad_s
+        w_auto = rb.Raeumwerte(
+            form=form,
+            zustellung=25.0,
+            zeilenabstand=1.5,
+            aufmass=0.3,
+            oben=ob_s,
+            sicher=ob_s + 5.0,
+            rohteil=rt_s,
+            schneidenlaenge=werkzeug.schneidenlaenge,
+            eintauchwinkel=werkzeug.eintauchwinkel,
+            vorschub=902.0,
+            eintauchen=270.0,
+        )
+        b_auto = r3.planen(teil_s, fl_s, w_auto, von_unten=True)
+        w_raum = rb.Raeumwerte(
+            form=form,
+            zustellung=25.0,
+            zeilenabstand=1.5,
+            aufmass=0.3,
+            oben=ob_s,
+            sicher=ob_s + 5.0,
+            rohteil=rt_s,
+            schneidenlaenge=werkzeug.schneidenlaenge,
+            eintauchwinkel=werkzeug.eintauchwinkel,
+            vorschub=902.0,
+            eintauchen=270.0,
+            variante=r3.RAEUMEN,
+        )
+        b_raum = r3.planen(teil_s, fl_s, w_raum, von_unten=True)
+        pruefe(
+            b_auto.variante == r3.KONTUR,
+            f"testteil schraege ({titel_s}): erwartet kontur, bekam {b_auto.variante}",
+        )
+        pruefe(
+            b_auto.laeufe <= 2 and b_auto.laeufe * 5 < b_raum.laeufe,
+            f"testteil schraege ({titel_s}): erwartet <= 2 Laeufe (vs {b_raum.laeufe}), bekam {b_auto.laeufe}",
+        )
+        pruefe(
+            b_auto.zeit < b_raum.zeit * 0.7,
+            f"testteil schraege ({titel_s}): kontur {b_auto.zeit:.2f} nicht deutlich schneller als raeumen {b_raum.zeit:.2f}",
+        )
+        k_s = ps.messen(
+            [ps.Bahnlauf(b_auto.punkte, 902.0, 270.0)], teil_s, rt_s, ob_s, form, 1.5, 25.0
+        )
+        pruefe(k_s.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"testteil schraege ({titel_s}): Einschnitt {k_s.einschnitt:.3f}")
+        pruefe(k_s.eilgang_abtrag <= 1e-9, f"testteil schraege ({titel_s}): Eilgang {k_s.eilgang_abtrag:.1f}")
+        pruefe(k_s.eintauchungen == 0, f"testteil schraege ({titel_s}): {k_s.eintauchungen} Eintauchungen")
+        pruefe(k_s.voll <= 1e-6, f"testteil schraege ({titel_s}): Vollnut {k_s.voll:.1f} mm")
+        print(ascii(f"testteil schraege ({titel_s}): kontur {b_auto.zeit:.2f} min ({b_auto.lagen}L, 1 Lauf) vs raeumen {b_raum.zeit:.2f} min – {ps.zeile(k_s)}"))
+    # Vorschauraster (1.0 mm) wählt ebenfalls kontur:
+    rt_v = (bb_s.XMin, bb_s.XMax, bb_s.YMin, bb_s.YMax)
+    w_v = rb.Raeumwerte(
+        form=form, zustellung=25.0, zeilenabstand=1.5, aufmass=0.3, oben=bb_s.ZMax,
+        sicher=bb_s.ZMax + 5.0, rohteil=rt_v, schneidenlaenge=werkzeug.schneidenlaenge,
+        eintauchwinkel=werkzeug.eintauchwinkel, vorschub=902.0, eintauchen=270.0,
+    )
+    b_v = r3.planen(teil_s, fl_s, w_v, schritt=r3.VORSCHAU_SCHRITT, von_unten=True)
+    pruefe(b_v.variante == r3.KONTUR, f"testteil schraege Vorschau: erwartet kontur, bekam {b_v.variante}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

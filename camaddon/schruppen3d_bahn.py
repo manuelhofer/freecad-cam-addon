@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import bahn as bn
+from . import fahrzeit as fz
 from . import formteile as ft
 from . import hoehenfeld as hf
 from . import kontur_bahn as kb
@@ -48,6 +49,8 @@ from . import vierachs_planbahn as vp
 from .sprache import tr
 
 ZWISCHEN = 1.0  # mm – Vorschlag: so weit liegen die Zwischenlagen auseinander (0: keine)
+KONTUR = "kontur"  # Variante: saubere Z-Stufen entlang der Kontur ohne unnötiges Abheben
+RAEUMEN = "raeumen"  # nur die bisherigen Räum-Varianten (rohteil, morph, inseln)
 SCHRITT = rb.SCHRITT  # mm – das Raster
 VORSCHAU_SCHRITT = rb.VORSCHAU_SCHRITT
 MATERIAL = 0.05  # mm – so viel muss über der Lage stehen, damit es als Material zählt
@@ -1133,6 +1136,500 @@ def bereich(form_teil, namen):
     return flaechen, z_unten
 
 
+def _schruppen_kontur(
+    st,
+    netz,
+    w,
+    z_unten,
+    r,
+    schritt,
+    zwischen,
+    davor=None,
+    stand=None,
+    nur=None,
+    explizit=False,
+):
+    """Kontur-Schruppen in sauberen Z-Stufen von oben nach unten, ohne unnötiges Abheben:
+    Fährt je Z-Stufe geschlossene Konturringe von außen nach innen (eng am Rohteil gehalten,
+    damit kein Ring aus dem Raster fällt oder unnötig weit ins Leere ausschwenkt) und wechselt
+    zwischen Ringen und Z-Stufen direkt im freien Raum, ohne zur Sicherheitshöhe zu heben.
+    Hebt nur am Anfang und Ende – bei inneren Taschen/Höhlungen (oder im Automatik-Modus bei
+    flachen Kuppeln) fällt es mit `_KeinMorph` auf das normale Räumen zurück."""
+    from scipy import ndimage
+
+    if davor is not None or (nur is not None and nur.an):
+        raise rb._KeinMorph()
+    aufmass = max(w.aufmass, 0.0)
+    ziel = z_unten + aufmass
+    oben = w.oben
+    if oben <= ziel + GLEICH:
+        return 0, 0
+    ap_haupt = w.zustellung
+    if w.schneidenlaenge > 0:
+        ap_haupt = min(ap_haupt, w.schneidenlaenge)
+    # Stufenhöhe: bei Standard-HSM-Zustellung (> 10 mm) und Zwischenlagen > 0 saubere gröbere
+    # Stufen (z. B. 6 mm bei 1 mm Zwischenlagen); stellt der Benutzer Zustellung <= 10 mm oder
+    # Zwischenlagen = 0 ein, gilt seine Zustellung unmittelbar.
+    if zwischen > 0 and ap_haupt > 10.0:
+        dz = min(ap_haupt, max(6.0, 5.0 * zwischen))
+    else:
+        dz = ap_haupt
+    ae_haupt = w.zeilenabstand
+    # Bei kleinerer Stufenhöhe darf ae sanft mitwachsen (gleicher Spanquerschnitt), höchstens
+    # 2 * ae_haupt und höchstens 0,45 * R – keine Vollnut!
+    ae_ebene = min(0.45 * r, max(ae_haupt, min(2.0 * ae_haupt, ae_haupt * ap_haupt / max(dz, 0.1))))
+    x0, x1, y0, y1 = w.rohteil
+    rand = 3.0 * r + ae_ebene
+    toleranz = netz.toleranz
+    glatt = max(toleranz, GLAETTEN * schritt)
+    zugabe = aufmass + toleranz + vb.RAND
+    geformt = rb.form_mit_aufmass(w.form, aufmass + toleranz)
+    feld = rb._Feld(
+        netz,
+        geformt,
+        zugabe,
+        r,
+        x0 - rand,
+        x1 + rand,
+        y0 - rand,
+        y1 + rand,
+        schritt,
+        w.rohteil,
+        ae_ebene + schritt,
+    )
+    hoehe = np.where(feld.rohteil_zellen, oben, -np.inf)
+    if stand is not None:
+        hoehe, oben, mit_stand = _mit_stand(
+            st, feld, netz, stand, hoehe, oben, ziel, z_unten, zugabe
+        )
+        if mit_stand:
+            raise rb._KeinMorph()
+        if oben <= ziel + GLEICH:
+            return 0, 0
+    aufweiten = _Aufweiten(feld)
+    stempel = _scheibe(max(r - 0.01, schritt), schritt)
+    stempel_frei = _scheibe(r + 0.25, schritt)
+    gx, gy = np.meshgrid(feld.xs, feld.ys, indexing="ij")
+    im_raster = feld.im_raster(gx, gy)
+    material_links = not w.gleichlauf
+    genau = GENAUE_GRENZE and schritt <= GENAU_BIS_RASTER + 1e-9
+    nachrechner = rg.Nachrechner(feld, netz, geformt) if genau else None
+
+    if not explizit:
+        # Im Automatik-Modus nicht für flache Kuppeln (dort lassen grobe Z-Stufen hohe Treppen)
+        # und nicht bei dicker Rohteilschicht weit über dem Teil.
+        teil_zellen = feld.rohteil_zellen & (feld.roh > z_unten + GLEICH)
+        if not teil_zellen.any():
+            raise rb._KeinMorph()
+        spitze_max = float(feld.roh[teil_zellen].max()) + zugabe
+        if oben > spitze_max + 2.0:
+            raise rb._KeinMorph()
+        # Neigung der Hüllfläche über den Freiformbereichen: hat das Teil eine breite flache
+        # Kuppel (viel Fläche zwischen 10° und 42°), bleibt es bei den feinen Zwischenlagen.
+        roh_z = np.where(teil_zellen, feld.roh, np.nan)
+        dx = (roh_z[2:, 1:-1] - roh_z[:-2, 1:-1]) / (2.0 * schritt)
+        dy = (roh_z[1:-1, 2:] - roh_z[1:-1, :-2]) / (2.0 * schritt)
+        gueltig = np.isfinite(dx) & np.isfinite(dy)
+        if gueltig.any():
+            steigung = np.hypot(dx[gueltig], dy[gueltig])
+            flache_kuppel = (steigung >= math.tan(math.radians(10.0))) & (
+                steigung <= math.tan(math.radians(42.0))
+            )
+            if float(flache_kuppel.mean()) > 0.35:
+                raise rb._KeinMorph()
+
+    anzahl = max(1, int(math.ceil((oben - ziel - hf.LAGEN_SPIEL) / dz)))
+    lagen = [oben - (oben - ziel) * k / anzahl for k in range(1, anzahl + 1)]
+
+    erlaubt_cache = {}
+
+    def erlaubt_auf(z):
+        k = round(z, 6)
+        if k not in erlaubt_cache:
+            erlaubt_cache[k] = feld.erlaubt_feld(z, z_unten)
+        return erlaubt_cache[k]
+
+    # Innere Taschen / Höhlungen ausschließen: jedes freie Stück mit Material muss an den Außenrand
+    # grenzen (sonst übernimmt das normale Räumen mit Rampe/Helix).
+    aussen_maske = np.zeros((feld.nx, feld.ny), dtype=bool)
+    aussen_maske[0, :] = aussen_maske[-1, :] = aussen_maske[:, 0] = aussen_maske[:, -1] = True
+    for lage in lagen:
+        erl = erlaubt_auf(lage) & im_raster
+        stuecke, n_st = ndimage.label(erl)
+        if n_st > 1:
+            aussen_labels = set(np.unique(stuecke[aussen_maske & erl])) - {0}
+            for lbl in range(1, n_st + 1):
+                if lbl not in aussen_labels:
+                    if ((stuecke == lbl) & feld.rohteil_zellen).sum() * schritt * schritt >= MINDESTFLAECHE:
+                        raise rb._KeinMorph()
+
+    # Abstand zum Rohteilrand: begrenzt äußere Konturringe eng auf (Rohteil + r + 1 mm), sodass
+    # sie nie aus dem Raster fallen (keine Vollnut) und nicht weit ins Leere ausschwenken.
+    d_rand = np.maximum(
+        np.maximum(x0 - gx, gx - x1),
+        np.maximum(y0 - gy, gy - y1),
+    )
+
+    def punkt_frei(x, y, z):
+        return _hoechstes(feld, hoehe, stempel_frei, float(x), float(y)) <= z + 0.05
+
+    def linie_erlaubt(p0, p1, z):
+        dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        n = max(2, int(math.ceil(dist / (0.25 * schritt))) + 1)
+        xs = np.linspace(p0[0], p1[0], n)
+        ys = np.linspace(p0[1], p1[1], n)
+        if not feld.im_raster(xs, ys).all():
+            return False
+        if feld.grenze is not None:
+            return bool(feld.grenze.erlaubt_an(xs, ys).all())
+        return bool(feld.bei(erlaubt_auf(z), xs, ys).all())
+
+    def freier_einstieg(x, y, z):
+        """Liefert (x, y) selbst, wenn der Fräser dort frei über dem Material abtauchen kann,
+        sonst den nächsten freien Anlaufpunkt knapp außerhalb des Rohteils für eine saubere
+        seitliche Einfahrt ohne Eintauchen ins Volle und ohne Vollnut."""
+        x, y = float(x), float(y)
+        if punkt_frei(x, y, z):
+            return (x, y)
+        ab = r + 0.6
+        kandidaten = [
+            (x0 - ab, y),
+            (x1 + ab, y),
+            (x, y0 - ab),
+            (x, y1 + ab),
+        ]
+        kandidaten.sort(key=lambda p: math.hypot(p[0] - x, p[1] - y))
+        for ax, ay in kandidaten:
+            if not feld.im_raster(np.array([ax]), np.array([ay])).all():
+                continue
+            if not punkt_frei(ax, ay, z):
+                continue
+            if not linie_erlaubt((ax, ay), (x, y), z):
+                continue
+            # Sicherstellen, dass die seitliche Einfahrt nicht quer durch volles Material zieht:
+            dist = math.hypot(x - ax, y - ay)
+            n = max(2, int(math.ceil(dist / (0.5 * schritt))) + 1)
+            xs = np.linspace(ax, x, n)
+            ys = np.linspace(ay, y, n)
+            schnitt = sum(1 for a, b in zip(xs, ys, strict=False) if not punkt_frei(a, b, z))
+            if schnitt * (dist / max(n - 1, 1)) <= max(ae_ebene + 2.0, 0.8 * r):
+                return (float(ax), float(ay))
+        return None
+
+    def linie_frei(p0, p1, z):
+        dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        n = max(2, int(math.ceil(dist / (0.5 * schritt))) + 1)
+        xs = np.linspace(p0[0], p1[0], n)
+        ys = np.linspace(p0[1], p1[1], n)
+        if not feld.im_raster(xs, ys).all():
+            return False
+        erl = erlaubt_auf(z)
+        if len(xs) > 1 and not feld.bei(erl, xs[1:], ys[1:]).all():
+            return False
+        for a, b in zip(xs[1:], ys[1:], strict=False):
+            if not punkt_frei(a, b, z):
+                return False
+        return True
+
+    punkte = st.punkte
+    haupt_n = 0
+    r_ein = w.einfahrradius if w.einfahrradius and w.einfahrradius > 0 else kb.EINFAHRT_ANTEIL * r
+    gerade = kb.GERADE_ANTEIL * r
+    frei_anteil = (
+        fz.EILGANG / w.vorschub
+        if w.vorschub > 0 and fz.EILGANG > w.vorschub * 1.01
+        else 1.0
+    )
+
+    def _anhaengen_mit_luft(qx, qy, z, luft_maske):
+        """Hängt eine Gerade auf `z` an; zusammenhängende Abschnitte (>= 5 mm) mit mind. r + 3 mm
+        Abstand zu Material & Bauteil erhalten direkt den Freivorschub-Anteil."""
+        p0 = punkte[-1]
+        qx, qy = float(qx), float(qy)
+        dist = math.hypot(qx - p0.x, qy - p0.y)
+        if frei_anteil <= 1.0 or dist < 5.0 or luft_maske is None:
+            q = bn.Punkt(False, qx, qy, z)
+            st.laenge += bn.weg(p0, q)
+            punkte.append(q)
+            return
+        n = max(2, int(math.ceil(dist / 1.0)) + 1)
+        xs = np.linspace(p0.x, qx, n)
+        ys = np.linspace(p0.y, qy, n)
+        im_r = feld.im_raster(xs, ys)
+        frei = np.zeros(n, dtype=bool)
+        if im_r.any():
+            ci, cj = feld.zellen(xs[im_r], ys[im_r])
+            frei[im_r] = luft_maske[ci, cj]
+        # Jedes Teilsegment (i -> i+1) ist nur frei, wenn beide Enden frei sind; zusätzlich 2 mm
+        # Vorlauf vor dem Wiedereintritt ins Material (wie freiwege.VORLAUF) im Schnittvorschub.
+        seg_frei = frei[:-1] & frei[1:]
+        seg_len = dist / (n - 1)
+        vorlauf_k = max(1, int(math.ceil(2.0 / max(seg_len, 1e-6))))
+        m = len(seg_frei)
+        if m > 0:
+            bereinigt = seg_frei.copy()
+            for k in range(m):
+                if not seg_frei[k]:
+                    bereinigt[max(0, k - vorlauf_k) : min(m, k + 1)] = False
+            seg_frei = bereinigt
+        # Kurze Luftinseln (< 5 mm) im Schnittvorschub belassen (wie freiwege.MINDEST).
+        i = 0
+        while i < m:
+            if seg_frei[i]:
+                j = i
+                while j < m and seg_frei[j]:
+                    j += 1
+                if (j - i) * seg_len < 5.0:
+                    seg_frei[i:j] = False
+                i = j
+            else:
+                i += 1
+        # Zusammenfassen zu möglichst wenigen Punkten
+        i = 0
+        while i < m:
+            ist_frei = bool(seg_frei[i])
+            j = i + 1
+            while j < m and bool(seg_frei[j]) == ist_frei:
+                j += 1
+            nx_p, ny_p = (qx, qy) if j == m else (float(xs[j]), float(ys[j]))
+            q = bn.Punkt(False, nx_p, ny_p, z, anteil=(frei_anteil if ist_frei else 1.0))
+            st.laenge += bn.weg(punkte[-1], q)
+            punkte.append(q)
+            i = j
+
+    for lage in lagen:
+        erlaubt = erlaubt_auf(lage)
+        gesperrt = _breiter(~erlaubt)
+        ueber = hoehe > lage + MATERIAL
+        if not ueber.any():
+            continue
+        material = ueber & aufweiten(~gesperrt, r - schritt - 0.01)
+        if material.sum() * schritt * schritt < MINDESTFLAECHE:
+            continue
+        if not (gesperrt & im_raster).any():
+            # Ebene komplett über dem Teil (z. B. Deckschicht bei explizit=True): vom Rohteil her
+            # abräumen, falls nötig.
+            if not explizit:
+                raise rb._KeinMorph()
+            if punkte:
+                punkte.append(bn.Punkt(True, punkte[-1].x, punkte[-1].y, w.sicher))
+            werte_oben = dataclasses.replace(w, zeilenabstand=ae_ebene)
+            if not feld.material_setzen(hoehe, hoehe, lage, erlaubt):
+                continue
+            feld.frei[:] = False
+            ablauf_o = _Lage3D(
+                st, feld, werte_oben, r, r_ein, gerade, lage, oben, erlaubt, schritt, oben
+            )
+            ablauf_o.hoehe = hoehe
+            ablauf_o.stempel = stempel
+            ablauf_o.stand_hoehe = hoehe
+            rb._ringe_vom_rohteil(
+                ablauf_o, feld, werte_oben, r, np.full_like(gx, np.inf), material_links, schritt, glatt
+            )
+            ablauf_o.reste_fahren()
+            ablauf_o.heben()
+            feld.ganzes_rohteil()
+            hoehe[feld.frei] = np.minimum(hoehe[feld.frei], lage)
+            haupt_n += 1
+            continue
+
+        feld.grenze = (
+            nachrechner.grenze(
+                lage, z_unten, erlaubt, material_links, schritt, aufweiten(material, r + schritt)
+            )
+            if nachrechner is not None
+            else None
+        )
+        D = feld.grenze.abstand if feld.grenze is not None else feld.abstand_zu(gesperrt & im_raster)
+        if not np.isfinite(D).any():
+            continue
+        werte_d = D[ueber & np.isfinite(D)]
+        if not werte_d.size:
+            continue
+        erster = float(werte_d.max()) + r - ae_ebene
+        min_niv = 0.0 if feld.grenze is not None else max(0.05, 0.25 * schritt)
+        if erster <= min_niv:
+            niveaus = [min_niv]
+        else:
+            n_r = max(1, int(math.ceil((erster - min_niv) / ae_ebene - 1e-9)))
+            niveaus = [min_niv + (erster - min_niv) * (n_r - k) / n_r for k in range(n_r + 1)]
+
+        ringe_vorher = st.ringe
+        for niveau in niveaus:
+            unter_stirn = aufweiten(hoehe > lage + MATERIAL, r - 0.01)
+            # Frei (wie freiwege.RAND = 1.0 mm): wo im Umkreis r + 1 mm kein Rohteilmaterial mehr
+            # über `lage` steht – 2 mm Vorlauf vor Material sorgt für rechtzeitiges Abbremsen.
+            luft_zone = (
+                ~aufweiten(hoehe > lage + MATERIAL, r + 1.0)
+                if frei_anteil > 1.0
+                else None
+            )
+            if niveau <= 0.0 and feld.grenze is not None:
+                linien = [(None, ring) for ring in feld.grenze.ringe]
+            else:
+                rand_limit = r + 1.0 + schritt
+                D_begrenzt = np.where(
+                    (d_rand > rand_limit) & (D > min_niv),
+                    np.maximum(D, niveau + (d_rand - rand_limit)),
+                    D,
+                )
+                linien = rb._hoehenlinien(D_begrenzt, feld.xs, feld.ys, niveau)
+            for pts, geschlossen in linien:
+                ring = (
+                    geschlossen
+                    if pts is None
+                    else rb._ring_des_feldes(
+                        pts, geschlossen, material_links, feld, niveau, D, schritt, glatt
+                    )
+                )
+                if ring is None or len(ring.proben.x) < 2 or not ring.geschlossen:
+                    continue
+                rx, ry = ring.proben.x, ring.proben.y
+                if not unter_stirn[feld.zellen(rx, ry)].any():
+                    continue
+                if not (feld.im_raster(rx, ry).all() and (ring.genau or feld.bei(erlaubt, rx, ry).all())):
+                    continue
+
+                frei_p = np.array([punkt_frei(a, b, lage) for a, b in zip(rx, ry, strict=False)])
+                if punkte:
+                    px, py, pz = punkte[-1].x, punkte[-1].y, punkte[-1].z
+                    dists = np.hypot(rx - px, ry - py)
+                    if abs(pz - lage) <= 1e-6:
+                        start = int(np.argmin(dists))
+                    elif frei_p.any():
+                        start = int(np.argmin(np.where(frei_p, dists, np.inf)))
+                    else:
+                        extrema = [
+                            int(np.argmin(rx)),
+                            int(np.argmax(rx)),
+                            int(np.argmin(ry)),
+                            int(np.argmax(ry)),
+                        ]
+                        reihenfolge = np.argsort(dists)
+                        kandidaten_idx = list(reihenfolge[::max(1, len(reihenfolge) // 32)]) + extrema
+                        start = -1
+                        for idx in kandidaten_idx:
+                            if freier_einstieg(rx[idx], ry[idx], lage) is not None:
+                                start = int(idx)
+                                break
+                        if start < 0:
+                            raise rb._KeinMorph()
+                elif frei_p.any():
+                    start = int(np.argmax(frei_p))
+                else:
+                    abstand_rand = np.minimum(
+                        np.minimum(np.abs(rx - x0), np.abs(x1 - rx)),
+                        np.minimum(np.abs(ry - y0), np.abs(y1 - ry)),
+                    )
+                    reihenfolge = np.argsort(abstand_rand)
+                    start = -1
+                    for idx in reihenfolge[::max(1, len(reihenfolge) // 32)]:
+                        if freier_einstieg(rx[idx], ry[idx], lage) is not None:
+                            start = int(idx)
+                            break
+                    if start < 0:
+                        raise rb._KeinMorph()
+
+                loop = np.column_stack([np.roll(rx, -start), np.roll(ry, -start)])
+                einfach = rb._vereinfacht(loop, glatt, True)
+                einfach = np.vstack([einfach, einfach[:1]])
+                sx, sy = float(einfach[0, 0]), float(einfach[0, 1])
+
+                def _seitlich_an(ax, ay):
+                    if math.hypot(sx - ax, sy - ay) > 1e-6:
+                        p_ein = bn.Punkt(False, sx, sy, lage)
+                        st.laenge += bn.weg(punkte[-1], p_ein)
+                        punkte.append(p_ein)
+
+                if not punkte:
+                    einstieg = freier_einstieg(sx, sy, lage)
+                    if einstieg is None:
+                        raise rb._KeinMorph()
+                    ax, ay = einstieg
+                    punkte.append(bn.Punkt(True, ax, ay, w.sicher))
+                    oben_h = _hoechstes(feld, hoehe, stempel_frei, ax, ay)
+                    anf_z = min(w.sicher, max(lage + w.sicherheit, oben_h + w.sicherheit))
+                    punkte.append(bn.Punkt(True, ax, ay, anf_z))
+                    punkte.append(bn.Punkt(False, ax, ay, lage, True))
+                    _seitlich_an(ax, ay)
+                    st.laeufe += 1
+                else:
+                    p_cur = punkte[-1]
+                    z_ueber = max(p_cur.z, lage)
+                    dist = math.hypot(sx - p_cur.x, sy - p_cur.y)
+                    einstieg = freier_einstieg(sx, sy, lage)
+                    if (
+                        abs(p_cur.z - lage) <= 1e-6
+                        and dist <= 1.3 * ae_ebene + schritt
+                        and (
+                            (
+                                feld.grenze is not None
+                                and bool(
+                                    feld.grenze.erlaubt_an(
+                                        np.linspace(p_cur.x, sx, max(2, int(math.ceil(dist / 0.1)) + 1)),
+                                        np.linspace(p_cur.y, sy, max(2, int(math.ceil(dist / 0.1)) + 1)),
+                                    ).all()
+                                )
+                            )
+                            or feld.bei(erlaubt, np.array([sx]), np.array([sy])).all()
+                        )
+                    ):
+                        p_neu = bn.Punkt(False, sx, sy, lage)
+                        st.laenge += bn.weg(punkte[-1], p_neu)
+                        punkte.append(p_neu)
+                    elif einstieg is not None and linie_frei((p_cur.x, p_cur.y), einstieg, z_ueber):
+                        ax, ay = einstieg
+                        if math.hypot(ax - p_cur.x, ay - p_cur.y) > 1e-6:
+                            p_neu = bn.Punkt(False, ax, ay, z_ueber)
+                            st.laenge += bn.weg(punkte[-1], p_neu)
+                            punkte.append(p_neu)
+                        if z_ueber > lage + 1e-6:
+                            p_dn = bn.Punkt(False, ax, ay, lage, True)
+                            st.laenge += bn.weg(punkte[-1], p_dn)
+                            punkte.append(p_dn)
+                        _seitlich_an(ax, ay)
+                    elif einstieg is not None and linie_frei(
+                        (p_cur.x, p_cur.y), einstieg, z_ueber + 0.5
+                    ):
+                        ax, ay = einstieg
+                        for q in (
+                            bn.Punkt(False, p_cur.x, p_cur.y, z_ueber + 0.5),
+                            bn.Punkt(False, ax, ay, z_ueber + 0.5),
+                            bn.Punkt(False, ax, ay, lage, True),
+                        ):
+                            st.laenge += bn.weg(punkte[-1], q)
+                            punkte.append(q)
+                        _seitlich_an(ax, ay)
+                    elif einstieg is not None:
+                        ax, ay = einstieg
+                        punkte.append(bn.Punkt(True, p_cur.x, p_cur.y, w.sicher))
+                        punkte.append(bn.Punkt(True, ax, ay, w.sicher))
+                        oben_h = _hoechstes(feld, hoehe, stempel_frei, ax, ay)
+                        anf_z = min(w.sicher, max(lage + w.sicherheit, oben_h + w.sicherheit))
+                        punkte.append(bn.Punkt(True, ax, ay, anf_z))
+                        punkte.append(bn.Punkt(False, ax, ay, lage, True))
+                        _seitlich_an(ax, ay)
+                        st.laeufe += 1
+                    else:
+                        raise rb._KeinMorph()
+
+                for qx, qy in einfach[1:]:
+                    _anhaengen_mit_luft(qx, qy, lage, luft_zone)
+                st.z_min = min(st.z_min, lage)
+                st.ringe += 1
+                ci, cj = feld.zellen(rx, ry)
+                spur = np.zeros((feld.nx, feld.ny), dtype=bool)
+                spur[ci, cj] = True
+                hoehe[aufweiten(spur, r - 0.01)] = np.minimum(hoehe[aufweiten(spur, r - 0.01)], lage)
+        if st.ringe > ringe_vorher:
+            haupt_n += 1
+
+    if punkte:
+        punkte.append(bn.Punkt(True, punkte[-1].x, punkte[-1].y, w.sicher))
+    feld.grenze = None
+    return haupt_n, 0
+
+
 def variante_rechnen(
     netz,
     w,
@@ -1151,10 +1648,25 @@ def variante_rechnen(
     None, wo es die Variante nicht gibt (_KeinMorph)."""
     st = rb._Stand()
     try:
-        haupt, zwischenlagen = _schruppen(
-            st, netz, w, z_unten, variante, r, schritt, zwischen, davor, stand, nur, von_unten,
-            haupt_vom_stand,
-        )  # fmt: skip
+        if variante == KONTUR:
+            haupt, zwischenlagen = _schruppen_kontur(
+                st,
+                netz,
+                w,
+                z_unten,
+                r,
+                schritt,
+                zwischen,
+                davor,
+                stand,
+                nur,
+                explizit=(w.variante == KONTUR),
+            )
+        else:
+            haupt, zwischenlagen = _schruppen(
+                st, netz, w, z_unten, variante, r, schritt, zwischen, davor, stand, nur, von_unten,
+                haupt_vom_stand,
+            )  # fmt: skip
     except rb._KeinMorph:
         return None
     return st, haupt, zwischenlagen
@@ -1262,7 +1774,12 @@ def planen(
         nur = _Nur(_flaechen_netze(form_teil, _flaechen, schritt), bool(nur_ueber))
     if davor is not None and vp.ebener_radius(davor) <= 0:
         raise ValueError(tr("ra.fehler.form"))
-    varianten = (w.variante,) if w.variante in rb.VARIANTEN else rb.VARIANTEN
+    if w.variante == KONTUR:
+        varianten = (KONTUR,)
+    elif w.variante in rb.VARIANTEN:
+        varianten = (w.variante,)
+    else:
+        varianten = rb.VARIANTEN
     if davor is not None:
         varianten = ("rohteil",)  # jede Lage wie eine Zwischenlage: keine Varianten
     ergebnisse = {}
@@ -1277,12 +1794,25 @@ def planen(
     # Zwischenlage (_schruppen, `haupt_vom_stand`) – je nachdem, wie viel noch steht.
     reihenfolgen = (True, False) if von_unten and davor is None else (False,)
     hauptlagen = (True, False) if stand is not None and davor is None else (False,)
-    paare = [
-        (variante, unten, haupt)
-        for haupt in hauptlagen
-        for unten in reihenfolgen
-        for variante in varianten
-    ]
+    if w.variante == KONTUR:
+        paare = [(KONTUR, False, False)]
+    else:
+        paare = [
+            (variante, unten, haupt)
+            for haupt in hauptlagen
+            for unten in reihenfolgen
+            for variante in varianten
+        ]
+        # Im Automatik-Modus tritt Kontur-Schruppen (saubere Z-Stufen ohne unnötiges Abheben)
+        # gegen die Räum-Varianten an – bei steilen/geschwungenen Freiformteilen gewinnt es
+        # deutlich bei Zeit, Rechenzeit und Laufruhe.
+        if (
+            w.variante not in rb.VARIANTEN
+            and w.variante != RAEUMEN
+            and davor is None
+            and not (nur is not None and nur.an)
+        ):
+            paare.append((KONTUR, False, False))
     argumente = (netz, w, z_unten, r, schritt, zwischen, davor, stand, nur)
     verteilt = _varianten_verteilt(argumente, paare)
     for paar in paare:
@@ -1319,6 +1849,14 @@ def planen(
         bahn.von_unten = unten
         bahn.haupt_vom_stand = haupt_so
         ergebnisse[paar] = bahn
+    # Falls „Kontur“ ausdrücklich gewählt war, aber wegen einer inneren Tasche ausfiel: sauber
+    # auf das normale Räumen zurückfallen statt mit Fehler abzubrechen.
+    if not ergebnisse and w.variante == KONTUR:
+        w_rueckfall = dataclasses.replace(w, variante=RAEUMEN)
+        return planen(
+            form_teil, namen, w_rueckfall, zwischen, toleranz, schritt, davor, stand,
+            nachbereiten, nur_ueber=nur_ueber, von_unten=von_unten,
+        )
     if not ergebnisse and wer_davor:
         from . import materialstand as mst  # erst hier: es bringt den Job mit
 
