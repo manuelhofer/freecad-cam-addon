@@ -24,7 +24,14 @@ from PySide import QtCore, QtGui
 from . import einheiten, farben, symbol
 from . import spannmittel as sm
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, fenster_merken, knopf, mit_einheit, ruhiges_mausrad
+from .gui_teile import (
+    GRAU,
+    bild_hintergrund,
+    fenster_merken,
+    knopf,
+    mit_einheit,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import Zahlenpruefer, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
@@ -871,7 +878,7 @@ class SpannmittelBild(QtGui.QWidget):
     def paintEvent(self, _ereignis):
         maler = QtGui.QPainter(self)
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
-        maler.fillRect(self.rect(), self.palette().base())
+        bild_hintergrund(maler, self.rect())
         if not self._teile:
             maler.setPen(GRAU)
             maler.drawText(self.rect(), QtCore.Qt.AlignCenter, tr("sm.bild.leer"))

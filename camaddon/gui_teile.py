@@ -95,6 +95,25 @@ def grau(text):
     return zelle
 
 
+def bild_hintergrund(maler, rechteck, radius=6.0):
+    """Zeichnet eine ruhige, gerundete Zeichenfläche für Werkzeug-, Eingriffs-, Halter-,
+    Spannmittel- und Winkelbilder – im dunklen Theme dunkel statt weiß (QPalette.Base bleibt
+    in FreeCAD Dark auf Weiß)."""
+    flaeche = QtCore.QRectF(rechteck).adjusted(0.5, 0.5, -0.5, -0.5)
+    if farben.dunkel():
+        fuellung = QtGui.QColor("#2a2d32")
+        rand = QtGui.QColor(255, 255, 255, 42)
+    else:
+        fuellung = QtGui.QColor("#ffffff")
+        rand = QtGui.QColor(0, 0, 0, 34)
+    maler.save()
+    maler.setRenderHint(QtGui.QPainter.Antialiasing)
+    maler.setBrush(fuellung)
+    maler.setPen(QtGui.QPen(rand, 1.0))
+    maler.drawRoundedRect(flaeche, radius, radius)
+    maler.restore()
+
+
 class _RadNurMitFokus(QtCore.QObject):
     """Das Mausrad verstellt ein Feld nur, wenn es den Fokus hat.
 

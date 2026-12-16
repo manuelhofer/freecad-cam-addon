@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-06 Zeichenflächen im dunklen Theme und Spaltenbreite der Werkzeugverwaltung
+
+- Anlass: Im dunklen Theme (`FreeCAD Dark`) malten alle fünf selbst gezeichneten Bilder (`WerkzeugBild`, `EingriffBild`, `HalterBild`, `SpannmittelBild`, `WinkelBild`) einen blendenweißen Kasten (`QPalette.Base` bleibt in FreeCAD Dark auf Weiß), und im Eingriffs- sowie Winkelbild waren Pfeile und Achsen auf dunklem Grund kaum lesbar; außerdem war in der Werkzeugverwaltung (`gui_werkzeuge.py`) Spalte 1 so schmal, dass das Feld „Bestellen“ nur ~35 px breit blieb.
+- Geändert: Gemeinsamer Helfer `bild_hintergrund()` in `gui_teile.py` (gerundete Zeichenkarte: `#2a2d32` mit feinem Rand im dunklen Theme, `#ffffff` mit feinem Rand im hellen); alle fünf Bild-Widgets nutzen ihn; `gui_eingriff.py` und `gui_winkelbild.py` nutzen kontrastreiche Farben für Material, Eingriff, Pfeile und Achsen im dunklen Theme; in `gui_werkzeuge.py` bekommt Spalte 1 `setColumnMinimumWidth(1, 165)` und die „Öffnen“-Knöpfe neben Bestellen/Katalog erhalten kompakte Breite.
+- Akzeptanz: Werkzeugverwaltung, Halter, Spannmittel und Maschine bearbeiten im dunklen Theme öffnen → alle Zeichenflächen fügen sich dunkel gerahmt ein, Pfeile und Beschriftungen sind klar lesbar, das „Bestellen“-Feld hat angenehme Breite (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_werkstatt`, `szenario_werkzeugbilder` (hell) sowie `szenario_werkstatt`, `szenario_halter`, `szenario_spannmittel` (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-05 Werkstatt: moderne Seitenleiste, sofortiger Prüfungszähler, klare Leerzustände und Maschinen-Tabelle
 
 - Anlass: In der Werkstatt (`gui_werkstatt.py`) wirkte die linke Bereichsliste gedrängt und zeigte den Zähler der Prüfung erst nach dem Anklicken; die Maschinen-Tabelle (`gui_maschinen.py`) nutzte nach `resizeColumnsToContents()` nur etwa ein Drittel der Breite; leere Halter- und Spannmittel-Seiten (`gui_halter.py`, `gui_spannmittel.py`) zeigten eine einzelne Textzeile im leeren Raum statt direkter Handlungsknöpfe; der Werkstatt-Prüfung fehlten visuelles Status-Banner, Zeilen-Symbole und Enter-Kürzel.

@@ -19,6 +19,7 @@ from PySide import QtCore, QtGui
 from . import werkzeuge as wz
 from . import werkzeugform as wf
 from .gui_eingriff import FARBE_KANTE, FARBE_SCHAFT, FARBE_WERKZEUG, FARBE_WERKZEUG_RAND
+from .gui_teile import bild_hintergrund
 
 BREITE, HOEHE = 90, 140  # Pixel – so hoch wie die Felder daneben
 RAND = 8  # Pixel
@@ -47,7 +48,7 @@ class WerkzeugBild(QtGui.QWidget):
     def paintEvent(self, _ereignis):
         maler = QtGui.QPainter(self)
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
-        maler.fillRect(self.rect(), self.palette().color(QtGui.QPalette.Base))
+        bild_hintergrund(maler, self.rect())
         if self.werkzeug is not None:
             muster, fremd = mit_beispielmassen(self.werkzeug)
             zeichne(maler, wf.teile(muster, fremd), QtCore.QRectF(self.rect()), RAND)

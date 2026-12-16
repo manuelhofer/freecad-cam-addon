@@ -12,18 +12,23 @@ import math
 
 from PySide import QtCore, QtGui
 
+from . import farben
 from . import schnittdaten as sd
+from .gui_teile import bild_hintergrund
 
 BREITE, HOEHE = 330, 150  # Pixel
 RAND = 12  # Pixel
 
 FARBE_MATERIAL = QtGui.QColor("#c9c9c9")
+FARBE_MATERIAL_DUNKEL = QtGui.QColor("#5b6472")
 FARBE_KANTE = QtGui.QColor("#8a8a8a")
 FARBE_WERKZEUG = QtGui.QColor("#729fcf")
 FARBE_WERKZEUG_RAND = QtGui.QColor("#204a87")
 FARBE_SCHAFT = QtGui.QColor("#d3d7cf")
 FARBE_EINGRIFF = QtGui.QColor("#cc0000")
+FARBE_EINGRIFF_DUNKEL = QtGui.QColor("#f87171")
 FARBE_PFEIL = QtGui.QColor("#555753")
+FARBE_PFEIL_DUNKEL = QtGui.QColor("#cbd5e1")
 
 
 class EingriffBild(QtGui.QWidget):
@@ -46,7 +51,7 @@ class EingriffBild(QtGui.QWidget):
     def paintEvent(self, _ereignis):
         maler = QtGui.QPainter(self)
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
-        maler.fillRect(self.rect(), self.palette().color(QtGui.QPalette.Base))
+        bild_hintergrund(maler, self.rect())
         if self.durchmesser > 0:
             halb = BREITE // 2
             self._draufsicht(maler, QtCore.QRectF(0, 0, halb, HOEHE))
@@ -65,7 +70,7 @@ class EingriffBild(QtGui.QWidget):
         vollnut = self.ae >= self.durchmesser
 
         maler.setPen(QtCore.Qt.NoPen)
-        maler.setBrush(FARBE_MATERIAL)
+        maler.setBrush(FARBE_MATERIAL_DUNKEL if farben.dunkel() else FARBE_MATERIAL)
         if ae > 0:
             # Vor dem Fräser steht das Material noch bis ae an, dahinter ist die
             # neue Wand bei der Schneide – bei der Vollnut auf beiden Seiten.
@@ -91,7 +96,7 @@ class EingriffBild(QtGui.QWidget):
             maler.drawArc(kreis, 0, int(phi * 16))
 
         # Vorschubrichtung.
-        maler.setPen(QtGui.QPen(FARBE_PFEIL, 2))
+        maler.setPen(QtGui.QPen(FARBE_PFEIL_DUNKEL if farben.dunkel() else FARBE_PFEIL, 2))
         spitze = QtCore.QPointF(mitte.x(), oben + 2)
         maler.drawLine(QtCore.QPointF(mitte.x(), mitte.y() - r - 6), spitze)
         _spitze(maler, spitze, oben=True)
@@ -112,7 +117,7 @@ class EingriffBild(QtGui.QWidget):
         # Werkstück: rechts vom Fräser, so hoch wie ap.
         ap = self.ap * massstab
         maler.setPen(QtCore.Qt.NoPen)
-        maler.setBrush(FARBE_MATERIAL)
+        maler.setBrush(FARBE_MATERIAL_DUNKEL if farben.dunkel() else FARBE_MATERIAL)
         if ap > 0:
             maler.drawRect(
                 QtCore.QRectF(links + breite, boden - ap, feld.right() - RAND - links - breite, ap)
@@ -147,7 +152,7 @@ class EingriffBild(QtGui.QWidget):
 
 def _dicker_stift():
     """Der rote Strich für den Eingriff: breit, mit geraden Enden."""
-    stift = QtGui.QPen(FARBE_EINGRIFF, 5)
+    stift = QtGui.QPen(FARBE_EINGRIFF_DUNKEL if farben.dunkel() else FARBE_EINGRIFF, 5)
     stift.setCapStyle(QtCore.Qt.FlatCap)
     return stift
 
@@ -155,7 +160,7 @@ def _dicker_stift():
 def _spitze(maler, punkt, oben):
     """Pfeilspitze an `punkt`, nach oben oder unten."""
     richtung = 1 if oben else -1
-    maler.setBrush(FARBE_PFEIL)
+    maler.setBrush(FARBE_PFEIL_DUNKEL if farben.dunkel() else FARBE_PFEIL)
     maler.drawPolygon(
         QtGui.QPolygonF(
             [

@@ -416,6 +416,9 @@ class WerkzeugDialog(QtGui.QDialog):
         gitter.setContentsMargins(0, 0, 0, 0)
         gitter.setColumnStretch(1, 1)
         gitter.setColumnStretch(3, 1)
+        # Spalte 1 mindestens so breit, dass „leer: geschätzt 101 mm“ und das Bestellen-Feld
+        # lesbar bleiben (Spalte 3 drückte sie über den breiten Schneidstoff-Eintrag sonst eng).
+        gitter.setColumnMinimumWidth(1, 165)
 
         # Die Nummer ist freiwillig (W-002 F2): 0 zeigt „–“ – keine. Sie ist nur die Vorgabe für
         # den Job; was an welcher Maschine geladen ist, sagen die Magazine. Einen Knopf
@@ -560,6 +563,7 @@ class WerkzeugDialog(QtGui.QDialog):
                     tr("wv.oeffnen.tooltip"),
                     lambda f=feld: self.oeffnen(f.text()),
                 )
+                oeffnen.setStyleSheet("QPushButton { min-width: 0px; padding: 3px 10px; }")
                 setattr(self, f"knopf_{eigenschaft}", oeffnen)
                 zeilen_aufbau.addWidget(oeffnen)
             beschriftung = QtGui.QLabel(text)

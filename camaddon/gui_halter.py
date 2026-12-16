@@ -22,7 +22,14 @@ from . import halter as hl
 from . import werkzeuge as wz
 from .gui_eingriff import FARBE_KANTE, FARBE_SCHAFT, FARBE_WERKZEUG, FARBE_WERKZEUG_RAND
 from .gui_hilfe import kopfzeile
-from .gui_teile import GRAU, fenster_merken, knopf, mit_einheit, ruhiges_mausrad
+from .gui_teile import (
+    GRAU,
+    bild_hintergrund,
+    fenster_merken,
+    knopf,
+    mit_einheit,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import (
     Zahlenpruefer,
     groesse_fest,
@@ -938,7 +945,7 @@ class HalterBild(QtGui.QWidget):
     def paintEvent(self, _ereignis):
         maler = QtGui.QPainter(self)
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
-        maler.fillRect(self.rect(), self.palette().color(QtGui.QPalette.Base))
+        bild_hintergrund(maler, self.rect())
         h = self.halter
         if h is not None and (h.kontur() or h.gewinkelt):
             self._zeichne(maler, h)
