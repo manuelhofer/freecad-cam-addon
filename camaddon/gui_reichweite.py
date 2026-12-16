@@ -51,7 +51,14 @@ from . import reichweite as rw
 from . import werkzeuge as wz
 from .gui_hilfe import kopfzeile
 from .gui_job_schnittwerte import dokument_mit_job
-from .gui_teile import GRAU, ROT, blaettere_zu, mit_einheit, ruhiges_mausrad
+from .gui_teile import (
+    GRAU,
+    ROT,
+    blaettere_zu,
+    knopfleiste_beschriften,
+    mit_einheit,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import Zahlenpruefer, groesse_fest, groesse_lesen, zahlenformat
 from .sprache import tr
 
@@ -229,7 +236,11 @@ class Achsbalken(QtGui.QWidget):
             g0, g1, v0, v1 = 1 - g1, 1 - g0, 1 - v1, 1 - v0
         maler = QtGui.QPainter(self)
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
-        maler.setPen(self.palette().color(QtGui.QPalette.WindowText))
+        maler.setPen(
+            QtGui.QColor("#e2e8f0")
+            if farben.dunkel()
+            else self.palette().color(QtGui.QPalette.WindowText)
+        )
         unten = 16  # so hoch ist die Zeile mit dem Balken, unten im Feld
         feld = QtCore.QRect(0, self.height() - unten, self.NAME, unten)
         maler.drawText(feld, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, b.name)
@@ -258,6 +269,39 @@ class Achsbalken(QtGui.QWidget):
                 text,
             )
         maler.end()
+
+
+def _karten_stil(name, ton="neutral"):
+    """Dezente Abschnittskarte für „Auf der Maschine prüfen“ (neutral, gruen, rot; hell/dunkel)."""
+    dunkel = farben.dunkel()
+    if ton == "gruen":
+        bg = "rgba(138, 226, 52, 22)" if dunkel else "rgba(46, 125, 50, 18)"
+        rand = "rgba(138, 226, 52, 90)" if dunkel else "rgba(46, 125, 50, 75)"
+    elif ton == "rot":
+        bg = "rgba(255, 123, 114, 24)" if dunkel else "rgba(192, 57, 43, 18)"
+        rand = "rgba(255, 123, 114, 100)" if dunkel else "rgba(192, 57, 43, 85)"
+    else:
+        bg = "rgba(255, 255, 255, 12)" if dunkel else "rgba(0, 0, 0, 8)"
+        rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
+    return (
+        f"QFrame#{name} {{ background-color: {bg}; border: 1px solid {rand};"
+        " border-radius: 6px; }"
+    )
+
+
+def _in_karte(name, inhalt):
+    """Setzt ein Widget oder Layout in eine gerundete Karte mit ruhigem Innenabstand."""
+    karte = QtGui.QFrame()
+    karte.setObjectName(name)
+    karte.setStyleSheet(_karten_stil(name))
+    box = QtGui.QVBoxLayout(karte)
+    box.setContentsMargins(10, 8, 10, 8)
+    box.setSpacing(6)
+    if isinstance(inhalt, QtGui.QLayout):
+        box.addLayout(inhalt)
+    else:
+        box.addWidget(inhalt)
+    return karte
 
 
 class BefehlAufMaschinePruefen:
@@ -579,6 +623,9 @@ class PruefPanel:
     def getStandardButtons(self):
         return QtGui.QDialogButtonBox.Close
 
+    def modifyStandardButtons(self, leiste):  # noqa: N802 – Name von FreeCAD
+        knopfleiste_beschriften(leiste)
+
     def accept(self):
         return self._schliessen()
 
@@ -608,15 +655,24 @@ class PruefPanel:
         form.setWindowTitle(tr("rw.titel"))
         form.setWindowIcon(QtGui.QIcon(symbol("reichweite.svg")))
         aufbau = QtGui.QVBoxLayout(form)
+        aufbau.setSpacing(8)
         kopf = kopfzeile(tr("rw.titel"), "reichweite")
         # Was das Fenster tut, sagt sein Titel; der Satz dazu ist sein Tooltip (wenig Text im
         # Fenster, Arbeitsregeln Abschnitt 8) – darunter stehen gleich die Urteile.
         kopf.setToolTip(tr("rw.erklaerung"))
         aufbau.addWidget(kopf)
 
+        info_box = QtGui.QVBoxLayout()
+        info_box.setContentsMargins(0, 0, 0, 0)
+        info_box.setSpacing(6)
         raster = QtGui.QGridLayout()
+        raster.setContentsMargins(0, 0, 0, 0)
+        raster.setHorizontalSpacing(8)
+        raster.setVerticalSpacing(5)
         raster.setColumnStretch(1, 1)
         self.wahl_job = QtGui.QComboBox()
+        self.wahl_job.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.wahl_job.setMinimumContentsLength(10)
         for job in self.jobs:
             self.wahl_job.addItem(job.Label)
         self.wahl_job.currentIndexChanged.connect(lambda _i: self._job_gewechselt())
@@ -624,10 +680,15 @@ class PruefPanel:
         raster.addWidget(self.wahl_job, 0, 1)
         maschine = QtGui.QLabel(maschinen_text(self.assembly, self.maschine))
         maschine.setWordWrap(True)
+        maschine.setStyleSheet(f"color: {farben.GRAU};")
         maschine.setToolTip(tr("rw.maschine.tooltip"))
         raster.addWidget(QtGui.QLabel(tr("rw.maschine")), 1, 0)
         raster.addWidget(maschine, 1, 1)
         self.wahl_aufnahme = QtGui.QComboBox()
+        self.wahl_aufnahme.setSizeAdjustPolicy(
+            QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.wahl_aufnahme.setMinimumContentsLength(10)
         for aufnahme in self.werkstueckaufnahmen:
             self.wahl_aufnahme.addItem(m.name_von(aufnahme))
         self.wahl_aufnahme.currentIndexChanged.connect(lambda _i: self.pruefe())
@@ -637,7 +698,7 @@ class PruefPanel:
         # Nur zu wählen, wenn es mehr als eine gibt.
         for widget in (beschriftung, self.wahl_aufnahme):
             widget.setVisible(len(self.werkstueckaufnahmen) > 1)
-        aufbau.addLayout(raster)
+        info_box.addLayout(raster)
         # Dreht der Job um eine Rundachse, die diese Maschine nicht hat (ohne Maschine angelegt):
         # ein Satz und der Knopf zum Umstellen (_achse_zeigen).
         self.achse_anders = QtGui.QWidget()
@@ -653,33 +714,42 @@ class PruefPanel:
         zeile_achse.addWidget(self.knopf_achse)
         self.achse_anders.hide()
         self._achse_neu = None
-        aufbau.addWidget(self.achse_anders)
+        info_box.addWidget(self.achse_anders)
 
         nullpunkt = QtGui.QLabel(tr("rw.nullpunkt"))
         nullpunkt.setWordWrap(True)
         nullpunkt.setToolTip(tr("rw.nullpunkt.tooltip"))
-        aufbau.addWidget(nullpunkt)
+        info_box.addWidget(nullpunkt)
         zeile = QtGui.QHBoxLayout()
+        zeile.setSpacing(6)
         self.felder_nullpunkt = {}
         for achse in ACHSEN:
             feld = QtGui.QLineEdit()
+            feld.setMinimumWidth(0)
             feld.setValidator(Zahlenpruefer(feld, mit_minus=True))
             feld.setToolTip(tr("rw.nullpunkt.tooltip"))
             feld.textChanged.connect(lambda _text: self._uhr.start())
             zeile.addWidget(QtGui.QLabel(achse))
             zeile.addWidget(mit_einheit(feld, einheiten.einheit(einheiten.LAENGE)), 1)
             self.felder_nullpunkt[achse] = feld
-        aufbau.addLayout(zeile)
+        info_box.addLayout(zeile)
         # Zählt das Programm von einem anderen G54 (an der 4. Achse oben auf dem Mantel …): wo
         # (abfahren.programm_nullpunkt_text) – die Felder bleiben der Nullpunkt des Jobs.
         self.nullpunkt_programm = QtGui.QLabel()
         self.nullpunkt_programm.setWordWrap(True)
         self.nullpunkt_programm.hide()
-        aufbau.addWidget(self.nullpunkt_programm)
+        info_box.addWidget(self.nullpunkt_programm)
+        aufbau.addWidget(_in_karte("rwInfoCard", info_box))
 
         # Oben je Prüfung ein Urteil, ohne Blättern zu sehen (Durchsicht W-004, D-10); die
         # Einzelheiten stehen darunter, die Verweise führen hin.
+        urteil_box = QtGui.QVBoxLayout()
+        urteil_box.setContentsMargins(0, 0, 0, 0)
+        urteil_box.setSpacing(8)
         urteile = QtGui.QGridLayout()
+        urteile.setContentsMargins(0, 0, 0, 0)
+        urteile.setHorizontalSpacing(10)
+        urteile.setVerticalSpacing(5)
         urteile.setColumnStretch(1, 1)
         self.urteil = QtGui.QLabel()
         self.urteil_kollision = QtGui.QLabel()
@@ -723,20 +793,29 @@ class PruefPanel:
         self.zeitanteile = Zeitanteile()
         self.zeitanteile.geklickt.connect(self._zur_operation)
         urteile.addWidget(self.zeitanteile, urteile.rowCount(), 1)
-        aufbau.addLayout(urteile)
+        urteil_box.addLayout(urteile)
         # Gleich weiter zum Programm dieses Jobs – ohne ihn noch einmal zu wählen.
         self.knopf_programm = QtGui.QPushButton(tr("befehl.programm.titel"))
         self.knopf_programm.setToolTip(tr("rw.programm.tooltip"))
+        self.knopf_programm.setStyleSheet(
+            "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
+            " border: none; border-radius: 5px; padding: 5px 12px; }"
+            "QPushButton:hover { background-color: #1d4ed8; }"
+            "QPushButton:disabled { background-color: #64748b; }"
+        )
         self.knopf_programm.clicked.connect(self.programm_schreiben)
         # Worin das Rohteil auf dem Tisch steckt (W-042) – nach OK rechnet das Fenster neu.
         self.knopf_spannmittel = QtGui.QPushButton(tr("befehl.spannmittel.titel"))
         self.knopf_spannmittel.setToolTip(tr("rw.spannmittel.tooltip"))
         self.knopf_spannmittel.clicked.connect(self.spannmittel_zeigen)
         knoepfe = QtGui.QHBoxLayout()
+        knoepfe.setSpacing(6)
         knoepfe.addWidget(self.knopf_programm)
         knoepfe.addWidget(self.knopf_spannmittel)
         knoepfe.addStretch()
-        aufbau.addLayout(knoepfe)
+        urteil_box.addLayout(knoepfe)
+        self._urteil_karte = _in_karte("rwUrteilCard", urteil_box)
+        aufbau.addWidget(self._urteil_karte)
         self.liste = QtGui.QListWidget()
         self.liste.setWordWrap(True)
         # So hoch wie ihre Sätze, nicht höher – sonst schöbe sie die Bereiche und
@@ -753,7 +832,7 @@ class PruefPanel:
         self.abspieler.bei_maschine = self._maschine_ansicht
         self.abspieler.bei_kollision = self._kollision_hin
         self.abspieler.bei_fertigteil = self._fertigteil
-        aufbau.addWidget(self.abspieler)
+        aufbau.addWidget(_in_karte("rwAbfahrenCard", self.abspieler))
         self.kollision = gui_kollision.KollisionsBereich(
             self._kollision_daten,
             self._kollision_hin,
@@ -761,7 +840,7 @@ class PruefPanel:
             self._kollision_gemeldet,
             self._werkzeug_ausspannen,
         )
-        aufbau.addWidget(self.kollision)
+        aufbau.addWidget(_in_karte("rwKollisionCard", self.kollision))
         self.bereiche = QtGui.QLabel()
         self.bereiche.setWordWrap(True)
         self.bereiche.setStyleSheet(f"color: {GRAU.name()};")
@@ -788,6 +867,7 @@ class PruefPanel:
         for hinweise in (self.hinweise, self.kollision.hinweise):
             hinweise.linkActivated.connect(self._werkzeug_oeffnen)
         aufbau.addStretch()
+        form.setMinimumWidth(0)
         return ruhiges_mausrad(form)
 
     # --- Job und Nullpunkt ----------------------------------------------------------
@@ -1397,6 +1477,8 @@ class PruefPanel:
 
     def _urteil(self, text, farbe):
         _zeige_urteil(self.urteil, text, farbe)
+        ton = "gruen" if farbe == GRUEN else ("rot" if farbe == ROT else "neutral")
+        self._urteil_karte.setStyleSheet(_karten_stil("rwUrteilCard", ton))
 
     def _kollision_gemeldet(self, text, farbe, fett):
         """Das Urteil der Kollision, oben im Fenster – und ihre Berührungen für den Abspieler

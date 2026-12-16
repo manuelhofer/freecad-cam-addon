@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-10 Auf der Maschine prüfen: Abschnittskarten, live getönte Urteils-Karte, Dark-Theme-Achsnamen und Schließen
+
+- Anlass: Im Aufgabenfenster „Auf der Maschine prüfen“ (`gui_reichweite.py`) liefen Job/Nullpunkt, Prüfurteile, Abfahren und Kollision ohne visuelle Trennung auf einer Fläche ineinander; im dunklen Theme malte `Achsbalken` die Achsnamen (`X1`, `Y1`, `Z1`) mit `QPalette.WindowText` dunkel auf dunklem Grund, und der Knopf „Close“ war englisch.
+- Geändert: Vier gerundete Abschnittskarten (`rwInfoCard`, `rwUrteilCard`, `rwAbfahrenCard`, `rwKollisionCard`), wobei die Urteils-Karte sich live grün (alle Achsen in Grenzen) oder rot (Überschreitung) tönt; blauer Hauptknopf „Programm schreiben …“; lesbare helle Achsnamen in `Achsbalken` im dunklen Theme; schmale Auswahlen gegen Abschneiden im Aufgabenfenster; `modifyStandardButtons` beschriftet „Schließen“ in der Sprache des Addons.
+- Akzeptanz: „Auf der Maschine prüfen“ öffnen → Job/Nullpunkt, grün bzw. rot getönte Urteils-Karte, Abfahren und Kollision sind klar gegliedert, Achsnamen im dunklen Theme klar lesbar, oben steht „Schließen“ (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_reichweite` (hell und `FreeCAD Dark`) und `szenario_abfahren` – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-09 Bestückung: belegte Plätze farbig hervorgehoben, Karten, schmal genug fürs Aufgabenfenster
 
 - Anlass: Im Aufgabenfenster „Bestückung“ (`gui_bestueckung.py`) gingen belegte Revolverplätze (`P1`, `P2`, `P7`) zwischen neun „– frei –“-Zeilen optisch unter, Job/Maschine und „Kühlung je Werkzeug“ liefen ohne visuelle Trennung ineinander, die breiten Auswahlen schnitten rechts im schmalen Aufgabenfenster den „?“-Knopf ab, und der Knopf „Close“ war englisch.
