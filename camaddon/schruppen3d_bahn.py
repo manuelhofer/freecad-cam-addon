@@ -40,6 +40,7 @@ from . import bahn as bn
 from . import fahrzeit as fz
 from . import formteile as ft
 from . import hoehenfeld as hf
+from . import kern
 from . import kontur_bahn as kb
 from . import raeumen_bahn as rb
 from . import ringgrenze as rg
@@ -196,6 +197,34 @@ def _hoechstes(feld, hoehe, stempel, x, y):
         return -math.inf
     fenster = hoehe[a0:a1, b0:b1][maske[a0 - ci + m : a1 - ci + m, b0 - cj + m : b1 - cj + m]]
     return float(fenster.max()) if fenster.size else -math.inf
+
+
+def _stempel_trifft(feld, maske, stempel, xs, ys):
+    """Je Stelle (xs[k], ys[k]) wahr, wenn unter `stempel` mind. eine gesetzte Zelle der
+    `maske` liegt – gerechnet im Rust-Rechenkern (`kern.stempel_zaehlen`, Rechnung 26); ohne Kern
+    als Rückfall in Python."""
+    xs = np.asarray(xs, dtype=float)
+    ys = np.asarray(ys, dtype=float)
+    if not len(xs):
+        return np.zeros(0, dtype=bool)
+    ci, cj = feld.zellen(xs, ys)
+    if kern.bereit():
+        anz = kern.stempel_zaehlen(maske, stempel[0], ci, cj)
+        if anz is not None:
+            return anz > 0.0
+    s_maske, m = stempel
+    out = np.zeros(len(ci), dtype=bool)
+    for idx, (i0, j0) in enumerate(zip(ci, cj, strict=False)):
+        i0, j0 = int(i0), int(j0)
+        a0, b0 = max(i0 - m, 0), max(j0 - m, 0)
+        a1, b1 = min(i0 + m + 1, feld.nx), min(j0 + m + 1, feld.ny)
+        if a1 > a0 and b1 > b0:
+            out[idx] = bool(
+                maske[a0:a1, b0:b1][
+                    s_maske[a0 - i0 + m : a1 - i0 + m, b0 - j0 + m : b1 - j0 + m]
+                ].any()
+            )
+    return out
 
 
 class _Aufweiten:
@@ -1209,6 +1238,10 @@ def _schruppen_kontur(
     aufweiten = _Aufweiten(feld)
     stempel = _scheibe(max(r - 0.01, schritt), schritt)
     stempel_frei = _scheibe(r + 0.25, schritt)
+    stempel_luft = _scheibe(r + 1.0, schritt)
+    feld_schluessel = (
+        kern.feld_ablegen(feld.xs, feld.ys, schritt, hoehe) if kern.bereit() else None
+    )
     gx, gy = np.meshgrid(feld.xs, feld.ys, indexing="ij")
     im_raster = feld.im_raster(gx, gy)
     material_links = not w.gleichlauf
@@ -1270,6 +1303,9 @@ def _schruppen_kontur(
         np.maximum(y0 - gy, gy - y1),
     )
 
+    def punkte_frei(xs, ys, z):
+        return ~_stempel_trifft(feld, hoehe > z + 0.05, stempel_frei, xs, ys)
+
     def punkt_frei(x, y, z):
         return _hoechstes(feld, hoehe, stempel_frei, float(x), float(y)) <= z + 0.05
 
@@ -1306,12 +1342,13 @@ def _schruppen_kontur(
                 continue
             if not linie_erlaubt((ax, ay), (x, y), z):
                 continue
-            # Sicherstellen, dass die seitliche Einfahrt nicht quer durch volles Material zieht:
+            # Sicherstellen, dass die seitliche Einfahrt nicht quer durch volles Material zieht
+            # (ein Aufruf im Rust-Kern statt einer Python-Schleife):
             dist = math.hypot(x - ax, y - ay)
             n = max(2, int(math.ceil(dist / (0.5 * schritt))) + 1)
             xs = np.linspace(ax, x, n)
             ys = np.linspace(ay, y, n)
-            schnitt = sum(1 for a, b in zip(xs, ys, strict=False) if not punkt_frei(a, b, z))
+            schnitt = int((~punkte_frei(xs, ys, z)).sum())
             if schnitt * (dist / max(n - 1, 1)) <= max(ae_ebene + 2.0, 0.8 * r):
                 return (float(ax), float(ay))
         return None
@@ -1326,10 +1363,7 @@ def _schruppen_kontur(
         erl = erlaubt_auf(z)
         if len(xs) > 1 and not feld.bei(erl, xs[1:], ys[1:]).all():
             return False
-        for a, b in zip(xs[1:], ys[1:], strict=False):
-            if not punkt_frei(a, b, z):
-                return False
-        return True
+        return bool(punkte_frei(xs[1:], ys[1:], z).all()) if len(xs) > 1 else True
 
     punkte = st.punkte
     haupt_n = 0
@@ -1341,61 +1375,105 @@ def _schruppen_kontur(
         else 1.0
     )
 
-    def _anhaengen_mit_luft(qx, qy, z, luft_maske):
-        """Hängt eine Gerade auf `z` an; zusammenhängende Abschnitte (>= 5 mm) mit mind. r + 3 mm
-        Abstand zu Material & Bauteil erhalten direkt den Freivorschub-Anteil."""
-        p0 = punkte[-1]
-        qx, qy = float(qx), float(qy)
-        dist = math.hypot(qx - p0.x, qy - p0.y)
-        if frei_anteil <= 1.0 or dist < 5.0 or luft_maske is None:
-            q = bn.Punkt(False, qx, qy, z)
-            st.laenge += bn.weg(p0, q)
-            punkte.append(q)
+    def _anhaengen_ring_mit_luft(einfach_pts, z, material_maske):
+        """Hängt alle Segmente eines Rings auf `z` an; zusammenhängende Luftabschnitte (>= 5 mm,
+        mind. r + 1 mm Abstand zu Material, 2 mm Vorlauf) werden in einem einzigen Rust-Kern-Aufruf
+        (`kern.stempel_zaehlen`) bestimmt und direkt mit Freivorschub-Anteil ausgegeben."""
+        if frei_anteil <= 1.0:
+            for qx, qy in einfach_pts[1:]:
+                q = bn.Punkt(False, float(qx), float(qy), z)
+                st.laenge += bn.weg(punkte[-1], q)
+                punkte.append(q)
             return
-        n = max(2, int(math.ceil(dist / 1.0)) + 1)
-        xs = np.linspace(p0.x, qx, n)
-        ys = np.linspace(p0.y, qy, n)
-        im_r = feld.im_raster(xs, ys)
-        frei = np.zeros(n, dtype=bool)
-        if im_r.any():
-            ci, cj = feld.zellen(xs[im_r], ys[im_r])
-            frei[im_r] = luft_maske[ci, cj]
-        # Jedes Teilsegment (i -> i+1) ist nur frei, wenn beide Enden frei sind; zusätzlich 2 mm
-        # Vorlauf vor dem Wiedereintritt ins Material (wie freiwege.VORLAUF) im Schnittvorschub.
-        seg_frei = frei[:-1] & frei[1:]
-        seg_len = dist / (n - 1)
-        vorlauf_k = max(1, int(math.ceil(2.0 / max(seg_len, 1e-6))))
-        m = len(seg_frei)
-        if m > 0:
-            bereinigt = seg_frei.copy()
-            for k in range(m):
-                if not seg_frei[k]:
-                    bereinigt[max(0, k - vorlauf_k) : min(m, k + 1)] = False
-            seg_frei = bereinigt
-        # Kurze Luftinseln (< 5 mm) im Schnittvorschub belassen (wie freiwege.MINDEST).
-        i = 0
-        while i < m:
-            if seg_frei[i]:
-                j = i
-                while j < m and seg_frei[j]:
-                    j += 1
-                if (j - i) * seg_len < 5.0:
-                    seg_frei[i:j] = False
-                i = j
+        # Proben für alle langen Segmente (>= 5 mm) sammeln -> 1 Rust-Aufruf je Ring.
+        seg_meta = []
+        proben_x, proben_y = [], []
+        offset = 0
+        px, py = punkte[-1].x, punkte[-1].y
+        for qx, qy in einfach_pts[1:]:
+            qx, qy = float(qx), float(qy)
+            dist = math.hypot(qx - px, qy - py)
+            if dist >= 5.0:
+                n = max(2, int(math.ceil(dist / 1.0)) + 1)
+                xs = np.linspace(px, qx, n)
+                ys = np.linspace(py, qy, n)
+                seg_meta.append((qx, qy, dist, offset, n, xs, ys))
+                proben_x.append(xs)
+                proben_y.append(ys)
+                offset += n
             else:
-                i += 1
-        # Zusammenfassen zu möglichst wenigen Punkten
-        i = 0
-        while i < m:
-            ist_frei = bool(seg_frei[i])
-            j = i + 1
-            while j < m and bool(seg_frei[j]) == ist_frei:
-                j += 1
-            nx_p, ny_p = (qx, qy) if j == m else (float(xs[j]), float(ys[j]))
-            q = bn.Punkt(False, nx_p, ny_p, z, anteil=(frei_anteil if ist_frei else 1.0))
-            st.laenge += bn.weg(punkte[-1], q)
-            punkte.append(q)
-            i = j
+                seg_meta.append((qx, qy, dist, -1, 0, None, None))
+            px, py = qx, qy
+        if proben_x:
+            alle_x = np.concatenate(proben_x)
+            alle_y = np.concatenate(proben_y)
+            im_r = feld.im_raster(alle_x, alle_y)
+            alle_frei = np.zeros(len(alle_x), dtype=bool)
+            if im_r.any():
+                alle_frei[im_r] = ~_stempel_trifft(
+                    feld, material_maske, stempel_luft, alle_x[im_r], alle_y[im_r]
+                )
+        else:
+            alle_frei = np.zeros(0, dtype=bool)
+        for qx, qy, dist, off, n, xs, ys in seg_meta:
+            if off < 0:
+                q = bn.Punkt(False, qx, qy, z)
+                st.laenge += bn.weg(punkte[-1], q)
+                punkte.append(q)
+                continue
+            frei = alle_frei[off : off + n]
+            seg_frei = frei[:-1] & frei[1:]
+            seg_len = dist / (n - 1)
+            vorlauf_k = max(1, int(math.ceil(2.0 / max(seg_len, 1e-6))))
+            m = len(seg_frei)
+            if m > 0:
+                bereinigt = seg_frei.copy()
+                for k in range(m):
+                    if not seg_frei[k]:
+                        bereinigt[max(0, k - vorlauf_k) : min(m, k + 1)] = False
+                seg_frei = bereinigt
+            i = 0
+            while i < m:
+                if seg_frei[i]:
+                    j = i
+                    while j < m and seg_frei[j]:
+                        j += 1
+                    if (j - i) * seg_len < 5.0:
+                        seg_frei[i:j] = False
+                    i = j
+                else:
+                    i += 1
+            i = 0
+            while i < m:
+                ist_frei = bool(seg_frei[i])
+                j = i + 1
+                while j < m and bool(seg_frei[j]) == ist_frei:
+                    j += 1
+                nx_p, ny_p = (qx, qy) if j == m else (float(xs[j]), float(ys[j]))
+                q = bn.Punkt(False, nx_p, ny_p, z, anteil=(frei_anteil if ist_frei else 1.0))
+                st.laenge += bn.weg(punkte[-1], q)
+                punkte.append(q)
+                i = j
+
+    def _abtragen_ring(einfach_pts, rx_p, ry_p, z_lage):
+        """Senkt das Höhenfeld entlang des gefahrenen Rings ab – im Rust-Rechenkern
+        (`kern.feld_abtragen`, Rechnung 10 im Dauerläufer); ohne Kern per Raster-Aufweiten."""
+        nonlocal feld_schluessel
+        if feld_schluessel is not None and len(einfach_pts) >= 2:
+            z_vec = np.full(len(einfach_pts) - 1, float(z_lage))
+            von = np.column_stack([einfach_pts[:-1, 0], einfach_pts[:-1, 1], z_vec])
+            nach = np.column_stack([einfach_pts[1:, 0], einfach_pts[1:, 1], z_vec])
+            neu = kern.feld_abtragen(feld_schluessel, von, nach, max(r - 0.01, schritt), schritt)
+            if neu is not None:
+                i0, i1, j0, j1, ausschnitt = neu
+                hoehe[i0:i1, j0:j1] = ausschnitt
+                return
+            feld_schluessel = None
+        ci, cj = feld.zellen(rx_p, ry_p)
+        spur = np.zeros((feld.nx, feld.ny), dtype=bool)
+        spur[ci, cj] = True
+        gesenkt = aufweiten(spur, r - 0.01)
+        hoehe[gesenkt] = np.minimum(hoehe[gesenkt], z_lage)
 
     for lage in lagen:
         erlaubt = erlaubt_auf(lage)
@@ -1430,6 +1508,8 @@ def _schruppen_kontur(
             ablauf_o.heben()
             feld.ganzes_rohteil()
             hoehe[feld.frei] = np.minimum(hoehe[feld.frei], lage)
+            if kern.bereit():
+                feld_schluessel = kern.feld_ablegen(feld.xs, feld.ys, schritt, hoehe)
             haupt_n += 1
             continue
 
@@ -1456,14 +1536,7 @@ def _schruppen_kontur(
 
         ringe_vorher = st.ringe
         for niveau in niveaus:
-            unter_stirn = aufweiten(hoehe > lage + MATERIAL, r - 0.01)
-            # Frei (wie freiwege.RAND = 1.0 mm): wo im Umkreis r + 1 mm kein Rohteilmaterial mehr
-            # über `lage` steht – 2 mm Vorlauf vor Material sorgt für rechtzeitiges Abbremsen.
-            luft_zone = (
-                ~aufweiten(hoehe > lage + MATERIAL, r + 1.0)
-                if frei_anteil > 1.0
-                else None
-            )
+            material_maske = hoehe > lage + MATERIAL
             if niveau <= 0.0 and feld.grenze is not None:
                 linien = [(None, ring) for ring in feld.grenze.ringe]
             else:
@@ -1485,12 +1558,12 @@ def _schruppen_kontur(
                 if ring is None or len(ring.proben.x) < 2 or not ring.geschlossen:
                     continue
                 rx, ry = ring.proben.x, ring.proben.y
-                if not unter_stirn[feld.zellen(rx, ry)].any():
+                if not _stempel_trifft(feld, material_maske, stempel, rx, ry).any():
                     continue
                 if not (feld.im_raster(rx, ry).all() and (ring.genau or feld.bei(erlaubt, rx, ry).all())):
                     continue
 
-                frei_p = np.array([punkt_frei(a, b, lage) for a, b in zip(rx, ry, strict=False)])
+                frei_p = punkte_frei(rx, ry, lage)
                 if punkte:
                     px, py, pz = punkte[-1].x, punkte[-1].y, punkte[-1].z
                     dists = np.hypot(rx - px, ry - py)
@@ -1613,14 +1686,10 @@ def _schruppen_kontur(
                     else:
                         raise rb._KeinMorph()
 
-                for qx, qy in einfach[1:]:
-                    _anhaengen_mit_luft(qx, qy, lage, luft_zone)
+                _anhaengen_ring_mit_luft(einfach, lage, material_maske)
                 st.z_min = min(st.z_min, lage)
                 st.ringe += 1
-                ci, cj = feld.zellen(rx, ry)
-                spur = np.zeros((feld.nx, feld.ny), dtype=bool)
-                spur[ci, cj] = True
-                hoehe[aufweiten(spur, r - 0.01)] = np.minimum(hoehe[aufweiten(spur, r - 0.01)], lage)
+                _abtragen_ring(einfach, rx, ry, lage)
         if st.ringe > ringe_vorher:
             haupt_n += 1
 

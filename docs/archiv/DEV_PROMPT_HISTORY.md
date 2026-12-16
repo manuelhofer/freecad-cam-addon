@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-22 3D-Kontur-Schruppen: Material-, Luft- und Abtragsrechnung ueber den Rust-Kern
+
+- Anlass: Manuel (2026-12-16): „Ich möchte noch erwähnen... Bitte für Bahnberechnungen den Rust Kern nutzen!!!!“. Im neuen Kontur-Schruppen (`_schruppen_kontur` in `camaddon/schruppen3d_bahn.py`) nutzten Hüllfläche, Abstandsfeld, Höhenlinien und Vereinfachung bereits `cam-kernel`, aber die Punkt-/Linien-Freiprüfung, die Luftabschnitts-Erkennung und der Höhenfeld-Abtrag je Ring liefen noch in Python-Schleifen und doppelten Raster-Faltungen.
+- Geändert: In `camaddon/schruppen3d_bahn.py` `_stempel_trifft()` über den Rust-Dauerläufer (`kern.stempel_zaehlen`, Rechnung 26 in `kernel/src/stencil.rs`) ergänzt und in `_schruppen_kontur` konsequent für die Ring-Materialprüfung, die Freipunkt-Prüfung aller Ringpunkte, die Übergangsprüfung (`linie_frei`), die seitliche Einfahrt (`freier_einstieg`) sowie gebündelt für die Luftabschnitts-Erkennung (`_anhaengen_ring_mit_luft`) eingesetzt; den Höhenfeld-Abtrag nach jedem gefahrenen Ring über `kern.feld_ablegen` (Rechnung 9) und `kern.feld_abtragen` (Rechnung 10 in `kernel/src/stock.rs` / `service.rs`) im Rust-Dauerläufer umgesetzt (inkl. sauberem Rückfall bei `CAMADDON_KERN=aus`).
+- Akzeptanz: `beispiele/testteil schräge.FCStd` rechnet mit identischer Bahnqualität (Flachstahl 0 mm: 2,08 min, Aufmaß 1 mm: 2,65 min; 0 Eintauchungen, 0 Einschnitt, 0 Vollnut) fast doppelt so schnell wie zuvor und ~6× schneller als ohne Kern (Flachstahl 0 mm: 208 → 111 ms, ohne Kern 633 ms; Aufmaß 1 mm: 268 → 142 ms, ohne Kern 859 ms).
+- Geprüft im Wochen-Build vom 16.12.: `test_schruppen3d`, `test_schruppen3d_anlauf`, `test_kern`, sowie Benchmark mit und ohne `CAMADDON_KERN=aus` – alle grün.
+
 ## P-2026-12-16-21 Ebene schwenken (3+2) & 5-Achs-Schlichten vergleichen: Karten, schmale Winkelzeile und deutsches Abbrechen
 
 - Anlass: In den Aufgabenfenstern „Ebene schwenken (3+2)“ (`camaddon/gui_schwenken.py`) und „5-Achs-Schlichten vergleichen …“ (`camaddon/gui_simultan_planung.py`) stand in FreeCADs Knopfleiste noch englisches „Cancel“; alle Angaben und Suchoptionen lagen ungerahmt im Fenster, und bei „Ebene schwenken“ ragte die Winkelzeile („Neigung … nach … Übernehmen“) im schmalen Aufgabenfenster rechts aus dem Rand.
