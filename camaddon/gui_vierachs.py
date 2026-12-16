@@ -1766,8 +1766,9 @@ class VierachsPanel:
         ziel.addWidget(zeile)
 
         # --- Rundgewinde (W-043): von selbst angeboten, wenn das Teil eines hat ---
-        ziel = aufbau
-        self.rundgewinde = grg.Block(self, aufbau, haken, grau, gelb, klappbar, _Reihen)
+        ziel = _karte("vaRundgewindeCard")
+        self.rundgewinde = grg.Block(self, ziel, haken, grau, gelb, klappbar, _Reihen)
+        _karte_aktiv_verbinden(ziel, "vaRundgewindeCard", self.rundgewinde.haken)
 
         # --- Rundum schruppen ---
         ziel = _karte("vaSchruppenCard")

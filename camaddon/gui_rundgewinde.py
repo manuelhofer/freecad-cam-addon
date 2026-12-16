@@ -79,19 +79,28 @@ class Block:
         self._uhr.setInterval(300)
         self._uhr.timeout.connect(self._vorschau_rechnen)
 
+        self.karte = aufbau.parentWidget()
         self.haken = haken(tr("rg.gui.haken"), tr("rg.gui.haken.tooltip"), self._umgeschaltet)
         self.grund = grau()
         reihen = reihen_klasse()
         self.reihen = reihen
-        self.wahl_kugel = QtGui.QComboBox()
+
+        def _combo():
+            wahl = QtGui.QComboBox()
+            wahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            wahl.setMinimumContentsLength(10)
+            wahl.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
+            return wahl
+
+        self.wahl_kugel = _combo()
         self.wahl_kugel.currentIndexChanged.connect(lambda _i: self._gewaehlt())
         reihen.reihe(tr("rg.gui.kugel"), tr("rg.gui.kugel.tooltip"), self.wahl_kugel)
-        self.wahl_weg = QtGui.QComboBox()
+        self.wahl_weg = _combo()
         self.wahl_weg.addItem(tr("rg.gui.weg.radien"), rg.RADIENFRAESER)
         self.wahl_weg.addItem(tr("rg.gui.weg.kugel"), rg.KUGEL)
         self.wahl_weg.currentIndexChanged.connect(lambda _i: self._weg_gewaehlt())
         reihen.reihe(tr("rg.gui.weg"), tr("rg.gui.weg.tooltip"), self.wahl_weg)
-        self.wahl_radien = QtGui.QComboBox()
+        self.wahl_radien = _combo()
         self.wahl_radien.currentIndexChanged.connect(lambda _i: self._gewaehlt())
         reihen.reihe(tr("rg.gui.radien"), tr("rg.gui.radien.tooltip"), self.wahl_radien)
         self._radien_etikett = reihen._beschriftungen[-1]
@@ -127,6 +136,8 @@ class Block:
         return self.gewinde is not None and self.haken.isVisible() and self.haken.isChecked()
 
     def _sichtbar(self, an):
+        if isinstance(self.karte, QtGui.QFrame):
+            self.karte.setVisible(an)
         for w in (self.haken, self.grund, self.ergebnis_text):
             w.setVisible(an)
         self.widget.setVisible(an and self.haken.isChecked())

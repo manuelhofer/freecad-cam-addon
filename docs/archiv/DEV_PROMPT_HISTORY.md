@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-50 4-Achs-Rundgewinde: aktive Akzentkarte und schmal-dock-sichere Auswahlfelder
+
+- Anlass: Als letzter ungerahmter Strategieblock im 4-Achs-Assistenten stand „Rundgewinde fräsen“ (`camaddon/gui_rundgewinde.py`) noch direkt ohne Karte über „Rundum schruppen“, und seine drei `QComboBox`-Auswahlfelder (`Kugel`, `Kanten mit`, `Radienfräser`) hatten noch keine schmal-dock-sichere Größenpolitik.
+- Geändert: In `camaddon/gui_vierachs.py` den Block in eine Karte `vaRundgewindeCard` mit `_karte_aktiv_verbinden` (blauer Akzentrand im aktiven Zustand) gelegt; in `camaddon/gui_rundgewinde.py` blendet `_sichtbar(an)` die Karte bei Teilen ohne Rundgewinde sauber aus, und alle drei Auswahlfelder erhalten `AdjustToMinimumContentsLengthWithIcon` mit `minimumContentsLength(10)`.
+- Akzeptanz: 4-Achs-Assistent an einem Rundgewinde-Teil (hell & dunkel) öffnen → „Rundgewinde fräsen“ erscheint als klare blaue Akzentkarte wie die anderen Strategien; an Teilen ohne Rundgewinde bleibt sie vollständig unsichtbar.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_rundgewinde` (hell & `FreeCAD Dark`) und `szenario_vierachs_schruppen` (`FreeCAD Dark`) – alle drei grün, Bilder angesehen.
+
 ## P-2026-12-16-49 Schruppwerte planen & STL als Teil: letzte drei GroupBoxes auf einheitliche Karten umgestellt
 
 - Anlass: Als letzte drei `QGroupBox`-Rahmen im gesamten Addon zeigten „Schruppwerte planen“ (`camaddon/gui_schruppwerte.py`, Gruppen „Schnitt“ und „Maschine“) sowie „STL als Teil“ (`camaddon/gui_stl.py`, ankreuzbare Gruppe „Aus einer N-Eck-Stange im Schraubstock“) noch klassische GroupBox-Rahmen statt der einheitlichen gerundeten Karten.
