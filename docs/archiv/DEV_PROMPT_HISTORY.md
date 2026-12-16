@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-08 Programm schreiben: NC-Syntaxhervorhebung, Kopieren-Knopf, Warnbanner und kein Abschneiden links
+
+- Anlass: Im Fenster „Programm schreiben“ (`gui_programm.py`) drückte der Splitter den linken Einstellungsbereich so eng zusammen, dass „Erklärungen zeigen“ zu „Erk“ und Eingabefelder rechts vom Rollbalken abgeschnitten wurden; die NC-Vorschau war eintöniger Schwarz/Weiß-Text ohne Kopieren-Knopf, der Schließen-Knopf stand auf Englisch („Close“) und Warnungen über der Vorschau standen ungerahmt.
+- Geändert: Mindestbreite links (`360 px`), Startaufteilung (`460 / 680`) und rechter Innenabstand (`16 px`) gegen den Rollbalken; `_NcHervorheber` (`QSyntaxHighlighter`) färbt Kommentare (ohne Siemens-Funktionsaufrufe wie `WORKPIECE(...)` zu treffen), Eilgang (`G0`/`FMAX`), Arbeitsvorschub (`G1`/`G2`/`G3`/Zyklen), Nullpunkte (`G54–G59`), Werkzeug-/M-Befehle und Sprungmarken im hellen und dunklen Theme – ohne den gelben Änderungshintergrund zu berühren; kompakter „Kopieren“-Knopf über der Vorschau (`pp.kopieren` / `pp.kopiert` in `de.json`/`en.json`); gelb getöntes Warnbanner, blauer „Speichern“-Hauptknopf, schmaler „…“-Dateiknopf und lokalisiertes „Schließen“.
+- Akzeptanz: „Programm schreiben“ öffnen → links ist alles inklusive „Erklärungen zeigen“ ungekürzt lesbar, rechts zeigt die NC-Vorschau farbige Syntax mit „Kopieren“-Knopf, geänderte Zeilen bleiben gelb hinterlegt, unten stehen „Speichern“ und „Schließen“ (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `test_sprache`, `szenario_programm`, `szenario_programm_heidenhain`, `szenario_programm_theme` (hell und `FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-07 Spannmittel: kein Abschneiden im Formular; einheitliche Dialogknöpfe (OK / Abbrechen / Schließen)
 
 - Anlass: Im Fenster „Spannmittel“ (`gui_spannmittel.py`) drückten die vier breiten Knöpfe links das mittlere Formular so eng zusammen, dass der Rollbalken die rechte Hälfte der Felder, alle „mm“-Einheiten und die Quellenangabe abschnitt; zudem zeigten die Einzelfenster (Spannmittel, Halter, Maschinen, Werkzeugverwaltung) englische Qt-Knöpfe („Cancel“ / „Close“) unter deutschen Feldern.

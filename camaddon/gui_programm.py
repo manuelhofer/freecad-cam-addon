@@ -15,6 +15,7 @@ und das Fenster schrieb „Keine Maschine am Job“).
 
 import json
 import os
+import re
 
 import FreeCAD
 import FreeCADGui
@@ -28,7 +29,7 @@ from . import postprozessor as pp
 from . import programm_rechnen as pr
 from . import reichweite as rw
 from .gui_hilfe import kopfzeile
-from .gui_teile import fenster_merken, knopf, ruhiges_mausrad
+from .gui_teile import fenster_merken, knopf, knopfleiste_beschriften, ruhiges_mausrad
 from .gui_zahlen import zahlenformat
 from .sprache import tr
 
@@ -497,6 +498,68 @@ _abschnitte_und_kette = pr.abschnitte_und_kette
 _maschine_je_operation = pr.maschine_je_operation
 
 
+def _hinweis_banner_stil():
+    """Sanft gelb getöntes Warnbanner über der NC-Vorschau (hell und dunkel)."""
+    bg = "rgba(242, 201, 76, 28)" if farben.dunkel() else "rgba(185, 119, 14, 20)"
+    rand = "rgba(242, 201, 76, 105)" if farben.dunkel() else "rgba(185, 119, 14, 90)"
+    return (
+        f"QFrame#ppHinweisBanner {{ background-color: {bg}; border: 1px solid {rand};"
+        " border-radius: 6px; }"
+    )
+
+
+class _NcHervorheber(QtGui.QSyntaxHighlighter):
+    """Hebt Kommentare, Eilgang (G0/FMAX), Arbeitsvorschub (G1/G2/G3), Werkzeug-/M-Befehle,
+    Nullpunkte (G54–G59) und Sprungmarken in der NC-Vorschau farbig hervor – hell und dunkel.
+    Ändert nur Schriftfarbe und -stärke, nie den Hintergrund (gelbe Änderungszeilen bleiben)."""
+
+    def __init__(self, dokument):
+        super().__init__(dokument)
+        dunkel = farben.dunkel()
+
+        def _fmt(farbe, fett=False, kursiv=False):
+            f = QtGui.QTextCharFormat()
+            f.setForeground(QtGui.QColor(farbe))
+            if fett:
+                f.setFontWeight(QtGui.QFont.Bold)
+            if kursiv:
+                f.setFontItalic(True)
+            return f
+
+        self._regeln = (
+            (
+                re.compile(r"\b(?:G0?[123]|G8[1-9]|CYCL\s+DEF|CYCL\s+CALL)\b"),
+                _fmt("#60a5fa" if dunkel else "#1d4ed8"),
+            ),
+            (
+                re.compile(r"\b(?:G0?0|FMAX)\b"),
+                _fmt("#fbbf24" if dunkel else "#b45309", fett=True),
+            ),
+            (
+                re.compile(r"\bG5[4-9]\b"),
+                _fmt("#2dd4bf" if dunkel else "#0f766e", fett=True),
+            ),
+            (
+                re.compile(r"\b(?:T\d+|TOOL\s+CALL|M\d+|S\d+|D\d+|H\d+)\b"),
+                _fmt("#c084fc" if dunkel else "#7e22ce", fett=True),
+            ),
+            (
+                re.compile(r"^\s*(?:[A-Z_][A-Z0-9_]*:|LBL\s+\S+)"),
+                _fmt("#f8fafc" if dunkel else "#0f172a", fett=True),
+            ),
+            (
+                # Keine Funktionsaufrufe wie Siemens WORKPIECE(...) oder CYCLE81(...) als Kommentar.
+                re.compile(r";.*$|(?<![A-Za-z0-9_])\([^)]*\)|^\s*\*.*$"),
+                _fmt("#86efac" if dunkel else "#2e7d32", kursiv=True),
+            ),
+        )
+
+    def highlightBlock(self, text):  # noqa: N802 – Qt-Name
+        for muster, fmt in self._regeln:
+            for treffer in muster.finditer(text):
+                self.setFormat(treffer.start(), treffer.end() - treffer.start(), fmt)
+
+
 class ProgrammDialog(QtGui.QDialog):
     """Job, Maschine, Steuerung, Befehle, Vorschau, Datei – und „Speichern“."""
 
@@ -576,6 +639,7 @@ class ProgrammDialog(QtGui.QDialog):
         # Links die Einstellungen der Steuerung in Gruppen, rechts die Vorschau.
         teiler = QtGui.QSplitter(QtCore.Qt.Horizontal)
         links = QtGui.QWidget()
+        links.setMinimumWidth(360)
         links_aufbau = QtGui.QVBoxLayout(links)
         links_aufbau.setContentsMargins(0, 0, 0, 0)
         self.einstellungen = QtGui.QScrollArea()
@@ -592,28 +656,43 @@ class ProgrammDialog(QtGui.QDialog):
         teiler.addWidget(links)
         rechts = QtGui.QWidget()
         rechts_aufbau = QtGui.QVBoxLayout(rechts)
-        rechts_aufbau.setContentsMargins(0, 0, 0, 0)
+        rechts_aufbau.setContentsMargins(6, 0, 0, 0)
+        rechts_aufbau.setSpacing(6)
+        self._hinweis_banner = QtGui.QFrame()
+        self._hinweis_banner.setObjectName("ppHinweisBanner")
+        self._hinweis_banner.setStyleSheet(_hinweis_banner_stil())
+        banner_aufbau = QtGui.QVBoxLayout(self._hinweis_banner)
+        banner_aufbau.setContentsMargins(10, 6, 10, 6)
         self.hinweise = QtGui.QLabel()
         self.hinweise.setWordWrap(True)
         self.hinweise.setStyleSheet(f"color: {GELB};")
-        rechts_aufbau.addWidget(self.hinweise)
+        banner_aufbau.addWidget(self.hinweise)
+        self._hinweis_banner.hide()
+        rechts_aufbau.addWidget(self._hinweis_banner)
         kopf = QtGui.QHBoxLayout()
-        kopf.addWidget(QtGui.QLabel(tr("pp.vorschau")))
+        kopf.addWidget(QtGui.QLabel(f"<b>{tr('pp.vorschau')}</b>"))
         kopf.addStretch(1)
         # Zeigen statt beschreiben: Was eine Einstellung bewirkt, steht gelb in der Vorschau.
         self.aenderung_text = QtGui.QLabel()
         self.aenderung_text.hide()
         kopf.addWidget(self.aenderung_text)
+        self.knopf_kopieren = knopf(
+            tr("pp.kopieren"), tr("pp.kopieren.tooltip"), self.vorschau_kopieren
+        )
+        self.knopf_kopieren.setStyleSheet("QPushButton { min-width: 0px; padding: 3px 10px; }")
+        kopf.addWidget(self.knopf_kopieren)
         rechts_aufbau.addLayout(kopf)
         self.vorschau = QtGui.QPlainTextEdit()
         self.vorschau.setReadOnly(True)
         schrift = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont)
         self.vorschau.setFont(schrift)
         self.vorschau.setLineWrapMode(QtGui.QPlainTextEdit.NoWrap)
+        self._hervorheber = _NcHervorheber(self.vorschau.document())
         rechts_aufbau.addWidget(self.vorschau, 1)
         teiler.addWidget(rechts)
         teiler.setStretchFactor(0, 5)
         teiler.setStretchFactor(1, 6)
+        teiler.setSizes([460, 680])
         aufbau.addWidget(teiler, 1)
 
         zeile = QtGui.QHBoxLayout()
@@ -630,12 +709,14 @@ class ProgrammDialog(QtGui.QDialog):
         # Klartext: der Name im BEGIN/END PGM folgt der Datei – die Vorschau zeigt ihn neu.
         self.feld_datei.editingFinished.connect(self._datei_geaendert)
         zeile.addWidget(self.feld_datei, 1)
-        zeile.addWidget(knopf("…", tr("pp.datei.waehlen"), self._datei_waehlen))
+        knopf_datei = knopf("…", tr("pp.datei.waehlen"), self._datei_waehlen)
+        knopf_datei.setStyleSheet("QPushButton { min-width: 0px; padding: 4px 10px; }")
+        zeile.addWidget(knopf_datei)
         aufbau.addLayout(zeile)
         self.ergebnis = QtGui.QLabel()
         self.ergebnis.setWordWrap(True)
         aufbau.addWidget(self.ergebnis)
-        knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close)
+        knoepfe = knopfleiste_beschriften(QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Close))
         # Nach dem Speichern: der Ordner im Dateimanager – zum Kopieren auf Stick oder Freigabe.
         self.knopf_ordner = knoepfe.addButton(tr("pp.ordner"), QtGui.QDialogButtonBox.ActionRole)
         self.knopf_ordner.setToolTip(tr("pp.ordner.tooltip"))
@@ -645,6 +726,12 @@ class ProgrammDialog(QtGui.QDialog):
             tr("pp.speichern"), QtGui.QDialogButtonBox.ActionRole
         )
         self.knopf_speichern.setToolTip(tr("pp.speichern.tooltip"))
+        self.knopf_speichern.setStyleSheet(
+            "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
+            " border: none; border-radius: 5px; padding: 5px 16px; }"
+            "QPushButton:hover { background-color: #1d4ed8; }"
+            "QPushButton:disabled { background-color: #64748b; }"
+        )
         self.knopf_speichern.clicked.connect(self.speichern)
         knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(knoepfe)
@@ -896,7 +983,10 @@ class ProgrammDialog(QtGui.QDialog):
         self.haken, self.felder, self.glaetten_haken = {}, {}, {}
         self.feld_toleranz = None
         inhalt = QtGui.QWidget()
+        inhalt.setMinimumWidth(0)
         aufbau = QtGui.QVBoxLayout(inhalt)
+        # Rechter Rand schützt Felder und „Erklärungen zeigen“ vor dem Rollbalken.
+        aufbau.setContentsMargins(6, 6, 16, 6)
         self._erklaer_zeilen = []
         titel = QtGui.QLabel(f"<b>{tr('pp.einstellungen', steuerung=s.name)}</b>")
         titel.setToolTip(tr("pp.einstellungen.erklaerung"))
@@ -1234,8 +1324,25 @@ class ProgrammDialog(QtGui.QDialog):
         self._vorschau_text = text
         self._aenderung_markieren(vorher, text)
         self.hinweise.setText("\n".join(hinweise))
+        self._hinweis_banner.setVisible(bool(hinweise))
         self.hinweise.setVisible(bool(hinweise))
         self.ergebnis.setText("")
+
+    def vorschau_kopieren(self):
+        """Kopiert die gezeigte NC-Vorschau in die Zwischenablage und bestätigt kurz am Knopf."""
+        text = self.vorschau.toPlainText()
+        if not text:
+            return
+        QtGui.QApplication.clipboard().setText(text)
+        self.knopf_kopieren.setText(tr("pp.kopiert"))
+
+        def zurueck():
+            try:
+                self.knopf_kopieren.setText(tr("pp.kopieren"))
+            except RuntimeError:  # Dialog inzwischen geschlossen
+                pass
+
+        QtCore.QTimer.singleShot(1500, zurueck)
 
     def _aenderung_markieren(self, vorher, text):
         """Nach einer geänderten Einstellung: die Zeilen der Vorschau, die jetzt neu oder anders
