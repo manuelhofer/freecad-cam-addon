@@ -24,7 +24,7 @@ import FreeCADGui
 from PySide import QtCore, QtGui
 
 from . import bestueckung as bs
-from . import gui_abfahren, gui_reichweite, symbol
+from . import farben, gui_abfahren, gui_reichweite, symbol
 from . import job_schnittwerte as js
 from . import kette as kette_modul
 from . import kuehlung as kl
@@ -34,7 +34,7 @@ from . import reichweite as rw
 from . import werkzeuge as wz
 from .gui_hilfe import einleitung, kopfzeile
 from .gui_job_schnittwerte import dokument_mit_job
-from .gui_teile import GRAU, ROT, ruhiges_mausrad
+from .gui_teile import GRAU, ROT, knopfleiste_beschriften, ruhiges_mausrad
 from .gui_zahlen import dezimal
 from .sprache import tr
 
@@ -168,6 +168,38 @@ def _name(coin, text):
     return teil
 
 
+def _karten_stil(name):
+    """Dezente gerundete Abschnittskarte für das Bestückungsfenster (hell und dunkel)."""
+    if farben.dunkel():
+        return (
+            f"QFrame#{name} {{ background-color: rgba(255, 255, 255, 12);"
+            " border: 1px solid rgba(255, 255, 255, 34); border-radius: 6px; }"
+        )
+    return (
+        f"QFrame#{name} {{ background-color: rgba(0, 0, 0, 8);"
+        " border: 1px solid rgba(0, 0, 0, 28); border-radius: 6px; }"
+    )
+
+
+def _platz_badge_stil(zustand):
+    """Farbiges Schild für einen Revolverplatz: „belegt“ (blau), „magazin“ (gelb), „frei“ (grau)."""
+    dunkel = farben.dunkel()
+    if zustand == "belegt":
+        bg = "rgba(59, 130, 246, 52)" if dunkel else "rgba(37, 99, 235, 28)"
+        farbe = "#93c5fd" if dunkel else "#1d4ed8"
+        return (
+            f"background-color: {bg}; color: {farbe}; font-weight: bold;"
+            " border-radius: 4px; padding: 2px 6px;"
+        )
+    if zustand == "magazin":
+        bg = "rgba(242, 201, 76, 36)" if dunkel else "rgba(185, 119, 14, 24)"
+        return (
+            f"background-color: {bg}; color: {farben.GELB}; font-weight: bold;"
+            " border-radius: 4px; padding: 2px 6px;"
+        )
+    return f"color: {farben.GRAU}; padding: 2px 6px;"
+
+
 class BestueckungsPanel:
     """Das Aufgabenfenster. FreeCAD ruft `getStandardButtons`, `accept` und `reject` auf."""
 
@@ -187,6 +219,7 @@ class BestueckungsPanel:
         self.plaetze = m.revolverplaetze(maschine, kette_modul.lies_kette(assembly))
         self.eintraege = []  # bestueckung.Eintrag des Jobs, in der Reihenfolge der Auswahlen
         self.wahlen = {}  # Platz → QComboBox
+        self._platz_labels = {}  # Platz → QLabel (belegt / magazin / frei)
         self.kuehlwahlen = []  # je Werkzeug des Jobs die Auswahl der Kühlart (kuehlung)
         self.bild = None
         self.form = self._baue()
@@ -195,6 +228,9 @@ class BestueckungsPanel:
 
     def getStandardButtons(self):
         return QtGui.QDialogButtonBox.Close
+
+    def modifyStandardButtons(self, leiste):  # noqa: N802 – Name von FreeCAD
+        knopfleiste_beschriften(leiste)
 
     def accept(self):
         return self._schliessen()
@@ -223,9 +259,17 @@ class BestueckungsPanel:
         erklaerung.setWordWrap(True)
         aufbau.addWidget(erklaerung)
 
-        raster = QtGui.QGridLayout()
+        info_karte = QtGui.QFrame()
+        info_karte.setObjectName("bsInfoCard")
+        info_karte.setStyleSheet(_karten_stil("bsInfoCard"))
+        raster = QtGui.QGridLayout(info_karte)
+        raster.setContentsMargins(10, 8, 10, 8)
+        raster.setHorizontalSpacing(8)
+        raster.setVerticalSpacing(6)
         raster.setColumnStretch(1, 1)
         self.wahl_job = QtGui.QComboBox()
+        self.wahl_job.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.wahl_job.setMinimumContentsLength(10)
         for job in self.jobs:
             self.wahl_job.addItem(job.Label)
         self.wahl_job.currentIndexChanged.connect(lambda _i: self._job_gewechselt())
@@ -233,9 +277,10 @@ class BestueckungsPanel:
         raster.addWidget(ruhiges_mausrad(self.wahl_job), 0, 1)
         maschine = QtGui.QLabel(gui_reichweite.maschinen_text(self.assembly, self.maschine))
         maschine.setWordWrap(True)
+        maschine.setStyleSheet(f"color: {farben.GRAU};")
         raster.addWidget(QtGui.QLabel(tr("rw.maschine")), 1, 0)
         raster.addWidget(maschine, 1, 1)
-        aufbau.addLayout(raster)
+        aufbau.addWidget(info_karte)
         # Ein Grundjob mit geschwenkten Ebenen (3+2): ein Programm, eine Bestückung.
         self.aufspannung = _satz(GRAU)
         aufbau.addWidget(self.aufspannung)
@@ -244,15 +289,23 @@ class BestueckungsPanel:
         aufbau.addWidget(self.hinweis)
         plaetze = QtGui.QWidget()
         gitter = QtGui.QGridLayout(plaetze)
-        gitter.setContentsMargins(0, 0, 0, 0)
+        gitter.setContentsMargins(0, 2, 0, 2)
+        gitter.setHorizontalSpacing(8)
+        gitter.setVerticalSpacing(5)
         gitter.setColumnStretch(1, 1)
         for zeile, platz in enumerate(self.plaetze):
             wahl = QtGui.QComboBox()
+            wahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            wahl.setMinimumContentsLength(10)
             wahl.setToolTip(tr("bs.wahl.tooltip"))
             wahl.activated.connect(lambda index, p=platz, w=wahl: self._gewaehlt(p, w, index))
-            gitter.addWidget(QtGui.QLabel(m.name_von(platz)), zeile, 0)
+            schild = QtGui.QLabel(m.name_von(platz))
+            schild.setAlignment(QtCore.Qt.AlignCenter)
+            schild.setMinimumWidth(38)
+            gitter.addWidget(schild, zeile, 0)
             gitter.addWidget(ruhiges_mausrad(wahl), zeile, 1)
             self.wahlen[platz] = wahl
+            self._platz_labels[platz] = schild
         aufbau.addWidget(plaetze)
         self.doppelt = _satz(ROT)
         aufbau.addWidget(self.doppelt)
@@ -260,15 +313,23 @@ class BestueckungsPanel:
         aufbau.addWidget(self.ohne_platz)
         # Die Kühlart je Werkzeug im Job (kuehlung; Manuel, 2026-12-09: „Wenn ich das Werkzeug
         # belade auf der Maschine, muss ich ja entscheiden …“) – auch an der Fräse ohne Revolver.
+        self.kuehl_bereich = QtGui.QFrame()
+        self.kuehl_bereich.setObjectName("bsKuehlCard")
+        self.kuehl_bereich.setStyleSheet(_karten_stil("bsKuehlCard"))
+        kuehl_box = QtGui.QVBoxLayout(self.kuehl_bereich)
+        kuehl_box.setContentsMargins(10, 8, 10, 8)
+        kuehl_box.setSpacing(6)
         self.kuehl_titel = QtGui.QLabel(tr("bs.kuehlung.titel"))
         schrift = self.kuehl_titel.font()
         schrift.setBold(True)
         self.kuehl_titel.setFont(schrift)
-        aufbau.addWidget(self.kuehl_titel)
-        self.kuehl_bereich = QtGui.QWidget()
-        self.kuehl_gitter = QtGui.QGridLayout(self.kuehl_bereich)
+        kuehl_box.addWidget(self.kuehl_titel)
+        self.kuehl_gitter = QtGui.QGridLayout()
         self.kuehl_gitter.setContentsMargins(0, 0, 0, 0)
-        self.kuehl_gitter.setColumnStretch(0, 1)
+        self.kuehl_gitter.setHorizontalSpacing(8)
+        self.kuehl_gitter.setVerticalSpacing(5)
+        self.kuehl_gitter.setColumnStretch(1, 1)
+        kuehl_box.addLayout(self.kuehl_gitter)
         aufbau.addWidget(self.kuehl_bereich)
         # Die Rüstliste (W-002 Stufe H3): je Werkzeug, was an der Maschine zu tun ist – mit dem
         # Magazin der Maschine; „Nummern aus dem Magazin“ nummeriert den Job danach (E4).
@@ -293,6 +354,7 @@ class BestueckungsPanel:
         self.knopf_hinsehen.clicked.connect(self.hinsehen)
         aufbau.addWidget(self.knopf_hinsehen)
         aufbau.addStretch(1)
+        form.setMinimumWidth(0)
         return form
 
     # --- Job, Auswahl, Umlegen ------------------------------------------------------
@@ -343,6 +405,15 @@ class BestueckungsPanel:
                 wahl.addItem(text, index)
             wahl.setCurrentIndex(self.eintraege.index(hier[0]) + 1 if hier else 0)
             wahl.blockSignals(False)
+            schild = self._platz_labels.get(platz)
+            if schild is not None:
+                if hier:
+                    zustand = "belegt"
+                elif dort is not None and dort.kennung not in im_job:
+                    zustand = "magazin"
+                else:
+                    zustand = "frei"
+                schild.setStyleSheet(_platz_badge_stil(zustand))
         if not self.plaetze:
             name = self.maschine.Label
             if self.magazin() is not None:
@@ -391,6 +462,8 @@ class BestueckungsPanel:
             tc = eintrag.controller[0] if eintrag.controller else None
             gewaehlt = kl.gewaehlt(tc)
             wahl = QtGui.QComboBox()
+            wahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            wahl.setMinimumContentsLength(10)
             wahl.setToolTip(tr("bs.kuehlung.tooltip"))
             if gewaehlt is None:
                 wahl.addItem(tr("kuehlart.wie_bearbeitung"), None)
@@ -404,9 +477,16 @@ class BestueckungsPanel:
             wahl.activated.connect(
                 lambda i, e=eintrag, w=wahl: self.kuehlung_setzen(e, w.itemData(i))
             )
-            name = QtGui.QLabel(f"T{eintrag.nummer}  {dezimal(bs.text(eintrag))}")
-            self.kuehl_gitter.addWidget(name, zeile, 0)
-            self.kuehl_gitter.addWidget(ruhiges_mausrad(wahl), zeile, 1)
+            nummer = QtGui.QLabel(f"T{eintrag.nummer}")
+            nummer.setAlignment(QtCore.Qt.AlignCenter)
+            nummer.setMinimumWidth(34)
+            nummer.setStyleSheet(_platz_badge_stil("belegt"))
+            name = QtGui.QLabel(dezimal(bs.text(eintrag)))
+            name.setWordWrap(True)
+            name.setMinimumWidth(0)
+            self.kuehl_gitter.addWidget(nummer, zeile, 0)
+            self.kuehl_gitter.addWidget(name, zeile, 1)
+            self.kuehl_gitter.addWidget(ruhiges_mausrad(wahl), zeile, 2)
             self.kuehlwahlen.append(wahl)
         self.kuehl_titel.setVisible(bool(self.eintraege))
         self.kuehl_bereich.setVisible(bool(self.eintraege))

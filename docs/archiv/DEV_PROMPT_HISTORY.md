@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-09 Bestückung: belegte Plätze farbig hervorgehoben, Karten, schmal genug fürs Aufgabenfenster
+
+- Anlass: Im Aufgabenfenster „Bestückung“ (`gui_bestueckung.py`) gingen belegte Revolverplätze (`P1`, `P2`, `P7`) zwischen neun „– frei –“-Zeilen optisch unter, Job/Maschine und „Kühlung je Werkzeug“ liefen ohne visuelle Trennung ineinander, die breiten Auswahlen schnitten rechts im schmalen Aufgabenfenster den „?“-Knopf ab, und der Knopf „Close“ war englisch.
+- Geändert: Gerundete Abschnittskarten für Job/Maschine (`bsInfoCard`) und „Kühlung je Werkzeug“ (`bsKuehlCard`); farbige Platz-Schilder (`_platz_badge_stil`: belegt blau, aus dem Magazin gelb, frei grau) sowie blaue `T`-Schilder bei der Kühlung; schmale Auswahlen (`AdjustToMinimumContentsLengthWithIcon`, `setMinimumWidth(0)`) damit der „?“-Knopf im Aufgabenfenster nicht mehr abgeschnitten wird; `modifyStandardButtons` beschriftet „Schließen“ in der Sprache des Addons.
+- Akzeptanz: „Bestückung“ an der Beispiel-Drehmaschine öffnen → belegte Plätze `P1`, `P2`, `P7` stechen blau hervor, freie Plätze treten grau zurück, „?“-Knopf und Auswahlen passen ungekürzt ins Aufgabenfenster, oben steht „Schließen“ (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_bestueckung` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, Bilder angesehen.
+
 ## P-2026-12-16-08 Programm schreiben: NC-Syntaxhervorhebung, Kopieren-Knopf, Warnbanner und kein Abschneiden links
 
 - Anlass: Im Fenster „Programm schreiben“ (`gui_programm.py`) drückte der Splitter den linken Einstellungsbereich so eng zusammen, dass „Erklärungen zeigen“ zu „Erk“ und Eingabefelder rechts vom Rollbalken abgeschnitten wurden; die NC-Vorschau war eintöniger Schwarz/Weiß-Text ohne Kopieren-Knopf, der Schließen-Knopf stand auf Englisch („Close“) und Warnungen über der Vorschau standen ungerahmt.
