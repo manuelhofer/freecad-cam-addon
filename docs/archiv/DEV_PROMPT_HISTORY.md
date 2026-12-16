@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-04 CAM-Begleiter: echte Zeitbalken, Status-Symbole und 1-Klick-Aktionsleiste
+
+- Anlass: In der Bearbeitungstabelle des CAM-Begleiters (`gui_cockpit.py`) standen grobe Unicode-Blöcke („▬▬▬▬▬▬▬▬“) als Zeitbalken und monochrome Punkte („●“/„○“) vor dem Namen; Reihenfolge ändern, Pausieren, schnelles Bearbeiten und Entfernen waren nur im Rechtsklick-Menü oder über Kürzel versteckt.
+- Geändert: Eigener `_ZeitBalkenDelegate` in Spalte „Dauer“ (abgerundeter, proportionaler Balken mit rechtsbündiger Zeit – lesbar im hellen, dunklen und markierten Zustand); 12×12-Statussymbole (`_status_symbol`: grüner Punkt = aktiv, grauer Ring = pausiert, gelbes Dreieck = ohne Bahn); 1-Klick-Aktionsleiste (`✎ ▲ ▼ ⏸/▶ ✕`) direkt rechts neben „Was auf dem Teil passiert“ (aktiviert/deaktiviert sich je nach gewählter Zeile); ruhigere Tabelle ohne Gitterlinien mit wechselnden Zeilenfarben und sanft blau getönte Erklärleiste.
+- Akzeptanz: CAM-Begleiter mit Job öffnen → farbige Statuspunkte, gezeichnete Zeitbalken und 1-Klick-Knöpfe über der Tabelle funktionieren und passen sich an die gewählte Zeile an (hell und dunkel, deutsch und englisch).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_cockpit` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-03 CAM-Begleiter: abgehobene Karte, farbige Schritt-Leiste, Status-Banner und Leerzustand
 
 - Anlass: Im CAM-Begleiter (`gui_cockpit.py`) verschmolz die Schritt-Karte ohne Rahmen mit dem Hintergrund, der flache Zweitknopf („Programm schreiben …“) sah wie normaler Text aus, erledigte Schritte in der 4-Schritt-Leiste unterschieden sich optisch kaum von offenen, und ohne Job füllten vier ausgegraute 3D-Schalter den unteren Bereich über einer großen Leere.

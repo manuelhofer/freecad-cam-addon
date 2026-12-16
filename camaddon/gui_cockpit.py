@@ -238,12 +238,128 @@ def _dynamik(job):
     return msp.dynamik_des_jobs(grund if grund is not None else job)
 
 
-def _zeit_balken(minuten, laengste, breite=8):
-    """Ein kleiner Balken neben der Zeit: welche Bearbeitung am längsten dauert, sieht man, ohne
-    die Zahlen zu vergleichen (wie im Fenster „Angelegt“)."""
-    if not minuten or minuten <= 0 or laengste <= 0:
-        return ""
-    return "▬" * max(1, round(min(1.0, minuten / laengste) * breite))
+def _status_symbol(zustand):
+    """Kleines 12×12-Statussymbol für eine Zeile der Bearbeitungstabelle:
+    „aktiv“ (grüner Punkt), „pause“ (grauer Ring), „warnung“ (gelbes Dreieck)."""
+    pix = QtGui.QPixmap(12, 12)
+    pix.fill(QtCore.Qt.transparent)
+    maler = QtGui.QPainter(pix)
+    maler.setRenderHint(QtGui.QPainter.Antialiasing)
+    if zustand == "aktiv":
+        farbe = QtGui.QColor("#22c55e")
+        maler.setPen(QtCore.Qt.NoPen)
+        maler.setBrush(QtGui.QColor(34, 197, 94, 65))
+        maler.drawEllipse(QtCore.QRectF(0.5, 0.5, 11.0, 11.0))
+        maler.setBrush(farbe)
+        maler.drawEllipse(QtCore.QRectF(2.5, 2.5, 7.0, 7.0))
+    elif zustand == "pause":
+        maler.setBrush(QtCore.Qt.NoBrush)
+        maler.setPen(QtGui.QPen(QtGui.QColor(farben.GRAU), 1.6))
+        maler.drawEllipse(QtCore.QRectF(2.2, 2.2, 7.6, 7.6))
+    else:
+        maler.setPen(QtCore.Qt.NoPen)
+        maler.setBrush(QtGui.QColor(farben.GELB))
+        dreieck = QtGui.QPolygonF(
+            [QtCore.QPointF(6.0, 1.2), QtCore.QPointF(11.2, 10.6), QtCore.QPointF(0.8, 10.6)]
+        )
+        maler.drawPolygon(dreieck)
+    maler.end()
+    return QtGui.QIcon(pix)
+
+
+class _ZeitBalkenDelegate(QtGui.QStyledItemDelegate):
+    """Malt die Spalte „Dauer“ mit einem sauberen, abgerundeten Balken (proportional zur längsten
+    aktiven Bearbeitung) und rechtsbündiger Zeit – lesbar im hellen, dunklen und markierten Zustand."""
+
+    BALKEN_BREITE = 46
+    BALKEN_HOEHE = 6
+
+    def paint(self, maler, option, index):
+        opt = QtGui.QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        opt.text = ""
+        stil = opt.widget.style() if opt.widget else QtGui.QApplication.style()
+        stil.drawControl(QtGui.QStyle.CE_ItemViewItem, opt, maler, opt.widget)
+
+        maler.save()
+        maler.setRenderHint(QtGui.QPainter.Antialiasing)
+        markiert = bool(opt.state & QtGui.QStyle.State_Selected)
+        anteil = index.data(QtCore.Qt.UserRole)
+        innen = opt.rect.adjusted(6, 0, -6, 0)
+
+        text_links = innen.left()
+        if isinstance(anteil, float) and anteil > 0.0:
+            y = innen.center().y() - self.BALKEN_HOEHE / 2.0
+            spur = QtCore.QRectF(innen.left(), y, self.BALKEN_BREITE, self.BALKEN_HOEHE)
+            if markiert:
+                spur_farbe = QtGui.QColor(255, 255, 255, 65)
+                balken_farbe = QtGui.QColor(255, 255, 255, 230)
+            elif farben.dunkel():
+                spur_farbe = QtGui.QColor(255, 255, 255, 26)
+                balken_farbe = QtGui.QColor("#60a5fa")
+            else:
+                spur_farbe = QtGui.QColor(0, 0, 0, 22)
+                balken_farbe = QtGui.QColor("#2563eb")
+            maler.setPen(QtCore.Qt.NoPen)
+            maler.setBrush(spur_farbe)
+            maler.drawRoundedRect(spur, 3.0, 3.0)
+            fuell = max(4.0, self.BALKEN_BREITE * min(1.0, anteil))
+            maler.setBrush(balken_farbe)
+            maler.drawRoundedRect(QtCore.QRectF(innen.left(), y, fuell, self.BALKEN_HOEHE), 3.0, 3.0)
+            text_links = innen.left() + self.BALKEN_BREITE + 6
+
+        if markiert:
+            text_farbe = opt.palette.color(QtGui.QPalette.HighlightedText)
+        else:
+            vorder = index.data(QtCore.Qt.ForegroundRole)
+            if isinstance(vorder, QtGui.QBrush):
+                text_farbe = vorder.color()
+            elif isinstance(vorder, QtGui.QColor):
+                text_farbe = vorder
+            else:
+                text_farbe = QtGui.QColor("#f1f5f9" if farben.dunkel() else "#1e293b")
+        maler.setPen(text_farbe)
+        maler.setFont(opt.font)
+        text_rect = QtCore.QRect(text_links, innen.top(), max(0, innen.right() - text_links + 1), innen.height())
+        maler.drawText(text_rect, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight, text)
+        maler.restore()
+
+    def sizeHint(self, option, index):
+        basis = super().sizeHint(option, index)
+        text = str(index.data(QtCore.Qt.DisplayRole) or "")
+        text_b = option.fontMetrics.horizontalAdvance(text)
+        return QtCore.QSize(max(114, self.BALKEN_BREITE + text_b + 20), max(28, basis.height()))
+
+
+def _erklaerung_stil():
+    """Dezente Info-Leiste zur gewählten Bearbeitung mit blauem Rand links."""
+    if farben.dunkel():
+        return (
+            "background-color: rgba(59, 130, 246, 24);"
+            " border-left: 3px solid #60a5fa; border-radius: 3px; padding: 5px 8px;"
+        )
+    return (
+        "background-color: rgba(37, 99, 235, 16);"
+        " border-left: 3px solid #2563eb; border-radius: 3px; padding: 5px 8px;"
+    )
+
+
+def _mini_knopf_stil():
+    """Kompakte Aktionsknöpfe (✎ ▲ ▼ ⏸ ✕) über der Bearbeitungstabelle."""
+    if farben.dunkel():
+        return (
+            "QToolButton { border: 1px solid transparent; border-radius: 4px; padding: 2px; }"
+            "QToolButton:hover:enabled { background-color: rgba(255, 255, 255, 26);"
+            " border-color: rgba(255, 255, 255, 40); }"
+            "QToolButton:disabled { color: rgba(255, 255, 255, 75); }"
+        )
+    return (
+        "QToolButton { border: 1px solid transparent; border-radius: 4px; padding: 2px; }"
+        "QToolButton:hover:enabled { background-color: rgba(0, 0, 0, 16);"
+        " border-color: rgba(0, 0, 0, 34); }"
+        "QToolButton:disabled { color: rgba(0, 0, 0, 75); }"
+    )
 
 
 def _operation_werkzeug(op):
@@ -312,6 +428,11 @@ class CockpitDock(QtGui.QDockWidget):
         self._jobs = []
         self._ops = []
         self._zeilen = []  # je Operation (op, aktiv, Sätze, Schlüssel ihrer Zeit)
+        self._status_symbole = {
+            "aktiv": _status_symbol("aktiv"),
+            "pause": _status_symbol("pause"),
+            "warnung": _status_symbol("warnung"),
+        }
         self._letzter_job = None
         self._zeit_merk = {}  # Schlüssel (_zeit_schluessel) -> Minuten
         self._zeit_offen = []  # [(op, Schlüssel)] – noch zu rechnen, eine je Uhrtakt
@@ -513,8 +634,42 @@ class CockpitDock(QtGui.QDockWidget):
         in_ops.setContentsMargins(0, 0, 0, 0)
         in_ops.setSpacing(6)
 
+        kopf_ops = QtGui.QHBoxLayout()
+        kopf_ops.setContentsMargins(0, 0, 0, 0)
+        kopf_ops.setSpacing(2)
         self._lbl_ops_titel = QtGui.QLabel(f"<b>{tr('cp.schritte.titel')}</b>")
-        in_ops.addWidget(self._lbl_ops_titel)
+        kopf_ops.addWidget(self._lbl_ops_titel, 1)
+
+        def _mini(zeichen, tooltip, aktion):
+            k = QtGui.QToolButton()
+            k.setText(zeichen)
+            k.setToolTip(tooltip)
+            k.setFixedSize(24, 24)
+            k.setStyleSheet(_mini_knopf_stil())
+            k.clicked.connect(aktion)
+            kopf_ops.addWidget(k)
+            return k
+
+        self.knopf_op_bearbeiten = _mini(
+            "✎", tr("vo.bearbeiten"), lambda: self.operation_bearbeiten(self.op_tabelle.currentRow(), voll=False)
+        )
+        self.knopf_op_hoch = _mini(
+            "▲", tr("cp.aktion.hoch.tooltip"), lambda: self.operation_verschieben(-1)
+        )
+        self.knopf_op_runter = _mini(
+            "▼", tr("cp.aktion.runter.tooltip"), lambda: self.operation_verschieben(1)
+        )
+        self.knopf_op_aktiv = _mini(
+            "⏸",
+            tr("cp.aktion.deaktivieren"),
+            lambda: self.operation_aktiv_umschalten(self.op_tabelle.currentRow()),
+        )
+        self.knopf_op_entfernen = _mini(
+            "✕",
+            tr("cp.aktion.entfernen"),
+            lambda: self.operation_entfernen(self.op_tabelle.currentRow()),
+        )
+        in_ops.addLayout(kopf_ops)
 
         self.op_tabelle = QtGui.QTableWidget(0, 3)
         self.op_tabelle.setHorizontalHeaderLabels(
@@ -523,14 +678,20 @@ class CockpitDock(QtGui.QDockWidget):
         self.op_tabelle.setSelectionBehavior(QtGui.QAbstractItemView.SelectRows)
         self.op_tabelle.setSelectionMode(QtGui.QAbstractItemView.SingleSelection)
         self.op_tabelle.setEditTriggers(QtGui.QAbstractItemView.NoEditTriggers)
+        self.op_tabelle.setAlternatingRowColors(True)
+        self.op_tabelle.setShowGrid(False)
+        self.op_tabelle.setIconSize(QtCore.QSize(12, 12))
         self.op_tabelle.verticalHeader().hide()
+        self.op_tabelle.verticalHeader().setDefaultSectionSize(28)
         kopfzeile = self.op_tabelle.horizontalHeader()
         kopfzeile.setSectionResizeMode(0, QtGui.QHeaderView.Stretch)
         kopfzeile.setSectionResizeMode(1, QtGui.QHeaderView.ResizeToContents)
         kopfzeile.setSectionResizeMode(2, QtGui.QHeaderView.ResizeToContents)
+        self.op_tabelle.setItemDelegateForColumn(2, _ZeitBalkenDelegate(self.op_tabelle))
         self.op_tabelle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
         self.op_tabelle.setMinimumWidth(0)
         self.op_tabelle.cellClicked.connect(lambda zeile, _s: self._op_auswaehlen(zeile))
+        self.op_tabelle.itemSelectionChanged.connect(self._erklaerung_aktualisieren)
         self.op_tabelle.cellDoubleClicked.connect(
             lambda zeile, _s: self.operation_bearbeiten(zeile)
         )
@@ -553,9 +714,7 @@ class CockpitDock(QtGui.QDockWidget):
 
         self.lbl_op_erklaerung = QtGui.QLabel()
         self.lbl_op_erklaerung.setWordWrap(True)
-        self.lbl_op_erklaerung.setStyleSheet(
-            "border-left: 3px solid #2b7de9; padding: 2px 0 2px 8px;"
-        )
+        self.lbl_op_erklaerung.setStyleSheet(_erklaerung_stil())
         in_ops.addWidget(self.lbl_op_erklaerung)
 
         # In einer eigenen Zeile: neben der Überschrift machte der Haken das Panel 560 Pixel
@@ -788,9 +947,10 @@ class CockpitDock(QtGui.QDockWidget):
                 self._leere_ops += 1
             if saetze and schluessel not in self._zeit_merk:
                 self._zeit_offen.append((op, schluessel, dynamik))
-            zeichen = "○ " if not aktiv else ("● " if saetze else "⚠ ")
+            zustand = "pause" if not aktiv else ("aktiv" if saetze else "warnung")
+            op_zelle = QtGui.QTableWidgetItem(self._status_symbole[zustand], op.Label)
             zellen = (
-                QtGui.QTableWidgetItem(f"{zeichen}{op.Label}"),
+                op_zelle,
                 QtGui.QTableWidgetItem(_operation_werkzeug(op)),
                 QtGui.QTableWidgetItem(""),
             )
@@ -918,6 +1078,7 @@ class CockpitDock(QtGui.QDockWidget):
             if zelle is None:
                 continue
             zelle.setToolTip("")
+            zelle.setData(QtCore.Qt.UserRole, None)
             if dauer is None:
                 zelle.setText("…")
                 self._zeit_fehlt = self._zeit_fehlt or aktiv
@@ -930,10 +1091,12 @@ class CockpitDock(QtGui.QDockWidget):
                 zelle.setToolTip(tr("cp.zeit.unbekannt"))
                 self._zeit_fehlt = self._zeit_fehlt or aktiv
             else:
-                balken = _zeit_balken(dauer, laengste) if aktiv else ""
-                zelle.setText(f"{balken} {_minuten_text(dauer)}".strip())
+                if aktiv and laengste > 0:
+                    zelle.setData(QtCore.Qt.UserRole, min(1.0, dauer / laengste))
+                zelle.setText(_minuten_text(dauer))
                 if aktiv:
                     self._gesamt_min += dauer
+        self.op_tabelle.resizeColumnToContents(2)
         titel = f"<b>{tr('cp.schritte.titel')}</b>"
         if self._gesamt_min > 0:
             titel += f" · {self._zeit_summe_text()}"
@@ -1137,6 +1300,18 @@ class CockpitDock(QtGui.QDockWidget):
             )
         self.knopf_schritt_zurueck.setEnabled(anzahl > 1 and zeile > 0)
         self.knopf_schritt_weiter.setEnabled(anzahl > 0 and zeile < anzahl - 1)
+        self.knopf_op_bearbeiten.setEnabled(gewaehlt)
+        self.knopf_op_hoch.setEnabled(gewaehlt and zeile > 0)
+        self.knopf_op_runter.setEnabled(gewaehlt and zeile < anzahl - 1)
+        self.knopf_op_entfernen.setEnabled(gewaehlt)
+        hat_aktiv = gewaehlt and hasattr(self._ops[zeile], "Active")
+        self.knopf_op_aktiv.setEnabled(hat_aktiv)
+        if hat_aktiv and not bool(self._ops[zeile].Active):
+            self.knopf_op_aktiv.setText("▶")
+            self.knopf_op_aktiv.setToolTip(tr("cp.aktion.aktivieren"))
+        else:
+            self.knopf_op_aktiv.setText("⏸")
+            self.knopf_op_aktiv.setToolTip(tr("cp.aktion.deaktivieren"))
 
     def schritt_durchgehen(self, richtung):
         """Springt zur vorigen (-1) oder nächsten (+1) Bearbeitung und zeigt sie im Teil."""

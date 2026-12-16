@@ -15,7 +15,7 @@ import tempfile
 import FreeCAD
 import FreeCADGui as Gui
 import Part
-from PySide import QtGui
+from PySide import QtCore, QtGui
 
 LEISTE_BETA = "CAM-Addon Beta"
 
@@ -148,6 +148,12 @@ def schritte(h):
         f"Zeit im Begleiter {dock._gesamt_min} min, im Einrichtblatt {soll} min",
     )
     h.pruefe("min" in dock.op_tabelle.item(0, 2).text(), "keine Zeit in der Zeile")
+    h.pruefe(
+        isinstance(dock.op_tabelle.item(0, 2).data(QtCore.Qt.UserRole), float)
+        and dock.op_tabelle.item(0, 2).data(QtCore.Qt.UserRole) > 0,
+        "Zeitbalken-Anteil fehlt",
+    )
+    h.pruefe(not dock.op_tabelle.item(0, 0).icon().isNull(), "Statussymbol fehlt")
 
     # Große Bahnen (ab MINUTEN_IM_NEBENRECHNER_AB Sätzen) rechnet ein Nebenrechner. Hier mit einem
     # nachgestellten Pool (kein zweites FreeCAD im Szenario): Solange er rechnet, steht „…“ in
@@ -281,7 +287,14 @@ def schritte(h):
     dock.operation_aktiv_umschalten(1)
     yield 400
     h.pruefe(not op2.Active, "Pausieren wirkt nicht")
-    h.pruefe(dock.op_tabelle.item(1, 0).text().startswith("○"), "pausierte Zeile ohne Zeichen")
+    h.pruefe(
+        dock.op_tabelle.item(1, 0).font().italic() and not dock.op_tabelle.item(1, 0).icon().isNull(),
+        "pausierte Zeile ohne Kursivschrift oder Statussymbol",
+    )
+    dock.op_tabelle.selectRow(1)
+    yield 150
+    h.pruefe(dock.knopf_op_aktiv.text() == "▶", f"Aktiv-Knopf pausiert: {dock.knopf_op_aktiv.text()!r}")
+    h.pruefe(dock.knopf_op_hoch.isEnabled() and not dock.knopf_op_runter.isEnabled(), "Hoch/Runter-Knöpfe")
     doc.undo()
     doc.recompute()
     yield 400
