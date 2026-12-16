@@ -29,10 +29,12 @@ from .gui_teile import (
     GRAU,
     fenster_merken,
     hinweiszeile,
+    karte_stil,
     knopf,
     knopfleiste_beschriften,
     kurze_liste,
     mit_einheit,
+    primaer_knopf_stil,
     ruhiges_mausrad,
 )
 from .gui_werkstoffe import WerkstoffDialog
@@ -1523,11 +1525,18 @@ class KisteDialog(QtGui.QDialog):
     def __init__(self, eltern=None):
         super().__init__(eltern)
         self.setWindowTitle(tr("wv.kiste.titel"))
-        self.resize(720, 600)
+        self.resize(760, 620)
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(8)
+        info_karte = QtGui.QFrame()
+        info_karte.setObjectName("wkInfoCard")
+        info_karte.setStyleSheet(karte_stil("wkInfoCard"))
+        info_aufbau = QtGui.QVBoxLayout(info_karte)
+        info_aufbau.setContentsMargins(12, 9, 12, 9)
         erklaerung = einleitung(tr("wv.kiste.erklaerung"))
         erklaerung.setWordWrap(True)
-        aufbau.addWidget(erklaerung)
+        info_aufbau.addWidget(erklaerung)
+        aufbau.addWidget(info_karte)
         # Noch keine Kataloge der Hersteller (eigener Download): der Satz und der Knopf zum Laden.
         from . import gui_kataloge
 
@@ -1536,14 +1545,28 @@ class KisteDialog(QtGui.QDialog):
             aufbau.addWidget(self.kataloge_zeile)
         # Suchen über Hersteller, Marke und Reihe (mit den Katalogen der Hersteller sind es
         # Hunderte Reihen, W-042).
+        such_zeile = QtGui.QHBoxLayout()
         self.suche = QtGui.QLineEdit()
         self.suche.setPlaceholderText(tr("wv.kiste.suche"))
         self.suche.setClearButtonEnabled(True)
         self.suche.textChanged.connect(self.filtern)
-        aufbau.addWidget(self.suche)
+        such_zeile.addWidget(self.suche, 1)
+        kompakt = "QPushButton { min-width: 0px; padding: 4px 10px; }"
+        self.knopf_alle = knopf(
+            tr("wv.kiste.alle"), tr("wv.kiste.alle.tooltip"), lambda: self.alle_setzen(True)
+        )
+        self.knopf_alle.setStyleSheet(kompakt)
+        self.knopf_keine = knopf(
+            tr("wv.kiste.keine"), tr("wv.kiste.keine.tooltip"), lambda: self.alle_setzen(False)
+        )
+        self.knopf_keine.setStyleSheet(kompakt)
+        such_zeile.addWidget(self.knopf_alle)
+        such_zeile.addWidget(self.knopf_keine)
+        aufbau.addLayout(such_zeile)
         self.baum = QtGui.QTreeWidget()
         self.baum.setHeaderHidden(True)
         self.baum.setIndentation(16)
+        self.baum.setAlternatingRowColors(True)
         self.baum.itemExpanded.connect(self._groessen_fuellen)
         self._reihen = []  # die Zeilen der Reihen, in der Reihenfolge der Anzeige
         self._nach_kennung = {}  # Kennung → Reihe
@@ -1551,12 +1574,6 @@ class KisteDialog(QtGui.QDialog):
         self.fuellen()
         aufbau.addWidget(self.baum, 1)
         unten = QtGui.QHBoxLayout()
-        self.knopf_alle = knopf(
-            tr("wv.kiste.alle"), tr("wv.kiste.alle.tooltip"), lambda: self.alle_setzen(True)
-        )
-        self.knopf_keine = knopf(
-            tr("wv.kiste.keine"), tr("wv.kiste.keine.tooltip"), lambda: self.alle_setzen(False)
-        )
         # Eigene Dateien im Format docs/werkzeugkiste_json.md (T-007): einlesen mit Prüfung und
         # Dubletten-Vergleich, und die Vorlage dafür.
         self.knopf_einlesen = knopf(
@@ -1565,12 +1582,16 @@ class KisteDialog(QtGui.QDialog):
         self.knopf_vorlage = knopf(
             tr("wv.kiste.vorlage"), tr("wv.kiste.vorlage.tooltip"), self.vorlage
         )
-        for k in (self.knopf_alle, self.knopf_keine, self.knopf_einlesen, self.knopf_vorlage):
+        for k in (self.knopf_einlesen, self.knopf_vorlage):
+            k.setStyleSheet(kompakt)
             unten.addWidget(k)
         unten.addStretch()
-        knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
+        knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
+        )
         self.knopf_hinzufuegen = knoepfe.button(QtGui.QDialogButtonBox.Ok)
         self.knopf_hinzufuegen.setText(tr("wv.kiste.hinzufuegen"))
+        self.knopf_hinzufuegen.setStyleSheet(primaer_knopf_stil())
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         unten.addWidget(knoepfe)

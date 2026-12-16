@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-14 Hersteller-Kataloge (Werkzeuge, Halter, Spannmittel): Infokarte, Suchleiste, Zeilenfarben, Primärknopf und Abbrechen
+
+- Anlass: In den Hersteller-Katalogen (`gui_katalog.py` für Halter und Spannmittel, `KisteDialog` in `gui_werkzeuge.py` für Werkzeuge) standen unten bis zu sechs Knöpfe gedrängt in einer Zeile, der Abbrechen-Knopf war englisch („Cancel“), der Hauptknopf („Hinzufügen“ / „Übernehmen“) hob sich nicht ab und lange Katalogbäume hatten keine wechselnden Zeilenfarben.
+- Geändert: Gemeinsamer Helfer `karte_stil()` in `gui_teile.py`; gerundete Infokarte über dem Suchfeld in `KatalogDialog` (`ktInfoCard`) und `KisteDialog` (`wkInfoCard`); „Alle anhaken“ / „Alle abhaken“ bzw. „Keine anhaken“ kompakt neben dem Suchfeld, sodass die untere Aktionszeile ruhig bleibt; wechselnde Zeilenfarben in den Katalogbäumen; lokalisierte Knopfleisten (`knopfleiste_beschriften` → „Abbrechen“) und blauer Primärknopf für „Hinzufügen“ / „Übernehmen“.
+- Akzeptanz: Hersteller-Katalog für Werkzeuge, Halter oder Spannmittel öffnen → Infokarte oben, kompakte Such-/Auswahlleiste, ruhiger Baum mit wechselnden Zeilenfarben, unten blauer Hauptknopf und „Abbrechen“ (hell und dunkel).
+- Geprüft im Wochen-Build vom 16.12.: `szenario_werkzeugkiste` und `szenario_spannmittel` im hellen und dunklen Theme (`FreeCAD Dark`) – grün, alle Bilder angesehen.
+
 ## P-2026-12-16-13 Einrichtblatt: echte Papier-Vorschau im dunklen Theme, weiße Halterbilder und klare Druck-Typografie
 
 - Anlass: Im dunklen Theme (`FreeCAD Dark`) erbte die Vorschau des Einrichtblatts (`gui_einrichtblatt.py`) weiße Schrift auf hellgrauen Tabellenköpfen (`#e8e8e8`), und `HalterBild` zeichnete im dunklen Theme einen dunklen Kasten auf das weiße Blatt; die HTML-Tabellen wirkten eng und grau.

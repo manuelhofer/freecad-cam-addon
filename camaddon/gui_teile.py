@@ -89,6 +89,19 @@ def primaer_knopf_stil():
     )
 
 
+def karte_stil(objektname):
+    """Ruhige, gerundete Abschnittskarte (helles und dunkles Theme)."""
+    if farben.dunkel():
+        return (
+            f"QFrame#{objektname} {{ background: #2b3038; border: 1px solid #3f4754;"
+            " border-radius: 6px; }"
+        )
+    return (
+        f"QFrame#{objektname} {{ background: #f8fafc; border: 1px solid #dbe2ea;"
+        " border-radius: 6px; }"
+    )
+
+
 def mit_einheit(feld, einheit):
     """Feld mit der Einheit rechts daneben; `zeile.einheit` ist die Beschriftung der Einheit
     (für den Wechsel zwischen mm und inch)."""

@@ -6,7 +6,7 @@ Suche über Hersteller, Reihe und Größe. Der Tooltip einer Reihe sagt, woher d
 
 from PySide import QtCore, QtGui
 
-from .gui_teile import knopf
+from .gui_teile import karte_stil, knopf, knopfleiste_beschriften, primaer_knopf_stil
 from .sprache import tr
 
 
@@ -30,9 +30,16 @@ class KatalogDialog(QtGui.QDialog):
         self._groesse_text = groesse_text
         self._reihen = []
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(8)
+        info_karte = QtGui.QFrame()
+        info_karte.setObjectName("ktInfoCard")
+        info_karte.setStyleSheet(karte_stil("ktInfoCard"))
+        info_aufbau = QtGui.QVBoxLayout(info_karte)
+        info_aufbau.setContentsMargins(12, 9, 12, 9)
         text = QtGui.QLabel(erklaerung)
         text.setWordWrap(True)
-        aufbau.addWidget(text)
+        info_aufbau.addWidget(text)
+        aufbau.addWidget(info_karte)
         # Noch keine Kataloge (eigener Download): der Satz und der Knopf zum Laden.
         from . import gui_kataloge
 
@@ -44,22 +51,29 @@ class KatalogDialog(QtGui.QDialog):
         self.kataloge_zeile = gui_kataloge.zeile(self, nach_dem_laden)
         if self.kataloge_zeile is not None:
             aufbau.addWidget(self.kataloge_zeile)
+        such_zeile = QtGui.QHBoxLayout()
         self.suche = QtGui.QLineEdit()
         self.suche.setPlaceholderText(tr("kt.suche.platzhalter"))
         self.suche.setClearButtonEnabled(True)
         self.suche.textChanged.connect(lambda _text: self.fuellen())
-        aufbau.addWidget(self.suche)
+        such_zeile.addWidget(self.suche, 1)
+        self.knopf_keine = knopf(tr("kt.keine"), tr("kt.keine.tooltip"), self.keine)
+        self.knopf_keine.setStyleSheet("QPushButton { min-width: 0px; padding: 4px 10px; }")
+        such_zeile.addWidget(self.knopf_keine)
+        aufbau.addLayout(such_zeile)
         self.baum = QtGui.QTreeWidget()
         self.baum.setHeaderHidden(True)
         self.baum.setIndentation(16)
+        self.baum.setAlternatingRowColors(True)
         aufbau.addWidget(self.baum, 1)
         unten = QtGui.QHBoxLayout()
-        self.knopf_keine = knopf(tr("kt.keine"), tr("kt.keine.tooltip"), self.keine)
-        unten.addWidget(self.knopf_keine)
         unten.addStretch()
-        knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
+        knoepfe = knopfleiste_beschriften(
+            QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
+        )
         self.knopf_uebernehmen = knoepfe.button(QtGui.QDialogButtonBox.Ok)
         self.knopf_uebernehmen.setText(tr("kt.uebernehmen"))
+        self.knopf_uebernehmen.setStyleSheet(primaer_knopf_stil())
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         unten.addWidget(knoepfe)
