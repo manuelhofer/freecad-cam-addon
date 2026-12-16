@@ -46,14 +46,14 @@ from .gui_bearbeitung import (
     _klappknopf,
     mit_flaechen,
 )
-from .gui_teile import knopf, knopfleiste_beschriften, primaer_knopf_stil
+from .gui_teile import karte_stil, knopf, knopfleiste_beschriften, primaer_knopf_stil
 from .gui_zahlen import Zahlenpruefer, dezimal, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
 _KURZER_WEG = {
     "an": False
 }  # „Alles vorschlagen“ geklickt: die Ebenen der Kette zeigen die Übersicht
-WARUM_FARBE = "color: #d08000;"  # der Satz, warum „Weiter“ noch nicht geht
+WARUM_FARBE = f"color: {farben.GELB};"  # der Satz, warum „Weiter“ noch nicht geht
 BETONT_MS = 1800  # so lange bleibt der Rahmen um das, was fehlt (_warum_betonen)
 BETA_AN = "BetaZeigen"  # Parameter: die Beta-Befehle in Menü und Werkzeugleiste
 SCHRUPPEN, LOECHER, SCHLICHTEN, KANTEN = 0, 1, 2, 3
@@ -1501,12 +1501,12 @@ class BetaPanel(BearbeitungPanel):
                 for kennung, (titel, satz) in nicht_dabei.items()
             )
             teile.append(
-                f"<span style='color: #c03030;'>{html.escape(tr('beta.uebersicht.nicht_dabei'))}"
+                f"<span style='color: {farben.ROT};'>{html.escape(tr('beta.uebersicht.nicht_dabei'))}"
                 f"</span><br>{nicht}"
             )
         if achtung:
             teile.append(
-                f"<span style='color: #c03030;'>{html.escape(tr('beta.uebersicht.achtung'))}"
+                f"<span style='color: {farben.ROT};'>{html.escape(tr('beta.uebersicht.achtung'))}"
                 f"<br>{'<br>'.join(achtung)}</span>"
             )
         # Die ganzen Sätze unter „Nicht dabei“ (dort steht nur der Grund und was ihn behebt).
@@ -1922,7 +1922,7 @@ class BetaPanel(BearbeitungPanel):
         if not getattr(self, "_beta_stile", None):  # nicht noch einmal über den Rahmen von eben
             self._beta_stile = [(w, w.styleSheet()) for w in self._warum_ziele()]
             for w, stil in self._beta_stile:
-                w.setStyleSheet(stil + " border: 2px solid #d08000;")
+                w.setStyleSheet(stil + f" border: 2px solid {farben.GELB};")
         self._beta_betont = getattr(self, "_beta_betont", 0) + 1
         nummer = self._beta_betont
 
@@ -2794,9 +2794,17 @@ class WeiterFrage(QtGui.QDialog):
         self.setWindowTitle(tr("befehl.beta.weiter.titel"))
         self.setMinimumWidth(460)  # sonst schneiden die umbrochenen Sätze unten ab
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(10)
         text = QtGui.QLabel(tr("beta.weiter.frage"))
         text.setWordWrap(True)
+        text.setStyleSheet("font-weight: bold;")
         aufbau.addWidget(text)
+        schritt_karte = QtGui.QFrame()
+        schritt_karte.setObjectName("bfWeiterSchrittCard")
+        schritt_karte.setStyleSheet(karte_stil("bfWeiterSchrittCard"))
+        schritt_aufbau = QtGui.QVBoxLayout(schritt_karte)
+        schritt_aufbau.setContentsMargins(12, 10, 12, 10)
+        schritt_aufbau.setSpacing(6)
         zuletzt = int(getattr(job, EIGENSCHAFT_ABSCHNITT, -1))
         loecher = _hat_loecher(job)
         vorwahl = naechster_abschnitt(job)
@@ -2819,8 +2827,15 @@ class WeiterFrage(QtGui.QDialog):
             if a == LOECHER and not loecher:
                 knopf_.setEnabled(False)
                 knopf_.setText(tr("beta.weiter.keine_loecher"))
-            aufbau.addWidget(knopf_)
+            schritt_aufbau.addWidget(knopf_)
             self.wahl[a] = knopf_
+        aufbau.addWidget(schritt_karte)
+        option_karte = QtGui.QFrame()
+        option_karte.setObjectName("bfWeiterOptionCard")
+        option_karte.setStyleSheet(karte_stil("bfWeiterOptionCard"))
+        option_aufbau = QtGui.QVBoxLayout(option_karte)
+        option_aufbau.setContentsMargins(12, 10, 12, 10)
+        option_aufbau.setSpacing(6)
         # Das Aufmaß dieses Gangs (Manuel, 2026-10-31: „3 mm aufmass beim schruppen … schlichten auf
         # 2mm … nochmal … auf 1 mm“): vorgeschlagen AUFMASS_STUFE weniger als beim Gang davor.
         zeile = QtGui.QHBoxLayout()
@@ -2836,7 +2851,7 @@ class WeiterFrage(QtGui.QDialog):
         self.aufmass_einheit = QtGui.QLabel(einheiten.einheit(einheiten.LAENGE))
         zeile.addWidget(self.aufmass_einheit)
         zeile.addStretch()
-        aufbau.addLayout(zeile)
+        option_aufbau.addLayout(zeile)
         # Der Satz dazu steht im Tooltip der Zeile (wenig Text im Fenster – mit den Haken darunter
         # überlagerte er sie): „Für mehrere Gänge … je Gang „Weiter bearbeiten““.
         self.aufmass_beschriftung.setToolTip(tr("beta.weiter.aufmass"))
@@ -2853,13 +2868,13 @@ class WeiterFrage(QtGui.QDialog):
         self.zwei = QtGui.QCheckBox(tr("beta.weiter.zwei"))
         self.zwei.setToolTip(tr("beta.weiter.zwei.tooltip"))
         self.zwei.setChecked(0.0 < self._davor_hier() <= ZWEI_AB + 1e-9)
-        aufbau.addWidget(self.zwei)
+        option_aufbau.addWidget(self.zwei)
         self.zwei_text = _grau()
         self.zwei_text.setContentsMargins(22, 0, 0, 0)
-        aufbau.addWidget(self.zwei_text)
+        option_aufbau.addWidget(self.zwei_text)
         self.leerfahrt = QtGui.QCheckBox(tr("beta.weiter.leerfahrt"))
         self.leerfahrt.setToolTip(tr("beta.weiter.leerfahrt.tooltip"))
-        aufbau.addWidget(self.leerfahrt)
+        option_aufbau.addWidget(self.leerfahrt)
         self.zwei.toggled.connect(self._zwei_umgeschaltet)
         self.aufmass.textChanged.connect(self._aufmass_zeigen)
         for knopf_ in self.wahl.values():
@@ -2868,8 +2883,9 @@ class WeiterFrage(QtGui.QDialog):
         self.messstopp = QtGui.QCheckBox(tr("beta.weiter.messstopp"))
         self.messstopp.setToolTip(tr("beta.weiter.messstopp.tooltip"))
         self.messstopp.setChecked(bool(list(job.Operations.Group)))
-        aufbau.addWidget(self.messstopp)
-        self._messen_bauen(aufbau, job)
+        option_aufbau.addWidget(self.messstopp)
+        self._messen_bauen(option_aufbau, job)
+        aufbau.addWidget(option_karte)
         # Noch einmal, jetzt mit dem Messstopp: Mit zwei Schnitten steht er zwischen ihnen – bis
         # 0.379 hieß er „davor“, bis man den Schritt wechselte.
         self._aufmass_zeigen()
@@ -3553,12 +3569,21 @@ class FertigFenster(QtGui.QDialog):
         self.setWindowTitle(tr("beta.fertig.titel"))
         self.setMinimumWidth(480)
         aufbau = QtGui.QVBoxLayout(self)
+        aufbau.setSpacing(10)
+        karte = QtGui.QFrame()
+        karte.setObjectName("bfFertigCard")
+        karte.setStyleSheet(karte_stil("bfFertigCard"))
+        karte_aufbau = QtGui.QVBoxLayout(karte)
+        karte_aufbau.setContentsMargins(12, 10, 12, 10)
+        karte_aufbau.setSpacing(8)
         kopf = QtGui.QLabel(tr("beta.fertig.kopf", job=job.Label, n=len(neu)))
         kopf.setWordWrap(True)
-        aufbau.addWidget(kopf)
+        kopf.setStyleSheet("font-weight: bold;")
+        karte_aufbau.addWidget(kopf)
         self.liste = QtGui.QTreeWidget()
         self.liste.setRootIsDecorated(False)
         self.liste.setAlternatingRowColors(True)
+        self.liste.setUniformRowHeights(True)
         # Zwischen Name und Zeit ein Balken: Was am längsten dauert, sieht man (wie in der Übersicht).
         self.liste.setHeaderLabels([tr("beta.fertig.operation"), "", tr("beta.fertig.zeit")])
         self._zeilen = []
@@ -3587,9 +3612,9 @@ class FertigFenster(QtGui.QDialog):
             + 2 * self.liste.frameWidth()
             + 2
         )
-        aufbau.addWidget(self.liste)
+        karte_aufbau.addWidget(self.liste)
         self.summe = _grau(tr("ba.frage.rechnet"))
-        aufbau.addWidget(self.summe)
+        karte_aufbau.addWidget(self.summe)
         # Was der Kopf des Programms als „ACHTUNG – knapp“ schriebe, steht schon hier, bevor
         # jemand das Programm schreibt – und zwar gezeigt: die Zeilen der Operationen rot, je
         # Werkzeug ein Satz mit dem Knopf, der es behebt („T3 auf 35 mm ausspannen“).
@@ -3597,7 +3622,8 @@ class FertigFenster(QtGui.QDialog):
         self.warnung.hide()
         self.knapp_box = QtGui.QWidget()
         QtGui.QVBoxLayout(self.knapp_box).setContentsMargins(0, 0, 0, 0)
-        aufbau.addWidget(self.knapp_box)
+        karte_aufbau.addWidget(self.knapp_box)
+        aufbau.addWidget(karte)
         self.knapp_knoepfe = []
         self._knapp_zeigen()
         zeile = QtGui.QHBoxLayout()

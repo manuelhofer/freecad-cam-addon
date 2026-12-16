@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-16-31 Bearbeitungs-Assistent (Beta): Dark-Theme-Warnfarben und Karten für Weiter bearbeiten & Angelegt
+
+- Anlass: Im Bearbeitungs-Assistenten (`camaddon/gui_bearbeitung_beta.py`) nutzten der Hinweis und Rahmen für fehlende Angaben (`WARUM_FARBE`) starres `#d08000` und Warnungen in der Übersicht („Nicht dabei“, „Achtung“) starres `#c03030` (im dunklen Theme sehr dunkel); die beiden Dialoge „Weiter bearbeiten“ (`WeiterFrage`) und „Angelegt“ (`FertigFenster`) stapelten Auswahl, Optionen und Ergebnisliste ungerahmt im Fenster.
+- Geändert: In `camaddon/gui_bearbeitung_beta.py` `WARUM_FARBE` und Hervorhebungsrahmen auf `farben.GELB` sowie die Übersichts-Warnungen auf `farben.ROT` umgestellt; in `WeiterFrage` fette Überschrift und zwei gerundete Karten (`bfWeiterSchrittCard` für die Schrittwahl, `bfWeiterOptionCard` für Aufmaß, zwei Schnitte, Leerfahrt und Messstopp); in `FertigFenster` gerundete Ergebnis-Karte (`bfFertigCard`) um fetten Kopftext, einheitlich hohe Operationsliste (`setUniformRowHeights(True)`), Gesamtzeit und Ausspann-Hinweise.
+- Akzeptanz: Bearbeitungs-Assistent, „Weiter bearbeiten“ und „Angelegt“ im hellen und dunklen Theme durchlaufen → gut lesbare Warn- und Hinweisfarben sowie sauber gegliederte Karten in beiden Themes.
+- Geprüft im Wochen-Build vom 16.12.: `szenario_beta_schritte` (hell & `FreeCAD Dark`) und `szenario_schritte_alles` (hell & `FreeCAD Dark`) – alle grün, alle Bilder angesehen.
+
 ## P-2026-12-16-30 Operation-Panel & globaler Dark-Theme-Kontrast: blauer OK-Knopf und kein starres GRAU.name() mehr
 
 - Anlass: Im kompakten Operation-Panel (`camaddon/gui_operation_panel.py`) war der Hauptknopf „OK“ im Aufgabenbereich nicht blau hervorgehoben; zudem nutzten acht weitere Oberflächen-Module (`gui_abfahren.py`, `gui_kollision.py`, `gui_reichweite.py`, `gui_bestueckung.py`, `gui_maschine.py`, `gui_neue_maschine.py`, `gui_verfahren.py`) noch das beim Import fixierte `GRAU.name()` statt des Theme-dynamischen `farben.GRAU`, und die Befundliste in `gui_kollision.py` hatte noch keine wechselnden Zeilenfarben.
