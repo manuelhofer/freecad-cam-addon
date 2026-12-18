@@ -123,7 +123,7 @@ pub const MAX_STEPS: u64 = 50_000_000;
 /// the number of points of the cleared area plus 64. This is the limit at a keep-tool-down
 /// ratio of up to 3; above, it grows with the ratio as the original's time limit does.
 /// Chosen so that the search ends about where the original's limit of half a second of CPU
-/// time ends it: measured on recorded jobs (2026-12-19, Ryzen with 24 threads), the
+/// time ends it: measured on recorded jobs (2026-12-19, 12 cores / 24 threads), the
 /// original's way of testing takes 70 to 160 ns per unit, so half a second is 3 to 7
 /// million units. No recorded job comes near it (the largest search: 1.2 million).
 pub const LINK_WORK_LIMIT: u64 = 5_000_000;
