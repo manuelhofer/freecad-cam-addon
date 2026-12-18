@@ -19,3 +19,40 @@ P-2026-12-01-05).
 
 Frage 2 vom 01.12. (Programmcode auf Englisch) hat Manuel am 13.12. beantwortet: Neues englisch,
 Bestehendes beim Umbau; die Oberfläche bleibt zweisprachig (Arbeitsregeln, Abschnitt 7).
+
+## Offen seit 2026-12-19
+
+1. **Darf „Kontur“ im 3D-Schruppen ohne Vorgabe gewinnen, wenn sie schneller ist?**
+   Bild: [frage_kontur_gegen_raeumen.png](bilder/frage_kontur_gegen_raeumen.png) – „testteil
+   schräge“, Schaftfräser D10, Aufmaß 0,3 mm.
+
+   | | Kontur (Neon) | Räumen (heutige Automatik) |
+   |---|---|---|
+   | Laufzeit | 3,2 min | 5,2 min |
+   | Läufe (Anfahren/Abheben) | 1 | 105 |
+   | abgetragen | 14,4 cm³ | 18,4 cm³ |
+   | Höhenlagen | 3 volle Lagen, keine Zwischenlagen | 20 Zwischenlagen entlang der Schräge |
+   | längste Last am Stück | 53 mm | 13 mm |
+   | Einschnitt ins Teil | 0 | 0 |
+
+   Kontur fährt je Lage Ringe von außen nach innen in einem Zug – ruhig, kaum Eilgang, volle
+   Schneide. Sie lässt aber an der Schräge gröbere Stufen stehen (4 cm³ mehr Rest fürs
+   Schlichten) und hält die Last länger am Stück. Seit P-2026-12-18-01 rechnet sie nur, wenn man
+   sie im Fenster wählt.
+   *Warum nur Manuel:* Standardwahl einer Strategie (Regel: nie allein ändern, erst Bild +
+   Zahlen). Ob 2 min weniger die gröberen Stufen wert sind, ist eine Werkstattfrage.
+   *Was die Antwort ändert:* Ja → Kontur tritt in der Automatik wieder an und gewinnt, wenn sie
+   schneller ist (wie in Neons Fassung). Nein → bleibt Wahl im Fenster. Dazwischen denkbar: nur,
+   wenn danach ohnehin ein Restschruppen oder Vorschlichten folgt.
+
+2. **Soll der Rust-Adaptiv-Kern fest der Standard im Räumen bleiben?**
+   Er rechnet an 19 aufgezeichneten Aufrufen und zwei Prüffällen Ecke für Ecke dieselbe Bahn wie
+   FreeCADs Kern, gut doppelt so schnell (7,2 s statt 15,9 s reine Rechenzeit), und gibt für
+   dieselbe Eingabe immer dieselbe Bahn (FreeCADs Kern streut). Seit P-2026-12-19-03 nimmt das
+   Räumen ihn, sobald der beiliegende Kern ihn kennt; FreeCADs Kern bleibt Rückfall.
+   *Warum nur Manuel:* An deinen eigenen Teilen im Fenster hat ihn noch niemand gesehen; Windows
+   ist nur übersetzt, nicht gelaufen.
+   *Was die Antwort ändert:* Fällt dir an einer Räumbahn etwas auf → mit der Umgebungsvariable
+   `CAMADDON_ADAPTIV=freecad` rechnet wieder FreeCADs Kern, und ich baue daraus einen Haken in
+   den Einstellungen. Fällt nichts auf → bleibt so.
+
