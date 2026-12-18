@@ -7,6 +7,7 @@
 //! * a panic inside the library never crosses into the caller: it becomes
 //!   `CAM_KERNEL_INTERNAL`
 
+use crate::adaptive::{self, AdaptiveJob, OperationType};
 use crate::arcfit::{self, ArcFitJob};
 use crate::bar_stock::{self, BarStockJob};
 use crate::capsules::{self, CapsulesJob};
@@ -1696,6 +1697,123 @@ pub unsafe extern "C" fn cam_kernel_segment_distance(
                 for (slot, answer) in out.chunks_exact_mut(row).zip(&answers) {
                     slot.copy_from_slice(&answer.row());
                 }
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Adaptive clearing (`adaptive.rs`, a port of FreeCAD's `Adaptive2d`): tool paths that
+/// clear an area of the plane with a constant cut.
+///
+/// * `counts`: `n_stock + n_area + n_cleared` point counts – the polygons of the stock, of
+///   the area to clear and of what is cleared already, in that order
+/// * `points`: `2 * n_points` doubles (x, y) in mm, polygon after polygon; `n_points` is
+///   the sum of `counts`
+/// * `op_type`: 0 (clearing inside); the original's other modes are refused
+/// * `out`, `capacity`: room for `capacity` doubles; the result as one row of numbers
+///   (`adaptive::flatten`, described in the header)
+/// * `count`: set to the length of the result; if larger than `capacity`, nothing was
+///   written – call again with a larger buffer (the same job gives the same result)
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_adaptive_clearing(
+    counts: *const u64,
+    n_stock: usize,
+    n_area: usize,
+    n_cleared: usize,
+    points: *const f64,
+    n_points: usize,
+    op_type: u32,
+    tool_diameter: f64,
+    step_over_factor: f64,
+    tolerance: f64,
+    helix_diameter: f64,
+    helix_min_diameter: f64,
+    stock_to_leave: f64,
+    keep_tool_down_dist_ratio: f64,
+    force_inside_out: i32,
+    finishing_profile: i32,
+    threads: u32,
+    out: *mut f64,
+    capacity: usize,
+    count: *mut usize,
+) -> i32 {
+    let Some(n_polygons) = n_stock
+        .checked_add(n_area)
+        .and_then(|n| n.checked_add(n_cleared))
+    else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    if count.is_null()
+        || (n_polygons > 0 && counts.is_null())
+        || (n_points > 0 && points.is_null())
+        || (capacity > 0 && out.is_null())
+        || op_type != 0
+        || n_points > adaptive::MAX_POINTS
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let counts: &[u64] = if n_polygons == 0 {
+            &[]
+        } else {
+            std::slice::from_raw_parts(counts, n_polygons)
+        };
+        let mut total: u64 = 0;
+        for &c in counts {
+            total = total.checked_add(c).ok_or(())?;
+        }
+        if total != n_points as u64 {
+            return Err(());
+        }
+        let flat: &[f64] = if n_points == 0 {
+            &[]
+        } else {
+            std::slice::from_raw_parts(points, n_points * 2)
+        };
+        let mut at = 0;
+        let mut polygons = counts.iter().map(|&c| {
+            let path: Vec<[f64; 2]> = flat[at * 2..(at + c as usize) * 2]
+                .chunks_exact(2)
+                .map(|p| [p[0], p[1]])
+                .collect();
+            at += c as usize;
+            path
+        });
+        let stock_paths: Vec<_> = polygons.by_ref().take(n_stock).collect();
+        let paths: Vec<_> = polygons.by_ref().take(n_area).collect();
+        let cleared_paths: Vec<_> = polygons.collect();
+        let job = AdaptiveJob {
+            tool_diameter,
+            helix_ramp_target_diameter: helix_diameter,
+            helix_ramp_min_diameter: helix_min_diameter,
+            step_over_factor,
+            tolerance,
+            stock_to_leave,
+            force_inside_out: force_inside_out != 0,
+            finishing_profile: finishing_profile != 0,
+            keep_tool_down_dist_ratio,
+            op_type: OperationType::ClearingInside,
+            stock_paths,
+            paths,
+            cleared_paths,
+        };
+        crate::service::threads(threads);
+        adaptive::run(&job)
+            .map(|regions| adaptive::flatten(&regions))
+            .map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(values)) => {
+            *count = values.len();
+            if values.len() <= capacity && !values.is_empty() {
+                std::slice::from_raw_parts_mut(out, values.len()).copy_from_slice(&values);
             }
             CAM_KERNEL_OK
         }

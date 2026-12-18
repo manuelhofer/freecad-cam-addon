@@ -423,6 +423,48 @@ int32_t cam_kernel_segment_distance(const uint64_t *shapes, size_t n_surfaces,
                                     double reach, int32_t solid, double *out,
                                     uint32_t threads);
 
+/* Adaptive clearing: tool paths that clear an area of the plane with a constant cut - a
+ * port of FreeCAD's Adaptive2d (src/Mod/CAM/libarea/Adaptive.cpp). Unlike the original it
+ * gives the same result for the same input, on every run and with any number of threads,
+ * and computes separate regions in parallel.
+ *
+ * counts       n_stock + n_area + n_cleared point counts: the polygons of the stock, of
+ *              the area to clear (outlines and islands) and of what is cleared already
+ * points       2 * n_points doubles (x, y) in mm, polygon after polygon; n_points is the
+ *              sum of counts
+ * op_type      0 = clearing inside; the original's other modes (1-3) are refused
+ * tool_diameter, step_over_factor (fraction of the diameter, 0 < f <= 1), tolerance
+ *              (held between 0.01 and 1), stock_to_leave, keep_tool_down_dist_ratio,
+ *              force_inside_out, finishing_profile: as the attributes of Adaptive2d
+ * helix_diameter, helix_min_diameter
+ *              target and smallest diameter of the plunge helix (helixRampTargetDiameter,
+ *              helixRampMinDiameter); 0 for the target: the tool diameter
+ * threads      worker count, 0 for all cores
+ * out, capacity  room for `capacity` doubles. The result is one row of numbers:
+ *                n_regions
+ *                per region:  start x, start y, helix centre x, y, return motion,
+ *                             cleared area (mm^2), warning bits, n_pieces
+ *                  per piece: kind (0 cutting, 1 link with the tool down, 2 link that
+ *                             needs a lift), n_points, x and y of every point
+ *              Warning bits: 1 no start point found, 2 a way in or out failed, 4 too many
+ *              failed engagements, 8 uncleared area remains, 16 a finishing cut may be
+ *              deeper than planned, 32 no way into a finishing pass.
+ * count        set to the length of the result; if larger than capacity, nothing was
+ *              written - call again with a larger buffer
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for another op_type, a number that is not finite or out of
+ * range, counts that do not add up, more than 4 000 000 points, or a region that needs
+ * more than 50 000 000 tool steps. */
+int32_t cam_kernel_adaptive_clearing(const uint64_t *counts, size_t n_stock, size_t n_area,
+                                     size_t n_cleared, const double *points, size_t n_points,
+                                     uint32_t op_type, double tool_diameter,
+                                     double step_over_factor, double tolerance,
+                                     double helix_diameter, double helix_min_diameter,
+                                     double stock_to_leave, double keep_tool_down_dist_ratio,
+                                     int32_t force_inside_out, int32_t finishing_profile,
+                                     uint32_t threads, double *out, size_t capacity,
+                                     size_t *count);
+
 #ifdef __cplusplus
 }
 #endif
