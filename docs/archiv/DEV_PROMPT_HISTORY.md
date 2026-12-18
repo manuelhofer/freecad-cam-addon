@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-01 Prüfung der Job-Schnittwerte kennt das Job-Gerüst des Wochen-Builds vom 16.12.; voller Lauf im neuen Build
+
+- Anlass: Nach dem Fund an der Nut (P-2026-12-18-03) lief jede Prüfdatei einmal im Wochen-Build vom 16.12. (der volle Lauf dort stand laut Projektstand aus). 168 von 169 grün; rot nur `tests/test_job_schnittwerte.py` („nach dem Entfernen“): Der Build legt in jedem Job den Nullpunkt mit Ursprung, drei Ebenen und drei Achsen an (`Origin`, `Zero`, `XY_Plane` …), die Prüfung erwartete nur `Workplanes` zusätzlich. Kein Fehler im Addon.
+- Geändert: `tests/test_job_schnittwerte.py` – die Objekte des Job-Gerüsts dürfen bleiben (`JOB_GERUEST`).
+- Geprüft im Wochen-Build vom 16.12.: alle 169 Prüfdateien grün (nacheinander, Protokoll `~/freecad_cam/wip/neon_durchsicht/voll.txt`), auf dem Stand mit Neons Commits, P-2026-12-18-01 bis -03. Nicht gelaufen: die Szenarien als Ganzes (nur elf Fenster-Szenarien zu P-2026-12-18-02), die stabile 26.3.
+
 ## P-2026-12-18-03 Nut im Wochen-Build vom 16.12.: offene Nut nicht mehr doppelt so lang, Langloch nicht mehr gespiegelt
 
 - Anlass: Beim Prüfen der übernommenen Commits war `tests/test_nut_offen.py` im Wochen-Build vom 16.12. rot – auch auf dem unveränderten Stand 57692ad8: Die offene Nut der Platte 60 × 40 reichte von (60, 20) bis (−60, 20) statt von (0, 20) bis (60, 20), die Bahn lief also 60 mm über das Teil hinaus (1,98 min, „nicht schneller als die Kontur“). `tests/test_nut.py` war dort ebenfalls rot (Langloch von B nach A). Ursache: FreeCAD liefert im Build vom 16.12. die Ecken einer umgekehrten Kante in Laufrichtung (Unterkante der Wand Face3: 12.09. von (0, 12) nach (60, 12), 16.12. von (60, 12) nach (0, 12)); `_offene_nut` legte die Strecken beider Wandgeraden ohne Vorzeichen auf eine Richtung. Vergleichsskript und Protokolle: `~/freecad_cam/wip/nut_offen_1216/`.
