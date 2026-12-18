@@ -34,8 +34,31 @@ const MESHES_KEPT: usize = 2;
 /// At most this many parts with their surfaces (about 150 MB per million triangles).
 const SURFACE_SETS_KEPT: usize = 2;
 
-/// Answers one request that needs no state.
+/// The operation number of a request, for messages; 0 when the request is too short.
+fn op_of(input: &[u8]) -> u32 {
+    input
+        .get(8..12)
+        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// Runs `compute` and turns a panic in it into an error reply, so that one job that hits a
+/// bug does not end a server that other jobs still need. The panic message itself goes to
+/// standard error (the default hook). `compute` must not leave anything half changed that
+/// is used again: the callers below see to that.
+fn guarded(op: u32, compute: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(compute)) {
+        Ok(reply) => reply,
+        Err(_) => wire::reply_error(&format!("internal error (panic) in operation {op}")),
+    }
+}
+
+/// Answers one request that needs no state. A panic in the computation becomes an error
+/// reply ([`guarded`]); these operations own all their data, so nothing is left behind.
 pub fn answer(input: &[u8]) -> Vec<u8> {
+    guarded(op_of(input), || answer_unguarded(input))
+}
+
+fn answer_unguarded(input: &[u8]) -> Vec<u8> {
     match wire::Request::parse(input) {
         Ok(wire::Request::DropCutter(job)) => {
             threads(job.threads);
@@ -225,11 +248,30 @@ pub struct Server {
     capsule_order: VecDeque<u64>,
     surface_sets: HashMap<u64, FootBase>,
     surface_order: VecDeque<u64>,
+    /// The key of the stored field that is being cut right now (op 10), if any.
+    cutting: Option<u64>,
 }
 
 impl Server {
     /// Answers one request; ops 9 and 10 use and change the stored fields.
+    ///
+    /// A panic in any operation becomes an error reply and the server lives on
+    /// ([`guarded`]). The stored state stays whole: the operations that store something
+    /// compute first and store afterwards, those that ask only read – and the one that
+    /// changes a stored thing in place (op 10, cutting a stored field) loses that field
+    /// if it panics half way, so the next request for it gets "unknown field" instead of a
+    /// field that is cut in part.
     pub fn answer(&mut self, input: &[u8]) -> Vec<u8> {
+        self.cutting = None;
+        let reply = guarded(op_of(input), || self.answer_unguarded(input));
+        if let Some(key) = self.cutting.take() {
+            self.fields.remove(&key);
+            self.order.retain(|&k| k != key);
+        }
+        reply
+    }
+
+    fn answer_unguarded(&mut self, input: &[u8]) -> Vec<u8> {
         match wire::StateRequest::parse(input) {
             Some(Ok(wire::StateRequest::StoreField { key, field })) => {
                 self.fields.insert(key, field);
@@ -250,7 +292,11 @@ impl Server {
             })) => match self.fields.get_mut(&key) {
                 None => wire::reply_error("unknown field"),
                 Some(field) => {
-                    let window = match field.cut_window(&moves, &profile, substep) {
+                    // marked while the field is being changed: see `answer`
+                    self.cutting = Some(key);
+                    let window = field.cut_window(&moves, &profile, substep);
+                    self.cutting = None;
+                    let window = match window {
                         Ok(window) => window,
                         Err(message) => return wire::reply_error(&message),
                     };
@@ -378,7 +424,7 @@ impl Server {
                 }
             },
             Some(Err(message)) => wire::reply_error(&message),
-            None => answer(input),
+            None => answer_unguarded(input),
         }
     }
 }
@@ -412,5 +458,32 @@ pub fn serve() -> io::Result<()> {
         output.write_all(&(reply.len() as u64).to_le_bytes())?;
         output.write_all(&reply)?;
         output.flush()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A reply that is an error with this text.
+    fn is_error(reply: &[u8], text: &str) -> bool {
+        reply == wire::reply_error(text).as_slice()
+    }
+
+    #[test]
+    fn a_panic_becomes_an_error_reply() {
+        let reply = guarded(33, || panic!("made up for this test"));
+        assert!(is_error(&reply, "internal error (panic) in operation 33"));
+        // ... and what does not panic passes through
+        assert_eq!(guarded(33, || vec![1, 2, 3]), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn the_server_answers_after_a_refused_request() {
+        let mut server = Server::default();
+        let first = server.answer(b"nonsense");
+        let second = server.answer(b"nonsense");
+        assert_eq!(first, second);
+        assert_eq!(op_of(b"short"), 0);
     }
 }

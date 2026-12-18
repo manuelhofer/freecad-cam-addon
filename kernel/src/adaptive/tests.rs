@@ -397,6 +397,17 @@ fn bad_jobs_are_refused() {
     let mut bad = good.clone();
     bad.keep_tool_down_dist_ratio = -1.0;
     assert!(run(&bad).is_err());
+    // a tool whose radius squared would not fit the integers (2.4e9 units at 4800 per mm)
+    let mut bad = good.clone();
+    bad.tool_diameter = 1.0e6;
+    bad.tolerance = 0.01;
+    let error = check(&bad).unwrap_err();
+    assert!(error.contains("tool radius"), "{error}");
+    // more points than are taken
+    let mut bad = good.clone();
+    bad.cleared_paths = vec![vec![[1.0, 1.0]; MAX_POINTS + 1]];
+    let error = check(&bad).unwrap_err();
+    assert!(error.contains("points"), "{error}");
 }
 
 #[test]

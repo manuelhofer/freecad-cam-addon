@@ -314,7 +314,9 @@ pub fn nesting_level(path: &[Point64], paths: &Paths64) -> usize {
     nesting
 }
 
-/// `AverageDirection`: the normalised sum (NaN when the sum is zero, as in the original).
+/// `AverageDirection`: the normalised sum (NaN when the sum is zero, as in the original;
+/// whoever makes a point from a direction has to refuse that one first, see
+/// `Region::iterate_next_step`).
 pub fn average_direction(vectors: &[Vec2]) -> Vec2 {
     let mut out = Vec2::new(0.0, 0.0);
     for v in vectors {

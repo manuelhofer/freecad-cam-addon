@@ -453,8 +453,8 @@ int32_t cam_kernel_segment_distance(const uint64_t *shapes, size_t n_surfaces,
  *              written - call again with a larger buffer
  *
  * CAM_KERNEL_BAD_ARGUMENT for another op_type, a number that is not finite or out of
- * range, counts that do not add up, more than 4 000 000 points, or a region that needs
- * more than 50 000 000 tool steps. */
+ * range (a tool radius above 2e9 grid units among them), counts that do not add up, more
+ * than 500 000 points, or a region that needs more than 2 000 000 tool steps. */
 int32_t cam_kernel_adaptive_clearing(const uint64_t *counts, size_t n_stock, size_t n_area,
                                      size_t n_cleared, const double *points, size_t n_points,
                                      uint32_t op_type, double tool_diameter,

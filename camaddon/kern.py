@@ -670,7 +670,12 @@ class _Dauerlaeufer:
                 if not self._geantwortet:
                     # Vor der ersten Antwort am Ende: Das Programm läuft hier nicht.
                     ende = self._prozess.poll()
-                    _abmelden(self.programm, fehler if ende is None else f"exit {ende}")
+                    # Eine Panik in einer Rechnung (Rust: 101) oder ein vom System beendeter
+                    # Prozess (Speicher: negatives Signal) heißt nicht, dass das Programm hier
+                    # nicht läuft – der nächste Aufruf startet ein neues, diese Rechnung fällt
+                    # auf den Weg ohne Kern zurück.
+                    if ende is None or not (ende == 101 or ende < 0):
+                        _abmelden(self.programm, fehler if ende is None else f"exit {ende}")
                 return None
 
     def _lesen(self, anzahl, vorlauf=0):
@@ -1614,6 +1619,11 @@ def punkte_vereinfachen(punkte, toleranz, kurz, geschlossen=False):
     return ergebnis[1:, 0] != 0.0
 
 
+def kennt_adaptiv():
+    """Kennt der Kern Rechnung 33 (den Adaptiv-Kern)? Ein älteres beiliegendes Programm nicht."""
+    return _dauer_fuer(_OP_ADAPTIV) is not None
+
+
 def adaptiv(material, grenzen, durchmesser, schritt, genau, helix, halten=3.0):
     """Räumbahnen mit gleichbleibendem Eingriff (Rechnung 33, kernel/src/adaptive.rs) – FreeCADs
     Adaptiv-Kern (`area.Adaptive2d`), nach Rust übertragen: dieselbe Rechnung, aber dieselbe
@@ -1653,9 +1663,7 @@ def adaptiv(material, grenzen, durchmesser, schritt, genau, helix, halten=3.0):
     teile = [
         # Schalter 2: mit Schlichtgang (finishingProfile), nach außen erlaubt (kein forceInsideOut)
         struct.pack("<8s4I", _MAGIC_HIN, _OP_ADAPTIV, 0, 2, 0),
-        struct.pack(
-            "<5Q7d", n_material, len(vielecke) - n_material, 0, len(punkte), 0, *zahlen
-        ),
+        struct.pack("<5Q7d", n_material, len(vielecke) - n_material, 0, len(punkte), 0, *zahlen),
     ]
     # ein leeres Feld lässt sich nicht als Bytes ansehen – es trägt auch nichts bei
     teile += [feld for feld in (anzahlen, np.ascontiguousarray(punkte, dtype="<f8")) if feld.size]

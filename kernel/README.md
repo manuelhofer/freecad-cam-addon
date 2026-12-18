@@ -513,7 +513,10 @@ that it gives the same tool path. It differs where the original cannot be relied
 * **The same job gives the same path.** The original stops the search for a tool-down link
   after half a second of CPU time (`clock()`), so a slower or busier machine lifts the tool
   where a faster one finds a way. Here the search stops after a counted amount of work
-  (`LINK_WORK_LIMIT`, chosen to end about where the original ends on a current machine).
+  (`LINK_WORK_LIMIT`: a test that the edge grid settles counts little, one that goes the
+  original's way counts by the size of the cleared area; chosen to end after about the
+  original's half second of this port's own time – measured 56 to 130 ns per counted unit,
+  the largest search of the recorded jobs uses under 4 % of the limit).
   There is no clock, no random number and nothing shared between regions: the reply is the
   same, bit for bit, on every run and with any number of threads (tests in
   `src/adaptive/tests.rs` and `tests/ffi.rs`; the comparison program runs every job three
@@ -522,8 +525,12 @@ that it gives the same tool path. It differs where the original cannot be relied
   read-only data and are collected in a fixed order. Twelve pockets with islands: 12.8 s on
   one thread, 6.6 s on two, 3.3 s on four, 1.2 s on all 24 – the same bytes each time.
 * **Bounded.** No progress callback and no cancel; instead a region may take at most
-  50 million tool steps, then the job ends with an error. Input is checked first: numbers
-  that are not finite or out of range and more than 4 million points are refused.
+  2 million tool steps (sixty times the largest recorded region; minutes of work at the
+  measured 6 000 to 14 000 steps per second), then the job ends with an error. Input is
+  checked first: numbers that are not finite or out of range (a tool radius above 2e9 grid
+  units among them) and more than 500 000 points are refused – the polygon operations hold
+  several copies of the input, and the bound keeps that small on a machine with little
+  memory.
 * **Only clearing inside.** The original's other three modes (clearing outside, profiling
   inside and outside) are refused with an error; the addon does not use them.
 

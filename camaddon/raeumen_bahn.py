@@ -3691,10 +3691,29 @@ def _dicht(ecken, schritt):
     return np.concatenate([ecken[:1, 0], x]), np.concatenate([ecken[:1, 1], y])
 
 
+def _adaptiv_rechenkern_da():
+    """Rechnet der Rust-Rechenkern den Adaptiv-Kern (Rechnung 33) – ist er da, kennt er sie, und
+    ist er nicht mit `CAMADDON_ADAPTIV=freecad` abgewählt?"""
+    import os
+
+    if os.environ.get("CAMADDON_ADAPTIV") == "freecad":
+        return False
+    try:
+        from . import kern
+
+        return bool(kern.bereit() and kern.kennt_adaptiv())
+    except Exception:  # noqa: BLE001 – ohne Kern rechnet FreeCADs Kern
+        return False
+
+
 def neuer_adaptiv_kern():
-    """Der Adaptiv-Kern von 26.3 und dem Wochen-Build (Ziel und Minimum der Helix) – nicht der
-    von 1.1 (ein fester Durchmesser)? Ohne Kern: nein. Seine Bahnen sind andere – der Prüfstand
-    misst sie gegen eigene Bestmarken (P-2026-10-10-43)."""
+    """Rechnet der Adaptiv-Kern von 26.3 und dem Wochen-Build (Ziel und Minimum der Helix) – nicht
+    der von 1.1 (ein fester Durchmesser)? Der Rust-Rechenkern (Rechnung 33) ist immer der neue,
+    auch unter FreeCAD 1.1; sonst entscheidet FreeCADs libarea. Ohne Kern: nein. Seine Bahnen sind
+    andere – der Prüfstand misst sie gegen eigene Bestmarken (P-2026-10-10-43), und die Eingabe
+    wird für ihn anders vorbereitet (_ringe_adaptiv: Inseln zählen als Material)."""
+    if _adaptiv_rechenkern_da():
+        return True
     try:
         import area  # FreeCADs libarea
 
@@ -3755,16 +3774,10 @@ def _adaptiv_im_rechenkern(material, grenzen, einstellungen):
     None ohne Kern, mit einem beiliegenden Kern ohne diese Rechnung oder wenn er ablehnt – dann
     rechnet FreeCADs Kern wie bisher. `CAMADDON_ADAPTIV=freecad` nimmt immer FreeCADs Kern (zum
     Vergleichen)."""
-    import os
+    if not _adaptiv_rechenkern_da():
+        return None
+    from . import kern
 
-    if os.environ.get("CAMADDON_ADAPTIV") == "freecad":
-        return None
-    try:
-        from . import kern
-    except ImportError:
-        return None
-    if not hasattr(kern, "adaptiv") or not kern.bereit():
-        return None
     return kern.adaptiv(
         material,
         grenzen,

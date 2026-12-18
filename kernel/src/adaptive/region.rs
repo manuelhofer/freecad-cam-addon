@@ -44,6 +44,18 @@ const T_LINK: usize = 7;
 const T_ENTRY: usize = 8;
 const T_PASS_STEPS: usize = 9;
 
+/// Counted work of a clearance test of a link search that the grid over the edges settles
+/// (see `adaptive::LINK_WORK_LIMIT`).
+const LINK_GRID_COST: u64 = 64;
+/// One round of the sideways scan of a link search costs the points of the cleared area
+/// divided by this.
+const LINK_SCAN_DIVISOR: u64 = 16;
+
+/// True when both parts of a direction are numbers (not NaN, not infinite).
+fn is_finite_dir(v: Vec2) -> bool {
+    v.x.is_finite() && v.y.is_finite()
+}
+
 /// Settings shared by all regions of one job, in integer units.
 pub struct Params {
     /// Integer units per mm (`scaleFactor`).
@@ -425,6 +437,18 @@ impl Region<'_> {
             let angle = self.angle;
 
             new_tool_dir = rotate(tool_dir, angle);
+            if !is_finite_dir(new_tool_dir) {
+                // No direction (the mean of directions that cancel out, a segment of
+                // length 0, an angle from a distance of 0). The original turns the NaN
+                // into the far corner of the integer range: the step "cuts" a full tool
+                // circle out there and is then refused for lying outside the tool bounds.
+                // The same outcome without the detour: failed, with an area that is not 0.
+                out.failed = true;
+                out.area = PI * (r as f64) * (r as f64);
+                out.new_tool_pos = tool_pos;
+                out.new_tool_dir = new_tool_dir;
+                return Ok(out);
+            }
             new_tool_pos = pt_trunc(
                 tool_pos.x as f64 + new_tool_dir.x * step,
                 tool_pos.y as f64 + new_tool_dir.y * step,
@@ -950,6 +974,9 @@ impl Region<'_> {
                 (near.edge.1.y - near.edge.0.y) as f64,
             );
             let len = (ex * ex + ey * ey).sqrt();
+            if !(len > 0.0) {
+                return None; // an edge without length has no side to probe
+            }
             for sign in [1.0, -1.0] {
                 let probe = pt_round(
                     near.point.0 - sign * 3.0 * ey / len,
@@ -1063,14 +1090,43 @@ impl Region<'_> {
     ///
     /// **Difference from the original:** there the search ends after a fixed CPU time
     /// (`clock()`, half a second at the usual ratio), which makes the result depend on the
-    /// speed and the load of the machine. Here the work is counted instead: every clearance
-    /// test costs the number of points of the cleared area plus a constant, and the search
-    /// ends at `Params::link_work_limit`.
+    /// speed and the load of the machine. Here the work is counted instead: a clearance
+    /// test that goes the original's way costs the number of points of the cleared area
+    /// plus a constant, one that the grid over the edges settles costs a small constant,
+    /// and the search ends at `Params::link_work_limit`.
     fn resolve_link_path(&mut self, start: Point64, end: Point64) -> R<Option<Path64>> {
         let t = now();
         let result = self.resolve_link_path_untimed(start, end);
         self.output.stats.nanos[T_LINK] += since(t);
         result
+    }
+
+    /// Adds to the counted work of a link search.
+    fn count_link_work(&mut self, cost: u64, work: &mut u64) {
+        *work += cost;
+        let stats = &mut self.output.stats;
+        stats.link_work_max = stats.link_work_max.max(*work);
+        stats.link_work_total += cost;
+    }
+
+    /// [`Self::is_clear_path`] for a link search: counts `exact_cost` when the answer took
+    /// the original's way and [`LINK_GRID_COST`] when the grid settled it.
+    fn is_clear_path_counted(
+        &mut self,
+        path: &[Point64],
+        safety: f64,
+        exact_cost: u64,
+        work: &mut u64,
+    ) -> R<bool> {
+        let exact_before = self.output.stats.clear_path_exact;
+        let clear = self.is_clear_path(path, safety)?;
+        let cost = if self.output.stats.clear_path_exact != exact_before {
+            exact_cost
+        } else {
+            LINK_GRID_COST
+        };
+        self.count_link_work(cost, work);
+        Ok(clear)
     }
 
     fn resolve_link_path_untimed(&mut self, start: Point64, end: Point64) -> R<Option<Path64>> {
@@ -1097,13 +1153,17 @@ impl Region<'_> {
         }
         let mut cnt = 0;
         let mut work: u64 = 0;
-        let test_cost = self
+        let points = self
             .cleared
             .get()
             .iter()
             .map(|p| p.len() as u64)
-            .sum::<u64>()
-            + 64;
+            .sum::<u64>();
+        // What the three kinds of work of this search cost, in the units of
+        // `LINK_WORK_LIMIT` (see there for the measurement): a clearance test the long way,
+        // and one round of the sideways scan (two passes over all edges for the nearest).
+        let exact_cost = points + 64;
+        let scan_cost = points / LINK_SCAN_DIVISOR;
         self.output.stats.links_tried += 1;
 
         while let Some((first, second)) = queue.pop() {
@@ -1145,10 +1205,7 @@ impl Region<'_> {
             } else {
                 check_path.push(second);
             }
-            work += test_cost;
-            self.output.stats.link_work_max = self.output.stats.link_work_max.max(work);
-            self.output.stats.link_work_total += test_cost;
-            if self.is_clear_path(&check_path, clearance)? {
+            if self.is_clear_path_counted(&check_path, clearance, exact_cost, &mut work)? {
                 total_length += distance(first, second);
                 if total_length > params.keep_tool_down_dist_ratio * direct_distance {
                     return Ok(None);
@@ -1183,18 +1240,24 @@ impl Region<'_> {
                     {
                         std::mem::swap(&mut check1, &mut check2);
                     }
-                    work += test_cost;
-                    self.output.stats.link_work_max = self.output.stats.link_work_max.max(work);
-                    self.output.stats.link_work_total += test_cost;
-                    if self.is_clear_path(&[check1], clearance + 1.0)? {
+                    // (the two nearest-edge scans above are part of every round)
+                    self.count_link_work(scan_cost, &mut work);
+                    if self.is_clear_path_counted(
+                        &[check1],
+                        clearance + 1.0,
+                        exact_cost,
+                        &mut work,
+                    )? {
                         queue.push((first, check1));
                         queue.push((check1, second));
                         break;
                     }
-                    work += test_cost;
-                    self.output.stats.link_work_max = self.output.stats.link_work_max.max(work);
-                    self.output.stats.link_work_total += test_cost;
-                    if self.is_clear_path(&[check2], clearance + 1.0)? {
+                    if self.is_clear_path_counted(
+                        &[check2],
+                        clearance + 1.0,
+                        exact_cost,
+                        &mut work,
+                    )? {
                         queue.push((first, check2));
                         queue.push((check2, second));
                         break;
@@ -1272,6 +1335,11 @@ impl Region<'_> {
         let max_length = cmax(distance_to_beacon * 2.0, step_size * 10.0);
         let mut cleared_start_len: Option<f64> = None;
         let mut next_dir = start_dir;
+        if !is_finite_dir(next_dir) {
+            // No direction: in the original every step then aims at the far corner of the
+            // integer range, lies outside the tool bounds and is refused – no lead.
+            return Ok(None);
+        }
         let mut next = pt_round(
             current.x as f64 + next_dir.x * step_size,
             current.y as f64 + next_dir.y * step_size,
@@ -1298,6 +1366,9 @@ impl Region<'_> {
                     next_dir.y + ADAPT_FACTOR * target_dir.y,
                 );
                 normalize(&mut next_dir);
+                if !is_finite_dir(next_dir) {
+                    return Ok(None); // as above
+                }
 
                 // Reached what was cleared before this way out? A way in asks the area as
                 // it was (it does not grow); a way out asks the area as it is now – the
@@ -1382,6 +1453,9 @@ impl Region<'_> {
             rev_end_dir.y + end_boundary_dir.x,
         );
         normalize(&mut end_beacon_dir);
+        if !is_finite_dir(end_beacon_dir) {
+            return Ok(None); // no direction, no way in
+        }
         let end_beacon = pt_round(
             end_point.x as f64 + beacon_offset * end_beacon_dir.x,
             end_point.y as f64 + beacon_offset * end_beacon_dir.y,
@@ -1432,7 +1506,10 @@ impl Region<'_> {
                 link_type = MotionType::LinkNotClear;
                 let front = lead_in_path[0];
                 let dist = distance(prev, front);
-                if dist < 2.0 * params.step_over_scaled
+                // (dist 0: no direction – the original's two points then lie at the far
+                // corner of the integer range, outside the bounds: not allowed)
+                if dist > 0.0
+                    && dist < 2.0 * params.step_over_scaled
                     && self.is_allowed_to_cut_through(
                         pt_round(
                             prev.x as f64 + (front.x - prev.x) as f64 / dist,
@@ -1513,6 +1590,9 @@ impl Region<'_> {
         }
         let mut beacon_dir = Vec2::new(prev_dir.x - boundary_dir.y, prev_dir.y + boundary_dir.x);
         normalize(&mut beacon_dir);
+        if !is_finite_dir(beacon_dir) {
+            return Ok(None); // no direction, no way out
+        }
         let beacon = pt_round(
             prev_point.x as f64 + beacon_offset * beacon_dir.x,
             prev_point.y as f64 + beacon_offset * beacon_dir.y,
@@ -1690,7 +1770,7 @@ impl Region<'_> {
                         !p.is_empty()
                             && is_point_within_cut_region(&self.tool_bound_paths, p[0])
                             && distance_point_to_paths_sqrd(&self.bound_paths, p[0]).dist_sqrd
-                                > (4 * r * r) as f64
+                                > (4 * i128::from(r) * i128::from(r)) as f64
                     });
                     if remaining {
                         self.output.flags.uncleared_area_remains = true;

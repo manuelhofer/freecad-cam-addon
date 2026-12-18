@@ -116,19 +116,35 @@ pub(crate) const AREA_ERROR_FACTOR: f64 = 0.05;
 /// The finishing pass takes this fraction of the step-over.
 pub(crate) const FINISHING_THICKNESS_SCALE: f64 = 1.0 / 10.0;
 
-/// Most tool steps a region may try (each one is up to 30 area computations). Real regions
-/// need tens of thousands up to a few million.
-pub const MAX_STEPS: u64 = 50_000_000;
-/// Work a single tool-down link may cost before it is given up: every clearance test costs
-/// the number of points of the cleared area plus 64. This is the limit at a keep-tool-down
-/// ratio of up to 3; above, it grows with the ratio as the original's time limit does.
-/// Chosen so that the search ends about where the original's limit of half a second of CPU
-/// time ends it: measured on recorded jobs (2026-12-19, 12 cores / 24 threads), the
-/// original's way of testing takes 70 to 160 ns per unit, so half a second is 3 to 7
-/// million units. No recorded job comes near it (the largest search: 1.2 million).
+/// Most tool steps a region may try (each one is up to 30 area computations); more end the
+/// job with an error. Measured 2026-12-19: 6 000 to 14 000 steps per second, and the largest
+/// region of the recorded jobs takes 33 691 steps – so this bound is some minutes of work,
+/// sixty times the largest region known.
+pub const MAX_STEPS: u64 = 2_000_000;
+/// Work a single tool-down link may cost before it is given up. Counted is what the search
+/// really does: a clearance test that goes the original's way (a polygon difference) costs
+/// the number of points of the cleared area plus 64; one that the grid over the edges
+/// settles costs 64; one round of the sideways scan costs a sixteenth of the points. This
+/// is the limit at a keep-tool-down ratio of up to 3; above, it grows with the ratio as
+/// the original's time limit does.
+///
+/// Chosen so that the search ends after about the original's half second of CPU time –
+/// of this port's own time, so it gets further in that time than the original where the
+/// grid answers. Measured on the recorded jobs (2026-12-19, 12 cores / 24 threads): the
+/// original's way of testing takes 70 to 160 ns per unit; the searches of this port, all
+/// work counted as above, take 56 to 130 ns per unit (the jobs with more than 20 000
+/// units; one job 39), so the limit is 0.3 to 0.65 s. No recorded job comes near it: the
+/// largest search costs 181 598 units, under 4 % of the limit, and none of the 19 jobs
+/// ends a search at the limit. (Until 2026-12-19 every test was counted the long way,
+/// which ended searches that the grid answers in a few hundredths of a second.)
 pub const LINK_WORK_LIMIT: u64 = 5_000_000;
-/// Most points of all input polygons together.
-pub const MAX_POINTS: usize = 4_000_000;
+/// Most points of all input polygons together. The polygon operations hold several copies
+/// of them at once (estimated: 1 to 2 GB at 4 million points), so the bound is set for a
+/// machine with little memory; real jobs have a few thousand.
+pub const MAX_POINTS: usize = 500_000;
+/// Largest tool radius in integer units: its square, and four times its square, are
+/// computed in integers and have to fit (i64 holds the square up to 3.03e9).
+pub const MAX_RADIUS_UNITS: f64 = 2.0e9;
 /// Largest coordinate in integer units (far below what the polygon library can hold, so
 /// that offsets by a hundred tool radii stay in range).
 pub const MAX_UNITS: f64 = 1.0e13;
@@ -355,9 +371,10 @@ pub fn check(job: &AdaptiveJob) -> Result<(), String> {
         ));
     }
     let tool_radius = (job.tool_diameter * scale / 2.0).trunc();
-    if !(16.0..=1.0e10).contains(&tool_radius) {
+    if !(16.0..=MAX_RADIUS_UNITS).contains(&tool_radius) {
         return Err(format!(
-            "adaptive: a tool radius of {tool_radius} grid units, 16 to 1e10 are possible"
+            "adaptive: a tool radius of {tool_radius} grid units, 16 to {MAX_RADIUS_UNITS:e} are \
+             possible (a larger tool needs a coarser tolerance)"
         ));
     }
     let mut total = 0;
@@ -366,7 +383,7 @@ pub fn check(job: &AdaptiveJob) -> Result<(), String> {
     check_paths("the cleared area", &job.cleared_paths, scale, &mut total)?;
     if total > MAX_POINTS {
         return Err(format!(
-            "adaptive: {total} points, at most {MAX_POINTS} are taken"
+            "adaptive: {total} points in the polygons, at most {MAX_POINTS} are taken"
         ));
     }
     Ok(())
