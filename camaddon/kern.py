@@ -56,6 +56,7 @@ _OP_FLAECHEN_ABLEGEN = 29
 _OP_FUSSPUNKTE = 30
 _OP_FLAECHEN_KANTEN_ABLEGEN = 31
 _OP_STRECKENABSTAND = 32
+_OP_ADAPTIV = 33
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1611,3 +1612,88 @@ def punkte_vereinfachen(punkte, toleranz, kurz, geschlossen=False):
     if ergebnis is None or ergebnis.shape != (n + 1, 1) or ergebnis[0, 0] != 1.0:
         return None
     return ergebnis[1:, 0] != 0.0
+
+
+def adaptiv(material, grenzen, durchmesser, schritt, genau, helix, halten=3.0):
+    """Räumbahnen mit gleichbleibendem Eingriff (Rechnung 33, kernel/src/adaptive.rs) – FreeCADs
+    Adaptiv-Kern (`area.Adaptive2d`), nach Rust übertragen: dieselbe Rechnung, aber dieselbe
+    Eingabe gibt jedes Mal dieselbe Bahn, und getrennte Gebiete rechnen nebeneinander.
+
+    `material`, `grenzen`: Vielecke, je eine Folge von (x, y) in mm – der Rand des Materials und
+    das Gebiet, in dem die Schneide sein darf (Umrisse und Inseln). `durchmesser` des Fräsers,
+    `schritt` als Anteil des Durchmessers (0 … 1], `genau` (0,01 … 1 mm), `helix`: Durchmesser
+    der Bahn der Fräsermitte beim Eintauchen ins Volle (Ziel und Kleinstes zugleich), `halten`:
+    Ein Verbindungsweg bleibt unten, solange er höchstens so viel Mal länger ist als der gerade.
+    Gerechnet wird wie in `raeumen_bahn.adaptiv_kern`: innen räumen, mit Schlichtgang an den
+    Wänden, nach außen über das Material hinaus erlaubt, ohne Aufmaß.
+
+    Zurück kommen die Gebiete in der Form, die `raeumen_bahn.adaptiv_kern` aus dem Ergebnis von
+    FreeCAD baut, vor dem Spiegeln (das macht der Aufrufer):
+    `[(start (x, y), mitte (x, y), [(schneidet, durchs_freie, ecken (m, 2))])]` – `start`: wo die
+    Fräsermitte beginnt, `mitte`: die Mitte der Helix; je Stück, ob es schneidet oder unten
+    durchs Freie führt (beides falsch: abheben), und seine Ecken. Stücke ohne Ecken fehlen.
+
+    None ohne Kern, mit einem Kern ohne diese Rechnung, wenn er ablehnt (Zahlen nicht endlich
+    oder außerhalb seines Bereichs, mehr als 50 Millionen Schritte in einem Gebiet) oder etwas
+    Unstimmiges antwortet – der Aufrufer nimmt dann FreeCADs Kern."""
+    dauer = _dauer_fuer(_OP_ADAPTIV)
+    if dauer is None:
+        return None
+    try:
+        vielecke = [
+            np.ascontiguousarray(np.asarray(v, dtype="<f8").reshape(-1, 2))
+            for v in list(material) + list(grenzen)
+        ]
+        zahlen = [float(z) for z in (durchmesser, schritt, genau, helix, helix, 0.0, halten)]
+        n_material = len(list(material))
+    except (TypeError, ValueError):
+        return None
+    anzahlen = np.array([len(v) for v in vielecke], dtype="<u8")
+    punkte = np.concatenate(vielecke) if vielecke else np.zeros((0, 2), dtype="<f8")
+    teile = [
+        # Schalter 2: mit Schlichtgang (finishingProfile), nach außen erlaubt (kein forceInsideOut)
+        struct.pack("<8s4I", _MAGIC_HIN, _OP_ADAPTIV, 0, 2, 0),
+        struct.pack(
+            "<5Q7d", n_material, len(vielecke) - n_material, 0, len(punkte), 0, *zahlen
+        ),
+    ]
+    # ein leeres Feld lässt sich nicht als Bytes ansehen – es trägt auch nichts bei
+    teile += [feld for feld in (anzahlen, np.ascontiguousarray(punkte, dtype="<f8")) if feld.size]
+    ergebnis = _antwort_feld(dauer.rufen_teile(tuple(teile)))
+    if ergebnis is None or ergebnis.ndim != 2 or ergebnis.shape[1] != 1 or not len(ergebnis):
+        return None
+    return _adaptiv_gebiete(ergebnis[:, 0])
+
+
+def _adaptiv_gebiete(zahlen):
+    """Die Gebiete aus der Zahlenreihe von Rechnung 33 (kernel/src/adaptive.rs, `flatten`):
+    Anzahl; je Gebiet Start x, y, Mitte x, y, Rückweg, geräumte Fläche, Warnungen, Stückzahl; je
+    Stück Art (0 schneidet, 1 unten durchs Freie, 2 abheben), Punktzahl, die Punkte. None, wenn
+    die Reihe nicht aufgeht."""
+    n = len(zahlen)
+    stelle = 1
+    gebiete = []
+    try:
+        for _ in range(int(zahlen[0])):
+            if stelle + 8 > n:
+                return None
+            kopf = zahlen[stelle : stelle + 8]
+            stelle += 8
+            stuecke = []
+            for _ in range(int(kopf[7])):
+                if stelle + 2 > n:
+                    return None
+                art, anzahl = int(zahlen[stelle]), int(zahlen[stelle + 1])
+                stelle += 2
+                if art not in (0, 1, 2) or anzahl < 0 or stelle + 2 * anzahl > n:
+                    return None
+                if anzahl:
+                    ecken = np.array(zahlen[stelle : stelle + 2 * anzahl], dtype=float)
+                    stuecke.append((art == 0, art == 1, ecken.reshape(-1, 2)))
+                stelle += 2 * anzahl
+            gebiete.append(
+                ((float(kopf[0]), float(kopf[1])), (float(kopf[2]), float(kopf[3])), stuecke)
+            )
+    except (ValueError, OverflowError):  # NaN oder unendlich, wo eine Anzahl stehen soll
+        return None
+    return gebiete if stelle == n else None

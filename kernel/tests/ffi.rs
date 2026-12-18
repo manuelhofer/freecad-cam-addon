@@ -1225,3 +1225,210 @@ fn real_part_segments_are_not_above_their_points() {
         wanted.len()
     );
 }
+
+/// One request of op 33 and the same job for the C function: a pocket with an island in a
+/// block, and beside it a slot that is open at one end.
+fn adaptive_case() -> (Vec<u64>, Vec<f64>, [f64; 7]) {
+    let polygons: [&[[f64; 2]]; 4] = [
+        &[[-10.0, -10.0], [90.0, -10.0], [90.0, 40.0], [-10.0, 40.0]],
+        &[[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]],
+        &[[15.0, 10.0], [25.0, 10.0], [25.0, 20.0], [15.0, 20.0]],
+        &[[60.0, 5.0], [100.0, 5.0], [100.0, 15.0], [60.0, 15.0]],
+    ];
+    let counts = polygons.iter().map(|p| p.len() as u64).collect();
+    let points = polygons
+        .iter()
+        .flat_map(|p| p.iter().flatten().copied())
+        .collect();
+    // diameter, step-over, tolerance, helix, smallest helix, stock to leave, keep-down ratio
+    (counts, points, [6.0, 0.2, 0.1, 4.0, 4.0, 0.0, 3.0])
+}
+
+fn adaptive_body(counts: &[u64], points: &[f64], numbers: &[f64; 7], op_type: u64) -> Vec<u8> {
+    let mut body = Vec::new();
+    for n in [
+        1,
+        counts.len() as u64 - 1,
+        0,
+        points.len() as u64 / 2,
+        op_type,
+    ] {
+        body.extend_from_slice(&n.to_le_bytes());
+    }
+    put(&mut body, numbers);
+    for c in counts {
+        body.extend_from_slice(&c.to_le_bytes());
+    }
+    put(&mut body, points);
+    body
+}
+
+#[allow(clippy::too_many_arguments)]
+fn adaptive_c(
+    counts: &[u64],
+    points: &[f64],
+    n: &[f64; 7],
+    op_type: u32,
+    out: &mut [f64],
+    count: &mut usize,
+) -> i32 {
+    unsafe {
+        ffi::cam_kernel_adaptive_clearing(
+            counts.as_ptr(),
+            1,
+            counts.len() - 1,
+            0,
+            points.as_ptr(),
+            points.len() / 2,
+            op_type,
+            n[0],
+            n[1],
+            n[2],
+            n[3],
+            n[4],
+            n[5],
+            n[6],
+            0,
+            1,
+            0,
+            out.as_mut_ptr(),
+            out.len(),
+            count,
+        )
+    }
+}
+
+#[test]
+fn adaptive_clearing_matches_the_program() {
+    let (counts, points, numbers) = adaptive_case();
+    let expected = request(33, 2, &adaptive_body(&counts, &points, &numbers, 0));
+    // two regions, each with pieces; the row adds up
+    assert_eq!(expected[0], 2.0);
+    let mut at = 1;
+    for _ in 0..2 {
+        let pieces = expected[at + 7] as usize;
+        assert!(pieces > 0);
+        at += 8;
+        for _ in 0..pieces {
+            assert!([0.0, 1.0, 2.0].contains(&expected[at]));
+            at += 2 + 2 * expected[at + 1] as usize;
+        }
+    }
+    assert_eq!(at, expected.len());
+    // the same request again: the same bytes
+    assert_eq!(
+        expected.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        request(33, 2, &adaptive_body(&counts, &points, &numbers, 0))
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+
+    // too small a buffer: only the length comes back, nothing is written
+    let mut small = [7.0; 4];
+    let mut count = 0usize;
+    assert_eq!(
+        adaptive_c(&counts, &points, &numbers, 0, &mut small, &mut count),
+        ffi::CAM_KERNEL_OK
+    );
+    assert_eq!(count, expected.len());
+    assert_eq!(small, [7.0; 4]);
+    let mut out = vec![0.0; count];
+    assert_eq!(
+        adaptive_c(&counts, &points, &numbers, 0, &mut out, &mut count),
+        ffi::CAM_KERNEL_OK
+    );
+    assert_eq!(count, expected.len());
+    for (a, b) in out.iter().zip(&expected) {
+        assert_eq!(a.to_bits(), b.to_bits());
+    }
+}
+
+#[test]
+fn adaptive_clearing_refuses_what_it_does_not_compute() {
+    let (counts, points, numbers) = adaptive_case();
+    let answer = |body: &[u8], flags: u32| -> String {
+        let mut r = b"CAMKERN1".to_vec();
+        for v in [33u32, 0, flags, 0] {
+            r.extend_from_slice(&v.to_le_bytes());
+        }
+        r.extend_from_slice(body);
+        let reply = service::answer(&r);
+        assert_eq!(
+            u32::from_le_bytes(reply[8..12].try_into().unwrap()),
+            1,
+            "no error reply"
+        );
+        String::from_utf8_lossy(&reply[12..]).into_owned()
+    };
+    // the original's other modes
+    for op_type in 1..=4 {
+        assert!(
+            answer(&adaptive_body(&counts, &points, &numbers, op_type), 2)
+                .contains("clearing inside")
+        );
+    }
+    // unknown flags, a cut-off request, counts that do not add up, numbers out of range
+    let good = adaptive_body(&counts, &points, &numbers, 0);
+    answer(&good, 4);
+    answer(&good[..good.len() - 8], 2);
+    answer(&good[..40], 2);
+    let mut wrong = counts.clone();
+    wrong[1] += 1;
+    answer(&adaptive_body(&wrong, &points, &numbers, 0), 2);
+    for (index, value) in [
+        (0, 0.0),
+        (0, f64::NAN),
+        (1, 0.0),
+        (1, 1.5),
+        (2, -1.0),
+        (3, f64::INFINITY),
+        (5, -0.1),
+        (6, -1.0),
+    ] {
+        let mut bad = numbers;
+        bad[index] = value;
+        answer(&adaptive_body(&counts, &points, &bad, 0), 2);
+        let mut count = 0usize;
+        let mut out = [0.0; 4];
+        assert_eq!(
+            adaptive_c(&counts, &points, &bad, 0, &mut out, &mut count),
+            ffi::CAM_KERNEL_BAD_ARGUMENT
+        );
+    }
+    let mut bad_points = points.clone();
+    bad_points[5] = f64::NAN;
+    answer(&adaptive_body(&counts, &bad_points, &numbers, 0), 2);
+    // the C function: another mode, a null pointer
+    let mut count = 0usize;
+    let mut out = [0.0; 4];
+    assert_eq!(
+        adaptive_c(&counts, &points, &numbers, 1, &mut out, &mut count),
+        ffi::CAM_KERNEL_BAD_ARGUMENT
+    );
+    let status = unsafe {
+        ffi::cam_kernel_adaptive_clearing(
+            counts.as_ptr(),
+            1,
+            3,
+            0,
+            points.as_ptr(),
+            points.len() / 2,
+            0,
+            6.0,
+            0.2,
+            0.1,
+            4.0,
+            4.0,
+            0.0,
+            3.0,
+            0,
+            1,
+            0,
+            out.as_mut_ptr(),
+            4,
+            std::ptr::null_mut(),
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
+}

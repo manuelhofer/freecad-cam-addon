@@ -7,7 +7,7 @@
 //!   [`raster::run`], [`poses::run`], [`capsules::run`],
 //!   [`section::run`], [`voxelbar::run`], [`coverage::run`], [`sweep::run`], [`contour::run`], [`load_window::run`],
 //!   [`stencil::run`], [`envelope::run`], [`simplify::run`], [`surface_foot::run`],
-//!   [`surface_foot::segment::run_on`]
+//!   [`surface_foot::segment::run_on`], [`adaptive::run`]
 //! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
 //!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
 //!   static library
@@ -24,6 +24,7 @@
 //   `as_chunks` gives the same code and would only churn every parser.
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::chunks_exact_to_as_chunks)]
 
+pub mod adaptive;
 pub mod arcfit;
 pub mod bar_stock;
 pub mod capsules;

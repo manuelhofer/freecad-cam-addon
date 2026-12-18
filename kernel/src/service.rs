@@ -20,8 +20,8 @@ use crate::poses::PoseBase;
 use crate::stock::HeightField;
 use crate::surface_foot::{self, FootBase};
 use crate::{
-    arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, envelope, geodesic,
-    harmonic, height_mesh, load_window, poses, raster, section, simplify, stencil, sweep,
+    adaptive, arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, envelope,
+    geodesic, harmonic, height_mesh, load_window, poses, raster, section, simplify, stencil, sweep,
     tilted_stock, voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
@@ -190,6 +190,16 @@ pub fn answer(input: &[u8]) -> Vec<u8> {
             }
             Err(message) => wire::reply_error(&message),
         },
+        Ok(wire::Request::Adaptive(job, count)) => {
+            threads(count);
+            match adaptive::run(&job) {
+                Ok(regions) => {
+                    let values = adaptive::flatten(&regions);
+                    wire::reply_grid(values.len(), 1, &values)
+                }
+                Err(message) => wire::reply_error(&message),
+            }
+        }
         Err(message) => wire::reply_error(&message),
     }
 }

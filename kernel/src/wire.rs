@@ -503,6 +503,35 @@
 //! Errors: "unknown surfaces" as for op 30, a coordinate that is not finite, a negative
 //! reach, flags other than bit 0.
 //!
+//! **op 33 – adaptive clearing** (`src/adaptive.rs`): tool paths that clear an area of the
+//! plane with a constant cut, a port of FreeCAD's `Adaptive2d`. flags bit 0: the tool never
+//! uses the space outside the stock (`forceInsideOut`); bit 1: finishing passes along the
+//! walls (`finishingProfile`). Other bits: 0.
+//! ```text
+//! n_stock    u64      polygons of the stock
+//! n_area     u64      polygons of the area to clear (outlines and islands)
+//! n_cleared  u64      polygons of what is cleared already
+//! n_points   u64      points of all polygons together
+//! op_type    u64      0 clearing inside; the original's other modes (1–3) are refused
+//! diameter   f64      tool diameter (> 0)
+//! step_over  f64      fraction of the diameter (0 < f ≤ 1)
+//! tolerance  f64      (> 0; held between 0.01 and 1)
+//! helix      f64      diameter of the plunge helix the tool centre runs on; 0: the tool's
+//! helix_min  f64      smallest such diameter that is accepted
+//! leave      f64      stock to leave (≥ 0)
+//! keep_down  f64      a link keeps the tool down up to this many times the straight way
+//! counts     u64 × (n_stock + n_area + n_cleared)   points per polygon, in that order
+//! points     f64 × 2 × n_points                     (x, y) in mm, polygon after polygon
+//! ```
+//! Reply: grid `n × 1`, one row of numbers (`adaptive::flatten`): the number of regions;
+//! per region start x, y, helix centre x, y, return motion, cleared area in mm², warning
+//! bits, number of pieces; per piece its kind (0 cutting, 1 link with the tool down, 2 link
+//! that needs a lift), its number of points and their x, y. The same request gives the
+//! same reply, bit for bit, with any number of threads. An error for another op_type, a
+//! number that is not finite or out of range, counts that do not add up to n_points, more
+//! than `adaptive::MAX_POINTS` points, or a region that needs more than
+//! `adaptive::MAX_STEPS` tool steps.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -536,6 +565,7 @@
 //! Numbers of operations and the layout of existing bodies never change; a new need gets
 //! a new number. Old callers keep working with new kernels.
 
+use crate::adaptive::{self, AdaptiveJob, OperationType};
 use crate::arcfit::ArcFitJob;
 use crate::bar_stock::BarStockJob;
 use crate::capsules::CapsulesJob;
@@ -597,6 +627,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_FOOT_STORED, "surface-foot-stored"),
     (OP_STORE_SURFACES_EDGES, "store-surfaces-edges"),
     (OP_SEGMENTS_STORED, "segment-distance-stored"),
+    (OP_ADAPTIVE, "adaptive-clearing"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -630,6 +661,7 @@ const OP_STORE_SURFACES: u32 = 29;
 const OP_FOOT_STORED: u32 = 30;
 const OP_STORE_SURFACES_EDGES: u32 = 31;
 const OP_SEGMENTS_STORED: u32 = 32;
+const OP_ADAPTIVE: u32 = 33;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -662,6 +694,7 @@ pub enum Request {
     StencilCount(StencilCountJob, u32),
     Envelope(EnvelopeJob, u32),
     Simplify(SimplifyJob),
+    Adaptive(AdaptiveJob, u32),
 }
 
 struct Reader<'a> {
@@ -838,6 +871,7 @@ impl Request {
             }
             OP_ENVELOPE => parse_envelope(&mut r).map(|job| Request::Envelope(job, threads)),
             OP_SIMPLIFY => parse_simplify(&mut r).map(Request::Simplify),
+            OP_ADAPTIVE => parse_adaptive(&mut r, flags).map(|job| Request::Adaptive(job, threads)),
             OP_STORE_FIELD
             | OP_CUT_STORED
             | OP_STORE_MESH
@@ -1398,6 +1432,70 @@ fn parse_simplify(r: &mut Reader) -> Result<SimplifyJob, String> {
         points,
     };
     simplify::check(&job)?;
+    Ok(job)
+}
+
+fn parse_adaptive(r: &mut Reader, flags: u32) -> Result<AdaptiveJob, String> {
+    let n_stock = r.count()?;
+    let n_area = r.count()?;
+    let n_cleared = r.count()?;
+    let n_points = r.count()?;
+    let op_type = r.u64()?;
+    let numbers = r.f64s(7)?;
+    if flags > 3 {
+        return Err(format!("flags {flags}, only bits 0 and 1 are known"));
+    }
+    if op_type != 0 {
+        return Err(format!(
+            "operation type {op_type}: only clearing inside (0) is computed here"
+        ));
+    }
+    if n_points > adaptive::MAX_POINTS {
+        return Err(format!(
+            "{n_points} points, at most {} are taken",
+            adaptive::MAX_POINTS
+        ));
+    }
+    let n_polygons = n_stock
+        .checked_add(n_area)
+        .and_then(|n| n.checked_add(n_cleared))
+        .ok_or("request too large")?;
+    let counts = r.u64_arrays::<1>(n_polygons)?;
+    let mut total: u64 = 0;
+    for c in &counts {
+        total = total.checked_add(c[0]).ok_or("request too large")?;
+    }
+    if total != n_points as u64 {
+        return Err(format!(
+            "the polygons have {total} points together, the request says {n_points}"
+        ));
+    }
+    let points = r.f64_arrays::<2>(n_points)?;
+    let mut at = 0;
+    let mut polygons = counts.iter().map(|c| {
+        let path = points[at..at + c[0] as usize].to_vec();
+        at += c[0] as usize;
+        path
+    });
+    let stock_paths: Vec<_> = polygons.by_ref().take(n_stock).collect();
+    let paths: Vec<_> = polygons.by_ref().take(n_area).collect();
+    let cleared_paths: Vec<_> = polygons.collect();
+    let job = AdaptiveJob {
+        tool_diameter: numbers[0],
+        step_over_factor: numbers[1],
+        tolerance: numbers[2],
+        helix_ramp_target_diameter: numbers[3],
+        helix_ramp_min_diameter: numbers[4],
+        stock_to_leave: numbers[5],
+        keep_tool_down_dist_ratio: numbers[6],
+        force_inside_out: flags & 1 != 0,
+        finishing_profile: flags & 2 != 0,
+        op_type: OperationType::ClearingInside,
+        stock_paths,
+        paths,
+        cleared_paths,
+    };
+    adaptive::check(&job)?;
     Ok(job)
 }
 

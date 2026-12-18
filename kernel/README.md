@@ -7,8 +7,9 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: thirty operations exist and the addon uses them through the bridge
-`camaddon/kern.py`:
+Status: thirty-three operations exist and the addon uses them through the bridge
+`camaddon/kern.py` (op 33 has its bridge function, `kern.adaptiv`, but is not wired into
+the clearing yet):
 
 | No. | Operation | Module | Replaces in the addon |
 |---|---|---|---|
@@ -38,6 +39,7 @@ Status: thirty operations exist and the addon uses them through the bridge
 | 27 | per grid node the smallest of "value on a line + squared distance to the line" | `src/envelope.rs` | `ringgrenze._quer`, `raeumen_bahn._Feld.abstand_zu` (distance of every node to a boundary, second axis) |
 | 28 | points of a polyline that stay when it is simplified (Douglas–Peucker), plane and space | `src/simplify.rs` | `raeumen_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht3d` (fewer corners in outlines and finishing passes) |
 | 29, 30 | store the NURBS surfaces and the mesh of a part, foot points on the exact surfaces (server mode) | `src/surface_foot.rs`, `src/nurbs.rs`, `src/service.rs` | `shape.distToShape(vertex)` of OpenCascade, point by point (distance and normal of a point to the exact part; not wired into the addon yet) |
+| 33 | adaptive clearing: tool paths that clear an area of the plane with a constant cut – a port of FreeCAD's `Adaptive2d`, deterministic | `src/adaptive.rs`, `src/adaptive/` | `area.Adaptive2d(...).Execute(...)` of FreeCAD in `raeumen_bahn.adaptiv_kern` (bridge: `kern.adaptiv`) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -64,11 +66,11 @@ call the same function directly, without a process and without copying the mesh.
 The C interface offers every stateless operation: drop cutter, stock cut, mesh heights,
 poses, capsule distance, mesh section, voxel bar, capsule coverage, sweep cut, harmonic
 field, 3D surface distance, 2D geodesic distance, tilted-tool stock cut, arc fitting,
-height-field mesh, bar stock cut, load window, stencil count, line envelope and polyline
-simplification (ops 1–7, 15, 16, 18–28). The server operations
+height-field mesh, bar stock cut, load window, stencil count, line envelope, polyline
+simplification and adaptive clearing (ops 1–7, 15, 16, 18–28, 33). The server operations
 (9–14) keep state between calls; a C caller keeps its own
 mesh and calls the stateless function instead. `tests/ffi.rs` checks that the C functions
-give the same answers as the program, bit for bit (for ops 15, 16 and 18–28). Every function honours `threads`
+give the same answers as the program, bit for bit (for ops 15, 16, 18–28 and 33). Every function honours `threads`
 (0 = all cores) – until 2026-11-29 the C functions accepted it but did not apply it.
 
 New operations are added to the library once and are then reachable all three ways.
@@ -498,6 +500,119 @@ above it: 0.26 s (4.5 s on one thread), 34 992 sure, 8 undecided (searches that 
 an almost flat valley and ran out of steps). Of that the searches per end are 0.08 s
 (1.3 s) and the guard by op 30 at both ends 0.06 s (1.1 s); counting the ray crossings is
 below 2 %. Noting whether the mesh is closed adds 0.09 s to preparing a million triangles.
+
+## Adaptive clearing (op 33)
+
+`src/adaptive.rs` is a port of FreeCAD's adaptive clearing, `Adaptive2d` in
+`src/Mod/CAM/libarea/Adaptive.cpp` (FreeCAD main of 2026-12-18, with the fix "bad nesting
+check ruins area computation" of 2026-12-10). The algorithm in words is at the top of the
+module. The port follows the original statement by statement – the same constants, the same
+order of operations, rounding where the original rounds and cutting off where it casts – so
+that it gives the same tool path. It differs where the original cannot be relied on:
+
+* **The same job gives the same path.** The original stops the search for a tool-down link
+  after half a second of CPU time (`clock()`), so a slower or busier machine lifts the tool
+  where a faster one finds a way. Here the search stops after a counted amount of work
+  (`LINK_WORK_LIMIT`, chosen to end about where the original ends on a current machine).
+  There is no clock, no random number and nothing shared between regions: the reply is the
+  same, bit for bit, on every run and with any number of threads (tests in
+  `src/adaptive/tests.rs` and `tests/ffi.rs`; the comparison program runs every job three
+  times).
+* **Regions run side by side.** Separate regions (pockets that do not touch) share only
+  read-only data and are collected in a fixed order. Twelve pockets with islands: 12.8 s on
+  one thread, 6.6 s on two, 3.3 s on four, 1.2 s on all 24 – the same bytes each time.
+* **Bounded.** No progress callback and no cancel; instead a region may take at most
+  50 million tool steps, then the job ends with an error. Input is checked first: numbers
+  that are not finite or out of range and more than 4 million points are refused.
+* **Only clearing inside.** The original's other three modes (clearing outside, profiling
+  inside and outside) are refused with an error; the addon does not use them.
+
+Two questions of the original are answered a shorter way, with the same answer:
+
+* After every step of a way out of a cut the original offsets the whole cleared area inwards
+  and asks whether the tool centre is inside. Here the distance of the centre from the
+  nearest edge decides, and the offset is computed only where that distance is within
+  4 grid units of the offset (the offset polygon follows the true offset to within two).
+* The link search tests hundreds of positions against the same cleared area, each with a
+  polygon difference. A grid over the edges (`src/adaptive/index.rs`) settles the positions
+  where the tool is clearly inside or clearly not; what is close goes the original's way
+  (on the recorded jobs between 1 test in 100 and, on a narrow open slot, 1 in 3).
+
+Built with the feature `adaptive-verify`, every such answer is computed both ways and the
+program stops where they differ. (That is how a first attempt was caught: cutting the
+cleared area to a window around the tool before offsetting it looks equivalent and is not –
+where the window shortens a long edge, the offset of that edge moves by a fraction of a
+unit, and one step in a few thousand decided differently.)
+
+### Polygon library
+
+The original computes with Clipper2 (C++, with a user value `z` per point that it uses to
+mark the walls that need a finishing pass). The kernel must stay free of C and C++ – it is
+built for Linux as a static program and for Windows by CI, without a C compiler or CMake.
+Three crates were looked at:
+
+| Crate | What it is | Verdict |
+|---|---|---|
+| `clipper2-rs` 0.3.2 | pure Rust, `#![forbid(unsafe_code)]`, no dependencies, no build script; a port of Clipper2 **2.0.1** – the version FreeCAD ships – with the `z` value and its callback (feature `usingz`), about 5 800 lines, Boost licence | taken |
+| `clipper2-rust` 2.0.4 | pure Rust; a port of Clipper2 3.0.0, about 26 000 lines | not taken: another version of the algorithm than the original runs on, so rounding and vertex order can differ |
+| `clipper2` 0.6.1 | wraps the C++ library (`clipper2c-sys`) | not taken: needs a C++ compiler to build |
+
+The same version matters more than it seems: the adaptive algorithm makes thousands of
+yes/no decisions on areas and distances a fraction of a grid unit apart, and one decision
+that falls the other way changes the rest of the path.
+
+### Compared with the original
+
+`examples/adaptive_corpus.rs` runs jobs that were recorded from FreeCAD's own kernel (weekly
+build 2026-12-16: the polygons, the settings, the result and the time of `Execute`) and
+compares. Besides lengths and counts it sweeps both tool paths over a raster of 0.05 mm of
+its own: where the tool cuts into what it must keep, what stays uncleared, and the largest
+area cut per millimetre of travel. 19 jobs from the addon's tests (2026-12-19, 12 cores /
+24 threads, one job at a time):
+
+| Job | regions | pieces | C++ s | Rust s | cut mm | links tool-down / lifted mm | uncleared mm² | engagement mm²/mm (planned) |
+|---|---|---|---|---|---|---|---|---|
+| `nut_offen_f63d` | 1 | 969 | 5.06 | 2.13 | 1146 | 276 / 15 | 1.3 | 1.432 (1.350) |
+| `raeumen_201d` | 1 | 11 | 0.20 | 0.16 | 2045 | 0 / 0 | 0.0 | 1.440 (1.350) |
+| `raeumen_3604` | 1 | 94 | 0.21 | 0.12 | 453 | 138 / 0 | 2.3 | 1.903 (1.800) |
+| `raeumen_3699` | 1 | 102 | 0.45 | 0.26 | 543 | 153 / 0 | 1.1 | 1.891 (1.800) |
+| `raeumen_7e20` | 1 | 39 | 0.24 | 0.16 | 1130 | 34 / 0 | 0.0 | 1.447 (1.350) |
+| `raeumen_8247` | 1 | 134 | 0.58 | 0.33 | 668 | 202 / 0 | 1.1 | 1.419 (1.350) |
+| `raeumen_8923` | 19 | 0 | 0.01 | 0.01 | 0 | 0 / 0 | 2274.3 | 0.000 (1.350) |
+| `raeumen_8d65` | 19 | 0 | 0.01 | 0.01 | 0 | 0 / 0 | 2274.3 | 0.000 (1.350) |
+| `raeumen_94d6` | 1 | 15 | 0.20 | 0.16 | 2047 | 1 / 0 | 0.0 | 1.447 (1.350) |
+| `raeumen_abb6` | 1 | 118 | 0.26 | 0.16 | 551 | 182 / 0 | 2.1 | 1.457 (1.350) |
+| `raeumen_be93` | 1 | 134 | 0.55 | 0.33 | 667 | 203 / 0 | 1.1 | 1.425 (1.350) |
+| `raeumen_ded2` | 2 | 355 | 2.37 | 1.09 | 1815 | 528 / 20 | 2.6 | 1.520 (1.350) |
+| `testteil_12ca` | 1 | 123 | 1.71 | 0.45 | 2244 | 1753 / 0 | 0.7 | 1.436 (1.350) |
+| `testteil_1488` | 1 | 29 | 0.06 | 0.03 | 179 | 20 / 0 | 0.0 | 8.357 (5.400) |
+| `testteil_6ee0` | 1 | 126 | 0.44 | 0.25 | 96 | 28 / 0 | 1.4 | 0.567 (0.540) |
+| `testteil_aeb5` | 1 | 155 | 1.22 | 0.63 | 5452 | 852 / 0 | 0.3 | 1.451 (1.350) |
+| `testteil_d97b` | 1 | 3 | 0.14 | 0.11 | 1941 | 0 / 0 | 0.0 | 5.622 (5.400) |
+| `testteil_f62c` | 1 | 0 | 0.00 | 0.01 | 0 | 0 / 0 | 95.5 | 0.000 (0.540) |
+| `testteil_fd85` | 1 | 139 | 2.21 | 0.79 | 7414 | 2032 / 0 | 0.1 | 1.451 (1.350) |
+| all 19 | | | 15.92 | 7.19 | | | | |
+
+One number per row means: the same for the original and the port. That holds for every row
+– the port produces the original's path: the same pieces with the same number of points,
+and no coordinate further than 3.6e-15 mm from the recorded one (the last bit; the bridge
+`kern.adaptiv`, which reads the recorded numbers exactly, finds them equal). Nowhere does
+either tool path cut into the boundary (0.00 mm² on every job, with a disc 0.1 mm smaller
+than the tool). The three jobs without pieces have nothing the tool fits into, for the
+original as for the port. The largest engagement is above the planned one in the same
+places as the original's (first cut of a pass, way in).
+
+The times of the original were taken inside FreeCAD, those of the port in the comparison
+program – the same machine, but not the same minute. Before the two shortcuts above, the
+port took between 0.7 and 1.0 times the original's time (13.0 s against 15.9 s over all
+jobs); where the remaining time goes is printed by a build with the feature
+`adaptive-timing` (about a third each: the area of a step, the engagement search with its
+offsets, ways in and out).
+
+Not measured: Windows (CI builds and tests it; nothing here ran there), and whether Linux
+and Windows give the same path as each other – they need not, the path depends on the last
+bit of `acos` and `powf`, which the two systems' maths libraries may round differently.
+Each system gives the same path every time.
 
 ## Extending the kernel
 
