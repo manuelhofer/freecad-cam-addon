@@ -18,6 +18,19 @@ path = "src/main.rs"
 
 [dependencies]
 rayon = "1"
+# Polygon clipping and offsetting for adaptive.rs: pure Rust, no unsafe, no dependencies;
+# "usingz" carries a user value per point through the operations (see README, "Polygon library").
+clipper2-rs = { version = "0.3.2", features = ["usingz"] }
+
+[features]
+# Measures where adaptive.rs spends its time (Stats::nanos); off in every shipped build.
+adaptive-timing = []
+# Checks every shortcut of adaptive.rs against the long way and panics where they differ.
+adaptive-verify = []
+
+[dev-dependencies]
+# only for examples/adaptive_corpus.rs (reads recorded calls of the C++ original)
+serde_json = "1"
 
 [profile.release]
 opt-level = 3
