@@ -3160,7 +3160,7 @@
     "ba.r3.drumherum": "Rings um die gewählten Flächen steht laut Rohteil noch {volumen} – das 3D-Schruppen nimmt es Lage für Lage mit weg, dann die Flächen. Ist es dort schon gefräst (etwa in einem anderen Job), „Nur über den gewählten Flächen“ anhaken.",
     "r3.eigenschaft.nur_ueber": "Nur über den gewählten Flächen schruppen – das Rohteil drumherum gilt als schon gefräst",
     "r3.eigenschaft.von_unten": "Zwischenlagen von unten nach oben: je ein Streifen an der Wand mit voller Tiefe, eine Lage erst, wo die Stufe breiter als 1 mm würde",
-    "r3.eigenschaft.strategie": "Strategie: Automatisch wählt die schnellste Bahn; Kontur fährt in sauberen Z-Stufen ohne unnötiges Abheben um das Teil; Räumen arbeitet mit Haupt- und Zwischenlagen.",
+    "r3.eigenschaft.strategie": "Strategie: Automatisch wählt unter den Räum-Varianten die schnellste; Kontur fährt in Z-Stufen ohne Abheben um das Teil, lässt aber gröbere Stufen stehen (keine Zwischenlagen) – nur auf Wunsch; Räumen arbeitet mit Haupt- und Zwischenlagen.",
     "r3.strategie.auto": "Automatisch",
     "r3.strategie.kontur": "Kontur (Stufen)",
     "r3.strategie.raeumen": "Räumen (Lagen)",

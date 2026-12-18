@@ -13,6 +13,7 @@
 # im Eilgang, kein Eintauchen; die Vorschau höchstens 15 % neben der fertigen Zeit; die flache
 # Kuppel im gröberen Raster ohne genaue Grenze sicher; zwei Kuppeln mit Spalt nicht schlechter; mit
 # Materialstand (die Platte ringsum schon geräumt) kürzer als von oben und nicht unsicherer.
+import dataclasses
 import math
 import os
 import pathlib
@@ -563,8 +564,16 @@ if os.path.isfile(datei_schraege):
             eintauchwinkel=werkzeug.eintauchwinkel,
             vorschub=902.0,
             eintauchen=270.0,
+            variante=r3.KONTUR,
         )
         b_auto = r3.planen(teil_s, fl_s, w_auto, von_unten=True)
+        # Ohne Vorgabe (Automatik) gewinnt „Kontur“ nie: Sie nimmt weniger weg (keine
+        # Zwischenlagen) – was ohne Vorgabe gewinnt, entscheidet Manuel.
+        b_ohne = r3.planen(teil_s, fl_s, dataclasses.replace(w_auto, variante=""), von_unten=True)
+        pruefe(
+            b_ohne.variante != r3.KONTUR,
+            f"testteil schraege ({titel_s}): Automatik nahm kontur",
+        )
         w_raum = rb.Raeumwerte(
             form=form,
             zustellung=25.0,
@@ -606,6 +615,7 @@ if os.path.isfile(datei_schraege):
         form=form, zustellung=25.0, zeilenabstand=1.5, aufmass=0.3, oben=bb_s.ZMax,
         sicher=bb_s.ZMax + 5.0, rohteil=rt_v, schneidenlaenge=werkzeug.schneidenlaenge,
         eintauchwinkel=werkzeug.eintauchwinkel, vorschub=902.0, eintauchen=270.0,
+        variante=r3.KONTUR,
     )
     b_v = r3.planen(teil_s, fl_s, w_v, schritt=r3.VORSCHAU_SCHRITT, von_unten=True)
     pruefe(b_v.variante == r3.KONTUR, f"testteil schraege Vorschau: erwartet kontur, bekam {b_v.variante}")
@@ -615,7 +625,7 @@ if os.path.isfile(datei_schraege):
     w_t = rb.Raeumwerte(
         form=form_torus, zustellung=5.0, zeilenabstand=2.0, aufmass=0.3, oben=bb_s.ZMax,
         sicher=bb_s.ZMax + 5.0, rohteil=rt_t, schneidenlaenge=26.0,
-        eintauchwinkel=3.0, vorschub=902.0, eintauchen=270.0,
+        eintauchwinkel=3.0, vorschub=902.0, eintauchen=270.0, variante=r3.KONTUR,
     )
     b_t = r3.planen(teil_s, fl_s, w_t, von_unten=True)
     pruefe(b_t.variante == r3.KONTUR, f"testteil schraege Torus: erwartet kontur, bekam {b_t.variante}")

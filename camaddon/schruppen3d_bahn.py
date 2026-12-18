@@ -1880,16 +1880,11 @@ def planen(
             for unten in reihenfolgen
             for variante in varianten
         ]
-        # Im Automatik-Modus tritt Kontur-Schruppen (saubere Z-Stufen ohne unnötiges Abheben)
-        # gegen die Räum-Varianten an – bei steilen/geschwungenen Freiformteilen gewinnt es
-        # deutlich bei Zeit, Rechenzeit und Laufruhe.
-        if (
-            w.variante not in rb.VARIANTEN
-            and w.variante != RAEUMEN
-            and davor is None
-            and not (nur is not None and nur.an)
-        ):
-            paare.append((KONTUR, False, False))
+        # „Kontur“ (Z-Stufen ohne Abheben) tritt in der Automatik NICHT an: Sie fährt keine
+        # Zwischenlagen und gröbere Stufen, nimmt also weniger weg (am „testteil schräge“ mit dem
+        # Schaftfräser 14,4 statt 18,4 cm³) – nach Zeit gewänne sie, weil sie weniger tut. Wählbar
+        # bleibt sie (Eigenschaft „Strategie“); was ohne Vorgabe gewinnt, entscheidet Manuel
+        # (Arbeitsweise: Standardwahl nie allein ändern).
     argumente = (netz, w, z_unten, r, schritt, zwischen, davor, stand, nur)
     verteilt = _varianten_verteilt(argumente, paare)
     for paar in paare:

@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-18-01 3D-Schruppen: „Kontur“ nur auf Wunsch, nicht mehr in der Automatik
+
+- Anlass: Manuel, 2026-12-18, zu Neons Arbeit (P-2026-12-16-02 bis -54, übernommen): „schau ob du sie adaptieren kannst in unsere Version wenn man sie brauchen kann“. Neons neue Variante „Kontur“ (Z-Stufen ohne Abheben, P-2026-12-16-19/-22/-36) trat in der Automatik gegen die Räum-Varianten an, und dort gewinnt die schnellste Bahn. Nachgemessen am „testteil schräge“ (`~/freecad_cam/wip/neon_durchsicht/messen.py`, `pruefstand.messen`): Schaft Ø 10 – Kontur 3,20 min, 1 Lauf, 14,4 cm³ abgetragen, längster Weg unter Dauerlast 53 mm; Räumen 5,15 min, 105 Läufe, 18,4 cm³, 13 mm. Torus Ø 10 R2 – 5,79 min / 17,8 cm³ gegen 7,20 min / 19,0 cm³. Kontur ist also auch deshalb schneller, weil sie weniger wegnimmt (keine Zwischenlagen, aus 25 mm Zustellung werden 6-mm-Stufen, der Zeilenabstand wächst bis aufs Doppelte) – der Vergleich nach Zeit ist nicht fair, und was ohne Vorgabe gewinnt, entscheidet Manuel (Arbeitsweise: Standardwahl nie allein ändern).
+- Geändert: `camaddon/schruppen3d_bahn.py` (`planen`): „Kontur“ kommt nicht mehr in die Liste der Automatik; mit der Eigenschaft „Strategie = Kontur“ rechnet sie wie bisher, mit Rückfall aufs Räumen. `tests/test_schruppen3d.py`, Abschnitt (e): wählt „Kontur“ ausdrücklich und prüft dazu, dass die Automatik sie nicht nimmt. Erklärtext `r3.eigenschaft.strategie` (de/en) sagt, dass Kontur gröbere Stufen stehen lässt.
+- Akzeptanz: 3D-Schruppen ohne Vorgabe rechnet dieselbe Bahn wie vor Neons Commits; „Strategie: Kontur (Stufen)“ im kompakten Fenster (Beta) gibt die Kontur-Bahn.
+- Geprüft im Wochen-Build vom 16.12.: `test_schruppen3d` grün. Offen für Manuel: Bahnbild und Zahlen von „Kontur“ ansehen und entscheiden, ob und wann sie ohne Vorgabe gewinnen darf.
+
 ## P-2026-12-16-54 Status-Snapshot auf den aktuellen Neon-Stand (P-2026-12-16-02 bis -53) aktualisiert
 
 - Anlass: Abschlussdokumentation nach 52 abgeschlossenen, geprüften Neon-Patches am 16.12.2026 (UI-Feinschliff in Hell & Dunkel, 3D-Kontur-Schruppen, Rust-Kern-Beschleunigungen und Geometrie-Fix `raum_material.schaftschnitt`).

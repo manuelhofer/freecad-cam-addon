@@ -3160,7 +3160,7 @@
     "ba.r3.drumherum": "According to the stock, {volumen} still stand around the selected faces – 3D roughing takes them away layer by layer, then the faces. If it is already milled there (in another job, say), tick “Only above the selected faces”.",
     "r3.eigenschaft.nur_ueber": "Rough only above the selected faces – the stock around them counts as already milled",
     "r3.eigenschaft.von_unten": "Intermediate layers from bottom to top: one strip at the wall at full depth each, a layer only where the step would get wider than 1 mm",
-    "r3.eigenschaft.strategie": "Strategy: Automatic picks the fastest path; Contour follows the part contour in clean Z steps without unnecessary retracts; Clear uses full-depth and intermediate layers.",
+    "r3.eigenschaft.strategie": "Strategy: Automatic picks the fastest of the clearing variants; Contour runs Z steps around the part without retracting but leaves coarser steps (no intermediate levels) – only on request; Clearing works with main and intermediate levels.",
     "r3.strategie.auto": "Automatic",
     "r3.strategie.kontur": "Contour (steps)",
     "r3.strategie.raeumen": "Clearing (layers)",
