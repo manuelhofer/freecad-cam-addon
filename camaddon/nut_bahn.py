@@ -296,7 +296,10 @@ def _langloch(kontur):
             return None
     if len(kreise) != 2 or not geraden:
         return None
-    (a, (r_a, w_a)), (b, (r_b, w_b)) = kreise.items()
+    # A ist immer das Ende mit dem kleineren x (bei gleichem x dem kleineren y) – nicht das, dessen
+    # Halbkreis im Draht zuerst kommt: Die Reihenfolge der Kanten wechselt mit dem FreeCAD-Build
+    # (Wochen-Build vom 16.12.2026: A und B vertauscht, die Bahn lief vom anderen Ende her).
+    (a, (r_a, w_a)), (b, (r_b, w_b)) = sorted(kreise.items())
     if abs(r_a - r_b) > 1e-4 or abs(w_a - math.pi) > 1e-3 or abs(w_b - math.pi) > 1e-3:
         return None
     laenge = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -468,9 +471,18 @@ def _offene_nut(form, konturen, durch_erlaubt=False):
         r = abs(abstand) / 2
         mitte = (p1[0] + v[0] * abstand / 2, p1[1] + v[1] * abstand / 2)
         s = []
-        for p, _u, s_von, s_bis in (g1, g2):
+        # Jede Gerade hat ihre eigene Richtung (vom ersten Punkt ihrer Kante weg) – die zweite
+        # kann der ersten entgegenlaufen: Im Wochen-Build vom 16.12.2026 liefert eine umgekehrte
+        # Kante ihre Ecken in Laufrichtung, die Wand Face3 der Platte 60 × 40 begann darum bei
+        # x 60 statt 0, und die Nut reichte von 60 bis −60 statt von 0 bis 60. Darum die Strecke
+        # jeder Geraden mit ihrem Vorzeichen auf die gemeinsame Richtung u legen.
+        for p, u_g, s_von, s_bis in (g1, g2):
             versatz = (p[0] - p1[0]) * u[0] + (p[1] - p1[1]) * u[1]
-            s.extend((versatz + s_von, versatz + s_bis))
+            gleich = 1.0 if u_g[0] * u[0] + u_g[1] * u[1] >= 0 else -1.0
+            s.extend((versatz + gleich * s_von, versatz + gleich * s_bis))
+        # A am kleineren x (bei gleichem x am kleineren y) – in jedem Build dasselbe Ende.
+        if u[0] < -1e-9 or (abs(u[0]) <= 1e-9 and u[1] < 0.0):
+            u, v, s = (-u[0], -u[1]), (-v[0], -v[1]), [-wert for wert in s]
         a = (mitte[0] + u[0] * min(s), mitte[1] + u[1] * min(s))
         b = (mitte[0] + u[0] * max(s), mitte[1] + u[1] * max(s))
         if not (

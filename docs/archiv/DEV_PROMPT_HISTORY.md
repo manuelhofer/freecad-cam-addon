@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-18-03 Nut im Wochen-Build vom 16.12.: offene Nut nicht mehr doppelt so lang, Langloch nicht mehr gespiegelt
+
+- Anlass: Beim Prüfen der übernommenen Commits war `tests/test_nut_offen.py` im Wochen-Build vom 16.12. rot – auch auf dem unveränderten Stand 57692ad8: Die offene Nut der Platte 60 × 40 reichte von (60, 20) bis (−60, 20) statt von (0, 20) bis (60, 20), die Bahn lief also 60 mm über das Teil hinaus (1,98 min, „nicht schneller als die Kontur“). `tests/test_nut.py` war dort ebenfalls rot (Langloch von B nach A). Ursache: FreeCAD liefert im Build vom 16.12. die Ecken einer umgekehrten Kante in Laufrichtung (Unterkante der Wand Face3: 12.09. von (0, 12) nach (60, 12), 16.12. von (60, 12) nach (0, 12)); `_offene_nut` legte die Strecken beider Wandgeraden ohne Vorzeichen auf eine Richtung. Vergleichsskript und Protokolle: `~/freecad_cam/wip/nut_offen_1216/`.
+- Geändert: `camaddon/nut_bahn.py` – `_offene_nut`: die Strecke jeder Geraden mit ihrem Vorzeichen auf die gemeinsame Richtung; `_offene_nut` und `_langloch`: A ist fest das Ende mit dem kleineren x (bei gleichem x dem kleineren y), nicht mehr das, dessen Kante zuerst kommt – beide Builds rechnen dieselbe Bahn.
+- Akzeptanz: Eine beidseitig offene Nut bekommt im Wochen-Build vom 16.12. dieselbe Bahn wie im Build vom 09.12.
+- Geprüft: `test_nut_offen`, `test_nut`, `test_ringnut` im Wochen-Build vom 16.12. und vom 09.12. grün, `test_durchsicht` im 16.12. grün. Nicht geprüft: Hals und Gabel (`_hals`, `_gabel`) gezielt, die Szenarien `szenario_nut_wege`/`szenario_ringnut`, die stabile 26.3; ob andere Module dieselbe Annahme über die Kantenreihenfolge treffen. Nebenwirkung: Bei Nuten, die bisher zufällig andersherum lagen, tauschen Anfang und Ende – eine gespeicherte Eintauchstelle (Anteil längs der Nut) liegt dann einmalig gespiegelt.
+
 ## P-2026-12-18-02 Neuer Fenster-Look (Karten, blauer Hauptknopf) nur mit dem Haken „Beta-Funktionen zeigen“
 
 - Anlass: Manuel, 2026-12-18, zu Neons Fensterumbau (P-2026-12-16-02 bis -53, übernommen): „auch die Verbesserungen in der GUI in die Beta!“ – die gewohnten Fenster sollen ohne den Haken bleiben, wie sie waren (Arbeitsweise: große Umbauten gewohnter Fenster erst als Beta neben dem Alten).
