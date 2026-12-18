@@ -52,7 +52,7 @@ Bestehendes beim Umbau; die Oberfläche bleibt zweisprachig (Arbeitsregeln, Absc
    Räumen ihn, sobald der beiliegende Kern ihn kennt; FreeCADs Kern bleibt Rückfall.
    *Warum nur Manuel:* An deinen eigenen Teilen im Fenster hat ihn noch niemand gesehen; Windows
    ist nur übersetzt, nicht gelaufen.
-   *Was die Antwort ändert:* Fällt dir an einer Räumbahn etwas auf → mit der Umgebungsvariable
-   `CAMADDON_ADAPTIV=freecad` rechnet wieder FreeCADs Kern, und ich baue daraus einen Haken in
-   den Einstellungen. Fällt nichts auf → bleibt so.
-
+   *Was die Antwort ändert:* Fällt dir an einer Räumbahn etwas auf → Einstellungen des Addons,
+   Haken beim Rechenkern heraus: dann rechnet wieder FreeCADs Kern (und alles andere ohne den
+   Rechenkern, langsamer). Sag mir das Teil, dann bekommt der Adaptiv-Kern einen eigenen Haken.
+   Fällt nichts auf → bleibt so.

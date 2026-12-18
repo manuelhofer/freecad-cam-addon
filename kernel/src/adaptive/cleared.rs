@@ -64,6 +64,21 @@ impl ClearedArea {
             return Ok(());
         }
         let cover = offset_path(tool_path, (self.tool_radius + 1) as f64, EndType::Round)?;
+        // DBGTMP begin
+        fn dbg_hash(ps: &Paths64) -> u64 { let mut h: u64 = 1469598103934665603; for p in ps { h = (h ^ 0xff).wrapping_mul(1099511628211); for q in p { h = (h ^ q.x as u64).wrapping_mul(1099511628211); h = (h ^ q.y as u64).wrapping_mul(1099511628211); } } h }
+        fn dbg_dump(n: &str, ps: &Paths64) { for (i, p) in ps.iter().enumerate() { eprintln!("{} {} n {}", n, i, p.len()); for q in p { eprintln!("{} {} {}", n, q.x, q.y); } } }
+        static C: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dbg_exp = C.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let full = std::env::var("DBG_EXP").ok().and_then(|v| v.parse::<usize>().ok()) == Some(dbg_exp);
+        let (h0, h1) = (dbg_hash(&self.cleared), dbg_hash(&cover));
+        if full { dbg_dump("BEFORE", &self.cleared); dbg_dump("TOOLPATH", &vec![tool_path.to_vec()]); dbg_dump("COVER", &cover); }
+        let joined = union2(&self.cleared, &cover)?;
+        let h2 = dbg_hash(&joined);
+        if full { dbg_dump("UNION", &joined); }
+        let after = simplify_filter_pancakes(&joined, CLEAN_POLYGONS_TOLERANCE);
+        if full { dbg_dump("AFTER", &after); }
+        eprintln!("EXP {} before {:016x} cover {:016x} union {:016x} after {:016x}", dbg_exp, h0, h1, h2, dbg_hash(&after));
+        // DBGTMP end
         self.add(&cover)
     }
 
