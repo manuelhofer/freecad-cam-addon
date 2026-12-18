@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-02 Version 0.456.0: Neons Arbeit vom 16.12. übernommen (Projektstand)
+
+- Anlass: Manuel, 2026-12-18: Neons Parallelprojekt ansehen und übernehmen, „wenn man sie brauchen kann“. Übernommen sind P-2026-12-16-02 bis -54 (je mit Herkunftsvermerk im Commit), eingeordnet mit P-2026-12-18-01 (Kontur nur auf Wunsch) und -02 (neuer Look nur mit Beta-Haken); dazu P-2026-12-18-03 (Nut im neuen Wochen-Build) und P-2026-12-19-01.
+- Geändert: `package.xml` 0.456.0 (neue Funktion: mittlere Stelle), `docs/STATUS_SNAPSHOT.md` (Version, Wochen-Build, was in Arbeit ist).
+- Geprüft: reine Doku/Version; die Prüfungen stehen in den Einträgen darunter.
+
 ## P-2026-12-19-01 Prüfung der Job-Schnittwerte kennt das Job-Gerüst des Wochen-Builds vom 16.12.; voller Lauf im neuen Build
 
 - Anlass: Nach dem Fund an der Nut (P-2026-12-18-03) lief jede Prüfdatei einmal im Wochen-Build vom 16.12. (der volle Lauf dort stand laut Projektstand aus). 168 von 169 grün; rot nur `tests/test_job_schnittwerte.py` („nach dem Entfernen“): Der Build legt in jedem Job den Nullpunkt mit Ursprung, drei Ebenen und drei Achsen an (`Origin`, `Zero`, `XY_Plane` …), die Prüfung erwartete nur `Workplanes` zusätzlich. Kein Fehler im Addon.
