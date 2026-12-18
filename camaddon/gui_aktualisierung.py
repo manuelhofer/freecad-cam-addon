@@ -244,7 +244,7 @@ def einstellungen_gruppe(seite):
     """Die Gruppe für die Einstellungsseite; legt `seite.update_beim_start` an."""
     gruppe = QtGui.QFrame()
     gruppe.setObjectName("updKarte")
-    gruppe.setStyleSheet(karte_stil("updKarte"))
+    gruppe.setStyleSheet(karte_stil("updKarte", statt_gruppe=True))
     kopf = QtGui.QLabel(tr("update.gruppe"))
     schrift = kopf.font()
     schrift.setBold(True)

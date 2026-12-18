@@ -34,6 +34,7 @@ from .gui_teile import (
     knopfleiste_beschriften,
     kurze_liste,
     mit_einheit,
+    neuer_look,
     primaer_knopf_stil,
     ruhiges_mausrad,
 )
@@ -1688,9 +1689,12 @@ class KisteDialog(QtGui.QDialog):
                     1 for i in range(kinder) if zeile.child(i).checkState(0) == QtCore.Qt.Checked
                 )
         if n:
-            akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
             self.auswahl_info.setText(tr("kt.gewaehlt", n=n))
-            self.auswahl_info.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+            if neuer_look():
+                akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
+                self.auswahl_info.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+            else:
+                self.auswahl_info.setStyleSheet("font-weight: bold;")
         else:
             self.auswahl_info.setText(tr("kt.nichts_gewaehlt"))
             self.auswahl_info.setStyleSheet(f"color: {farben.GRAU};")

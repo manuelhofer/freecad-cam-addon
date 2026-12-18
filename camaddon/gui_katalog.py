@@ -7,7 +7,13 @@ Suche über Hersteller, Reihe und Größe. Der Tooltip einer Reihe sagt, woher d
 from PySide import QtCore, QtGui
 
 from . import farben
-from .gui_teile import karte_stil, knopf, knopfleiste_beschriften, primaer_knopf_stil
+from .gui_teile import (
+    karte_stil,
+    knopf,
+    knopfleiste_beschriften,
+    neuer_look,
+    primaer_knopf_stil,
+)
 from .sprache import tr
 
 
@@ -95,7 +101,9 @@ class KatalogDialog(QtGui.QDialog):
             self._reihen = []
             worte = self.suche.text().lower().split()
             flags = (
-                QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsAutoTristate
+                QtCore.Qt.ItemIsEnabled
+                | QtCore.Qt.ItemIsUserCheckable
+                | QtCore.Qt.ItemIsAutoTristate
             )
             for schluessel, titel in self._gruppen:
                 der_gruppe = []
@@ -106,7 +114,8 @@ class KatalogDialog(QtGui.QDialog):
                         (n, g)
                         for n, g in enumerate(reihe.groessen)
                         if all(
-                            w in f"{reihe.hersteller} {reihe.titel} {g['name']} {g['artikel']}".lower()
+                            w
+                            in f"{reihe.hersteller} {reihe.titel} {g['name']} {g['artikel']}".lower()
                             for w in worte
                         )
                     ]
@@ -156,9 +165,12 @@ class KatalogDialog(QtGui.QDialog):
         self._merken()
         n = sum(1 for an in self._haken.values() if an)
         if n:
-            akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
             self.auswahl_info.setText(tr("kt.gewaehlt", n=n))
-            self.auswahl_info.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+            if neuer_look():
+                akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
+                self.auswahl_info.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+            else:
+                self.auswahl_info.setStyleSheet("font-weight: bold;")
         else:
             self.auswahl_info.setText(tr("kt.nichts_gewaehlt"))
             self.auswahl_info.setStyleSheet(f"color: {farben.GRAU};")

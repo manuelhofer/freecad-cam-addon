@@ -29,7 +29,13 @@ from . import postprozessor as pp
 from . import programm_rechnen as pr
 from . import reichweite as rw
 from .gui_hilfe import kopfzeile
-from .gui_teile import fenster_merken, knopf, knopfleiste_beschriften, ruhiges_mausrad
+from .gui_teile import (
+    fenster_merken,
+    knopf,
+    knopfleiste_beschriften,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import zahlenformat
 from .sprache import tr
 
@@ -726,12 +732,7 @@ class ProgrammDialog(QtGui.QDialog):
             tr("pp.speichern"), QtGui.QDialogButtonBox.ActionRole
         )
         self.knopf_speichern.setToolTip(tr("pp.speichern.tooltip"))
-        self.knopf_speichern.setStyleSheet(
-            "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
-            " border: none; border-radius: 5px; padding: 5px 16px; }"
-            "QPushButton:hover { background-color: #1d4ed8; }"
-            "QPushButton:disabled { background-color: #64748b; }"
-        )
+        self.knopf_speichern.setStyleSheet(primaer_knopf_stil())
         self.knopf_speichern.clicked.connect(self.speichern)
         knoepfe.rejected.connect(self.reject)
         aufbau.addWidget(knoepfe)

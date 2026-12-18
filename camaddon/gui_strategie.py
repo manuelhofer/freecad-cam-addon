@@ -14,7 +14,7 @@ from . import einheiten, farben
 from . import schnittdaten as sd
 from . import werkzeuge as wz
 from .gui_hilfe import kopfzeile
-from .gui_teile import karte_stil, knopfleiste_beschriften, ruhiges_mausrad
+from .gui_teile import karte_stil, knopfleiste_beschriften, neuer_look, ruhiges_mausrad
 from .gui_zahlen import dezimal, groesse_fest, groesse_zeigen, zahl_zeigen, zahlenformat
 from .sprache import tr
 
@@ -136,14 +136,18 @@ class StrategieDialog(QtGui.QDialog):
         self.urteil = QtGui.QLabel()
         self.urteil.setWordWrap(True)
         self.urteil.setTextFormat(QtCore.Qt.RichText)
-        if farben.dunkel():
-            urteil_bg, urteil_bd, urteil_fg = "#1e2a3a", "#2f4a6d", "#dbeafe"
+        if not neuer_look():  # der gewohnte Kasten
+            self.urteil.setFrameShape(QtGui.QFrame.StyledPanel)
+            self.urteil.setMargin(8)
         else:
-            urteil_bg, urteil_bd, urteil_fg = "#eff6ff", "#bfdbfe", "#1e3a8a"
-        self.urteil.setStyleSheet(
-            f"QLabel {{ background: {urteil_bg}; border: 1px solid {urteil_bd};"
-            f" color: {urteil_fg}; border-radius: 6px; padding: 8px 12px; }}"
-        )
+            if farben.dunkel():
+                urteil_bg, urteil_bd, urteil_fg = "#1e2a3a", "#2f4a6d", "#dbeafe"
+            else:
+                urteil_bg, urteil_bd, urteil_fg = "#eff6ff", "#bfdbfe", "#1e3a8a"
+            self.urteil.setStyleSheet(
+                f"QLabel {{ background: {urteil_bg}; border: 1px solid {urteil_bd};"
+                f" color: {urteil_fg}; border-radius: 6px; padding: 8px 12px; }}"
+            )
         aufbau.addWidget(self.urteil)
 
         aufbau.addWidget(QtGui.QLabel(f"<b>{tr('wv.strategie.alle')}</b>"))

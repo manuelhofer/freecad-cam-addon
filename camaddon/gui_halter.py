@@ -29,6 +29,7 @@ from .gui_teile import (
     knopf,
     knopfleiste_beschriften,
     mit_einheit,
+    neuer_look,
     primaer_knopf_stil,
     ruhiges_mausrad,
 )
@@ -522,7 +523,7 @@ class HalterDialog(QtGui.QDialog):
                 "QFrame#hdLeerKarte { background-color: rgba(0, 0, 0, 7);"
                 " border: 1px solid rgba(0, 0, 0, 26); border-radius: 10px; }"
             )
-        karte.setStyleSheet(stil)
+        karte.setStyleSheet(stil if neuer_look() else "")
         karte.setMaximumWidth(460)
         in_karte = QtGui.QVBoxLayout(karte)
         in_karte.setContentsMargins(24, 22, 24, 22)
@@ -538,14 +539,8 @@ class HalterDialog(QtGui.QDialog):
         aktionen = QtGui.QHBoxLayout()
         aktionen.setSpacing(8)
         aktionen.addStretch(1)
-        k_katalog = knopf(
-            tr("hd.katalog.knopf"), tr("hd.katalog.knopf.tooltip"), self.aus_katalog
-        )
-        k_katalog.setStyleSheet(
-            "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
-            " border: none; border-radius: 5px; padding: 6px 14px; }"
-            "QPushButton:hover { background-color: #1d4ed8; }"
-        )
+        k_katalog = knopf(tr("hd.katalog.knopf"), tr("hd.katalog.knopf.tooltip"), self.aus_katalog)
+        k_katalog.setStyleSheet(primaer_knopf_stil())
         k_neu = QtGui.QPushButton(tr("hd.neu"))
         k_neu.setToolTip(tr("hd.neu.tooltip"))
         k_neu.setAutoDefault(False)

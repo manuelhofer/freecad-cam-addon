@@ -13,7 +13,7 @@ from PySide import QtGui
 from . import einheiten, export, farben, schraege_achse
 from . import maschine as m
 from .gui_hilfe import zeige_hilfe
-from .gui_teile import hinweiszeile, karte_stil, mit_einheit, ruhiges_mausrad
+from .gui_teile import hinweiszeile, karte_stil, mit_einheit, neuer_look, ruhiges_mausrad
 from .gui_winkelbild import WinkelBild
 from .gui_zahlen import (
     Zahlenpruefer,
@@ -65,6 +65,8 @@ class DetailKasten(QtGui.QFrame):
         self._setze = setze
         self.setObjectName("mdDetailCard")
         self.setStyleSheet(karte_stil("mdDetailCard"))
+        if not neuer_look():  # der gewohnte Kasten
+            self.setFrameShape(QtGui.QFrame.StyledPanel)
         self.titel = QtGui.QLabel()
         self.titel.setWordWrap(True)
         schrift = self.titel.font()

@@ -57,6 +57,7 @@ from .gui_teile import (
     karte_stil,
     knopfleiste_beschriften,
     mit_einheit,
+    primaer_knopf_stil,
     ruhiges_mausrad,
 )
 from .gui_zahlen import Zahlenpruefer, groesse_fest, groesse_lesen, zahlenformat
@@ -801,12 +802,7 @@ class PruefPanel:
         # Gleich weiter zum Programm dieses Jobs – ohne ihn noch einmal zu wählen.
         self.knopf_programm = QtGui.QPushButton(tr("befehl.programm.titel"))
         self.knopf_programm.setToolTip(tr("rw.programm.tooltip"))
-        self.knopf_programm.setStyleSheet(
-            "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
-            " border: none; border-radius: 5px; padding: 5px 12px; }"
-            "QPushButton:hover { background-color: #1d4ed8; }"
-            "QPushButton:disabled { background-color: #64748b; }"
-        )
+        self.knopf_programm.setStyleSheet(primaer_knopf_stil())
         self.knopf_programm.clicked.connect(self.programm_schreiben)
         # Worin das Rohteil auf dem Tisch steckt (W-042) – nach OK rechnet das Fenster neu.
         self.knopf_spannmittel = QtGui.QPushButton(tr("befehl.spannmittel.titel"))

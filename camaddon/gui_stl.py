@@ -126,7 +126,7 @@ class StlDialog(QtGui.QDialog):
 
         gruppe = QtGui.QFrame()
         gruppe.setObjectName("stlNeckCard")
-        gruppe.setStyleSheet(karte_stil("stlNeckCard"))
+        gruppe.setStyleSheet(karte_stil("stlNeckCard", statt_gruppe=True))
         gruppe.setToolTip(tr("stl.neck.tooltip"))
         box = QtGui.QVBoxLayout(gruppe)
         box.setContentsMargins(10, 8, 10, 8)
@@ -171,7 +171,9 @@ class StlDialog(QtGui.QDialog):
         def _umgeschaltet(an):
             inhalt.setEnabled(bool(an))
             gruppe.setStyleSheet(
-                akzent_karte_stil("stlNeckCard") if an else karte_stil("stlNeckCard")
+                akzent_karte_stil("stlNeckCard", statt_gruppe=True)
+                if an
+                else karte_stil("stlNeckCard", statt_gruppe=True)
             )
 
         schalter.toggled.connect(_umgeschaltet)

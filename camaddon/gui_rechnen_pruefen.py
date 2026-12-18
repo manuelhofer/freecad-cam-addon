@@ -19,7 +19,7 @@ import FreeCADGui
 from PySide import QtCore, QtGui
 
 from . import farben, nebenrechner, rechnen_pruefen, symbol
-from .gui_teile import knopf, primaer_knopf_stil
+from .gui_teile import knopf, neuer_look, primaer_knopf_stil
 from .sprache import tr
 
 HOECHSTENS_S = 120.0  # so lange wartet die Messung mit Rückruf höchstens
@@ -44,10 +44,11 @@ class Fenster(QtGui.QDialog):
         self.text = QtGui.QPlainTextEdit()
         self.text.setReadOnly(True)
         self.text.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
-        self.text.setStyleSheet(
-            f"QPlainTextEdit {{ background-color: {hintergrund}; color: {textfarbe};"
-            f" border: 1px solid {rand}; border-radius: 6px; padding: 8px 10px; }}"
-        )
+        if neuer_look():
+            self.text.setStyleSheet(
+                f"QPlainTextEdit {{ background-color: {hintergrund}; color: {textfarbe};"
+                f" border: 1px solid {rand}; border-radius: 6px; padding: 8px 10px; }}"
+            )
         self.stand = QtGui.QLabel()
         self.stand.setWordWrap(True)
         schrift_s = self.stand.font()

@@ -10,6 +10,7 @@ Aufgabenbereich nach oben holt, und kurze_liste für lange Auswahllisten.
 """
 
 import contextlib
+import os
 
 from PySide import QtCore, QtGui
 
@@ -73,8 +74,34 @@ def knopfleiste_beschriften(leiste):
     return leiste
 
 
+def neuer_look():
+    """Zeigen die Fenster den neuen Look (Karten, blauer Hauptknopf)? Nur mit dem Haken
+    „Beta-Funktionen zeigen“ (Manuel, 2026-12-18: „die Verbesserungen in der GUI in die Beta“) –
+    ohne ihn bleiben die gewohnten Fenster, wie sie waren. Der Look stammt aus Neons Fassung
+    (P-2026-12-16-02 bis -53). Gefragt wird beim Aufbau eines Fensters: Nach dem Umschalten gilt
+    er für jedes Fenster, das danach geöffnet wird."""
+    erzwungen = os.environ.get("CAMADDON_LOOK")  # für Szenarien: „neu“ oder „alt“
+    if erzwungen in ("neu", "alt"):
+        return erzwungen == "neu"
+    try:
+        from . import gui_bearbeitung_beta  # erst hier: es lädt selbst gui_teile
+
+        return bool(gui_bearbeitung_beta.beta_an())
+    except Exception:  # ohne FreeCAD-Parameter (Prüfungen ohne Oberfläche): der gewohnte Look
+        return False
+
+
+def _rahmen_gewohnt(objektname, klasse="QFrame"):
+    """Ohne Beta: ein dünner Rahmen in den Farben des Themes – dort, wo die Karte einen
+    Gruppenrahmen (QGroupBox) ersetzt und der Abschnitt sonst keinen Rand mehr hätte."""
+    return f"{klasse}#{objektname} {{ border: 1px solid palette(mid); border-radius: 3px; }}"
+
+
 def primaer_knopf_stil():
-    """Ruhiger, deutlich sichtbarer Primärknopf (helles und dunkles Theme)."""
+    """Ruhiger, deutlich sichtbarer Primärknopf (helles und dunkles Theme) – ohne Beta der
+    gewohnte Knopf (leerer Stil)."""
+    if not neuer_look():
+        return ""
     if farben.dunkel():
         deakt_bg, deakt_fg = "#3a404a", "#7f8896"
     else:
@@ -89,8 +116,11 @@ def primaer_knopf_stil():
     )
 
 
-def karte_stil(objektname):
-    """Ruhige, gerundete Abschnittskarte (helles und dunkles Theme)."""
+def karte_stil(objektname, statt_gruppe=False):
+    """Ruhige, gerundete Abschnittskarte (helles und dunkles Theme). Ohne Beta kein Stil –
+    mit `statt_gruppe` (die Karte steht, wo vorher ein Gruppenrahmen war) ein dünner Rahmen."""
+    if not neuer_look():
+        return _rahmen_gewohnt(objektname) if statt_gruppe else ""
     if farben.dunkel():
         return (
             f"QFrame#{objektname} {{ background: #2b3038; border: 1px solid #3f4754;"
@@ -102,8 +132,11 @@ def karte_stil(objektname):
     )
 
 
-def akzent_karte_stil(objektname):
-    """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien und Hinweise."""
+def akzent_karte_stil(objektname, statt_gruppe=False):
+    """Gerundete Karte mit linkem blauem Akzentrand für aktive Strategien und Hinweise – ohne
+    Beta wie karte_stil."""
+    if not neuer_look():
+        return _rahmen_gewohnt(objektname) if statt_gruppe else ""
     if farben.dunkel():
         return (
             f"QFrame#{objektname} {{ background: #262e3a;"

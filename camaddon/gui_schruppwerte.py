@@ -26,6 +26,7 @@ from .gui_teile import (
     knopf,
     knopfleiste_beschriften,
     mit_einheit,
+    neuer_look,
     primaer_knopf_stil,
 )
 from .gui_zahlen import (
@@ -49,6 +50,7 @@ FARBE_VORSCHLAG = QtGui.QColor("#d5f5dc")  # Hintergrund der vorgeschlagenen Zei
 def _vorschlag_hintergrund():
     """Gut lesbarer grüner Zeilenhintergrund für den Vorschlag im hellen und dunklen Theme."""
     return QtGui.QColor(34, 197, 94, 58) if farben.dunkel() else FARBE_VORSCHLAG
+
 
 # Was der Planer sich für die Maschine merkt: Feld → Schlüssel in den
 # Einstellungen. Die Warngrenze für ae gehört zum Werkzeug.
@@ -120,10 +122,11 @@ class SchruppDialog(QtGui.QDialog):
         beispiel_vc, beispiel_h = sw.beispiel_schnitt(werkzeug)
         vc_beispiel, h_beispiel = not vc, not h
         vc, h = vc or beispiel_vc, h or beispiel_h
+
         def _karte(objektname, titel):
             rahmen = QtGui.QFrame()
             rahmen.setObjectName(objektname)
-            rahmen.setStyleSheet(karte_stil(objektname))
+            rahmen.setStyleSheet(karte_stil(objektname, statt_gruppe=True))
             innen = QtGui.QVBoxLayout(rahmen)
             innen.setContentsMargins(10, 8, 10, 8)
             innen.setSpacing(6)
@@ -267,10 +270,16 @@ class SchruppDialog(QtGui.QDialog):
         self.ergebnis.setObjectName("spErgebnisCard")
         self.ergebnis.setWordWrap(True)
         self.ergebnis.setTextFormat(QtCore.Qt.RichText)
-        self.ergebnis.setStyleSheet(
-            karte_stil("spErgebnisCard").replace("QFrame#spErgebnisCard", "QLabel#spErgebnisCard")
-            + " QLabel#spErgebnisCard { padding: 8px 12px; }"
-        )
+        if neuer_look():
+            self.ergebnis.setStyleSheet(
+                karte_stil("spErgebnisCard").replace(
+                    "QFrame#spErgebnisCard", "QLabel#spErgebnisCard"
+                )
+                + " QLabel#spErgebnisCard { padding: 8px 12px; }"
+            )
+        else:  # der gewohnte Kasten
+            self.ergebnis.setFrameShape(QtGui.QFrame.StyledPanel)
+            self.ergebnis.setMargin(8)
         aufbau.addWidget(self.ergebnis)
 
         self.knoepfe = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Cancel)

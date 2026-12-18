@@ -14,32 +14,25 @@ from PySide import QtCore, QtGui
 from . import ADDON_ORDNER, farben, symbol, uhren
 from . import aktualisierung as a
 from . import beispiele as bsp
-from .gui_teile import primaer_knopf_stil
+from .gui_teile import karte_stil, primaer_knopf_stil
 from .gui_zahlen import dezimal
 from .sprache import tr
 
 
-def _karte_stil(objektname):
-    if farben.dunkel():
-        return (
-            f"QFrame#{objektname} {{ background: #2b3038; border: 1px solid #3f4754;"
-            " border-radius: 6px; }"
-        )
-    return (
-        f"QFrame#{objektname} {{ background: #f8fafc; border: 1px solid #dbe2ea;"
-        " border-radius: 6px; }"
-    )
-
-
 def _stand_stil(fehler=False):
     if farben.dunkel():
-        bg, bd, fg = ("#3b2a1e", "#b45309", "#fde68a") if fehler else ("#1f3328", "#2f6b48", "#bbf7d0")
+        bg, bd, fg = (
+            ("#3b2a1e", "#b45309", "#fde68a") if fehler else ("#1f3328", "#2f6b48", "#bbf7d0")
+        )
     else:
-        bg, bd, fg = ("#fef3c7", "#d97706", "#78350f") if fehler else ("#ecfdf5", "#86efac", "#14532d")
+        bg, bd, fg = (
+            ("#fef3c7", "#d97706", "#78350f") if fehler else ("#ecfdf5", "#86efac", "#14532d")
+        )
     return (
         f"QLabel {{ background: {bg}; border: 1px solid {bd}; color: {fg};"
         " border-radius: 5px; padding: 6px 10px; }"
     )
+
 
 NACHSEHEN_MS = 200
 # Was „Öffnen“ in FreeCAD öffnet (FreeCADGui.open) – alles andere mit dem Programm des Systems.
@@ -71,7 +64,7 @@ class BeispieleDialog(QtGui.QDialog):
         aufbau.setSpacing(8)
         info_karte = QtGui.QFrame()
         info_karte.setObjectName("bspInfoCard")
-        info_karte.setStyleSheet(_karte_stil("bspInfoCard"))
+        info_karte.setStyleSheet(karte_stil("bspInfoCard"))
         info_aufbau = QtGui.QVBoxLayout(info_karte)
         info_aufbau.setContentsMargins(12, 9, 12, 9)
         text = QtGui.QLabel(

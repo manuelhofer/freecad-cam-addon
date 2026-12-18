@@ -430,7 +430,7 @@ def _einstellungs_karte(titel):
     """Gerundete Einstellungs-Karte mit fetter Überschrift im Inneren (hell und dunkel)."""
     karte = QtGui.QFrame()
     karte.setObjectName("esKarte")
-    karte.setStyleSheet(karte_stil("esKarte"))
+    karte.setStyleSheet(karte_stil("esKarte", statt_gruppe=True))
     box = QtGui.QVBoxLayout(karte)
     box.setContentsMargins(10, 7, 10, 7)
     box.setSpacing(4)

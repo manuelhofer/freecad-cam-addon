@@ -9,7 +9,7 @@ zu seinem Thema öffnet.
 from PySide import QtCore, QtGui
 
 from . import farben, hilfe, symbol
-from .gui_teile import knopfleiste_beschriften
+from .gui_teile import knopfleiste_beschriften, neuer_look
 from .sprache import tr
 
 FENSTER_GROESSE = (620, 560)  # Breite, Höhe in Pixeln
@@ -180,12 +180,16 @@ class HilfeFenster(QtGui.QDialog):
         code_bg = "#2f3540" if dunkel else "#f1f5f9"
 
         self.browser = QtGui.QTextBrowser()
-        self.browser.setStyleSheet(
-            f"QTextBrowser {{ background-color: {hintergrund}; color: {textfarbe};"
-            f" border: 1px solid {rand}; border-radius: 6px; padding: 10px 14px; }}"
-        )
+        # Eigener Grund, Rand und Textfarbe nur im neuen Look – sonst zeichnet das Theme das Feld.
+        neu = neuer_look()
+        if neu:
+            self.browser.setStyleSheet(
+                f"QTextBrowser {{ background-color: {hintergrund}; color: {textfarbe};"
+                f" border: 1px solid {rand}; border-radius: 6px; padding: 10px 14px; }}"
+            )
+        farbe = f"color: {textfarbe}; " if neu else ""
         self.browser.document().setDefaultStyleSheet(
-            f"body {{ color: {textfarbe}; font-size: 10pt; }}"
+            f"body {{ {farbe}font-size: 10pt; }}"
             f"h1 {{ font-size: 14pt; margin-top: 4px; margin-bottom: 10px; }}"
             f"h2 {{ font-size: 11.5pt; margin-top: 14px; margin-bottom: 6px; }}"
             f"h3, h4 {{ font-size: 10.5pt; margin-top: 10px; margin-bottom: 4px; }}"

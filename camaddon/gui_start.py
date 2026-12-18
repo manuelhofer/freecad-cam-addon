@@ -200,7 +200,7 @@ class UeberDialog(QtGui.QDialog):
     def __init__(self, eltern=None):
         super().__init__(eltern)
         from . import kern
-        from .gui_teile import karte_stil, knopf, primaer_knopf_stil
+        from .gui_teile import karte_stil, knopf, neuer_look, primaer_knopf_stil
 
         self.setWindowTitle(tr("befehl.ueber.titel"))
         self.setMinimumWidth(520)
@@ -231,11 +231,14 @@ class UeberDialog(QtGui.QDialog):
 
         plakette = QtGui.QLabel(f"v{VERSION}")
         dunkel = farben.dunkel()
-        plakette.setStyleSheet(
-            "QLabel { background-color: %s; color: %s; font-weight: bold;"
-            " border-radius: 10px; padding: 2px 9px; }"
-            % ("#1e3a5f" if dunkel else "#dbeafe", "#93c5fd" if dunkel else "#1d4ed8")
-        )
+        if neuer_look():
+            plakette.setStyleSheet(
+                "QLabel { background-color: %s; color: %s; font-weight: bold;"
+                " border-radius: 10px; padding: 2px 9px; }"
+                % ("#1e3a5f" if dunkel else "#dbeafe", "#93c5fd" if dunkel else "#1d4ed8")
+            )
+        else:
+            plakette.setStyleSheet("font-weight: bold;")
         name_zeile.addWidget(plakette, 0, QtCore.Qt.AlignVCenter)
         name_zeile.addStretch()
         titel_box.addLayout(name_zeile)
@@ -287,7 +290,9 @@ class UeberDialog(QtGui.QDialog):
         sys_form.addRow(tr("ueber.kern"), kern_label)
 
         fc_ver = FreeCAD.Version()
-        fc_text = ".".join(fc_ver[:3]) + (f" ({fc_ver[3].split()[0]})" if len(fc_ver) > 3 and fc_ver[3] else "")
+        fc_text = ".".join(fc_ver[:3]) + (
+            f" ({fc_ver[3].split()[0]})" if len(fc_ver) > 3 and fc_ver[3] else ""
+        )
         sys_form.addRow(tr("ueber.freecad"), QtGui.QLabel(fc_text))
 
         lizenz = QtGui.QLabel(
@@ -310,7 +315,9 @@ class UeberDialog(QtGui.QDialog):
             self.accept()
             gui_rechnen_pruefen.oeffnen()
 
-        fuss.addWidget(knopf(tr("befehl.so_gehts.titel"), tr("befehl.so_gehts.tooltip"), _zur_hilfe))
+        fuss.addWidget(
+            knopf(tr("befehl.so_gehts.titel"), tr("befehl.so_gehts.tooltip"), _zur_hilfe)
+        )
         fuss.addWidget(knopf(tr("rp.knopf"), tr("rp.knopf.tooltip"), _zum_pruefen))
         fuss.addStretch()
         schliessen = QtGui.QPushButton(tr("ueber.schliessen"))

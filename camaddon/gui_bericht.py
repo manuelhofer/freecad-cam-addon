@@ -7,7 +7,7 @@ Die Sätze stammen aus export.Bericht; hier werden sie nur gezeigt.
 from PySide import QtGui
 
 from . import farben, symbol
-from .gui_teile import knopfleiste_beschriften
+from .gui_teile import knopfleiste_beschriften, neuer_look
 from .sprache import tr
 
 FENSTER_GROESSE = (540, 440)  # Breite, Höhe in Pixeln
@@ -26,12 +26,16 @@ class BerichtFenster(QtGui.QDialog):
         textfarbe = "#e2e8f0" if dunkel else "#1e293b"
         rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
         self.text = QtGui.QTextBrowser()
-        self.text.setStyleSheet(
-            f"QTextBrowser {{ background-color: {hintergrund}; color: {textfarbe};"
-            f" border: 1px solid {rand}; border-radius: 6px; padding: 10px 14px; }}"
-        )
+        # Eigener Grund, Rand und Textfarbe nur im neuen Look – sonst zeichnet das Theme das Feld.
+        neu = neuer_look()
+        if neu:
+            self.text.setStyleSheet(
+                f"QTextBrowser {{ background-color: {hintergrund}; color: {textfarbe};"
+                f" border: 1px solid {rand}; border-radius: 6px; padding: 10px 14px; }}"
+            )
+        farbe = f"color: {textfarbe}; " if neu else ""
         self.text.document().setDefaultStyleSheet(
-            f"body {{ color: {textfarbe}; font-size: 10pt; }}"
+            f"body {{ {farbe}font-size: 10pt; }}"
             "h4 { font-size: 10.5pt; margin-top: 10px; margin-bottom: 4px; }"
             "p, li { margin-bottom: 5px; }"
         )
