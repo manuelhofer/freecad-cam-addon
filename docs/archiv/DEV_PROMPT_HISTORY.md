@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-03 Räumen: der Adaptiv-Kern rechnet im Rust-Rechenkern (Rechnung 33), FreeCADs Kern bleibt Rückfall
+
+- Anlass: Manuel, 2026-12-18: „ich finde du könntest den adaptivekern von freecad auf Rust umstellen so dass wir hier wieder Zeit sparen“. Die Rechnung selbst (Portierung von libarea `Adaptive2d`, Stand FreeCAD main vom 18.12. mit dem Fix vom 10.12.; Polygonbibliothek `clipper2-rs`, reines Rust) kam mit P-2026-12-19-30 bis -34.
+- Geändert: `camaddon/raeumen_bahn.py` – `adaptiv_kern` fragt zuerst `_adaptiv_im_rechenkern` (`kern.adaptiv`), sonst `_adaptiv_in_freecad` (der bisherige Weg, unverändert); `CAMADDON_ADAPTIV=freecad` nimmt immer FreeCADs Kern. `tests/test_kern.py`: Rechnung 33 an einer Tasche und einer offenen Fläche mit Insel gegen FreeCADs Kern (Gebiete, Schnittweg, Ecke für Ecke), zweimal dieselbe Bahn, Rückfall, Ablehnen.
+- Gemessen: 19 aufgezeichnete Aufrufe aus `test_nut_offen`, `test_testteil`, `test_raeumen` (`~/freecad_cam/wip/adaptiv_rust/korpus/`): dieselben Bahnen wie FreeCADs Kern (Abweichung 0 über die Brücke), reine Adaptiv-Rechenzeit 7,2 s statt 15,9 s; zwölf getrennte Taschen 1,2 s mit allen Kernen statt 12,8 s mit einem. Laufzeit der Prüfdateien mit Rust / mit FreeCADs Kern: `test_raeumen` 25 / 26 s, `test_testteil` 12 / 15 s, `test_pruefstand` 32 / 35 s (je ein Lauf – der Adaptiv-Kern ist dort nur ein Teil der Rechnung).
+- Akzeptanz: Räumen rechnet mit dem neuen Kern dieselbe Bahn wie mit FreeCADs Kern, und dieselbe Eingabe gibt jedes Mal dieselbe Bahn.
+- Geprüft im Wochen-Build vom 16.12. mit dem lokal gebauten Kern (musl): `test_kern`, `test_raeumen`, `test_testteil`, `test_pruefstand`, `test_nut_offen`, `test_goldene_bahnen`, `test_raeumen_verteilt` grün. Nicht geprüft: Windows (nur übersetzt), die stabile 26.3, Manuels eigene Teile im Fenster. Bis zum Ausliefern (Rechenkern-Plan, Abschnitt 5) kennt das beiliegende Programm Rechnung 33 nicht – dann rechnet FreeCADs Kern.
+
 ## P-2026-12-19-02 Version 0.456.0: Neons Arbeit vom 16.12. übernommen (Projektstand)
 
 - Anlass: Manuel, 2026-12-18: Neons Parallelprojekt ansehen und übernehmen, „wenn man sie brauchen kann“. Übernommen sind P-2026-12-16-02 bis -54 (je mit Herkunftsvermerk im Commit), eingeordnet mit P-2026-12-18-01 (Kontur nur auf Wunsch) und -02 (neuer Look nur mit Beta-Haken); dazu P-2026-12-18-03 (Nut im neuen Wochen-Build) und P-2026-12-19-01.

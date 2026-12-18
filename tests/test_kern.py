@@ -2447,6 +2447,107 @@ if kennt(32):
 else:
     print("Rechnung 32: der geprüfte Kern kennt sie nicht (oder ist aus) – OpenCascade rechnet")
 
+
+# ---------------------------------------------------------------------------------------------
+# Rechnung 33: der Adaptiv-Kern (raeumen_bahn.adaptiv_kern) – FreeCADs area.Adaptive2d, nach Rust
+# übertragen. Verglichen wird an einer geschlossenen Tasche (Helix ins Volle) und an einer nach
+# einer Seite offenen Fläche mit Insel (von außen hinein): dieselben Gebiete, Stücke und Ecken
+# wie FreeCADs Kern; dazu zweimal dieselbe Bahn (FreeCADs Kern streut) und der Rückfall.
+def _adaptiv_laenge(gebiete, schneidend):
+    summe = 0.0
+    for _start, _mitte, stuecke in gebiete:
+        for schneidet, _frei, ecken in stuecke:
+            if bool(schneidet) == schneidend and len(ecken) > 1:
+                summe += float(np.hypot(*np.diff(np.asarray(ecken, dtype=float), axis=0).T).sum())
+    return summe
+
+
+_rechteck = [(0.0, 0.0), (60.0, 0.0), (60.0, 40.0), (0.0, 40.0)]
+_insel = [(25.0, 15.0), (25.0, 25.0), (35.0, 25.0), (35.0, 15.0)]
+_weit = [(-20.0, -20.0), (80.0, -20.0), (80.0, 60.0), (-20.0, 60.0)]
+_faelle_33 = (
+    ("Tasche", [_rechteck], [_rechteck], 0.1),
+    ("offen mit Insel", [_rechteck], [_weit, _insel], 0.05),
+)
+_gerechnet_33 = 0
+for _name, _material, _grenzen, _genau in _faelle_33:
+    _einst = {
+        "durchmesser": 12.0,
+        "genau": _genau,
+        "schritt": rbh.ADAPTIV_SCHRITT * 1.5 / 12.0,
+        "helix": 2.0 * rbh.ADAPTIV_HELIX * 6.0,
+        "spiegeln": False,
+    }
+    _rust = rbh._adaptiv_im_rechenkern(_material, _grenzen, _einst)
+    if _rust is None:
+        continue
+    _gerechnet_33 += 1
+    _nochmal = rbh._adaptiv_im_rechenkern(_material, _grenzen, _einst)
+    pruefe(
+        len(_rust) == len(_nochmal)
+        and all(
+            a[0] == b[0]
+            and a[1] == b[1]
+            and len(a[2]) == len(b[2])
+            and all(np.array_equal(x[2], y[2]) for x, y in zip(a[2], b[2], strict=True))
+            for a, b in zip(_rust, _nochmal, strict=True)
+        ),
+        f"Rechnung 33 {_name}: zweimal gerechnet, zwei Bahnen",
+    )
+    try:
+        _cpp = rbh._adaptiv_in_freecad(_material, _grenzen, _einst)
+    except rbh._KeinAdaptiv:
+        _cpp = None
+    if _cpp is None:
+        print(f"Rechnung 33 {_name}: FreeCADs Kern rechnet hier nicht – kein Vergleich")
+        continue
+    _schnitt_r, _schnitt_c = _adaptiv_laenge(_rust, True), _adaptiv_laenge(_cpp, True)
+    pruefe(_schnitt_r > 100.0, f"Rechnung 33 {_name}: Schnittweg nur {_schnitt_r:.1f} mm")
+    pruefe(len(_rust) == len(_cpp), f"Rechnung 33 {_name}: {len(_rust)} Gebiete statt {len(_cpp)}")
+    pruefe(
+        abs(_schnitt_r - _schnitt_c) <= 0.02 * _schnitt_c,
+        f"Rechnung 33 {_name}: Schnittweg {_schnitt_r:.1f} mm, FreeCAD {_schnitt_c:.1f} mm",
+    )
+    _gleich = len(_rust) == len(_cpp) and all(
+        len(a[2]) == len(b[2])
+        and all(
+            x[0] == y[0]
+            and x[1] == y[1]
+            and x[2].shape == y[2].shape
+            and np.allclose(x[2], y[2], atol=1e-6)
+            for x, y in zip(a[2], b[2], strict=True)
+        )
+        for a, b in zip(_rust, _cpp, strict=True)
+    )
+    print(
+        f"Rechnung 33 {_name}: Schnittweg {_schnitt_r:.1f} mm (FreeCAD {_schnitt_c:.1f}), "
+        f"{sum(len(g[2]) for g in _rust)} Stücke – "
+        + (
+            "Ecke für Ecke wie FreeCADs Kern"
+            if _gleich
+            else "nicht Ecke für Ecke gleich (FreeCADs Kern streut)"
+        )
+    )
+if _gerechnet_33:
+    _vorher_33 = os.environ.get("CAMADDON_ADAPTIV")
+    os.environ["CAMADDON_ADAPTIV"] = "freecad"
+    try:
+        pruefe(
+            rbh._adaptiv_im_rechenkern([_rechteck], [_rechteck], _einst) is None,
+            "Rechnung 33: CAMADDON_ADAPTIV=freecad fragt trotzdem den Kern",
+        )
+    finally:
+        if _vorher_33 is None:
+            del os.environ["CAMADDON_ADAPTIV"]
+        else:
+            os.environ["CAMADDON_ADAPTIV"] = _vorher_33
+    pruefe(
+        kern.adaptiv([_rechteck], [_rechteck], float("nan"), 0.1, 0.1, 9.6) is None,
+        "Rechnung 33: NaN als Durchmesser nicht abgelehnt",
+    )
+else:
+    print("Rechnung 33: der geprüfte Kern kennt sie nicht (oder ist aus) – FreeCADs Kern rechnet")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

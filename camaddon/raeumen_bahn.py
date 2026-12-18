@@ -765,9 +765,7 @@ class _Feld:
             abstand = np.empty((nx, ny))
             block = max(1, 2_000_000 // max(ny * ny, 1))
             for a in range(0, nx, block):
-                abstand[a : a + block] = (dx2[a : a + block, None, :] + dy2[None, :, :]).min(
-                    axis=2
-                )
+                abstand[a : a + block] = (dx2[a : a + block, None, :] + dy2[None, :, :]).min(axis=2)
         abstand = np.sqrt(abstand)
         return np.where(gesperrt, -abstand - self.schritt, abstand)
 
@@ -3749,11 +3747,38 @@ def _adaptiv_rechnen(kern, material, grenzen):
         return kern.Execute(material, grenzen, weiter)
 
 
-def adaptiv_kern(material, grenzen, einstellungen):
-    """Auch im Nebenrechner: FreeCADs Adaptiv-Kern (area.Adaptive2d) auf dem Material und im
-    Gebiet (Vielecke, _vielecke) mit `einstellungen` (_ringe_adaptiv) – seine Gebiete
-    [(Start, Mitte der Helix, [(schneidet, durchs Freie, Ecken (m, 2))])], gespiegelt zurück, wenn
-    die Vielecke gespiegelt waren. _KeinAdaptiv, wenn er nicht rechnet."""
+def _adaptiv_im_rechenkern(material, grenzen, einstellungen):
+    """Dieselbe Rechnung im Rust-Rechenkern (Rechnung 33, `kern.adaptiv`: FreeCADs Adaptiv-Kern,
+    nach Rust übertragen – Manuel, 2026-12-18: „den adaptivekern von freecad auf Rust umstellen
+    so dass wir hier wieder Zeit sparen“). Gleiche Eingabe gibt dort jedes Mal dieselbe Bahn
+    (FreeCADs Kern streut, darum der Merker _ADAPTIV), getrennte Gebiete rechnen nebeneinander.
+    None ohne Kern, mit einem beiliegenden Kern ohne diese Rechnung oder wenn er ablehnt – dann
+    rechnet FreeCADs Kern wie bisher. `CAMADDON_ADAPTIV=freecad` nimmt immer FreeCADs Kern (zum
+    Vergleichen)."""
+    import os
+
+    if os.environ.get("CAMADDON_ADAPTIV") == "freecad":
+        return None
+    try:
+        from . import kern
+    except ImportError:
+        return None
+    if not hasattr(kern, "adaptiv") or not kern.bereit():
+        return None
+    return kern.adaptiv(
+        material,
+        grenzen,
+        einstellungen["durchmesser"],
+        einstellungen["schritt"],
+        einstellungen["genau"],
+        einstellungen["helix"],
+        ADAPTIV_HALTEN,
+    )
+
+
+def _adaptiv_in_freecad(material, grenzen, einstellungen):
+    """FreeCADs Adaptiv-Kern (area.Adaptive2d): die Gebiete vor dem Spiegeln, in der Form von
+    adaptiv_kern. _KeinAdaptiv, wenn er nicht rechnet."""
     try:
         import area  # FreeCADs libarea
 
@@ -3774,21 +3799,43 @@ def adaptiv_kern(material, grenzen, einstellungen):
         ergebnisse = _adaptiv_rechnen(kern, material, grenzen)
     except Exception as fehler:  # ein FreeCAD ohne den Kern, oder er findet keinen Anfang
         raise _KeinAdaptiv() from fehler
-    vorzeichen = -1.0 if einstellungen["spiegeln"] else 1.0
     gebiete = []
     for ergebnis in ergebnisse:
         stuecke = []
         for art, ecken in ergebnis.AdaptivePaths:
             ecken = np.asarray(ecken, dtype=float).reshape(-1, 2)
             if len(ecken):
-                ecken[:, 0] *= vorzeichen
                 stuecke.append((art == schneiden, art == durchs_freie, ecken))
-        start = (vorzeichen * float(ergebnis.StartPoint[0]), float(ergebnis.StartPoint[1]))
-        mitte = (
-            vorzeichen * float(ergebnis.HelixCenterPoint[0]),
-            float(ergebnis.HelixCenterPoint[1]),
-        )
+        start = (float(ergebnis.StartPoint[0]), float(ergebnis.StartPoint[1]))
+        mitte = (float(ergebnis.HelixCenterPoint[0]), float(ergebnis.HelixCenterPoint[1]))
         gebiete.append((start, mitte, stuecke))
+    return gebiete
+
+
+def adaptiv_kern(material, grenzen, einstellungen):
+    """Auch im Nebenrechner: der Adaptiv-Kern auf dem Material und im Gebiet (Vielecke,
+    _vielecke) mit `einstellungen` (_ringe_adaptiv) – im Rust-Rechenkern
+    (_adaptiv_im_rechenkern), sonst FreeCADs Kern (area.Adaptive2d). Seine Gebiete
+    [(Start, Mitte der Helix, [(schneidet, durchs Freie, Ecken (m, 2))])], gespiegelt zurück, wenn
+    die Vielecke gespiegelt waren. _KeinAdaptiv, wenn er nicht rechnet."""
+    roh = _adaptiv_im_rechenkern(material, grenzen, einstellungen)
+    if roh is None:
+        roh = _adaptiv_in_freecad(material, grenzen, einstellungen)
+    vorzeichen = -1.0 if einstellungen["spiegeln"] else 1.0
+    gebiete = []
+    for start, mitte, stuecke in roh:
+        gespiegelt = []
+        for schneidet, frei, ecken in stuecke:
+            ecken = np.array(ecken, dtype=float).reshape(-1, 2)
+            ecken[:, 0] *= vorzeichen
+            gespiegelt.append((bool(schneidet), bool(frei), ecken))
+        gebiete.append(
+            (
+                (vorzeichen * float(start[0]), float(start[1])),
+                (vorzeichen * float(mitte[0]), float(mitte[1])),
+                gespiegelt,
+            )
+        )
     return gebiete
 
 
