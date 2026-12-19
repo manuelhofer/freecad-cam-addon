@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Prüft docs/OFFENE_FRAGEN.md gegen ihre eigene Regel (Arbeitsregeln, Abschnitt 0): nur offene
+"""Prüft docs/OFFENE_FRAGEN.md (und die Versionszeile des Snapshots) gegen ihre eigene Regel (Arbeitsregeln, Abschnitt 0): nur offene
 Fragen, je Frage „Warum nur Manuel“ und „Was die Antwort ändert“, Bilder als Verweis, die es
 gibt. Läuft vor jedem Commit (.githooks/pre-commit); Rückgabe 1 mit Grund, wenn etwas fehlt."""
 
@@ -43,8 +43,30 @@ def fehler():
     return gefunden
 
 
+def fehler_snapshot():
+    """Der Snapshot trägt den Stand, nicht die Geschichte (Arbeitsregeln, Abschnitt 6: Erledigtes
+    wird entfernt): Die Versionszeile nennt die Version aus package.xml und bleibt kurz."""
+    with open(os.path.join(ORDNER, "STATUS_SNAPSHOT.md"), encoding="utf-8") as datei:
+        zeile = next((z for z in datei if z.startswith("- **Version:**")), "")
+    with open(os.path.join(ORDNER, "..", "package.xml"), encoding="utf-8") as datei:
+        version = re.search(r"<version>([^<]+)</version>", datei.read()).group(1)
+    gefunden = []
+    if f" {version} " not in zeile:
+        gefunden.append(f"Versionszeile nennt nicht {version} aus package.xml")
+    if len(zeile) > 400:
+        gefunden.append(
+            f"Versionszeile hat {len(zeile)} Zeichen (höchstens 400): Erledigtes gehört in den "
+            "Verlauf, nicht hierher"
+        )
+    return gefunden
+
+
 if __name__ == "__main__":
     funde = fehler()
     for fund in funde:
         print("OFFENE_FRAGEN.md:", fund)
+    schnappschuss = fehler_snapshot()
+    for fund in schnappschuss:
+        print("STATUS_SNAPSHOT.md:", fund)
+    funde += schnappschuss
     sys.exit(1 if funde else 0)

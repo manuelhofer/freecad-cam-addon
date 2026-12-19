@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-21 Snapshot: Erledigtes raus; Commit-Prüfung auch für Versionszeile und Verlaufseintrag
+
+- Anlass: Folge aus P-2026-12-19-20 – dieselbe Art Verstoß im Snapshot: Die Versionszeile war auf 2600 Zeichen Geschichte gewachsen (Regel, Abschnitt 6: Erledigtes wird entfernt), unter „Nächster Schritt“ standen behobene Punkte.
+- Geändert: `docs/STATUS_SNAPSHOT.md` (Versionszeile nennt nur den Stand; „Acht rote Prüfdateien“ auf das Offene gekürzt, „Geminis Fassung“ entfernt – übernommen seit 0.456.0; Wochen-Build-Punkt auf das Offene gekürzt); `scripts/fragen_pruefen.py` prüft die Versionszeile (Version aus `package.xml`, höchstens 400 Zeichen); neu `.githooks/commit-msg`: ein Commit „P-…“ braucht seinen Eintrag im Verlauf.
+- Akzeptanz: Ein Patch-Commit ohne Verlaufseintrag oder mit veralteter/überlanger Versionszeile wird abgelehnt.
+- Geprüft: Skript an der neuen Fassung ohne Befund; dieser Commit lief durch beide Haken.
+
 ## P-2026-12-19-20 Offene Fragen: Beantwortetes raus, Form je Frage, Prüfung vor jedem Commit
 
 - Anlass: Manuel, 2026-12-19: In `docs/OFFENE_FRAGEN.md` standen vier Zeilen „… hat Manuel beantwortet“ (seit 28.11., 29.11., 01.12.), obwohl die Datei selbst sagt „Beantwortet: Eintrag raus“ – „warum missachtest du die Regeln und wie bringt man dich dazu, sie anzuwenden?“
