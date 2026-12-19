@@ -536,12 +536,16 @@ pruefe(op.ZwischenlagenVonUnten, "neu angelegt: Zwischenlagen nicht von unten")
 pruefe(op.Lagen == 1 and op.Zwischen >= 7, f"Operation: {op.Lagen} + {op.Zwischen} Lagen")
 pruefe(abs(float(op.FinalDepth) - 10.3) < 1e-6, f"Endtiefe {float(op.FinalDepth)}")
 pruefe(js.operationsart(op) == "schruppen3d", f"Art {js.operationsart(op)}")
-pruefe(getattr(op, "Strategie", None) == "Automatisch", f"Strategie {getattr(op, 'Strategie', None)}")
+pruefe(
+    getattr(op, "Strategie", None) == "Automatisch", f"Strategie {getattr(op, 'Strategie', None)}"
+)
 print(ascii(f"Operation: {len(op.Path.Commands)} Befehle"))
 
 # --- (e) Kontur-Schruppen in Z-Stufen ohne unnötiges Abheben (testteil schräge) -------------------
 datei_schraege = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "beispiele", "testteil schräge.FCStd"
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "beispiele",
+    "testteil schräge.FCStd",
 )
 if os.path.isfile(datei_schraege):
     doc_s = FreeCAD.openDocument(datei_schraege)
@@ -567,12 +571,12 @@ if os.path.isfile(datei_schraege):
             variante=r3.KONTUR,
         )
         b_auto = r3.planen(teil_s, fl_s, w_auto, von_unten=True)
-        # Ohne Vorgabe (Automatik) gewinnt „Kontur“ nie: Sie nimmt weniger weg (keine
-        # Zwischenlagen) – was ohne Vorgabe gewinnt, entscheidet Manuel.
+        # Ohne Vorgabe (Automatik) tritt „Kontur“ mit an und gewinnt hier, weil sie schneller
+        # ist (Manuel, 2026-12-19).
         b_ohne = r3.planen(teil_s, fl_s, dataclasses.replace(w_auto, variante=""), von_unten=True)
         pruefe(
-            b_ohne.variante != r3.KONTUR,
-            f"testteil schraege ({titel_s}): Automatik nahm kontur",
+            b_ohne.variante == r3.KONTUR,
+            f"testteil schraege ({titel_s}): Automatik nahm {b_ohne.variante}, nicht kontur",
         )
         w_raum = rb.Raeumwerte(
             form=form,
@@ -604,36 +608,74 @@ if os.path.isfile(datei_schraege):
         k_s = ps.messen(
             [ps.Bahnlauf(b_auto.punkte, 902.0, 270.0)], teil_s, rt_s, ob_s, form, 1.5, 25.0
         )
-        pruefe(k_s.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"testteil schraege ({titel_s}): Einschnitt {k_s.einschnitt:.3f}")
-        pruefe(k_s.eilgang_abtrag <= 1e-9, f"testteil schraege ({titel_s}): Eilgang {k_s.eilgang_abtrag:.1f}")
-        pruefe(k_s.eintauchungen == 0, f"testteil schraege ({titel_s}): {k_s.eintauchungen} Eintauchungen")
+        pruefe(
+            k_s.einschnitt > -ps.EINSCHNITT_ZULAESSIG,
+            f"testteil schraege ({titel_s}): Einschnitt {k_s.einschnitt:.3f}",
+        )
+        pruefe(
+            k_s.eilgang_abtrag <= 1e-9,
+            f"testteil schraege ({titel_s}): Eilgang {k_s.eilgang_abtrag:.1f}",
+        )
+        pruefe(
+            k_s.eintauchungen == 0,
+            f"testteil schraege ({titel_s}): {k_s.eintauchungen} Eintauchungen",
+        )
         pruefe(k_s.voll <= 1e-6, f"testteil schraege ({titel_s}): Vollnut {k_s.voll:.1f} mm")
-        print(ascii(f"testteil schraege ({titel_s}): kontur {b_auto.zeit:.2f} min ({b_auto.lagen}L, 1 Lauf) vs raeumen {b_raum.zeit:.2f} min – {ps.zeile(k_s)}"))
+        print(
+            ascii(
+                f"testteil schraege ({titel_s}): kontur {b_auto.zeit:.2f} min ({b_auto.lagen}L, 1 Lauf) vs raeumen {b_raum.zeit:.2f} min – {ps.zeile(k_s)}"
+            )
+        )
     # Vorschauraster (1.0 mm) wählt ebenfalls kontur:
     rt_v = (bb_s.XMin, bb_s.XMax, bb_s.YMin, bb_s.YMax)
     w_v = rb.Raeumwerte(
-        form=form, zustellung=25.0, zeilenabstand=1.5, aufmass=0.3, oben=bb_s.ZMax,
-        sicher=bb_s.ZMax + 5.0, rohteil=rt_v, schneidenlaenge=werkzeug.schneidenlaenge,
-        eintauchwinkel=werkzeug.eintauchwinkel, vorschub=902.0, eintauchen=270.0,
+        form=form,
+        zustellung=25.0,
+        zeilenabstand=1.5,
+        aufmass=0.3,
+        oben=bb_s.ZMax,
+        sicher=bb_s.ZMax + 5.0,
+        rohteil=rt_v,
+        schneidenlaenge=werkzeug.schneidenlaenge,
+        eintauchwinkel=werkzeug.eintauchwinkel,
+        vorschub=902.0,
+        eintauchen=270.0,
         variante=r3.KONTUR,
     )
     b_v = r3.planen(teil_s, fl_s, w_v, schritt=r3.VORSCHAU_SCHRITT, von_unten=True)
-    pruefe(b_v.variante == r3.KONTUR, f"testteil schraege Vorschau: erwartet kontur, bekam {b_v.variante}")
+    pruefe(
+        b_v.variante == r3.KONTUR,
+        f"testteil schraege Vorschau: erwartet kontur, bekam {b_v.variante}",
+    )
     # Torusfräser (R2): Eckradius darf die Neigungsprüfung nicht als flache Kuppel fehlleiten
     form_torus = ff.torus(5.0, 2.0)
     rt_t = (bb_s.XMin - 1.0, bb_s.XMax + 1.0, bb_s.YMin - 1.0, bb_s.YMax + 1.0)
     w_t = rb.Raeumwerte(
-        form=form_torus, zustellung=5.0, zeilenabstand=2.0, aufmass=0.3, oben=bb_s.ZMax,
-        sicher=bb_s.ZMax + 5.0, rohteil=rt_t, schneidenlaenge=26.0,
-        eintauchwinkel=3.0, vorschub=902.0, eintauchen=270.0, variante=r3.KONTUR,
+        form=form_torus,
+        zustellung=5.0,
+        zeilenabstand=2.0,
+        aufmass=0.3,
+        oben=bb_s.ZMax,
+        sicher=bb_s.ZMax + 5.0,
+        rohteil=rt_t,
+        schneidenlaenge=26.0,
+        eintauchwinkel=3.0,
+        vorschub=902.0,
+        eintauchen=270.0,
+        variante=r3.KONTUR,
     )
     b_t = r3.planen(teil_s, fl_s, w_t, von_unten=True)
-    pruefe(b_t.variante == r3.KONTUR, f"testteil schraege Torus: erwartet kontur, bekam {b_t.variante}")
+    pruefe(
+        b_t.variante == r3.KONTUR, f"testteil schraege Torus: erwartet kontur, bekam {b_t.variante}"
+    )
     pruefe(b_t.laeufe <= 3, f"testteil schraege Torus: erwartet <= 3 Laeufe, bekam {b_t.laeufe}")
     k_t = ps.messen(
         [ps.Bahnlauf(b_t.punkte, 902.0, 270.0)], teil_s, rt_t, bb_s.ZMax, form_torus, 2.0, 5.0
     )
-    pruefe(k_t.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"testteil schraege Torus: Einschnitt {k_t.einschnitt:.3f}")
+    pruefe(
+        k_t.einschnitt > -ps.EINSCHNITT_ZULAESSIG,
+        f"testteil schraege Torus: Einschnitt {k_t.einschnitt:.3f}",
+    )
     pruefe(k_t.eilgang_abtrag <= 1e-9, f"testteil schraege Torus: Eilgang {k_t.eilgang_abtrag:.1f}")
     pruefe(k_t.eintauchungen == 0, f"testteil schraege Torus: {k_t.eintauchungen} Eintauchungen")
 

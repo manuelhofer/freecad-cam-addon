@@ -8171,7 +8171,9 @@ class BearbeitungPanel:
         # Ein Quader mit Aufmaß – oder ein Körper aus dem Dokument (W-011 S4; Manuel,
         # 2026-10-02: „Rohteil kann auch ein konstruiertes Teil sein“).
         zeile = QtGui.QWidget()
-        knoepfe = QtGui.QHBoxLayout(zeile)
+        # Zwei Reihen: vier nebeneinander brauchten rund 590 px – im schmalen Aufgabenbereich
+        # schnitt das die ganze Seite rechts ab (Manuel, 2026-12-19).
+        knoepfe = QtGui.QGridLayout(zeile)
         knoepfe.setContentsMargins(0, 0, 0, 0)
         self.knopf_rohteil_quader = QtGui.QRadioButton(tr("ba.rohteil.quader"))
         self.knopf_rohteil_quader.setToolTip(tr("ba.rohteil.text"))
@@ -8184,11 +8186,11 @@ class BearbeitungPanel:
         self.knopf_rohteil_masse = QtGui.QRadioButton(tr("ba.rohteil.masse"))
         self.knopf_rohteil_masse.setToolTip(tr("ba.rohteil.masse.text"))
         self.knopf_rohteil_quader.setChecked(True)
-        knoepfe.addWidget(self.knopf_rohteil_quader)
-        knoepfe.addWidget(self.knopf_rohteil_masse)
-        knoepfe.addWidget(self.knopf_rohteil_zylinder)
-        knoepfe.addWidget(self.knopf_rohteil_teil)
-        knoepfe.addStretch()
+        knoepfe.addWidget(self.knopf_rohteil_quader, 0, 0)
+        knoepfe.addWidget(self.knopf_rohteil_masse, 0, 1)
+        knoepfe.addWidget(self.knopf_rohteil_zylinder, 1, 0)
+        knoepfe.addWidget(self.knopf_rohteil_teil, 1, 1)
+        knoepfe.setColumnStretch(2, 1)
         ziel[0].addWidget(zeile)
         self.rohteil_erklaerung = grautext(tr("ba.rohteil.text"))
         koerper = _Reihen()

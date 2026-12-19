@@ -1239,9 +1239,7 @@ def _schruppen_kontur(
     stempel = _scheibe(max(r - 0.01, schritt), schritt)
     stempel_frei = _scheibe(r + 0.25, schritt)
     stempel_luft = _scheibe(r + 1.0, schritt)
-    feld_schluessel = (
-        kern.feld_ablegen(feld.xs, feld.ys, schritt, hoehe) if kern.bereit() else None
-    )
+    feld_schluessel = kern.feld_ablegen(feld.xs, feld.ys, schritt, hoehe) if kern.bereit() else None
     gx, gy = np.meshgrid(feld.xs, feld.ys, indexing="ij")
     im_raster = feld.im_raster(gx, gy)
     material_links = not w.gleichlauf
@@ -1301,7 +1299,9 @@ def _schruppen_kontur(
             aussen_labels = set(np.unique(stuecke[aussen_maske & erl])) - {0}
             for lbl in range(1, n_st + 1):
                 if lbl not in aussen_labels:
-                    if ((stuecke == lbl) & feld.rohteil_zellen).sum() * schritt * schritt >= MINDESTFLAECHE:
+                    if (
+                        (stuecke == lbl) & feld.rohteil_zellen
+                    ).sum() * schritt * schritt >= MINDESTFLAECHE:
                         raise rb._KeinMorph()
 
     # Abstand zum Rohteilrand: begrenzt äußere Konturringe eng auf (Rohteil + r + 1 mm), sodass
@@ -1378,9 +1378,7 @@ def _schruppen_kontur(
     r_ein = w.einfahrradius if w.einfahrradius and w.einfahrradius > 0 else kb.EINFAHRT_ANTEIL * r
     gerade = kb.GERADE_ANTEIL * r
     frei_anteil = (
-        fz.EILGANG / w.vorschub
-        if w.vorschub > 0 and fz.EILGANG > w.vorschub * 1.01
-        else 1.0
+        fz.EILGANG / w.vorschub if w.vorschub > 0 and fz.EILGANG > w.vorschub * 1.01 else 1.0
     )
 
     def _anhaengen_ring_mit_luft(einfach_pts, z, material_maske):
@@ -1510,7 +1508,14 @@ def _schruppen_kontur(
             ablauf_o.stempel = stempel
             ablauf_o.stand_hoehe = hoehe
             rb._ringe_vom_rohteil(
-                ablauf_o, feld, werte_oben, r, np.full_like(gx, np.inf), material_links, schritt, glatt
+                ablauf_o,
+                feld,
+                werte_oben,
+                r,
+                np.full_like(gx, np.inf),
+                material_links,
+                schritt,
+                glatt,
             )
             ablauf_o.reste_fahren()
             ablauf_o.heben()
@@ -1528,7 +1533,11 @@ def _schruppen_kontur(
             if nachrechner is not None
             else None
         )
-        D = feld.grenze.abstand if feld.grenze is not None else feld.abstand_zu(gesperrt & im_raster)
+        D = (
+            feld.grenze.abstand
+            if feld.grenze is not None
+            else feld.abstand_zu(gesperrt & im_raster)
+        )
         if not np.isfinite(D).any():
             continue
         werte_d = D[ueber & np.isfinite(D)]
@@ -1568,7 +1577,9 @@ def _schruppen_kontur(
                 rx, ry = ring.proben.x, ring.proben.y
                 if not _stempel_trifft(feld, material_maske, stempel, rx, ry).any():
                     continue
-                if not (feld.im_raster(rx, ry).all() and (ring.genau or feld.bei(erlaubt, rx, ry).all())):
+                if not (
+                    feld.im_raster(rx, ry).all() and (ring.genau or feld.bei(erlaubt, rx, ry).all())
+                ):
                     continue
 
                 frei_p = punkte_frei(rx, ry, lage)
@@ -1587,7 +1598,9 @@ def _schruppen_kontur(
                             int(np.argmax(ry)),
                         ]
                         reihenfolge = np.argsort(dists)
-                        kandidaten_idx = list(reihenfolge[::max(1, len(reihenfolge) // 32)]) + extrema
+                        kandidaten_idx = (
+                            list(reihenfolge[:: max(1, len(reihenfolge) // 32)]) + extrema
+                        )
                         start = -1
                         for idx in kandidaten_idx:
                             if freier_einstieg(rx[idx], ry[idx], lage) is not None:
@@ -1604,7 +1617,7 @@ def _schruppen_kontur(
                     )
                     reihenfolge = np.argsort(abstand_rand)
                     start = -1
-                    for idx in reihenfolge[::max(1, len(reihenfolge) // 32)]:
+                    for idx in reihenfolge[:: max(1, len(reihenfolge) // 32)]:
                         if freier_einstieg(rx[idx], ry[idx], lage) is not None:
                             start = int(idx)
                             break
@@ -1647,8 +1660,12 @@ def _schruppen_kontur(
                                 feld.grenze is not None
                                 and bool(
                                     feld.grenze.erlaubt_an(
-                                        np.linspace(p_cur.x, sx, max(2, int(math.ceil(dist / 0.1)) + 1)),
-                                        np.linspace(p_cur.y, sy, max(2, int(math.ceil(dist / 0.1)) + 1)),
+                                        np.linspace(
+                                            p_cur.x, sx, max(2, int(math.ceil(dist / 0.1)) + 1)
+                                        ),
+                                        np.linspace(
+                                            p_cur.y, sy, max(2, int(math.ceil(dist / 0.1)) + 1)
+                                        ),
                                     ).all()
                                 )
                             )
@@ -1880,11 +1897,18 @@ def planen(
             for unten in reihenfolgen
             for variante in varianten
         ]
-        # „Kontur“ (Z-Stufen ohne Abheben) tritt in der Automatik NICHT an: Sie fährt keine
-        # Zwischenlagen und gröbere Stufen, nimmt also weniger weg (am „testteil schräge“ mit dem
-        # Schaftfräser 14,4 statt 18,4 cm³) – nach Zeit gewänne sie, weil sie weniger tut. Wählbar
-        # bleibt sie (Eigenschaft „Strategie“); was ohne Vorgabe gewinnt, entscheidet Manuel
-        # (Arbeitsweise: Standardwahl nie allein ändern).
+        # „Kontur“ (Z-Stufen in einem Zug, ohne Abheben) tritt in der Automatik mit an und
+        # gewinnt, wenn sie schneller ist (Manuel, 2026-12-19: „deutlich schöner und ruhiger … da
+        # würde ich diese bevorzugen“). Sie lässt an Schrägen gröbere Stufen stehen (keine
+        # Zwischenlagen: am „testteil schräge“ 14,4 statt 18,4 cm³) – das nimmt das Schlichten.
+        # Nicht nach einer Operation davor und nicht bei „nur diese Flächen“.
+        if (
+            w.variante not in rb.VARIANTEN
+            and w.variante != RAEUMEN
+            and davor is None
+            and not (nur is not None and nur.an)
+        ):
+            paare.append((KONTUR, False, False))
     argumente = (netz, w, z_unten, r, schritt, zwischen, davor, stand, nur)
     verteilt = _varianten_verteilt(argumente, paare)
     for paar in paare:
@@ -1926,8 +1950,17 @@ def planen(
     if not ergebnisse and w.variante == KONTUR:
         w_rueckfall = dataclasses.replace(w, variante=RAEUMEN)
         return planen(
-            form_teil, namen, w_rueckfall, zwischen, toleranz, schritt, davor, stand,
-            nachbereiten, nur_ueber=nur_ueber, von_unten=von_unten,
+            form_teil,
+            namen,
+            w_rueckfall,
+            zwischen,
+            toleranz,
+            schritt,
+            davor,
+            stand,
+            nachbereiten,
+            nur_ueber=nur_ueber,
+            von_unten=von_unten,
         )
     if not ergebnisse and wer_davor:
         from . import materialstand as mst  # erst hier: es bringt den Job mit

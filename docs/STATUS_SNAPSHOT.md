@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.457.11 auf `main`. Was die letzten Versionen brachten, steht im Verlauf (neueste oben); seit 0.457.0 rechnet das Räumen mit dem Adaptiv-Kern im Rust-Rechenkern, FreeCADs Kern bleibt Rückfall.
+- **Version:** 0.458.0 auf `main`. Was die letzten Versionen brachten, steht im Verlauf (neueste oben); seit 0.457.0 rechnet das Räumen mit dem Adaptiv-Kern im Rust-Rechenkern, FreeCADs Kern bleibt Rückfall.
 - **Voller Lauf am 12.12. auf f4fcf40b** (Wochen-Build 27.1 dev vom 09.12.): 168 Prüfdateien grün, dazu
   `test_simultan_gesamt` und `test_simultan_folge` ohne Kern grün. Szenarien der Oberfläche liefen nur einzeln zu den
   geänderten Fenstern; die stabile Version 26.3 und Windows sind nicht gelaufen.
@@ -28,6 +28,9 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 Neueste zuerst. Jeder Punkt ist offen oder angefangen.
 
+- **Schrägen schruppen wie schlichten** (Manuel, 2026-12-19): Die Kontur im Gleichlauf abzeilen – X und Z zugleich entlang der Schräge –, nach jeder Bahn in Z versetzen, nur mit größeren Z-Sprüngen als beim Schlichten; das Schruppen in Höhenlagen hält er an Schrägen für falsch. Noch nicht gebaut; „Kontur“ (Ringe je Höhenlage) tritt seit 0.458.0 in der Automatik wieder an.
+- **Lange Erklärmeldungen** (Räumen an der Nut, Assistent an der Drehmaschine): kurzer Satz, Begründung hinter „Warum?“ zum Aufklappen – Manuel, 2026-12-19: „wenn irgendwas besser zu machen ist, mach es besser“. Bild: `docs/bilder/frage_meldung_nut_raeumen.png`. Noch nicht begonnen.
+- **„5-Achs-Schlichten vergleichen“:** Die Ergebnistabelle wird umgebaut (alles ohne waagrechtes Rollen, Begründung als eigene Zeile) – in Arbeit, 2026-12-19.
 - **Wochen-Build vom 16.12. und stabile 26.3 (hier RC2):** Prüfdateien in beiden grün (Stand 19.12.); die Szenarien der Oberfläche liefen alle im Wochen-Build, in 26.3 keines. Offen: Dateien mit Bahnen, die der Wochen-Build speichert, liest 26.3 nicht mehr; der Build liefert die Ecken umgekehrter Kanten in anderer Reihenfolge – ob weitere Module sich auf die alte Reihenfolge verlassen, ist nur so weit geprüft, wie die Prüfdateien reichen; die 26.3-Endfassung ist nicht gelaufen; FreeCAD unter Windows mit dem Rust-Adaptiv-Kern ist ungeprüft.
 - **Windows (Manuels Arbeitsrechner, 25 % CPU):** seit 0.446.0 Wecker statt 30-ms-Uhr und „Rechnen prüfen …“ –
   unter Windows ungeprüft; Manuel schickt den Bericht aus Menü CAM-Addon → Rechnen prüfen …

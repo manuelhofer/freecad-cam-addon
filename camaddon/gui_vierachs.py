@@ -3596,6 +3596,13 @@ class VierachsPanel:
         form = vr.modell(self.job).Shape
         laengs = self.achse().laengs
         farben = {}
+        # Die Wand einer Querbohrung sieht ein radiales Werkzeug nie „von außen“ – rot „nicht
+        # erreichbar“ stand dann über „2 Bohrungen gebohrt“ (Manuel, 2026-12-19). Sie ist durch
+        # ihre Öffnung erreichbar; das steht jetzt da.
+        try:
+            bohrungen = set(self._bohrnamen())
+        except Exception:  # noqa: BLE001 – die Liste darf an der Erkennung nicht scheitern
+            bohrungen = set()
         for name in self.gewaehlte:
             nummer = vf.nummern([name])
             if not nummer or nummer[0] >= ft.anzahl(form):
@@ -3603,6 +3610,8 @@ class VierachsPanel:
             else:
                 art = vf.beschreibung(ft.flaeche(form, nummer[0]), laengs)
                 erreichbar, farbe = self._erreichbar(sicht, nummer[0])
+                if name in bohrungen and farbe == ROT:
+                    erreichbar, farbe = tr("va.flaeche.bohrung"), GRUEN
                 farben[nummer[0]] = _im_3d(farbe)
             eintrag = QtGui.QListWidgetItem(
                 dezimal(tr("va.flaeche.zeile", name=name, art=art, erreichbar=erreichbar))

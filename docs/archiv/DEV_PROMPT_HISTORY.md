@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-22 Manuels Antworten vom 19.12.: Kontur wieder in der Automatik, Querbohrung nicht mehr „nicht erreichbar“, Rohteil-Knöpfe zweizeilig (0.458.0)
+
+- Anlass: Manuel beantwortet die sieben offenen Fragen (2026-12-19):
+  1. Kontur: „die Neon-Kontur ist deutlich schöner und ruhiger … da würde ich diese bevorzugen“; dazu: Schrägen sollen beim Schruppen wie beim Schlichten abgezeilt werden (X und Z zugleich, in Z versetzen, größere Sprünge) – als nächster Schritt im Snapshot.
+  2. Rust-Adaptiv-Kern: „natürlich wollen wir den Rust-Kern nutzen“ – bleibt Standard.
+  3./4./6. Tabelle im 5-Achs-Vergleich, überdeckter Hinweis, schmaler Assistent: „bau es um … du hast die Vorgabe, Bedienbarkeit und Lesbarkeit zu verbessern“; „wenn irgendwas besser zu machen ist, mach es besser“.
+  5. Lange Erklärmeldungen: Frage zurück, wie die Beta das löst (nur teilweise: ein Halbsatz in den Schritten) – Umbau steht im Snapshot.
+  7. „nicht erreichbar“ gegen „gebohrt“: wollte die Beispieldatei sehen (`~/freecad_cam/wip/fragen/radialbohren_welle.FCStd`).
+- Geändert:
+  - `schruppen3d_bahn.py`: „Kontur“ tritt in der Automatik wieder an und gewinnt, wenn sie schneller ist (nimmt P-2026-12-18-01 zurück; nicht nach einer Operation davor, nicht bei „nur diese Flächen“); Text `r3.eigenschaft.strategie`; `tests/test_schruppen3d.py` erwartet am „testteil schräge“ jetzt Kontur.
+  - `gui_vierachs.py`: Die Wand einer Querbohrung steht in der Flächenliste grün als „Querbohrung – durch ihre Öffnung erreichbar (bohren oder fräsen)“ statt rot „nicht erreichbar – unter einem Überhang“ (`va.flaeche.bohrung`).
+  - `gui_bearbeitung.py`: die vier Rohteil-Knöpfe in zwei Reihen – Schritt 1 des alten Fensters passt in den schmalen Aufgabenbereich.
+  - `docs/OFFENE_FRAGEN.md`: alle sieben Fragen raus.
+- Akzeptanz: Automatik am „testteil schräge“ nimmt Kontur; in der Flächenliste steht bei gebohrten Querbohrungen nichts Rotes; Schritt 1 ist bei 1280 px nicht mehr abgeschnitten.
+- Geprüft: test_schruppen3d, test_testteil, test_goldene_bahnen, test_sprache grün; Szenarien vierachs_radialbohren, vierachs_querbohrung, schwenken, bearbeitung_rohteilmasse, bearbeitung_stl, schritte_testteil grün; Bilder der Flächenliste und von Schritt 1 angesehen. Nicht geprüft: 26.3; Manuels eigene Teile mit Kontur in der Automatik.
+- Offen: Umbau der Ergebnistabelle im 5-Achs-Vergleich (in Arbeit), lange Erklärmeldungen, Schrägen schruppen wie schlichten.
+
 ## P-2026-12-19-21 Snapshot: Erledigtes raus; Commit-Prüfung auch für Versionszeile und Verlaufseintrag
 
 - Anlass: Folge aus P-2026-12-19-20 – dieselbe Art Verstoß im Snapshot: Die Versionszeile war auf 2600 Zeichen Geschichte gewachsen (Regel, Abschnitt 6: Erledigtes wird entfernt), unter „Nächster Schritt“ standen behobene Punkte.
