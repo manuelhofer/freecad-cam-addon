@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-34 Rechenkern: Programme mit Rechnung 34 und 35 liegen bei (0.462.0)
+
+- Programme aus dem GitHub-Lauf 50493365115 (Commit 95e6b1e7, Linux und Windows) über `scripts/kern_ausliefern.sh` eingelegt; beide melden die Rechnungen 1–35 (Windows unter Wine).
+- Damit rechnet `raeumen_bahn._Feld.merke` ab 40 Stellen im Kern (Ergebnis Zelle für Zelle gleich) und `pruefstand.messen` ab 32 Stücken.
+- Geprüft im Wochen-Build mit den beiliegenden Programmen (ohne CAMADDON_KERN): test_kern, test_raeumen, test_goldene_bahnen, test_pruefstand (12 s), test_schruppen3d – grün. Nicht geprüft: echtes Windows.
+
 ## P-2026-12-19-33 Rechenkern: Rechnung 34 (Stempel ins Feld setzen) und 35 (Abtrag mit Messung je Gruppe) – Quelltext; Programme folgen
 
 - Manuel, 2026-12-19: „schau das alles mit dem neuen Kern in rust verabreitet wird was geht!!!“ Nach `docs/rechenkern_plan.md` Abschnitt 7 gibt es keinen einzelnen großen Posten mehr; klein und lohnend waren diese zwei.
