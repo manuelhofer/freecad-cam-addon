@@ -21,6 +21,7 @@ from . import kollision as kb
 from . import reichweite as rw
 from .gui_hilfe import kopfzeile
 from .gui_teile import ROT, mit_einheit
+from .gui_teile import verweis as _verweis
 from .gui_zahlen import Zahlenpruefer, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
@@ -72,7 +73,7 @@ def hinweise_html(hinweise, mehr=None):
         if nummer is not None:
             text = html.escape(tr("rw.werkzeug_oeffnen", werkzeug=f"T{nummer}"), quote=False)
             ziel = f"werkzeug:{nummer}"
-            zeile += f' <a href="{ziel}">{text}</a>'
+            zeile += " " + _verweis(ziel, text)
             if kurz:
                 mehr[ziel] = satz.mehr
         zeilen.append(zeile)
@@ -309,7 +310,7 @@ class KollisionsBereich(QtGui.QWidget):
                     heraus=einheiten.text(ziel, einheiten.LAENGE, 0),
                 )
                 ziel_verweis = rw.ausspannen_ziel(werkzeug, laenge, ziel)
-                verweise.append(f'<a href="{ziel_verweis}">{html.escape(text)}</a>')
+                verweise.append(_verweis(ziel_verweis, html.escape(text)))
         self.ausspannen_zeile.setText(" · ".join(verweise))
         self.ausspannen_zeile.setVisible(bool(verweise))
 
@@ -332,13 +333,13 @@ class KollisionsBereich(QtGui.QWidget):
         if self.laeuft:
             return tr("kb.laeuft"), farben.GRAU, False
         e = self.ergebnis
-        pruefen = f'<a href="kollision:pruefen">{tr("kb.kurz.pruefen")}</a>'
+        pruefen = _verweis("kollision:pruefen", tr("kb.kurz.pruefen"))
         if e is None:
             return f"{tr('kb.kurz.noch_nicht')} – {pruefen}", farben.GRAU, False
         if e.abgebrochen:
-            nochmal = f'<a href="kollision:pruefen">{tr("kb.kurz.nochmal")}</a>'
+            nochmal = _verweis("kollision:pruefen", tr("kb.kurz.nochmal"))
             return f"{tr('kb.abgebrochen.urteil')} {nochmal}", farben.GRAU, False
-        wo = f' – <a href="kollision:wo">{tr("kb.kurz.wo")}</a>'
+        wo = " – " + _verweis("kollision:wo", tr("kb.kurz.wo"))
         abstand = rw.weg_text(e.warnabstand)
         if e.beruehrungen:
             return tr("kb.kurz.beruehrt") + wo, ROT, True

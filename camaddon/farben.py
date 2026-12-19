@@ -21,8 +21,14 @@ schon tut, bleibt sie, wie sie ist.
 
 MINDESTKONTRAST ist 5,5 : 1, nicht die 4,5 der WCAG: Knapp darüber (Grau 4,6 auf #5a5a5a, 4,5 auf
 dem hellen #efefef) waren die Nebensätze im Assistenten „Bearbeitung“ mühsam zu lesen (Durchsicht
-2026-12-19). Seither gilt die Regel in beiden Themes und für alle vier Farben; der Nebentext
-bleibt dabei Nebentext: Weiß erreicht auf #5a5a5a 6,9, Schwarz auf #efefef 18.
+2026-12-19). Der Nebentext bleibt dabei Nebentext: Weiß erreicht auf #5a5a5a 6,9, Schwarz auf
+#efefef 18. Auf dunklem Grund gilt für die bunten Farben ein eigener, kleinerer Wert (_MINDESTENS):
+Zu Weiß gemischt verliert eine Farbe ihre Farbe – mit 5,5 standen Blau und Rot auf #5a5a5a fast
+weiß da.
+
+Verweise („wo?“, „T1 öffnen …“) bekommen VERWEIS, gebaut wird jeder mit `gui_teile.verweis`:
+Ein QLabel nimmt die Verweisfarbe sonst aus der Palette der Anwendung, und die färbt das Theme
+blass hellblau.
 
 Alle Fenster nehmen ihre Schriftfarben von hier (Durchsicht 2026-12-19: feste Farben in zwölf
 Fenstern, das Akzentblau #60a5fa stand auf #5a5a5a mit 2,7 : 1): BLAU für Hervorgehobenes, `schrift`
@@ -47,7 +53,30 @@ _FARBEN = {
     "ROT": ("#c0392b", "#ff7b72"),  # was fehlt oder nicht passt
     "GRUEN": ("#2e7d32", "#8ae234"),  # passt
     "GELB": ("#b9770e", "#f2c94c"),  # Warnung
-    "BLAU": ("#2563eb", "#60a5fa"),  # hervorgehoben: Auswahl, Geändertes, Verweise
+    # hervorgehoben: Auswahl, Geändertes. Dunkel zwei Ausgangsfarben: die erste, wo sie sich so
+    # schon abhebt (#2d2d2d in 1.1: 5,4); sonst die zweite, die aufgehellt blau bleibt (Himmelblau
+    # – #60a5fa wird auf #5a5a5a zu #b3d4fd, sichtbar blasser als #a3d8ff).
+    "BLAU": ("#2563eb", ("#60a5fa", "#7cc7ff")),
+    "VERWEIS": ("#1d4ed8", ("#60a5fa", "#7cc7ff")),  # Verweise im Text, unterstrichen
+}
+
+# Mindestkontrast je Farbe: (auf hellem Grund, auf dunklem Grund). Hell überall 5,5: Zu Schwarz
+# gemischt bleibt die Farbe satt (Sättigung 0,6 … 0,9). Dunkel, am ungünstigsten Grund #5a5a5a
+# (Bild mit allen Stufen angesehen, 2026-12-19):
+#   GRAU 5,5 – Nebentext, klein und nicht fett; darum gibt es die 5,5.
+#   ROT 4,5 – mit 5,5 #ffdfdd (Sättigung 0,13, fast weiß), mit 4,5 #ffc2be: als Rot erkennbar.
+#     Heller und zugleich satter geht Rot nicht; rote Sätze stehen meist fett.
+#   GRUEN, GELB 5,0 – mit 5,5 blass (#caf2a4, #f9e5a7; 0,32), mit 5,0 klar Farbe (0,47).
+#   BLAU, VERWEIS 4,5 – mit 5,5 #d6e8fe (0,16, fast weiß), mit 4,5 #a3d8ff (0,36). Der Verweis
+#     ist zusätzlich unterstrichen.
+# 4,5 ist die Grenze der WCAG für normalen Text – darunter geht nichts.
+_MINDESTENS = {
+    "GRAU": (MINDESTKONTRAST, MINDESTKONTRAST),
+    "ROT": (MINDESTKONTRAST, 4.5),
+    "GRUEN": (MINDESTKONTRAST, 5.0),
+    "GELB": (MINDESTKONTRAST, 5.0),
+    "BLAU": (MINDESTKONTRAST, 4.5),
+    "VERWEIS": (MINDESTKONTRAST, 4.5),
 }
 
 
@@ -157,10 +186,41 @@ def lesefeld():
     return "#ffffff", "#1e293b", "rgba(0, 0, 0, 28)"
 
 
+def mindestkontrast(name, ist_dunkel=None):
+    """Der Kontrast, mit dem sich die Farbe `name` („GRAU“, „ROT“, …, „VERWEIS“) mindestens vom
+    Grund abhebt – im Theme, das gerade gilt (oder `ist_dunkel`)."""
+    if ist_dunkel is None:
+        ist_dunkel = _DUNKEL
+    return _MINDESTENS[name][1 if ist_dunkel else 0]
+
+
+def gewaehlt(name, auf, ist_dunkel=None):
+    """Die Farbe `name` für Schrift auf dem Grund `auf` (r, g, b): die erste Ausgangsfarbe, die
+    sich schon mit ihrem Mindestkontrast abhebt, sonst die letzte, so wenig wie nötig vom Grund
+    weg gemischt."""
+    auf = tuple(auf)
+    if ist_dunkel is None:
+        ist_dunkel = sum(auf) / 3 < 128
+    mindestens = _MINDESTENS[name][1 if ist_dunkel else 0]
+    wahl = _FARBEN[name][1 if ist_dunkel else 0]
+    wahl = (wahl,) if isinstance(wahl, str) else wahl
+    for farbe in wahl:
+        if kontrast(rgb(farbe), auf) >= mindestens:
+            return farbe
+    return abheben(wahl[-1], auf, mindestens)
+
+
+def verweisfarbe(auf):
+    """Die Farbe eines Verweises auf einem eigenen Grund `auf` (r, g, b) – Banner, Karte, Feld:
+    gegen diesen Grund gewählt, nicht gegen den der Dialoge."""
+    return gewaehlt("VERWEIS", auf)
+
+
 _DUNKEL, GRUND = _grund_gewaehlt()
-_GEWAEHLT = {name: abheben(paar[1 if _DUNKEL else 0], GRUND) for name, paar in _FARBEN.items()}
+_GEWAEHLT = {name: gewaehlt(name, GRUND, _DUNKEL) for name in _FARBEN}
 GRAU = _GEWAEHLT["GRAU"]
 ROT = _GEWAEHLT["ROT"]
 GRUEN = _GEWAEHLT["GRUEN"]
 GELB = _GEWAEHLT["GELB"]
 BLAU = _GEWAEHLT["BLAU"]
+VERWEIS = _GEWAEHLT["VERWEIS"]

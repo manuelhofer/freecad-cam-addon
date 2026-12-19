@@ -35,6 +35,7 @@ from . import werkzeuge as wz
 from .gui_hilfe import einleitung, kopfzeile
 from .gui_job_schnittwerte import dokument_mit_job
 from .gui_teile import ROT, karte_stil, knopfleiste_beschriften, ruhiges_mausrad
+from .gui_teile import verweis as _verweis
 from .gui_zahlen import dezimal
 from .sprache import tr
 
@@ -559,7 +560,7 @@ class BestueckungsPanel:
             self.knopf_nummern.setEnabled(any(e.nummern != [ziel[id(e)]] for e in self.eintraege))
         # Der nächste Schritt als Knopf, an Ort und Stelle: der Verweis öffnet „Magazine …“.
         self.ohne_magazin.setText(
-            f'{tr("bs.ohne_magazin")} <a href="magazine">{tr("bs.ohne_magazin.knopf")}</a>'
+            f'{tr("bs.ohne_magazin")} {_verweis("magazine", tr("bs.ohne_magazin.knopf"))}'
             if magazin is None and self.eintraege
             else ""
         )

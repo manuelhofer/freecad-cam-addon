@@ -100,6 +100,7 @@ from .gui_teile import (
     primaer_knopf_stil,
     ruhiges_mausrad,
 )
+from .gui_teile import verweis as _verweis
 from .gui_zahlen import (
     Zahlenpruefer,
     dezimal,
@@ -2499,8 +2500,10 @@ class VierachsPanel:
                 self._auffrischen()
                 self._hinweis(
                     tr("va.vermessen.gescheitert", teil=teil.Label)
-                    + f' <a href="vermessen:nochmal">{tr("va.vermessen.nochmal")}</a>'
-                    + f' · <a href="vermessen:hier">{tr("va.vermessen.hier")}</a>'
+                    + " "
+                    + _verweis("vermessen:nochmal", tr("va.vermessen.nochmal"))
+                    + " · "
+                    + _verweis("vermessen:hier", tr("va.vermessen.hier"))
                 )
                 return
             else:
@@ -4152,7 +4155,7 @@ class VierachsPanel:
         text = html.escape(text, quote=False)
         if self.flaeche:
             verweis = html.escape(tr("va.zur_bearbeitung"), quote=False)
-            text += f' <a href="bearbeitung:{self.flaeche}">{verweis}</a>'
+            text += " " + _verweis(f"bearbeitung:{self.flaeche}", verweis)
         self.erklaerung_schruppen.setText(text)
         if not self._schruppen_von_hand:
             self._schruppen_setzen(False)
@@ -4817,7 +4820,7 @@ class VierachsPanel:
             satz = html.escape(tr("va.entgraten.kein_fraeser"), quote=False)
             verweis = html.escape(tr("va.werkzeugverwaltung"), quote=False)
             geht, vorschlag = False, False
-            grund = f'{satz} <a href="werkzeug:0">{verweis}</a>'
+            grund = f"{satz} {_verweis('werkzeug:0', verweis)}"
         elif not kanten and stl_teil.aus_stl(self.teil):
             geht, vorschlag, grund = False, False, tr("va.entgraten.stl")
         elif not kanten:
@@ -5686,7 +5689,7 @@ class VierachsPanel:
         if not stirn:
             return hinweis
         verweis = html.escape(tr("va.zur_bearbeitung"), quote=False)
-        return f'{hinweis} <a href="bearbeitung:{",".join(stirn)}">{verweis}</a>'
+        return f"{hinweis} " + _verweis("bearbeitung:" + ",".join(stirn), verweis)
 
     def zur_bearbeitung(self, namen):
         """Stirnflächen (`namen`, „Face6“ …): Dieser Assistent schließt (der Job geht zurück), der
@@ -5874,7 +5877,8 @@ class VierachsPanel:
             )
             verweis = html.escape(tr("rw.werkzeug_oeffnen", werkzeug=kennung), quote=False)
             etikett.setText(
-                f'{html.escape(satz, quote=False)} <a href="werkzeug:{werkzeug.nummer}">{verweis}</a>'
+                f"{html.escape(satz, quote=False)} "
+                + _verweis(f"werkzeug:{werkzeug.nummer}", verweis)
                 + self._ausspannen_verweis(werkzeug, heraus, mindestens)
             )
             etikett.show()
@@ -5916,7 +5920,7 @@ class VierachsPanel:
             heraus=einheiten.text(ziel, einheiten.LAENGE, 0),
         )
         verweis = rw.ausspannen_ziel(werkzeug, neu, ziel)
-        return f' · <a href="{verweis}">{html.escape(text)}</a>'
+        return " · " + _verweis(verweis, html.escape(text))
 
     def werkzeug_ausspannen(self, nummer, laenge, heraus, platz=None):
         """„T1 auf 50 mm ausspannen“ (_ausspannen_verweis): die Länge ab Spindelnase von T`nummer`
@@ -6096,8 +6100,8 @@ class VierachsPanel:
         if fehlt:
             verweis = html.escape(tr("mg.uebernehmen"), quote=False)
             saetze.append(
-                f'{html.escape(fehlt, quote=False)} <a href="magazin:{werkzeug.kennung}">'
-                f"{verweis}</a>"
+                f"{html.escape(fehlt, quote=False)} "
+                + _verweis(f"magazin:{werkzeug.kennung}", verweis)
             )
         lage = self._lage_satz(werkzeug)
         if lage:
@@ -6142,8 +6146,8 @@ class VierachsPanel:
         if werkzeug.nummer <= 0:  # ohne Nummer findet der Verweis es nicht
             return html.escape(satz, quote=False)
         verweis = html.escape(tr("rw.werkzeug_oeffnen", werkzeug=name), quote=False)
-        return (
-            f'{html.escape(satz, quote=False)} <a href="werkzeug:{werkzeug.nummer}">{verweis}</a>'
+        return f"{html.escape(satz, quote=False)} " + _verweis(
+            f"werkzeug:{werkzeug.nummer}", verweis
         )
 
     def _freivorschub(self):
@@ -6279,7 +6283,7 @@ class VierachsPanel:
         text = html.escape(tr("va.axial", werkzeuge=", ".join(namen)), quote=False)
         if self.flaeche:
             verweis = html.escape(tr("va.zur_bearbeitung"), quote=False)
-            text += f' <a href="bearbeitung:{self.flaeche}">{verweis}</a>'
+            text += " " + _verweis(f"bearbeitung:{self.flaeche}", verweis)
         etikett.setText(text)
         etikett.show()
 

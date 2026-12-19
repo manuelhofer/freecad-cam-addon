@@ -126,9 +126,11 @@ def schritte(h):
         print("EA kontrast", art, farbe, "auf", grund.name(), round(k, 1),
               "im Stil", farbe in satz.styleSheet(), repr(satz.text()[:60]), flush=True)  # fmt: skip
         h.pruefe(farbe in satz.styleSheet(), f"{art}: die Farbe {farbe} fehlt im Stil des Satzes")
+        # Je Farbe ein eigener Mindestwert (farben._MINDESTENS): Rot dunkel 4,5, Grau 5,5.
+        mindestens = farben.mindestkontrast("ROT" if farbe == farben.ROT else "GRAU")
         h.pruefe(
-            k >= farben.MINDESTKONTRAST,
-            f"{art} auf {grund.name()}: Kontrast {k:.1f} – {satz.text()[:40]!r}",
+            k >= mindestens,
+            f"{art} auf {grund.name()}: Kontrast {k:.1f} < {mindestens} – {satz.text()[:40]!r}",
         )
 
     def bild_auf_grund(name, teil_):

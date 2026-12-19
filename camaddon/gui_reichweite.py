@@ -61,6 +61,7 @@ from .gui_teile import (
     primaer_knopf_stil,
     ruhiges_mausrad,
 )
+from .gui_teile import verweis as _verweis
 from .gui_zahlen import Zahlenpruefer, groesse_fest, groesse_lesen, zahlenformat
 from .sprache import tr
 
@@ -1423,7 +1424,7 @@ class PruefPanel:
         geschaetzt = e.geschaetzte_laengen()
         if geschaetzt:
             werkzeuge = ", ".join(f"T{nummer}" for nummer in geschaetzt)
-            warum = f'<a href="abschnitt:hinweise">{tr("rw.urteil.warum")}</a>'
+            warum = _verweis("abschnitt:hinweise", tr("rw.urteil.warum"))
             text = f"{tr('rw.laenge.geschaetzt', werkzeuge=werkzeuge)} – {warum}"
             _zeige_urteil(self.urteil_laenge, text, gui_kollision.GELB)
         else:
@@ -1432,7 +1433,7 @@ class PruefPanel:
             widget.setVisible(bool(e.laengen))
         if e.spannung:
             namen = ", ".join(f"„{b.operation}“" for b in e.spannung)
-            warum = f'<a href="abschnitt:hinweise">{tr("rw.urteil.warum")}</a>'
+            warum = _verweis("abschnitt:hinweise", tr("rw.urteil.warum"))
             text = f"{tr('rw.spannung.rein', operationen=namen)} – {warum}"
             _zeige_urteil(self.urteil_spannung, text, ROT)
             self._spannung_farbe = ROT
@@ -1463,7 +1464,7 @@ class PruefPanel:
         if veraltet:
             zeilen = [_veraltet_satz(v) for v in veraltet]
             if len(veraltet) > 1:
-                zeilen.append(f'<a href="schnittwerte:*">{tr("rw.schnittwerte.alle")}</a>')
+                zeilen.append(_verweis("schnittwerte:*", tr("rw.schnittwerte.alle")))
             # Nicht fett: Es sind Sätze mit Zahlen, keine Überschrift.
             text = "<br>".join(zeilen)
             _zeige_urteil(self.urteil_schnittwerte, text, gui_kollision.GELB, fett=False)
@@ -1695,7 +1696,7 @@ class PruefPanel:
         elif sichtbar:
             richtung = tr("rs.kuerzer") if plan.zu_lang else tr("rs.laenger")
             satz = tr("rs.urteil.reicht_nicht", fehlt=rw.weg_text(plan.fehlt), richtung=richtung)
-            ohne = f'<a href="reitstock:ohne">{tr("rs.urteil.ohne")}</a>'
+            ohne = _verweis("reitstock:ohne", tr("rs.urteil.ohne"))
             _zeige_urteil(self.urteil_reitstock, f"{satz} – {ohne}", ROT)
         for widget in (self.urteil_reitstock, self._beschriftung[self.urteil_reitstock]):
             widget.setVisible(sichtbar)
@@ -1760,7 +1761,7 @@ def _veraltet_satz(vergleich):
         for teile in (jetzt, neu)
     )
     satz = html.escape(tr("rw.schnittwerte.veraltet", tc=v.tc.Label, jetzt=jetzt, neu=neu))
-    verweis = f'<a href="schnittwerte:{v.tc.Name}">{tr("rw.schnittwerte.uebernehmen")}</a>'
+    verweis = _verweis(f"schnittwerte:{v.tc.Name}", tr("rw.schnittwerte.uebernehmen"))
     return f"{satz} – {verweis}"
 
 

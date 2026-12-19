@@ -148,7 +148,7 @@ def schritte(h):
         h.pruefe(
             anzeige.zu_sehen
             and "nur auf einem Kern: FreeCADCmd fehlt." in etikett.text()
-            and "<a href='pruefen'>Rechnen prüfen …</a>" in etikett.text(),
+            and 'href="pruefen">Rechnen prüfen …</a>' in etikett.text(),
             f"„rechnet …“ ohne Nebenrechner: {etikett.text()!r}",
         )
         etikett.linkActivated.emit("pruefen")

@@ -54,6 +54,7 @@ from .gui_teile import (
     ohne_naht,
     primaer_knopf_stil,
 )
+from .gui_teile import verweis as _verweis
 from .gui_zahlen import Zahlenpruefer, dezimal, groesse_lesen, groesse_zeigen
 from .sprache import tr
 
@@ -819,7 +820,7 @@ class BetaPanel(BearbeitungPanel):
                 # Je Vorschlag ein Verweis: übernimmt ihn in die Sammlung und wählt ihn
                 # (Gedächtnis „Nächster Schritt als Knopf“).
                 namen = " · ".join(
-                    f'<a href="spannmittel:{i}">{html.escape(v.text)}</a>'
+                    _verweis(f"spannmittel:{i}", html.escape(v.text))
                     for i, v in enumerate(vorschlaege)
                 )
                 satz = html.escape(tr("beta.spannmittel.katalog_waehlen"), quote=False)
@@ -1934,7 +1935,7 @@ class BetaPanel(BearbeitungPanel):
         else:
             satz = tr("beta.uebersicht.fasen", anzahl=len(namen))
         verweis = html.escape(tr("ba.alles.fasen_dazu"))
-        return f"{html.escape(satz)} <a href='{FASEN_DAZU}'>{verweis}</a>"
+        return f"{html.escape(satz)} {_verweis(FASEN_DAZU, verweis)}"
 
     def _uebersicht_rest(self):
         """Ein Satz zu diesen Flächen – sie stehen violett im Teil; „“ ohne."""
@@ -3270,7 +3271,7 @@ def _werkzeug_text(w):
     ):
         text = f"{html.escape(hersteller)} {text}"
     if getattr(w, "link", ""):
-        text = f'<a href="{html.escape(w.link)}">{text}</a>'
+        text = _verweis(w.link, text)
     return text
 
 
@@ -3294,7 +3295,7 @@ def _katalog_kurz(w, namen):
     if getattr(w, "hersteller", "") and w.hersteller.split()[0].lower() not in voll.lower():
         voll = wz.mit_hersteller(w.hersteller, voll)
     namen[link] = voll
-    return f'<a href="{html.escape(link)}">{text}</a>'
+    return _verweis(link, text)
 
 
 def _vorschlag_zeile(v, namen=None):

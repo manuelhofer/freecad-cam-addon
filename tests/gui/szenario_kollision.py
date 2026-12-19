@@ -151,6 +151,30 @@ def schritte(h):
     h.bild("2_kollision")
     h.bild("2b_fenster", panel.form)
 
+    # Der Hauptknopf im neuen Look, frei und gesperrt, nur fürs Bild (Durchsicht 2026-12-19:
+    # gesperrt war er nie im Bild zu sehen) – der Stil, den das Fenster mit „Beta“ bekäme.
+    import os as _os
+
+    from camaddon import gui_teile as _gt
+
+    look_vorher = _os.environ.get("CAMADDON_LOOK")
+    _os.environ["CAMADDON_LOOK"] = "neu"
+    stil_neu = _gt.primaer_knopf_stil()
+    if look_vorher is None:
+        del _os.environ["CAMADDON_LOOK"]
+    else:
+        _os.environ["CAMADDON_LOOK"] = look_vorher
+    stil_vorher = panel.knopf_programm.styleSheet()
+    panel.knopf_programm.setStyleSheet(stil_neu)
+    yield 200
+    h.bild("2d_hauptknopf_frei", panel.form)
+    panel.knopf_programm.setEnabled(False)
+    yield 200
+    h.bild("2e_hauptknopf_gesperrt", panel.form)
+    panel.knopf_programm.setEnabled(True)
+    panel.knopf_programm.setStyleSheet(stil_vorher)
+    yield 200
+
     # --- Im Abspieler (Manuel, 2026-10-11: „bis zu dem punkt fährt in der simulation und dort
     # dann pausiert … vll einen knopf ‚zur nächsten kollision fahren‘“): An den Anfang, ×10
     # abspielen – er hält an der Berührung an; „Zur nächsten Kollision“ springt hin.

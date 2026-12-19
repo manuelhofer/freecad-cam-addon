@@ -14,6 +14,7 @@ from . import einheiten, export, farben, schraege_achse
 from . import maschine as m
 from .gui_hilfe import zeige_hilfe
 from .gui_teile import hinweiszeile, karte_stil, mit_einheit, neuer_look, ruhiges_mausrad
+from .gui_teile import verweis as _verweis
 from .gui_winkelbild import WinkelBild
 from .gui_zahlen import (
     Zahlenpruefer,
@@ -513,9 +514,7 @@ class DetailKasten(QtGui.QFrame):
 
     def _verweis_beschleunigung(self):
         """Verweis auf die Hilfeseite „Beschleunigung ermitteln“ direkt bei den Feldern."""
-        verweis = QtGui.QLabel(
-            f'<a href="beschleunigung">{tr("dialog.beschleunigung_ermitteln")}</a>'
-        )
+        verweis = QtGui.QLabel(_verweis("beschleunigung", tr("dialog.beschleunigung_ermitteln")))
         verweis.linkActivated.connect(lambda thema: zeige_hilfe(self, thema))
         return verweis
 

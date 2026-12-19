@@ -169,6 +169,29 @@ def primaer_knopf_stil():
     )
 
 
+def verweis(ziel, text, farbe=None, auf=None):
+    """Ein Verweis für ein Etikett: `<a …>` mit dem Ziel `ziel` (wird hier maskiert) und dem
+    Text `text` (fertiges HTML). Die eine Stelle, an der Verweise in den Fenstern des Addons
+    gebaut werden – jeder Verweis trägt seine Farbe selbst: Ein QLabel nimmt sie sonst aus der
+    Palette der ANWENDUNG (die eigene oder die des Fensters wirkt nicht; nachgemessen in Qt 6.12),
+    und die färbt das Theme von FreeCAD blass hellblau – auf hellem Grund schlecht zu lesen. Die
+    Palette der Anwendung bleibt unberührt. Besuchte Verweise kennt QLabel nicht: eine Farbe.
+
+    Ohne Angabe `farben.VERWEIS` (gegen den Grund der Dialoge gewählt; reicht auch auf den
+    Karten, die in beiden Themes weiter vom Blau weg liegen als der Grund). `auf` (r, g, b):
+    Der Verweis steht auf einem eigenen Grund – gegen DIESEN gewählt. `farbe`: fertig gewählte
+    Farbe, etwa die des Satzes, in dem der Verweis steht.
+
+    Die Farbe steht vor dem Ziel, damit `href="ziel">Text</a>` zusammenbleibt (danach suchen
+    Fenster und Szenarien)."""
+    if not farbe:
+        farbe = farben.VERWEIS if auf is None else farben.verweisfarbe(auf)
+    return (
+        f'<a style="color: {farbe}; text-decoration: underline;"'
+        f' href="{html.escape(str(ziel))}">{text}</a>'
+    )
+
+
 def karte_stil(objektname, statt_gruppe=False):
     """Ruhige, gerundete Abschnittskarte (helles und dunkles Theme). Ohne Beta kein Stil –
     mit `statt_gruppe` (die Karte steht, wo vorher ein Gruppenrahmen war) ein dünner Rahmen."""
@@ -357,11 +380,11 @@ class Aufklapptext(QtGui.QLabel):
                 return stueck if marken else html.escape(stueck, quote=False).replace("\n", "<br>")
 
             kurz = kurz_und_gruende(self._roh)[0].rstrip()
-            stil = f' style="color: {self._farbe};"' if self._farbe else ""
             wort = tr("teile.weniger") if self._offen else self.frage
-            gezeigt = (
-                f'{als_html(kurz)}&nbsp;&nbsp;<a href="{VERWEIS_AUFKLAPPEN}"{stil}>'
-                f"{html.escape(wort)}</a>"
+            # In der Farbe des Satzes, wenn er eine hat (roter Hinweis, Schrift auf einer Leiste):
+            # Die ist schon gegen ihren Grund gewählt.
+            gezeigt = f"{als_html(kurz)}&nbsp;&nbsp;" + verweis(
+                VERWEIS_AUFKLAPPEN, html.escape(wort), self._farbe
             )
             if self._offen:
                 gezeigt += "".join(f"<br>{als_html(grund)}" for grund in gruende)

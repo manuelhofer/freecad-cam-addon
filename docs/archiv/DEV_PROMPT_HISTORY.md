@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-35 Verweise klar blau und zentral; je Farbe ein eigener Mindestkontrast im dunklen Theme (0.462.1)
+
+- Anlass (offen aus P-2026-12-19-32): Verweise („wo?“, „warum?“, „T1 öffnen …“) nahmen FreeCADs hellblaue Theme-Farbe und waren auf hellem Grund blass; mit Mindestkontrast 5,5 wurden im dunklen Theme Rot und Blau fast weiß, Grün und Gelb blass.
+- Gemessen: QLabel nimmt die Verweisfarbe nur aus der Palette der Anwendung – die bleibt unberührt. Deshalb `gui_teile.verweis(ziel, text, farbe=None, auf=None)` mit `farben.VERWEIS`/`verweisfarbe(auf)`; 42 Stellen in zehn Fenstern und im Aufklapptext umgestellt. Hell #1d4ed8 (5,83 auf #efefef), dunkel #a3d8ff (4,54 auf #5a5a5a).
+- `farben._MINDESTENS` je Farbe: hell überall 5,5; dunkel GRAU 5,5, GRUEN/GELB 5,0, ROT/BLAU/VERWEIS 4,5 – lesbar und noch als Farbe erkennbar.
+- Szenario Kollision zeigt jetzt den gesperrten Hauptknopf im Bild.
+- Geprüft im Wochen-Build: hell und dunkel kollision, cockpit, hilfe, bestueckung, erster_start, kataloge, rechnen_pruefen; dunkles_theme, schruppen_entlang_aendern; dazu schnittwerte_pruefen, beta_schritte, katalog_bohrung, vierachs_sechskant, vierachs_querbohrung, magazin_vierachs, schwenken, bearbeitung, schritte_testteil; test_sprache – grün; Bilder vom Helfer angesehen, das dunkle Kollisionsfenster von mir. Nicht geprüft: Verweise in gui_vierachs/gui_details im Bild, 1.1.3/26.3. Offen: Bilder eines Teilfensters stehen im dunklen Theme auf hellem Grund (Fehler des Greifens im Prüflauf).
+
 ## P-2026-12-19-34 Rechenkern: Programme mit Rechnung 34 und 35 liegen bei (0.462.0)
 
 - Programme aus dem GitHub-Lauf 50493365115 (Commit 95e6b1e7, Linux und Windows) über `scripts/kern_ausliefern.sh` eingelegt; beide melden die Rechnungen 1–35 (Windows unter Wine).

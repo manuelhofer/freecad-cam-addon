@@ -33,6 +33,7 @@ from .gui_teile import (
     ruhiges_mausrad,
     weiter,
 )
+from .gui_teile import verweis as _verweis
 from .gui_werkzeuge import WerkzeugDialog, werkstoffe_anbieten
 from .gui_zahlen import dezimal, groesse_fest, groesse_zeigen, zahl_zeigen, zahlenformat
 from .sprache import tr
@@ -494,7 +495,7 @@ class SchnittwerteJobDialog(QtGui.QDialog):
         )
         verweis = f"ap:{zeile}:{ap_ohne!r}"
         knopf = html.escape(tr("sj.ebene_duenn.uebernehmen", ap=ap), quote=False)
-        return f'{html.escape(satz, quote=False)} <a href="{verweis}">{knopf}</a>', verweis
+        return f"{html.escape(satz, quote=False)} {_verweis(verweis, knopf)}", verweis
 
     def _ebenen_hinweis_zeigen(self):
         """Unter der Tabelle: welche Operation eine dünne letzte Ebene fahren würde."""

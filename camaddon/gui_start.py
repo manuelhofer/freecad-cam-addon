@@ -200,7 +200,7 @@ class UeberDialog(QtGui.QDialog):
     def __init__(self, eltern=None):
         super().__init__(eltern)
         from . import kern
-        from .gui_teile import karte_stil, knopf, neuer_look, primaer_knopf_stil
+        from .gui_teile import karte_stil, knopf, neuer_look, primaer_knopf_stil, verweis
 
         self.setWindowTitle(tr("befehl.ueber.titel"))
         self.setMinimumWidth(520)
@@ -297,8 +297,11 @@ class UeberDialog(QtGui.QDialog):
         sys_form.addRow(tr("ueber.freecad"), QtGui.QLabel(fc_text))
 
         lizenz = QtGui.QLabel(
-            'LGPL-2.1-or-later · <a href="https://github.com/manuelhofer/freecad-cam-addon">'
-            "github.com/manuelhofer/freecad-cam-addon</a>"
+            "LGPL-2.1-or-later · "
+            + verweis(
+                "https://github.com/manuelhofer/freecad-cam-addon",
+                "github.com/manuelhofer/freecad-cam-addon",
+            )
         )
         lizenz.setOpenExternalLinks(True)
         sys_form.addRow(tr("ueber.lizenz"), lizenz)

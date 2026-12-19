@@ -119,12 +119,12 @@ def schritte(h):
     text = ohne_nobr(urteil.text())
     h.pruefe(
         "T3 Schruppen dynamisch: im Job 3183 U/min · 1432 mm/min, laut Werkzeugverwaltung "
-        f'3979 U/min · 1790 mm/min – <a href="schnittwerte:{dynamisch.Name}">übernehmen</a>'
-        in text,
+        "3979 U/min · 1790 mm/min – <a " in text
+        and f'href="schnittwerte:{dynamisch.Name}">übernehmen</a>' in text,
         f"veraltet: {text!r}",
     )
     h.pruefe("T3 Vollnut: im Job 3183 U/min · 477 mm/min" in text, f"Vollnut fehlt: {text!r}")
-    h.pruefe('<a href="schnittwerte:*">Alle übernehmen</a>' in text, f"„Alle“ fehlt: {text!r}")
+    h.pruefe('href="schnittwerte:*">Alle übernehmen</a>' in text, f"„Alle“ fehlt: {text!r}")
     h.pruefe(not urteil.visibleRegion().isEmpty(), "veraltete Schnittwerte nicht zu sehen")
     h.bild("1_veraltet", panel.form)
 

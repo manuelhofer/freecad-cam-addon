@@ -108,6 +108,7 @@ from .gui_teile import (
     primaer_knopf_stil,
     ruhiges_mausrad,
 )
+from .gui_teile import verweis as _verweis
 from .gui_vierachs import (
     GRAU_TEXT,
     GRUEN,
@@ -262,8 +263,7 @@ def mit_flaechen(text, farbe):
                 im_verweis = False
         elif not im_verweis:
             stueck = _FLAECHE.sub(
-                lambda m: f'<a href="{FLAECHE_VERWEIS}{m.group(0)}" style="color: {farbe};">'
-                f"{m.group(0)}</a>",
+                lambda m: _verweis(FLAECHE_VERWEIS + m.group(0), m.group(0), farbe),
                 stueck,
             )
         teile.append(stueck)
@@ -3956,7 +3956,7 @@ def _gewinde_text(w):
     ):
         name = f"{html.escape(hersteller)} {name}"
     if getattr(w, "link", ""):
-        name = f'<a href="{html.escape(w.link)}">{name}</a>'
+        name = _verweis(w.link, name)
     return name
 
 
@@ -5143,7 +5143,7 @@ class _Schlichten3D(_Strategie):
             if bedarf.gekippt <= bedarf.auskragung < bedarf.senkrecht:
                 knopf = html.escape(tr("ba.s3.wegkippen.anhaken"))
                 satz = html.escape(tr("ba.s3.wegkippen.vorschlag", **werte), quote=False)
-                return f'{satz} <a href="wegkippen:">{knopf}</a>'
+                return f"{satz} {_verweis('wegkippen:', knopf)}"
             return text
         if bedarf.auskragung < bedarf.gekippt:
             return tr("ba.s3.wegkippen.zu_kurz", **werte)
@@ -7075,7 +7075,7 @@ class _Block:
                 )
                 text = (
                     f"{text if text is not satz else html.escape(satz, quote=False)}"
-                    f' <a href="passend:">{knopf_}</a>'
+                    f" {_verweis('passend:', knopf_)}"
                 )
             dazu = self.panel._bohrfraeser_aus_katalog(self)
             if dazu:
@@ -7091,7 +7091,7 @@ class _Block:
             # Die Wände der Nut haben noch das Aufmaß des Räumens: der nächste Schritt als Verweis.
             knopf_ = html.escape(tr("ba.hobeln.schlichten_anhaken"), quote=False)
             text = (
-                f'{html.escape(satz, quote=False)} <a href="anhaken:schlichtendanach">{knopf_}</a>'
+                f"{html.escape(satz, quote=False)} {_verweis('anhaken:schlichtendanach', knopf_)}"
             )
         return text
 
@@ -7120,12 +7120,12 @@ class _Block:
         self._empfehlung_besser = getattr(empfehlung, "besser", None)
         text = self._empfehlung_satz(empfehlung, "emp.oder" if oder else "emp.text")
         knopf = html.escape(tr("emp.einrichten"))
-        satz = f'{html.escape(text, quote=False)} <a href="empfehlung:">{knopf}</a>'
+        satz = f"{html.escape(text, quote=False)} {_verweis('empfehlung:', knopf)}"
         if self._empfehlung_besser is not None:
             # Daneben, was mit Neuem besser ginge (Manuel, 2026-11-06: „wenn es was Besseres,
             # Schnelleres gibt … vom Katalog“).
             besser = self._empfehlung_satz(self._empfehlung_besser, "emp.besser")
-            satz += f' {html.escape(besser, quote=False)} <a href="empfehlung:besser">{knopf}</a>'
+            satz += f" {html.escape(besser, quote=False)} {_verweis('empfehlung:besser', knopf)}"
         return satz
 
     def _empfehlung_satz(self, empfehlung, schluessel):
@@ -7375,7 +7375,7 @@ class _Block:
             heraus=einheiten.text(ziel, einheiten.LAENGE, 0),
         )
         verweis = rw.ausspannen_ziel(werkzeug, laenge, ziel)
-        return f'<a href="{verweis}">{html.escape(text)}</a>'
+        return _verweis(verweis, html.escape(text))
 
     def _mit_ecken(self, text, bahn):
         """Hinter der Ergebniszeile unter dem Rand: Bleiben Ecken, für die eine kleinere Kugel
@@ -7408,7 +7408,7 @@ class _Block:
                 knopf = html.escape(tr("ba.s3.unter.ecken_anlegen"))
                 return (
                     f"{text} {dazu} {html.escape(vorschlag, quote=False)} "
-                    f'<a href="eckenwerkzeug:">{knopf}</a>'
+                    f"{_verweis('eckenwerkzeug:', knopf)}"
                 )
             return f"{text} {dazu}"
         rest = self.panel.restschlichten
@@ -7418,7 +7418,7 @@ class _Block:
         kugel = max(kugeln, key=lambda w: float(w.durchmesser))
         nummer = mg.genannt(kugel, self.panel.magazin()) if self.panel.magazin() else None
         knopf = html.escape(tr("ba.s3.unter.ecken_rest", werkzeug=nummer or wz.nummer_text(kugel)))
-        return f'{text} <a href="restschlichten:{kugel.kennung}">{knopf}</a>'
+        return f"{text} " + _verweis(f"restschlichten:{kugel.kennung}", knopf)
 
     def _mit_unterkante(self, text, bahn):
         """Hinter der Ergebniszeile des 3D-Schlichtens und Restschlichtens: Bleibt an der Unterkante
@@ -7457,10 +7457,10 @@ class _Block:
             magazin = self.panel.magazin()
             nummer = mg.genannt(kugel, magazin) if magazin else None
             knopf_ = tr("ba.s3.unter.ecken_rest", werkzeug=nummer or wz.nummer_text(kugel))
-            return f'<a href="unterkante_rest:{kugel.kennung}">{html.escape(knopf_)}</a>'
+            return _verweis(f"unterkante_rest:{kugel.kennung}", html.escape(knopf_))
         if vorschlag.werkzeug_neu:
             knopf_ = tr("ba.s3.unterkante.anlegen", d=d)
-            return f'<a href="unterkante_kugel:">{html.escape(knopf_)}</a>'
+            return _verweis("unterkante_kugel:", html.escape(knopf_))
         return html.escape(tr("ba.s3.unterkante.fehlt", d=d), quote=False)
 
     def _unterkante_schon_kleiner(self):

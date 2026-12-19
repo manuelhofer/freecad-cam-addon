@@ -20,6 +20,7 @@ from PySide import QtCore, QtGui
 
 from . import farben, nebenrechner, rechnen_pruefen, symbol
 from .gui_teile import knopf, neuer_look, primaer_knopf_stil
+from .gui_teile import verweis as _verweis
 from .sprache import tr
 
 HOECHSTENS_S = 120.0  # so lange wartet die Messung mit Rückruf höchstens
@@ -181,7 +182,7 @@ def hinweis_ein_kern():
         satz = tr("re.ein_kern.start")
     else:
         return ""
-    return f"{html.escape(satz)} <a href='pruefen'>{html.escape(tr('rp.knopf'))}</a>"
+    return f"{html.escape(satz)} {_verweis('pruefen', html.escape(tr('rp.knopf')))}"
 
 
 class BefehlRechnenPruefen:

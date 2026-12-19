@@ -360,7 +360,7 @@ def schritte(h):
     yield 300
     text = panel.werkzeuge_text.text()
     print(ascii(f"Katalog: {text[:600]}"))
-    h.pruefe("im Katalog" in text and "<a href" in text, f"Katalog: {text[:300]!r}")
+    h.pruefe("im Katalog" in text and "<a " in text and "href=" in text, f"Katalog: {text[:300]!r}")
     # Aus dem Katalog steht „Ø 32 Hoffmann“ da; der ganze Name ist der Tooltip unter der Maus.
     namen = panel._beta_katalog_namen
     h.pruefe(
