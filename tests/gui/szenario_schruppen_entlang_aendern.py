@@ -63,7 +63,7 @@ def schritte(h):
         erster.accept()
     yield 500
 
-    from PySide import QtCore, QtGui
+    from PySide import QtGui
 
     import camaddon
     from camaddon import farben, gui_bearbeitung, sprache
@@ -134,21 +134,9 @@ def schritte(h):
         )
 
     def bild_auf_grund(name, teil_):
-        """Das Teilfenster allein, auf dem Grund, den das Theme dahinter malt (grab() allein
-        zeigte es auf Weiß: die Palette bleibt hell, die helle Schrift wäre nicht zu lesen)."""
-        ganz = mw.grab().toImage()
-        # Am sichtbaren Teil gemessen: Ist das Teilfenster nach oben weggerollt, läge seine Ecke
-        # über dem Aufgabenbereich – der Grund kam dann von woanders (#b1b1b1 statt #5a5a5a), und
-        # das Bild zeigte die Schrift blasser, als sie im Fenster ist.
-        sichtbar = teil_.visibleRegion().boundingRect()
-        ecke = teil_.mapTo(mw, sichtbar.topLeft())
-        grund = QtGui.QColor(ganz.pixel(max(ecke.x(), 0) + 2, max(ecke.y(), 0) + 2))
-        if grund.lightness() >= 128 and farben.dunkel():  # ein Rahmen, kein Grund
-            grund = QtGui.QColor(*farben.GRUND)
-        flaeche = QtGui.QPixmap(teil_.size())
-        flaeche.fill(grund)
-        teil_.render(flaeche, QtCore.QPoint(), QtGui.QRegion(), QtGui.QWidget.DrawChildren)
-        flaeche.save(os.path.join(aus, name + ".png"))
+        """Das Teilfenster allein, auf dem Grund, den das Theme dahinter malt – der zentrale Weg
+        des Laufrahmens (szenario_lauf.teilbild); hier ohne die Prüfungen von h.bild."""
+        h.teilbild(teil_).save(os.path.join(aus, name + ".png"))
 
     def feld_passt(wahl, wo):
         """Passt der längste Eintrag ins geschlossene Feld?"""

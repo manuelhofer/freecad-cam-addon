@@ -92,16 +92,74 @@ def lose_elemente(wurzel):
     return funde
 
 
+def _haeufigste(farben_):
+    """Die häufigste Farbe der Liste (QRgb) als QColor; None, wenn sie leer ist."""
+    if not farben_:
+        return None
+    return QtGui.QColor(max(set(farben_), key=farben_.count))
+
+
+def teilbild(widget):
+    """Das Bild eines Teilfensters, auf dem Grund, den es im echten FreeCAD hat. grab() allein
+    malt den Grund aus der Palette des Teilfensters – die bleibt im dunklen Theme hell (das Theme
+    färbt über sein Stylesheet nur Hauptfenster, Dialoge und Aufgabenbereich), und die helle
+    Schrift stand auf hellem Grund: nicht zu beurteilen. Malt grab() im dunklen Theme hell, kommt
+    der Grund deshalb vom Fenster, in dem das Teilfenster sitzt (dort gemessen, wo es liegt); sitzt
+    es in keinem (eine Seite, die im Szenario allein steht, im echten FreeCAD aber in einem
+    Dialog), vom Dialoggrund des Themes (farben.GRUND). Im hellen Theme und überall, wo grab()
+    schon dunkel malt, bleibt es bei grab() – dieselben Bilder wie zuvor."""
+    bild = widget.grab()
+    try:
+        from camaddon import farben
+
+        if not farben.dunkel():
+            return bild
+    except Exception:  # noqa: BLE001 – ohne Addon kein Theme zu messen
+        return bild
+    # Am sichtbaren Teil gemessen: Ist das Teilfenster nach oben weggerollt, läge seine Ecke
+    # unter etwas anderem – der Grund käme von dort. Am Rand entlang, zwei Punkte innen: Dort
+    # liegt der Abstand des Layouts, kein Kind; die häufigste Farbe gilt (ein Rahmen ist seltener).
+    sichtbar = widget.visibleRegion().boundingRect()
+    if sichtbar.width() < 6 or sichtbar.height() < 6:
+        sichtbar = widget.rect()
+    links, oben = sichtbar.left() + 2, sichtbar.top() + 2
+    rechts, unten = sichtbar.right() - 2, sichtbar.bottom() - 2
+    stellen = [QtCore.QPoint(links, oben + (unten - oben) * i // 8) for i in range(9)]
+    stellen += [QtCore.QPoint(links + (rechts - links) * i // 4, oben) for i in range(1, 5)]
+    gemalt = bild.toImage()
+    stellen = [p for p in stellen if gemalt.rect().contains(p)]
+    hell = _haeufigste([gemalt.pixel(p) for p in stellen])
+    if hell is None or hell.lightness() < 128:
+        return bild  # schon auf dunklem Grund (ein Dialog, ein Feld mit eigenem Grund)
+    grund = None
+    fenster = widget.window()
+    if fenster is not widget and widget.isVisible():
+        ganz = fenster.grab().toImage()
+        orte = [widget.mapTo(fenster, p) for p in stellen]
+        grund = _haeufigste([ganz.pixel(o) for o in orte if ganz.rect().contains(o)])
+    if grund is None or grund.lightness() >= 128:  # kein Fenster darum, oder selbst nicht gefärbt
+        grund = QtGui.QColor(*farben.GRUND)
+    flaeche = QtGui.QPixmap(widget.size())
+    flaeche.fill(grund)
+    widget.render(flaeche, QtCore.QPoint(), QtGui.QRegion(), QtGui.QWidget.DrawChildren)
+    return flaeche
+
+
 class Helfer:
     def __init__(self):
         self.fehler = []
+
+    def teilbild(self, widget):
+        """Das Bild eines Teilfensters auf dem Grund des Themes (teilbild) – für ein Szenario,
+        das selbst speichert."""
+        return teilbild(widget)
 
     def bild(self, name, widget=None):
         """Screenshot von `widget` (Standard: Hauptfenster) nach AUSGABE/name.png."""
         QtGui.QApplication.processEvents()
         haupt = widget is None
         widget = widget or FreeCADGui.getMainWindow()
-        widget.grab().save(os.path.join(AUSGABE, name + ".png"))
+        (widget.grab() if haupt else teilbild(widget)).save(os.path.join(AUSGABE, name + ".png"))
         if not haupt:  # die Fenster des Addons – nicht FreeCADs Hauptfenster mit seinen Leisten
             for zeile in lose_elemente(widget):
                 self.fehler.append(f"Bild {name}: {zeile}")
