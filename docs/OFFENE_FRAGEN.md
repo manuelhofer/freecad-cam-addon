@@ -66,4 +66,8 @@ Bestehendes beim Umbau; die Oberfläche bleibt zweisprachig (Arbeitsregeln, Absc
    (Regel: große Umbauten erst als Beta, Vorgehen fragen).
    *Was die Antwort ändert:* (a) Begründung als eigene Zeile über die volle Breite unter jeder
    Variante; (b) eigenes breites Ergebnisfenster; (c) lassen, rollen ist in Ordnung.
+   Dazu im selben Fenster (2026-12-19, im Prüfbild mit 800 px hohem FreeCAD-Fenster): Die Zeile
+   „Zwischenlagen von …“ überdeckt die letzte Zeile des grauen Hinweises unter „Bahn gerechnet
+   für“. Ursache nicht gefunden (ein Versuch, die Höhe des Hinweises nach späterem Setzen neu zu
+   verlangen, änderte nichts und ist zurückgenommen). Sieht es bei dir genauso aus?
 
