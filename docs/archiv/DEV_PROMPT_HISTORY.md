@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-09 Alle Prüfdateien in FreeCAD 26.3 (RC2); Prüfung der Job-Schnittwerte zählt das Job-Gerüst nicht mit
+
+- Anlass: Der Stand dieser Nacht war nur im Wochen-Build gelaufen. Alle 169 Prüfdateien einmal in 26.3 RC2 (`~/freecad_cam/wip/neon_durchsicht/voll_263.txt`): 165 grün. `test_job_zero` überspringt sich dort. `test_job_schnittwerte` war rot durch P-2026-12-19-01: 26.3 legt „Workplanes“ erst beim Entfernen an, die Prüfung erlaubte das Gerüst nur, wenn es vorher schon da war.
+- Geändert: `tests/test_job_schnittwerte.py` – die Objekte des Job-Gerüsts zählen beim Vergleich nicht mit.
+- Geprüft: `test_job_schnittwerte` in 26.3 RC2 und im Wochen-Build vom 16.12. grün. Offen: `test_goldene_bahnen` und `test_vierachs_entgraten` sind in 26.3 RC2 rot – auf dem Stand 57692ad8 genauso (nachgesehen), also älter als diese Nacht; Ursache nicht gesucht.
+
 ## P-2026-12-19-08 Fenster: abgeschnittene Texte, Einzahl/Mehrzahl, Rückfragen in der Sprache des Addons (0.457.2)
 
 - Anlass: Manuel (Nachtauftrag 2026-12-18): „Mach es bedienerfreundlicher“. Nach dem Lauf aller Szenarien wurden 79 Bilder der von Neon geänderten Fenster durchgesehen (ohne Beta): kein Rest des neuen Looks, aber elf Ärgernisse.

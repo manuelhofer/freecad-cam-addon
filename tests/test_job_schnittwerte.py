@@ -384,7 +384,8 @@ JOB_GERUEST = {
     "Workplanes", "Origin", "Zero", "XY_Plane", "XZ_Plane", "YZ_Plane", "X_Axis", "Y_Axis", "Z_Axis",
 }  # fmt: skip
 pruefe(
-    geblieben == sorted(erwartet + [n for n in vorher if n in JOB_GERUEST]),
+    # Das Gerüst zählt nicht mit: 26.3 legt „Workplanes“ erst beim Entfernen an (nicht in `vorher`).
+    [n for n in geblieben if n not in JOB_GERUEST] == erwartet,
     f"nach dem Entfernen: {geblieben}",
 )
 dok.undo()
