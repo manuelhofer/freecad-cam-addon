@@ -57,6 +57,8 @@ _OP_FUSSPUNKTE = 30
 _OP_FLAECHEN_KANTEN_ABLEGEN = 31
 _OP_STRECKENABSTAND = 32
 _OP_ADAPTIV = 33
+_OP_STEMPEL_SETZEN = 34
+_OP_ABTRAG_GRUPPEN = 35
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -418,6 +420,45 @@ def abtragen_gemessen(x, y, schritt, hoehen, von, nach, gemessen, fraeser, teils
         return None
     werte = ergebnis[:, 0]
     return werte[: nx * ny].reshape(nx, ny), werte[nx * ny :]
+
+
+def kennt_abtrag_gruppen():
+    """Kennt der Kern Rechnung 35 (abtragen_gruppen)? Ein älteres beiliegendes Programm nicht –
+    wer für die Frage viel aufbauen muss (pruefstand.messen), fragt das vorher."""
+    programm = pfad()
+    return programm is not None and _OP_ABTRAG_GRUPPEN in _rechnungen(programm)
+
+
+def abtragen_gruppen(x, y, schritt, hoehen, von, nach, beginnt, fraeser, teilschritt, zaehlt_ab):
+    """Wie abtragen(), aber Stück für Stück der Reihe nach und in Gruppen gemessen (Rechnung 35,
+    kernel/src/stock.rs, `cut_probed`): `beginnt` je Stück – wahr, wo eine neue Gruppe anfängt
+    (das erste Stück beginnt immer eine). Je Gruppe (Summe der gesenkten Höhen über alle Zellen,
+    die höchste Höhe davor und die tiefste danach über die Zellen, die um mehr als `zaehlt_ab`
+    sanken – beide NaN, wenn keine) – das, was pruefstand.messen je Satz aus dem Ausschnitt des
+    Quaders liest. Die Höhen sind dieselben wie bei abtragen(); die Summe läuft in anderer
+    Reihenfolge als numpys `sum()` und stimmt deshalb nur bis auf die Rundung der Summe überein
+    (relativ ~1e-13). (neues Feld, Werte (Gruppen, 3)) oder None ohne Kern, mit einem Kern, der
+    die Rechnung nicht kennt, ohne Stücke oder mit einem leeren Feld (dann rechnet Python)."""
+    if not kennt_abtrag_gruppen():
+        return None
+    daten = _abtrag_daten(x, y, schritt, hoehen, von, nach, fraeser, teilschritt)
+    if daten is None or not zaehlt_ab >= 0.0:
+        return None
+    kopf, felder = daten
+    nx, ny = felder[2].shape
+    n = len(felder[3])
+    anfang = np.ascontiguousarray(np.asarray(beginnt, dtype=bool).reshape(-1), dtype=np.uint8)
+    if len(anfang) != n or not n or not nx * ny:
+        return None  # nichts zu fahren – und ein Feld ohne Bytes ließe sich nicht verschicken
+    gruppen = 1 + int(np.count_nonzero(anfang[1:]))
+    ergebnis = _rufen(
+        _OP_ABTRAG_GRUPPEN, 0, kopf, (*felder, struct.pack("<d", float(zaehlt_ab)), anfang),
+        nx * ny + 3 * gruppen, 1,
+    )  # fmt: skip
+    if ergebnis is None:
+        return None
+    werte = ergebnis[:, 0]
+    return werte[: nx * ny].reshape(nx, ny), werte[nx * ny :].reshape(gruppen, 3)
 
 
 def abtragen(x, y, schritt, hoehen, von, nach, fraeser, teilschritt, faeden=0):
@@ -1543,6 +1584,42 @@ def stempel_zaehlen(maske, stempel, i, j):
     if ergebnis is None or ergebnis.shape != (len(zellen), 1):
         return None
     return ergebnis[:, 0]
+
+
+def stempel_setzen(maske, stempel, i, j):
+    """Die `maske` (nx, ny, bool) mit dem `stempel` (s, s, bool, s ungerade) an jeder Stelle
+    (i[k], j[k]) – seine Mitte auf dieser Zelle – gesetzt: jede Zelle unter einer gesetzten Zelle
+    des Stempels ist danach wahr (Rechnung 34, kernel/src/stencil.rs, `set`) – wie die Schleife in
+    `raeumen_bahn._Feld.merke`: Was vom Stempel über den Rand der Maske ragt, setzt nichts. Nur
+    Wahrheitswerte, keine Rechnung: Zelle für Zelle gleich. Gibt die neue Maske (nx, ny, bool)
+    zurück – die übergebene bleibt, wie sie ist – oder None ohne Kern und bei einem Stempel ohne
+    Zellen. Ohne Stellen oder mit einer Maske ohne Zellen: die Maske, wie sie kam."""
+    dauer = _dauer_fuer(_OP_STEMPEL_SETZEN)
+    if dauer is None:
+        return None
+    maske = np.ascontiguousarray(maske, dtype=np.uint8)
+    stempel = np.ascontiguousarray(stempel, dtype=np.uint8)
+    if maske.ndim != 2 or stempel.ndim != 2 or stempel.shape[0] != stempel.shape[1]:
+        return None
+    if not stempel.size:
+        return None  # 0 × 0 ist keine ungerade Seite
+    if not len(i) or not maske.size:
+        return maske != 0  # nichts zu setzen – und ein Feld ohne Bytes ließe sich nicht verschicken
+    zellen = np.empty((len(i), 2), dtype="<f8")
+    zellen[:, 0] = i
+    zellen[:, 1] = j
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_STEMPEL_SETZEN, 0, 0, 0),
+        struct.pack("<4Q", maske.shape[0], maske.shape[1], stempel.shape[0], len(zellen)),
+        zellen,
+        maske,
+        stempel,
+    )
+    ergebnis = _antwort_feld_und_bytes(dauer.rufen_teile(teile))
+    if ergebnis is None or ergebnis[0].shape != (1, 1) or len(ergebnis[1]) != maske.size:
+        return None
+    return np.frombuffer(ergebnis[1], dtype=np.uint8).reshape(maske.shape) != 0
 
 
 def linien_kleinstes(g, ys):

@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-33 Rechenkern: Rechnung 34 (Stempel ins Feld setzen) und 35 (Abtrag mit Messung je Gruppe) – Quelltext; Programme folgen
+
+- Manuel, 2026-12-19: „schau das alles mit dem neuen Kern in rust verabreitet wird was geht!!!“ Nach `docs/rechenkern_plan.md` Abschnitt 7 gibt es keinen einzelnen großen Posten mehr; klein und lohnend waren diese zwei.
+- Rechnung 34 „stencil-set“ (`kernel/src/stencil.rs`, `kern.stempel_setzen`): ersetzt die Python-Schleife in `raeumen_bahn._Feld.merke` ab 40 Stellen. Nur Wahrheitswerte, keine Rundung – Zelle für Zelle gleich. `merke` über test_raeumen 2,25 → 0,74 s.
+- Rechnung 35 „stock-cut-probed“ (`kernel/src/stock.rs`, `kern.abtragen_gruppen`): `pruefstand.messen` gibt alle Sätze in einer Frage an den Kern (ab 32 Stücken); Auswertung bleibt in Python. test_pruefstand 23 → 12 s. Betrifft nur Prüfungen und Skripte, keine Bahn.
+- `freiwege._frei` bewusst nicht umgezogen: Die Entscheidung hängt an `hypot` der C-Bibliothek, byte-gleiche Programme wären nicht beweisbar.
+- Gegengeprüft von Prüfer (Zeile für Zeile gegen das Original: kein Fehler) und Zweifler (2672 Feld-Fälle; 122 von 122 Räum-Bahnen mit neuem und beiliegendem Kern Satz für Satz gleich; Schaft-Messungen 79 von 79 in der Grenze, Höhen bitgleich; geformte Fräser ≤ 4,5e-4 mm; Arbeitsbaum gegen HEAD im Python-Weg 129 von 129 bitgleich). Nacharbeit daraus: leere Eingaben geben None statt TypeError, Abfrage „kennt der Kern 35“ vor dem Aufbau, `reserve_exact`, `cut_probed` lehnt falsche `starts`-Länge ab, fehlende Testfälle.
+- Geprüft: cargo test (117 + 19), fmt, clippy; test_kern, test_pruefstand, test_raeumen, test_goldene_bahnen mit dem lokal gebauten Kern; test_kern mit dem beiliegenden Kern (kennt 34/35 nicht → Python). Nicht geprüft: Windows. Die beiliegenden Programme kennen 34/35 erst nach dem GitHub-Bau und `scripts/kern_ausliefern.sh`; bis dahin rechnet Python.
+
 ## P-2026-12-19-32 Bedienpunkte: Freigeben der Kataloge im Leerlauf, Schriftfarben zentral in zehn Fenstern, gesperrter Hauptknopf lesbar, Zahl und Einheit bleiben zusammen (0.461.4)
 
 - Pause nach dem Schließen der Werkzeugkiste (aus P-2026-12-19-31): `werkzeugkiste_datei.freigeben_schritte()` (je Schritt ≤ 6 ms), `gui_werkzeuge.kataloge_spaeter_freigeben()` – 4 s nach dem Schließen, nur wenn keine Kiste offen ist, im 12-ms-Takt. Gemessen: längste Lücke im Fenster 31–33 ms (der eine Schritt `gc.collect`) statt eines Halts von 108 ms; Wirkung bleibt (814 → 427 MB).

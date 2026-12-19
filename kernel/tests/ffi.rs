@@ -612,6 +612,76 @@ fn stencil_count_matches_the_program() {
 }
 
 #[test]
+fn stencil_set_matches_the_program() {
+    let (nx, ny, side) = (9usize, 7usize, 5usize);
+    let mask: Vec<u8> = (0..nx * ny).map(|k| u8::from(k % 5 == 0)).collect();
+    let mut stencil = vec![1u8; side * side];
+    stencil[2 * side + 2] = 0;
+    stencil[0] = 0;
+    let cells: Vec<i64> = vec![4, 3, 4, 3, 0, 0, -2, 3, 4, 30];
+    let mut r = b"CAMKERN1".to_vec();
+    for v in [34u32, 0, 0, 0] {
+        r.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in [nx, ny, side, cells.len() / 2] {
+        r.extend_from_slice(&(v as u64).to_le_bytes());
+    }
+    put(&mut r, &cells.iter().map(|&c| c as f64).collect::<Vec<_>>());
+    r.extend_from_slice(&mask);
+    r.extend_from_slice(&stencil);
+    // The reply of the program: status 2, a 1 × 1 grid, then the mask as bytes.
+    let reply = service::answer(&r);
+    assert_eq!(&reply[..8], b"CAMKOUT1");
+    assert_eq!(u32::from_le_bytes(reply[8..12].try_into().unwrap()), 2);
+    let newly_wire = f64::from_le_bytes(reply[28..36].try_into().unwrap());
+    assert_eq!(
+        u64::from_le_bytes(reply[36..44].try_into().unwrap()) as usize,
+        nx * ny
+    );
+    let mask_wire = &reply[44..];
+
+    let mut mask_c = mask.clone();
+    let mut newly = 0u64;
+    let status = unsafe {
+        ffi::cam_kernel_stencil_set(
+            nx,
+            ny,
+            mask_c.as_mut_ptr(),
+            side,
+            stencil.as_ptr(),
+            cells.len() / 2,
+            cells.as_ptr(),
+            &mut newly,
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(mask_c, mask_wire);
+    assert_eq!(newly as f64, newly_wire);
+    let set = |m: &[u8]| m.iter().filter(|&&c| c != 0).count() as u64;
+    assert_eq!(set(&mask_c) - set(&mask), newly);
+    // The hole in the middle of the stencil stays as it was, its neighbour is set.
+    assert_eq!(mask_c[4 * ny + 3], mask[4 * ny + 3]);
+    assert_eq!(mask_c[4 * ny + 4], 1);
+    assert!(newly > 20, "{newly}");
+    // An even stencil is refused and the mask left alone.
+    let mut untouched = mask.clone();
+    let status = unsafe {
+        ffi::cam_kernel_stencil_set(
+            nx,
+            ny,
+            untouched.as_mut_ptr(),
+            4,
+            stencil.as_ptr(),
+            cells.len() / 2,
+            cells.as_ptr(),
+            std::ptr::null_mut(),
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
+    assert_eq!(untouched, mask);
+}
+
+#[test]
 fn line_envelope_matches_the_program() {
     let (n, m) = (6usize, 9usize);
     // Lines 1, 4 and 7 carry points; the others are empty (+inf).

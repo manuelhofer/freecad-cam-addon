@@ -356,6 +356,117 @@ impl HeightField {
     }
 }
 
+impl HeightField {
+    /// Like `cut`, move by move in order, but probed in groups: consecutive moves form a
+    /// group (`starts[k]`: move `k` begins a new one; the first move always does), and for
+    /// every group the answer says what it did to the field as a whole –
+    ///
+    /// * `[0]` Σ (height before the group − height after it) over the cells, unweighted
+    ///   (multiply by the cell area for mm³),
+    /// * `[1]` the highest height before, and `[2]` the lowest height after, over the cells
+    ///   the group lowered by more than `counted_from` – both NaN when it lowered none.
+    ///
+    /// This is what the addon's test bench asks per block (`pruefstand.messen`: removed
+    /// volume and depth of cut of every block of a path, arcs chord by chord).
+    ///
+    /// **The algorithm in words.** The cells a group can touch lie in the box of the ends
+    /// of its moves, widened by the reach of the tool. That box is copied, the moves are
+    /// cut exactly as `cut_measured` cuts them (same sub-steps, same cells), then the box is
+    /// compared with its copy, row by row. Cells outside the box cannot have changed. A
+    /// cell without stock (−inf) gives −inf − (−inf) = NaN in the sum – as the same
+    /// subtraction does in numpy; callers do not probe such fields.
+    ///
+    /// One thread: every group depends on what the groups before it removed. An error (and
+    /// an untouched field) when `starts` has not one entry per move, or when the moves ask
+    /// for more than `MAX_SUBSTEPS` positions.
+    pub fn cut_probed(
+        &mut self,
+        moves: &[Move],
+        starts: &[bool],
+        profile: &Profile,
+        substep: f64,
+        counted_from: f64,
+    ) -> Result<Vec<[f64; 3]>, String> {
+        if starts.len() != moves.len() {
+            return Err(format!(
+                "{} group starts for {} moves: one per move is needed",
+                starts.len(),
+                moves.len()
+            ));
+        }
+        check_substeps(moves.iter().map(|m| substeps_of(m.length(), substep)))?;
+        let n_y = self.y.len();
+        let mut probes = Vec::new();
+        let mut copy: Vec<f64> = Vec::new();
+        let mut first = 0;
+        while first < moves.len() {
+            let mut end = first + 1;
+            while end < moves.len() && !starts[end] {
+                end += 1;
+            }
+            let group = &moves[first..end];
+            first = end;
+            let (i0, i1, j0, j1) = self.reach_box(group, profile);
+            copy.clear();
+            for i in i0..i1 {
+                copy.extend_from_slice(&self.heights[i * n_y + j0..i * n_y + j1]);
+            }
+            if i0 < i1 && j0 < j1 {
+                self.cut_measured(group, &[], profile, substep)?;
+            }
+            let (mut removed, mut top, mut bottom) = (0.0, f64::NAN, f64::NAN);
+            let width = j1 - j0;
+            for i in i0..i1 {
+                let after = &self.heights[i * n_y + j0..i * n_y + j1];
+                let before = &copy[(i - i0) * width..][..width];
+                for (b, a) in before.iter().zip(after) {
+                    let lowered = b - a;
+                    removed += lowered;
+                    if lowered > counted_from {
+                        // f64::max and min skip the NaN the two start with.
+                        top = top.max(*b);
+                        bottom = bottom.min(*a);
+                    }
+                }
+            }
+            probes.push([removed, top, bottom]);
+        }
+        Ok(probes)
+    }
+
+    /// The box of cells the tool can touch on `moves`: rows i0..i1, columns j0..j1 – empty
+    /// (all 0) when nothing is in reach. The sub-steps lie on the straight move between
+    /// its ends, so the box of the ends (widened by the reach, plus one cell for the
+    /// rounding) holds every touched cell.
+    fn reach_box(&self, moves: &[Move], profile: &Profile) -> (usize, usize, usize, usize) {
+        let (n_x, n_y) = (self.x.len(), self.y.len());
+        if n_x == 0 || n_y == 0 || moves.is_empty() {
+            return (0, 0, 0, 0);
+        }
+        let (x0, y0, step) = (self.x[0], self.y[0], self.step);
+        let reach = (profile.radius / step + 1e-9).ceil() as i64;
+        let (mut i_lo, mut i_hi, mut j_lo, mut j_hi) = (i64::MAX, i64::MIN, i64::MAX, i64::MIN);
+        for m in moves {
+            for p in [m.from, m.to] {
+                let ci = nearest(p[0], x0, step);
+                let cj = nearest(p[1], y0, step);
+                i_lo = i_lo.min(ci - reach);
+                i_hi = i_hi.max(ci + reach);
+                j_lo = j_lo.min(cj - reach);
+                j_hi = j_hi.max(cj + reach);
+            }
+        }
+        let i0 = (i_lo - 1).max(0) as usize;
+        let i1 = ((i_hi + 2).min(n_x as i64)).max(0) as usize;
+        let j0 = (j_lo - 1).max(0) as usize;
+        let j1 = ((j_hi + 2).min(n_y as i64)).max(0) as usize;
+        if i0 >= i1 || j0 >= j1 {
+            return (0, 0, 0, 0);
+        }
+        (i0, i1, j0, j1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -474,5 +585,212 @@ mod tests {
         pieces.cut_in_blocks(&path(20.0), &ball, 0.5, 3).unwrap();
         assert!(whole.heights.iter().any(|&h| h < 10.0));
         assert_eq!(whole.heights, pieces.heights);
+    }
+
+    /// The plain way: copy the whole field, cut the group, compare every cell.
+    fn probe_plainly(
+        f: &mut HeightField,
+        group: &[Move],
+        profile: &Profile,
+        counted_from: f64,
+    ) -> [f64; 3] {
+        let before = f.heights.clone();
+        f.cut(group, profile, 0.5).unwrap();
+        let (mut removed, mut top, mut bottom) = (0.0, f64::NAN, f64::NAN);
+        for (b, a) in before.iter().zip(&f.heights) {
+            removed += b - a;
+            if b - a > counted_from {
+                top = top.max(*b);
+                bottom = bottom.min(*a);
+            }
+        }
+        [removed, top, bottom]
+    }
+
+    #[test]
+    fn probed_groups_match_cutting_group_by_group() {
+        let flat = Profile::new(vec![piece(Kind::Flat, 3.0, 0.0, 0.0)]).unwrap();
+        let ball = Profile::new(vec![piece(Kind::Arc, 4.0, 4.0, 4.0)]).unwrap();
+        for profile in [&flat, &ball] {
+            let moves = vec![
+                Move {
+                    from: [-5.0, 10.0, 8.0],
+                    to: [10.0, 10.0, 8.0],
+                },
+                Move {
+                    from: [10.0, 10.0, 8.0],
+                    to: [14.0, 13.0, 7.0],
+                },
+                Move {
+                    from: [14.0, 13.0, 7.0],
+                    to: [14.0, 13.0, 3.0],
+                },
+                Move {
+                    from: [14.0, 13.0, 12.0],
+                    to: [2.0, 13.0, 12.0],
+                }, // above the stock: nothing
+                Move {
+                    from: [500.0, 500.0, 0.0],
+                    to: [510.0, 500.0, 0.0],
+                }, // far outside
+                Move {
+                    from: [20.0, 0.0, 5.0],
+                    to: [20.0, 20.0, 5.0],
+                },
+                Move {
+                    from: [20.0, 20.0, 5.0],
+                    to: [0.0, 20.0, 9.9999995],
+                }, // rises until it lowers by less than 1e-6
+            ];
+            let starts = [true, false, true, true, true, true, false];
+            let mut probed = field();
+            let found = probed
+                .cut_probed(&moves, &starts, profile, 0.5, 1e-6)
+                .unwrap();
+            let mut plain = field();
+            let groups: [&[Move]; 5] = [
+                &moves[0..2],
+                &moves[2..3],
+                &moves[3..4],
+                &moves[4..5],
+                &moves[5..7],
+            ];
+            assert_eq!(found.len(), groups.len());
+            for (k, group) in groups.iter().enumerate() {
+                let want = probe_plainly(&mut plain, group, profile, 1e-6);
+                // The sums run over other cells (the box, not the field): zeros in between
+                // do not change a sum, so they are equal to the last bit all the same.
+                assert_eq!(found[k][0], want[0], "group {k}: sum");
+                for c in 1..3 {
+                    assert!(
+                        found[k][c] == want[c] || (found[k][c].is_nan() && want[c].is_nan()),
+                        "group {k}, value {c}: {} against {}",
+                        found[k][c],
+                        want[c]
+                    );
+                }
+            }
+            assert_eq!(probed.heights, plain.heights);
+            // The first group cuts from the full height 10 down to its lowest point.
+            assert_eq!(found[0][1], 10.0);
+            assert!(found[0][2] <= 8.0 && found[0][0] > 0.0);
+            // Group 2 runs above the stock, group 3 far outside the field.
+            assert!(found[2][0] == 0.0 && found[2][1].is_nan() && found[2][2].is_nan());
+            assert!(found[3][0] == 0.0 && found[3][1].is_nan());
+        }
+    }
+
+    #[test]
+    fn probed_refuses_a_broken_request_untouched() {
+        let flat = Profile::new(vec![piece(Kind::Flat, 3.0, 0.0, 0.0)]).unwrap();
+        let mut f = field();
+        let before = f.heights.clone();
+        let moves = [
+            Move {
+                from: [0.0, 10.0, 5.0],
+                to: [20.0, 10.0, 5.0],
+            },
+            Move {
+                from: [0.0, 0.0, 0.0],
+                to: [1e300, 0.0, 0.0],
+            },
+        ];
+        assert!(f
+            .cut_probed(&moves, &[true, true], &flat, 0.5, 1e-6)
+            .is_err());
+        assert_eq!(f.heights, before);
+        // No moves: no groups.
+        assert!(f.cut_probed(&[], &[], &flat, 0.5, 1e-6).unwrap().is_empty());
+        // Fewer (or more) group starts than moves: an error, not "one group".
+        for starts in [&[true][..], &[][..], &[true, false, true][..]] {
+            let message = f
+                .cut_probed(&moves[..1].repeat(2), starts, &flat, 0.5, 1e-6)
+                .unwrap_err();
+            assert!(message.contains("group starts"), "{message}");
+            assert_eq!(f.heights, before);
+        }
+    }
+
+    #[test]
+    fn probed_first_move_always_begins_a_group() {
+        let flat = Profile::new(vec![piece(Kind::Flat, 3.0, 0.0, 0.0)]).unwrap();
+        let moves = [
+            Move {
+                from: [0.0, 5.0, 6.0],
+                to: [20.0, 5.0, 6.0],
+            },
+            Move {
+                from: [20.0, 5.0, 6.0],
+                to: [20.0, 15.0, 6.0],
+            },
+            Move {
+                from: [20.0, 15.0, 4.0],
+                to: [0.0, 15.0, 4.0],
+            },
+        ];
+        let mut marked = field();
+        let with_start = marked
+            .cut_probed(&moves, &[true, false, true], &flat, 0.5, 1e-6)
+            .unwrap();
+        let mut unmarked = field();
+        let without = unmarked
+            .cut_probed(&moves, &[false, false, true], &flat, 0.5, 1e-6)
+            .unwrap();
+        assert_eq!(with_start.len(), 2);
+        assert_eq!(with_start, without);
+        assert_eq!(marked.heights, unmarked.heights);
+        assert_eq!(with_start[0][1..], [10.0, 6.0]);
+        assert_eq!(with_start[1][1..], [10.0, 4.0]);
+    }
+
+    #[test]
+    fn probed_with_a_tool_wider_than_the_field() {
+        // Radius 100 on a field of 20 × 20 mm: the box of every group is the whole field.
+        let wide = Profile::new(vec![piece(Kind::Flat, 100.0, 0.0, 0.0)]).unwrap();
+        let ball = Profile::new(vec![piece(Kind::Arc, 100.0, 100.0, 100.0)]).unwrap();
+        let moves = [
+            Move {
+                from: [-150.0, 10.0, 9.0],
+                to: [-90.0, 10.0, 9.0],
+            }, // comes into reach from outside
+            Move {
+                from: [10.0, 10.0, 7.0],
+                to: [12.0, 11.0, 7.0],
+            },
+            Move {
+                from: [400.0, 400.0, 0.0],
+                to: [401.0, 400.0, 0.0],
+            }, // out of reach
+        ];
+        for profile in [&wide, &ball] {
+            let mut probed = field();
+            let found = probed
+                .cut_probed(&moves, &[true, true, true], profile, 0.5, 1e-6)
+                .unwrap();
+            let mut plain = field();
+            assert_eq!(found.len(), 3);
+            for (k, m) in moves.iter().enumerate() {
+                let want = probe_plainly(&mut plain, std::slice::from_ref(m), profile, 1e-6);
+                assert_eq!(found[k][0], want[0], "move {k}: sum");
+                for c in 1..3 {
+                    assert!(
+                        found[k][c] == want[c] || (found[k][c].is_nan() && want[c].is_nan()),
+                        "move {k}, value {c}: {} against {}",
+                        found[k][c],
+                        want[c]
+                    );
+                }
+            }
+            assert_eq!(probed.heights, plain.heights);
+            assert!(found[1][0] > 0.0 && found[1][2] >= 7.0);
+            assert!(found[2][0] == 0.0 && found[2][1].is_nan());
+        }
+        // The flat tool covers the whole field at once: every cell is at 7 afterwards.
+        let mut f = field();
+        let found = f
+            .cut_probed(&moves[1..2], &[true], &wide, 0.5, 1e-6)
+            .unwrap();
+        assert!(f.heights.iter().all(|&h| h == 7.0));
+        assert_eq!(found[0], [3.0 * 41.0 * 41.0, 10.0, 7.0]);
     }
 }

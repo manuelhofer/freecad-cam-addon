@@ -223,6 +223,27 @@ fn answer_unguarded(input: &[u8]) -> Vec<u8> {
                 Err(message) => wire::reply_error(&message),
             }
         }
+        Ok(wire::Request::StencilSet(job)) => match stencil::set(job) {
+            Ok((mask, newly)) => wire::reply_grid_bytes(1, 1, &[newly as f64], &mask),
+            Err(message) => wire::reply_error(&message),
+        },
+        Ok(wire::Request::StockProbed(mut job, starts, counted_from)) => {
+            match job
+                .field
+                .cut_probed(&job.moves, &starts, &job.profile, job.substep, counted_from)
+            {
+                Ok(probes) => {
+                    // The field is not needed again: its heights become the reply.
+                    // Exactly the room for the probes: a plain `extend` would double the
+                    // capacity of the whole field for a few numbers.
+                    let mut values = std::mem::take(&mut job.field.heights);
+                    values.reserve_exact(3 * probes.len());
+                    values.extend(probes.iter().flatten());
+                    wire::reply_grid(values.len(), 1, &values)
+                }
+                Err(message) => wire::reply_error(&message),
+            }
+        }
         Err(message) => wire::reply_error(&message),
     }
 }

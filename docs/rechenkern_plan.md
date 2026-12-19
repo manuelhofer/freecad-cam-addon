@@ -69,6 +69,8 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 27 | `kernel/src/envelope.rs` | Je Knoten das Kleinste von „Wert auf der Linie + Quadrat des Abstands zur Linie“ – die zweite Achse eines Abstandsfelds (`ringgrenze._quer`, `raeumen_bahn._Feld.abstand_zu`); dieselben Summen wie numpy, Bit für Bit das gleiche Kleinste |
 | Rechnung 28 | `kernel/src/simplify.rs` | Welche Punkte eines Linienzugs beim Vereinfachen bleiben (Douglas–Peucker), in der Ebene und im Raum – `raeumen_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht`, `_vereinfacht3d`; dieselben Punkte wie Python: im Raum Schritt für Schritt wie numpy, in der Ebene nur, wo die Entscheidung nicht an der letzten Stelle von `math.hypot` hängt – sonst „unentschieden“, und Python rechnet |
 | Rechnung 33 | `kernel/src/adaptive.rs`, `kernel/src/adaptive/` | Räumbahnen mit gleichbleibendem Eingriff: FreeCADs Adaptiv-Kern (`Adaptive2d`, libarea) nach Rust übertragen – dieselbe Rechnung, aber dieselbe Eingabe gibt jedes Mal dieselbe Bahn (die Zeitgrenze der Verbindungssuche ist durch gezählte Arbeit ersetzt), getrennte Gebiete rechnen nebeneinander. Polygonrechnung: `clipper2-rs` (reines Rust). Brücke `kern.adaptiv`; in `raeumen_bahn.adaptiv_kern` noch nicht eingehängt. Zahlen und Abweichungen: `kernel/README.md`, „Adaptive clearing“ |
+| Rechnung 34 | `kernel/src/stencil.rs`, `set` | Den Stempel der Stirn an vielen Stellen in eine Maske setzen – `raeumen_bahn._Feld.merke` (ab `KERN_AB_MERKSTELLEN` = 40 Stellen, höchstens `KERN_MERKE_ZELLEN_JE_STELLE` Zellen Ausschnitt je Stelle); nur Wahrheitswerte, Zelle für Zelle gleich |
+| Rechnung 35 | `kernel/src/stock.rs`, `cut_probed` | Abtrag der Reihe nach, in Gruppen gemessen (Summe der gesenkten Höhen, höchstes Material davor, tiefster Grund danach) – `pruefstand.messen` fährt und misst alle Sätze in einer Frage (ab `pruefstand.KERN_AB_STUECKE` = 32 Stücken) |
 | Einhängung Adaptiv | `camaddon/raeumen_bahn.py`, `adaptiv_kern` → `_adaptiv_im_rechenkern` | immer, wenn der Kern Rechnung 33 kennt; sonst FreeCADs Kern (`_adaptiv_in_freecad`); `CAMADDON_ADAPTIV=freecad` erzwingt ihn (P-2026-12-19-03) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
@@ -207,6 +209,40 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-19: Rechnung 34 und 35 (Manuel: „schau, dass alles mit dem neuen Kern in Rust
+verarbeitet wird, was geht“).** Die zwei Posten, die unten noch als „nicht gebaut“ stehen:
+- **Rechnung 34 – `_Feld.merke`:** Gegenstück zu Rechnung 26, der Ausschnitt von `frei` um die Stellen
+  geht hin und kommt gesetzt zurück (kein abgelegtes Feld, aus demselben Grund wie dort). Nur
+  Wahrheitswerte: Zelle für Zelle gleich (`test_kern`: 25 Fälle, mit Kern gegen die Schleife). Gemessen
+  über alle Rufe von test_raeumen in einem Prozess (8619 Rufe, 1,1 Mio. Stellen, 4275 Rufe ab der
+  Schwelle): 2,25 → 0,74 s.
+- **Rechnung 35 – `pruefstand.messen`:** alle Sätze aller Läufe in einer Frage, je Gruppe (Satz, bei
+  Bögen je Sehne) die Summe der gesenkten Höhen und die Tiefe des Schnitts; die Auswertung (Fenster,
+  Schwellen, Zähler) bleibt in Python und liest nur noch Zahlen. Die Bahnen davor (`vorher`) fahren in
+  einem Zug statt Satz für Satz (das Minimum je Zelle hängt nicht an der Reihenfolge). Schaftfräser:
+  Höhen und Tiefe Bit für Bit gleich, die Summen bis auf ihre Rundung (der Kern addiert zeilenweise,
+  numpy paarweise – relativ 1e-13, geprüft auf 1e-9); geformte Fräser wie bei Rechnung 2 (Python liest
+  die Stirn aus einer Tabelle: Kugel/Torus 1e-4 mm, Fase am Knick 5e-4 mm). test_pruefstand als ganze
+  Prüfung 23 → 12 s; jede Zeile, die sie ausgibt (Zeit, Untergrenze, Luft, Halte, Eintauchen, Rampen,
+  Kehren, Rest, Einschnitt, Eingriff, voll), ist mit altem und neuem Kern dieselbe.
+- **Gegenprüfung (Zweifler, 2026-12-19), alter gegen neuen Kern:** 122 von 122 Räum-Bahnen identisch,
+  970 von 970 Felder gleich, 79 von 79 Schaft-Messungen in der Grenze. Die bekannte Kippstelle bei
+  geformten Fräsern (Tabelle der Stirn in Python gegen die genaue Rechnung im Kern) stammt aus
+  Rechnung 2 und bestand schon vor Rechnung 35.
+- **Ränder (2026-12-19):** Leere Eingaben (keine Stellen, leeres Feld, Stempel 0 × 0) fängt `kern.py`
+  vor dem Verschicken ab; `pruefstand._im_kern_gefahren` fragt erst `kern.kennt_abtrag_gruppen()` und
+  baut dann auf (mit dem älteren beiliegenden Kern keine doppelte Arbeit); `cut_probed` lehnt ab, wenn
+  nicht je Stück ein Gruppenanfang kommt. Antwortet der Kern mit einem Fehler, bleiben `frei` und der
+  Quader unverändert, Python rechnet (`test_kern`).
+- **Nicht gebaut: `freiwege._frei` als Sammelfrage.** Hier müssen die Programme Byte für Byte gleich
+  bleiben, und die Entscheidung hängt an `np.hypot(...) <= weite` – `hypot` kommt aus der C-Bibliothek
+  des Systems (glibc, musl, Windows) und kann im letzten Bit anders runden als numpy; ein Gleichstand an
+  der Grenze kippte dann einen Satz zwischen Freivorschub und Vorschub. Dazu fragt `_frei` neben dem
+  Stand auch das Fertigteil (`q.soll`), das im abgelegten Feld (Rechnung 9/10) nicht liegt, und der Stand
+  ändert sich zwischen den Fragen Satz für Satz. Erst mit einer Formel ohne `hypot` auf beiden Seiten
+  (dx² + dy² ≤ weite²) wäre es beweisbar gleich – das änderte aber den Python-Weg und damit vielleicht
+  die Referenzbahnen; nicht ohne eigenen Vergleichslauf.
 
 **Plan 2026-12-12: Simultan-Planung an der Freiform schneller** (Manuel: „analysier das mal die zeit
 bitte und schau das wir so viel wie möglich in das schnellere rust rein bekommen“). Stand vorher: Die

@@ -40,6 +40,8 @@ the clearing yet):
 | 28 | points of a polyline that stay when it is simplified (Douglas–Peucker), plane and space | `src/simplify.rs` | `raeumen_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht`, `schlichten3d_bahn._vereinfacht3d` (fewer corners in outlines and finishing passes) |
 | 29, 30 | store the NURBS surfaces and the mesh of a part, foot points on the exact surfaces (server mode) | `src/surface_foot.rs`, `src/nurbs.rs`, `src/service.rs` | `shape.distToShape(vertex)` of OpenCascade, point by point (distance and normal of a point to the exact part; not wired into the addon yet) |
 | 33 | adaptive clearing: tool paths that clear an area of the plane with a constant cut – a port of FreeCAD's `Adaptive2d`, deterministic | `src/adaptive.rs`, `src/adaptive/` | `area.Adaptive2d(...).Execute(...)` of FreeCAD in `raeumen_bahn.adaptiv_kern` (bridge: `kern.adaptiv`) |
+| 34 | set the cells of a mask under a stencil, at many places | `src/stencil.rs` (`set`) | `raeumen_bahn._Feld.merke` (the tool has passed here: what lay under its face is cut) |
+| 35 | stock cut on a height field, probed in groups of moves (removed height sum, depth of cut) | `src/stock.rs` (`cut_probed`) | `pruefstand.messen` (the test bench: removed volume and width of cut of every block of a path) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -67,10 +69,12 @@ The C interface offers every stateless operation: drop cutter, stock cut, mesh h
 poses, capsule distance, mesh section, voxel bar, capsule coverage, sweep cut, harmonic
 field, 3D surface distance, 2D geodesic distance, tilted-tool stock cut, arc fitting,
 height-field mesh, bar stock cut, load window, stencil count, line envelope, polyline
-simplification and adaptive clearing (ops 1–7, 15, 16, 18–28, 33). The server operations
+simplification, adaptive clearing and stencil set (ops 1–7, 15, 16, 18–28, 33, 34). The
+measured and the probed stock cut (ops 8 and 35) are reached through the program and from
+Rust (`HeightField::cut_measured`, `cut_probed`). The server operations
 (9–14) keep state between calls; a C caller keeps its own
 mesh and calls the stateless function instead. `tests/ffi.rs` checks that the C functions
-give the same answers as the program, bit for bit (for ops 15, 16, 18–28 and 33). Every function honours `threads`
+give the same answers as the program, bit for bit (for ops 15, 16, 18–28, 33 and 34). Every function honours `threads`
 (0 = all cores) – until 2026-11-29 the C functions accepted it but did not apply it.
 
 New operations are added to the library once and are then reachable all three ways.
@@ -245,6 +249,25 @@ sub-steps are worked in blocks of `stock::BLOCK`, so memory does not grow with t
 request; because the minimum does not depend on the order, blocks give the same field
 bit for bit (unit tests in the three modules).
 
+**Probed in groups (op 35).** The addon's test bench (`pruefstand.messen`) judges a tool
+path block by block: how much did this block remove, and how deep was its cut (from the
+highest stock that fell to the lowest new floor)? Arcs are asked chord by chord. In Python
+that was one small cut per block with a copy of the window before and a comparison after –
+316 000 calls for one run of `tests/test_pruefstand.py`. `HeightField::cut_probed` takes all
+moves at once with a flag per move "a new group starts here", cuts them in order exactly as
+`cut_measured` does (same sub-steps, same cells) and answers per group the sum of the
+lowered heights and the two heights the depth is made of. The bookkeeping of the bench
+(sliding window, thresholds, counters) stays in Python and reads these numbers.
+What is equal: for a flat end mill the heights are the same bit for bit and so is the depth;
+the sum is added row by row here and pairwise by numpy, so it agrees to its rounding
+(about 1e-13 relative; the test asks for 1e-9). For shaped tools the known difference of
+op 2 applies (Python reads the face from a table); the known tipping point with shaped
+tools comes from there and was present before op 35. `starts` must have one entry per move (the first move begins a group whatever its
+entry says); anything else is an error and the field stays untouched. Measured
+(2026-12-19): `tests/test_pruefstand.py` 23 s → 12 s; every figure the test prints is
+unchanged. Cross-check old against new kernel: 970 of 970 fields equal, 79 of 79
+measurements with flat end mills within the limit.
+
 ## The load of a path
 
 Operation 8 says how much every piece of a clearing path removes. Operation 25
@@ -296,6 +319,17 @@ allowed cells, the exact limit of the layer) stay in Python, in the same order a
 
 Measured (2026-12-11): 200 places 0.67 ms → 0.07 ms, 2000 places 6.6 ms → 0.18 ms; a
 single lead-in (13 places) is as fast in Python and stays there.
+
+**Setting instead of counting (op 34).** The counterpart: after a pass the clearing marks
+what the tool face covered (`_Feld.merke`) – the same stencil at every sample of the pass,
+but now the cells under it become set. `stencil::set` fills the runs of the stencil rows,
+cut to the grid; a sample in the same cell as the one before is skipped. Only truth values,
+no arithmetic: the mask is equal to the Python loop cell by cell. As for counting, the
+caller sends the window around the places and gets it back; passes with fewer than 40
+samples, or few samples spread wide, stay in Python. Measured (2026-12-19, all calls of
+`tests/test_raeumen.py` in one process: 8619 calls, 1.1 million samples): 2.25 s → 0.74 s.
+Cross-check old against new kernel: 122 of 122 clearing paths identical. No places, or a
+mask without cells: the mask comes back as it went in.
 
 ## Distance to a boundary, second axis
 

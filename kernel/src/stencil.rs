@@ -25,12 +25,27 @@
 //!
 //! **No endless loop.** `places × side` row visits are counted before the work starts;
 //! more than [`MAX_ROW_VISITS`] end the job with an error.
+//!
+//! **The counterpart: setting cells** ([`set`], `raeumen_bahn._Feld.merke`). The same
+//! stencil laid on the same places, but now every mask cell under a set stencil cell
+//! becomes set – "the tool has passed here, what lay under its face is cut". In Python
+//! a loop over the samples of the path with one window `|=` each. Here: the same runs
+//! per stencil row, each cut to the grid and filled. Samples of a dense path often fall
+//! into the cell of the sample before; such a place is skipped, the result is the same.
+//! Setting a cell twice changes nothing, so the answer does not depend on the order and
+//! is equal to the Python loop cell by cell – there is no arithmetic in it. One thread:
+//! a fill of a few bytes per run is faster than handing it to another core. The work is
+//! bounded by [`MAX_CELL_WRITES`] (`places × side × side`).
 
 use rayon::prelude::*;
 
 /// Most stencil rows one job may visit (places × side). A lead-in asks for a few
 /// thousand; this many take about a second on one core.
 pub const MAX_ROW_VISITS: u64 = 4_000_000_000;
+
+/// Most cells one [`set`] job may write (places × side × side); about ten seconds on
+/// one core.
+pub const MAX_CELL_WRITES: u64 = 40_000_000_000;
 
 /// Below this many places the job runs on the calling thread: waking the pool costs
 /// more than the counting.
@@ -166,9 +181,202 @@ pub fn run(job: &StencilCountJob) -> Result<Vec<f64>, String> {
     })
 }
 
+/// Checks a job for [`set`]: the sizes as for counting, and the amount of work.
+pub fn check_set(job: &StencilCountJob) -> Result<(), String> {
+    check(job)?;
+    let writes = (job.cells.len() as u64)
+        .checked_mul(job.side as u64)
+        .and_then(|v| v.checked_mul(job.side as u64));
+    if !matches!(writes, Some(v) if v <= MAX_CELL_WRITES) {
+        return Err(format!(
+            "{} places with a stencil of {} × {} cells: more than {MAX_CELL_WRITES} cell writes",
+            job.cells.len(),
+            job.side,
+            job.side
+        ));
+    }
+    Ok(())
+}
+
+/// Sets every mask cell that lies under a set stencil cell at one of the places to 1 and
+/// leaves all other bytes as they are. Returns the mask afterwards and the number of
+/// cells that were 0 before and are set now.
+pub fn set(job: StencilCountJob) -> Result<(Vec<u8>, u64), String> {
+    check_set(&job)?;
+    let (nx, ny, side) = (job.nx, job.ny, job.side);
+    let mut mask = job.mask;
+    if nx == 0 || ny == 0 || job.cells.is_empty() {
+        return Ok((mask, 0));
+    }
+    let runs = runs(side, &job.stencil);
+    let half = (side / 2) as i64;
+    let mut newly = 0u64;
+    let mut before: Option<[i64; 2]> = None;
+    for cell in &job.cells {
+        if before == Some(*cell) {
+            continue; // the same stamp again
+        }
+        before = Some(*cell);
+        // Cells far outside cannot overflow: saturating keeps them outside.
+        let i0 = cell[0].saturating_sub(half);
+        let j0 = cell[1].saturating_sub(half);
+        for &(row, first, end) in &runs {
+            let i = i0.saturating_add(row as i64);
+            if i < 0 || i >= nx as i64 {
+                continue;
+            }
+            let from = j0.saturating_add(first as i64).max(0);
+            let to = j0.saturating_add(end as i64).min(ny as i64);
+            if to <= from {
+                continue;
+            }
+            let base = i as usize * ny;
+            for byte in &mut mask[base + from as usize..base + to as usize] {
+                newly += u64::from(*byte == 0);
+                *byte = 1;
+            }
+        }
+    }
+    Ok((mask, newly))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Setting, as the Python loop does it: cell by cell under every place.
+    fn slow_set(job: &StencilCountJob) -> Vec<u8> {
+        let half = (job.side / 2) as i64;
+        let mut mask = job.mask.clone();
+        for c in &job.cells {
+            for a in 0..job.side as i64 {
+                for b in 0..job.side as i64 {
+                    let (i, j) = (
+                        c[0].saturating_sub(half).saturating_add(a),
+                        c[1].saturating_sub(half).saturating_add(b),
+                    );
+                    if i < 0 || j < 0 || i >= job.nx as i64 || j >= job.ny as i64 {
+                        continue;
+                    }
+                    if job.stencil[a as usize * job.side + b as usize] != 0 {
+                        mask[i as usize * job.ny + j as usize] = 1;
+                    }
+                }
+            }
+        }
+        mask
+    }
+
+    fn copy(job: &StencilCountJob) -> StencilCountJob {
+        StencilCountJob {
+            nx: job.nx,
+            ny: job.ny,
+            mask: job.mask.clone(),
+            side: job.side,
+            stencil: job.stencil.clone(),
+            cells: job.cells.clone(),
+        }
+    }
+
+    #[test]
+    fn set_marks_the_disc_and_counts_new_cells() {
+        let job = StencilCountJob {
+            nx: 20,
+            ny: 30,
+            mask: vec![0; 600],
+            side: 5,
+            stencil: disc(5),
+            cells: vec![[10, 15], [10, 15], [0, 0], [-3, 5], [10, 40]],
+        };
+        let expected = slow_set(&job);
+        let (mask, newly) = set(job).unwrap();
+        assert_eq!(mask, expected);
+        // The whole disc (13 cells) in the middle, a quarter (6) in the corner; the
+        // repeated place and the two places outside add nothing.
+        assert_eq!(newly, 19);
+        assert_eq!(mask.iter().filter(|&&c| c != 0).count(), 19);
+        assert_eq!(mask[10 * 30 + 15], 1);
+        assert_eq!(mask[8 * 30 + 15], 1);
+        assert_eq!(mask[8 * 30 + 14], 0); // the corner of the square is not in the disc
+    }
+
+    #[test]
+    fn set_matches_the_plain_loop_on_random_masks() {
+        let mut seed = 0x0123_4567_89AB_CDEF_u64;
+        for (nx, ny, side) in [(1, 1, 1), (7, 3, 5), (40, 55, 9), (64, 64, 25), (30, 90, 3)] {
+            let mask: Vec<u8> = (0..nx * ny)
+                .map(|_| u8::from(noise(&mut seed) % 5 < 1))
+                .collect();
+            let stencil: Vec<u8> = (0..side * side)
+                .map(|_| u8::from(noise(&mut seed) & 3 != 0))
+                .collect();
+            let cells: Vec<[i64; 2]> = (0..40)
+                .map(|_| {
+                    [
+                        (noise(&mut seed) % (nx as u64 + 40)) as i64 - 20,
+                        (noise(&mut seed) % (ny as u64 + 40)) as i64 - 20,
+                    ]
+                })
+                .collect();
+            let job = StencilCountJob {
+                nx,
+                ny,
+                mask,
+                side,
+                stencil,
+                cells,
+            };
+            let expected = slow_set(&job);
+            let zeros = |m: &[u8]| m.iter().filter(|&&c| c == 0).count() as u64;
+            let cleared_before = zeros(&job.mask);
+            let (mask, newly) = set(copy(&job)).unwrap();
+            assert_eq!(mask, expected, "{nx} × {ny}, stencil {side}");
+            assert_eq!(newly, cleared_before - zeros(&mask));
+        }
+    }
+
+    #[test]
+    fn set_far_cells_empty_grids_and_too_much_work() {
+        let job = StencilCountJob {
+            nx: 4,
+            ny: 4,
+            mask: vec![0; 16],
+            side: 3,
+            stencil: vec![1; 9],
+            cells: vec![[i64::MAX, 0], [i64::MIN, i64::MIN], [0, i64::MAX]],
+        };
+        assert_eq!(set(job).unwrap(), (vec![0; 16], 0));
+        let empty = StencilCountJob {
+            nx: 0,
+            ny: 5,
+            mask: Vec::new(),
+            side: 3,
+            stencil: vec![1; 9],
+            cells: vec![[0, 0]],
+        };
+        assert_eq!(set(empty).unwrap(), (Vec::new(), 0));
+        // No places: the mask comes back as it went in, bytes other than 0 and 1 included.
+        let no_places = StencilCountJob {
+            nx: 2,
+            ny: 3,
+            mask: vec![0, 1, 7, 0, 0, 255],
+            side: 3,
+            stencil: vec![1; 9],
+            cells: Vec::new(),
+        };
+        assert_eq!(set(no_places).unwrap(), (vec![0, 1, 7, 0, 0, 255], 0));
+        let much = StencilCountJob {
+            nx: 4,
+            ny: 4,
+            mask: vec![0; 16],
+            side: 4001,
+            stencil: vec![0; 4001 * 4001],
+            cells: vec![[0, 0]; 3000],
+        };
+        assert!(check(&much).is_ok());
+        let message = check_set(&much).unwrap_err();
+        assert!(message.contains("cell writes"), "{message}");
+    }
 
     /// The plain double loop, as the Python code does it.
     fn slow(job: &StencilCountJob) -> Vec<f64> {

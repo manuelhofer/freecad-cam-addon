@@ -532,6 +532,24 @@
 //! than `adaptive::MAX_POINTS` points, or a region that needs more than
 //! `adaptive::MAX_STEPS` tool steps.
 //!
+//! **op 34 – set the cells of a mask under a stencil** (`src/stencil.rs`, `stencil::set`).
+//! The body of op 26. Reply: status 2 – grid `1 × 1` (the number of cells that were 0 and
+//! are set now) followed by the mask afterwards as `nx · ny` bytes: every cell under a set
+//! stencil cell at one of the places is 1, all other bytes are as they came. An error as
+//! for op 26, or for more than `stencil::MAX_CELL_WRITES` cell writes
+//! (`n_places · side · side`).
+//!
+//! **op 35 – stock cut, probed in groups** (`stock.rs`, `HeightField::cut_probed`).
+//! flags: 0. The body of op 2, followed by
+//! ```text
+//! counted_from f64             a cell counts as cut when it sank by more than this (≥ 0)
+//! starts       u8 × n_moves    1: this move begins a new group (the first always does)
+//! ```
+//! The moves run in order. Reply: grid `(n_x · n_y + 3 · n_groups) × 1` – the heights
+//! afterwards, then per group: the sum of (height before − height after) over the cells,
+//! the highest height before and the lowest height after over the cells that count as cut
+//! (both NaN when none does).
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -628,6 +646,8 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_STORE_SURFACES_EDGES, "store-surfaces-edges"),
     (OP_SEGMENTS_STORED, "segment-distance-stored"),
     (OP_ADAPTIVE, "adaptive-clearing"),
+    (OP_STENCIL_SET, "stencil-set"),
+    (OP_STOCK_PROBED, "stock-cut-probed"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -662,6 +682,8 @@ const OP_FOOT_STORED: u32 = 30;
 const OP_STORE_SURFACES_EDGES: u32 = 31;
 const OP_SEGMENTS_STORED: u32 = 32;
 const OP_ADAPTIVE: u32 = 33;
+const OP_STENCIL_SET: u32 = 34;
+const OP_STOCK_PROBED: u32 = 35;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -695,6 +717,9 @@ pub enum Request {
     Envelope(EnvelopeJob, u32),
     Simplify(SimplifyJob),
     Adaptive(AdaptiveJob, u32),
+    StencilSet(StencilCountJob),
+    /// The cut, per move whether it begins a group, and from which lowering a cell counts.
+    StockProbed(StockCutJob, Vec<bool>, f64),
 }
 
 struct Reader<'a> {
@@ -872,6 +897,20 @@ impl Request {
             OP_ENVELOPE => parse_envelope(&mut r).map(|job| Request::Envelope(job, threads)),
             OP_SIMPLIFY => parse_simplify(&mut r).map(Request::Simplify),
             OP_ADAPTIVE => parse_adaptive(&mut r, flags).map(|job| Request::Adaptive(job, threads)),
+            OP_STENCIL_SET => {
+                let job = parse_stencil_count(&mut r)?;
+                stencil::check_set(&job)?;
+                Ok(Request::StencilSet(job))
+            }
+            OP_STOCK_PROBED => {
+                let job = parse_stock_cut(&mut r, threads)?;
+                let counted_from = r.f64()?;
+                if !(counted_from >= 0.0) {
+                    return Err("counted_from must not be negative".into());
+                }
+                let starts = r.take(job.moves.len())?.iter().map(|&b| b != 0).collect();
+                Ok(Request::StockProbed(job, starts, counted_from))
+            }
             OP_STORE_FIELD
             | OP_CUT_STORED
             | OP_STORE_MESH

@@ -1358,6 +1358,82 @@ pub unsafe extern "C" fn cam_kernel_stencil_count(
     }
 }
 
+/// Sets the cells of a mask under a stencil, at many places (`stencil.rs`, `stencil::set`;
+/// `raeumen_bahn._Feld.merke`). The mask is changed in place.
+///
+/// * `mask`: `nx * ny` bytes, cell `(i, j)` at `i * ny + j`; not 0: set. Afterwards every
+///   cell under a set stencil cell at one of the places is 1, the others are untouched
+/// * `stencil`: `side * side` bytes (`side` odd), row first; not 0: set
+/// * `cells`: `n_places * 2` whole numbers (i, j) – the cell under the middle of the stencil
+/// * `newly_out`: one number – the cells that were 0 and are set now (may be null)
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+pub unsafe extern "C" fn cam_kernel_stencil_set(
+    nx: usize,
+    ny: usize,
+    mask: *mut u8,
+    side: usize,
+    stencil: *const u8,
+    n_places: usize,
+    cells: *const i64,
+    newly_out: *mut u64,
+) -> i32 {
+    let (Some(n_mask), Some(n_stencil), Some(n_cells)) = (
+        nx.checked_mul(ny),
+        side.checked_mul(side),
+        n_places.checked_mul(2),
+    ) else {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    };
+    if (n_mask > 0 && mask.is_null())
+        || (n_stencil > 0 && stencil.is_null())
+        || (n_places > 0 && cells.is_null())
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let bytes = |p: *const u8, n: usize| -> Vec<u8> {
+            if n == 0 {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(p, n).to_vec()
+            }
+        };
+        let places = if n_places == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(cells, n_cells)
+                .chunks_exact(2)
+                .map(|c| [c[0], c[1]])
+                .collect()
+        };
+        let job = StencilCountJob {
+            nx,
+            ny,
+            mask: bytes(mask, n_mask),
+            side,
+            stencil: bytes(stencil, n_stencil),
+            cells: places,
+        };
+        stencil::set(job).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok((after, newly))) => {
+            if n_mask > 0 {
+                std::slice::from_raw_parts_mut(mask, n_mask).copy_from_slice(&after);
+            }
+            if !newly_out.is_null() {
+                *newly_out = newly;
+            }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
 /// Per node the smallest of "value on a line plus squared distance to the line"
 /// (`envelope.rs`, `ringgrenze._quer`).
 ///

@@ -2548,6 +2548,525 @@ if _gerechnet_33:
 else:
     print("Rechnung 33: der geprüfte Kern kennt sie nicht (oder ist aus) – FreeCADs Kern rechnet")
 
+# --- Rechnung 34: den Stempel der Stirn ins Feld „schon gefahren“ setzen (_Feld.merke) ---------
+# Nur Wahrheitswerte: Der Kern setzt Zelle für Zelle dasselbe wie die Schleife in Python.
+if kern.bereit():
+    zufall_m = np.random.default_rng(34)
+    kennt_34 = kennt(34)
+    ab_m, je_m = rbh.KERN_AB_MERKSTELLEN, rbh.KERN_MERKE_ZELLEN_JE_STELLE
+    faelle_m = []  # [Name, Feld, frei davor, x, y, frei nach merke() mit Kern, ging es im Kern?]
+    for r_m, schritt_m, breite_m, tiefe_m in (
+        (6.0, 0.5, 60.0, 40.0),
+        (3.0, 0.25, 30.0, 22.0),
+        (10.0, 0.7, 25.0, 90.0),
+        (8.0, 0.5, 6.0, 5.0),  # der Stempel ist größer als das Feld
+        (0.4, 0.5, 20.0, 20.0),  # der Stempel ist eine Zelle
+    ):
+        feld_m = feld_26(zufall_m, r_m, schritt_m, breite_m, tiefe_m)
+        winkel_m = np.linspace(0.0, 2.0 * np.pi, 400)
+        stellen_je_m = {
+            "Zufall": (
+                zufall_m.uniform(-9, breite_m + 9, 300),
+                zufall_m.uniform(-9, tiefe_m + 9, 300),
+            ),
+            "Ring": (
+                breite_m / 2 + 0.3 * breite_m * np.cos(winkel_m),
+                tiefe_m / 2 + 0.3 * tiefe_m * np.sin(winkel_m),
+            ),
+            "Ecken": (
+                np.array([-50.0, breite_m + 50.0, -50.0, breite_m + 50.0] * 10),
+                np.array([-50.0, -50.0, tiefe_m + 50.0, tiefe_m + 50.0] * 10),
+            ),
+            "dieselbe Stelle": (np.full(64, 5.0137), np.full(64, 4.0071)),
+            "wenige Stellen": (np.array([1.0, breite_m - 1.0]), np.array([1.0, tiefe_m - 1.0])),
+        }
+        for name_m, (x_m, y_m) in stellen_je_m.items():
+            titel_m = f"Merken R {r_m} Raster {schritt_m} {name_m}"
+            faelle_m.append([titel_m, feld_m, feld_m.frei.copy(), x_m, y_m])
+    for fall_m in faelle_m:
+        _name_m, feld_m, davor_m, x_m, y_m = fall_m
+        # Erst direkt (auch wenige und weit verstreute Stellen), dann merke() mit seinen Schwellen.
+        feld_m.frei = davor_m.copy()
+        rbh.KERN_MERKE_ZELLEN_JE_STELLE = 10**12
+        try:
+            ging_m = feld_m._merke_im_kern(*feld_m.zellen(x_m, y_m))
+        finally:
+            rbh.KERN_MERKE_ZELLEN_JE_STELLE = je_m
+        direkt_m = feld_m.frei
+        feld_m.frei = davor_m.copy()
+        feld_m.merke(x_m, y_m)
+        fall_m.extend([feld_m.frei, ging_m, direkt_m])
+    zellen_m = 0
+    with ohne_kern():
+        pruefe(
+            not faelle_m[0][1]._merke_im_kern(*faelle_m[0][1].zellen(*faelle_m[0][3:5])),
+            "Merken: _merke_im_kern rechnet trotz CAMADDON_KERN=aus",
+        )
+        for name_m, feld_m, davor_m, x_m, y_m, mit_m, ging_m, direkt_m in faelle_m:
+            feld_m.frei = davor_m.copy()
+            feld_m.merke(x_m, y_m)
+            ohne_m = feld_m.frei
+            pruefe(ohne_m.dtype == mit_m.dtype == bool, f"{name_m}: frei ist kein Bool-Feld mehr")
+            pruefe(np.array_equal(mit_m, ohne_m), f"{name_m}: merke() mit Kern setzt andere Zellen")
+            pruefe(
+                ging_m == kennt_34,
+                f"{name_m}: der Kern {'kennt' if kennt_34 else 'kennt nicht'} Rechnung 34,"
+                f" _merke_im_kern gibt aber {ging_m}",
+            )
+            if ging_m:
+                pruefe(np.array_equal(direkt_m, ohne_m), f"{name_m}: der Kern setzt andere Zellen")
+                zellen_m += int(ohne_m.sum() - davor_m.sum())
+            # (An den kleinen Feldern mit großem Stempel ist nach feld_26 schon alles gefahren.)
+            gross_m = name_m.startswith(("Merken R 6", "Merken R 3"))
+            if gross_m and name_m.endswith(("Zufall", "Ring")):
+                pruefe(int(ohne_m.sum()) > int(davor_m.sum()), f"{name_m}: die Probe setzt nichts")
+    pruefe(ab_m == rbh.KERN_AB_MERKSTELLEN, "Merken: Schwelle verstellt")
+    if kennt_34:
+        pruefe(zellen_m > 5000, f"Merken: nur {zellen_m} neu gesetzte Zellen verglichen")
+        maske_m = np.zeros((5, 5), bool)
+        gesetzt_m = kern.stempel_setzen(
+            maske_m, np.ones((3, 3), bool), np.array([1]), np.array([4])
+        )
+        pruefe(
+            gesetzt_m is not None
+            and gesetzt_m.dtype == bool
+            and int(gesetzt_m.sum()) == 6
+            and bool(gesetzt_m[0:3, 3:5].all()),
+            f"Merken: Stempel am Rand setzt {gesetzt_m}",
+        )
+        pruefe(not maske_m.any(), "Merken: stempel_setzen ändert die übergebene Maske")
+        kaputt_m = {
+            "Stempel mit gerader Seite": kern.stempel_setzen(
+                np.ones((5, 5), bool), np.ones((4, 4), bool), np.array([1]), np.array([1])
+            ),
+            "Stelle keine Zahl": kern.stempel_setzen(
+                np.ones((5, 5), bool), np.ones((3, 3), bool), np.array([np.nan]), np.array([1])
+            ),
+        }
+        for name_m, wert_m in kaputt_m.items():
+            pruefe(wert_m is None, f"Merken, {name_m}: müsste eine Fehlermeldung geben")
+        fern_m = kern.stempel_setzen(
+            np.zeros((5, 5), bool), np.ones((3, 3), bool), np.array([1e15, 2]), np.array([1, -7])
+        )
+        pruefe(fern_m is not None and not fern_m.any(), f"Merken: weit außerhalb setzt {fern_m}")
+    else:
+        print("Rechnung 34: der geprüfte Kern kennt sie nicht – merke() läuft in Python")
+    # Leere Eingaben: keine Ausnahme (bis 2026-12-19 „memoryview: cannot cast view with zeros in
+    # shape or strides“), sondern die Maske, wie sie kam – None nur, wenn der Kern die Rechnung
+    # nicht kennt, und bei einem Stempel ohne Zellen.
+    keine_m = np.zeros(0, dtype=int)
+    eine_m = np.array([1])
+    maske_l = zufall_m.random((6, 7)) < 0.4
+    voll_m = np.ones((3, 3), bool)
+    try:
+        leer_m = {
+            "keine Stellen": (kern.stempel_setzen(maske_l, voll_m, keine_m, keine_m), maske_l),
+            "Maske 0 × 4": (
+                kern.stempel_setzen(np.zeros((0, 4), bool), voll_m, eine_m, eine_m),
+                np.zeros((0, 4), bool),
+            ),
+            "Maske 3 × 0, keine Stellen": (
+                kern.stempel_setzen(np.zeros((3, 0), bool), voll_m, keine_m, keine_m),
+                np.zeros((3, 0), bool),
+            ),
+        }
+        ohne_stempel_m = kern.stempel_setzen(maske_l, np.zeros((0, 0), bool), eine_m, eine_m)
+    except TypeError as ausnahme_m:
+        pruefe(False, f"Merken, leere Eingabe: {ausnahme_m}")
+    else:
+        for name_m, (wert_m, soll_m) in leer_m.items():
+            if vom_kern(34, f"Merken, {name_m}", wert_m):
+                pruefe(
+                    wert_m.dtype == bool
+                    and wert_m.shape == soll_m.shape
+                    and np.array_equal(wert_m, soll_m)
+                    and not np.shares_memory(wert_m, soll_m),
+                    f"Merken, {name_m}: gibt {wert_m}",
+                )
+        pruefe(ohne_stempel_m is None, "Merken, Stempel 0 × 0: müsste None geben")
+    # Antwortet der Kern mit einem Fehler (hier: ein Stempel mit gerader Seite), bleibt `frei`,
+    # wie es war, und merke() rechnet in Python.
+    feld_e, davor_e, x_e, y_e = faelle_m[0][1:5]
+    feld_e.frei = davor_e.copy()
+    stempel_e = feld_e._stempel
+    feld_e._stempel = np.ones((stempel_e.shape[0] + 1,) * 2, bool)
+    rbh.KERN_MERKE_ZELLEN_JE_STELLE = 10**12
+    try:
+        with gezaehlt("stempel_setzen") as rufe_e:
+            ging_e = feld_e._merke_im_kern(*feld_e.zellen(x_e, y_e))
+    finally:
+        rbh.KERN_MERKE_ZELLEN_JE_STELLE = je_m
+        feld_e._stempel = stempel_e
+    pruefe(len(rufe_e) == 1, f"Merken, Fehler vom Kern: {len(rufe_e)} Fragen statt einer")
+    pruefe(
+        not ging_e and np.array_equal(feld_e.frei, davor_e),
+        "Merken: nach einem Fehler vom Kern ist `frei` verändert oder die Antwort gilt als gut",
+    )
+    if kennt_34:
+        # Ein Stempel mit Loch (Ring mit Insel): Unter dem Loch bleibt die Maske, wie sie war.
+        loch_m = np.ones((5, 5), bool)
+        loch_m[1:4, 1:4] = False
+        loch_m[2, 2] = True
+        maske_m = zufall_m.random((12, 14)) < 0.2
+        i_m, j_m = np.array([0, 5, 6, 11, 3, 8]), np.array([0, 6, 7, 13, 20, 2])
+        soll_m = maske_m.copy()
+        for ci_m, cj_m in zip(i_m, j_m, strict=True):
+            i0_m, j0_m = ci_m - 2, cj_m - 2
+            a0_m, a1_m = max(i0_m, 0), min(i0_m + 5, 12)
+            b0_m, b1_m = max(j0_m, 0), min(j0_m + 5, 14)
+            if a0_m < a1_m and b0_m < b1_m:
+                soll_m[a0_m:a1_m, b0_m:b1_m] |= loch_m[
+                    a0_m - i0_m : a1_m - i0_m, b0_m - j0_m : b1_m - j0_m
+                ]
+        ist_m = kern.stempel_setzen(maske_m, loch_m, i_m, j_m)
+        pruefe(
+            ist_m is not None and np.array_equal(ist_m, soll_m),
+            "Merken: Stempel mit Loch setzt andere Zellen als die Schleife",
+        )
+        allein_m = kern.stempel_setzen(np.zeros((9, 9), bool), loch_m, np.array([4]), np.array([4]))
+        pruefe(
+            allein_m is not None
+            and int(allein_m.sum()) == 17
+            and bool(allein_m[4, 4])
+            and not allein_m[3:6, 3:6].sum() > 1,
+            f"Merken: Stempel mit Loch allein setzt {allein_m}",
+        )
+
+# --- Rechnung 35: der Prüfstand fährt und misst alle Sätze in einer Frage (pruefstand.messen) ---
+# Dieselben Teilschritte und Zellen wie Quader.fahre_stuecke. Schaftfräser: die Höhen Bit für
+# Bit gleich, die Summen bis auf ihre Rundung (der Kern addiert der Reihe nach, numpy paarweise –
+# relativ 1e-13; verlangt 1e-9). Geformte Fräser: Python liest die Stirn aus einer Tabelle
+# (restmaterial._hoehe), der Kern rechnet sie genau – derselbe Unterschied wie bei Rechnung 2 oben
+# (Kugel und Torus 1e-4 mm, am Knick der Fase 5e-4 mm; verlangt 1e-3 mm).
+from camaddon import pruefstand as pst
+
+
+def bahn_35(zufall_p, hoch_p):
+    """Eine Bahn mit allem, was messen() unterscheidet: Eilgang, Eintauchen, Rampe, Bögen (beide
+    Richtungen, einer als Wendel hinab), Schnellvorschub, Sätze in der Luft und neben dem Teil."""
+    P = bn.Punkt
+    punkte_p = [P(True, 5.0, 5.0, hoch_p + 5.0), P(False, 5.0, 5.0, hoch_p - 2.0, eintauchen=True)]
+    z_p = hoch_p - 2.0
+    for k_p in range(6):
+        y_p = 5.0 + 4.0 * k_p
+        punkte_p.append(P(False, 45.0, y_p, z_p))
+        punkte_p.append(P(False, 45.0, y_p + 4.0, z_p, bogen=(45.0, y_p + 2.0, False)))
+        punkte_p.append(P(False, 5.0, y_p + 4.0, z_p))
+        punkte_p.append(P(False, 5.0, y_p + 8.0, z_p, bogen=(5.0, y_p + 6.0, True)))
+    punkte_p.append(P(False, 25.0, 20.0, z_p - 1.5))  # Rampe hinab
+    punkte_p.append(P(False, 35.0, 20.0, z_p - 3.0, bogen=(30.0, 20.0, False)))  # Wendel hinab
+    punkte_p.append(P(False, 25.0, 20.0, z_p - 3.0, bogen=(30.0, 20.0, False)))
+    punkte_p.append(P(False, 60.0, 20.0, z_p - 3.0))  # über den Rand des Rohteils hinaus
+    punkte_p.append(P(False, 60.0, 5.0, z_p - 3.0, anteil=3.0))  # schnell durchs Freie
+    punkte_p.append(P(False, 20.0, 5.0, z_p - 3.0, anteil=3.0))  # schnell ins Material
+    punkte_p.append(P(True, 20.0, 5.0, hoch_p + 5.0))
+    punkte_p.append(P(True, 30.0, 30.0, hoch_p + 5.0))
+    punkte_p.append(P(True, 30.0, 30.0, hoch_p - 4.0))  # Eilgang ins Material
+    for _ in range(40):
+        punkte_p.append(
+            P(
+                False,
+                float(zufall_p.uniform(-4, 54)),
+                float(zufall_p.uniform(-4, 44)),
+                float(zufall_p.uniform(hoch_p - 6.0, hoch_p + 1.0)),
+            )
+        )
+    return punkte_p
+
+
+if kern.bereit():
+    kennt_35 = kennt(35)
+    zufall_p = np.random.default_rng(35)
+    teil_p = Part.makeBox(50.0, 40.0, 10.0)
+    davor_p = [
+        pst.Bahnlauf([bn.Punkt(True, -8.0, 2.0, 19.0), bn.Punkt(False, 58.0, 2.0, 19.0)], 800.0)
+    ]
+    laeufe_p = [
+        pst.Bahnlauf(bahn_35(zufall_p, 20.0), 1200.0, 300.0),
+        pst.Bahnlauf([], 1200.0),
+        pst.Bahnlauf(bahn_35(zufall_p, 17.0), 900.0),
+    ]
+    faelle_p = {
+        "Schaft als Radius 4": (4.0, 0.5, True),
+        "Schaft Ø 10": (ff.scheibe(5.0), 0.5, True),
+        "Schaft Ø 6 Raster 0,25": (ff.scheibe(3.0), 0.25, True),
+        "Kugel Ø 6": (ff.kugel(3.0), 0.5, False),
+        "Torus Ø 10 R 1": (ff.torus(5.0, 1.0), 0.5, False),
+        "Fase 90° Ø 8": (ff.kegel(0.5, 4.0, 3.5), 0.5, False),
+    }
+    gemessen_p = {}
+    for name_p, (form_p, raster_p, _eben_p) in faelle_p.items():
+        hoehen_p = []
+        k_p = pst.messen(
+            laeufe_p, teil_p, (0.0, 50.0, 0.0, 40.0), 20.0, form_p, 2.0, 3.0,
+            ebenen_z=(10.0,), unten=0.0, vorher=davor_p, raster=raster_p,
+            start=hoehen_p.append,
+        )  # fmt: skip
+        # Die Gruppen einzeln: der Kern direkt, gegen _gruppe_fahren weiter unten.
+        q_p = rm.Quader(0.0, 50.0, 0.0, 40.0, 0.0, 20.0, raster_p)
+        gefahren_p = pst._im_kern_gefahren(q_p, laeufe_p, form_p)
+        pruefe(
+            (gefahren_p is not None) == kennt_35,
+            f"Prüfstand {name_p}: der Kern {'kennt' if kennt_35 else 'kennt nicht'} Rechnung 35,"
+            f" _im_kern_gefahren gibt aber {'nichts' if gefahren_p is None else 'etwas'}",
+        )
+        gruppen_p = None if gefahren_p is None else (list(gefahren_p[0]), list(gefahren_p[1]))
+        gemessen_p[name_p] = (k_p, hoehen_p[0].h.copy(), gruppen_p, q_p.h.copy())
+    with ohne_kern():
+        pruefe(
+            pst._im_kern_gefahren(rm.Quader(0, 50, 0, 40, 0, 20), laeufe_p, 4.0) is None,
+            "Prüfstand: _im_kern_gefahren rechnet trotz CAMADDON_KERN=aus",
+        )
+        for name_p, (form_p, raster_p, eben_p) in faelle_p.items():
+            mit_p, mit_h_p, gruppen_p, mit_q_p = gemessen_p[name_p]
+            hoehen_p = []
+            ohne_p = pst.messen(
+                laeufe_p, teil_p, (0.0, 50.0, 0.0, 40.0), 20.0, form_p, 2.0, 3.0,
+                ebenen_z=(10.0,), unten=0.0, vorher=davor_p, raster=raster_p,
+                start=hoehen_p.append,
+            )  # fmt: skip
+            ohne_h_p = hoehen_p[0].h
+            ab_h_p = float(np.abs(mit_h_p - ohne_h_p).max())
+            if eben_p:
+                pruefe(
+                    np.array_equal(mit_h_p, ohne_h_p),
+                    f"Prüfstand {name_p}: Höhen danach anders ({ab_h_p:.2e} mm)",
+                )
+            else:
+                pruefe(ab_h_p <= 1e-3, f"Prüfstand {name_p}: Höhen weichen {ab_h_p:.2e} mm ab")
+            pruefe(ohne_p.volumen > 1000.0, f"Prüfstand {name_p}: kaum Abtrag ({ohne_p.volumen})")
+            pruefe(
+                ohne_p.eilgang_abtrag > 1.0 and ohne_p.schnell_abtrag > 1.0 and ohne_p.rampen > 0,
+                f"Prüfstand {name_p}: die Probe trifft nicht alles ({ohne_p})",
+            )
+            for groesse_p, wert_p in vars(ohne_p).items():
+                kern_p = getattr(mit_p, groesse_p)
+                if isinstance(wert_p, int):
+                    pruefe(
+                        kern_p == wert_p,
+                        f"Prüfstand {name_p}: {groesse_p} {kern_p} statt {wert_p}",
+                    )
+                    continue
+                # Wege und Zeit hängen nicht am Abtrag: immer gleich.
+                if groesse_p in ("zeit", "vorschubweg", "eilgangweg"):
+                    grenze_p = 0.0
+                elif eben_p:
+                    grenze_p = 1e-9 * max(1.0, abs(wert_p))
+                elif groesse_p in ("rest", "einschnitt"):
+                    grenze_p = 1e-3  # mm, wie die Höhen
+                else:
+                    grenze_p = 2e-3 * max(1.0, abs(wert_p))  # wie die Last (Rechnung 8) oben
+                pruefe(
+                    abs(kern_p - wert_p) <= grenze_p,
+                    f"Prüfstand {name_p}: {groesse_p} {kern_p!r} statt {wert_p!r}",
+                )
+            if gruppen_p is None:
+                continue
+            # Gruppe für Gruppe: Summe der gesenkten Höhen und Tiefe des Schnitts.
+            saetze_p, werte_p = gruppen_p
+            q_p = rm.Quader(0.0, 50.0, 0.0, 40.0, 0.0, 20.0, raster_p)
+            radius_p = float(getattr(form_p, "radius", form_p))
+            einzeln_p = [
+                pst._gruppe_fahren(q_p, gruppe_p, radius_p, form_p)
+                for _zaehlt_p, satz_p in saetze_p
+                for gruppe_p in satz_p
+            ]
+            pruefe(
+                len(einzeln_p) == len(werte_p) > 400,
+                f"Prüfstand {name_p}: {len(werte_p)} Gruppen vom Kern, {len(einzeln_p)} in Python",
+            )
+            if len(einzeln_p) != len(werte_p):
+                continue
+            unterschied_p = np.abs(np.asarray(werte_p) - np.asarray(einzeln_p))
+            gross_p = np.maximum(1.0, np.abs(np.asarray(einzeln_p)))
+            if eben_p:
+                pruefe(
+                    np.array_equal(mit_q_p, q_p.h), f"Prüfstand {name_p}: Feld der Gruppen anders"
+                )
+                pruefe(
+                    float((unterschied_p[:, 0] / gross_p[:, 0]).max()) <= 1e-9,
+                    f"Prüfstand {name_p}: Summe einer Gruppe weicht"
+                    f" {float(unterschied_p[:, 0].max()):.2e} ab",
+                )
+                pruefe(
+                    float(unterschied_p[:, 1].max()) == 0.0,
+                    f"Prüfstand {name_p}: Tiefe einer Gruppe weicht"
+                    f" {float(unterschied_p[:, 1].max()):.2e} mm ab",
+                )
+            else:
+                pruefe(
+                    float(np.abs(mit_q_p - q_p.h).max()) <= 1e-3,
+                    f"Prüfstand {name_p}: Feld der Gruppen weicht ab",
+                )
+    if kennt_35:
+        q_p = rm.Quader(0.0, 20.0, 0.0, 20.0, 0.0, 10.0)
+        von_p = [(0.0, 10.0, 8.0), (20.0, 10.0, 8.0)]
+        nach_p = [(20.0, 10.0, 8.0), (20.0, 15.0, 8.0)]
+        gut_p = kern.abtragen_gruppen(
+            q_p.x, q_p.y, 0.5, q_p.h, von_p, nach_p, [True, True], 3.0, 0.5, 1e-6
+        )
+        pruefe(
+            gut_p is not None
+            and gut_p[1].shape == (2, 3)
+            and float(gut_p[1][0, 1]) == 10.0
+            and float(gut_p[1][0, 2]) == 8.0
+            and float(q_p.h.min()) == 10.0,
+            f"Prüfstand: einfache Nut im Kern {None if gut_p is None else gut_p[1]}",
+        )
+        kaputt_p = {
+            "zu wenige Gruppenanfänge": kern.abtragen_gruppen(
+                q_p.x, q_p.y, 0.5, q_p.h, von_p, nach_p, [True], 3.0, 0.5, 1e-6
+            ),
+            "negative Schwelle": kern.abtragen_gruppen(
+                q_p.x, q_p.y, 0.5, q_p.h, von_p, nach_p, [True, True], 3.0, 0.5, -1.0
+            ),
+            "Stück nicht endlich": kern.abtragen_gruppen(
+                q_p.x, q_p.y, 0.5, q_p.h, [(0.0, np.inf, 8.0)], [(1.0, 1.0, 8.0)], [True], 3.0,
+                0.5, 1e-6,
+            ),  # fmt: skip
+            "Weg viel zu lang": kern.abtragen_gruppen(
+                q_p.x, q_p.y, 0.5, q_p.h, [(0.0, 0.0, 8.0)], [(1e300, 1.0, 8.0)], [True], 3.0,
+                0.5, 1e-6,
+            ),  # fmt: skip
+        }
+        for name_p, wert_p in kaputt_p.items():
+            pruefe(wert_p is None, f"Prüfstand, {name_p}: müsste None geben")
+    else:
+        print("Rechnung 35: der geprüfte Kern kennt sie nicht – der Prüfstand misst in Python")
+
+    def gerade_35(anzahl_g):
+        """Eine Bahn aus genau `anzahl_g` geraden Stücken: Eintauchen, dann im Zickzack."""
+        punkte_g = [
+            bn.Punkt(True, 2.0, 2.0, 25.0),
+            bn.Punkt(False, 2.0, 2.0, 18.0, eintauchen=True),
+        ]
+        for k_g in range(anzahl_g - 1):
+            punkte_g.append(bn.Punkt(False, 2.0 + 46.0 * ((k_g + 1) % 2), 2.0 + 0.9 * k_g, 18.0))
+        return punkte_g
+
+    def kennzahlen_gleich(name_g, mit_g, ohne_g, geformt_g=False):
+        """Die Kennzahlen mit Kern gegen die ohne: Schaft bis auf die Rundung der Summen, geformte
+        Fräser in den Grenzen von oben (Tabelle der Stirn gegen die genaue Rechnung)."""
+        for groesse_g, wert_g in vars(ohne_g).items():
+            kern_g = getattr(mit_g, groesse_g)
+            if isinstance(wert_g, int) or groesse_g in ("zeit", "vorschubweg", "eilgangweg"):
+                grenze_g = 0.0
+            elif not geformt_g:
+                grenze_g = 1e-9 * max(1.0, abs(wert_g))
+            elif groesse_g in ("rest", "einschnitt"):
+                grenze_g = 1e-3
+            else:
+                grenze_g = 2e-3 * max(1.0, abs(wert_g))
+            pruefe(
+                abs(kern_g - wert_g) <= grenze_g,
+                f"Prüfstand {name_g}: {groesse_g} {kern_g!r} statt {wert_g!r}",
+            )
+
+    def messen_35(laeufe_g, form_g, **mehr_g):
+        return pst.messen(
+            laeufe_g, teil_p, (0.0, 50.0, 0.0, 40.0), 20.0, form_g, 2.0, 3.0,
+            ebenen_z=(10.0,), unten=0.0, **mehr_g,
+        )  # fmt: skip
+
+    # Leere Eingaben: None (Python rechnet) statt einer Ausnahme beim Verschicken.
+    q_l = rm.Quader(0.0, 20.0, 0.0, 20.0, 0.0, 10.0)
+    try:
+        leer_p = {
+            "keine Stücke": kern.abtragen_gruppen(
+                q_l.x, q_l.y, 0.5, q_l.h, [], [], [], 3.0, 0.5, 1e-6
+            ),
+            "leeres Feld": kern.abtragen_gruppen(
+                np.zeros(0), q_l.y, 0.5, np.zeros((0, len(q_l.y))), [(0.0, 0.0, 8.0)],
+                [(1.0, 0.0, 8.0)], [True], 3.0, 0.5, 1e-6,
+            ),  # fmt: skip
+        }
+    except TypeError as ausnahme_p:
+        pruefe(False, f"Prüfstand, leere Eingabe: {ausnahme_p}")
+    else:
+        for name_p, wert_p in leer_p.items():
+            pruefe(wert_p is None, f"Prüfstand, {name_p}: müsste None geben")
+    pruefe(kern.kennt_abtrag_gruppen() == kennt_35, "kennt_abtrag_gruppen() stimmt nicht")
+
+    # Genau an der Schwelle: 31 Stücke misst Python, 32 der Kern – mit denselben Kennzahlen. Die
+    # Läufe kommen als Generator: messen() durchläuft sie zweimal und muss sie vorher fassen.
+    pruefe(pst.KERN_AB_STUECKE == 32, "Prüfstand: Schwelle verstellt – stimmt die Messung noch?")
+    schwelle_p = {}
+    for anzahl_p in (pst.KERN_AB_STUECKE - 1, pst.KERN_AB_STUECKE):
+        with gezaehlt("abtragen_gruppen") as rufe_p:
+            schwelle_p[anzahl_p] = messen_35(
+                (lauf_p for lauf_p in [pst.Bahnlauf(gerade_35(anzahl_p), 1000.0)]), 4.0
+            )
+        soll_p = int(kennt_35 and anzahl_p >= pst.KERN_AB_STUECKE)
+        pruefe(
+            len(rufe_p) == soll_p,
+            f"Prüfstand, {anzahl_p} Stücke: {len(rufe_p)} Fragen an Rechnung 35 statt {soll_p}",
+        )
+
+    # Bahnen davor mit mehreren Sätzen (Bogen, zweiter Lauf, Eintauchen) und geformtem Fräser:
+    # messen() fährt sie in einem Zug – dasselbe wie Satz für Satz (das Minimum je Zelle).
+    kugel_v = ff.kugel(3.0)
+    davor_v = [
+        pst.Bahnlauf(
+            [
+                bn.Punkt(True, -8.0, 2.0, 19.0),
+                bn.Punkt(False, 58.0, 2.0, 19.0),
+                bn.Punkt(False, 58.0, 6.0, 19.0, bogen=(58.0, 4.0, False)),
+                bn.Punkt(False, -8.0, 6.0, 18.5),
+            ],
+            800.0,
+        ),
+        pst.Bahnlauf(
+            [
+                bn.Punkt(True, 10.0, 36.0, 25.0),
+                bn.Punkt(False, 10.0, 36.0, 18.0, eintauchen=True),
+                bn.Punkt(False, 58.0, 38.0, 18.5),
+            ],
+            800.0,
+        ),
+    ]
+    lauf_v = [pst.Bahnlauf(bahn_35(np.random.default_rng(351), 20.0), 1200.0, 300.0)]
+
+    def davor_einzeln(q_g):
+        for lauf_g in davor_v:
+            for von_g, nach_g in zip(lauf_g.punkte, lauf_g.punkte[1:], strict=False):
+                for stueck_g in pst._stuecke(von_g, nach_g):
+                    q_g.fahre_stuecke([stueck_g[0]], [stueck_g[1]], kugel_v)
+
+    mit_v = messen_35(lauf_v, kugel_v, vorher=davor_v)
+    with ohne_kern():
+        for anzahl_p, mit_p in schwelle_p.items():
+            ohne_p = messen_35([pst.Bahnlauf(gerade_35(anzahl_p), 1000.0)], 4.0)
+            pruefe(
+                ohne_p.volumen > 500.0,
+                f"Prüfstand, {anzahl_p} Stücke: die Probe trägt kaum ab ({ohne_p})",
+            )
+            kennzahlen_gleich(f"{anzahl_p} Stücke", mit_p, ohne_p)
+        ohne_v = messen_35(lauf_v, kugel_v, vorher=davor_v)
+        einzeln_v = messen_35(lauf_v, kugel_v, start=davor_einzeln)
+        nichts_v = messen_35(lauf_v, kugel_v)
+    pruefe(
+        ohne_v.volumen < nichts_v.volumen - 1.0,
+        f"Prüfstand, Bahnen davor: sie nehmen nichts weg ({ohne_v.volumen}, {nichts_v.volumen})",
+    )
+    kennzahlen_gleich("Bahnen davor in einem Zug gegen Satz für Satz", ohne_v, einzeln_v)
+    kennzahlen_gleich("Bahnen davor, Kugel Ø 6", mit_v, ohne_v, geformt_g=True)
+
+    # Antwortet der Kern mit einem Fehler (ein Stück viel zu lang), bleibt der Quader, wie er war.
+    q_e = rm.Quader(0.0, 50.0, 0.0, 40.0, 0.0, 20.0)
+    q_e.h[::3, ::2] = 17.5
+    davor_e = q_e.h.copy()
+    punkte_e = [*gerade_35(40), bn.Punkt(False, 1e300, 5.0, 18.0)]
+    with gezaehlt("abtragen_gruppen") as rufe_p:
+        gefahren_e = pst._im_kern_gefahren(q_e, [pst.Bahnlauf(punkte_e, 1000.0)], 4.0)
+    pruefe(
+        len(rufe_p) == int(kennt_35),
+        f"Prüfstand, Fehler vom Kern: {len(rufe_p)} Fragen an Rechnung 35",
+    )
+    pruefe(
+        gefahren_e is None and np.array_equal(q_e.h, davor_e),
+        "Prüfstand: nach einem Fehler vom Kern ist der Quader verändert oder die Antwort gilt",
+    )
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

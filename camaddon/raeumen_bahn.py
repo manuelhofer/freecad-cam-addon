@@ -223,6 +223,11 @@ KERN_AB_ABSTAND_SUMMEN = 100_000
 # 24 Punkte ebenso viel, bei 33–64 Punkten 0,05 ms, bei 129–256 0,32 ms, darüber 1,1 ms und mehr.
 KERN_AB_ECKEN = 32
 KERN_STEMPEL_ZELLEN_JE_STELLE = 600
+# Ab so vielen Stellen setzt der Rechenkern den Stempel der Stirn ins Feld „schon gefahren“
+# (_Feld.merke, Rechnung 34) – gemessen wie KERN_AB_STEMPELSTELLEN, siehe dort; der Ausschnitt geht
+# hier hin und zurück, deshalb höchstens KERN_MERKE_ZELLEN_JE_STELLE Zellen je Stelle.
+KERN_AB_MERKSTELLEN = 40
+KERN_MERKE_ZELLEN_JE_STELLE = 300
 # Die Suche nach einem Eingang auf einem ganzen Ring (_eingang_irgendwo) fragt mit Kern so viele
 # Stellen des Rings auf einmal – erst wenige (meist passt schon eine der nächsten), dann je Frage
 # doppelt so viele.
@@ -715,6 +720,9 @@ class _Feld:
         """Der Fräser ist über (x, y) gefahren: die Zellen unter seiner Stirn sind frei."""
         i, j = self.zellen(x, y)
         m = self._m
+        if len(i) >= KERN_AB_MERKSTELLEN and self._merke_im_kern(i, j):
+            uhren.atmen()
+            return
         for ci, cj in zip(i, j, strict=True):
             uhren.atmen()  # nur in uhren.atmend() (Anlegen): das Fenster zeichnet neu
             i0, j0 = ci - m, cj - m
@@ -723,6 +731,28 @@ class _Feld:
             if a1 <= a0 or b1 <= b0:
                 continue
             self.frei[a0:a1, b0:b1] |= self._stempel[a0 - i0 : a1 - i0, b0 - j0 : b1 - j0]
+
+    def _merke_im_kern(self, i, j):
+        """merke() für die Zellen (i, j) im Rechenkern (Rechnung 34) – True, wenn es so ging;
+        `frei` ist dann nachgeführt. Hin und zurück geht nur der Ausschnitt um die Stellen (wie
+        _ungeschnitten_im_kern: kein im Kern abgelegtes Feld, `frei` ändert sich an vielen
+        Stellen). Nur Wahrheitswerte – Zelle für Zelle dasselbe wie die Schleife."""
+        from . import kern
+
+        if not kern.bereit():
+            return False
+        m = self._m
+        a0, a1 = max(int(i.min()) - m, 0), min(int(i.max()) + m + 1, self.nx)
+        b0, b1 = max(int(j.min()) - m, 0), min(int(j.max()) + m + 1, self.ny)
+        if a1 <= a0 or b1 <= b0:
+            return True  # der Stempel reicht nirgends ins Feld
+        if (a1 - a0) * (b1 - b0) > KERN_MERKE_ZELLEN_JE_STELLE * len(i):
+            return False  # wenige Stellen weit verstreut: der Ausschnitt kostet mehr
+        neu = kern.stempel_setzen(self.frei[a0:a1, b0:b1], self._stempel, i - a0, j - b0)
+        if neu is None:
+            return False
+        self.frei[a0:a1, b0:b1] = neu
+        return True
 
     def abstand_zu(self, gesperrt):
         """(nx, ny) mm: der Abstand jeder Zelle zum Rand des Gesperrten (`gesperrt`: bool), im

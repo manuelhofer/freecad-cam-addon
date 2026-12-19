@@ -300,6 +300,25 @@ int32_t cam_kernel_stencil_count(size_t nx, size_t ny, const uint8_t *mask, size
                                  const uint8_t *stencil, size_t n_places,
                                  const int64_t *cells, double *counts_out, uint32_t threads);
 
+/* Set the cells of a mask under a stencil, at many places (raeumen_bahn._Feld.merke: the
+ * tool has passed here, what lay under its face is cut). The mask is changed in place.
+ *
+ * nx, ny      size of the grid
+ * mask        nx * ny bytes, cell (i, j) at i * ny + j; not 0: set. Afterwards every cell
+ *             under a set stencil cell at one of the places is 1, the others are untouched
+ * side        edge length of the stencil in cells (odd)
+ * stencil     side * side bytes, row first; not 0: set
+ * n_places    places to stamp
+ * cells       2 * n_places whole numbers: (i, j) of the cell under the middle of the
+ *             stencil; may lie outside the grid (what hangs over sets nothing)
+ * newly_out   one number: the cells that were 0 and are set now; may be NULL
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for an even side or more than 4e10 cell writes
+ * (n_places * side * side). */
+int32_t cam_kernel_stencil_set(size_t nx, size_t ny, uint8_t *mask, size_t side,
+                               const uint8_t *stencil, size_t n_places, const int64_t *cells,
+                               uint64_t *newly_out);
+
 /* Per node of a grid the smallest of "value on a line plus squared distance to the line"
  * (ringgrenze._quer: the second half of a distance field done one axis after the other).
  *
