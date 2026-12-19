@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-30 Lesbarkeit: Nebentext, Rot, Grün, Gelb mit Kontrast 5,5 in hell und dunkel; Haken brechen um (0.461.2)
+
+- Anlass: Im dunklen Theme waren die grauen Nebentexte des Assistenten knapp an der Grenze (4,56:1), der gesperrte Weg („Schnell – Fasenfräser“) bei 2,9:1; im alten Fenster war auf Englisch der Hakentext „Cut along, in depth steps …“ rechts abgeschnitten.
+- `camaddon/farben.py`: `MINDESTKONTRAST` 4,5 → 5,5; `abheben(farbe, grund)` regelt jetzt in beiden Themes nach (vorher nur dunkel), `schrift()`, `GRUND`. Gilt für alle Fenster, die ihre Farben aus `farben.py` holen. Gemessen: dunkel (#5a5a5a) Grau 4,56 → 5,53, Rot 4,50 → 5,53; hell (#efefef) Grau 4,50 → 5,55, Rot 4,73 → 5,57, Grün 4,2 → 5,5, Schrittleiste 4,2 → 5,4.
+- `gui_bearbeitung_beta.py`: Schrittleiste, Zeit am Zeitbalken, abgeblendete Zeile der Übersicht über die zentrale Farbe; `gui_bearbeitung.py`: gesperrter Weg in Nebentext-Grau statt Theme-„disabled“.
+- `gui_teile.UmbruchHaken`: Haken, der an Wortgrenzen umbricht (`text()` bleibt der ganze Satz); alle Strategie-Haken der Blöcke nutzen ihn. Dabei behoben: Der Haken „Entlang fahren“ stand im alten Fenster sichtbar, aber gesperrt mit angehängtem „– geht“.
+- Szenario-Fehler behoben: Das Bild des Teilfensters wurde auf #b1b1b1 statt auf dem echten Grund gemalt und wirkte dadurch blasser als im Fenster.
+- Geprüft im Wochen-Build: szenario_schruppen_entlang_aendern (Englisch, dunkel; prüft jetzt Kontrast ≥ 5,5 und Haken nicht abgeschnitten), szenario_schruppen_entlang, szenario_dunkles_theme, szenario_bearbeitung, szenario_schraege_schaft, test_sprache – grün; Bilder hell und dunkel angesehen. Nicht geprüft: andere Fenster mit den neuen Farben (Vierachs, Kollision, Reichweite, Programm), 1.1.3/26.3, Gelb im Bild. Nicht umgebaut: feste Schriftfarben in gui_cockpit, gui_programm, gui_hilfe u. a.; gesperrter Primärknopf (~3:1); Umbruch zwischen Zahl und „%“.
+
 ## P-2026-12-19-29 „Entlang“: offene Punkte geklärt – Sperre gegen steiles Hinabfahren ins Volle, Materialstand nach Planfräsen, Lagen-Regel, längs Y (0.461.1)
 
 - Seitlicher Eingriff „bis 2,27 mm“ aus der Messung: kein breiterer Eingriff. Der Streifen ist in jeder Zeile 1,5 mm breit; auf den abwärts laufenden Zeilen trägt die Stirn zusätzlich ab (8,16 mm² × tan 5,7° = 0,82 mm² je mm), die Messung teilt das durch die Tiefe. Nichts geändert.

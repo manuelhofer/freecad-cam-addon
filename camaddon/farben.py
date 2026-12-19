@@ -14,16 +14,25 @@ Ohne Oberfläche (FreeCADCmd) gelten die hellen.
 
 Der Grund der Dialoge und Aufgabenfenster ist je Version ein anderer: „FreeCAD Dark“ malt ihn
 `lighten(PrimaryColor, 80)` – in 1.1 #2d2d2d, in 26.3.0RC1 #5a5a5a (dort ist PrimaryColor #323232;
-P-2026-10-10-48). Darauf erreichten Grau und Rot nur 3,3 und 2,7 : 1. Darum wird im dunklen Theme
-der Grund an einem Dialog gemessen und jede Farbe so weit zu Weiß gemischt, bis sie sich mit
-MINDESTKONTRAST abhebt – wo sie das schon tut (1.1), bleibt sie, wie sie ist. Das helle Theme
-bleibt unberührt.
+P-2026-10-10-48). Darauf erreichten Grau und Rot nur 3,3 und 2,7 : 1. Darum wird der Grund an
+einem Dialog gemessen und jede Farbe so wenig wie nötig von ihm weg gemischt – auf dunklem Grund
+zu Weiß, auf hellem zu Schwarz –, bis sie sich mit MINDESTKONTRAST abhebt (`abheben`); wo sie das
+schon tut, bleibt sie, wie sie ist.
+
+MINDESTKONTRAST ist 5,5 : 1, nicht die 4,5 der WCAG: Knapp darüber (Grau 4,6 auf #5a5a5a, 4,5 auf
+dem hellen #efefef) waren die Nebensätze im Assistenten „Bearbeitung“ mühsam zu lesen (Durchsicht
+2026-12-19). Seither gilt die Regel in beiden Themes und für alle vier Farben; der Nebentext
+bleibt dabei Nebentext: Weiß erreicht auf #5a5a5a 6,9, Schwarz auf #efefef 18.
 
 Nur Text – Flächen, die das Addon selbst malt (Bilder von Werkzeug und Eingriff), nehmen ihren
 Grund aus der Palette.
 """
 
-MINDESTKONTRAST = 4.5  # WCAG für Text
+MINDESTKONTRAST = 5.5  # WCAG verlangt für Text 4,5 – das war zu knapp, siehe oben
+# Der Grund, mit dem gerechnet wird, wenn keiner zu messen ist (ohne Oberfläche, oder das Theme
+# hat den Dialog noch nicht gefärbt): der jeweils ungünstigste der gemessenen.
+GRUND_HELL = (239, 239, 239)
+GRUND_DUNKEL = (90, 90, 90)
 
 # Je Farbe: (auf hellem Grund, auf dunklem Grund)
 _FARBEN = {
@@ -87,29 +96,44 @@ def kontrast(a, b):
     return (hell + 0.05) / (dunkel_ + 0.05)
 
 
-def heller(farbe, auf):
-    """Die Farbe (#rrggbb), so wenig wie nötig zu Weiß gemischt, dass sie sich mit
-    MINDESTKONTRAST vom dunklen Grund `auf` (r, g, b) abhebt."""
+def abheben(farbe, auf, mindestens=None):
+    """Die Farbe (#rrggbb), so wenig wie nötig vom Grund `auf` (r, g, b) weg gemischt – auf
+    dunklem Grund zu Weiß, auf hellem zu Schwarz –, dass sie sich mit `mindestens` (Vorgabe
+    MINDESTKONTRAST) von ihm abhebt. Die eine Stelle, an der Textfarben lesbar gemacht werden:
+    Wer eine eigene Farbe als Schrift braucht, schickt sie hier durch."""
+    if mindestens is None:
+        mindestens = MINDESTKONTRAST
     rgb = tuple(int(farbe[i : i + 2], 16) for i in (1, 3, 5))
-    for schritt in range(51):
-        neu = tuple(round(c + (255 - c) * schritt / 50) for c in rgb)
-        if kontrast(neu, auf) >= MINDESTKONTRAST:
+    ziel = 255 if sum(auf) / 3 < 128 else 0
+    for schritt in range(101):
+        neu = tuple(round(c + (ziel - c) * schritt / 100) for c in rgb)
+        if kontrast(neu, auf) >= mindestens:
             return "#" + "".join(f"{c:02x}" for c in neu)
-    return "#ffffff"
+    return "#ffffff" if ziel else "#000000"
 
 
-def _waehle():
-    if not dunkel():
-        return {name: paar[0] for name, paar in _FARBEN.items()}
-    gewaehlt = {name: paar[1] for name, paar in _FARBEN.items()}
+def _grund_gewaehlt():
+    """Der Grund, auf dem die Farben stehen: der gemessene – passt er nicht zum Theme (es hat den
+    Dialog noch nicht gefärbt) oder gibt es keinen (FreeCADCmd), der ungünstigste bekannte."""
+    ist_dunkel = dunkel()
     auf = grund()
-    # Nur auf dunklem Grund: Hätte das Theme den Dialog noch nicht gefärbt, wäre er hell.
-    if auf is None or sum(auf) / 3 >= 128:
-        return gewaehlt
-    return {name: heller(farbe, auf) for name, farbe in gewaehlt.items()}
+    if auf is None or (sum(auf) / 3 < 128) != ist_dunkel:
+        auf = GRUND_DUNKEL if ist_dunkel else GRUND_HELL
+    return ist_dunkel, auf
 
 
-_GEWAEHLT = _waehle()
+def schrift(farbe, schleier=0):
+    """Eine eigene Farbe (#rrggbb) als Schrift auf dem Grund der Dialoge: wie `abheben`, mit dem
+    Grund, auf dem auch GRAU, ROT, GRUEN und GELB gewählt wurden. `schleier` (0 … 255): Die
+    Schrift steht auf einer Leiste, die den Grund mit so viel Deckkraft aufhellt (dunkles Theme,
+    „rgba(255, 255, 255, schleier)“) oder abdunkelt (helles, „rgba(0, 0, 0, schleier)“)."""
+    ziel = 255 if _DUNKEL else 0
+    auf = tuple(round(g + (ziel - g) * schleier / 255) for g in GRUND)
+    return abheben(farbe, auf)
+
+
+_DUNKEL, GRUND = _grund_gewaehlt()
+_GEWAEHLT = {name: abheben(paar[1 if _DUNKEL else 0], GRUND) for name, paar in _FARBEN.items()}
 GRAU = _GEWAEHLT["GRAU"]
 ROT = _GEWAEHLT["ROT"]
 GRUEN = _GEWAEHLT["GRUEN"]

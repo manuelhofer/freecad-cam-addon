@@ -179,6 +179,8 @@ class _Zeitbalken(QtGui.QWidget):
         maler.setRenderHint(QtGui.QPainter.Antialiasing)
         palette = self.palette()
         dunkel = farben.dunkel()
+        # Der Balken einer nicht angehakten Strategie ist blass, ihre Zeit aber Schrift: lesbar
+        # grau.
         inaktiv = "#9ca3af" if dunkel else BLASS
         farbe = QtGui.QColor(getattr(self, "_farbe", BALKEN_FARBE) if self._an else inaktiv)
         hoehe = 8
@@ -188,10 +190,12 @@ class _Zeitbalken(QtGui.QWidget):
         maler.drawRoundedRect(0, oben, max(4, int(self.BALKEN * self._anteil)), hoehe, 3, 3)
         if self._an:
             text_farbe = (
-                QtGui.QColor("#e2e8f0") if dunkel else palette.color(QtGui.QPalette.WindowText)
+                QtGui.QColor(farben.schrift("#e2e8f0"))
+                if dunkel
+                else palette.color(QtGui.QPalette.WindowText)
             )
         else:
-            text_farbe = QtGui.QColor(inaktiv)
+            text_farbe = QtGui.QColor(farben.GRAU)
         maler.setPen(text_farbe)
         flaeche = QtCore.QRect(self.BALKEN + 6, 0, self.width() - self.BALKEN - 6, self.height())
         maler.drawText(flaeche, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight, self._text)
@@ -500,10 +504,14 @@ class BetaPanel(BearbeitungPanel):
         # Unter dem Schritt grau die ganze Folge, der eigene fett.
         self.schrittleiste = _grau()
         self.schrittleiste.setTextFormat(QtCore.Qt.RichText)
-        leiste_bg = "rgba(255, 255, 255, 11)" if farben.dunkel() else "rgba(0, 0, 0, 6)"
+        # Die Leiste tönt den Grund – ihre Schrift muss sich von diesem Ton abheben, nicht vom
+        # Grund daneben (farben.schrift mit dem Schleier der Leiste, auch in _schrittleiste).
+        schleier = LEISTE_SCHLEIER[1 if farben.dunkel() else 0]
+        ton = "255, 255, 255" if farben.dunkel() else "0, 0, 0"
+        leiste_bg = f"rgba({ton}, {schleier})"
         leiste_rand = "rgba(255, 255, 255, 26)" if farben.dunkel() else "rgba(0, 0, 0, 20)"
         self.schrittleiste.setStyleSheet(
-            f"color: {farben.GRAU}; background-color: {leiste_bg};"
+            f"color: {farben.schrift(farben.GRAU, schleier)}; background-color: {leiste_bg};"
             f" border: 1px solid {leiste_rand}; border-radius: 5px; padding: 4px 8px;"
         )
         aufbau.insertWidget(aufbau.indexOf(self.schritt_text) + 1, self.schrittleiste)
@@ -1172,8 +1180,9 @@ class BetaPanel(BearbeitungPanel):
         """„✓ Aufspannung › **Flächen** › Schruppen …“ – ohne die Schritte, die nichts haben."""
         teile = []
         dunkel = farben.dunkel()
-        aktiv_farbe = "#60a5fa" if dunkel else "#1d4ed8"
-        erledigt_farbe = farben.GRUEN
+        schleier = LEISTE_SCHLEIER[1 if dunkel else 0]
+        aktiv_farbe = farben.schrift("#60a5fa" if dunkel else "#1d4ed8", schleier)
+        erledigt_farbe = farben.schrift(farben.GRUEN, schleier)
         kurz = [
             tr("ba.schritt.aufspannung"),
             tr("beta.schritt.flaechen"),
@@ -1539,7 +1548,7 @@ class BetaPanel(BearbeitungPanel):
             dauern.append(block.zeit or 0.0)
             zeilen.append(
                 f"<tr><td><a {ziel}{BLASS if blass else farbe};'>■</a>&nbsp;</td>"
-                f"<td><a {ziel}{BLASS if blass else schrift};'>"
+                f"<td><a {ziel}{farben.GRAU if blass else schrift};'>"
                 f"<b>{html.escape(block.s.titel())}</b></a>&nbsp;&nbsp;</td>"
                 f"<td>{html.escape(werkzeug)}&nbsp;&nbsp;</td>"
                 f"<td><span style='color: {BLASS if blass else farbe};'>"
@@ -3593,7 +3602,8 @@ UNTERKANTE_FARBE = "#e01b24"
 UNTERKANTE_BREITE = 4  # Pixel – die Wege sind 2 breit
 TASCHE_FARBE = "#2f9be0"  # gehört zur Tasche der Auswahl, ist aber nicht gewählt
 EBENE_FARBE = "#12a594"  # kommt in einer eigenen Ebene dran (geschwenkt oder von oben)
-BLASS = "#909090"
+BLASS = "#909090"  # nur Flächen (Balken, Kästchen) – Schrift ist farben.GRAU
+LEISTE_SCHLEIER = (6, 11)  # Deckkraft des Tons der Schrittleiste (0 … 255): hell, dunkel
 WARN_ROT = farben.ROT
 BALKEN_FARBE = "#3584e4"  # der Zeitbalken einer angehakten Strategie
 BALKEN_ZEICHEN = 8  # so viele „▬“ hat in der Übersicht die längste Bearbeitung

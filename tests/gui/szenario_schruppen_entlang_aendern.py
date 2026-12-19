@@ -126,14 +126,23 @@ def schritte(h):
         print("EA kontrast", art, farbe, "auf", grund.name(), round(k, 1),
               "im Stil", farbe in satz.styleSheet(), repr(satz.text()[:60]), flush=True)  # fmt: skip
         h.pruefe(farbe in satz.styleSheet(), f"{art}: die Farbe {farbe} fehlt im Stil des Satzes")
-        h.pruefe(k >= 4.5, f"{art} auf {grund.name()}: Kontrast {k:.1f} – {satz.text()[:40]!r}")
+        h.pruefe(
+            k >= farben.MINDESTKONTRAST,
+            f"{art} auf {grund.name()}: Kontrast {k:.1f} – {satz.text()[:40]!r}",
+        )
 
     def bild_auf_grund(name, teil_):
         """Das Teilfenster allein, auf dem Grund, den das Theme dahinter malt (grab() allein
         zeigte es auf Weiß: die Palette bleibt hell, die helle Schrift wäre nicht zu lesen)."""
         ganz = mw.grab().toImage()
-        ecke = teil_.mapTo(mw, teil_.rect().topLeft())
+        # Am sichtbaren Teil gemessen: Ist das Teilfenster nach oben weggerollt, läge seine Ecke
+        # über dem Aufgabenbereich – der Grund kam dann von woanders (#b1b1b1 statt #5a5a5a), und
+        # das Bild zeigte die Schrift blasser, als sie im Fenster ist.
+        sichtbar = teil_.visibleRegion().boundingRect()
+        ecke = teil_.mapTo(mw, sichtbar.topLeft())
         grund = QtGui.QColor(ganz.pixel(max(ecke.x(), 0) + 2, max(ecke.y(), 0) + 2))
+        if grund.lightness() >= 128 and farben.dunkel():  # ein Rahmen, kein Grund
+            grund = QtGui.QColor(*farben.GRUND)
         flaeche = QtGui.QPixmap(teil_.size())
         flaeche.fill(grund)
         teil_.render(flaeche, QtCore.QPoint(), QtGui.QRegion(), QtGui.QWidget.DrawChildren)
@@ -394,6 +403,29 @@ def schritte(h):
         )
         if satz3 is not None and satz3.isVisible() and satz3.text():
             farbe_pruefen(satz3, farben.GRAU, "grauer Satz im alten Fenster")
+    # Die Haken der Seite: keiner rechts abgeschnitten (sie brechen um), keiner mit einem
+    # angehängten „– works“ ohne Grund.
+    for b in p3.bloecke:
+        for feld, kasten in getattr(b, "haken_felder", {}).items():
+            if not kasten.isVisible():
+                continue
+            gezeigt = QtGui.QCheckBox.text(kasten)
+            breit = QtGui.QCheckBox.sizeHint(kasten).width()
+            hoch = QtGui.QCheckBox.sizeHint(kasten).height()
+            print("EA haken", b.s.kennung, feld, kasten.isEnabled(), kasten.width(), breit,
+                  kasten.height(), hoch, repr(gezeigt), flush=True)  # fmt: skip
+            h.pruefe(
+                hoch <= kasten.height(),
+                f"altes Fenster: Haken {feld!r} zeigt nicht alle Zeilen ({hoch} > {kasten.height()} px)",
+            )
+            h.pruefe(
+                breit <= kasten.width(),
+                f"altes Fenster: Haken {feld!r} ist abgeschnitten ({breit} > {kasten.width()} px)",
+            )
+            h.pruefe(
+                not kasten.text().rstrip().endswith("works"),
+                f"altes Fenster: Haken {feld!r} endet ohne Grund: {kasten.text()!r}",
+            )
     h.bild("5_altes_im_fenster")
     yield 800  # erst dann steht die Seite in ihrer Größe (sonst lagen die Zeilen im Bild aufeinander)
     QtGui.QApplication.processEvents()

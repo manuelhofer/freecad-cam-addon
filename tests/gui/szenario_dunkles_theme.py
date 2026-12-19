@@ -99,7 +99,8 @@ def schritte(h):
                 grund = QtGui.QColor(bild.pixel(ecke.x() + 1, max(ecke.y() - 1, 0)))
                 k = _kontrast(QtGui.QColor(farbe), grund)
                 h.pruefe(
-                    k >= 4.5, f"{art} auf {grund.name()}: Kontrast {k:.1f} – {satz.text()[:40]!r}"
+                    k >= farben.MINDESTKONTRAST,
+                    f"{art} auf {grund.name()}: Kontrast {k:.1f} – {satz.text()[:40]!r}",
                 )
     h.pruefe(gesehen["grau"] > 0, f"kein grauer Satz gefunden ({gesehen})")
     h.pruefe(gesehen["rot"] > 0, f"kein roter Hinweis gefunden ({gesehen})")

@@ -371,6 +371,62 @@ class Aufklapptext(QtGui.QLabel):
         super().setText(gezeigt)
 
 
+class UmbruchHaken(QtGui.QCheckBox):
+    """Ein Haken, dessen Beschriftung umbricht, statt rechts abgeschnitten zu werden (QCheckBox
+    kann das nicht selbst). Der Text bekommt je nach Breite Zeilenwechsel an den Wortgrenzen –
+    gezeichnet und gestylt wird er wie jeder Haken des Themes, und seine Höhe ist die des
+    umbrochenen Texts. text() bleibt der ganze Satz ohne die Zeilenwechsel."""
+
+    def __init__(self, text=""):
+        super().__init__()
+        self._ganz = ""
+        regel = self.sizePolicy()
+        regel.setHorizontalPolicy(QtGui.QSizePolicy.Preferred)  # darf schmaler als der Satz sein
+        self.setSizePolicy(regel)
+        self.setText(text)
+
+    def setText(self, text):  # noqa: N802 – Qt-Name
+        self._ganz = text or ""
+        self._brechen()
+
+    def text(self):
+        return self._ganz
+
+    def _breite(self, text):
+        return self.fontMetrics().size(QtCore.Qt.TextShowMnemonic, text).width()
+
+    def _daneben(self):
+        """Die Breite, die Kästchen, Abstand und Rand über den Text hinaus brauchen."""
+        gezeigt = QtGui.QCheckBox.text(self)
+        return max(QtGui.QCheckBox.sizeHint(self).width() - self._breite(gezeigt), 0)
+
+    def _brechen(self):
+        """Setzt den Satz mit Zeilenwechseln, sodass er in die jetzige Breite passt – ohne
+        Breite (noch nicht im Fenster) in einer Zeile."""
+        neu = self._ganz
+        if self.width() > 0 and self.testAttribute(QtCore.Qt.WA_Resized):
+            platz = max(self.width() - self._daneben(), 60)
+            zeilen, zeile = [], ""
+            for wort in self._ganz.split(" "):
+                probe = f"{zeile} {wort}" if zeile else wort
+                if zeile and self._breite(probe) > platz:
+                    zeilen.append(zeile)
+                    zeile = wort
+                else:
+                    zeile = probe
+            neu = "\n".join([*zeilen, zeile])
+        if neu != QtGui.QCheckBox.text(self):
+            QtGui.QCheckBox.setText(self, neu)  # ruft updateGeometry: die neue Höhe gilt
+
+    def resizeEvent(self, ereignis):  # noqa: N802 – Qt-Name
+        super().resizeEvent(ereignis)
+        self._brechen()
+
+    def minimumSizeHint(self):  # noqa: N802 – Qt-Name
+        wort = max((self._breite(w) for w in self._ganz.split(" ")), default=0)
+        return QtCore.QSize(wort + self._daneben(), QtGui.QCheckBox.sizeHint(self).height())
+
+
 def blaettere_zu(widget):
     """Blättert den umgebenden Rollbereich – etwa den Aufgabenbereich –, bis `widget` oben
     steht, oder so weit es geht."""

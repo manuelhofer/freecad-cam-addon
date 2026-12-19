@@ -98,6 +98,7 @@ from .gui_teile import (
     ROT,
     VERWEIS_AUFKLAPPEN,
     Aufklapptext,
+    UmbruchHaken,
     begruendung,
     ganzer_text,
     karte_stil,
@@ -404,6 +405,9 @@ class _Frage:
             zeile = QtGui.QHBoxLayout()
             zeile.setContentsMargins(0, 0, 0, 0)
             auswahl = QtGui.QRadioButton(kurz)
+            # Ein Weg, der hier nicht geht, bleibt lesbar: das Grau der Nebensätze statt des
+            # blassen „gesperrt“ des Themes (auf #5a5a5a nur 2,9 : 1).
+            auswahl.setStyleSheet(f"QRadioButton:disabled {{ color: {GRAU_TEXT}; }}")
             auswahl.setChecked(kennung == gewaehlt)
             auswahl.toggled.connect(lambda an, k=kennung: an and gewechselt(k))
             self.gruppe.addButton(auswahl)
@@ -6265,7 +6269,9 @@ class _Block:
         self.haken_felder = {}
         self._haken_texte = {}  # Name → (Beschriftung, Tooltip) – gesperrt kommt der Grund dazu
         for feld, text, tooltip, vorgabe in strategie.haken():
-            kasten = QtGui.QCheckBox(text)
+            # Umbrechend: „Cut along, in depth steps – instead of roughing in Z levels“ war im
+            # schmalen Aufgabenbereich rechts abgeschnitten (Durchsicht 2026-12-19).
+            kasten = UmbruchHaken(text)
             kasten.setToolTip(tooltip)
             kasten.setChecked(vorgabe)
             kasten.toggled.connect(lambda _an: self.panel.vorschau_starten())
@@ -6375,7 +6381,13 @@ class _Block:
         self._strategie_zeigen()  # „Automatisch: Entlang – 1,6 min“ (3D-Schruppen)
         entlang = getattr(self, "haken_felder", {}).get("entlang")
         if entlang is not None:
-            entlang.setVisible(not self.s.haken_verborgen("entlang", self))
+            sichtbar = not self.s.haken_verborgen("entlang", self)
+            entlang.setVisible(sichtbar)
+            if sichtbar and not entlang.isEnabled():
+                # Verborgen sperrt haken_pruefen ihn und hängt „– geht …“ ohne Grund an (wie bei
+                # der Bodenrunde unten): Sichtbar stand er grau mit „… – works“ da.
+                entlang.setText(self._haken_texte["entlang"][0])
+                entlang.setEnabled(True)
         kasten = getattr(self, "haken_felder", {}).get("bodenrunde")
         if kasten is not None:
             sichtbar = not self.s.haken_verborgen("bodenrunde", self)
