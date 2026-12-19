@@ -162,6 +162,11 @@ def zeigen(objekt, an=True):
             ansicht.Visibility = False  # sonst doppelt
         if knoten is None:
             ansicht.RootNode.addChild(_bauen(ansicht, daten))
+            # Ein neu gebautes Netz (etwa nach dem Öffnen der Datei) kennt nur die Farbe des
+            # Objekts – eigene Farben einzelner Flächen, die die Datei trägt, gleich mitnehmen.
+            with contextlib.suppress(Exception):
+                if len(getattr(ansicht, "DiffuseColor", None) or []) > 1:
+                    farben_nachziehen(objekt)
         _merken(objekt, True)
         _marken_zeichnen(objekt)
         return True

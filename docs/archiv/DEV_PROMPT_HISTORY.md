@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-14 STL-Netz: eigene Flächenfarben sind nach dem Öffnen der Datei wieder da (0.457.6)
+
+- Anlass: Fund der zweiten Bilddurchsicht (P-2026-12-19-13): Nach Speichern und Öffnen zeigte das Netz nur die Farbe des Objekts, die gefärbte Fläche fehlte.
+- Geändert: `camaddon/stl_anzeige.py` – `zeigen()` zieht bei einem neu gebauten Netz die Flächenfarben des ViewObjects nach, wenn es mehr als eine trägt.
+- Akzeptanz: Im Bild `3_geoeffnet.png` von `szenario_stl_anzeige` ist das rote Dreieck nach dem Öffnen zu sehen.
+- Geprüft: `szenario_stl_anzeige` grün (prüft weiter „nach dem Öffnen nicht geändert“), Bild angesehen; die STL-Prüfdateien grün. Nicht geprüft: 26.3.
+
 ## P-2026-12-19-13 Zweite Bilddurchsicht der Fenster: lesbare Entscheidungsknöpfe, dunkles Theme wirklich geprüft (0.457.5)
 
 - Anlass: Durchsicht der 88 Szenario-Bilder, die die erste Durchsicht ausließ (Timer-Auftrag „bedienerfreundlicher“).
