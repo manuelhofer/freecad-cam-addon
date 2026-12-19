@@ -36,6 +36,7 @@ from .gui_teile import (
     mit_einheit,
     neuer_look,
     primaer_knopf_stil,
+    rueckfrage,
     ruhiges_mausrad,
 )
 from .gui_werkstoffe import WerkstoffDialog
@@ -611,6 +612,9 @@ class WerkzeugDialog(QtGui.QDialog):
         aufbau.addWidget(self.formular_rahmen)
         self.schnittwerte = SchnittwertBereich(self._schnittwerte_geaendert)
         aufbau.addWidget(self.schnittwerte, 1)
+        # Ohne Werkzeug ist nur der Hinweis zu sehen: Er bleibt mit der Überschrift oben
+        # zusammen, statt über die leere Fläche verteilt zu werden.
+        aufbau.addStretch(0)
         return rahmen
 
     def _mit_laenge(self, feld):
@@ -769,7 +773,7 @@ class WerkzeugDialog(QtGui.QDialog):
             else:
                 liste = "\n".join(zeilen[:12] + (["…"] if len(zeilen) > 12 else []))
                 frage = tr("wv.loeschen.frage_mehrere", anzahl=len(weg), liste=liste)
-            antwort = QtGui.QMessageBox.question(
+            antwort = rueckfrage(
                 self,
                 tr("wv.titel"),
                 frage,
@@ -1244,7 +1248,7 @@ class WerkzeugDialog(QtGui.QDialog):
         if alt <= 0 or neu <= 0 or alt == neu or not self.werkzeug.hat_zustellungen():
             return False
         if fragen:
-            antwort = QtGui.QMessageBox.question(
+            antwort = rueckfrage(
                 self,
                 tr("wv.titel"),
                 tr(
@@ -1408,7 +1412,7 @@ class WerkzeugDialog(QtGui.QDialog):
         """Abbrechen, Esc, Schließen: fragt nach, wenn noch etwas ungespeichert ist."""
         self._felder_uebernehmen()
         if self.geaendert:
-            antwort = QtGui.QMessageBox.question(
+            antwort = rueckfrage(
                 self,
                 tr("wv.titel"),
                 tr("wv.frage.speichern"),

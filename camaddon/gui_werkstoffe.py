@@ -23,6 +23,7 @@ from .gui_teile import (
     knopf,
     knopfleiste_beschriften,
     primaer_knopf_stil,
+    rueckfrage,
     ruhiges_mausrad,
 )
 from .gui_zahlen import Zahlenpruefer, dezimal, zahl_lesen, zahl_zeigen
@@ -268,7 +269,7 @@ class WerkstoffDialog(QtGui.QDialog):
             frage = tr("ws.loeschen.frage", werkstoff=ws.anzeige(w))
             if betroffen:
                 frage += "\n\n" + tr("ws.loeschen.schnittwerte", anzahl=len(betroffen))
-            antwort = QtGui.QMessageBox.question(
+            antwort = rueckfrage(
                 self,
                 tr("ws.titel"),
                 frage,

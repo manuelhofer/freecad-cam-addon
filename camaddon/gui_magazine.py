@@ -32,6 +32,7 @@ from .gui_teile import (
     karte_stil,
     knopf,
     primaer_knopf_stil,
+    rueckfrage,
     ruhiges_mausrad,
 )
 from .gui_zahlen import groesse_lesen, groesse_zeigen
@@ -416,7 +417,7 @@ class MagazinDialog(QtGui.QDialog):
         if self.magazin is None:
             return
         if fragen:
-            antwort = QtGui.QMessageBox.question(
+            antwort = rueckfrage(
                 self,
                 tr("mg.titel"),
                 tr("mg.loeschen.frage", name=self.magazin.name),

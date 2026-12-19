@@ -31,6 +31,7 @@ from .gui_teile import (
     mit_einheit,
     neuer_look,
     primaer_knopf_stil,
+    rueckfrage,
     ruhiges_mausrad,
 )
 from .gui_zahlen import (
@@ -121,6 +122,9 @@ class HalterDialog(QtGui.QDialog):
         aufbau.addWidget(self.suche)
         self.liste = QtGui.QListWidget()
         self.liste.setAlternatingRowColors(True)
+        # Lange Namen enden mit „…“ (ganz im Tooltip) – kein waagrechter Rollbalken.
+        self.liste.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.liste.setTextElideMode(QtCore.Qt.ElideRight)
         self.liste.currentRowChanged.connect(lambda _zeile: self._zeigen())
         aufbau.addWidget(self.liste, 1)
         zeile = QtGui.QHBoxLayout()
@@ -352,7 +356,9 @@ class HalterDialog(QtGui.QDialog):
         for h in self._gezeigt:
             eintrag = QtGui.QListWidgetItem(hl.text(h))
             eintrag.setToolTip(
-                tr(
+                hl.text(h)
+                + "\n"
+                + tr(
                     "hd.liste.tooltip",
                     laenge=_laenge(h.laenge),
                     durchmesser=_laenge(h.groesster_durchmesser),
@@ -491,7 +497,7 @@ class HalterDialog(QtGui.QDialog):
             return
         werkzeuge = self.bibliothek.benutzt_von(halter)
         if werkzeuge and fragen:
-            antwort = QtGui.QMessageBox.question(
+            antwort = rueckfrage(
                 self,
                 tr("hd.titel"),
                 tr("hd.loeschen.frage", halter=hl.text(halter), werkzeuge=_nummern(werkzeuge)),
@@ -572,6 +578,14 @@ class HalterDialog(QtGui.QDialog):
         self.feld_name.setPlaceholderText(hl.text(hl.Halter(abschnitte=h.abschnitte)))
         self.feld_bezeichnung.setText(h.bezeichnung)
         self.feld_link.setText(h.link)
+        # Lange Texte von vorn zeigen (nicht ihr Ende) und ganz im Tooltip.
+        for feld, erklaerung in (
+            (self.feld_name, tr("hd.name.tooltip")),
+            (self.feld_bezeichnung, tr("hd.bezeichnung.tooltip")),
+            (self.feld_link, tr("hd.link.tooltip")),
+        ):
+            feld.setCursorPosition(0)
+            feld.setToolTip(f"{feld.text()}\n\n{erklaerung}" if feld.text() else erklaerung)
         self._link_knopf_zeigen(h)
         self.feld_spanntiefe.setText(groesse_zeigen(h.spanntiefe, einheiten.LAENGE))
         self.feld_spann_d.setText(groesse_zeigen(h.spann_d, einheiten.LAENGE) if h.spann_d else "")

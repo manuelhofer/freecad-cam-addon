@@ -108,6 +108,17 @@ class BefehlSimultanPlanen:
         Gui.Control.showDialog(panel)
 
 
+class _Umbruch(QtGui.QLabel):
+    """Ein langer, umbrochener Satz, der seine ganze Höhe verlangt: Im schmalen Aufgabenbereich
+    drückt das Layout ein umbrochenes Etikett sonst zusammen, und der Satz endet mittendrin."""
+
+    def resizeEvent(self, ereignis):  # noqa: N802 – Qt-Name
+        super().resizeEvent(ereignis)
+        hoehe = self.heightForWidth(self.width())
+        if hoehe > 0 and hoehe != self.minimumHeight():
+            self.setMinimumHeight(hoehe)
+
+
 class SimultanPanel:
     """Der Vergleich läuft in Schritten; Übernehmen bleibt bis zum Prüfergebnis gesperrt."""
 
@@ -164,7 +175,7 @@ class SimultanPanel:
         feinheit_zeile.addWidget(mit_einheit(self.feinheit, einheiten.einheit(einheiten.LAENGE)))
         feinheit_zeile.addStretch()
         opt_layout.addLayout(feinheit_zeile)
-        self.feinheit_hinweis = QtGui.QLabel(
+        self.feinheit_hinweis = _Umbruch(
             tr(
                 "s5p.feinheit.hinweis",
                 vorschlag=groesse_fest(vorschlag, einheiten.LAENGE, 4),

@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-08 Fenster: abgeschnittene Texte, Einzahl/Mehrzahl, Rückfragen in der Sprache des Addons (0.457.2)
+
+- Anlass: Manuel (Nachtauftrag 2026-12-18): „Mach es bedienerfreundlicher“. Nach dem Lauf aller Szenarien wurden 79 Bilder der von Neon geänderten Fenster durchgesehen (ohne Beta): kein Rest des neuen Looks, aber elf Ärgernisse.
+- Geändert:
+  - `gui_teile.py`: `ganzer_text()` (Auswahlfeld kürzt mit „…“, voller Text im Tooltip) und `rueckfrage()` (Standardknöpfe in der Sprache des Addons: Ja/Nein/Speichern/Verwerfen/Abbrechen) – alle zehn Rückfragen des Addons darauf umgestellt (`gui_werkzeuge`, `gui_werkstatt`, `gui_magazine`, `gui_spannmittel`, `gui_halter`, `gui_werkstoffe`, `gui_maschine`, `gui_stl`).
+  - Assistent mit STL: Feld „Flächen“ bricht um, kein waagrechter Balken über dem Text. „5-Achs-Schlichten vergleichen“: Erklärtext ganz zu lesen. Halter: Name/Bezeichnung/Link zeigen den Anfang, Liste ohne waagrechten Balken. Spannmittel, Maschine bearbeiten, 4-Achs-Assistent: lange Auswahlen mit „…“ und Tooltip. „Schnittwerte in den Job“: Tabelle so hoch wie ihre Zeilen, gleiche Zeilenhöhe, „Jetzt eingestellt“ in Textfarbe. Leere Werkzeugverwaltung: Überschrift und Hinweis oben zusammen.
+  - Einzahl/Mehrzahl statt „(e)“/„(en)“ und „1 Zeilen“: 13 Texte, je ein Schlüssel „….eins“ in `de.json` und `en.json`.
+- Zurückgenommen: Mindestbreiten für die Spalten der Magazin-Tabelle – im schmalen Einbau (Werkstatt) nahmen sie der Spalte „Werkzeug“ den Platz (164 → 70 px; `szenario_werkstatt` fing es). Die Tabelle bleibt wie vorher; „wie die Num…“ im breiten Fenster bleibt offen.
+- Geprüft im Wochen-Build vom 16.12.: je Fenster das Szenario mit Bild (bearbeitung_stl, simultan_planung, magazine, spannmittel, halter, maschine_bearbeiten, vierachs_schruppen, schnittwerte_job, werkzeugverwaltung, stl_angebot, programm), danach cockpit, werkstatt, operation_panel, rechnen_pruefen, schnittwerte, werkstoffe, rundgewinde, dunkles_theme, programm_theme, halter_richtung grün; `test_sprache` grün. Nicht geprüft: die neuen Auswahlfelder und Tooltips im dunklen Theme im Bild, acht der zehn Rückfragen im Bild, Windows. Offen: Spalte „Bahn“ im 5-Achs-Vergleich (sieben Spalten in 430 px), Knopf „Entfernen“ überlappt bei „Schnittwerte in den Job“ den Tabellenrand um etwa 6 px, „1 Sätze“ im Operationsfenster.
+
 ## P-2026-12-19-07 Alle Szenarien im Wochen-Build vom 16.12.: zwei veraltete Prüfungen nachgezogen
 
 - Anlass: Tagesende nach Neons 53 Fenster-Commits und dem Build-Wechsel – alle 229 Szenarien einmal nacheinander im Wochen-Build vom 16.12. (Protokoll `~/freecad_cam/wip/neon_durchsicht/szen_voll.txt`): 226 grün, 3 rot, keines davon ein Fehler des Addons.

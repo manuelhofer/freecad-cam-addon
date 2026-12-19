@@ -269,7 +269,8 @@ def _status_symbol(zustand):
 
 class _ZeitBalkenDelegate(QtGui.QStyledItemDelegate):
     """Malt die Spalte „Dauer“ mit einem sauberen, abgerundeten Balken (proportional zur längsten
-    aktiven Bearbeitung) und rechtsbündiger Zeit – lesbar im hellen, dunklen und markierten Zustand."""
+    aktiven Bearbeitung) und rechtsbündiger Zeit – lesbar im hellen, dunklen und markierten Zustand.
+    """
 
     BALKEN_BREITE = 38
     BALKEN_HOEHE = 6
@@ -658,7 +659,9 @@ class CockpitDock(QtGui.QDockWidget):
             return k
 
         self.knopf_op_bearbeiten = _mini(
-            "✎", tr("vo.bearbeiten"), lambda: self.operation_bearbeiten(self.op_tabelle.currentRow(), voll=False)
+            "✎",
+            tr("vo.bearbeiten"),
+            lambda: self.operation_bearbeiten(self.op_tabelle.currentRow(), voll=False),
         )
         self.knopf_op_hoch = _mini(
             "▲", tr("cp.aktion.hoch.tooltip"), lambda: self.operation_verschieben(-1)
@@ -1207,7 +1210,15 @@ class CockpitDock(QtGui.QDockWidget):
             self._karte_setzen(
                 _SVG_PRUEFEN,
                 tr("cp.guide.pruefen.titel"),
-                tr("cp.guide.pruefen.text", n=self._aktive_mit_bahn, zeit=self._zeit_summe_text()),
+                (
+                    tr("cp.guide.pruefen.text.eins", n=1, zeit=self._zeit_summe_text())
+                    if self._aktive_mit_bahn == 1
+                    else tr(
+                        "cp.guide.pruefen.text",
+                        n=self._aktive_mit_bahn,
+                        zeit=self._zeit_summe_text(),
+                    )
+                ),
                 tr("cp.guide.pruefen.knopf"),
                 lambda: self._befehl_mit_job("CamAddon_AufMaschinePruefen"),
                 programm,
@@ -1259,7 +1270,11 @@ class CockpitDock(QtGui.QDockWidget):
         if not self._ops:
             warnungen.append(tr("cp.ampel.keine_ops"))
         elif self._leere_ops:
-            warnungen.append(tr("cp.ampel.leere_ops", n=self._leere_ops))
+            warnungen.append(
+                tr("cp.ampel.leere_ops.eins", n=1)
+                if self._leere_ops == 1
+                else tr("cp.ampel.leere_ops", n=self._leere_ops)
+            )
         self._ampel_aktion = None
         if not warnungen:
             self._ampel_zeile.setStyleSheet(_ampel_stil(bereit=True))
@@ -1297,11 +1312,11 @@ class CockpitDock(QtGui.QDockWidget):
                     werkzeug = tr("cp.op.ohne_werkzeug")
                 flaechen = len(_operation_flaechen(op))
                 if flaechen:
-                    text = tr(
-                        "cp.op.erklaerung_flaechen",
-                        name=op.Label,
-                        flaechen=flaechen,
-                        werkzeug=werkzeug,
+                    werte = {"name": op.Label, "flaechen": flaechen, "werkzeug": werkzeug}
+                    text = (
+                        tr("cp.op.erklaerung_flaechen.eins", **werte)
+                        if flaechen == 1
+                        else tr("cp.op.erklaerung_flaechen", **werte)
                     )
                 else:
                     text = tr("cp.op.erklaerung", name=op.Label, werkzeug=werkzeug)

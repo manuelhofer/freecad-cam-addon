@@ -14,6 +14,7 @@ from .gui_teile import (
     karte_stil,
     knopfleiste_beschriften,
     primaer_knopf_stil,
+    rueckfrage,
     ruhiges_mausrad,
 )
 from .gui_zahlen import dezimal, zahlenformat
@@ -245,7 +246,7 @@ def stl_angebot(dokument, titel):
         angebot = netze[0]
     else:
         return None
-    antwort = QtGui.QMessageBox.question(
+    antwort = rueckfrage(
         FreeCADGui.getMainWindow(),
         titel,
         tr("stl.angebot", name=angebot.Label),

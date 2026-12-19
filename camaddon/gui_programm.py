@@ -1381,12 +1381,19 @@ class ProgrammDialog(QtGui.QDialog):
         if zeilen:
             self.vorschau.setTextCursor(QtGui.QTextCursor(dokument.findBlockByNumber(zeilen[0])))
             self.vorschau.centerCursor()
-        if zeilen and weg:
-            satz = tr("pp.aenderung.beides", neu=len(zeilen), weg=weg)
-        elif zeilen:
-            satz = tr("pp.aenderung.neu", neu=len(zeilen))
-        else:
-            satz = tr("pp.aenderung.weg", weg=weg)
+        # Einzahl und Mehrzahl getrennt („1 Zeile“, nicht „1 Zeilen“); beides: die Sätze hintereinander.
+        saetze = []
+        if zeilen:
+            saetze.append(
+                tr("pp.aenderung.neu.eins", neu=1)
+                if len(zeilen) == 1
+                else tr("pp.aenderung.neu", neu=len(zeilen))
+            )
+        if weg or not zeilen:
+            saetze.append(
+                tr("pp.aenderung.weg.eins", weg=1) if weg == 1 else tr("pp.aenderung.weg", weg=weg)
+            )
+        satz = " ".join(saetze)
         self.aenderung_text.setText(satz)
         self.aenderung_text.show()
 

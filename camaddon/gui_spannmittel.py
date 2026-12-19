@@ -27,12 +27,14 @@ from .gui_hilfe import kopfzeile
 from .gui_teile import (
     bild_hintergrund,
     fenster_merken,
+    ganzer_text,
     karte_stil,
     knopf,
     knopfleiste_beschriften,
     mit_einheit,
     neuer_look,
     primaer_knopf_stil,
+    rueckfrage,
     ruhiges_mausrad,
 )
 from .gui_zahlen import Zahlenpruefer, groesse_lesen, groesse_zeigen
@@ -464,9 +466,7 @@ class SpannmittelDialog(QtGui.QDialog):
         if s is None:
             return
         if fragen:
-            antwort = QtGui.QMessageBox.question(
-                self, tr("sm.titel"), tr("sm.loeschen.frage", name=s.text)
-            )
+            antwort = rueckfrage(self, tr("sm.titel"), tr("sm.loeschen.frage", name=s.text))
             if antwort != QtGui.QMessageBox.Yes:
                 return
         self.sammlung.entferne(s)
@@ -519,9 +519,9 @@ class SpannmittelDialog(QtGui.QDialog):
         for job in self.jobs:
             self.wahl_job.addItem(job.Label, job.Name)
         self.wahl_job.currentIndexChanged.connect(self._job_gewaehlt)
-        self.wahl_spannmittel = QtGui.QComboBox()
+        self.wahl_spannmittel = ganzer_text(QtGui.QComboBox())
         self.wahl_spannmittel.setToolTip(tr("sm.auf.spannmittel.tooltip"))
-        self.wahl_unterbau = QtGui.QComboBox()
+        self.wahl_unterbau = ganzer_text(QtGui.QComboBox())
         self.wahl_unterbau.setToolTip(tr("sm.auf.unterbau.tooltip"))
         mm = einheiten.einheit(einheiten.LAENGE)
         self.feld_x = _laengenfeld(tr("sm.auf.lage.tooltip"), minus=True)

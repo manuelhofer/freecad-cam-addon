@@ -2467,7 +2467,11 @@ class _Tauchfraesen(_Strategie):
         )
 
     def ergebnis_text(self, bahn, zeit):
-        text = tr("ba.ergebnis_tauchfraesen", stellen=bahn.stellen, lagen=bahn.lagen, zeit=zeit)
+        text = (
+            tr("ba.ergebnis_tauchfraesen.eins", stellen=bahn.stellen, lagen=1, zeit=zeit)
+            if bahn.lagen == 1
+            else tr("ba.ergebnis_tauchfraesen", stellen=bahn.stellen, lagen=bahn.lagen, zeit=zeit)
+        )
         if self._anteil == tfr.BRILLE_UNGEPRUEFT:
             text += ". " + tr(
                 "ba.tauchfraesen.ungeprueft", anteil=f"{tfr.BRILLE_UNGEPRUEFT * 100:.0f}"
@@ -11948,9 +11952,25 @@ class BearbeitungPanel:
             eintrag = QtGui.QListWidgetItem(tr("ba.stl.ohne", anzahl=anzahl((~frei).sum())))
             eintrag.setForeground(QtGui.QColor(ROT))
             self.flaechen_liste.addItem(eintrag)
-        zeile = max(self.flaechen_liste.sizeHintForRow(0), 1)
-        rand = 2 * self.flaechen_liste.frameWidth() + 4
-        self.flaechen_liste.setFixedHeight(max(1, self.flaechen_liste.count()) * zeile + rand)
+        # Die Sätze sind länger als das Feld breit ist: umbrechen statt eines waagrechten Balkens,
+        # der die einzige Zeile verdeckt. Jede Zeile bekommt die Höhe ihres umbrochenen Textes.
+        liste = self.flaechen_liste
+        liste.setWordWrap(True)
+        liste.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        rand = 2 * liste.frameWidth() + 4
+        breite = liste.width() if liste.width() > 200 else self.flaechen_text.width()
+        breite = max(breite - rand - 8, 200)
+        mass = liste.fontMetrics()
+        hoehe = 0
+        for i in range(liste.count()):
+            eintrag = liste.item(i)
+            eintrag.setToolTip(eintrag.text())
+            platz = mass.boundingRect(
+                QtCore.QRect(0, 0, breite - 8, 10000), QtCore.Qt.TextWordWrap, eintrag.text()
+            )
+            eintrag.setSizeHint(QtCore.QSize(breite, platz.height() + 6))
+            hoehe += platz.height() + 6
+        liste.setFixedHeight(max(hoehe, mass.height() + 6) + rand)
         self.flaechen_text.setText(tr("ba.stl.text") if self.gewaehlte else tr("ba.stl.keine"))
         self._richtungen_zeigen(farben)
         self._farben_zeigen(farben, {})

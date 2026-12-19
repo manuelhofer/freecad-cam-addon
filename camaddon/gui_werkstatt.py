@@ -27,7 +27,7 @@ from .gui_hilfe import kopfzeile
 from .gui_magazine import MagazinDialog
 from .gui_maschinen import MaschinenDialog
 from .gui_spannmittel import SpannmittelDialog
-from .gui_teile import fenster_merken, knopf, primaer_knopf_stil, ruhiges_mausrad
+from .gui_teile import fenster_merken, knopf, primaer_knopf_stil, rueckfrage, ruhiges_mausrad
 from .gui_werkstoffe import WerkstoffDialog
 from .gui_werkzeuge import WerkzeugDialog, iso_symbol
 from .sprache import tr
@@ -82,6 +82,7 @@ def _warn_symbol():
     maler.drawPolygon(dreieck)
     maler.end()
     return QtGui.QIcon(pix)
+
 
 # Die Bereiche in der Reihenfolge der Liste: (Schlüssel, Titel, Bild, Satz über der Seite).
 BEREICHE = (
@@ -174,6 +175,11 @@ def _eingebettet(klasse):
     return Eingebettet
 
 
+def _anzahl_text(n):
+    """„1 Hinweis …“ oder „3 Hinweise …“ – die Zeile über der Liste der Befunde."""
+    return tr("ws_hub.diag.anzahl.eins", n=1) if n == 1 else tr("ws_hub.diag.anzahl", n=n)
+
+
 class _Werkzeuge(_eingebettet(WerkzeugDialog)):
     """Die Werkzeugverwaltung als Seite. „Halter“ aus der Werkzeugleiste (gui_halter.oeffne ruft
     halter_zeigen ohne Werkzeug) zeigt den Bereich „Halter“ der Werkstatt statt eines zweiten
@@ -263,7 +269,7 @@ class _DiagnoseSeite(QtGui.QWidget):
             self.tabelle.selectRow(0)
             self._banner.setStyleSheet(_diag_banner_stil(ok=False))
             self.summe.setStyleSheet(f"color: {farben.GELB}; font-weight: bold;")
-            self.summe.setText("⚠ " + tr("ws_hub.diag.anzahl", n=len(self.befunde)))
+            self.summe.setText("⚠ " + _anzahl_text(len(self.befunde)))
         else:
             self._banner.setStyleSheet(_diag_banner_stil(ok=True))
             self.summe.setStyleSheet(f"color: {farben.GRUEN}; font-weight: bold;")
@@ -292,16 +298,42 @@ def befunde(bibliothek, maschinen):
     if ohne_halter:
         # Ohne einen einzigen Halter ist der erste Schritt, einen anzulegen.
         ziel = ("werkzeuge", ohne_halter[0]) if bibliothek.halter else ("halter", None)
-        ergebnis.append((ziel[0], tr("ws_hub.diag.ohne_halter", n=len(ohne_halter)), ziel[1]))
+        ergebnis.append(
+            (
+                ziel[0],
+                (
+                    tr("ws_hub.diag.ohne_halter.eins", n=1)
+                    if len(ohne_halter) == 1
+                    else tr("ws_hub.diag.ohne_halter", n=len(ohne_halter))
+                ),
+                ziel[1],
+            )
+        )
     ohne_schnitt = [w for w in werkzeuge if not any(w.schnittwerte.values())]
     if ohne_schnitt:
         ergebnis.append(
-            ("werkzeuge", tr("ws_hub.diag.ohne_schnittwerte", n=len(ohne_schnitt)), ohne_schnitt[0])
+            (
+                "werkzeuge",
+                (
+                    tr("ws_hub.diag.ohne_schnittwerte.eins", n=1)
+                    if len(ohne_schnitt) == 1
+                    else tr("ws_hub.diag.ohne_schnittwerte", n=len(ohne_schnitt))
+                ),
+                ohne_schnitt[0],
+            )
         )
     ohne_laenge = [w for w in werkzeuge if not w.laenge_spindelnase and not w.ausspannlaenge]
     if ohne_laenge:
         ergebnis.append(
-            ("werkzeuge", tr("ws_hub.diag.ohne_laenge", n=len(ohne_laenge)), ohne_laenge[0])
+            (
+                "werkzeuge",
+                (
+                    tr("ws_hub.diag.ohne_laenge.eins", n=1)
+                    if len(ohne_laenge) == 1
+                    else tr("ws_hub.diag.ohne_laenge", n=len(ohne_laenge))
+                ),
+                ohne_laenge[0],
+            )
         )
 
     kennungen = {w.kennung for w in werkzeuge}
@@ -315,7 +347,11 @@ def befunde(bibliothek, maschinen):
             ergebnis.append(
                 (
                     "magazine",
-                    tr("ws_hub.diag.magazin_verwaist", name=magazin.name, n=verwaist),
+                    (
+                        tr("ws_hub.diag.magazin_verwaist.eins", name=magazin.name, n=1)
+                        if verwaist == 1
+                        else tr("ws_hub.diag.magazin_verwaist", name=magazin.name, n=verwaist)
+                    ),
                     magazin,
                 )
             )
@@ -543,9 +579,7 @@ class WerkstattDialog(QtGui.QDialog):
             zahl["halter"] = len(bibliothek.halter)
             zahl["magazine"] = len(bibliothek.magazine)
             maschinen = (
-                self._seiten["maschinen"].eintraege
-                if "maschinen" in self._seiten
-                else msp.laden()
+                self._seiten["maschinen"].eintraege if "maschinen" in self._seiten else msp.laden()
             )
             zahl["maschinen"] = len(maschinen)
             hinweise = (
@@ -638,7 +672,7 @@ class WerkstattDialog(QtGui.QDialog):
     def reject(self):
         """Abbrechen, Esc, Schließen: fragt nach, wenn noch etwas ungespeichert ist."""
         if self.ungespeichert():
-            antwort = QtGui.QMessageBox.question(
+            antwort = rueckfrage(
                 self,
                 tr("ws_hub.titel"),
                 tr("ws_hub.frage.speichern"),

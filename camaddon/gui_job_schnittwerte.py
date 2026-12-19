@@ -38,7 +38,25 @@ from .sprache import tr
 
 # Spalten der Tabelle.
 TC, WERKZEUG, EINSATZ, N, VF, ZUSTELLUNG, JETZT = range(7)
+TABELLE_HOECHSTENS = 420  # Pixel – so hoch wächst die Tabelle mit ihren Zeilen von selbst
 FENSTER_GROESSE = (1180, 480)  # Pixel – breit genug für „· 2 Ebenen (25 + 1 mm)“
+
+
+class _Mittig(QtCore.QObject):
+    """Hält das Feld einer Tabellenzelle senkrecht in der Mitte seiner Zeile, wenn es niedriger
+    ist als sie (die Tabelle legt es sonst an den oberen Rand)."""
+
+    def __init__(self, feld, tabelle, zeile):
+        super().__init__(feld)
+        self.tabelle, self.zeile = tabelle, zeile
+
+    def eventFilter(self, feld, ereignis):
+        if ereignis.type() in (QtCore.QEvent.Move, QtCore.QEvent.Resize):
+            oben = self.tabelle.rowViewportPosition(self.zeile)
+            soll = oben + max(self.tabelle.rowHeight(self.zeile) - feld.height(), 0) // 2
+            if feld.y() != soll:
+                feld.move(feld.x(), soll)
+        return False
 
 
 class BefehlSchnittwerteJob:
@@ -364,12 +382,18 @@ class SchnittwerteJobDialog(QtGui.QDialog):
                 zelle.setToolTip(tr("sj.kein_werkzeug.tooltip"))
             self.tabelle.setItem(zeile, WERKZEUG, zelle)
             self.tabelle.setCellWidget(zeile, EINSATZ, wahl)
+            # In einer hohen Zeile (umbrochene Zustellung) bleibt die Auswahl so hoch wie die
+            # anderen und steht mittig, statt die ganze Zeile zu füllen.
+            wahl.setMaximumHeight(wahl.sizeHint().height())
+            wahl.installEventFilter(_Mittig(wahl, self.tabelle, zeile))
             jetzt = tr(
                 "sj.jetzt",
                 n=_zahl(tc.SpindleSpeed),
                 vf=groesse_fest(float(tc.HorizFeed.getValueAs("mm/min")), einheiten.VORSCHUB, 0),
             )
-            self.tabelle.setItem(zeile, JETZT, grau(jetzt))
+            # Was jetzt am Controller steht, in der normalen Textfarbe des Themes – grau auf der
+            # grauen Wechselzeile war es kaum zu lesen.
+            self.tabelle.setItem(zeile, JETZT, QtGui.QTableWidgetItem(jetzt))
         unbenutzt = js.unbenutzte_fremde_controller(self.job, self.bibliothek) if self.job else []
         namen = ", ".join(f"„{tc.Label}“" for tc in unbenutzt)
         self.unbenutzt.setText(tr("sj.unbenutzt", namen=namen))
@@ -402,6 +426,7 @@ class SchnittwerteJobDialog(QtGui.QDialog):
             wahl.setEnabled(bool(einsaetze))
             wahl.blockSignals(False)
             self._zeile_rechnen(zeile)
+        self._tabelle_hoch_genug()
 
     def _gewaehlt(self, zeile):
         """(Werkzeug, Einsatz) der Zeile, oder (Werkzeug, None) bei „nicht ändern“."""
@@ -502,12 +527,21 @@ class SchnittwerteJobDialog(QtGui.QDialog):
         self._rechnen()
         return True
 
+    def _tabelle_hoch_genug(self):
+        """Die Tabelle mindestens so hoch wie ihre Zeilen (bis TABELLE_HOECHSTENS) – kein
+        Rollbalken für drei Zeilen."""
+        tabelle = self.tabelle
+        zeilen = sum(tabelle.rowHeight(z) for z in range(tabelle.rowCount()))
+        hoehe = zeilen + tabelle.horizontalHeader().height() + 2 * tabelle.frameWidth() + 2
+        tabelle.setMinimumHeight(min(hoehe, TABELLE_HOECHSTENS))
+
     def _zustellung_zeigen(self, *_):
         """Die Spalte Zustellung nur, wenn sie auch übernommen wird; die Wahl merken."""
         an = self.mit_zustellung.isChecked()
         self.tabelle.setColumnHidden(ZUSTELLUNG, not an)
         _parameter().SetBool("SjZustellung", an)
         self.tabelle.resizeRowsToContents()
+        self._tabelle_hoch_genug()
         self._ebenen_hinweis_zeigen()
 
     def _menue_tc_neu_fuellen(self):

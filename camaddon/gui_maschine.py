@@ -39,9 +39,11 @@ from .gui_bericht import BerichtFenster
 from .gui_details import DetailKasten
 from .gui_hilfe import kopfzeile
 from .gui_teile import (
+    ganzer_text,
     karte_stil,
     knopfleiste_beschriften,
     primaer_knopf_stil,
+    rueckfrage,
     ruhiges_mausrad,
 )
 from .gui_verteilhilfe import VerteilDialog
@@ -331,9 +333,7 @@ class MaschinenPanel:
         )
         self.wahl_wechsel_bezug.setMinimumContentsLength(10)
         self.wahl_wechsel_bezug.setMinimumWidth(0)
-        self.wahl_wechsel_bezug.setSizePolicy(
-            QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed
-        )
+        self.wahl_wechsel_bezug.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
         for bezug, text in (
             (m.WECHSEL_MKS, tr("dialog.wechsel_bezug.mks")),
             (m.WECHSEL_WKS, tr("dialog.wechsel_bezug.wks")),
@@ -344,7 +344,7 @@ class MaschinenPanel:
         )
         self.wahl_wechsel_bezug.setToolTip(tr("dialog.wechsel_bezug.tooltip"))
         self.wahl_wechsel_bezug.currentIndexChanged.connect(self._wechsel_bezug_gewaehlt)
-        ruhiges_mausrad(self.wahl_wechsel_bezug)
+        ruhiges_mausrad(ganzer_text(self.wahl_wechsel_bezug))
         self.punkte_formular.addRow(tr("dialog.wechsel_bezug"), self.wahl_wechsel_bezug)
         # Wie lange der Wechsel selbst dauert – „Auf der Maschine prüfen“ zählt es je Wechsel.
         eingetragen = m.wechselzeit_eingetragen(self.maschine)
@@ -408,15 +408,14 @@ class MaschinenPanel:
         )
         self.wahl_schwenk_bezug.setMinimumContentsLength(10)
         self.wahl_schwenk_bezug.setMinimumWidth(0)
-        self.wahl_schwenk_bezug.setSizePolicy(
-            QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed
-        )
+        self.wahl_schwenk_bezug.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
         for nummer in m.SCHWENK_BEZUEGE:
             self.wahl_schwenk_bezug.addItem(tr("dialog.schwenk_bezug.ohne", nummer=nummer), nummer)
         self.wahl_schwenk_bezug.setCurrentIndex(
             max(0, self.wahl_schwenk_bezug.findData(m.schwenk_bezug(self.maschine)))
         )
         self.wahl_schwenk_bezug.setToolTip(tr("dialog.schwenk_bezug.tooltip"))
+        ganzer_text(self.wahl_schwenk_bezug)
         self.wahl_schwenk_bezug.currentIndexChanged.connect(self._schwenkdaten_gesetzt)
         ruhiges_mausrad(self.wahl_schwenk_bezug)
         self.punkte_formular.addRow(tr("dialog.schwenk_bezug"), self.wahl_schwenk_bezug)
@@ -446,7 +445,8 @@ class MaschinenPanel:
         feld = QtGui.QLineEdit(text)
         feld.setValidator(Zahlenpruefer(feld, mit_minus=True))
         feld.setPlaceholderText(leer)
-        feld.setToolTip(tooltip)
+        # Im schmalen Feld ist „leer: bleibt stehen“ gekürzt – der Tooltip nennt es ganz.
+        feld.setToolTip(f"{leer}\n\n{tooltip}")
         ruhiges_mausrad(feld)
 
         def uebernehmen():
@@ -1187,7 +1187,7 @@ class MaschinenPanel:
     # --- Rückfragen -----------------------------------------------------------
 
     def _trotzdem_uebergeben(self, anzahl_warnungen):
-        antwort = QtGui.QMessageBox.question(
+        antwort = rueckfrage(
             self.form,
             tr("dialog.uebergeben"),
             tr("uebergeben.trotz_hinweisen", anzahl=anzahl_warnungen),

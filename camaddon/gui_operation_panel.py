@@ -267,7 +267,12 @@ def aenderbare(op):
         if {"ReadOnly", "Hidden", "Output"} & set(op.getPropertyStatus(name)):
             continue
         typ = op.getTypeIdOfProperty(name)
-        if typ == BOOL or typ in GANZZAHLEN or typ in ZAHLEN or (typ == ENUM and name in AUSWAHL_FELDER):
+        if (
+            typ == BOOL
+            or typ in GANZZAHLEN
+            or typ in ZAHLEN
+            or (typ == ENUM and name in AUSWAHL_FELDER)
+        ):
             ergebnis.append((name, typ))
     ergebnis.sort(key=lambda e: (_RANG.get(e[0], len(_RANG)), beschriftung(e[0]).lower()))
     return ergebnis
@@ -282,7 +287,11 @@ def _kurzinfo(op, job):
     basis = getattr(op, "Base", None) or ()
     flaechen = sum(len(namen) for _obj, namen in basis) if isinstance(basis, (list, tuple)) else 0
     if flaechen:
-        teile.append(tr("op_panel.flaechen", n=flaechen))
+        teile.append(
+            tr("op_panel.flaechen.eins", n=1)
+            if flaechen == 1
+            else tr("op_panel.flaechen", n=flaechen)
+        )
     saetze = int(op.Path.Size) if getattr(op, "Path", None) is not None else 0
     if saetze:
         teile.append(tr("op_panel.saetze", n=saetze))

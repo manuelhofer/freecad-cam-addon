@@ -48,6 +48,34 @@ def weiter(titel, text, knopf_text, aktion, eltern=None):
         aktion()
 
 
+def rueckfrage(eltern, titel, text, knoepfe=None, vorgabe=None):
+    """Eine Rückfrage wie QMessageBox.question – gibt den gewählten Standardknopf zurück –, nur
+    sind Ja / Nein / Speichern / Verwerfen / Abbrechen in der Sprache des Addons beschriftet:
+    Qt nimmt sonst die Sprache von FreeCAD („Save / Discard / Cancel“ unter deutscher Frage)."""
+    kasten = QtGui.QMessageBox
+    meldung = kasten(eltern)
+    meldung.setIcon(kasten.Question)
+    meldung.setWindowTitle(titel)
+    meldung.setText(text)
+    meldung.setStandardButtons(knoepfe if knoepfe is not None else kasten.Yes | kasten.No)
+    if vorgabe is not None:
+        meldung.setDefaultButton(vorgabe)
+    for welcher, text_knopf in (
+        (kasten.Yes, tr("frage.ja")),
+        (kasten.No, tr("frage.nein")),
+        (kasten.Save, tr("frage.speichern")),
+        (kasten.Discard, tr("frage.verwerfen")),
+        (kasten.Cancel, tr("ws_hub.knopf.abbrechen")),
+    ):
+        k = meldung.button(welcher)
+        if k is not None:
+            k.setText(text_knopf)
+    meldung.exec()
+    gewaehlt = meldung.clickedButton()
+    # Esc oder das Kreuz: wie bei Qt der Knopf zum Ablehnen.
+    return meldung.standardButton(gewaehlt) if gewaehlt is not None else kasten.Cancel
+
+
 def knopf(text, tooltip, aktion):
     """Knopf, der `aktion()` ohne Argument aufruft; Enter in einem Feld löst ihn nicht aus."""
     k = QtGui.QPushButton(text)
@@ -286,6 +314,51 @@ class _ListeBreit(QtCore.QObject):
                 links = max(schirm.left(), min(rahmen.x(), schirm.right() + 1 - breite))
                 rahmen.setGeometry(links, rahmen.y(), breite, rahmen.height())
         return False
+
+
+class _GanzerText(QtCore.QObject):
+    """Eine Auswahl, deren gewählter Text nicht ins Feld passt: zugeklappt endet er sauber mit
+    „…“ statt mitten im Wort, und der Tooltip nennt ihn ganz – vor der Erklärung des Feldes."""
+
+    def _platz(self, wahl, option):
+        feld = wahl.style().subControlRect(
+            QtGui.QStyle.CC_ComboBox, option, QtGui.QStyle.SC_ComboBoxEditField, wahl
+        )
+        return feld.width() - 4
+
+    def eventFilter(self, wahl, ereignis):
+        art = ereignis.type()
+        if art not in (QtCore.QEvent.Paint, QtCore.QEvent.ToolTip) or wahl.isEditable():
+            return False
+        try:
+            option = QtGui.QStyleOptionComboBox()
+            wahl.initStyleOption(option)
+            platz = self._platz(wahl, option)
+            schrift = wahl.fontMetrics()
+            voll = wahl.currentText()
+            if platz <= 0 or schrift.horizontalAdvance(voll) <= platz:
+                return False
+            if art == QtCore.QEvent.ToolTip:
+                text = f"{voll}\n\n{wahl.toolTip()}".strip()
+                QtGui.QToolTip.showText(ereignis.globalPos(), text, wahl)
+                return True
+            option.currentText = schrift.elidedText(voll, QtCore.Qt.ElideRight, platz)
+            maler = QtGui.QStylePainter(wahl)
+            maler.drawComplexControl(QtGui.QStyle.CC_ComboBox, option)
+            maler.drawControl(QtGui.QStyle.CE_ComboBoxLabel, option)
+            maler.end()
+            return True
+        except (AttributeError, RuntimeError, TypeError):
+            return False  # dann zeichnet Qt wie gewohnt
+
+
+def ganzer_text(wahl):
+    """Passt der gewählte Text nicht in die Auswahl `wahl`, steht er mit „…“ gekürzt da und ganz
+    im Tooltip; gibt `wahl` zurück."""
+    if not wahl.property("ganzer_text"):
+        wahl.setProperty("ganzer_text", True)
+        wahl.installEventFilter(_GanzerText(wahl))
+    return wahl
 
 
 def kurze_liste(wahl, zeilen=LISTE_ZEILEN):

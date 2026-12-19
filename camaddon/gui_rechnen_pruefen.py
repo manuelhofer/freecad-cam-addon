@@ -103,7 +103,11 @@ class Fenster(QtGui.QDialog):
         auffaellig = sum(1 for z in self.zeilen if z.urteil)
         if auffaellig:
             self.stand.setStyleSheet(f"color: {farben.GELB};")
-            self.stand.setText(tr("rp.fertig.auffaellig", anzahl=auffaellig))
+            self.stand.setText(
+                tr("rp.fertig.auffaellig.eins", anzahl=auffaellig)
+                if auffaellig == 1
+                else tr("rp.fertig.auffaellig", anzahl=auffaellig)
+            )
         else:
             self.stand.setStyleSheet(f"color: {farben.GRUEN};")
             self.stand.setText(tr("rp.fertig.gut"))

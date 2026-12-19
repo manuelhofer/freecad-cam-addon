@@ -92,6 +92,7 @@ from .gui_maschine import _EnterBleibtImDialog
 from .gui_teile import (
     ROT,
     akzent_karte_stil,
+    ganzer_text,
     karte_stil,
     knopf,
     knopfleiste_beschriften,
@@ -1411,7 +1412,7 @@ class VierachsPanel:
             wahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
             wahl.setMinimumContentsLength(10)
             wahl.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
-            return wahl
+            return ganzer_text(wahl)
 
         self.felder = QtGui.QFrame()
         self.felder.setObjectName("vaRohteilCard")
@@ -1571,7 +1572,7 @@ class VierachsPanel:
             wahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
             wahl.setMinimumContentsLength(10)
             wahl.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
-            return wahl
+            return ganzer_text(wahl)
 
         def _karte(objektname):
             rahmen = QtGui.QFrame()
