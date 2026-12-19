@@ -71,3 +71,12 @@ Bestehendes beim Umbau; die Oberfläche bleibt zweisprachig (Arbeitsregeln, Absc
    für“. Ursache nicht gefunden (ein Versuch, die Höhe des Hinweises nach späterem Setzen neu zu
    verlangen, änderte nichts und ist zurückgenommen). Sieht es bei dir genauso aus?
 
+4. **Lange Erklärmeldungen kürzen?** (2026-12-19, Bild `docs/bilder/frage_meldung_nut_raeumen.png`)
+   Die Bilddurchsicht hält einige Meldungen für schwer verständlich, z. B. bei der Nut unter
+   „Räumen“: „… Dort hielte der Fräser die Last sonst nicht – auf dem Grund der Nut schnitte es
+   zuerst in voller Breite (mehr als ae) und tritt deshalb nicht an; die Nut fräst „Nut“ in
+   Bögen“, und im Assistenten an der Drehmaschine zehn Zeilen roter Fließtext. Grund der Frage:
+   Der Wortlaut dieser Begründungen stammt aus deinen Vorgaben (sagen, warum etwas nicht antritt) –
+   ich kürze ihn nicht allein. Vorschlag: ein kurzer Satz, die Begründung dahinter als „Warum?“
+   zum Aufklappen. Soll ich das so umbauen?
+
