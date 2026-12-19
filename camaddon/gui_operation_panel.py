@@ -439,8 +439,7 @@ class OperationPanel:
 
         self.lbl_aenderungen = QtGui.QLabel()
         self.lbl_aenderungen.setWordWrap(True)
-        akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
-        self.lbl_aenderungen.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+        self.lbl_aenderungen.setStyleSheet(f"color: {farben.BLAU}; font-weight: bold;")
         self.lbl_aenderungen.hide()
         aufbau.addWidget(self.lbl_aenderungen)
         # Der Satz der Operation, wenn sie die neuen Werte ablehnt (accept) – rot, bis sich im

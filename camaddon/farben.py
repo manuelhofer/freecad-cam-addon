@@ -24,9 +24,16 @@ dem hellen #efefef) waren die Nebensätze im Assistenten „Bearbeitung“ mühs
 2026-12-19). Seither gilt die Regel in beiden Themes und für alle vier Farben; der Nebentext
 bleibt dabei Nebentext: Weiß erreicht auf #5a5a5a 6,9, Schwarz auf #efefef 18.
 
+Alle Fenster nehmen ihre Schriftfarben von hier (Durchsicht 2026-12-19: feste Farben in zwölf
+Fenstern, das Akzentblau #60a5fa stand auf #5a5a5a mit 2,7 : 1): BLAU für Hervorgehobenes, `schrift`
+für eine eigene Farbe auf dem Grund der Dialoge (auch auf einer getönten Leiste), `abheben` für
+Schrift auf einem eigenen Grund, `lesefeld` für die Felder mit langem Text.
+
 Nur Text – Flächen, die das Addon selbst malt (Bilder von Werkzeug und Eingriff), nehmen ihren
 Grund aus der Palette.
 """
+
+import functools
 
 MINDESTKONTRAST = 5.5  # WCAG verlangt für Text 4,5 – das war zu knapp, siehe oben
 # Der Grund, mit dem gerechnet wird, wenn keiner zu messen ist (ohne Oberfläche, oder das Theme
@@ -40,6 +47,7 @@ _FARBEN = {
     "ROT": ("#c0392b", "#ff7b72"),  # was fehlt oder nicht passt
     "GRUEN": ("#2e7d32", "#8ae234"),  # passt
     "GELB": ("#b9770e", "#f2c94c"),  # Warnung
+    "BLAU": ("#2563eb", "#60a5fa"),  # hervorgehoben: Auswahl, Geändertes, Verweise
 }
 
 
@@ -96,6 +104,12 @@ def kontrast(a, b):
     return (hell + 0.05) / (dunkel_ + 0.05)
 
 
+def rgb(farbe):
+    """„#rrggbb“ als (r, g, b)."""
+    return tuple(int(farbe[i : i + 2], 16) for i in (1, 3, 5))
+
+
+@functools.lru_cache(maxsize=512)  # auch beim Malen je Zelle gefragt (gui_cockpit)
 def abheben(farbe, auf, mindestens=None):
     """Die Farbe (#rrggbb), so wenig wie nötig vom Grund `auf` (r, g, b) weg gemischt – auf
     dunklem Grund zu Weiß, auf hellem zu Schwarz –, dass sie sich mit `mindestens` (Vorgabe
@@ -103,10 +117,11 @@ def abheben(farbe, auf, mindestens=None):
     Wer eine eigene Farbe als Schrift braucht, schickt sie hier durch."""
     if mindestens is None:
         mindestens = MINDESTKONTRAST
-    rgb = tuple(int(farbe[i : i + 2], 16) for i in (1, 3, 5))
+    auf = tuple(auf)
+    werte = rgb(farbe)
     ziel = 255 if sum(auf) / 3 < 128 else 0
     for schritt in range(101):
-        neu = tuple(round(c + (ziel - c) * schritt / 100) for c in rgb)
+        neu = tuple(round(c + (ziel - c) * schritt / 100) for c in werte)
         if kontrast(neu, auf) >= mindestens:
             return "#" + "".join(f"{c:02x}" for c in neu)
     return "#ffffff" if ziel else "#000000"
@@ -122,14 +137,24 @@ def _grund_gewaehlt():
     return ist_dunkel, auf
 
 
-def schrift(farbe, schleier=0):
+def schrift(farbe, schleier=0, ton=None):
     """Eine eigene Farbe (#rrggbb) als Schrift auf dem Grund der Dialoge: wie `abheben`, mit dem
     Grund, auf dem auch GRAU, ROT, GRUEN und GELB gewählt wurden. `schleier` (0 … 255): Die
     Schrift steht auf einer Leiste, die den Grund mit so viel Deckkraft aufhellt (dunkles Theme,
-    „rgba(255, 255, 255, schleier)“) oder abdunkelt (helles, „rgba(0, 0, 0, schleier)“)."""
-    ziel = 255 if _DUNKEL else 0
-    auf = tuple(round(g + (ziel - g) * schleier / 255) for g in GRUND)
+    „rgba(255, 255, 255, schleier)“) oder abdunkelt (helles, „rgba(0, 0, 0, schleier)“) – oder
+    mit `ton` (r, g, b) in dieser Farbe tönt („rgba(59, 130, 246, schleier)“)."""
+    if ton is None:
+        ton = (255, 255, 255) if _DUNKEL else (0, 0, 0)
+    auf = tuple(round(g + (t - g) * schleier / 255) for g, t in zip(GRUND, ton, strict=True))
     return abheben(farbe, auf)
+
+
+def lesefeld():
+    """Die Felder mit langem Text (Hilfe, Bericht, Mitschrift beim Prüfen) im neuen Look:
+    (Grund, Schrift, Rand) – ein eigener ruhiger Grund, die Schrift darauf mit 13 : 1."""
+    if _DUNKEL:
+        return "#23272e", "#e2e8f0", "rgba(255, 255, 255, 34)"
+    return "#ffffff", "#1e293b", "rgba(0, 0, 0, 28)"
 
 
 _DUNKEL, GRUND = _grund_gewaehlt()
@@ -138,3 +163,4 @@ GRAU = _GEWAEHLT["GRAU"]
 ROT = _GEWAEHLT["ROT"]
 GRUEN = _GEWAEHLT["GRUEN"]
 GELB = _GEWAEHLT["GELB"]
+BLAU = _GEWAEHLT["BLAU"]

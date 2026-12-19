@@ -178,7 +178,12 @@ def _platz_badge_stil(zustand):
     dunkel = farben.dunkel()
     if zustand == "belegt":
         bg = "rgba(59, 130, 246, 52)" if dunkel else "rgba(37, 99, 235, 28)"
-        farbe = "#93c5fd" if dunkel else "#1d4ed8"
+        # Auf dem blau getönten Schild (auf #5a5a5a stand #93c5fd mit 3,4 : 1).
+        farbe = (
+            farben.schrift("#93c5fd", 52, ton=(59, 130, 246))
+            if dunkel
+            else farben.schrift("#1d4ed8", 28, ton=(37, 99, 235))
+        )
         return (
             f"background-color: {bg}; color: {farbe}; font-weight: bold;"
             " border-radius: 4px; padding: 2px 6px;"

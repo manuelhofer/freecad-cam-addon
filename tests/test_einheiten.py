@@ -70,7 +70,7 @@ sprache.setze_sprache("de")
 einheiten.setze_masssystem(None)
 pruefe(einheiten.masssystem() == einheiten.METRISCH, "ohne Wahl nicht metrisch")
 pruefe(einheiten.anzeige(12.7, einheiten.LAENGE) == 12.7, "metrisch umgerechnet")
-pruefe(tr("wv.eingriff.ae", ae="1,2", ae_d="10") == "ae 1,2 mm = 10 % von D", "Text metrisch")
+pruefe(tr("wv.eingriff.ae", ae="1,2", ae_d="10") == "ae 1,2 mm = 10\u00a0% von D", "Text metrisch")
 pruefe(einheiten.runden(9.525, einheiten.LAENGE, 2) == 9.53, "metrisch auf 0,01 mm")
 pruefe(einheiten.abrunden(0.0508, einheiten.SPAN, 3) == 0.05, "metrisch ab auf 0,001 mm")
 einheiten.setze_masssystem(einheiten.ZOLL)
@@ -97,7 +97,7 @@ pruefe(abs(einheiten.abrunden(0.0508, einheiten.SPAN, 3) - 0.0508) < 1e-12, "0,0
 pruefe(
     einheiten.gerundet(einheiten.abrunden(0.05, einheiten.SPAN, 3), einheiten.SPAN) == 0.00196, "ab"
 )
-pruefe(tr("wv.eingriff.ae", ae="0.05", ae_d="10") == "ae 0.05 in = 10 % von D", "Text in Zoll")
+pruefe(tr("wv.eingriff.ae", ae="0.05", ae_d="10") == "ae 0.05 in = 10\u00a0% von D", "Text in Zoll")
 pruefe(tr("wv.strategie.zeit") == "Zeit für 5 in³", f"ohne Werte: {tr('wv.strategie.zeit')!r}")
 einheiten.setze_masssystem(vorher_mass)
 sprache.setze_sprache(vorher_sprache)

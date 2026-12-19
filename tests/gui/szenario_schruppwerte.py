@@ -56,7 +56,7 @@ def schritte(h):
     for teil in (
         "22,9 cm³/min",
         "fz 0,083 mm",
-        "Warngrenze von 10 % von D",
+        "Warngrenze von 10\u00a0% von D",
         "Vollnut (ae 12 mm, ap 3 mm) schafft 17,2 cm³/min",
         "das 1,3-Fache, mit 24 statt 3 mm Schneide",
     ):
@@ -72,7 +72,7 @@ def schritte(h):
         zelle.text() == "1,44" and zelle.foreground().color().name() == ROT,
         f"Zeile über der Warngrenze: {zelle.text()!r} {zelle.foreground().color().name()}",
     )
-    h.pruefe(hinweis == "mehr als deine Warngrenze (10 % von D)", f"Hinweis: {hinweis!r}")
+    h.pruefe(hinweis == "mehr als deine Warngrenze (10\u00a0% von D)", f"Hinweis: {hinweis!r}")
     p.tabelle.setCurrentCell(breiter, gui_schruppwerte.AE)
     yield 100
     h.pruefe(

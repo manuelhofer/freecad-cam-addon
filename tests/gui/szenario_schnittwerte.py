@@ -94,7 +94,7 @@ def schritte(h):
     # Eingriff der gewählten Zeile (dynamisch): Bild, Winkel, Spandicke.
     text = s.eingriff_text.text()
     h.pruefe(s.eingriff.isVisible() and s.bild.isVisible(), "Bild des Eingriffs fehlt")
-    for teil in ("Eingriff 37°", "10 % von D", "2,1 × D", "96 % der Schneide", "0,090"):
+    for teil in ("Eingriff 37°", "10\u00a0% von D", "2,1 × D", "96\u00a0% der Schneide", "0,090"):
         h.pruefe(teil in text, f"„{teil}“ fehlt im Eingriff: {text!r}")
     # Je Größe eine Zeile, über dem Bild, was die Hälften zeigen.
     zeilen = text.split("\n")

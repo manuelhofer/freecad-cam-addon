@@ -97,7 +97,11 @@ def _schritt_knopf_stil(erledigt=False):
     dunkel = farben.dunkel()
     akzent = "#60a5fa" if dunkel else "#2563eb"
     aktiv_bg = "rgba(59, 130, 246, 56)" if dunkel else "rgba(37, 99, 235, 24)"
-    aktiv_text = "#ffffff" if dunkel else "#0f172a"
+    aktiv_text = (
+        farben.schrift("#ffffff", 56, ton=(59, 130, 246))
+        if dunkel
+        else farben.schrift("#0f172a", 24, ton=(37, 99, 235))
+    )
     if erledigt:
         rand = "rgba(138, 226, 52, 95)" if dunkel else "rgba(46, 125, 50, 85)"
         bg = "rgba(138, 226, 52, 22)" if dunkel else "rgba(46, 125, 50, 16)"
@@ -105,7 +109,7 @@ def _schritt_knopf_stil(erledigt=False):
     else:
         rand = "rgba(255, 255, 255, 42)" if dunkel else "rgba(0, 0, 0, 34)"
         bg = "rgba(255, 255, 255, 12)" if dunkel else "rgba(0, 0, 0, 8)"
-        text = "#e2e8f0" if dunkel else "#1e293b"
+        text = farben.schrift("#e2e8f0", 12) if dunkel else farben.schrift("#1e293b", 8)
     hover_bg = "rgba(255, 255, 255, 26)" if dunkel else "rgba(0, 0, 0, 16)"
     return (
         f"QPushButton {{ background-color: {bg}; color: {text}; border: 1px solid {rand};"
@@ -324,7 +328,15 @@ class _ZeitBalkenDelegate(QtGui.QStyledItemDelegate):
             elif isinstance(vorder, QtGui.QColor):
                 text_farbe = vorder
             else:
-                text_farbe = QtGui.QColor("#f1f5f9" if farben.dunkel() else "#1e293b")
+                # Gegen den Grund der Tabelle, wie das Theme ihn malt – passt der nicht zum
+                # Theme (noch nicht gefärbt), gegen den der Dialoge.
+                basis = opt.palette.color(QtGui.QPalette.Base)
+                auf = (basis.red(), basis.green(), basis.blue())
+                if (basis.lightness() < 128) != farben.dunkel():
+                    auf = farben.GRUND
+                text_farbe = QtGui.QColor(
+                    farben.abheben("#f1f5f9" if farben.dunkel() else "#1e293b", auf)
+                )
         maler.setPen(text_farbe)
         maler.setFont(opt.font)
         text_rect = QtCore.QRect(
@@ -620,7 +632,12 @@ class CockpitDock(QtGui.QDockWidget):
             badge = QtGui.QLabel(str(nummer))
             badge.setFixedSize(20, 20)
             badge.setAlignment(QtCore.Qt.AlignCenter)
-            akzent = "#93c5fd" if farben.dunkel() else "#2563eb"
+            # Die Ziffer auf dem blau getönten Kreis (stand mit 3,2 und 4,0 : 1 darauf).
+            akzent = (
+                farben.schrift("#93c5fd", 48, ton=(96, 165, 250))
+                if farben.dunkel()
+                else farben.schrift("#2563eb", 24, ton=(37, 99, 235))
+            )
             badge_bg = "rgba(96, 165, 250, 48)" if farben.dunkel() else "rgba(37, 99, 235, 24)"
             badge.setStyleSheet(
                 f"background-color: {badge_bg}; color: {akzent};"

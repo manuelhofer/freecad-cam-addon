@@ -232,10 +232,11 @@ class UeberDialog(QtGui.QDialog):
         plakette = QtGui.QLabel(f"v{VERSION}")
         dunkel = farben.dunkel()
         if neuer_look():
+            schild = "#1e3a5f" if dunkel else "#dbeafe"
+            auf_schild = farben.abheben("#93c5fd" if dunkel else "#1d4ed8", farben.rgb(schild))
             plakette.setStyleSheet(
-                "QLabel { background-color: %s; color: %s; font-weight: bold;"
+                f"QLabel {{ background-color: {schild}; color: {auf_schild}; font-weight: bold;"
                 " border-radius: 10px; padding: 2px 9px; }"
-                % ("#1e3a5f" if dunkel else "#dbeafe", "#93c5fd" if dunkel else "#1d4ed8")
             )
         else:
             plakette.setStyleSheet("font-weight: bold;")

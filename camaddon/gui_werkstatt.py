@@ -44,7 +44,7 @@ def _nav_stil():
     dunkel = farben.dunkel()
     bg = "rgba(255, 255, 255, 10)" if dunkel else "rgba(0, 0, 0, 7)"
     rand = "rgba(255, 255, 255, 32)" if dunkel else "rgba(0, 0, 0, 28)"
-    text = "#e2e8f0" if dunkel else "#1e293b"
+    text = farben.schrift("#e2e8f0", 10) if dunkel else farben.schrift("#1e293b", 7)
     hover = "rgba(255, 255, 255, 24)" if dunkel else "rgba(0, 0, 0, 14)"
     return (
         f"QListWidget {{ background-color: {bg}; border: 1px solid {rand};"

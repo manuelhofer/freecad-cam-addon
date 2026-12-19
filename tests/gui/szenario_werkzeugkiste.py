@@ -44,6 +44,10 @@ def schritte(h):
         len(wk.reihen()) == eingebaut + len(mitgeliefert),
         f"reihen() ohne Datei: {len(wk.reihen())}",
     )
+    # Nicht festhalten: Wer die Liste hält, hält alle Reihen (0,4 GB) – die Freigabe nach dem
+    # Schließen (unten) ließe sie dann zu Recht liegen.
+    anzahl_mitgeliefert = len(mitgeliefert)
+    del mitgeliefert
     ordner = tempfile.mkdtemp()
     with open(os.path.join(wd.mitgeliefert_ordner(), "hoffmann.json"), encoding="utf-8") as datei:
         daten = json.load(datei)
@@ -109,7 +113,9 @@ def schritte(h):
         os.path.isfile(os.path.join(wd.ordner(), os.path.basename(eigene))),
         "Datei nicht im Ordner",
     )
-    h.pruefe(len(wk.reihen()) == eingebaut + len(mitgeliefert) + 5, f"reihen(): {len(wk.reihen())}")
+    h.pruefe(
+        len(wk.reihen()) == eingebaut + anzahl_mitgeliefert + 5, f"reihen(): {len(wk.reihen())}"
+    )
     h.bild("3_baum", kiste)
 
     # --- Noch einmal dieselbe Datei: ersetzt sich selbst, nichts doppelt ------------------------
@@ -192,6 +198,27 @@ def schritte(h):
         meldung.accept()
     h.pruefe(not bericht.neu and len(bericht.schon_da) == 1, f"zweites Mal: {bericht}")
     yield 300
+
+    # --- Nach dem Schließen: die Reihen der Kataloge gehen wieder aus dem Speicher – erst ein
+    # paar Sekunden später und in kleinen Schritten, damit das Fenster nicht anhält (in einem Zug
+    # gleich nach dem Schließen waren es 0,1 bis 0,6 s) ---
+    import gc
+
+    h.pruefe(wd.bereit(), "gleich nach dem Schließen sind die Reihen schon weg")
+    stand = gui_werkzeuge._KatalogFreigabe
+    yield from h.warte_auf(lambda: not wd.bereit() and stand.schritte is None, 20000)
+    h.pruefe(not wd.bereit(), "die Reihen der Kataloge sind nicht freigegeben")
+    h.pruefe(kiste.baum.topLevelItemCount() == 0, "der Baum des geschlossenen Fensters steht noch")
+    lebend = sum(1 for o in gc.get_objects() if type(o) is wk.Reihe)
+    h.pruefe(lebend < 1000, f"nach der Freigabe leben noch {lebend} Reihen")
+    letzte = stand.letzte
+    print(f"Freigabe der Kataloge: {letzte}")
+    # Gemessen 30 ms (der eine Schritt gc.collect), sonst unter 8 ms; die Grenze lässt Luft für
+    # einen ausgelasteten Rechner.
+    h.pruefe(
+        letzte.get("schritte", 0) > 5 and letzte.get("laengster_ms", 999) < 150,
+        f"Freigabe nicht in kleinen Schritten: {letzte}",
+    )
     shutil.rmtree(wd.ordner(), ignore_errors=True)
     shutil.rmtree(ordner, ignore_errors=True)
     wd.vergessen()

@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-32 Bedienpunkte: Freigeben der Kataloge im Leerlauf, Schriftfarben zentral in zehn Fenstern, gesperrter Hauptknopf lesbar, Zahl und Einheit bleiben zusammen (0.461.4)
+
+- Pause nach dem Schließen der Werkzeugkiste (aus P-2026-12-19-31): `werkzeugkiste_datei.freigeben_schritte()` (je Schritt ≤ 6 ms), `gui_werkzeuge.kataloge_spaeter_freigeben()` – 4 s nach dem Schließen, nur wenn keine Kiste offen ist, im 12-ms-Takt. Gemessen: längste Lücke im Fenster 31–33 ms (der eine Schritt `gc.collect`) statt eines Halts von 108 ms; Wirkung bleibt (814 → 427 MB).
+- Feste Schriftfarben auf `farben.py` umgestellt (neu `BLAU`, `rgb()`, `lesefeld()`, `schrift(ton=)`): gui_katalog, gui_operation_panel, gui_werkzeuge, gui_bestueckung, gui_cockpit, gui_werkstatt, gui_start, gui_hilfe, gui_bericht, gui_rechnen_pruefen; gui_programm: Syntaxfarben mindestens 4,5 gegen Feldgrund und gegen den gelben Grund geänderter Zeilen (dort vorher 2,5).
+- Gesperrter Hauptknopf (`gui_teile.primaer_knopf_stil`): Schrift 2,9 → 4,5 (dunkel), 3,2 → 4,6 (hell); gesperrt = ohne Blau, nicht fett, gestrichelter Rand.
+- Geschütztes Leerzeichen zwischen Zahl und Einheit in 62 Texten je Sprache (nur Texte, die ausschließlich Fenster benutzen; nicht pp.*, eb.*, zeit.*, nicht „Ø {“).
+- Prüflauf: Der Pausen-Abtaster (`tests/gui/_lauf/szenario_lauf.py`) hielt den abgetasteten Rahmen und damit 0,4 GB fest – in Szenarien wurde nie etwas frei.
+- Geprüft im Wochen-Build: szenario_werkzeugkiste, vierachs_sechskant, schwenken, werkstatt, kollision, programm_theme (hell und/oder dunkel, Bilder vom Helfer angesehen), schruppwerte, schnittwerte, fertigteil, fertigteil_stange, bodenrunde, operation_panel, test_sprache, test_einheiten, test_werkzeugkiste_datei – grün. Nicht geprüft: Cockpit, Hilfe, Bericht, Bestückung, Start, Katalog und der gesperrte Hauptknopf im Bild; 1.1.3/26.3. Offen: Verweise („wo?“, „warum?“) nehmen die hellblaue Theme-Farbe und sind auf hellem Grund blass; `BLAU` wird im dunklen Theme fast weiß.
+
 ## P-2026-12-19-31 Speicher: Werkzeugkataloge 1,0 GB weniger, Nebenrechner lässt bei knappem Speicher los (0.461.3)
 
 - Manuel, 2026-12-19: „schreib mal auch auf speicher optimierung was geht !!“ Messung (`~/freecad_cam/wip/speicher_messung/`): Die Kataloge kosteten rund 1,2 GB je Prozess, der sie lädt – 430 MB die Reihen, 630 MB der Dubletten-Vergleich (`_basis`), der im selben Pickle lag und immer mitgeladen wurde, obwohl ihn nur „Aus Datei einlesen“ braucht.

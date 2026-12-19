@@ -514,16 +514,32 @@ def _hinweis_banner_stil():
     )
 
 
+def aenderung_grund():
+    """Der gelbe Grund der Zeilen, die eine Einstellung eben geändert hat (#rrggbb)."""
+    return "#4d4300" if farben.dunkel() else "#fff2a8"
+
+
 class _NcHervorheber(QtGui.QSyntaxHighlighter):
     """Hebt Kommentare, Eilgang (G0/FMAX), Arbeitsvorschub (G1/G2/G3), Werkzeug-/M-Befehle,
     Nullpunkte (G54–G59) und Sprungmarken in der NC-Vorschau farbig hervor – hell und dunkel.
     Ändert nur Schriftfarbe und -stärke, nie den Hintergrund (gelbe Änderungszeilen bleiben)."""
 
-    def __init__(self, dokument):
+    def __init__(self, dokument, feld=None):
         super().__init__(dokument)
         dunkel = farben.dunkel()
+        # Die Farben stehen auf zwei Gründen: dem des Feldes, wie das Theme ihn malt, und dem
+        # gelben der geänderten Zeilen (aenderung_grund) – auf beiden mindestens 4,5 : 1 (auf dem
+        # dunklen Gelb #6b5d00 standen Blau und Violett mit 2,6 und 2,5 : 1).
+        gruende = [farben.rgb(aenderung_grund())]
+        if feld is not None:
+            feld.ensurePolished()
+            basis = feld.palette().color(QtGui.QPalette.Base)
+            if (basis.lightness() < 128) == dunkel:
+                gruende.append((basis.red(), basis.green(), basis.blue()))
 
         def _fmt(farbe, fett=False, kursiv=False):
+            for grund in gruende:
+                farbe = farben.abheben(farbe, grund, 4.5)
             f = QtGui.QTextCharFormat()
             f.setForeground(QtGui.QColor(farbe))
             if fett:
@@ -693,7 +709,7 @@ class ProgrammDialog(QtGui.QDialog):
         schrift = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont)
         self.vorschau.setFont(schrift)
         self.vorschau.setLineWrapMode(QtGui.QPlainTextEdit.NoWrap)
-        self._hervorheber = _NcHervorheber(self.vorschau.document())
+        self._hervorheber = _NcHervorheber(self.vorschau.document(), self.vorschau)
         rechts_aufbau.addWidget(self.vorschau, 1)
         teiler.addWidget(rechts)
         teiler.setStretchFactor(0, 5)
@@ -1373,7 +1389,7 @@ class ProgrammDialog(QtGui.QDialog):
             self.aenderung_text.setText(tr("pp.aenderung.keine"))
             self.aenderung_text.show()
             return
-        farbe = QtGui.QColor("#6b5d00" if farben.dunkel() else "#fff2a8")
+        farbe = QtGui.QColor(aenderung_grund())
         marken = []
         dokument = self.vorschau.document()
         for nummer in zeilen:

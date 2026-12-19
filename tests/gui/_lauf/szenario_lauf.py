@@ -220,6 +220,11 @@ class _Sonde:
                 for f in traceback.extract_stack(rahmen)
                 if ALLE_RAHMEN or "camaddon" in f.filename or "szenario_" in f.filename
             ]
+            # Den Rahmen nicht bis zur nächsten Pause behalten: Er hält die Variablen der
+            # abgetasteten Funktionen am Leben, auch wenn sie längst zurück sind – so blieben die
+            # Reihen der Kataloge (0,4 GB, beim Laden abgetastet) trotz Freigabe im Speicher, und
+            # die Messung der Freigabe stimmte nicht (2026-12-19).
+            rahmen = None
             if pause is None or pause[0] != self.zuletzt:
                 if pause is not None:
                     self._pause_fertig(pause)

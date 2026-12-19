@@ -94,7 +94,7 @@ def schritte(h):
     h.pruefe(kasten.isChecked(), "Haken nicht von selbst an")
     h.pruefe(
         kasten.text().startswith("Zum Schluss eine Runde auf dem Teilboden – dauert ")
-        and kasten.text().endswith(" min länger"),
+        and kasten.text().endswith("\u00a0min länger"),
         f"{kasten.text()!r}",
     )
     h.pruefe(getattr(block.vorschau, "bodenrunden", None) == 1, "von selbst an, aber keine Runde")

@@ -167,8 +167,7 @@ class KatalogDialog(QtGui.QDialog):
         if n:
             self.auswahl_info.setText(tr("kt.gewaehlt", n=n))
             if neuer_look():
-                akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
-                self.auswahl_info.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+                self.auswahl_info.setStyleSheet(f"color: {farben.BLAU}; font-weight: bold;")
             else:
                 self.auswahl_info.setStyleSheet("font-weight: bold;")
         else:

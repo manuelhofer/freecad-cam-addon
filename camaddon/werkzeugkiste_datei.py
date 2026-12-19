@@ -859,22 +859,69 @@ def freigeben(immer=False):
     Hersteller“ ist zu): 320 000 Größen belegen rund 0,5 GB, der Vergleich noch einmal so viel.
     Beim nächsten Mal kommen sie wieder aus dem Zwischenspeicher. Was frei wird, geht ans System
     zurück (nebenrechner.speicher_zurueckgeben) – mit `immer` auch, wenn hier schon nichts mehr
-    lag: Der Aufrufer hat die Reihen selbst noch gehalten und eben erst losgelassen."""
+    lag: Der Aufrufer hat die Reihen selbst noch gehalten und eben erst losgelassen.
+
+    In einem Zug (0,1 bis 0,6 s) – für Prüfungen und Nebenrechner. Das Fenster nimmt
+    `freigeben_schritte`."""
+    for _schritt in freigeben_schritte(immer):
+        pass
+
+
+FREIGEBEN_BUDGET = 0.006  # s: so lange arbeitet ein Schritt von freigeben_schritte höchstens
+
+
+def freigeben_schritte(immer=False, budget=FREIGEBEN_BUDGET):
+    """Wie `freigeben`, aber in kleinen Schritten: ein Generator, der nach höchstens `budget`
+    Sekunden Arbeit abgibt (und sagt, woran er war: "reihen", "index", "gc", "zurueck") – das
+    Fenster ruft ihn im Leerlauf weiter (gui_werkzeuge.kataloge_spaeter_freigeben) und bleibt
+    dabei frei. Gemessen 2026-12-19: Die Reihen loszulassen kostet 70 ms am Stück (je 200 Reihen
+    bis 5 ms), dazu der Vergleich; in einem Zug stand das Fenster 0,1 bis 0,6 s.
+
+    Gleich am Anfang gehören Reihen und Vergleich nur noch diesem Generator: Wer inzwischen
+    wieder welche braucht (die Werkzeugkiste steht wieder offen), lädt neue aus dem
+    Zwischenspeicher, und hier geht nur das Alte weg. Die Liste selbst bleibt, wie sie ist –
+    hält sie noch jemand, behält er sie ganz."""
     import gc
+    import time
 
     global _mitgeliefert, _basis
     with _SPERRE:
         if _mitgeliefert is None and _basis is None and not immer:
             return
+        stapel = list(_mitgeliefert or ())
+        index = _basis
         _mitgeliefert = None
         _basis = None
+    ende = time.perf_counter() + budget
+    while stapel:
+        del stapel[-20:]
+        if time.perf_counter() >= ende:
+            yield "reihen"
+            ende = time.perf_counter() + budget
+    if index is not None:
+        # Drei Wörterbücher mit zusammen über 500 000 Einträgen: am Stück losgelassen ein Halt,
+        # den niemand unterbrechen kann – darum Eintrag für Eintrag.
+        for woerterbuch in (index.masse, index.artikel, index.kennungen):
+            while woerterbuch:
+                for _nummer in range(min(200, len(woerterbuch))):
+                    woerterbuch.popitem()
+                if time.perf_counter() >= ende:
+                    yield "index"
+                    ende = time.perf_counter() + budget
+        index = None
+    yield "reihen"
+    # Was beim Laden im Kreis hängen blieb, hält sonst ganze Speicherblöcke fest (gemessen: ohne
+    # 677 MB, mit 470 MB). Erst jetzt, wo die Reihen weg sind: Die Dauer wächst mit der Zahl der
+    # lebenden Objekte (mit den Reihen 600 000 mehr).
     gc.collect()
+    yield "gc"
     try:
         from . import nebenrechner
 
         nebenrechner.speicher_zurueckgeben(immer=True)
     except Exception as fehler:  # noqa: BLE001 – dann bleibt es beim Prozess, bis er es braucht
         FreeCAD.Console.PrintLog(f"CAM-Addon: Speicher nicht zurückgegeben: {fehler}\n")
+    yield "zurueck"
 
 
 def bereit():

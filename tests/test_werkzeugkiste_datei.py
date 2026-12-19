@@ -79,6 +79,20 @@ pruefe(sum(len(v) for v in vergleich.masse.values()) > 12000, "Vergleich: zu wen
 del vergleich
 wd.freigeben()
 pruefe(not wd.bereit() and wd._basis is None, "freigeben() ließ etwas da")
+# Dasselbe in kleinen Schritten (für das Fenster, gui_werkzeuge.kataloge_spaeter_freigeben): Gleich
+# beim ersten Schritt ist alles aus dem Modul, die Liste eines Aufrufers bleibt, wie sie ist.
+wd.mitgelieferte()
+wd._basis_kopie()
+schritte = wd.freigeben_schritte()
+erster = next(schritte)
+pruefe(not wd.bereit() and wd._basis is None, "freigeben_schritte: nach dem ersten Schritt noch da")
+arten = [erster, *schritte]
+pruefe(
+    "index" in arten and arten[-2:] == ["gc", "zurueck"] and len(arten) > 5,
+    f"freigeben_schritte: {arten[:3]} … {arten[-3:]} ({len(arten)})",
+)
+pruefe(list(wd.freigeben_schritte()) == [], "freigeben_schritte ohne Reihen: nichts zu tun")
+pruefe(len(wieder) == len(mitgeliefert) > 1000, "freigeben_schritte leerte die Liste des Aufrufers")
 pruefe(wd.vorbereiten() == 0 and not wd.bereit(), "vorbereiten() lud trotz passendem Stand")
 os.remove(wd._zwischenspeicher() + ".stand")
 pruefe(not wd.zwischenspeicher_aktuell(), "ohne Stand-Datei aktuell")

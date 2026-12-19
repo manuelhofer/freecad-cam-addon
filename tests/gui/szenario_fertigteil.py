@@ -83,7 +83,7 @@ def schritte(h):
     h.pruefe(fertig.Label == name, f"Name: {fertig.Label!r}")
     pfad = os.path.join(ordner, fertig.Label + ".FCStd")
     h.pruefe(os.path.exists(pfad), f"keine Datei {pfad!r}: {os.listdir(ordner)}")
-    for soll in (fertig.Label, pfad, "Teil aus dem Dokument", "Raster 0,5 mm"):
+    for soll in (fertig.Label, pfad, "Teil aus dem Dokument", "Raster 0,5\u00a0mm"):
         h.pruefe(soll in text, f"„{soll}“ fehlt in der Meldung: {text!r}")
     # Die Bahnen des Beispiels schneiden nirgends ins Teil (bis 0.276.3 fuhr „Wände schlichten
     # T1“ durch die Stege der Nut – das Fertigteil fand es): keine Warnung.

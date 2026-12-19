@@ -123,7 +123,7 @@ def schritte(h):
     meldung = h.modal()
     text = meldung.text() if isinstance(meldung, QtGui.QMessageBox) else ""
     h.bild("3_fertig", meldung)
-    for soll in ("Welle – Aufspannung 1 – Fertigteil", "Raster 0,5 mm längs und 1° rundum"):
+    for soll in ("Welle – Aufspannung 1 – Fertigteil", "Raster 0,5\u00a0mm längs und 1° rundum"):
         h.pruefe(soll in text, f"„{soll}“ fehlt: {text!r}")
     h.pruefe("Achtung" not in text, f"ins Teil: {text[:200]!r}")
     if isinstance(meldung, QtGui.QMessageBox):

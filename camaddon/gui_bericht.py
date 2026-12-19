@@ -21,10 +21,7 @@ class BerichtFenster(QtGui.QDialog):
         self.setWindowTitle(tr("dialog.uebergeben"))
         self.setWindowIcon(QtGui.QIcon(symbol("camaddon.svg")))
         self.resize(*FENSTER_GROESSE)
-        dunkel = farben.dunkel()
-        hintergrund = "#23272e" if dunkel else "#ffffff"
-        textfarbe = "#e2e8f0" if dunkel else "#1e293b"
-        rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
+        hintergrund, textfarbe, rand = farben.lesefeld()
         self.text = QtGui.QTextBrowser()
         # Eigener Grund, Rand und Textfarbe nur im neuen Look – sonst zeichnet das Theme das Feld.
         neu = neuer_look()

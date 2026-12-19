@@ -150,17 +150,22 @@ def primaer_knopf_stil():
     gewohnte Knopf (leerer Stil)."""
     if not neuer_look():
         return ""
+    # Gesperrt: ohne das Blau, flach und mit gestricheltem Rand – die Schrift bleibt lesbar
+    # (4,5 : 1 auf ihrem Feld; vorher 2,9 dunkel und 3,2 hell, Durchsicht 2026-12-19).
     if farben.dunkel():
-        deakt_bg, deakt_fg = "#3a404a", "#7f8896"
+        deakt_bg, deakt_rand = "#3a404a", "#7f8896"
     else:
-        deakt_bg, deakt_fg = "#cbd5e1", "#64748b"
+        deakt_bg, deakt_rand = "#e2e8f0", "#94a3b8"
+    deakt_fg = farben.abheben(
+        "#7f8896" if farben.dunkel() else "#64748b", farben.rgb(deakt_bg), 4.5
+    )
     return (
         "QPushButton { background-color: #2563eb; color: #ffffff; font-weight: bold;"
         " border: 1px solid #1d4ed8; border-radius: 5px; padding: 5px 12px; min-width: 0px; }"
         "QPushButton:hover { background-color: #1d4ed8; border-color: #1e40af; }"
         "QPushButton:pressed { background-color: #1e40af; }"
         f"QPushButton:disabled {{ background-color: {deakt_bg}; color: {deakt_fg};"
-        f" border-color: {deakt_bg}; }}"
+        f" font-weight: normal; border: 1px dashed {deakt_rand}; }}"
     )
 
 

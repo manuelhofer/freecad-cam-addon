@@ -211,7 +211,7 @@ def schritte(h):
     yield from h.warte_auf(lambda: not k.laeuft and k.ergebnis is not None, 30000)
     yield 300
     h.pruefe('href="werkzeug:1"' in k.hinweise.text(), f"kein Verweis: {k.hinweise.text()!r}")
-    h.pruefe("T1 öffnen …" in k.hinweise.text(), f"Verweistext: {k.hinweise.text()!r}")
+    h.pruefe("T1 öffnen\u00a0…" in k.hinweise.text(), f"Verweistext: {k.hinweise.text()!r}")
     k.hinweise.linkActivated.emit("werkzeug:1")
     yield from h.warte_auf(lambda: gui_werkzeuge.WerkzeugDialog.offen is not None)
     wv = gui_werkzeuge.WerkzeugDialog.offen

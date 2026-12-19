@@ -10,6 +10,7 @@ Die Daten stehen in werkzeuge.py und werkstoffe.py.
 
 import html
 import os
+import weakref
 
 import FreeCAD
 import FreeCADGui
@@ -1386,14 +1387,11 @@ class WerkzeugDialog(QtGui.QDialog):
         """Legt die Reihen `kennungen` der Werkzeugkiste in die eigene; gespeichert wird mit OK
         oder Übernehmen. Gibt den Bericht zurück (werkzeugkiste.Bericht); die Rückmeldung
         zeigt `kiste_bericht_zeigen`."""
-        from . import werkzeugkiste_datei as wd
-
         self._felder_uebernehmen()
         bericht = wk.hinzufuegen(self.bibliothek, kennungen)
         # hinzufuegen() liest alle Reihen der Kataloge (rund 0,5 GB): Ist die Werkzeugkiste zu,
-        # gleich wieder loslassen.
-        kiste = getattr(self, "kiste", None)
-        QtCore.QTimer.singleShot(0, kiste._freigeben if kiste is not None else wd.freigeben)
+        # wieder loslassen – später, im Leerlauf und in kleinen Schritten.
+        kataloge_spaeter_freigeben()
         self._liste_aufbauen(auswahl=bericht.neu[0] if bericht.neu else self.werkzeug)
         QtCore.QTimer.singleShot(0, lambda: self.kiste_bericht_zeigen(bericht))
         return bericht
@@ -1539,6 +1537,94 @@ def vorlage_datei_waehlen(eltern, ordner):
 
 
 KISTE_NACHSEHEN_MS = 200  # Werkzeugkiste: so oft sehen, ob der Nebenrechner sie vorbereitet hat
+# Die Reihen der Kataloge erst so lange nach dem Schließen der Werkzeugkiste freigeben – und dann
+# in Schritten von wenigen Millisekunden mit Pausen dazwischen: In einem Zug gleich nach dem
+# Schließen stand das Fenster 0,1 bis 0,6 s (P-2026-12-19-31, „nicht geprüft“).
+KISTE_FREIGEBEN_MS = 4000
+KISTE_FREIGEBEN_TAKT_MS = 12
+
+
+class _KatalogFreigabe:
+    """Der Stand von kataloge_spaeter_freigeben: die Uhr, der laufende Generator
+    (werkzeugkiste_datei.freigeben_schritte) und was die letzte Freigabe gekostet hat."""
+
+    uhr = None
+    schritte = None
+    nochmal = False  # während sie lief, kam ein neuer Aufruf: danach noch einmal
+    laeuft = {}  # die Freigabe, die gerade läuft
+    letzte = {}  # {"schritte": n, "laengster_ms": …, "summe_ms": …, je Art "…_ms": der längste}
+
+
+def kataloge_spaeter_freigeben(nach_ms=None):
+    """Die Reihen der Kataloge (rund 0,5 GB, mit dem Vergleich das Doppelte) aus dem Speicher
+    nehmen, ohne dass man es merkt: `nach_ms` (Vorgabe KISTE_FREIGEBEN_MS) nach dem letzten Aufruf,
+    nur wenn dann keine Werkzeugkiste offen steht, und in Schritten von wenigen Millisekunden
+    (werkzeugkiste_datei.freigeben_schritte) im Takt KISTE_FREIGEBEN_TAKT_MS. Jeder Aufruf stellt
+    die Uhr neu – wer die Werkzeugkiste gleich wieder öffnet, findet die Reihen noch vor."""
+    stand = _KatalogFreigabe
+    if stand.uhr is None:
+        stand.uhr = QtCore.QTimer(QtGui.QApplication.instance())
+        stand.uhr.setSingleShot(True)
+        stand.uhr.timeout.connect(_kataloge_freigeben_weiter)
+    if stand.schritte is None:
+        stand.uhr.start(KISTE_FREIGEBEN_MS if nach_ms is None else nach_ms)
+    else:  # läuft gerade: Was inzwischen neu geladen wurde, kommt danach dran
+        stand.nochmal = True
+
+
+def _kiste_offen():
+    """Steht eine Werkzeugkiste offen? Die geschlossenen lassen dabei ihre Reihen los."""
+    offen = False
+    for kiste in list(KisteDialog._alle):
+        try:
+            if kiste.isVisible():
+                offen = True
+        except RuntimeError:  # das Fenster gibt es nicht mehr (mit der Werkzeugverwaltung zu)
+            KisteDialog._alle.discard(kiste)
+    if offen:
+        return True
+    for kiste in list(KisteDialog._alle):
+        try:
+            kiste._loslassen()
+        except RuntimeError:
+            KisteDialog._alle.discard(kiste)
+    return False
+
+
+def _kataloge_freigeben_weiter():
+    import time
+
+    from . import werkzeugkiste_datei as wd
+
+    stand = _KatalogFreigabe
+    beginn = time.perf_counter()
+    art = "fenster"
+    try:
+        if stand.schritte is None:
+            if _kiste_offen():
+                return  # steht wieder offen: beim nächsten Schließen
+            stand.schritte = wd.freigeben_schritte(immer=True)
+            stand.laeuft = {"schritte": 0, "laengster_ms": 0.0, "summe_ms": 0.0}
+        else:
+            art = next(stand.schritte)
+    except StopIteration:
+        stand.schritte = None
+        stand.letzte = stand.laeuft
+        if stand.nochmal:
+            stand.nochmal = False
+            stand.uhr.start(KISTE_FREIGEBEN_MS)
+        return
+    except Exception as fehler:  # noqa: BLE001 – dann bleibt der Speicher belegt, mehr nicht
+        stand.schritte = None
+        FreeCAD.Console.PrintLog(f"CAM-Addon: Kataloge nicht freigegeben: {fehler}\n")
+        return
+    dauer = (time.perf_counter() - beginn) * 1000
+    lauf = stand.laeuft
+    lauf["schritte"] += 1
+    lauf["summe_ms"] += dauer
+    lauf["laengster_ms"] = max(lauf["laengster_ms"], dauer)
+    lauf[art + "_ms"] = max(lauf.get(art + "_ms", 0.0), dauer)
+    stand.uhr.start(KISTE_FREIGEBEN_TAKT_MS)
 
 
 class KisteDialog(QtGui.QDialog):
@@ -1547,6 +1633,8 @@ class KisteDialog(QtGui.QDialog):
     2026-10-03: „diese Einteilung … und EINZELNE Bohrer aufnehmen, nicht gleich alle“). Alle
     angehakt; der Tooltip einer Reihe sagt, woher Maße, Nummern und Werte kommen. Am Anfang ist
     nichts angehakt (Manuel, 2026-10-12: „dass man nicht immer aus Versehen alle hinzufügt“)."""
+
+    _alle = weakref.WeakSet()  # alle Fenster dieser Art (kataloge_spaeter_freigeben)
 
     def __init__(self, eltern=None):
         super().__init__(eltern)
@@ -1600,9 +1688,11 @@ class KisteDialog(QtGui.QDialog):
         self._nach_kennung = {}  # Kennung → Reihe
         self.bericht = None  # die letzte Prüfung von „Aus Datei einlesen …“ (für die Szenarien)
         self.auswahl_info = QtGui.QLabel()
-        # Ist das Fenster zu, die Reihen wieder loslassen – erst im nächsten Umlauf: „Hinzufügen“
-        # (accepted) holt sich vorher noch die angehakten.
-        self.finished.connect(lambda *_a: QtCore.QTimer.singleShot(0, self._freigeben))
+        # Ist das Fenster zu, die Reihen wieder loslassen – ein paar Sekunden später, im Leerlauf
+        # und in kleinen Schritten (kataloge_spaeter_freigeben): „Hinzufügen“ (accepted) holt sich
+        # vorher noch die angehakten, und wer gleich wieder öffnet, wartet nicht aufs Laden.
+        KisteDialog._alle.add(self)
+        self.finished.connect(lambda *_a: kataloge_spaeter_freigeben())
         self.fuellen()
         aufbau.addWidget(self.baum, 1)
         unten = QtGui.QHBoxLayout()
@@ -1710,21 +1800,18 @@ class KisteDialog(QtGui.QDialog):
         if n:
             self.auswahl_info.setText(tr("kt.gewaehlt", n=n))
             if neuer_look():
-                akzent = "#60a5fa" if farben.dunkel() else "#2563eb"
-                self.auswahl_info.setStyleSheet(f"color: {akzent}; font-weight: bold;")
+                self.auswahl_info.setStyleSheet(f"color: {farben.BLAU}; font-weight: bold;")
             else:
                 self.auswahl_info.setStyleSheet("font-weight: bold;")
         else:
             self.auswahl_info.setText(tr("kt.nichts_gewaehlt"))
             self.auswahl_info.setStyleSheet(f"color: {farben.GRAU};")
 
-    def _freigeben(self):
-        """Nach dem Schließen: die Reihen der Kataloge aus dem Speicher (320 000 Größen, rund
-        0,5 GB – das Fenster hielt sie über `_nach_kennung` und werkzeugkiste_datei für den Rest
-        der Sitzung, gemessen 2026-12-19: 1,6 GB). Beim nächsten Öffnen kommen sie wieder aus dem
-        Zwischenspeicher. Steht es (wieder) offen, bleibt alles."""
-        from . import werkzeugkiste_datei as wd
-
+    def _loslassen(self):
+        """Das Fenster ist zu: was es von den Reihen der Kataloge hält (320 000 Größen, rund
+        0,5 GB – über `_nach_kennung` für den Rest der Sitzung, gemessen 2026-12-19: 1,6 GB).
+        Beim nächsten Öffnen kommen sie wieder aus dem Zwischenspeicher. Steht es (wieder) offen,
+        bleibt alles. Den Rest (werkzeugkiste_datei) gibt kataloge_spaeter_freigeben frei."""
         if self.isVisible():
             return
         self._nach_kennung = {}
@@ -1732,6 +1819,15 @@ class KisteDialog(QtGui.QDialog):
         # Zeilen zwischen den freigegebenen Reihen, und der Speicher geht nicht ans System zurück.
         self._reihen = []
         self.baum.clear()
+
+    def _freigeben(self):
+        """Sofort und in einem Zug loslassen und freigeben (0,1 bis 0,6 s Halt) – das Fenster
+        selbst nimmt kataloge_spaeter_freigeben."""
+        from . import werkzeugkiste_datei as wd
+
+        if self.isVisible():
+            return
+        self._loslassen()
         wd.freigeben(immer=True)  # die Reihen hielt bis eben auch dieses Fenster
 
     def _nachsehen(self):

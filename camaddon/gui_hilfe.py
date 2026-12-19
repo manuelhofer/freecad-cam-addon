@@ -173,10 +173,11 @@ class HilfeFenster(QtGui.QDialog):
         self.setWindowIcon(QtGui.QIcon(symbol("so_gehts.svg")))
         self.resize(*FENSTER_GROESSE)
         dunkel = farben.dunkel()
-        hintergrund = "#23272e" if dunkel else "#ffffff"
-        textfarbe = "#e2e8f0" if dunkel else "#1e293b"
-        rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
+        hintergrund, textfarbe, rand = farben.lesefeld()
+        # Verweise auf dem eigenen Grund des Feldes (auf Weiß stand #2563eb mit 5,2 : 1).
         link = "#60a5fa" if dunkel else "#2563eb"
+        if neuer_look():
+            link = farben.abheben(link, farben.rgb(hintergrund))
         code_bg = "#2f3540" if dunkel else "#f1f5f9"
 
         self.browser = QtGui.QTextBrowser()

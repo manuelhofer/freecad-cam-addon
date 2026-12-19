@@ -37,10 +37,7 @@ class Fenster(QtGui.QDialog):
         self.zeilen = []
         self.laeuft = False
         self._zu = False
-        dunkel = farben.dunkel()
-        hintergrund = "#23272e" if dunkel else "#ffffff"
-        textfarbe = "#e2e8f0" if dunkel else "#1e293b"
-        rand = "rgba(255, 255, 255, 34)" if dunkel else "rgba(0, 0, 0, 28)"
+        hintergrund, textfarbe, rand = farben.lesefeld()
         self.text = QtGui.QPlainTextEdit()
         self.text.setReadOnly(True)
         self.text.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
