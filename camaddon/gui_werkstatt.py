@@ -366,6 +366,24 @@ def befunde(bibliothek, maschinen):
     return ergebnis
 
 
+def _spannmittel_zaehlen(pfad=None):
+    """Wie viele Spannmittel die Datei trägt – nur gelesen, nichts beiseitegelegt; None, wenn
+    sie nicht lesbar ist."""
+    import json
+    import os
+
+    from . import spannmittel as sm
+
+    pfad = pfad or sm.datei_pfad()
+    if not os.path.exists(pfad):
+        return 0
+    try:
+        with open(pfad, encoding="utf-8") as datei:
+            return len(json.load(datei)["spannmittel"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 class WerkstattDialog(QtGui.QDialog):
     """Das Fenster „Werkstatt“: links die Bereiche, rechts die Seite des gewählten, unten
     „Anwenden“, „OK“ und „Abbrechen“ für alles zusammen."""
@@ -589,6 +607,14 @@ class WerkstattDialog(QtGui.QDialog):
             )
         if "spannmittel" in self._seiten:
             zahl["spannmittel"] = len(self._seiten["spannmittel"].sammlung.spannmittel)
+        else:
+            # Auch vor dem ersten Besuch der Seite eine Zahl, wie bei den Nachbarn – einmal aus
+            # der Datei gelesen (ohne Datei: 0). Ist sie nicht lesbar, bleibt der Eintrag ohne
+            # Zahl; die Seite selbst meldet das beim Öffnen.
+            if not hasattr(self, "_spannmittel_zahl"):
+                self._spannmittel_zahl = _spannmittel_zaehlen(self._pfad_spannmittel)
+            if self._spannmittel_zahl is not None:
+                zahl["spannmittel"] = self._spannmittel_zahl
         if "maschinen" in self._seiten:
             zahl["maschinen"] = len(self._seiten["maschinen"].eintraege)
         for zeile, (schluessel, titel, _bild, _satz) in enumerate(BEREICHE):

@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-16 Werkstatt: „Spannmittel (n)“ steht von Anfang an in der Liste (0.457.8)
+
+- Anlass: Bilddurchsicht – „Spannmittel“ hatte links erst nach dem ersten Besuch der Seite eine Zahl, die Nachbarn sofort.
+- Geändert: `camaddon/gui_werkstatt.py` – `_spannmittel_zaehlen()` liest die Zahl einmal aus der Datei (nur lesen; ohne Datei 0, unlesbar: keine Zahl).
+- Akzeptanz: Beim Öffnen der Werkstatt steht „Spannmittel (0)“ bzw. die Zahl der gespeicherten.
+- Geprüft: `szenario_werkstatt` grün, Bild `1_werkstatt_werkzeuge.png` angesehen. In 26.3 nicht geprüft.
+
 ## P-2026-12-19-15 Auswahl-Rückfragen: OK / Abbrechen in der Sprache des Addons (0.457.7)
 
 - Anlass: Rest aus P-2026-12-19-13 – sechs `QInputDialog.getItem` („Von welchem Job …?“, „Welche Maschine?“ …) zeigten OK/Cancel in FreeCADs Sprache.
