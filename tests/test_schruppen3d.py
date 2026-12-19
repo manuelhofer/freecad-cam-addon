@@ -707,14 +707,34 @@ else:
     pruefe(False, "Entlang an der Kuppel: kein Satz")
 
 
-def abtrag_seiten(teil_, bahn_, rohteil_, oben_, form=form):
+def stand_start(stand):
+    """`start(q)` für ps.messen und abtrag_seiten: der Quader beginnt mit dem Materialstand."""
+
+    def start(q):
+        if q.h.shape == stand.quader.h.shape:
+            q.h[:] = np.minimum(q.h, stand.quader.h)
+        else:
+            q.h[:] = np.minimum(q.h, stand.hoehen_an(q.x, q.y, naechste=True))
+
+    return start
+
+
+def abtrag_seiten(teil_, bahn_, rohteil_, oben_, form=form, start=None):
     """(Rest über dem Teil in mm³, Anteil des Schnittwegs im Gleichlauf) – im Quader, Raster
     0,25: je Stück Vorschub (höchstens 1 mm), ob der Abtrag rechts der Fahrt liegt (M3:
     Gleichlauf; über 80 % rechts zählt). Danach steht in `abtrag_seiten.neben`, was neben dem
-    Teil (von oben gesehen) noch über seiner Unterkante steht (mm³)."""
+    Teil (von oben gesehen) noch über seiner Unterkante steht (mm³), in `abtrag_seiten.tiefe`
+    die größte Tiefe im Eingriff (das Höchste, das ein Stück Vorschub trifft, über der Spitze –
+    auch neben der Schneide: Schaft), in `abtrag_seiten.mitte` das Dickste, das unter der
+    inneren Hälfte der Stirn wegkam (mm; 0: nur der Randstreifen schneidet), und in
+    `abtrag_seiten.stich` das Dickste, das ein senkrechter Stich traf (mm). `start(q)` formt
+    das Rohteil vorher (stand_start)."""
     q = rm.Quader(*rohteil_, teil_.BoundBox.ZMin - 1.0, oben_, 0.25)
+    if start is not None:
+        start(q)
     xs, ys = np.meshgrid(q.x, q.y, indexing="ij")
     gleich = schnitt = 0.0
+    abtrag_seiten.tiefe = abtrag_seiten.mitte = abtrag_seiten.stich = 0.0
     for von, nach in zip(bahn_.punkte, bahn_.punkte[1:], strict=False):
         for a, b in ps._stuecke(von, nach):
             lang = math.dist(a, b)
@@ -727,9 +747,18 @@ def abtrag_seiten(teil_, bahn_, rohteil_, oben_, form=form):
                 q.fahre_stuecke([p], [e], form)
                 weg = davor - q.h[aus]
                 quer = math.hypot(e[0] - p[0], e[1] - p[1])
+                if not nach.eilgang and (weg > 1e-6).any():
+                    hoch = float(davor[weg > 1e-6].max()) - min(p[2], e[2])
+                    abtrag_seiten.tiefe = max(abtrag_seiten.tiefe, hoch)
+                    if quer < 1e-6:
+                        abtrag_seiten.stich = max(abtrag_seiten.stich, float(weg.max()))
                 if nach.eilgang or float(weg.sum()) <= 1e-9 or quer < 1e-6:
                     continue
-                links = (e[0] - p[0]) * (ys[aus] - p[1]) - (e[1] - p[1]) * (xs[aus] - p[0]) > 0
+                kreuz = (e[0] - p[0]) * (ys[aus] - p[1]) - (e[1] - p[1]) * (xs[aus] - p[0])
+                innen = np.abs(kreuz) < 0.5 * form.radius * quer
+                if innen.any():
+                    abtrag_seiten.mitte = max(abtrag_seiten.mitte, float(weg[innen].max()))
+                links = kreuz > 0
                 schnitt += lang / teile
                 if float(weg[~links].sum()) > 0.8 * float(weg.sum()):
                     gleich += lang / teile
@@ -993,6 +1022,182 @@ if os.path.isfile(datei_schraege):
     print(ascii(f"Automatik nach einem Raeumen (Stand nicht eben): {b_u2.variante}"))
     pruefe(b_u2.variante != r3.ENTLANG, f"Stand nicht eben: {b_u2.variante}")
 
+    # --- Unebener Materialstand (2026-12-19): auf Wahl rechnet „Entlang“ mit dem echten Stand ----
+    # Die Automatik bleibt dort beim Bisherigen (oben): „Entlang“ ließe mehr stehen als das
+    # Räumen, das sie nach einer Operation davor nimmt (gemessen 2351 gegen 1926 mm³).
+    # (a) Die vorderen 40 % in X sind schon entlang geschruppt: Zeilenstücke ohne Material fallen
+    # weg (1,46 statt 1,59 min), es bleibt nicht mehr stehen, kein Stich ins Material.
+    q_3 = rm.Quader(*rt_e, bb_s.ZMin - 1.0, ob_e, mst.SCHRITT)
+    voll_3 = q_3.h.copy()
+    for von_3, nach_3 in zip(b_e.punkte, b_e.punkte[1:], strict=False):
+        stuecke_3 = ps._stuecke(von_3, nach_3)
+        q_3.fahre_stuecke([t[0] for t in stuecke_3], [t[1] for t in stuecke_3], form)
+    n_3 = int(len(q_3.x) * 0.4)
+    q_3.h[n_3:, :] = voll_3[n_3:, :]
+    stand_3 = mst.Materialstand(q_3, voll_3, ["3D-Schruppen T1"], [q_3.h < voll_3 - 1e-9])
+    b_3 = r3.planen(teil_s, fl_s, w_e, stand=stand_3, von_unten=True)
+    k_3 = ps.messen(
+        [ps.Bahnlauf(b_3.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 25.0,
+        start=stand_start(stand_3),
+    )  # fmt: skip
+    rest_3, _g = abtrag_seiten(teil_s, b_3, rt_e, ob_e, start=stand_start(stand_3))
+    print(
+        ascii(
+            f"entlang, vordere 40 % schon geschruppt: {b_3.zeit:.2f} min (volles Rohteil "
+            f"{b_e.zeit:.2f}), {b_3.laeufe} Laeufe, Rest {rest_3:.0f} mm3 (volles Rohteil "
+            f"{rest_e:.0f}), Luft {k_3.luftweg:.0f} von {k_3.vorschubweg:.0f} mm - {ps.zeile(k_3)}"
+        )
+    )
+    pruefe(b_3.variante == r3.ENTLANG, f"Stand 40 %: {b_3.variante}")
+    pruefe(b_3.zeit < b_e.zeit - 0.05, f"Stand 40 %: {b_3.zeit:.2f} min, voll {b_e.zeit:.2f}")
+    pruefe(rest_3 <= rest_e * 1.01, f"Stand 40 %: Rest {rest_3:.0f} mm3, voll {rest_e:.0f}")
+    pruefe(k_3.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"Stand 40 %: {k_3.einschnitt:.3f}")
+    pruefe(k_3.eilgang_abtrag <= 1e-9, f"Stand 40 %: im Eilgang {k_3.eilgang_abtrag:.1f} mm3")
+    pruefe(k_3.eintauchungen == 0, f"Stand 40 %: {k_3.eintauchungen}-mal senkrecht ins Material")
+    pruefe(abtrag_seiten.mitte <= 0.05, f"Stand 40 %: unter der Stirn {abtrag_seiten.mitte:.2f}")
+    # (b) Rohteil 30 mm höher, davor bis auf 2 mm (eine Hälfte 1 mm) abgenommen: Die Tiefe kommt
+    # aus dem Stand – ein Durchgang statt zwei Lagen durchs volle Rohteil (1,68 statt 3,51 min).
+    w_5 = dataclasses.replace(w_e, oben=ob_e + 30.0, sicher=ob_e + 35.0)
+    q_5 = rm.Quader(*rt_e, bb_s.ZMin - 1.0, ob_e + 30.0, mst.SCHRITT)
+    voll_5 = q_5.h.copy()
+    q_5.h[:] = ob_e + 2.0
+    q_5.h[: len(q_5.x) // 2, :] = ob_e + 1.0
+    stand_5 = mst.Materialstand(q_5, voll_5, ["Räumen T1"], [q_5.h < voll_5 - 1e-9])
+    b_5 = r3.planen(teil_s, fl_s, w_5, stand=stand_5, von_unten=True)
+    k_5 = ps.messen(
+        [ps.Bahnlauf(b_5.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e + 30.0, form, 1.5, 25.0,
+        start=stand_start(stand_5),
+    )  # fmt: skip
+    _rest_5, _g = abtrag_seiten(teil_s, b_5, rt_e, ob_e + 30.0, start=stand_start(stand_5))
+    print(
+        ascii(
+            f"entlang, Rohteil +30, Stand 2 mm ueber dem Teil: {b_5.zeit:.2f} min, {b_5.lagen} "
+            f"Lage(n), Tiefe im Eingriff {abtrag_seiten.tiefe:.2f} - {ps.zeile(k_5)}"
+        )
+    )
+    pruefe(b_5.lagen == 1, f"Stand 2 mm: {b_5.lagen} Lagen statt einem Durchgang")
+    pruefe(b_5.zeit < 2.0, f"Stand 2 mm: {b_5.zeit:.2f} min")
+    pruefe(abtrag_seiten.tiefe <= 25.0 + 0.05, f"Stand 2 mm: Tiefe {abtrag_seiten.tiefe:.2f}")
+    pruefe(k_5.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"Stand 2 mm: {k_5.einschnitt:.3f}")
+    pruefe(k_5.eilgang_abtrag <= 1e-9, f"Stand 2 mm: im Eilgang {k_5.eilgang_abtrag:.1f} mm3")
+    pruefe(k_5.eintauchungen == 0, f"Stand 2 mm: {k_5.eintauchungen}-mal senkrecht")
+
+    # --- Material höher als die Schneide (2026-12-19) --------------------------------------------
+    # Rohteil 30 mm höher (46 mm über der tiefsten Zeile, Schneide 26, ap 25) und bündig mit
+    # einer Schneide von 10: in Lagen, keine tiefer als min(ap, Schneide) – auch nichts neben der
+    # Schneide (Schaft: `tiefe` zählt alles, was der Zylinder über der Spitze trifft); die Stiche
+    # zu Beginn einer Lage treffen höchstens Krümel (LAGE_SCHNEIDET: 0,01 mm).
+    for titel_h, w_h, ob_h, stufe_h in (
+        ("Rohteil +30", dataclasses.replace(w_e, oben=ob_e + 30.0, sicher=ob_e + 35.0),
+         ob_e + 30.0, 25.0),
+        ("Schneide 10", dataclasses.replace(w_e, schneidenlaenge=10.0), ob_e, 10.0),
+    ):  # fmt: skip
+        b_h = r3.planen(teil_s, fl_s, w_h, von_unten=True)
+        k_h = ps.messen(
+            [ps.Bahnlauf(b_h.punkte, 902.0, 270.0)], teil_s, rt_e, ob_h, form, 1.5, stufe_h
+        )
+        rest_h, gleich_h = abtrag_seiten(teil_s, b_h, rt_e, ob_h)
+        print(
+            ascii(
+                f"entlang, {titel_h}: {b_h.zeit:.2f} min, {b_h.lagen} Lagen, Tiefe im Eingriff "
+                f"{abtrag_seiten.tiefe:.2f} (erlaubt {stufe_h:.0f}), Stich {abtrag_seiten.stich:.3f}, "
+                f"Rest {rest_h:.0f} mm3, Gleichlauf {gleich_h * 100:.0f} % - {ps.zeile(k_h)}"
+            )
+        )
+        pruefe(b_h.lagen >= 2, f"{titel_h}: {b_h.lagen} Lagen")
+        pruefe(
+            abtrag_seiten.tiefe <= stufe_h + 0.05,
+            f"{titel_h}: {abtrag_seiten.tiefe:.2f} mm tief im Eingriff, erlaubt {stufe_h:.0f}",
+        )
+        pruefe(
+            abtrag_seiten.stich <= 0.05, f"{titel_h}: Stich ins Material {abtrag_seiten.stich:.3f}"
+        )
+        pruefe(abtrag_seiten.mitte <= 0.05, f"{titel_h}: unter der Stirn {abtrag_seiten.mitte:.2f}")
+        pruefe(
+            k_h.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"{titel_h}: Einschnitt {k_h.einschnitt:.3f}"
+        )
+        pruefe(k_h.eilgang_abtrag <= 1e-9, f"{titel_h}: im Eilgang {k_h.eilgang_abtrag:.1f} mm3")
+        pruefe(k_h.voll <= 1e-6, f"{titel_h}: Vollnut {k_h.voll:.1f} mm")
+        pruefe(rest_h <= rest_e * 1.01, f"{titel_h}: Rest {rest_h:.0f} mm3, buendig {rest_e:.0f}")
+        pruefe(gleich_h >= 0.9, f"{titel_h}: nur {gleich_h * 100:.0f} % Gleichlauf")
+
+# --- Kehlen und Schrägen an einer Wand (2026-12-19): echte Formen, 60 lang, Rohteil bündig ---------
+# „Entlang“ fährt vom freien Rand nach innen; liegt eine Zeile tiefer als die davor, schnitte der
+# Fräser mit dem ganzen Durchmesser (gemessen an der Kehle zwischen zwei Firsten, vor der Sperre:
+# 186 mm Weg mit bis 1,04 mm unter der ganzen Stirn, die Automatik nahm es). Darum: ablehnen mit
+# einem Satz, der „Räumen“ nennt – oder eine Bahn, die nur mit dem Randstreifen schneidet.
+
+
+def prisma(yz):
+    """Ein Körper mit dem Querschnitt `yz` ([(y, z)]), 60 mm längs X."""
+    draht = Part.makePolygon([V(0, y, z) for y, z in [*yz, yz[0]]])
+    return Part.Face(draht).extrude(V(60, 0, 0))
+
+
+for titel_k, yz_k, oben_k, satz_k in (
+    # V über die ganze Breite: Die erste Zeile, die schneidet, liegt mitten im Rohteil.
+    ("V-Nut", [(-20, 0), (20, 0), (20, 30), (0, 10), (-20, 30)], 30.0, "mitten im Rohteil"),
+    # V-Nut mit Land beidseits.
+    ("V-Nut mit Land", [(-20, 0), (20, 0), (20, 30), (12, 30), (0, 18), (-12, 30), (-20, 30)], 30.0,
+     "mitten im Rohteil"),
+    # Eine Schräge, die vom freien Rand (y −20) zur Wand (y 10, bis z 30) hin abfällt.
+    ("Schraege faellt zur Wand", [(-20, 0), (20, 0), (20, 30), (10, 30), (10, 15), (-20, 25)],
+     30.0, "Entlang"),
+    # Dieselbe, zur Wand hin steigend.
+    ("Schraege steigt zur Wand", [(-20, 0), (20, 0), (20, 30), (10, 30), (10, 25), (-20, 15)],
+     30.0, None),
+    # Zwei Firste, dazwischen eine Kehle: Die Zeilen beginnen frei, hinter dem First ginge es hinab.
+    ("Kehle zwischen zwei Firsten",
+     [(-20, 0), (20, 0), (20, 15), (10, 25), (0, 18), (-10, 25), (-20, 15)], 25.0,
+     "ganzen Durchmesser"),
+    # Ein Dach mit dem First neben der Mitte: geht – geteilt wird am First.
+    ("Dach, First neben der Mitte", [(-20, 0), (20, 0), (20, 18), (8, 26), (-20, 12)], 26.0, ""),
+):  # fmt: skip
+    teil_k = prisma(yz_k)
+    fl_k = [f"Face{i + 1}" for i in range(len(teil_k.Faces))]
+    rt_k = (0.0, 60.0, -20.0, 20.0)
+    w_k = werte(oben_k, rohteil=rt_k, variante=r3.ENTLANG)
+    bahnen_k = []
+    try:
+        bahnen_k.append(("auf Wahl", r3.planen(teil_k, fl_k, w_k)))
+    except ValueError as grund:
+        print(ascii(f"{titel_k}, Entlang auf Wahl: {grund}"))
+        pruefe(satz_k != "", f"{titel_k}: abgelehnt ({grund})")
+        pruefe("Räumen" in str(grund), f"{titel_k}: der Satz nennt keinen anderen Weg: {grund}")
+        pruefe(not satz_k or satz_k in str(grund), f"{titel_k}: anderer Satz: {grund}")
+    else:
+        pruefe(not satz_k, f"{titel_k}: nicht abgelehnt")
+    b_ka = r3.planen(teil_k, fl_k, dataclasses.replace(w_k, variante=""))
+    print(ascii(f"{titel_k}, Automatik: {b_ka.variante} {b_ka.zeit:.2f} min"))
+    if b_ka.variante == r3.ENTLANG:
+        bahnen_k.append(("Automatik", b_ka))
+    pruefe(satz_k is None or bool(satz_k) == (b_ka.variante != r3.ENTLANG),
+           f"{titel_k}: Automatik {b_ka.variante}")  # fmt: skip
+    for wie_k, b_k in bahnen_k:
+        k_k = ps.messen(
+            [ps.Bahnlauf(b_k.punkte, VF, EINTAUCHEN)], teil_k, rt_k, oben_k, form, 1.5, 25.0
+        )
+        _rest_k, gleich_k = abtrag_seiten(teil_k, b_k, rt_k, oben_k)
+        print(
+            ascii(
+                f"{titel_k}, Entlang {wie_k}: {b_k.zeit:.2f} min, {b_k.ringe} Zeilen, unter der "
+                f"Stirnmitte {abtrag_seiten.mitte:.2f} mm, Tiefe {abtrag_seiten.tiefe:.2f}, "
+                f"Gleichlauf {gleich_k * 100:.0f} % - {ps.zeile(k_k)}"
+            )
+        )
+        pruefe(
+            k_k.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"{titel_k} {wie_k}: {k_k.einschnitt:.3f}"
+        )
+        pruefe(k_k.eilgang_abtrag <= 1e-9, f"{titel_k} {wie_k}: Eilgang {k_k.eilgang_abtrag:.1f}")
+        pruefe(k_k.eintauchungen == 0, f"{titel_k} {wie_k}: {k_k.eintauchungen}-mal senkrecht")
+        pruefe(k_k.voll <= 1e-6, f"{titel_k} {wie_k}: Vollnut {k_k.voll:.1f} mm")
+        pruefe(abtrag_seiten.mitte <= 0.05,
+               f"{titel_k} {wie_k}: {abtrag_seiten.mitte:.2f} mm unter der ganzen Stirn")  # fmt: skip
+        pruefe(
+            abtrag_seiten.tiefe <= 25.0 + 0.05, f"{titel_k} {wie_k}: {abtrag_seiten.tiefe:.2f} tief"
+        )
+        pruefe(gleich_k >= 0.9, f"{titel_k} {wie_k}: nur {gleich_k * 100:.0f} % Gleichlauf")
+
 # Eine abwärts laufende Zeile darf nie mit der Mitte der Stirn ins Volle drücken (sb.ZuSteil):
 # nachgestellt ohne Teil – Zeilen längs x vom freien Rand (y −7,5) nach innen, jede 2 mm tiefer als
 # die davor (ein Absatz zum freien Rand hin, die halbe Kehle), 5,7° geneigt. Im Gleichlauf laufen
@@ -1018,10 +1223,24 @@ except sb.ZuSteil:
     pass
 else:
     pruefe(False, "Absatz zum Rand, 5,7 Grad hinab, Eintauchwinkel 3: nicht abgelehnt")
+# Derselbe Absatz bergauf oder mit größerem Eintauchwinkel: nicht zu steil – aber jede Zeile liegt
+# 2 mm tiefer als die davor, der Fräser schnitte mit dem ganzen Durchmesser (sb.Vollschnitt).
 for titel_z, argumente_z in (
     ("derselbe Absatz bergauf", (2.0, -0.1, 3.0)),
     ("derselbe Absatz, Eintauchwinkel 10", (2.0, 0.1, 10.0)),
+):
+    try:
+        zeilen_vom_rand(*argumente_z)
+    except sb.Vollschnitt:
+        pass
+    except sb.ImVollen as grund:
+        pruefe(False, f"{titel_z}: {type(grund).__name__} statt Vollschnitt")
+    else:
+        pruefe(False, f"{titel_z}: nicht abgelehnt (ganzer Durchmesser, 2 mm tief)")
+for titel_z, argumente_z in (
     ("ein Dach (jede Zeile höher), hinab", (-2.0, 0.1, 3.0)),
+    ("ein Dach, bergauf", (-2.0, -0.1, 3.0)),
+    ("eben (jede Zeile gleich hoch), hinab", (0.0, 0.1, 3.0)),
 ):
     try:
         folge_z = zeilen_vom_rand(*argumente_z)

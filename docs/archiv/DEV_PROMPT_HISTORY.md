@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-37 „Entlang“: echter Materialstand auf Wahl, Kehle zwischen zwei Firsten gesperrt, Tests für hohes Material (0.462.3)
+
+- Fund an echten Formen: Eine Kehle zwischen zwei Firsten (M-Profil) bekam eine „Entlang“-Bahn, und die Automatik nahm sie – auf 186 mm Weg bis 1,04 mm Material unter der ganzen Stirn, Eingriff laut Prüfstand 6,5 ae (Einschnitt 0). Neu `schlichten3d_bahn.Vollschnitt`: Steht unter der schon gefahrenen Seite der Stirn mehr als 0,05 mm (`VOLL_TIEFE`), lehnt „Entlang“ ab (`r3.fehler.entlang_kehle`); die Automatik nimmt dort Räumen. V-Nut und Schräge an einer Wand wurden schon vorher abgelehnt.
+- `_vom_rand` teilt die Zeilen am First statt in der Mitte (ein Dach mit First neben der Mitte würde sonst fälschlich abgelehnt); am symmetrischen Testteil dieselbe Bahn.
+- Unebener Materialstand (`Schlichtwerte.stand`, `schruppen3d_bahn._unebener_stand`, `_tiefe_im_stand`): Auf Wahl rechnet „Entlang“ mit dem echten Stand – Zeilen und Zeilenstücke ohne Material fallen weg, Lagen-Entscheidung und Sperren prüfen gegen den Stand; im Zweifel gilt Material. Gemessen: eine Flanke fertig 1,59 → 1,34 min; Rohteil +30 mm, davor bis 1–2 mm abgenommen 3,51 min in 2 Lagen → 1,68 min. Die Automatik nimmt „Entlang“ bei unebenem Stand weiter nicht (mehr Rest als Räumen) – Frage an Manuel in OFFENE_FRAGEN.md.
+- Material höher als die Schneide: war in Ordnung (2 Lagen, Tiefe im Eingriff höchstens ap bzw. Schneidenlänge); als Tests aufgenommen.
+- Bündiges Testteil unverändert: 1,59 min, Rest 2351 mm³.
+- Geprüft im Wochen-Build: test_schruppen3d, test_schlichten3d, test_goldene_bahnen (keine Bahn geändert), test_sprache, szenario_schruppen_entlang – grün. Nicht geprüft: Materialstand aus einem echten Job (alle Stände im Test gebaut), Stand längs Y, der neue Satz im Fenster, 26.3.
+
 ## P-2026-12-19-36 Maschine bearbeiten: Home/Wechsel-Felder zeigen ihren Platzhalter ganz; Einstellungsseite mit Abstand (0.462.2)
 
 - Anlass: Erst seit die dunklen Teilfenster-Bilder des Prüflaufs auf dem echten Grund gemalt werden (`szenario_lauf.teilbild`), waren sie beurteilbar. Fund: In „Maschine bearbeiten“ war der Platzhalter „leer: wie Home“ abgeschnitten, die Auswahl „Wechselpunkt zählt in“ gekürzt („MKS – Maschinenkoordinaten (wie der …“); auf der Einstellungsseite stießen „Sprache des Addons:“ und „Nebenrechner“ ans Feld.

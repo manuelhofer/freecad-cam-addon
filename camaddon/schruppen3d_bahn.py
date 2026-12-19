@@ -1777,6 +1777,42 @@ def _ebener_stand(stand):
     return hoch
 
 
+def _unebener_stand(stand, w):
+    """(Materialstand, sein höchstes Material) für „Entlang“, wenn der Stand nicht eben ist (davor
+    lief mehr als ein Planfräsen) und das ganze Rohteil `w.rohteil` überdeckt – sonst (None, None):
+    Dann gilt das volle Rohteil (sicher, aber mit Luft)."""
+    if stand is None or _ebener_stand(stand) is not None:
+        return None, None
+    q = stand.quader
+    da = np.isfinite(q.h)
+    x0, x1, y0, y1 = w.rohteil
+    rand = stand.schritt + GLEICH
+    if (
+        not da.any()
+        or float(q.x[0]) > x0 + rand
+        or float(q.x[-1]) < x1 - rand
+        or float(q.y[0]) > y0 + rand
+        or float(q.y[-1]) < y1 - rand
+    ):
+        return None, None
+    return stand, float(q.h[da].max())
+
+
+def _tiefe_im_stand(punkte, stand, radius, oben):
+    """So tief (mm) fährt die Bahn `punkte` höchstens ins Material, das laut Materialstand noch
+    steht: je Millimeter Vorschub das Höchste unter dem Fräser (bis `oben`) über der Spitze."""
+    tiefe = 0.0
+    for a, b in zip(punkte, punkte[1:], strict=False):
+        if b.eilgang:
+            continue
+        n = max(1, int(math.ceil(math.hypot(b.x - a.x, b.y - a.y))))
+        for i in range(n + 1):
+            t = i / n
+            hoch = stand.hoechste_bei(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), radius)
+            tiefe = max(tiefe, min(hoch, oben) - (a.z + t * (b.z - a.z)))
+    return tiefe
+
+
 def _entlang(form_teil, flaechen, w, toleranz, davor, stand=None):
     """Die Variante ENTLANG (Schruppbahn): gerade Zeilen längs der Richtung, in der alle Flächen
     `flaechen` durchlaufen (sb.laengsrichtung) – X/Y und Z zugleich, Zeile neben Zeile im Abstand
@@ -1788,14 +1824,21 @@ def _entlang(form_teil, flaechen, w, toleranz, davor, stand=None):
     sonst in Lagen je min(ap, Schneidenlänge), keine tiefer als ihre Lage (sb._in_lagen ohne
     Zwischenlage – Zustellungen parallel zur Fläche hielten ap an steilen Flanken nicht: gemessen
     11,6 mm bei Stufe 6). Mit `stand` (Materialstand), wenn er eben ist (davor nur plangefräst):
-    Das Rohteil beginnt auf dieser Höhe – keine Zeile und keine Lage durch die Luft darüber; ein
-    Stand, der nicht eben ist, zählt nicht (volles Rohteil: sicher, aber mit Luft). ValueError mit
-    einem Satz, wo das nicht sicher geht: keine gemeinsame Richtung längs X oder Y, im
-    Restschruppen, die Zeilen begännen im vollen Rohteil, oder eine führe steiler hinab als der
-    Eintauchwinkel und schnitte dabei mit der Mitte der Stirn (sb.ZuSteil)."""
+    Das Rohteil beginnt auf dieser Höhe – keine Zeile und keine Lage durch die Luft darüber. Ist
+    er uneben (_unebener_stand), beginnt es am höchsten Material, und die Zeilen rechnen mit ihm
+    (sb.Schlichtwerte.stand): Zeilen und Zeilenstücke ohne Material fallen weg, die Tiefe für
+    die Lagen kommt aus dem Stand (_tiefe_im_stand); ein Stand, der das Rohteil nicht überdeckt,
+    zählt nicht (volles Rohteil: sicher, aber mit Luft). ValueError mit einem Satz, wo das nicht
+    sicher geht: keine gemeinsame Richtung längs X oder Y, im Restschruppen, die Zeilen begännen
+    im vollen Rohteil, eine führe steiler hinab als der Eintauchwinkel und schnitte dabei mit der
+    Mitte der Stirn (sb.ZuSteil), oder eine läge tiefer als die davor – eine Kehle: der ganze
+    Durchmesser im Schnitt (sb.Vollschnitt)."""
     if davor is not None:
         raise ValueError(tr("r3.fehler.entlang_rest"))
     eben = _ebener_stand(stand)
+    uneben, hoechstes = _unebener_stand(stand, w)
+    if uneben is not None:
+        eben = hoechstes  # darüber steht nichts mehr
     if eben is not None and eben < w.oben - GLEICH:
         w = dataclasses.replace(w, oben=eben)
     laengs = sb.laengsrichtung(form_teil, list(flaechen))
@@ -1827,17 +1870,30 @@ def _entlang(form_teil, flaechen, w, toleranz, davor, stand=None):
         zeilenabstand=w.zeilenabstand,
         vom_rand=True,
         eintauchwinkel=w.eintauchwinkel if w.eintauchwinkel > 0 else vb.EINTAUCHWINKEL,
+        stand=uneben,
     )
 
     def rechnen(werte_):
         return sb.planen(form_teil, list(flaechen), werte_, toleranz)
 
     try:
-        fertig = rechnen(werte)
+        try:
+            fertig = rechnen(werte)
+        except ValueError as nichts:
+            from . import materialstand as mst  # erst hier: es bringt den Job mit
+
+            wer = uneben.wer(np.ones(uneben.quader.h.shape, dtype=bool)) if uneben else []
+            if not wer or not isinstance(nichts, mst.SchonWeg):
+                raise
+            raise mst.schon_weg(wer) from None  # alles schon weg: wie bei den anderen Varianten
         stufe = w.zustellung
         if w.schneidenlaenge > 0:
             stufe = min(stufe, w.schneidenlaenge)
-        if w.oben - fertig.z_min > stufe + 1e-6:
+        tiefe = w.oben - fertig.z_min
+        if uneben is not None:
+            # Die Tiefe aus dem echten Stand: Wo davor schon etwas weg ist, steht weniger an.
+            tiefe = min(tiefe, _tiefe_im_stand(fertig.punkte, uneben, float(w.form.radius), w.oben))
+        if tiefe > stufe + 1e-6:
             ganz = fertig
             fertig = sb.in_stufen(rechnen, werte, ganz, stufe, lagen=True, zwischenlage=False)
             if fertig is ganz:  # keine Lage fuhr: die volle Tiefe bleibt verboten
@@ -1847,6 +1903,8 @@ def _entlang(form_teil, flaechen, w, toleranz, davor, stand=None):
             punkte = sb._ohne_luft(fertig.punkte, w.oben, w.oben + w.sicherheit)
     except sb.ZuSteil:
         raise ValueError(tr("r3.fehler.entlang_hinab")) from None
+    except sb.Vollschnitt:
+        raise ValueError(tr("r3.fehler.entlang_kehle")) from None
     except sb.ImVollen:
         raise ValueError(tr("r3.fehler.entlang_frei")) from None
     punkte = _ohne_leere_stiche(punkte, w.oben)
@@ -1874,8 +1932,11 @@ def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt, 
     – kein Restschruppen, kein Teil aus einem STL, nicht „Nur über den gewählten Flächen“;
     – das Räumen hat gerechnet (`geraeumt`: seine Bahnen), und keine Operation davor hat über den
       Flächen schon etwas weggenommen – außer sie hat nur plangefräst (der Materialstand `stand`
-      ist eben, _ebener_stand: Dann beginnt „Entlang“ auf dieser Höhe; jeden anderen Stand kennt
-      es nicht und führe dort durch die Luft);
+      ist eben, _ebener_stand: Dann beginnt „Entlang“ auf dieser Höhe). Mit einem unebenen Stand
+      rechnet „Entlang“ auf Wahl, die Automatik bleibt aber beim Räumen: Das lässt dort weniger
+      stehen (gemessen 2026-12-19 am „testteil schräge“, vier Stände: Entlang 2312–2351 mm³ in
+      1,3–1,6 min, Räumen 1705–1926 mm³ in 3,6–3,9 min) – ob die Zeit das wert ist, entscheidet
+      Manuel;
     – rings um die Flächen steht laut Rohteil nichts, was „Entlang“ stehen ließe
       (ENTLANG_DRUMHERUM): Flächen daneben, ein Rohteil, das weiter reicht;
     – das Rohteil steht von oben gesehen nirgends mehr als ENTLANG_UEBERSTAND über den Kasten

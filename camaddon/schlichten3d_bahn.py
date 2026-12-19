@@ -198,11 +198,21 @@ class Schlichtwerte:
     # Mit `vom_rand`: So steil (Grad) darf eine Zeile hinabfahren, während sie breiter schneidet
     # als mit dem Randstreifen der Stirn – sonst gilt ZuSteil (_vom_rand). 0: keine Prüfung.
     eintauchwinkel: float = 0.0
+    # Mit `vom_rand`: der Materialstand davor (materialstand.Materialstand) – das Rohteil steht
+    # je Streifen nur so hoch, wie er zeigt (_stand_streifen): Zeilen und Zeilenstücke ohne
+    # Material fallen weg, ZuSteil und Vollschnitt gelten gegen ihn. None: das volle Rohteil.
+    stand: object = None
 
 
 class ImVollen(ValueError):
     """Schlichtwerte.vom_rand: Die Zeilen laufen nicht frei vom Rand des Rohteils her – die erste
     wäre eine Nut ins Volle, oder eine Zeile begänne mitten im Rohteil."""
+
+
+class Vollschnitt(ImVollen):
+    """Schlichtwerte.vom_rand: Eine Zeile läge tiefer als die Zeilen, die vor ihr fuhren (eine
+    Kehle, eine Schräge, die vom freien Rand her nach innen abfällt) – der Fräser schnitte dort
+    mit dem ganzen Durchmesser statt mit dem Streifen des Zeilenabstands."""
 
 
 class ZuSteil(ImVollen):
@@ -2069,6 +2079,8 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
         davor dort schon bis auf diese Höhe weggenommen hat? Sonst begänne er mitten im Rohteil."""
         if not streng:
             return True
+        if luft is not None and luft[k, max(i - 1, 0) : i + 2].any():
+            return True  # laut Materialstand steht dort nichts mehr (_vom_rand)
         return (
             math.isfinite(w.lage_davor) and float(z[k, i]) >= w.lage_davor - LAGE_SCHNEIDET - 1e-9
         )
@@ -2077,8 +2089,15 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
         if not frei(k, i):
             raise ImVollen()
 
+    luft = None  # (Zeilen, Stellen): Zeilenstücke, die laut Materialstand nichts mehr treffen
     if streng:
-        folge = _vom_rand(maske, z, schritt, laengs_x, w.gleichlauf, v_werte, u_werte, w, abstand)
+        roh = None
+        if w.stand is not None:
+            roh = _stand_streifen(w.stand, u_werte, v_werte, abstand, laengs_x)
+            luft = np.zeros(z.shape, dtype=bool)
+        folge = _vom_rand(
+            maske, z, schritt, laengs_x, w.gleichlauf, v_werte, u_werte, w, abstand, roh, luft
+        )
     elif w.umlauf and not w.einseitig and lagen:
         folge = _von_innen(maske, z, schritt, laengs_x, w.gleichlauf, w.anfang_vorwaerts) or folge
     elif w.umlauf and not w.einseitig:
@@ -2222,7 +2241,35 @@ def _im_umlauf(maske, z, schritt, laengs_x, gleichlauf):
     return folge
 
 
-def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abstand):
+def _stand_streifen(stand, u_werte, v_werte, abstand, laengs_x):
+    """(Zeilen, Stellen): so hoch steht das Material laut Materialstand `stand` je Streifen (eine
+    Zeile breit, `abstand`) höchstens – vorsichtig: das Höchste aller Zellen, die der Streifen
+    berührt, und der Stellen davor und dahinter (lieber Material sehen, wo keins ist). +inf, wo
+    der Stand nichts sagt (außerhalb seines Rasters): Dort gilt das volle Rohteil."""
+    q = stand.quader
+    zelle = max(float(stand.schritt), 1e-6)
+    halb = int(math.ceil(0.5 * abstand / zelle))
+    hoch = np.full((len(v_werte), len(u_werte)), -np.inf)
+    for d in range(-halb, halb + 1):
+        v = v_werte + d * (0.5 * abstand / max(halb, 1))
+        h = stand.hoehen_an(u_werte, v).T if laengs_x else stand.hoehen_an(v, u_werte)
+        np.maximum(hoch, h, out=hoch)
+    weiter = max(1, int(math.ceil(zelle / max(float(u_werte[1] - u_werte[0]), 1e-6))))
+    breit = hoch.copy()
+    for d in range(1, weiter + 1):
+        np.maximum(breit[:, d:], hoch[:, :-d], out=breit[:, d:])
+        np.maximum(breit[:, :-d], hoch[:, d:], out=breit[:, :-d])
+    qu, qv = (q.x, q.y) if laengs_x else (q.y, q.x)
+    in_u = (u_werte >= float(qu[0]) - zelle) & (u_werte <= float(qu[-1]) + zelle)
+    in_v = (v_werte >= float(qv[0]) - zelle) & (v_werte <= float(qv[-1]) + zelle)
+    breit[~in_v, :] = np.inf
+    breit[:, ~in_u] = np.inf
+    return breit
+
+
+def _vom_rand(
+    maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abstand, roh=None, luft=None
+):
     """Die Zeilen fürs Schruppen ins volle Rohteil (Schlichtwerte.vom_rand): [(Zeile, vorwärts)] –
     je Gruppe benachbarter Zeilen vom freien Rand des Rohteils her nach innen (dort greift die
     erste Zeile höchstens einen Zeilenabstand breit ein), von beiden Rändern abwechselnd, wenn
@@ -2234,7 +2281,11 @@ def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abst
     2026-12-19). Zeilen, die nichts mehr abtragen, fallen weg (über dem First eines Dachs, wo die
     Stirn schon von beiden Seiten darüber war): mitgerechnet je Zeile ein Streifen des Rohteils,
     vorsichtig – weggenommen gilt nur, was ganz unter der ebenen Stirn lag, abtragen kann der
-    ganze Durchmesser. ImVollen, wenn eine Gruppe an keinem Rand frei beginnt.
+    ganze Durchmesser. ImVollen, wenn eine Gruppe an keinem Rand frei beginnt. Vollschnitt, wenn
+    unter der schon gefahrenen Seite der Stirn mehr als VOLL_TIEFE stehen blieb (die Zeile liegt
+    tiefer als die davor: eine Kehle – der Fräser schnitte mit dem ganzen Durchmesser, je Zeile
+    um Zeilenabstand · Gefälle tief). Mit `roh` (_stand_streifen) steht das Rohteil nur so hoch
+    wie der Materialstand; Zeilenstücke ohne Material fallen weg und stehen danach in `luft`.
     ZuSteil (mit `w.eintauchwinkel`), wenn eine Zeile steiler hinabführe als dieser Winkel und
     dabei Material unter der Mitte der Stirn läge (`innen`) – eine Kehle, ein Absatz zum
     freien Rand hin. Am Dach schneidet eine abwärts laufende Zeile nur mit dem Randstreifen in
@@ -2267,10 +2318,17 @@ def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abst
         von_unten = [(k, (not laengs_x) == bool(gleichlauf)) for k in gruppe]
         von_oben = [(k, bool(laengs_x) == bool(gleichlauf)) for k in reversed(gruppe)]
         if unten_frei and oben_frei:
+            # Geteilt wird am First (der höchsten Zeile; bei mehreren gleich hohen die mittlere):
+            # Jede Zeile liegt dann höher als die davor – über den First hinaus führe sie hinab
+            # und schnitte mit dem ganzen Durchmesser (ein Dach mit dem First neben der Mitte).
             halb = (len(gruppe) + 1) // 2
+            hoch = [float(np.mean(z[k][maske[k]])) for k in gruppe]
+            first = [i for i, h in enumerate(hoch) if h >= max(hoch) - LAGE_SCHNEIDET]
+            halb = min(first, key=lambda i: abs(i - (halb - 1))) + 1
             a, b = von_unten[:halb], von_oben[: len(gruppe) - halb]
-            for i in range(halb):
-                folge.append(a[i])
+            for i in range(max(halb, len(b))):
+                if i < len(a):
+                    folge.append(a[i])
                 if i < len(b):
                     folge.append(b[i])
         else:
@@ -2281,6 +2339,10 @@ def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abst
     quer = (v_werte >= r_von - abstand) & (v_werte <= r_bis + abstand)
     laengs = (u_werte >= l_von - schritt) & (u_werte <= l_bis + schritt)
     stand[np.ix_(quer, laengs)] = start
+    if roh is not None:
+        stand = np.minimum(stand, roh)  # der Materialstand davor (Schlichtwerte.stand)
+    # So weit vor und hinter dem Material bleibt eine Zeile im Vorschub (wie am Rand des Rohteils).
+    vorlauf = int(math.ceil((R + UMS_ENDE_LUFT + 0.5) / schritt)) + 1
     eben = vp.ebener_radius(w.form) - 0.5 * abstand  # so weit ist sicher weggenommen
     # Die Mitte der Stirn (ZuSteil): Streifen, die näher an der Achse liegen als der Randstreifen
     # und der daneben (der Stand ist je Streifen vorsichtig: bis einen Zeilenabstand zu viel) –
@@ -2288,13 +2350,34 @@ def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abst
     steil = math.tan(math.radians(w.eintauchwinkel)) * schritt if w.eintauchwinkel > 0 else None
     innen = max(R - 2.0 * abstand, 0.5 * abstand) - 1e-6
     im_rohteil = (v_werte + 0.5 * abstand > r_von + 1e-6) & (v_werte - 0.5 * abstand < r_bis - 1e-6)
+    # Die schon gefahrene Seite: Zeilen, die im Gleichlauf rückwärts laufen (längs x), kamen von
+    # unten herein (von_unten) – hinter ihnen liegen die kleineren v.
+    kam_von_unten = (not laengs_x) == bool(gleichlauf)
     behalten = []
     for k, vorwaerts in folge:
         v = float(v_werte[k])
+        seite = 1.0 if vorwaerts == kam_von_unten else -1.0
+        quer_ab = (v_werte - v) * seite
+        hinten = np.flatnonzero(
+            (quer_ab < -0.5 * abstand + 1e-9)
+            & (quer_ab >= -(R - 0.5 * abstand) - 1e-9)
+            & im_rohteil
+        )
         trifft = np.flatnonzero(np.abs(v_werte - v) <= R + 1e-9)
         raeumt = np.flatnonzero(np.abs(v_werte - v) <= eben + 1e-9)
         mitte = np.flatnonzero((np.abs(v_werte - v) < innen) & im_rohteil)
         schneidet = False
+        if roh is not None and len(u_werte) > 2 * vorlauf + 1:
+            # Zeilenstücke, die laut Materialstand nichts treffen, fallen weg (`luft` merkt sie:
+            # dort darf der nächste Lauf von oben beginnen).
+            with np.errstate(invalid="ignore"):
+                trifft_hier = np.any(stand[trifft] > z[k] + LAGE_SCHNEIDET, axis=0)
+            nah = np.convolve(trifft_hier, np.ones(2 * vorlauf + 1), "same") > 0.5
+            leer = maske[k] & ~nah
+            if leer.any() and nah.any():
+                maske[k] &= nah
+                luft[k] = leer
+                laeufe[k] = _laeufe(maske[k], z[k], schritt)
         for von, bis in laeufe[k]:
             hoehe = z[k, von : bis + 1]
             if np.any(stand[trifft, von : bis + 1] > hoehe + LAGE_SCHNEIDET):
@@ -2304,6 +2387,8 @@ def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abst
                 hinab = -np.diff(hoehe) if vorwaerts else np.diff(hoehe)
                 if np.any((hinab > steil + 1e-9) & (voll[:-1] | voll[1:])):
                     raise ZuSteil()
+            if len(hinten) and np.any(stand[hinten, von : bis + 1] > hoehe + VOLL_TIEFE):
+                raise Vollschnitt()
             if len(raeumt):
                 stand[raeumt, von : bis + 1] = np.minimum(stand[raeumt, von : bis + 1], hoehe)
         if schneidet:
@@ -2396,6 +2481,9 @@ UMS_ENDE_LUFT = 1.5
 # die Hüllfläche dahinter Zehntel höher (am „testteil schräge“ 0,03 bis 0,18 mm); mit 0,05 begann
 # dort jede zweite Zeile mitten im Rohteil.
 VOM_RAND_STEIGT = 0.5
+# mm – so dick darf unter der schon gefahrenen Seite der Stirn noch Material stehen (_vom_rand):
+# mehr ist ein Schnitt mit dem ganzen Durchmesser (Vollschnitt). Wie materialstand.MATERIAL.
+VOLL_TIEFE = 0.05
 
 
 def _rohteil_bei(w, v, laengs_x):
