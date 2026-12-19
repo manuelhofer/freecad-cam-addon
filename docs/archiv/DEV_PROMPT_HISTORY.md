@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-25 Commit-Prüfung: auch die Texte (gleiche Schlüssel, nichts unbenutzt, nichts fehlend)
+
+- Anlass: 0.458.1 ging mit einem unbenutzten Text hinaus (`test_sprache` rot), weil die Prüfdatei nach dem Umbau nicht lief – dieselbe Lehre wie bei P-2026-12-19-20: was als Prüfung vor dem Commit läuft, wird nicht vergessen.
+- Geändert: `scripts/fragen_pruefen.py` – `fehler_sprache()`: der Teil von `tests/test_sprache.py`, der ohne FreeCAD geht (0,1 s).
+- Akzeptanz: Ein Commit mit unbenutztem, fehlendem oder nur einsprachigem Text wird abgelehnt.
+- Geprüft: Probe mit einem unbenutzten Text abgelehnt; der Stand im Repo ohne Befund.
+
 ## P-2026-12-19-24 Lange Erklärmeldungen: kurzer Satz, Begründung hinter „Warum?“ zum Aufklappen (0.459.0)
 
 - Anlass: Manuel, 2026-12-19 („wenn irgendwas besser zu machen ist, mach es besser“): zehn Zeilen roter Text an der Drehmaschine, Schachtelsatz beim Räumen an der Nut.

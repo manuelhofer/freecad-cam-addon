@@ -61,6 +61,34 @@ def fehler_snapshot():
     return gefunden
 
 
+def fehler_sprache():
+    """Der Teil von tests/test_sprache.py, der ohne FreeCAD geht: gleiche Schlüssel in de und en,
+    jeder im Code benutzte Text vorhanden, kein Text unbenutzt. (0.458.1 ging mit einem
+    unbenutzten Text hinaus, weil die Prüfdatei nach dem Umbau nicht lief.)"""
+    import glob
+    import json
+
+    wurzel = os.path.join(ORDNER, "..")
+    texte = {}
+    for sprache in ("de", "en"):
+        with open(os.path.join(wurzel, "translations", f"{sprache}.json"), encoding="utf-8") as d:
+            texte[sprache] = set(json.load(d))
+    benutzt = set()
+    for pfad in glob.glob(os.path.join(wurzel, "camaddon", "**", "*.py"), recursive=True):
+        with open(pfad, encoding="utf-8") as datei:
+            benutzt |= set(re.findall(r"""\b(?:tr|meldung)\(\s*["']([^"']+)["']""", datei.read()))
+    gefunden = []
+    for titel, menge in (
+        ("nur in de.json", texte["de"] - texte["en"]),
+        ("nur in en.json", texte["en"] - texte["de"]),
+        ("im Code benutzt, aber nicht in de.json", benutzt - texte["de"]),
+        ("in de.json, aber nirgends benutzt", texte["de"] - benutzt - {"_sprache"}),
+    ):
+        if menge:
+            gefunden.append(f"{titel}: {sorted(menge)[:8]}")
+    return gefunden
+
+
 if __name__ == "__main__":
     funde = fehler()
     for fund in funde:
@@ -69,4 +97,8 @@ if __name__ == "__main__":
     for fund in schnappschuss:
         print("STATUS_SNAPSHOT.md:", fund)
     funde += schnappschuss
+    sprache = fehler_sprache()
+    for fund in sprache:
+        print("Texte:", fund)
+    funde += sprache
     sys.exit(1 if funde else 0)
