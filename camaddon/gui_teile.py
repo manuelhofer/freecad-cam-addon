@@ -7,10 +7,14 @@ damit jeder Dialog gleich aussieht (P-2026-09-25-54). Dazu das ruhige
 Mausrad: Auswahllisten, Drehfelder und Regler verstellt es nur, wenn sie den
 Fokus haben (ruhiges_mausrad) – blaettere_zu, das einen Abschnitt im
 Aufgabenbereich nach oben holt, und kurze_liste für lange Auswahllisten.
+Aufklapptext zeigt von einem langen Satz den kurzen Teil und die Begründung
+erst auf „Warum?“.
 """
 
 import contextlib
+import html
 import os
+import re
 
 from PySide import QtCore, QtGui
 
@@ -213,6 +217,158 @@ def hinweiszeile(text=""):
     zeile.setStyleSheet(f"color: {ROT};")
     zeile.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
     return zeile
+
+
+# Die Naht zwischen kurzem Satz und Begründung: Was in einem Satz der Oberfläche zwischen NAHT_AUF
+# und NAHT_ZU steht, ist Begründung – ein Aufklapptext zeigt sie erst auf „Warum?“. Die Zeichen
+# stehen in den Sprachdateien oder kommen beim Zusammensetzen dazu (begruendung); wer so einen
+# Satz woanders zeigt (Meldung, Tooltip), nimmt sie mit ohne_naht heraus.
+NAHT_AUF, NAHT_ZU = "[[", "]]"
+_NAHT = re.compile(r"\[\[(.*?)\]\]", re.DOTALL)
+_HTML = re.compile(r"<(?:a|b|i|br|span|font)\b")
+VERWEIS_AUFKLAPPEN = "aufklappen:"  # der Verweis „Warum?“ / „Weniger“ im Aufklapptext
+# Bis hierher (Zeichen ohne Marken, gut zwei Zeilen im Aufgabenbereich) bleibt ein Satz ganz
+# stehen, auch mit Naht – erst darüber klappt die Begründung weg.
+AUFKLAPPEN_AB = 130
+
+
+def begruendung(text):
+    """`text` als Begründung markiert – hinter den kurzen Satz gehängt."""
+    return f"{NAHT_AUF}{text}{NAHT_ZU}" if text else ""
+
+
+def ohne_naht(text):
+    """Der ganze Satz, kurzer Teil und Begründung, ohne die Zeichen der Naht."""
+    return (text or "").replace(NAHT_AUF, "").replace(NAHT_ZU, "")
+
+
+def kurz_und_gruende(text):
+    """(kurzer Satz, [Begründungen]) eines Satzes mit Naht. Die Begründungen als eigene Sätze:
+    ohne das Satzzeichen, mit dem sie am kurzen Satz hingen, groß begonnen, mit Punkt am Ende."""
+    text = text or ""
+    gruende = []
+    for grund in _NAHT.findall(text):
+        grund = grund.strip().lstrip("–-:;,. ").strip()
+        if not grund:
+            continue
+        if not grund.startswith(("<", "„", "“", '"')):
+            grund = grund[0].upper() + grund[1:]
+        if grund[-1] not in ".!?…>":
+            grund += "."
+        gruende.append(grund)
+    return _NAHT.sub("", text), gruende
+
+
+class Aufklapptext(QtGui.QLabel):
+    """Ein umbrochener Satz in einer Farbe, der seine Begründung erst auf Klick zeigt (Manuel,
+    2026-12-19: lange Erklärungen als kurzer Satz, das Warum dahinter). Ohne Naht im Text – oder
+    ist der ganze Satz kürzer als AUFKLAPPEN_AB – ein gewöhnliches Etikett. Sonst steht der kurze
+    Teil da, dahinter der Verweis „Warum?“ (`frage`); ein Klick, die Leertaste oder Enter auf dem
+    Verweis (er ist mit Tab erreichbar) zeigt die Begründungen darunter, „Weniger“ nimmt sie
+    wieder weg.
+
+    text() bleibt der ganze Satz ohne die Zeichen der Naht; roh() ist er, wie er gesetzt wurde.
+    Der Verweis kommt auch über linkActivated (Ziel VERWEIS_AUFKLAPPEN) – wer das Signal selbst
+    verbindet, lässt dieses Ziel aus. Nicht mit setOpenExternalLinks(True) zusammen: Dann öffnet
+    Qt die Verweise selbst, und „Warum?“ klappt nichts auf."""
+
+    def __init__(self, text="", farbe=None):
+        super().__init__()
+        self._roh = ""
+        self._farbe = farbe
+        self._offen = False
+        self._format = self.textFormat()
+        self._bedienung = self.textInteractionFlags()
+        self.frage = tr("teile.warum")  # der Verweis im zugeklappten Zustand
+        self.aufbereiten = None  # Funktion(text): der gezeigte Text, etwa mit Verweisen darin
+        self.setWordWrap(True)
+        if farbe:
+            super().setStyleSheet(f"color: {farbe};")
+        self.linkActivated.connect(self._verweis)
+        self.setText(text)
+
+    def setText(self, text):  # noqa: N802 – Qt-Name
+        self._roh = text or ""
+        self._zeigen()
+
+    def text(self):
+        return ohne_naht(self._roh)
+
+    def roh(self):
+        """Der Satz mit den Zeichen der Naht – um ihn zu ergänzen und wieder zu setzen."""
+        return self._roh
+
+    def setStyleSheet(self, stil):  # noqa: N802 – Qt-Name
+        super().setStyleSheet(stil)
+        farbe = re.search(r"(?<![-\w])color:\s*([^;]+)", stil or "")
+        farbe = farbe.group(1).strip() if farbe else None
+        if farbe != self._farbe:
+            self._farbe = farbe
+            self._zeigen()
+
+    def setTextFormat(self, art):  # noqa: N802 – Qt-Name
+        self._format = art
+        self._zeigen()
+
+    def setTextInteractionFlags(self, bedienung):  # noqa: N802 – Qt-Name
+        self._bedienung = bedienung
+        self._zeigen()
+
+    def begruendungen(self):
+        """Die Begründungen, die der Verweis aufklappt – leer, wenn der Satz ganz dasteht."""
+        gruende = kurz_und_gruende(self._roh)[1]
+        lang = len(html.unescape(re.sub(r"<[^>]+>", "", ohne_naht(self._roh))))
+        return gruende if gruende and lang > AUFKLAPPEN_AB else []
+
+    def aufgeklappt(self):
+        return self._offen and bool(self.begruendungen())
+
+    def aufklappen(self, an=True):
+        """Die Begründung zeigen oder wieder wegnehmen."""
+        if bool(an) != self._offen:
+            self._offen = bool(an)
+            self._zeigen()
+
+    def keyPressEvent(self, ereignis):  # noqa: N802 – Qt-Name
+        if ereignis.key() == QtCore.Qt.Key_Space and self.begruendungen():
+            self.aufklappen(not self._offen)
+            return
+        super().keyPressEvent(ereignis)
+
+    def _verweis(self, ziel):
+        if str(ziel or "") == VERWEIS_AUFKLAPPEN:
+            self.aufklappen(not self._offen)
+
+    def _zeigen(self):
+        gruende = self.begruendungen()
+        if not gruende:
+            gezeigt = ohne_naht(self._roh)
+            super().setTextFormat(self._format)
+            super().setTextInteractionFlags(self._bedienung)
+        else:
+            marken = bool(_HTML.search(self._roh))
+
+            def als_html(stueck):
+                return stueck if marken else html.escape(stueck, quote=False).replace("\n", "<br>")
+
+            kurz = kurz_und_gruende(self._roh)[0].rstrip()
+            stil = f' style="color: {self._farbe};"' if self._farbe else ""
+            wort = tr("teile.weniger") if self._offen else self.frage
+            gezeigt = (
+                f'{als_html(kurz)}&nbsp;&nbsp;<a href="{VERWEIS_AUFKLAPPEN}"{stil}>'
+                f"{html.escape(wort)}</a>"
+            )
+            if self._offen:
+                gezeigt += "".join(f"<br>{als_html(grund)}" for grund in gruende)
+            super().setTextFormat(QtCore.Qt.RichText)
+            super().setTextInteractionFlags(
+                self._bedienung
+                | QtCore.Qt.LinksAccessibleByMouse
+                | QtCore.Qt.LinksAccessibleByKeyboard
+            )
+        if self.aufbereiten is not None:
+            gezeigt = self.aufbereiten(gezeigt)
+        super().setText(gezeigt)
 
 
 def blaettere_zu(widget):

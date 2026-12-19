@@ -82,7 +82,8 @@ def schritte(h):
     hinweis = panel.maschine_hinweis.text()
     h.pruefe(
         panel.maschine_hinweis.isVisible()
-        and hinweis.startswith("Auf der Drehmaschine ist das Rohteil eine Stange")
+        and hinweis.startswith("Auf der Drehmaschine wird im 4-Achs-Assistenten gefräst")
+        and "Auf der Drehmaschine ist das Rohteil eine Stange" in hinweis
         and "„„Bearbeitung“ von vorn öffnen …“" in hinweis,
         f"Hinweis: {hinweis!r}",
     )
@@ -95,7 +96,8 @@ def schritte(h):
     yield from h.warte_auf(lambda: isinstance(h.modal(), QtGui.QMessageBox), 5000)
     meldung = h.modal()
     text = meldung.text() if isinstance(meldung, QtGui.QMessageBox) else ""
-    h.pruefe(text == hinweis, f"Meldung bei „Anlegen“: {text!r}")
+    # Die Meldung ist der ganze Satz; unter der Maschine steht davor der kurze, was zu tun ist.
+    h.pruefe(bool(text) and hinweis.endswith(text), f"Meldung bei „Anlegen“: {text!r}")
     if isinstance(meldung, QtGui.QMessageBox):
         meldung.accept()
     yield 500

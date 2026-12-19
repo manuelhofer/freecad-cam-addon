@@ -68,6 +68,16 @@ def schritte(h):
     yield 500
     h.pruefe(not panel.knopf_weiter.isEnabled(), "„Weiter“ geht an der Drehmaschine")
     h.bild("1_drehmaschine", panel.form)
+    # Der rote Satz steht kurz da (was zu tun ist); „Mehr dazu“ klappt den Rest auf.
+    hinweis = panel.maschine_hinweis
+    h.pruefe(
+        bool(hinweis.begruendungen()) and not hinweis.aufgeklappt(),
+        f"der Satz zur Drehmaschine klappt nichts auf: {hinweis.text()!r}",
+    )
+    hinweis.aufklappen(True)
+    yield 300
+    h.bild("1b_drehmaschine_mehr", panel.form)
+    hinweis.aufklappen(False)
     panel.wahl_maschine.setCurrentIndex(1)  # die Fräse
     yield 800
     panel.wie_modelliert()

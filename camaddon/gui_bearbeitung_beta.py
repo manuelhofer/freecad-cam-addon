@@ -51,6 +51,7 @@ from .gui_teile import (
     karte_stil,
     knopf,
     knopfleiste_beschriften,
+    ohne_naht,
     primaer_knopf_stil,
 )
 from .gui_zahlen import Zahlenpruefer, dezimal, groesse_lesen, groesse_zeigen
@@ -739,7 +740,7 @@ class BetaPanel(BearbeitungPanel):
         if leer >= 0:
             self.wahl_maschine.setItemText(leer, tr("beta.maschine.standard"))
         ohne = self.maschine() is None
-        self.wahl_maschine.setToolTip(tr("ba.maschine.leer") if ohne else "")
+        self.wahl_maschine.setToolTip(ohne_naht(tr("ba.maschine.leer")) if ohne else "")
         if ohne:
             self.maschine_hinweis.hide()
 

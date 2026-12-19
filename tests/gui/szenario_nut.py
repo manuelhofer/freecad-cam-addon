@@ -12,7 +12,7 @@
 import FreeCAD
 import FreeCADGui as Gui
 import Part
-from PySide import QtCore
+from PySide import QtCore, QtGui
 
 V = FreeCAD.Vector
 
@@ -26,7 +26,7 @@ def schritte(h):
         erster.accept()
     yield 500
 
-    from camaddon import beispielmaschine, gui_bearbeitung, gui_reichweite
+    from camaddon import beispielmaschine, gui_bearbeitung, gui_reichweite, gui_teile
     from camaddon import nut as nu
     from camaddon import raeumen as ra
     from camaddon import werkzeuge as wz
@@ -98,6 +98,37 @@ def schritte(h):
     liste = panel.flaechen_liste.item(0).text() if panel.flaechen_liste.count() else ""
     h.pruefe(liste.endswith("Nut 20 × 50, Grund 10"), f"Liste: {liste!r}")
     h.bild("1_grund", panel.form)
+
+    # Der lange Satz am Räumen steht kurz da; die Begründung erst auf „Warum?“ (Aufklapptext):
+    # zu – ein Klick auf den Verweis klappt auf – die Leertaste klappt wieder zu. text() bleibt
+    # dabei der ganze Satz (oben geprüft).
+    satz = raeumen.ergebnis
+    gezeigt = QtGui.QLabel.text(satz)
+    h.pruefe(
+        bool(satz.begruendungen()) and not satz.aufgeklappt(), f"keine Begründung: {satz.roh()!r}"
+    )
+    h.pruefe(
+        "Warum?" in gezeigt and "schnitte" not in gezeigt and "tritt nicht an" in gezeigt,
+        f"zugeklappt gezeigt: {gezeigt!r}",
+    )
+    satz.linkActivated.emit(gui_teile.VERWEIS_AUFKLAPPEN)
+    yield 300
+    gezeigt = QtGui.QLabel.text(satz)
+    h.pruefe(
+        satz.aufgeklappt() and "Weniger" in gezeigt and "schnitte es zuerst" in gezeigt,
+        f"aufgeklappt gezeigt: {gezeigt!r}",
+    )
+    h.bild("1b_grund_warum", panel.form)
+    satz.setFocus(QtCore.Qt.TabFocusReason)
+    for art in (QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease):
+        QtGui.QApplication.sendEvent(
+            satz, QtGui.QKeyEvent(art, QtCore.Qt.Key_Space, QtCore.Qt.NoModifier, " ")
+        )
+    yield 300
+    h.pruefe(
+        satz.focusPolicy() != QtCore.Qt.NoFocus and not satz.aufgeklappt(),
+        "die Leertaste klappt die Begründung nicht wieder zu",
+    )
 
     # --- Eine Wand statt des Grunds: Nut gegen Kontur --------------------------------------------
     panel.flaeche_umschalten(grund)

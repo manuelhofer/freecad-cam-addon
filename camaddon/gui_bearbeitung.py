@@ -96,6 +96,9 @@ from .gui_kollision import GELB
 from .gui_maschine import _EnterBleibtImDialog
 from .gui_teile import (
     ROT,
+    VERWEIS_AUFKLAPPEN,
+    Aufklapptext,
+    begruendung,
     ganzer_text,
     karte_stil,
     knopf,
@@ -230,11 +233,9 @@ def _ziel_werkzeug(werkzeug):
 
 
 def _grau(text=""):
-    """Ein grauer Satz – Erklärungen und gerechnete Werte (wie in gui_vierachs)."""
-    etikett = QtGui.QLabel(text)
-    etikett.setStyleSheet(f"color: {GRAU_TEXT};")
-    etikett.setWordWrap(True)
-    return etikett
+    """Ein grauer Satz – Erklärungen und gerechnete Werte (wie in gui_vierachs). Trägt sein Text
+    eine Begründung (gui_teile.NAHT_AUF), steht sie erst auf „Warum?“ da."""
+    return Aufklapptext(text, GRAU_TEXT)
 
 
 _FLAECHE = re.compile(r"\b(?:Face|Edge)\d+\b")
@@ -268,44 +269,47 @@ def mit_flaechen(text, farbe):
     return "".join(teile)
 
 
-class _Satz(QtGui.QLabel):
+class _Spiegel(Aufklapptext):
+    """Der Spiegel eines _Satz bei den Einstellungen: text() ist, wie bisher am einfachen Etikett,
+    der gezeigte Text – mit den Verweisen auf Flächen."""
+
+    def text(self):
+        return QtGui.QLabel.text(self)
+
+
+class _Satz(Aufklapptext):
     """Ein Satz, der an zwei Stellen steht – im Überblick (Schritt 2) und bei den Einstellungen
     (Schritt 3): setText schreibt auch in den Spiegel. Nennt er Flächen („Face27“), sind sie
     Verweise: Die Maus darüber lässt sie im Teil aufleuchten (`zeige`); text() bleibt der Satz,
-    wie er gesetzt wurde."""
+    wie er gesetzt wurde. Eine Begründung darin (gui_teile.NAHT_AUF) steht an beiden Stellen erst
+    auf „Warum?“ da – so sehen alle Sätze „tritt nicht an, weil …“ gleich aus."""
 
     def __init__(self, farbe):
-        super().__init__()
-        self.spiegel = QtGui.QLabel()
+        super().__init__("", farbe)
+        self.spiegel = _Spiegel("", farbe)
         self._erlaubt = True
         self._eingeklappt = False
-        self._roh = ""
-        self._farbe = farbe
         self.zeige = None  # Funktion(name): die Fläche im Teil aufleuchten lassen, „“ nimmt es weg
         for etikett in (self, self.spiegel):
-            etikett.setWordWrap(True)
-            etikett.setStyleSheet(f"color: {farbe};")
+            etikett.aufbereiten = self._mit_flaechen
             etikett.linkHovered.connect(self._ueber_verweis)
         self._sichtbarkeit()
 
-    def setText(self, text):  # noqa: N802 – Qt-Name
-        self._roh = text or ""
-        gezeigt = mit_flaechen(self._roh, self._farbe)
-        super().setText(gezeigt)
-        self.spiegel.setText(gezeigt)
-        self._sichtbarkeit()
+    def _mit_flaechen(self, text):
+        return mit_flaechen(text, self._farbe)
 
-    def text(self):
-        return self._roh
+    def setText(self, text):  # noqa: N802 – Qt-Name
+        super().setText(text)
+        if getattr(self, "spiegel", None) is not None:  # setText läuft schon im Aufbau
+            self.spiegel.setText(text)
+            self._sichtbarkeit()
 
     def farbe_setzen(self, farbe):
         """Eine andere Farbe für den Satz (und seinen Spiegel)."""
         if farbe == self._farbe:
             return
-        self._farbe = farbe
         for etikett in (self, self.spiegel):
             etikett.setStyleSheet(f"color: {farbe};")
-        self.setText(self._roh)
 
     def _ueber_verweis(self, ziel):
         if self.zeige is not None:
@@ -1543,14 +1547,17 @@ def drehmaschine_stirn(job):
     )
 
 
-def _drehmaschine_text(eintrag):
+def _drehmaschine_text(eintrag, kurz=False):
     """Der Satz zur Drehmaschine ohne Stangen-Job: gefräst wird im 4-Achs-Assistenten – mit Y oder
     C dazu, wie die Stirnseite von vorn geht (W-025: Stange dort einrichten, die Stirnfläche, der
-    Verweis bringt zurück)."""
-    text = tr("ba.maschine.drehmaschine")
+    Verweis bringt zurück). `kurz`: für den Satz unter der Maschine – vorn ein Satz, was zu tun
+    ist, alles andere als Begründung zum Aufklappen (zehn rote Zeilen waren es sonst)."""
+    teile = [tr("ba.maschine.drehmaschine")]
     if eintrag is not None and {"Y", "C"} & set(getattr(eintrag, "achsen", ())):
-        text += " " + tr("ba.maschine.drehmaschine_von_vorn")
-    return text
+        teile.append(tr("ba.maschine.drehmaschine_von_vorn"))
+    if kurz:  # je Teil ein eigener Absatz der Begründung
+        return tr("ba.maschine.drehmaschine.kurz") + "".join(begruendung(" " + t) for t in teile)
+    return " ".join(teile)
 
 
 def wand_ohne_rohteil(form, name, rohteil, abstand=0.5):
@@ -7563,6 +7570,8 @@ class _Block:
         """„ausspannen:5:83.000:43“ im roten Satz: T5 in der Werkzeugverwaltung auf 83 mm ab
         Spindelnase, 43 mm heraus (rw.ausspannen_setzen), gespeichert; der Assistent liest es neu
         und rechnet die Vorschau."""
+        if ziel == VERWEIS_AUFKLAPPEN:  # „Warum?“ – das klappt der Satz selbst auf
+            return
         if ziel.startswith(("http://", "https://")):  # ein Werkzeug aus dem Katalog
             QtGui.QDesktopServices.openUrl(QtCore.QUrl(ziel))
             return
@@ -8092,6 +8101,7 @@ class BearbeitungPanel:
         knoepfe.addWidget(self.knopf_maschinen)
         oben.reihe(tr("ba.maschine"), tr("ba.maschine.tooltip"), zeile)
         self.maschine_hinweis = _grau()
+        self.maschine_hinweis.frage = tr("teile.mehr")  # dahinter steht das Wie, kein Warum
         oben.ganz(self.maschine_hinweis)
         # Welches Magazin der Maschine gilt – verschiedene Standard-Beladungen (Manuel,
         # 2026-10-18); die Fräserlisten sind seine Plätze (magazin.je_platz).
@@ -9487,7 +9497,7 @@ class BearbeitungPanel:
             self.maschine_hinweis.setText(tr("ba.maschine.drehmaschine_stirn"))
             self.maschine_hinweis.setStyleSheet(f"color: {GRAU_TEXT};")
         elif eintrag.art == msp.DREHMASCHINE:
-            self.maschine_hinweis.setText(_drehmaschine_text(eintrag))
+            self.maschine_hinweis.setText(_drehmaschine_text(eintrag, kurz=True))
             self.maschine_hinweis.setStyleSheet(f"color: {ROT};")
         elif stange:
             self.maschine_hinweis.setText(tr("ba.maschine.rundachse"))
@@ -13552,7 +13562,7 @@ class BearbeitungPanel:
         das ohne ein Wort aus."""
         block = self.raeumen
         ausgelassen = list(getattr(block.vorschau, "ausgelassen", None) or [])
-        text = block.ergebnis.text()
+        text = block.ergebnis.roh()  # mit der Naht zur Begründung – sie wird wieder gesetzt
         if not ausgelassen or not text or block.fraeser() is None:
             return
         d = groesse_zeigen(block.fraeser().durchmesser, einheiten.LAENGE) or "0"
@@ -14105,7 +14115,7 @@ class BearbeitungPanel:
         Räumt das Räumen nach dem Planfräsen nur die Taschenböden, zählt nur die Tasche."""
         for block in (self.plan, self.raeumen):
             werkzeug, einsatz, basis = block.fraeser(), block.einsatz(), block.ergebnis_basis
-            text = block.ergebnis.text()
+            text = block.ergebnis.roh()  # wie basis mit der Naht zur Begründung
             if None in (block.zeit, werkzeug, einsatz) or not basis or not text.startswith(basis):
                 continue
             ebenen = hf.ebenen_oben(form, self._flaechen(block, form))

@@ -12,6 +12,17 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-24 Lange Erklärmeldungen: kurzer Satz, Begründung hinter „Warum?“ zum Aufklappen (0.459.0)
+
+- Anlass: Manuel, 2026-12-19 („wenn irgendwas besser zu machen ist, mach es besser“): zehn Zeilen roter Text an der Drehmaschine, Schachtelsatz beim Räumen an der Nut.
+- Geändert:
+  - `gui_teile.Aufklapptext` (QLabel): Im Text steht die Begründung zwischen `[[` und `]]`; gezeigt wird der Satz ohne sie mit dem Verweis „Warum?“, ein Klick (oder Leertaste) zeigt die Begründungen darunter, „Weniger“ klappt zu. Sätze bis 130 Zeichen bleiben ganz. `text()` liefert weiter den ganzen Satz.
+  - `gui_bearbeitung.py`: `_Satz` und `_grau()` – die gemeinsame Stelle aller Ergebnis-/Begründungssätze der Strategien – sind `Aufklapptext`. Naht in `ba.raeumen.gebremst`, `ba.wettbewerb.vollschnitt`, `ba.maschine.leer`, `ba.maschine.drehmaschine_stirn`; an der Drehmaschine neuer kurzer Satz `ba.maschine.drehmaschine.kurz` vor dem alten Text („Mehr dazu“). `gui_bearbeitung_beta.py`: Tooltip ohne Nahtzeichen.
+  - Bewusst nicht gekürzt: Bruchwarnung `ba.raeumen.haelt_nicht`, rote Hinweise, die den Bediener stoppen, Schritt-Einleitungen.
+  - Nachzug zu P-2026-12-19-23: unbenutzter Text `s5p.pruefung` entfernt (machte `test_sprache` rot – der Commit war ohne diese Prüfung gepusht).
+- Akzeptanz: An der Nut steht unter „Räumen“ ein Satz mit „Warum?“; an der Drehmaschine drei rote Zeilen statt zehn, der Knopf zum 4-Achs-Assistenten bleibt sichtbar.
+- Geprüft: Szenarien nut (klickt „Warum?“, prüft die Begründung, Leertaste), schritte_drehmaschine, bearbeitung_drehmaschine, beta_schritte, raeumen, bearbeitung, bohren, platte grün; Bild `1b_grund_warum.png` angesehen; `test_sprache` grün. Nicht geprüft: englisch, 26.3, Kontrast des Verweises auf echtem dunklem Grund (das Einzelbild des Fensters ist auch im dunklen Lauf hell).
+
 ## P-2026-12-19-23 „5-Achs-Schlichten vergleichen“: Ergebnistabelle ohne waagrechtes Rollen, Begründung als eigene Zeile (0.458.1)
 
 - Anlass: Manuel, 2026-12-19: „bau es um“ – Anstellung, Zeit, Restgrenze und die Begründung lagen hinter dem Rollbalken.
