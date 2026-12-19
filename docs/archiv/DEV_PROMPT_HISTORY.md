@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-12 Magazin: „nicht beladen“ steht von vorn da, nicht als „t beladen“ (0.457.4)
+
+- Anlass: Bilddurchsicht (P-2026-12-19-11): In der Spalte „Beladen auf“ zeigte das Feld bei 71 px Breite das Ende seines Textes – „t beladen“ liest sich wie „beladen“, also das Gegenteil.
+- Geändert: `camaddon/gui_magazine.py` – `_PlatzFeld` (QSpinBox) stellt den Text an den Anfang, solange niemand darin tippt (nach Wertänderung, Größenänderung, Zeigen, Verlassen).
+- Akzeptanz: In schmaler Spalte steht „nicht bela…“ statt „t beladen“.
+- Geprüft: `szenario_magazine` und `szenario_werkstatt` grün, Bild `0_magazin_start.png` angesehen („nicht bela“).
+
 ## P-2026-12-19-11 Fenster-Reste: „Schnittwerte in den Job“ wächst mit, Spaltenköpfe im 5-Achs-Vergleich zweizeilig, „1 Satz“ (0.457.3)
 
 - Anlass: Reste aus P-2026-12-19-08 und die dort ungeprüfte Frage nach dem dunklen Theme.

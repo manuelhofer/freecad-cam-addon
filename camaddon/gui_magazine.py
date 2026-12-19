@@ -496,7 +496,7 @@ class MagazinDialog(QtGui.QDialog):
             name.setToolTip(tr("mg.name_steuerung.tooltip"))
             name.textEdited.connect(lambda text, e=eintrag: self._setze(e, "name", text.strip()))
             self.tabelle.setCellWidget(zeile, SPALTE_NAME, name)
-            platz = QtGui.QSpinBox()
+            platz = _PlatzFeld()
             platz.setRange(0, GROESSTE_PLATZ)
             platz.setSpecialValueText(tr("mg.nicht_beladen"))
             platz.setPrefix("P")
@@ -711,6 +711,32 @@ class MagazinDialog(QtGui.QDialog):
     def reject(self):
         MagazinDialog.offen = None
         super().reject()
+
+
+class _PlatzFeld(QtGui.QSpinBox):
+    """Das Feld „Beladen auf“: Ist die Spalte schmaler als „nicht beladen“, zeigt Qt das Ende des
+    Textes – „t beladen“ liest sich wie „beladen“. Darum steht hier immer der Anfang da (wer
+    nicht tippt, sieht „nicht bel“), der ganze Text im Tooltip der Spalte."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.valueChanged.connect(self._anfang)
+
+    def _anfang(self, *_):
+        if not self.hasFocus():
+            self.lineEdit().setCursorPosition(0)
+
+    def resizeEvent(self, ereignis):  # noqa: N802 – Qt-Name
+        super().resizeEvent(ereignis)
+        self._anfang()
+
+    def showEvent(self, ereignis):  # noqa: N802 – Qt-Name
+        super().showEvent(ereignis)
+        self._anfang()
+
+    def focusOutEvent(self, ereignis):  # noqa: N802 – Qt-Name
+        super().focusOutEvent(ereignis)
+        self.lineEdit().setCursorPosition(0)
 
 
 class _Kurzwahl(QtGui.QComboBox):
