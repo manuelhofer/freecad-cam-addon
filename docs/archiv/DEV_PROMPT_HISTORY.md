@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-19 Ebene schwenken: Knopf „Maschine wählen …“ zur Meldung „Maschine am Job festlegen“ (0.457.11)
+
+- Anlass: Rest aus P-2026-12-19-18 – die rote Meldung sagte „zuerst die Maschine“, ohne dorthin zu führen (Regel: eine Meldung „zuerst X“ bekommt einen Knopf).
+- Geändert: `camaddon/gui_schwenken.py` – Knopf unter der Zeile „Maschine“, nur solange sie fehlt; er stellt dieselbe Frage wie „Auf der Maschine prüfen“ (`gui_reichweite.maschine_fuer`), merkt die Maschine am Grundjob (`rw.merke_maschine`) und rechnet die gewählte Lage neu. Texte `sw.panel.maschine_waehlen(.tooltip)` de/en.
+- Akzeptanz: Ohne lesbare Maschine steht der Knopf im Fenster; mit Maschine nicht.
+- Geprüft: `szenario_schwenken_maschinenwahl` (prüft den Knopf), `szenario_schwenken` grün, Bild angesehen; `test_sprache` grün. **Nicht geprüft:** der Klick selbst (er öffnet eine Dateiauswahl bzw. Frage) – das muss Manuel einmal im Fenster tun.
+
 ## P-2026-12-19-18 Dritte Bilddurchsicht: 4-Achs-Assistent, Schwenken, Werkzeugkiste; Leerdurchfahrten sind eine Anzahl (0.457.10)
 
 - Anlass: Durchsicht der 104 Szenario-Bilder, die bisher niemand angesehen hatte (Timer-Auftrag „bedienerfreundlicher“).

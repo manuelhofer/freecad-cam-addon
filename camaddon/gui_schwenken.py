@@ -168,7 +168,17 @@ class SchwenkenPanel:
             else tr("sw.panel.ohne_maschine")
         )
         self.maschine_text.setWordWrap(True)
-        raster.addRow(tr("sw.panel.maschine_titel"), self.maschine_text)
+        # „Zuerst die Maschine festlegen“ bekommt den Knopf dorthin (dieselbe Frage wie in „Auf
+        # der Maschine prüfen“); er ist nur da, solange die Maschine fehlt.
+        self.maschine_knopf = QtGui.QPushButton(tr("sw.panel.maschine_waehlen"))
+        self.maschine_knopf.setToolTip(tr("sw.panel.maschine_waehlen.tooltip"))
+        self.maschine_knopf.setAutoDefault(False)
+        self.maschine_knopf.clicked.connect(self._maschine_waehlen)
+        self.maschine_knopf.setVisible(self.maschine is None)
+        maschine_zeile = QtGui.QVBoxLayout()  # untereinander: nebeneinander quetschte den Satz
+        maschine_zeile.addWidget(self.maschine_text)
+        maschine_zeile.addWidget(self.maschine_knopf, 0, QtCore.Qt.AlignLeft)
+        raster.addRow(tr("sw.panel.maschine_titel"), maschine_zeile)
         raster.addRow(tr("sw.panel.werkzeug"), self.werkzeugwahl)
         self.grenzen_text = QtGui.QLabel(self._grenzen_text())
         self.grenzen_text.setWordWrap(True)
@@ -229,6 +239,18 @@ class SchwenkenPanel:
             else tr("sw.panel.ohne_maschine")
         )
         self.grenzen_text.setText(self._grenzen_text())
+        if hasattr(self, "maschine_knopf"):
+            self.maschine_knopf.setVisible(self.maschine is None and tc is not None)
+
+    def _maschine_waehlen(self):
+        """Fragt nach der Maschine wie „Auf der Maschine prüfen“ und merkt sie am Grundjob."""
+        from .gui_reichweite import maschine_fuer as maschine_fragen
+
+        gewaehlt = maschine_fragen(self.grundjob, FreeCADGui.getMainWindow())
+        if not gewaehlt:
+            return
+        rw.merke_maschine(self.grundjob, gewaehlt[0].Document.FileName)
+        self._werkzeug_wechsel(0)  # liest die Maschine neu und rechnet die gewählte Lage
 
     def _werkzeug_wechsel(self, _index):
         self._maschine_neu()

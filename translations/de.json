@@ -3583,6 +3583,8 @@
     "rm3.fehler.geometrie": "Der räumliche Materialstand braucht einen gültigen Rohteilkörper und eindeutige Werkzeugmaße.",
     "rm3.fehler.raster": "Das räumliche Materialraster ist zu groß. Eine gröbere Auflösung wählen.",
     "sw.panel.maschine_fehlt": "Die Maschine am Job festlegen. Ohne ihre eingelesenen Achsen und Grenzen wird keine Bearbeitungsrichtung freigegeben.",
+    "sw.panel.maschine_waehlen": "Maschine wählen …",
+    "sw.panel.maschine_waehlen.tooltip": "Fragt nach der Maschine dieses Jobs – eine offene, die zuletzt benutzte oder eine Datei – und merkt sie am Job. Dieselbe Frage stellt „Auf der Maschine prüfen“.",
     "sw.panel.grenzen": "Positionierende Rundachsen",
     "sw.panel.feste_achse": "Feste Spindelrichtung; keine positionierenden Rundachsen.",
     "sw.panel.offene_grenze": "keine Grenze eingetragen",

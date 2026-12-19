@@ -140,6 +140,8 @@ def schritte(h):
     panel.feld_neigung.setValue(30)
     panel.winkel_nehmen()
     h.pruefe(panel.lage is None and not panel.accept(), "Ohne lesbare Maschine fiktiv geplant")
+    # Die Meldung „zuerst die Maschine“ hat den Knopf dorthin.
+    h.pruefe(panel.maschine_knopf.isVisibleTo(panel.form), "kein Knopf „Maschine wählen …“")
     h.bild("3_ohne_maschine", panel.form)
     panel.reject()
     yield 300

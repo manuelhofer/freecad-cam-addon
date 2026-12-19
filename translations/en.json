@@ -3583,6 +3583,8 @@
     "rm3.fehler.geometrie": "The spatial material model needs a valid stock solid and unambiguous tool dimensions.",
     "rm3.fehler.raster": "The spatial material grid is too large. Choose a coarser resolution.",
     "sw.panel.maschine_fehlt": "Assign the machine to the job. No machining direction is enabled without its loaded axes and limits.",
+    "sw.panel.maschine_waehlen": "Choose machine …",
+    "sw.panel.maschine_waehlen.tooltip": "Asks for this job's machine – an open one, the last used one or a file – and remembers it on the job. “Check on the machine” asks the same question.",
     "sw.panel.grenzen": "Positioning rotary axes",
     "sw.panel.feste_achse": "Fixed spindle direction; no positioning rotary axes.",
     "sw.panel.offene_grenze": "no limit specified",
