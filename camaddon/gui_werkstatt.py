@@ -16,6 +16,8 @@ Ursprung: Geminis Fassung (refs/agy/main), übernommen als Beta (Manuel, 2026-12
 nur mit dem Haken „Beta-Funktionen zeigen“ (gui_bearbeitung_beta.WERKZEUGLEISTE).
 """
 
+import contextlib
+
 import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
@@ -596,6 +598,12 @@ class WerkstattDialog(QtGui.QDialog):
             zahl["werkzeuge"] = len(bibliothek.werkzeuge)
             zahl["halter"] = len(bibliothek.halter)
             zahl["magazine"] = len(bibliothek.magazine)
+            with contextlib.suppress(
+                Exception
+            ):  # eigene und mitgelieferte, wie die Seite sie zeigt
+                from . import werkstoffe as ws
+
+                zahl["werkstoffe"] = len(bibliothek.eigene_werkstoffe) + len(ws.mitgelieferte())
             maschinen = (
                 self._seiten["maschinen"].eintraege if "maschinen" in self._seiten else msp.laden()
             )

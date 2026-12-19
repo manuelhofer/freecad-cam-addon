@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-17 Werkstatt: auch „Werkstoffe (n)“ in der Liste (0.457.9)
+
+- Anlass: Nach P-2026-12-19-16 stand nur noch „Werkstoffe“ ohne Zahl.
+- Geändert: `camaddon/gui_werkstatt.py` – eigene plus mitgelieferte Werkstoffe, wie die Seite sie zeigt.
+- Akzeptanz: Links steht „Werkstoffe (51)“ (mitgelieferte, ohne eigene).
+- Geprüft: `szenario_werkstatt` grün, Bild angesehen.
+
 ## P-2026-12-19-16 Werkstatt: „Spannmittel (n)“ steht von Anfang an in der Liste (0.457.8)
 
 - Anlass: Bilddurchsicht – „Spannmittel“ hatte links erst nach dem ersten Besuch der Seite eine Zahl, die Nachbarn sofort.
