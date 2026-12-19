@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-05 Adaptiv-Kern in Rust: Ursache der drei abweichenden Formen belegt; Version 0.457.0
+
+- Anlass: Der Zweifler fand 3 von 64 Formen, in denen Rust eine andere (gleich sichere) Bahn gibt als FreeCADs Kern (P-2026-12-19-04). Gezielte Suche (`~/freecad_cam/wip/adaptiv_rust/abweichung/`): (1) offen_zwei_inseln, tasche_stern – die Polygonbibliothek `clipper2-rs` sortiert Schnittknoten stabil, Clipper2 mit `std::sort` (ab 17 Elementen nicht stabil); bei zwei Knoten am selben Punkt hat eine Vereinigung dann eine Ecke mehr oder weniger, der Einstieg eines Verbindungswegs rückt um 0,002 mm. Mit einer Kopie der Bibliothek, die `std::sort` nachbildet, sind 64 von 64 gleich. (2) material_ragt_hinaus – `cos` unterscheidet sich zwischen glibc und musl im letzten Bit.
+- Entschieden (Rechendetail, selbst): nichts ändern. Eine gepatchte Bibliothek mitzuführen träfe nur FreeCAD unter Linux (Windows und macOS sortieren Gleichstände wieder anders – das Original ist selbst nicht systemfest), und die stabile Reihenfolge ist gleich gültig. „Gleiche Eingabe, gleiche Bahn“ gilt je Programmdatei.
+- Geändert: `kernel/README.md` (Abschnitt dazu), `package.xml` 0.457.0 (neue Funktion: Adaptiv-Kern im Rechenkern), `docs/STATUS_SNAPSHOT.md`. Dazu aus `kernel/src/adaptive/{cleared,region}.rs` 26 Zeilen Fehlersuch-Ausgabe wieder entfernt, die der Doku-Commit bd362a01 versehentlich mitgenommen hatte (nie gepusht).
+- Geprüft: mit dem lokal gebauten Kern dieses Stands im Wochen-Build vom 16.12. – siehe Commit; `cargo test --release` 110 + 18 grün, clippy und fmt sauber.
+
 ## P-2026-12-19-04 Adaptiv-Kern in Rust: Funde der Gegenprüfung behoben (Grenzen, Panik, Verbindungssuche, Weiche unter 1.1)
 
 - Anlass: Zwei unabhängige Gegenprüfungen der Portierung (Regel: Kernänderungen von Prüfer und Zweifler gegenlesen lassen). Der Prüfer las Rust gegen das C++ und fand keine Stelle, an der der Fräser durch die Portierung ins Material fährt (beide Abkürzungen mit `adaptive-verify` an 46 Formen, rund 150 000 Freiprüfungen, 0 Abweichungen), aber Schwächen an Grenzen und Fehlerwegen. Der Zweifler rechnete 64 neue Formen mit beiden Kernen (`~/freecad_cam/wip/adaptiv_rust/zweifler/`): in allen 0 Grenzverletzung, 0 Freiweg durch stehendes Material, gleicher Rest, kein Absturz; 61 Ecke für Ecke gleich, 3 (offen_zwei_inseln, material_ragt_hinaus, tasche_stern) mit anderer, gleich sicherer Bahn (erste Abweichung 0,002 mm in einem Verbindungsweg, Schnittweg bis 0,3 % anders) – Ursache noch offen. Rechenzeit über die 64 Formen: Rust 43,8 s, FreeCADs Kern 73,7 s.

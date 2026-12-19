@@ -621,6 +621,27 @@ and Windows give the same path as each other – they need not, the path depends
 bit of `acos` and `powf`, which the two systems' maths libraries may round differently.
 Each system gives the same path every time.
 
+### Where the tool path is not the original's, corner for corner
+
+64 further shapes (narrow slots, combs, stars, several islands, tiny and huge parts, degenerate
+input; 2026-12-19) were run through both kernels inside FreeCAD: no boundary violation, no
+tool-down link through standing material, the same uncleared area and no crash in any of them.
+61 give the original's path corner for corner, 3 a different, equally valid one. Both causes are
+known and deliberately left alone:
+
+- **Ties in the polygon library.** `clipper2-rs` sorts the intersection nodes of a scanline with
+  a stable sort, Clipper2 with `std::sort`, which is not stable from 17 elements on in
+  libstdc++. Two nodes at the same point then leave in the other order, a union has one vertex
+  more or less, and the entry point of a link moves by one unit (0.002 mm); later pieces differ
+  from there. A copy of the library that replays libstdc++'s `std::sort` gives 64 of 64. It is
+  not used: it would mean carrying a patched library, and it would match FreeCAD on Linux only –
+  MSVC and libc++ break the same ties differently, so the original is not the same path on
+  every system either.
+- **The last bit of the maths library.** `cos` in `calc_cut_area` differs in its last bit
+  between glibc and musl; after rounding to whole units that can choose another entry
+  direction. So "the same input gives the same path" holds per program file, not between a
+  Linux and a Windows build.
+
 ## Extending the kernel
 
 The kernel is built to grow. A new operation is one module in the library, one number

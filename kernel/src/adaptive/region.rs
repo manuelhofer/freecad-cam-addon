@@ -639,13 +639,6 @@ impl Region<'_> {
         let pre_engage = offset_paths(self.cleared.get(), -((r + ENGAGE_BUFFER) as f64))?;
         let engage_paths = offset_paths(&pre_engage, (ENGAGE_BUFFER + protrusion) as f64)?;
         self.output.stats.nanos[T_ENGAGE_OFFSETS] += since(t);
-        // DBGTMP
-        let dbg_call = { use std::sync::atomic::{AtomicUsize, Ordering}; static C: AtomicUsize = AtomicUsize::new(0); C.fetch_add(1, Ordering::SeqCst) + 1 };
-        eprintln!("CALL {} prev {} {} cleared {} pre {} eng {}", dbg_call, prev_pos.map_or(0, |p| p.x), prev_pos.map_or(0, |p| p.y), self.cleared.get().len(), pre_engage.len(), engage_paths.len());
-        if std::env::var("DBG_FULL").ok().and_then(|v| v.parse::<usize>().ok()) == Some(dbg_call) {
-            let dump = |n: &str, ps: &Paths64| { for (i, p) in ps.iter().enumerate() { eprintln!("{} {} n {}", n, i, p.len()); for q in p { eprintln!("{} {} {}", n, q.x, q.y); } } };
-            dump("CLEARED", self.cleared.get()); dump("PRE", &pre_engage); dump("ENG", &engage_paths); dump("TBPM", &self.tbp_minus);
-        }
 
         for engage_path in &engage_paths {
             if engage_path.is_empty() {
@@ -669,8 +662,6 @@ impl Region<'_> {
             };
             // cut with the shrunk tool bounds, so that no point is rounded to outside them
             let open_paths = path_intersect_area(&rotated, &self.tbp_minus, true)?;
-            eprintln!(" path n {} first {} {} rot0 {} {} open {}", engage_path.len(), engage_path[0].x, engage_path[0].y, rotated[0].x, rotated[0].y, open_paths.len()); // DBGTMP
-            for o in &open_paths { eprintln!("  open n {} first {} {} last {} {}", o.len(), o[0].x, o[0].y, o[o.len()-1].x, o[o.len()-1].y); } // DBGTMP
             for open in &open_paths {
                 let mut added = false;
                 let mut d_to_go = 0.0; // the first step is the start point itself
@@ -712,7 +703,6 @@ impl Region<'_> {
                             None => 0.0,
                         };
                         engage_points.push((p, tool_dir, cost_mm));
-                        eprintln!("  ep {} {} dir {:?} {:?} seg {}", p.x, p.y, tool_dir.x, tool_dir.y, seg); // DBGTMP
                         added = true;
                     }
                     d_to_go = MIN_STEP_CLIPPER;
@@ -749,7 +739,6 @@ impl Region<'_> {
                 }
                 if cost_mm < best_cost {
                     best_cost = cost_mm;
-                    eprintln!("  best {} {} cost {:?}", pos.x, pos.y, cost_mm); // DBGTMP
                     best = Some((pos, dir, link));
                 }
             }
