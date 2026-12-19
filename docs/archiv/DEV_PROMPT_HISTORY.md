@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-20 Offene Fragen: Beantwortetes raus, Form je Frage, Prüfung vor jedem Commit
+
+- Anlass: Manuel, 2026-12-19: In `docs/OFFENE_FRAGEN.md` standen vier Zeilen „… hat Manuel beantwortet“ (seit 28.11., 29.11., 01.12.), obwohl die Datei selbst sagt „Beantwortet: Eintrag raus“ – „warum missachtest du die Regeln und wie bringt man dich dazu, sie anzuwenden?“
+- Geändert: die vier Zeilen entfernt (die Antworten stehen im Verlauf P-2026-11-28-02/-03/-08/-16, P-2026-11-29-25, P-2026-12-01-05 und in den Arbeitsregeln, Abschnitt 7); die Fragen 4–7 von heute Nacht in die vorgeschriebene Form gebracht (Frage als Frage, „Warum nur Manuel“, „Was die Antwort ändert“, Bild als Verweis); neu `scripts/fragen_pruefen.py` + `.githooks/pre-commit`; Arbeitsregeln, Abschnitt 0.
+- Akzeptanz: Ein Commit scheitert, solange in der Datei Beantwortetes steht oder einer Frage ein Teil fehlt.
+- Geprüft: Das Skript meldet an der alten Fassung 15 Verstöße, an der neuen keinen.
+
 ## P-2026-12-19-19 Ebene schwenken: Knopf „Maschine wählen …“ zur Meldung „Maschine am Job festlegen“ (0.457.11)
 
 - Anlass: Rest aus P-2026-12-19-18 – die rote Meldung sagte „zuerst die Maschine“, ohne dorthin zu führen (Regel: eine Meldung „zuerst X“ bekommt einen Knopf).

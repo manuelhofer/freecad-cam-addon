@@ -1,0 +1,3 @@
+#!/bin/sh
+# Vor jedem Commit: Regeln, die sonst nur als Satz dastehen (Manuel, 2026-12-19).
+exec python3 "$(git rev-parse --show-toplevel)/scripts/fragen_pruefen.py"

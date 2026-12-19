@@ -32,7 +32,10 @@ Betriebssystem, keine bestimmte Maschine), wird nicht noch einmal gefragt.
 nur Manuel beantworten kann – eine Entscheidung, etwas, das nur sein FreeCAD oder seine Maschine
 zeigt, der Stand eines Teils bei ihm –, kommt dort hinein: mit Datum, mit dem Grund, warum der
 Assistent es nicht selbst beantwortet, und mit dem, was die Antwort ändert. Beantwortet: raus
-aus der Datei, die Antwort in Verlauf oder Spezifikation. Keine Prüfläufe, um einer solchen
+aus der Datei, die Antwort in Verlauf oder Spezifikation. Kein Satz „hat Manuel beantwortet“ bleibt
+stehen. Das prüft `scripts/fragen_pruefen.py` vor jedem Commit (`.githooks/pre-commit`; einmal je
+Kopie einschalten: `git config core.hooksPath .githooks`) – Manuel, 2026-12-19: Die Regel stand
+da und wurde viermal nicht befolgt. Keine Prüfläufe, um einer solchen
 Frage auszuweichen: 13 Minuten Szenario für eine Komma-Frage waren Zeit, die eine Zeile in der
 Datei gekostet hätte.
 
