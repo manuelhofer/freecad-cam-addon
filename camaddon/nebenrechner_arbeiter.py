@@ -68,6 +68,16 @@ class _Dokumente:
             FreeCAD.closeDocument(self._offen.pop(alt)[1].Name)
         return self._offen[pfad][1]
 
+    def schliessen(self):
+        """Schließt alle Kopien (der Pool: Leerlauf bei knappem Speicher, „leeren“) – der nächste
+        Auftrag öffnet seine wieder."""
+        import FreeCAD
+
+        offen, self._offen, self._reihe = self._offen, {}, []
+        for _kennung, dokument in offen.values():
+            with contextlib.suppress(Exception):  # schon zu: dann ist sie eben weg
+                FreeCAD.closeDocument(dokument.Name)
+
 
 class _Fortschritt:
     """Meldet den Fortschritt an den Hauptprozess, höchstens alle MELDEN_ALLE Sekunden."""
@@ -169,6 +179,15 @@ def _verarbeiten(nachricht):
             nr._pool._gesendet.discard(nachricht[1])  # der Pool hat sie nicht mehr
     elif art == "auftrag":
         return _ausfuehren(nachricht)
+    elif art == "leeren":  # Leerlauf bei knappem Speicher (nebenrechner.LEERLAUF_KNAPP)
+        import gc
+
+        from camaddon import nebenrechner as nr
+
+        if _dokumente is not None:
+            _dokumente.schliessen()
+        gc.collect()
+        nr.speicher_zurueckgeben(immer=True)
     elif art == "laden":  # vorwaermen: die Module schon jetzt, nicht beim ersten Auftrag
         for modul in nachricht[1]:
             # Scheitert es, dann eben beim Auftrag, mit dessen Fehler.

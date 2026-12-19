@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-31 Speicher: Werkzeugkataloge 1,0 GB weniger, Nebenrechner lässt bei knappem Speicher los (0.461.3)
+
+- Manuel, 2026-12-19: „schreib mal auch auf speicher optimierung was geht !!“ Messung (`~/freecad_cam/wip/speicher_messung/`): Die Kataloge kosteten rund 1,2 GB je Prozess, der sie lädt – 430 MB die Reihen, 630 MB der Dubletten-Vergleich (`_basis`), der im selben Pickle lag und immer mitgeladen wurde, obwohl ihn nur „Aus Datei einlesen“ braucht.
+- `werkzeugkiste_datei.py`: Vergleich in eigener Datei `…pickle.index`, erst bei Bedarf geladen; Zwischenspeicher wird dateiweise geschrieben, `vorbereiten` behält keine Reihe und lädt nichts, wenn der Stand passt; kompakte Maß-Schlüssel; `freigeben()`. `gui_werkzeuge.KisteDialog._freigeben` nach dem Schließen.
+- Gemessen: `vorbereiten` Spitze 1674 → 662 MB (12,2 → 10,0 s); Reihen geladen 1258 → 504 MB (1,3 → 0,4 s); Platte 206 → 147 MB; 3-Achs-Testteil Summe in der Spitze 2541 → 2132 MB, Arbeiter 1532 → 768 MB. Gleiches Ergebnis: Fingerabdruck aller Reihen, des Vergleichs und der `katalog_daten` (320 314 Tupel) alt/neu identisch. Beim ersten Start nach dem Update wird einmal neu gebaut (~11 s im Nebenrechner).
+- `nebenrechner.py`/`nebenrechner_arbeiter.py`: Sind unter 4 GB frei, bekommt ein Arbeiter nach 120 s Leerlauf „leeren“ (schließt Dokumentkopien, gibt Speicher zurück, lebt weiter); mit genug Speicher wie bisher (600 s, 3 Kopien). `vorwaermen`: der erste Arbeiter immer, jeder weitere nur mit 2 GB Platz. `ARBEITER_MINDESTENS` bleibt 2 (rund 15 Stellen rechnen sonst selbst im Fenster).
+- Geprüft im Wochen-Build: test_nebenrechner, test_werkzeugkiste_datei (beide erweitert), test_werkzeugkiste, test_werkzeuge, test_kataloge, test_empfehlung, test_werkzeugwahl, szenario_werkzeugkiste, szenario_schritte_testteil – grün. Nicht geprüft: das Leeren am Geist (nur in der Prüfdatei), Windows (`malloc_trim` nur glibc), die 0,4–0,6 s Pause nach dem Schließen der Werkzeugkiste in Manuels FreeCAD.
+
 ## P-2026-12-19-30 Lesbarkeit: Nebentext, Rot, Grün, Gelb mit Kontrast 5,5 in hell und dunkel; Haken brechen um (0.461.2)
 
 - Anlass: Im dunklen Theme waren die grauen Nebentexte des Assistenten knapp an der Grenze (4,56:1), der gesperrte Weg („Schnell – Fasenfräser“) bei 2,9:1; im alten Fenster war auf Englisch der Hakentext „Cut along, in depth steps …“ rechts abgeschnitten.

@@ -1386,8 +1386,14 @@ class WerkzeugDialog(QtGui.QDialog):
         """Legt die Reihen `kennungen` der Werkzeugkiste in die eigene; gespeichert wird mit OK
         oder Übernehmen. Gibt den Bericht zurück (werkzeugkiste.Bericht); die Rückmeldung
         zeigt `kiste_bericht_zeigen`."""
+        from . import werkzeugkiste_datei as wd
+
         self._felder_uebernehmen()
         bericht = wk.hinzufuegen(self.bibliothek, kennungen)
+        # hinzufuegen() liest alle Reihen der Kataloge (rund 0,5 GB): Ist die Werkzeugkiste zu,
+        # gleich wieder loslassen.
+        kiste = getattr(self, "kiste", None)
+        QtCore.QTimer.singleShot(0, kiste._freigeben if kiste is not None else wd.freigeben)
         self._liste_aufbauen(auswahl=bericht.neu[0] if bericht.neu else self.werkzeug)
         QtCore.QTimer.singleShot(0, lambda: self.kiste_bericht_zeigen(bericht))
         return bericht
@@ -1594,6 +1600,9 @@ class KisteDialog(QtGui.QDialog):
         self._nach_kennung = {}  # Kennung → Reihe
         self.bericht = None  # die letzte Prüfung von „Aus Datei einlesen …“ (für die Szenarien)
         self.auswahl_info = QtGui.QLabel()
+        # Ist das Fenster zu, die Reihen wieder loslassen – erst im nächsten Umlauf: „Hinzufügen“
+        # (accepted) holt sich vorher noch die angehakten.
+        self.finished.connect(lambda *_a: QtCore.QTimer.singleShot(0, self._freigeben))
         self.fuellen()
         aufbau.addWidget(self.baum, 1)
         unten = QtGui.QHBoxLayout()
@@ -1708,6 +1717,22 @@ class KisteDialog(QtGui.QDialog):
         else:
             self.auswahl_info.setText(tr("kt.nichts_gewaehlt"))
             self.auswahl_info.setStyleSheet(f"color: {farben.GRAU};")
+
+    def _freigeben(self):
+        """Nach dem Schließen: die Reihen der Kataloge aus dem Speicher (320 000 Größen, rund
+        0,5 GB – das Fenster hielt sie über `_nach_kennung` und werkzeugkiste_datei für den Rest
+        der Sitzung, gemessen 2026-12-19: 1,6 GB). Beim nächsten Öffnen kommen sie wieder aus dem
+        Zwischenspeicher. Steht es (wieder) offen, bleibt alles."""
+        from . import werkzeugkiste_datei as wd
+
+        if self.isVisible():
+            return
+        self._nach_kennung = {}
+        # Auch der Baum (über 11 000 Zeilen mit ihren Texten): Solange er steht, liegen seine
+        # Zeilen zwischen den freigegebenen Reihen, und der Speicher geht nicht ans System zurück.
+        self._reihen = []
+        self.baum.clear()
+        wd.freigeben(immer=True)  # die Reihen hielt bis eben auch dieses Fenster
 
     def _nachsehen(self):
         """Ist die Werkzeugkiste vorbereitet, den Baum füllen – sonst gleich wieder nachsehen."""

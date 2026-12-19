@@ -64,6 +64,31 @@ pruefe(
     "aus dem Zwischenspeicher anders",
 )
 pruefe(wd._aus_dem_zwischenspeicher("ein anderer Stand") is None, "fremder Stand angenommen")
+# Der Vergleich (_basis) liegt in einer eigenen Datei und kommt erst, wenn ihn jemand braucht
+# (2026-12-19: mit den Reihen geladen belegte er 630 MB zu deren 430 MB); freigeben() nimmt beides
+# aus dem Speicher; vorbereiten() (der Nebenrechner) lädt nichts, wenn der Zwischenspeicher passt,
+# und behält keine Reihe, wenn es ihn schreibt.
+pruefe(os.path.exists(wd._zwischenspeicher() + wd.INDEX_ENDUNG), "kein Vergleich daneben")
+pruefe(wd._basis is None, "der Vergleich kam mit den Reihen")
+vergleich = wd._basis_kopie()
+pruefe(
+    len(vergleich.kennungen) == eingebaut + len(mitgeliefert),
+    f"Vergleich: {len(vergleich.kennungen)} Kennungen",
+)
+pruefe(sum(len(v) for v in vergleich.masse.values()) > 12000, "Vergleich: zu wenig Maße")
+del vergleich
+wd.freigeben()
+pruefe(not wd.bereit() and wd._basis is None, "freigeben() ließ etwas da")
+pruefe(wd.vorbereiten() == 0 and not wd.bereit(), "vorbereiten() lud trotz passendem Stand")
+os.remove(wd._zwischenspeicher() + ".stand")
+pruefe(not wd.zwischenspeicher_aktuell(), "ohne Stand-Datei aktuell")
+pruefe(wd.vorbereiten() == len(mitgeliefert), "vorbereiten(): andere Zahl der Reihen")
+pruefe(not wd.bereit() and wd.zwischenspeicher_aktuell(), "vorbereiten(): behalten oder nicht da")
+pruefe(
+    [(r.kennung, r.groessen, r.katalogwerte) for r in wd.mitgelieferte()]
+    == [(r.kennung, r.groessen, r.katalogwerte) for r in mitgeliefert],
+    "nach vorbereiten() anders",
+)
 # Jede Datei fehlerfrei und ohne Dubletten gegen das, was vor ihr geladen ist.
 davor = list(wk.eingebaute())
 for name in sorted(n for n in os.listdir(wd.mitgeliefert_ordner()) if n.endswith(".json")):

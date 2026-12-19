@@ -317,9 +317,19 @@ assert len(rufe) == 5, rufe
 # Vorwärmen (P-2026-10-11-13): Jeder Arbeiter lädt die Module, bevor ein Auftrag sie braucht –
 # auch einer, der erst danach startet.
 pool.beenden()
+# Ohne freien Speicher nur der erste (2026-12-19): Ein zweiter bekäme keine Arbeit und belegte
+# leer 200–270 MB; mit Platz für einen weiteren (ARBEITER_PLATZ) zwei.
+pool.speicher = lambda: 0
+pool.vorwaermen(["vierachs_huelle"])
+assert pool.arbeiter == 1, pool.arbeiter
+pool.speicher = lambda: 1.5 * nr.ARBEITER_PLATZ
+pool.vorwaermen(["vierachs_huelle"])
+assert pool.arbeiter == min(pool.anzahl, 2), pool.arbeiter
+pool.speicher = lambda: None  # unbekannt: keine Grenze
 pool.vorwaermen(["vierachs_huelle"])
 # Höchstens VORWAERMEN – weitere startet das Verteilen, wenn Aufträge anstehen.
 assert pool.arbeiter == min(pool.anzahl, nr.VORWAERMEN), pool.arbeiter
+pool.speicher = nr.speicher_frei
 auftraege = [
     pool.auftrag("nebenrechner", "_probe_geladen", "vierachs_huelle", 0.5) for _ in range(3)
 ]
@@ -333,6 +343,39 @@ if sys.platform.startswith("linux"):
     (spaeter,) = einer.warten([einer.auftrag("nebenrechner", "_probe_belegt")])
     einer.beenden()
     assert danach > 1000 and spaeter < danach - 800, f"belegt {danach:.0f} → {spaeter:.0f} MB"
+
+# Leerlauf bei knappem Speicher (2026-12-19, nr.LEERLAUF_KNAPP): Ein Arbeiter, der nichts zu tun
+# hat, schließt seine Kopien, wenn der Speicher knapp ist – bei genug Speicher bleiben sie offen.
+# Er selbst bleibt und öffnet die Kopie beim nächsten Auftrag wieder.
+einer = nr.Nebenrechner(anzahl=1)
+doc = FreeCAD.newDocument("Leeren")
+doc.addObject("Part::Box", "Kasten")
+doc.recompute()
+kopie = einer.kopie(doc)
+knapp_vorher = nr.LEERLAUF_KNAPP, nr.KNAPP_ALLE
+try:
+    (volumen,) = einer.warten([einer.auftrag("nebenrechner", "_probe_dokument", kopie, "Kasten")])
+    assert einer.warten([einer.auftrag("nebenrechner", "_probe_offen")]) == [1]
+    (der,) = einer._arbeiter
+    assert der.dokumente == [kopie.pfad], der.dokumente
+    nr.LEERLAUF_KNAPP = nr.KNAPP_ALLE = 0.0
+    einer.speicher = lambda: nr.KNAPP_UNTER  # genug: nichts geschieht
+    time.sleep(0.05)
+    einer.abfragen()
+    assert der.dokumente == [kopie.pfad], "bei genug Speicher geleert"
+    einer.speicher = lambda: 0  # knapp
+    time.sleep(0.05)
+    einer.abfragen()
+    assert der.dokumente == [] and der.geleert == der.zuletzt, "bei knappem Speicher nicht geleert"
+    nr.LEERLAUF_KNAPP, nr.KNAPP_ALLE = knapp_vorher
+    einer.speicher = nr.speicher_frei
+    assert einer.warten([einer.auftrag("nebenrechner", "_probe_offen")]) == [0], "Kopie noch offen"
+    (wieder,) = einer.warten([einer.auftrag("nebenrechner", "_probe_dokument", kopie, "Kasten")])
+    assert abs(wieder - volumen) < 1e-9 and einer._arbeiter == [der], (wieder, volumen)
+finally:
+    nr.LEERLAUF_KNAPP, nr.KNAPP_ALLE = knapp_vorher
+    einer.beenden()
+    FreeCAD.closeDocument(doc.Name)
 
 # Beenden: keine Arbeiter mehr, der Ordner ist weg; danach geht es wieder.
 ordner = pool._ordner

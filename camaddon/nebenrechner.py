@@ -339,6 +339,8 @@ class _Arbeiter:
         self.belegt = None  # Bytes belegt, zuletzt gemessen
         self.beim_lesen = None  # (Auftrag, Bytes gewachsen), als der Pool den Speicher las
         self.lebt_geprueft = 0.0  # wann _lesen zuletzt nach dem Prozess sah (LEBT_ALLE)
+        self.geleert = None  # `zuletzt`, als er im Leerlauf zuletzt geleert wurde (LEERLAUF_KNAPP)
+        self.knapp_geprueft = 0.0  # wann der Pool für ihn zuletzt nach dem Speicher sah
 
     @property
     def auftrag(self):
@@ -412,7 +414,24 @@ def _eingestellt():
 # 0.414 der Rechenkern (kern.py) in einem Prozess; die Arbeiter braucht es noch für das, was
 # FreeCAD selbst rechnen muss – dafür reichen weniger.
 ARBEITER_PLATZ = 2 * 2**30  # Bytes
+# So viele darf der Pool immer haben, auch ohne freien Speicher: Mit einem allein hielten sich
+# alle, die verteilen, für unverteilbar (`pool.anzahl < 2` in Kollision, Freiwegen, Hüllfläche … –
+# sie rechnen dann im Fenster oder im einen Arbeiter selbst). Die Zahl ist nur die Erlaubnis:
+# Gestartet wird der zweite beim Vorwärmen nur mit Platz (vorwaermen), sonst erst, wenn ein
+# Auftrag auf ihn wartet und der Speicher für dessen Arbeit reicht (_verteilen).
 ARBEITER_MINDESTENS = 2
+# Knapper Speicher im Leerlauf (gemessen 2026-12-19 am STL-Teil „Geist“: ein Arbeiter hielt seine
+# Dokumentkopie mit 1,5 GB noch 510 s nach dem letzten Auftrag; ein leerer hat 200–270 MB). Die
+# Regel: Ist frei (speicher_frei, also schon ohne die Reserve) weniger als für zwei Arbeiter
+# (KNAPP_UNTER), schließt ein Arbeiter, der seit LEERLAUF_KNAPP s nichts zu tun hat, seine Kopien
+# und gibt den Speicher zurück („leeren“) – er selbst bleibt (kein Kaltstart), nur die Kopie öffnet
+# er beim nächsten Auftrag neu. Wer genug Speicher hat, merkt nichts: Dort bleiben die Kopien wie
+# bisher offen, bis der Arbeiter nach LEERLAUF endet. Geleert wird nur, wer Kopien offen hat oder
+# über LEEREN_AB belegt.
+LEERLAUF_KNAPP = 120.0  # s
+KNAPP_UNTER = 2 * ARBEITER_PLATZ  # Bytes frei
+KNAPP_ALLE = 30.0  # s: so oft höchstens fragt der Pool dafür je Arbeiter nach dem Speicher
+LEEREN_AB = 512 * 2**20  # Bytes
 
 
 def _passen_in_den_speicher():
@@ -758,7 +777,14 @@ class Nebenrechner:
                 if arbeiter.verbindung is not None:
                     with contextlib.suppress(OSError, EOFError):
                         arbeiter.verbindung.send(("laden", neu))
-        while len(self._arbeiter) < min(self.anzahl, VORWAERMEN) and not self._fehlgeschlagen:
+        # Der erste immer; jeder weitere nur, wenn für ihn Platz ist (ARBEITER_PLATZ): Ohne Platz
+        # bekäme er ohnehin keine Arbeit (_verteilen) und belegte leer 200–270 MB. Steht später
+        # ein Auftrag für ihn an und reicht der Speicher, startet ihn das Verteilen.
+        hoechstens = min(self.anzahl, VORWAERMEN)
+        frei = self.speicher() if len(self._arbeiter) < hoechstens else None
+        if frei is not None:
+            hoechstens = min(hoechstens, 1 + max(0, int(frei // ARBEITER_PLATZ)))
+        while len(self._arbeiter) < hoechstens and not self._fehlgeschlagen:
             self._starten()
         self._uhren()
 
@@ -1409,6 +1435,36 @@ class Nebenrechner:
             and jetzt - arbeiter.zuletzt > LEERLAUF
         ):
             self._entfernen(arbeiter)
+        elif (
+            not arbeiter.stapel
+            and arbeiter.verbindung is not None
+            and not self._warteschlange
+            and arbeiter.geleert != arbeiter.zuletzt
+            and jetzt - arbeiter.zuletzt > LEERLAUF_KNAPP
+            and jetzt - arbeiter.knapp_geprueft > KNAPP_ALLE
+        ):
+            arbeiter.knapp_geprueft = jetzt
+            self._leeren_wenn_knapp(arbeiter)
+
+    def _leeren_wenn_knapp(self, arbeiter):
+        """Ein Arbeiter im Leerlauf schließt seine Kopien und gibt Speicher zurück, wenn der
+        Speicher knapp ist (die Regel bei LEERLAUF_KNAPP). True, wenn es ihm gesagt wurde."""
+        frei = self.speicher()
+        if frei is None or frei >= KNAPP_UNTER:
+            return False
+        if not arbeiter.dokumente:
+            belegt = _belegt_von(arbeiter.prozess.pid)
+            if belegt is None or belegt < LEEREN_AB:
+                arbeiter.geleert = arbeiter.zuletzt  # nichts zu holen, bis er wieder gearbeitet hat
+                return False
+        try:
+            arbeiter.verbindung.send(("leeren",))
+        except (OSError, EOFError):
+            return False  # die Verbindung ist weg: Das merkt _lesen
+        arbeiter.dokumente = []
+        arbeiter.geleert = arbeiter.zuletzt
+        self._speicher_gelesen = None
+        return True
 
     def _verarbeiten(self, arbeiter, nachricht):
         art = nachricht[0]
@@ -2498,17 +2554,20 @@ def belegt_mb():
     return belegt / 2**20 if belegt is not None else None
 
 
-def speicher_zurueckgeben():
+def speicher_zurueckgeben(immer=False):
     """Gibt dem System zurück, was frei ist, aber noch dem Prozess gehört (glibc: malloc_trim) –
     ab ZURUECKGEBEN_AB MB und wenn er seit der letzten Rückgabe um ZURUECKGEBEN_WACHSTUM gewachsen
-    ist; True, wenn zurückgegeben. Ein Arbeiter, der den Körper aus einem STL rechnete (der Geist,
+    ist, mit `immer` ohne diese Schwellen (eben wurde Großes freigegeben: die Kopien eines
+    Arbeiters, die Reihen der Werkzeugkiste); True, wenn zurückgegeben. Ein Arbeiter, der den Körper aus einem STL rechnete (der Geist,
     68.242 Flächen), behielt danach 1,8 GB, obwohl alles wieder zu war – mit malloc_trim 0,19 GB,
     in 62 ms; in der Kette der 5-Achs-Ebenen wuchs einer so auf 4,1 GB (2026-10-12, im Szenario
     vom Kernel beendet). Der Arbeiter ruft es nach einem Auftrag, der Pool im Fenster im Takt
     AUFRAEUMEN_MS, wenn nichts läuft."""
     global _malloc_trim, _nach_rueckgabe
     belegt = belegt_mb()
-    if belegt is None or belegt < max(ZURUECKGEBEN_AB, ZURUECKGEBEN_WACHSTUM * _nach_rueckgabe):
+    if not immer and (
+        belegt is None or belegt < max(ZURUECKGEBEN_AB, ZURUECKGEBEN_WACHSTUM * _nach_rueckgabe)
+    ):
         return False
     if _malloc_trim is None:
         try:
@@ -2553,6 +2612,11 @@ def _probe_halten(mb, dauer):
 def _probe_belegt():
     """Der belegte Speicher des Arbeiters (MB, RSS; Linux), sonst None."""
     return belegt_mb()
+
+
+def _probe_offen():
+    """So viele Dokumente hat der Arbeiter offen – für tests/test_nebenrechner.py („leeren“)."""
+    return len(FreeCAD.listDocuments())
 
 
 def _probe_form(form):

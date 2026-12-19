@@ -499,8 +499,18 @@ def _groesse(daten, gemeinsam, titel, marke, hersteller, mit_werten, art):
         teile.append(tr("wd.preis", preis=preis))
     if not mit_werten and wz.einsatzarten(art) is not None:
         teile.append(wk.RICHTWERTE)
-    werte["bezeichnung"] = " · ".join(teile)
+    # Die Größen einer Reihe haben meist dieselbe Bezeichnung: ein Text für alle statt einer je
+    # Größe (320 000 Größen; der Zwischenspeicher behält das bei).
+    bezeichnung = " · ".join(teile)
+    if bezeichnung == _BEZEICHNUNG[0]:
+        bezeichnung = _BEZEICHNUNG[0]
+    else:
+        _BEZEICHNUNG[0] = bezeichnung
+    werte["bezeichnung"] = bezeichnung
     return werte
+
+
+_BEZEICHNUNG = [""]  # die zuletzt gebaute Bezeichnung (_groesse)
 
 
 def _katalog(werkzeug, werte):
@@ -551,10 +561,12 @@ _MASS_FELDER = tuple(f for f in wz.ZAHLEN_FELDER if f != "auskragung")
 
 def _masse_schluessel(reihe, groesse, werkzeug):
     """Art, Hersteller, Marke, Beschichtung, Schneidstoff, Schneiden und alle Maße – gleich heißt:
-    dasselbe Werkzeug."""
+    dasselbe Werkzeug. Die Maße in der Reihenfolge von _MASS_FELDER, nur die Zahlen, und jede 0
+    dieselbe: Als Paare (Feld, Zahl) belegte der Vergleich über 320 000 Größen 630 MB – mehr als
+    die Reihen selbst (gemessen 2026-12-19)."""
     beschichtung = str(groesse.get("_beschichtung") or reihe.gemeinsam.get("_beschichtung") or "")
     masse = tuple(
-        (feld, round(float(getattr(werkzeug, feld, 0.0) or 0.0), 4)) for feld in _MASS_FELDER
+        round(float(getattr(werkzeug, feld, 0.0) or 0.0), 4) or 0.0 for feld in _MASS_FELDER
     )
     return (
         werkzeug.art,
@@ -641,6 +653,8 @@ def _basis_kopie():
     with _SPERRE:
         mitgelieferte()
         if _basis is None:
+            _basis = _index_aus_dem_zwischenspeicher(_stand())
+        if _basis is None:
             _basis = _Index([*wk.eingebaute(), *_mitgeliefert])
         return _basis.kopie()
 
@@ -652,6 +666,7 @@ _mitgeliefert = None  # die Reihen der mitgelieferten Dateien, einmal gelesen
 _basis = None  # _Index der eingebauten und mitgelieferten Reihen (_basis_kopie)
 _SPERRE = threading.RLock()
 ZWISCHENSPEICHER = "werkzeugkiste_mitgeliefert.pickle"
+INDEX_ENDUNG = ".index"  # daneben: der Vergleich (_basis), nur zum Einlesen von Dateien geladen
 
 
 def _zwischenspeicher():
@@ -681,46 +696,115 @@ def _stand():
 
 
 def _aus_dem_zwischenspeicher(stand):
-    """Die Reihen aus dem Zwischenspeicher – und den Vergleich über sie (_basis), wenn er darin
-    liegt; None, wenn er nicht zum Stand passt."""
+    """Die Reihen aus dem Zwischenspeicher – None, wenn er nicht zum Stand passt. Der Vergleich
+    über sie (_basis) liegt in einer eigenen Datei und kommt erst, wenn jemand eine Datei einliest
+    (_basis_kopie): Mit den Reihen geladen, belegte er 630 MB zu deren 430 MB."""
     import pickle
 
     global _basis
+    reihen = []
     try:
+        # Erst der Stand daneben (ein paar Zeilen): Ein Zwischenspeicher der Fassung vor
+        # 2026-12-19 ist ein einziges Stück – ihn zu öffnen, hieße alles laden (über 1 GB), nur um
+        # zu sehen, dass er nicht passt.
+        with (
+            contextlib.suppress(OSError),
+            open(_zwischenspeicher() + ".stand", encoding="utf-8") as datei,
+        ):
+            if datei.read() != stand:
+                return None
         with open(_zwischenspeicher(), "rb") as datei:
-            daten = pickle.load(datei)
+            kopf = pickle.load(datei)
+            if not isinstance(kopf, dict) or kopf.get("stand") != stand:
+                return None
+            if kopf.get("teile") is None:
+                return None  # die Fassung vor 2026-12-19 (alles in einem Stück): neu lesen
+            for _teil in range(kopf["teile"]):
+                reihen += pickle.load(datei)
     except Exception:  # fehlt, alt, kaputt: neu lesen
+        return None
+    _basis = None
+    return reihen
+
+
+def _index_aus_dem_zwischenspeicher(stand):
+    """Der Vergleich über die eingebauten und mitgelieferten Reihen aus seiner Datei – None, wenn
+    sie fehlt oder nicht zum Stand passt (dann baut ihn _basis_kopie aus den Reihen)."""
+    import pickle
+
+    try:
+        with open(_zwischenspeicher() + INDEX_ENDUNG, "rb") as datei:
+            daten = pickle.load(datei)
+    except Exception:
         return None
     if not isinstance(daten, dict) or daten.get("stand") != stand:
         return None
-    _basis = None
-    if isinstance(daten.get("index"), tuple) and len(daten["index"]) == 3:
-        _basis = _Index()
-        _basis.kennungen, _basis.artikel, _basis.masse = daten["index"]
-    return daten.get("reihen")
+    if not isinstance(daten.get("index"), tuple) or len(daten["index"]) != 3:
+        return None
+    index = _Index()
+    index.kennungen, index.artikel, index.masse = daten["index"]
+    return index
 
 
-def _in_den_zwischenspeicher(stand, reihen, index=None):
-    import pickle
+class _Schreiber:
+    """Schreibt den Zwischenspeicher Stück für Stück: erst der Kopf (Stand, Zahl der Stücke), dann
+    je Katalogdatei ihre Reihen, zuletzt der Vergleich in seine eigene Datei und der Stand
+    daneben. So muss, wer nur vorbereitet (ein Nebenrechner), nie alle Reihen zugleich halten.
+    Scheitert das Schreiben, bleibt der alte Zwischenspeicher – es ist nur eine Abkürzung."""
 
-    pfad = _zwischenspeicher()
-    try:
-        os.makedirs(os.path.dirname(pfad), exist_ok=True)
-        with open(pfad + ".neu", "wb") as datei:
-            daten = {"stand": stand, "reihen": reihen}
-            if index is not None:
-                daten["index"] = (index.kennungen, index.artikel, index.masse)
-            pickle.dump(daten, datei, pickle.HIGHEST_PROTOCOL)
-        os.replace(pfad + ".neu", pfad)
-        # Der Stand daneben: ob der Zwischenspeicher passt, ohne ihn zu laden (beim Start).
-        with open(pfad + ".stand", "w", encoding="utf-8") as datei:
-            datei.write(stand)
-    except (OSError, MemoryError) as fehler:  # nur langsamer beim nächsten Mal
+    def __init__(self, stand, teile):
+        import pickle
+
+        self._pickle = pickle
+        self.stand = stand
+        self.pfad = _zwischenspeicher()
+        self.datei = None
+        try:
+            os.makedirs(os.path.dirname(self.pfad), exist_ok=True)
+            self.datei = open(self.pfad + ".neu", "wb")  # noqa: SIM115 – offen bis fertig()
+            pickle.dump({"stand": stand, "teile": teile}, self.datei, pickle.HIGHEST_PROTOCOL)
+        except (OSError, MemoryError) as fehler:
+            self._aufgeben(fehler)
+
+    def teil(self, reihen):
+        if self.datei is None:
+            return
+        try:
+            self._pickle.dump(reihen, self.datei, self._pickle.HIGHEST_PROTOCOL)
+        except (OSError, MemoryError) as fehler:
+            self._aufgeben(fehler)
+
+    def fertig(self, index):
+        if self.datei is None:
+            return
+        try:
+            self.datei.close()
+            with open(self.pfad + INDEX_ENDUNG + ".neu", "wb") as datei:
+                daten = {
+                    "stand": self.stand,
+                    "index": (index.kennungen, index.artikel, index.masse),
+                }
+                self._pickle.dump(daten, datei, self._pickle.HIGHEST_PROTOCOL)
+            os.replace(self.pfad + INDEX_ENDUNG + ".neu", self.pfad + INDEX_ENDUNG)
+            os.replace(self.pfad + ".neu", self.pfad)
+            # Der Stand daneben: ob der Zwischenspeicher passt, ohne ihn zu laden (beim Start).
+            with open(self.pfad + ".stand", "w", encoding="utf-8") as datei:
+                datei.write(self.stand)
+            self.datei = None
+        except (OSError, MemoryError) as fehler:
+            self._aufgeben(fehler)
+
+    def _aufgeben(self, fehler):
         # MemoryError: in einem Nebenrechner mit begrenztem Adressraum (Prüfläufe,
         # CAMADDON_ARBEITER_GB) scheiterte pickle.dump am Geist – der Auftrag „vorbereiten“ mit
         # (2026-11-29). Der Zwischenspeicher ist nur eine Abkürzung; die Reihen sind da.
-        with contextlib.suppress(OSError):
-            os.remove(pfad + ".neu")
+        if self.datei is not None:
+            with contextlib.suppress(OSError):
+                self.datei.close()
+        self.datei = None
+        for pfad in (self.pfad + ".neu", self.pfad + INDEX_ENDUNG + ".neu"):
+            with contextlib.suppress(OSError):
+                os.remove(pfad)
         FreeCAD.Console.PrintLog(f"CAM-Addon: Werkzeugkiste nicht zwischengespeichert: {fehler}\n")
 
 
@@ -740,22 +824,57 @@ def _mitgelieferte():
         _mitgeliefert = _aus_dem_zwischenspeicher(stand)
     if _mitgeliefert is None:
         reihen = []
-        index = _Index(list(wk.eingebaute()))  # wächst mit jeder Datei (lesen)
-        ordner = mitgeliefert_ordner()
-        namen = sorted(os.listdir(ordner)) if os.path.isdir(ordner) else []
-        for name in namen:
-            if not name.lower().endswith(".json"):
-                continue
-            with einheiten.festgehalten():
-                pruefung = lesen(os.path.join(ordner, name), index=index)
-            for satz in pruefung.fehler + pruefung.doppelt:
-                FreeCAD.Console.PrintWarning(f"CAM-Addon: {name}: {satz}\n")
-            reihen += pruefung.reihen
+        index = _pruefen_und_speichern(stand, reihen)
         global _basis
         _mitgeliefert = reihen
         _basis = index  # eingebaut und mitgeliefert – der Vergleich fürs Einlesen
-        _in_den_zwischenspeicher(stand, reihen, index)
     return _mitgeliefert
+
+
+def _pruefen_und_speichern(stand, reihen=None):
+    """Liest und prüft die Katalogdateien, eine nach der anderen, und schreibt sie in den
+    Zwischenspeicher. `reihen`: eine Liste, die die Reihen aufnimmt – ohne sie behält es keine
+    (vorbereiten im Nebenrechner: nur die der Datei, die gerade gelesen wird, statt aller
+    320 000 Größen). Gibt den Vergleich über alle zurück (_Index); seine Kennungen zählen die
+    Reihen."""
+    index = _Index(list(wk.eingebaute()))  # wächst mit jeder Datei (lesen)
+    ordner = mitgeliefert_ordner()
+    namen = sorted(os.listdir(ordner)) if os.path.isdir(ordner) else []
+    namen = [name for name in namen if name.lower().endswith(".json")]
+    schreiber = _Schreiber(stand, len(namen))
+    for name in namen:
+        with einheiten.festgehalten():
+            pruefung = lesen(os.path.join(ordner, name), index=index)
+        for satz in pruefung.fehler + pruefung.doppelt:
+            FreeCAD.Console.PrintWarning(f"CAM-Addon: {name}: {satz}\n")
+        schreiber.teil(pruefung.reihen)
+        if reihen is not None:
+            reihen += pruefung.reihen
+    schreiber.fertig(index)
+    return index
+
+
+def freigeben(immer=False):
+    """Die Reihen und den Vergleich aus dem Speicher nehmen (das Fenster „Werkzeuge der
+    Hersteller“ ist zu): 320 000 Größen belegen rund 0,5 GB, der Vergleich noch einmal so viel.
+    Beim nächsten Mal kommen sie wieder aus dem Zwischenspeicher. Was frei wird, geht ans System
+    zurück (nebenrechner.speicher_zurueckgeben) – mit `immer` auch, wenn hier schon nichts mehr
+    lag: Der Aufrufer hat die Reihen selbst noch gehalten und eben erst losgelassen."""
+    import gc
+
+    global _mitgeliefert, _basis
+    with _SPERRE:
+        if _mitgeliefert is None and _basis is None and not immer:
+            return
+        _mitgeliefert = None
+        _basis = None
+    gc.collect()
+    try:
+        from . import nebenrechner
+
+        nebenrechner.speicher_zurueckgeben(immer=True)
+    except Exception as fehler:  # noqa: BLE001 – dann bleibt es beim Prozess, bis er es braucht
+        FreeCAD.Console.PrintLog(f"CAM-Addon: Speicher nicht zurückgegeben: {fehler}\n")
 
 
 def bereit():
@@ -775,12 +894,21 @@ def aus_dem_zwischenspeicher_laden():
 
 def vorbereiten(sprache_code=""):
     """Im Nebenrechner: die Reihen prüfen und zwischenspeichern – in der Sprache des Fensters (der
-    Arbeiter hat seine eigene Kopie der Einstellungen). Gibt die Zahl der Reihen zurück."""
+    Arbeiter hat seine eigene Kopie der Einstellungen). Gibt die Zahl der Reihen zurück (0, wenn
+    der Zwischenspeicher schon passte)."""
     from . import sprache
 
     if sprache_code and sprache_code != sprache.aktuelle_sprache():
         sprache.setze_sprache(sprache_code)
-    return len(mitgelieferte())
+    with _SPERRE:
+        if _mitgeliefert is not None:
+            return len(_mitgeliefert)
+        if zwischenspeicher_aktuell():
+            return 0  # liegt schon passend auf der Platte: nichts laden
+        # Nur prüfen und schreiben, keine Reihe behalten: Mit allen im Speicher wuchs der Arbeiter
+        # auf 1,5 GB – am 3-Achs-Testteil die Spitze des ganzen Laufs (gemessen 2026-12-19).
+        index = _pruefen_und_speichern(_stand())
+        return len(index.kennungen) - len(wk.eingebaute())
 
 
 def zwischenspeicher_aktuell():
