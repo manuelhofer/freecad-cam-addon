@@ -68,6 +68,13 @@ ENTLANG_DRUMHERUM = 100.0
 # zusammen weniger stehen als bei „Kontur“, das die Automatik dort bisher nahm; darüber bleibt
 # sie beim Bisherigen.
 ENTLANG_UEBERSTAND = 1.0
+# So dick (mm, senkrecht zur Fläche, über dem Aufmaß) darf die Treppe zwischen zwei Zeilen von
+# „Entlang“ höchstens sein, damit die Automatik es nimmt (Schruppbahn.stufe_dicke). Manuel,
+# 2026-12-19: „es sollte halt immer so sein das beim schlichten nicht all zu viel steht … sinds
+# 3 mm ists egal fürs schlichten ... sind 30 mm wirds schwirg“. Eine feste Grenze, nicht mit der
+# Teilgröße: Die Treppe ist höchstens etwa so dick wie der Zeilenabstand (an Kanten bis 1,14-fach
+# gemessen) – sie wächst mit dem Fräser (ae), nicht mit dem Teil (gemessen bis × 20, klaer4).
+ENTLANG_REST_HOECHSTENS = 3.0
 SCHRITT = rb.SCHRITT  # mm – das Raster
 VORSCHAU_SCHRITT = rb.VORSCHAU_SCHRITT
 MATERIAL = 0.05  # mm – so viel muss über der Lage stehen, damit es als Material zählt
@@ -154,6 +161,9 @@ class Schruppbahn:
     # es als schon gefräst, sonst nimmt die Bahn es mit weg.
     drumherum: float = 0.0
     nur_ueber: bool = False
+    # Nur „Entlang“: So dick (mm, senkrecht zur Fläche, über dem Aufmaß) bleibt zwischen zwei
+    # Zeilen höchstens eine Stufe stehen (schlichten3d_bahn._stufen_dicke) – fürs Schlichten.
+    stufe_dicke: float = 0.0
 
 
 class _Lage3D(rb._Lage):
@@ -1921,6 +1931,7 @@ def _entlang(form_teil, flaechen, w, toleranz, davor, stand=None):
         zeit,
         ENTLANG,
         zeiten={ENTLANG: zeit},
+        stufe_dicke=fertig.stufe_dicke,
     )
 
 
@@ -1930,13 +1941,14 @@ def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt, 
     – ein Schaftfräser ohne Eckradius (mit Torus, Radien- und Kugelfräser bleibt zwischen den
       Zeilen zu viel stehen: gemessen bis 2,5 mm bei ae 6 – dort nur auf Wahl);
     – kein Restschruppen, kein Teil aus einem STL, nicht „Nur über den gewählten Flächen“;
-    – das Räumen hat gerechnet (`geraeumt`: seine Bahnen), und keine Operation davor hat über den
-      Flächen schon etwas weggenommen – außer sie hat nur plangefräst (der Materialstand `stand`
-      ist eben, _ebener_stand: Dann beginnt „Entlang“ auf dieser Höhe). Mit einem unebenen Stand
-      rechnet „Entlang“ auf Wahl, die Automatik bleibt aber beim Räumen: Das lässt dort weniger
-      stehen (gemessen 2026-12-19 am „testteil schräge“, vier Stände: Entlang 2312–2351 mm³ in
-      1,3–1,6 min, Räumen 1705–1926 mm³ in 3,6–3,9 min) – ob die Zeit das wert ist, entscheidet
-      Manuel;
+    – das Räumen hat gerechnet (`geraeumt`: seine Bahnen). Hat eine Operation davor schon etwas
+      weggenommen, rechnet „Entlang“ mit dem Materialstand `stand` (eben: beginnt auf seiner
+      Höhe; uneben: _unebener_stand). Dass es dort mehr Rest lässt als das Räumen (gemessen
+      2026-12-19 am „testteil schräge“: Entlang 2312–2351 mm³ in 1,3–1,6 min, Räumen 1705–1926
+      mm³ in 3,6–3,9 min), ist Manuel recht, solange die Treppe nicht zu dick wird (2026-12-19:
+      „frage 1 denke ja“);
+    – die Treppe zwischen den Zeilen ist nirgends dicker als ENTLANG_REST_HOECHSTENS
+      (Schruppbahn.stufe_dicke, aus der Hüllfläche, die ohnehin gerechnet ist – keine Messung);
     – rings um die Flächen steht laut Rohteil nichts, was „Entlang“ stehen ließe
       (ENTLANG_DRUMHERUM): Flächen daneben, ein Rohteil, das weiter reicht;
     – das Rohteil steht von oben gesehen nirgends mehr als ENTLANG_UEBERSTAND über den Kasten
@@ -1945,8 +1957,6 @@ def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt, 
     from . import vierachs_flaechen as vf
 
     if davor is not None or nur is None or nur.an or not w.form.eben or not geraeumt:
-        return None
-    if any(b.davor for b in geraeumt) and _ebener_stand(stand) is None:
         return None
     if max(b.drumherum for b in geraeumt) > ENTLANG_DRUMHERUM:
         return None
@@ -1966,9 +1976,12 @@ def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt, 
     if ueber > ENTLANG_UEBERSTAND + GLEICH:
         return None
     try:
-        return _entlang(form_teil, flaechen, w, toleranz, None, stand)
+        bahn = _entlang(form_teil, flaechen, w, toleranz, None, stand)
     except Exception:  # noqa: BLE001 – abgelehnt oder gescheitert: still wie bisher
         return None
+    if bahn.stufe_dicke > ENTLANG_REST_HOECHSTENS + 1e-9:
+        return None  # zu viel fürs Schlichten: die bisherige Wahl (auf Wahl mit Hinweis)
+    return bahn
 
 
 def variante_rechnen(

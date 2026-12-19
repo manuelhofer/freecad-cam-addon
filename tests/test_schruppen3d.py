@@ -765,10 +765,35 @@ def abtrag_seiten(teil_, bahn_, rohteil_, oben_, form=form, start=None):
     soll = hf.hoehen(vf.vernetze(teil_, 0.005).netz, q.x, q.y)
     da = np.isfinite(soll)
     rest = float(np.clip(q.h[da] - soll[da], 0.0, None).sum()) * 0.25 * 0.25
+    abtrag_seiten.h, abtrag_seiten.soll = q.h, soll  # für dicke_senkrecht
     abtrag_seiten.neben = (
         float(np.clip(q.h[~da] - teil_.BoundBox.ZMin, 0.0, None).sum()) * 0.25 * 0.25
     )
     return rest, (gleich / schnitt if schnitt > 0 else 0.0)
+
+
+def dicke_senkrecht(h, soll, raster=0.25, weite=8.0, aufmass=0.3):
+    """Die größte Dicke (mm), die über Fertigteil + Aufmaß stehen bleibt – senkrecht zur Fläche:
+    je Zelle der kleinste Abstand der Oberkante `h` zum Teil (das Höhenfeld `soll` als Körper),
+    gesucht bis `weite` (nach abtrag_seiten: abtrag_seiten.h, abtrag_seiten.soll)."""
+    da = np.isfinite(soll)
+    abstand = np.where(da, np.maximum(h - soll, 0.0), np.inf)
+    n = int(weite / raster)
+    nx, ny = h.shape
+    for di in range(-n, n + 1):
+        for dj in range(-n, n + 1):
+            r = math.hypot(di, dj) * raster
+            if r == 0 or r > weite:
+                continue
+            i0, i1, j0, j1 = max(0, -di), min(nx, nx - di), max(0, -dj), min(ny, ny - dj)
+            if i0 >= i1 or j0 >= j1:
+                continue
+            nachbar = soll[i0 + di : i1 + di, j0 + dj : j1 + dj]
+            with np.errstate(invalid="ignore"):
+                hoch = np.maximum(h[i0:i1, j0:j1] - nachbar, 0.0)
+                bis = np.where(np.isfinite(nachbar), np.hypot(r, hoch), np.inf)
+            np.minimum(abstand[i0:i1, j0:j1], bis, out=abstand[i0:i1, j0:j1])
+    return float(np.max(np.clip(abstand[da] - aufmass, 0.0, None)))
 
 
 if os.path.isfile(datei_schraege):
@@ -786,7 +811,9 @@ if os.path.isfile(datei_schraege):
     )
     k_e = ps.messen([ps.Bahnlauf(b_e.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 25.0)
     rest_e, gleich_e = abtrag_seiten(teil_s, b_e, rt_e, ob_e)
+    dicke_e = dicke_senkrecht(abtrag_seiten.h, abtrag_seiten.soll)
     rest_r, _gleich_r = abtrag_seiten(teil_s, b_r, rt_e, ob_e)
+    dicke_r = dicke_senkrecht(abtrag_seiten.h, abtrag_seiten.soll)
     print(
         ascii(
             f"testteil schraege entlang: {b_e.zeit:.2f} min (raeumen {b_r.zeit:.2f}), "
@@ -802,6 +829,20 @@ if os.path.isfile(datei_schraege):
     # Mit dem ae des Fräsers (1,5) als Zeilenabstand: gemessen 2043 gegen 1673 mm³ (+22 %) –
     # mit Zeilenabstand 1,0 wären es 1695.
     pruefe(rest_e <= rest_r * 1.3, f"Entlang: Rest {rest_e:.0f} mm3, Raeumen {rest_r:.0f}")
+    # Was fürs Schlichten zählt, ist die dickste Stelle (Manuel, 2026-12-19: „sinds 3 mm ists egal
+    # fürs schlichten ... sind 30 mm wirds schwirg“), senkrecht zur Fläche über dem Aufmaß:
+    # gemessen 1,34 mm (Räumen 1,01) an der steilen Flanke; geschätzt (stufe_dicke) nie weniger.
+    print(
+        ascii(
+            f"testteil schraege: dickste Stelle entlang {dicke_e:.2f} mm (geschaetzt "
+            f"{b_e.stufe_dicke:.2f}), raeumen {dicke_r:.2f} mm"
+        )
+    )
+    pruefe(
+        dicke_e <= b_e.stufe_dicke + 0.05 <= r3.ENTLANG_REST_HOECHSTENS,
+        f"Entlang: dickste Stelle {dicke_e:.2f} mm, geschaetzt {b_e.stufe_dicke:.2f}",
+    )
+    pruefe(r3op.satz_zu_dick(b_e) is None, f"Entlang: Hinweis {r3op.satz_zu_dick(b_e)}")
     pruefe(1.2 < b_e.zeit < min(2.2, b_r.zeit), f"Entlang: {b_e.zeit:.2f} min")
     pruefe(b_e.lagen == 1, f"Entlang: {b_e.lagen} Lagen statt voller Tiefe")
     # Eine Flanke allein: alle Zeilen in derselben Richtung, im Gleichlauf.
@@ -1012,19 +1053,26 @@ if os.path.isfile(datei_schraege):
     k_p = ps.messen([ps.Bahnlauf(b_p.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 25.0)
     pruefe(k_p.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"nach Planfraesen: {k_p.einschnitt:.3f}")
     pruefe(k_p.eilgang_abtrag <= 1e-9, f"nach Planfraesen: Eilgang {k_p.eilgang_abtrag:.1f}")
-    # Ein Stand, der nicht eben ist (davor wurde über einer Hälfte etwas weggenommen): Den kennt
-    # „Entlang“ nicht – die Automatik bleibt beim Bisherigen.
+    # Ein Stand, der nicht eben ist (davor wurde über einer Hälfte etwas weggenommen): „Entlang“
+    # rechnet mit ihm, und die Automatik nimmt es (Manuel, 2026-12-19: „frage 1 denke ja“), weil
+    # die Treppe dünn genug bleibt (ENTLANG_REST_HOECHSTENS).
     q_u = rm.Quader(*rt_e, bb_s.ZMin - 1.0, ob_e + 1.0, mst.SCHRITT)
     voll_u = q_u.h.copy()
     q_u.h[: len(q_u.x) // 2, :] = ob_e - 2.0
     stand_u2 = mst.Materialstand(q_u, voll_u, ["Räumen T1"], [q_u.h < voll_u - 1e-9])
     b_u2 = r3.planen(teil_s, fl_s, w_p, stand=stand_u2, von_unten=True)
-    print(ascii(f"Automatik nach einem Raeumen (Stand nicht eben): {b_u2.variante}"))
-    pruefe(b_u2.variante != r3.ENTLANG, f"Stand nicht eben: {b_u2.variante}")
+    print(
+        ascii(
+            f"Automatik nach einem Raeumen (Stand nicht eben): {b_u2.variante} {b_u2.zeit:.2f} "
+            f"min, Treppe {b_u2.stufe_dicke:.2f} mm, davor {b_u2.davor}"
+        )
+    )
+    pruefe(b_u2.variante == r3.ENTLANG, f"Stand nicht eben: {b_u2.variante}, {b_u2.zeiten}")
+    pruefe(b_u2.davor == ["Räumen T1"], f"Stand nicht eben: davor {b_u2.davor}")
 
-    # --- Unebener Materialstand (2026-12-19): auf Wahl rechnet „Entlang“ mit dem echten Stand ----
-    # Die Automatik bleibt dort beim Bisherigen (oben): „Entlang“ ließe mehr stehen als das
-    # Räumen, das sie nach einer Operation davor nimmt (gemessen 2351 gegen 1926 mm³).
+    # --- Unebener Materialstand (2026-12-19): „Entlang“ rechnet mit dem echten Stand -------------
+    # Es lässt mehr stehen als das Räumen (gemessen 2351 gegen 1926 mm³), aber nirgends dicker:
+    # dickste Stelle 1,34 gegen 1,16 mm – die Automatik nimmt es auch hier.
     # (a) Die vorderen 40 % in X sind schon entlang geschruppt: Zeilenstücke ohne Material fallen
     # weg (1,46 statt 1,59 min), es bleibt nicht mehr stehen, kein Stich ins Material.
     q_3 = rm.Quader(*rt_e, bb_s.ZMin - 1.0, ob_e, mst.SCHRITT)
@@ -1119,6 +1167,11 @@ if os.path.isfile(datei_schraege):
     pruefe(k_2.eilgang_abtrag <= 1e-9, f"eine Flanke fertig: Eilgang {k_2.eilgang_abtrag:.1f}")
     pruefe(k_2.eintauchungen == 0, f"eine Flanke fertig: {k_2.eintauchungen}-mal senkrecht")
     pruefe(abtrag_seiten.mitte <= 0.05, f"eine Flanke fertig: Stirn {abtrag_seiten.mitte:.2f}")
+    dicke_2 = dicke_senkrecht(abtrag_seiten.h, abtrag_seiten.soll)
+    pruefe(
+        dicke_2 <= b_2.stufe_dicke + 0.05 <= r3.ENTLANG_REST_HOECHSTENS,
+        f"eine Flanke fertig: dickste Stelle {dicke_2:.2f} mm, geschaetzt {b_2.stufe_dicke:.2f}",
+    )
 
     # --- Material höher als die Schneide (2026-12-19) --------------------------------------------
     # Rohteil 30 mm höher (46 mm über der tiefsten Zeile, Schneide 26, ap 25) und bündig mit
@@ -1323,6 +1376,84 @@ for titel_z, argumente_z in (
     else:
         pruefe(len(folge_z) >= 5, f"{titel_z}: nur {len(folge_z)} Zeilen")
         pruefe(all(not vor for _k, vor in folge_z), f"{titel_z}: Richtung {folge_z}")
+
+# --- Wie dick bleibt die Treppe von „Entlang“, auch an großen Teilen? (2026-12-19) --------------------
+# Manuel: „wenn das teil 8 meter hoch ist und die rundung proportional ist wie viel bleibt dann
+# maximal stehen ??? sinds 3 mm ists egal fürs schlichten ... sind 30 mm wirds schwirg“. Ein Dach
+# mit Rundung am First (R 6) und am Fuß (R 4), Flanken 48,8°, Boden 4,8° – maßstäblich × 1, × 5,
+# × 20 (60 lang). Die Treppe ist so dick wie Zeilenabstand mal Neigung (sb._stufen_dicke), nicht
+# wie das Teil: gemessen × 1 1,06 mm, × 5 0,99 mm (Ø 12, ae 1,5). Mit einem großen Fräser (Ø 50,
+# ae 6,25) wird sie dicker als ENTLANG_REST_HOECHSTENS: Die Automatik nimmt dann das Bisherige,
+# auf Wahl geht „Entlang“ mit einem Hinweis.
+
+
+def dach_rund(k):
+    yz = [(-20, 0), (20, 0), (20, 10), (14, 10.5), (0, 26), (-14, 10.5), (-20, 10)]
+    draht = Part.makePolygon([V(0, y * k, z * k) for y, z in [*yz, yz[0]]])
+    koerper = Part.Face(draht).extrude(V(60, 0, 0))
+
+    def kante(y, z):
+        return [
+            e
+            for e in koerper.Edges
+            if e.BoundBox.XLength > 1
+            and max(abs(e.BoundBox.YMin - y * k), abs(e.BoundBox.YMax - y * k)) < 1e-6
+            and max(abs(e.BoundBox.ZMin - z * k), abs(e.BoundBox.ZMax - z * k)) < 1e-6
+        ]
+
+    koerper = koerper.makeFillet(6.0 * k, kante(0, 26))
+    return koerper.makeFillet(4.0 * k, kante(-14, 10.5) + kante(14, 10.5))
+
+
+treppe = {}
+for k_d, r_d, ae_d in ((1, 6.0, 1.5), (5, 6.0, 1.5), (20, 6.0, 1.5), (5, 25.0, 6.25)):
+    teil_d = dach_rund(k_d)
+    fl_d = [f"Face{i + 1}" for i in range(len(teil_d.Faces))]
+    rt_d = (0.0, 60.0, -20.0 * k_d, 20.0 * k_d)
+    ob_d = teil_d.BoundBox.ZMax
+    # ap und Schneide reichen für einen Durchgang (die Lagen ändern an der Treppe nichts).
+    w_d = werte(ob_d, rohteil=rt_d, variante=r3.ENTLANG, form=ff.scheibe(r_d),
+                zeilenabstand=ae_d, zustellung=5000.0, schneidenlaenge=5000.0)  # fmt: skip
+    b_d = r3.planen(teil_d, fl_d, w_d, von_unten=True)
+    treppe[k_d, r_d] = b_d.stufe_dicke
+    satz_d = r3op.satz_zu_dick(b_d)
+    gemessen_d = None
+    if k_d <= 5 and r_d < 10:  # gemessen: Fräser gefahren, 3D-Abstand zum Teil
+        abtrag_seiten(teil_d, b_d, rt_d, ob_d, form=ff.scheibe(r_d))
+        gemessen_d = dicke_senkrecht(abtrag_seiten.h, abtrag_seiten.soll, weite=3 * ae_d)
+    b_da = None
+    if k_d <= 5:  # die Automatik (rechnet auch Räumen und Kontur)
+        b_da = r3.planen(teil_d, fl_d, dataclasses.replace(w_d, variante="", zustellung=4 * r_d,
+                         schneidenlaenge=4 * r_d), von_unten=True)  # fmt: skip
+    print(
+        ascii(
+            f"Dach mit Rundung x{k_d}, Oe {2 * r_d:.0f} ae {ae_d}: Treppe geschaetzt "
+            f"{b_d.stufe_dicke:.2f} mm, gemessen {gemessen_d}, Automatik "
+            f"{b_da.variante if b_da else '-'}, Hinweis {satz_d}"
+        )
+    )
+    if gemessen_d is not None:
+        pruefe(
+            gemessen_d <= b_d.stufe_dicke + 0.05,
+            f"Dach x{k_d}: gemessen {gemessen_d:.2f} mm, geschaetzt {b_d.stufe_dicke:.2f}",
+        )
+    zu_dick = b_d.stufe_dicke > r3.ENTLANG_REST_HOECHSTENS
+    pruefe(zu_dick == (r_d > 10), f"Dach x{k_d} Oe {2 * r_d:.0f}: Treppe {b_d.stufe_dicke:.2f} mm")
+    pruefe(bool(satz_d) == zu_dick, f"Dach x{k_d} Oe {2 * r_d:.0f}: Hinweis {satz_d}")
+    if satz_d:
+        pruefe(
+            "Räumen" in satz_d and "Zeilenabstand" in satz_d, f"Hinweis nennt keinen Weg: {satz_d}"
+        )
+    if b_da is not None:
+        pruefe(
+            (b_da.variante == r3.ENTLANG) == (not zu_dick),
+            f"Dach x{k_d} Oe {2 * r_d:.0f}: Automatik {b_da.variante}, {b_da.zeiten}",
+        )
+# Mit demselben Fräser wächst die Treppe nicht mit dem Teil.
+pruefe(
+    max(treppe[5, 6.0], treppe[20, 6.0]) <= treppe[1, 6.0] + 0.1,
+    f"Treppe wuchs mit dem Teil: {treppe}",
+)
 
 if fehler:
     raise AssertionError("\n".join(fehler))

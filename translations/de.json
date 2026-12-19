@@ -3215,6 +3215,7 @@
     "r3.fehler.entlang_hinab": "„Entlang“ geht hier nicht: Eine Zeile führe steiler hinab, als der Fräser eintauchen darf, und schnitte dabei mit der Mitte der Stirn im Vollen (eine Kehle, ein Absatz zum freien Rand hin) – „Räumen“ oder „Kontur“ wählen.",
     "r3.fehler.entlang_kehle": "„Entlang“ geht hier nicht: Eine Zeile läge tiefer als die Zeilen davor (eine Kehle, eine Schräge, die vom freien Rand her nach innen abfällt) – der Fräser schnitte dort mit dem ganzen Durchmesser statt mit dem Zeilenabstand – „Räumen“ oder „Kontur“ wählen.",
     "r3.fehler.entlang_rest": "„Entlang“ gibt es nicht im Restschruppen – „Automatisch“ oder „Räumen“ wählen.",
+    "r3.hinweis.entlang_dick": "„Entlang“ lässt hier zwischen den Zeilen eine Treppe bis etwa {dicke} {einheit} dick stehen (mehr als {grenze} {einheit}: zu viel fürs Schlichten, die Automatik nähme es nicht) – einen kleineren Zeilenabstand oder „Räumen“ wählen.",
     "ba.r3.fraeser.tooltip": "Der Fräser fürs Schruppen – aus der Werkzeugverwaltung, mit ebener Stirn: Schaft- oder Torusfräser.",
     "ba.r3.einsatz.tooltip": "Welche Schnittwerte des Fräsers gelten – vorgewählt „Schruppen“, sonst „Planen“ oder „Schlichten“. Er gibt Drehzahl, Vorschub und die Vorschläge für ae und ap.",
     "ba.r3.aufmass.tooltip": "So viel bleibt auf den Flächen stehen, senkrecht zu ihnen gemessen, und auf dem Boden darunter – für das 3D-Schlichten.",

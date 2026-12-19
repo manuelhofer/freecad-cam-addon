@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-41 Automatik nimmt „Entlang“ auch nach unebener Vorarbeit, solange die dickste Stelle ≤ 3 mm bleibt (0.463.0)
+
+- Manuel, 2026-12-19, zur offenen Frage: „frage 1 denke ja ... aber es sollte halt immer so sein das beim schlichten nicht all zu viel steht ... sinds 3 mm ists egal fürs schlichten ... sind 30 mm wirds schwirg“. Für die Wahl zählt die größte stehende Dicke senkrecht zur Fläche über dem Aufmaß, nicht das Restvolumen.
+- `schruppen3d_bahn.ENTLANG_REST_HOECHSTENS` = 3,0 mm; die alte Sperre bei unebenem Stand ist raus. Die Dicke wird billig aus der ohnehin gerechneten Hüllfläche geschätzt (`schlichten3d_bahn._stufen_dicke`: größter Höhensprung zweier Nachbarzeilen, Treppenformel, ×1,2 `STUFE_ZUSCHLAG`); die Schätzung lag in allen Messfällen über der Messung.
+- Gemessen (senkrecht zur Fläche): testteil schräge bündig Entlang 1,34 mm (Räumen 1,01); ×5 und ×20 mit Ø 12 1,68/1,70 mm – die Treppe wächst mit dem Zeilenabstand, nicht mit der Teilgröße; Ø 32 ae 4 bis 3,74 mm, Ø 50 ae 6,25 4,66 mm. Fälschlich ausgeschlossen: Dach mit Ø 32 ae 4 (gemessen 2,97, geschätzt 3,6).
+- Wählt man „Entlang“ selbst und die Treppe liegt über 3 mm: kein Verbot, eine Warnung im Ausgabefenster und ein Kommentar im Programm (`r3.hinweis.entlang_dick`, mit mm und den Wegen „kleinerer Zeilenabstand“ oder „Räumen“).
+- OFFENE_FRAGEN wieder leer. Bündiges testteil schräge unverändert (Automatik Entlang, 1,59 min, Rest 2351 mm³).
+- Geprüft im Wochen-Build: test_schruppen3d, test_goldene_bahnen (unverändert), test_sprache – grün. Nicht geprüft: die Warnung im Fenster, Stand aus einem echten Job, ×20 nur mit Raster 1, 26.3.
+
 ## P-2026-12-19-40 „Entlang“: Kehlen-Sperre bei jedem Zeilenabstand; keine Luftzeilen auf schon fertiger Flanke (0.462.6)
 
 - Fund: Ab ae über 2/3 R lag kein Streifen ganz hinter der Stirn, die Sperre `Vollschnitt` griff nicht – an der Kehle zwischen zwei Firsten schnitt „Entlang“ auf der schon gefahrenen Seite bis 0,78 mm (ae 4,8) bzw. 2,43 mm (ae 7,2/9,6, nur über `r3._entlang` direkt erreichbar) mit; der Prüfstand meldete nichts. Jetzt zählt dann der Streifen der Zeile davor (sichere Obergrenze); Kehle bei ae 4,8–9,6 abgelehnt, Dach mit First bei y +8 bei allen ae unverändert.

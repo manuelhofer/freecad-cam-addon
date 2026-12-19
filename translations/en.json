@@ -3215,6 +3215,7 @@
     "r3.fehler.entlang_hinab": "“Along” does not work here: a row would run downhill more steeply than the cutter may plunge, cutting into solid stock with the centre of its end face (a valley, a step towards the free edge) – choose “Clearing” or “Contour”.",
     "r3.fehler.entlang_kehle": "“Along” does not work here: a row would lie lower than the rows before it (a valley, a slope that falls inwards from the free edge) – the cutter would cut there with its full diameter instead of the stepover – choose “Clearing” or “Contour”.",
     "r3.fehler.entlang_rest": "“Along” is not available for rest roughing – choose “Automatic” or “Clearing”.",
+    "r3.hinweis.entlang_dick": "“Along” leaves a staircase up to about {dicke} {einheit} thick between the rows here (more than {grenze} {einheit}: too much for finishing, Automatic would not choose it) – choose a smaller step-over or “Clearing”.",
     "ba.r3.fraeser.tooltip": "The cutter for roughing – from the tool management, with a flat tip: end mill or torus.",
     "ba.r3.einsatz.tooltip": "Which cutting data of the cutter apply – preselected “Roughing”, otherwise “Face milling” or “Finishing”. It gives speed, feed and the suggestions for ae and ap.",
     "ba.r3.aufmass.tooltip": "This much stays on the faces, measured normal to them, and on the floor below – for 3D finishing.",

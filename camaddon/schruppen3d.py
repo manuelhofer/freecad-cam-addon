@@ -172,6 +172,10 @@ class Schruppen3D(PathOp.ObjectOp):
             ergebnis.zwischenlagen,
             ergebnis.ringe,
         )
+        satz = satz_zu_dick(ergebnis)
+        if satz:  # „Entlang“ auf Wahl, aber zu viel fürs Schlichten: nicht verboten, nicht still
+            FreeCAD.Console.PrintWarning(f"{obj.Label}: {satz}\n")
+            self.commandlist.append(Path.Command(f"({vo._ascii(satz)})"))
         # Im Freien mit dem Freivorschub, kurz vor dem Material langsam (freiwege, Manuel
         # 2026-10-04: „gib Gas bis kurz davor … bei allen Strategien“).
         if obj.Rampenanlauf:
@@ -229,6 +233,22 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         strategie=str(getattr(obj, "Strategie", STRATEGIEN[0]) or STRATEGIEN[0]),
     )
     return bahn
+
+
+def satz_zu_dick(bahn):
+    """Der Hinweis, wenn die Bahn „Entlang“ ist und zwischen ihren Zeilen mehr stehen lässt als
+    schruppen3d_bahn.ENTLANG_REST_HOECHSTENS (die Automatik nähme es dann nicht) – sonst None."""
+    from . import einheiten
+
+    dicke = float(getattr(bahn, "stufe_dicke", 0.0) or 0.0)
+    if bahn.variante != sr.ENTLANG or dicke <= sr.ENTLANG_REST_HOECHSTENS + 1e-9:
+        return None
+    return tr(
+        "r3.hinweis.entlang_dick",
+        dicke=einheiten.text(dicke, einheiten.LAENGE, 1),
+        grenze=einheiten.text(sr.ENTLANG_REST_HOECHSTENS, einheiten.LAENGE, 1),
+        einheit=einheiten.einheit(einheiten.LAENGE),
+    )
 
 
 def form_davor(obj):

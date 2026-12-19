@@ -247,6 +247,9 @@ class Schlichtbahn:
     stufen: int = 0  # Zustellungen vor der fertigen Bahn (in_stufen)
     # Die letzte Zeile lief vorwärts (True: zu größerem u) oder rückwärts – None: unbekannt.
     ende_vorwaerts: object = None
+    # Nur `vom_rand` (das 3D-Schruppen „Entlang“): So dick (mm, senkrecht zur Fläche) bleibt
+    # zwischen zwei Zeilen höchstens eine Stufe über dem Aufmaß stehen (_stufen_dicke).
+    stufe_dicke: float = 0.0
 
 
 @dataclass
@@ -2073,6 +2076,9 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     rueckwaerts = False
     folge = [(k, None) for k in range(anzahl_v)]
     streng = bool(w.vom_rand and w.umlauf and w.rohteil is not None)
+    # Vor _vom_rand, das Zeilen ohne Material aus der Maske nimmt: Dort steht schon nichts mehr
+    # über der Zeile – die Treppe gilt trotzdem.
+    dicke = _stufen_dicke(huelle, maske, v_werte) if streng else 0.0
 
     def frei(k, i):
         """vom_rand: Darf ein Lauf an (Zeile, Stelle) von oben beginnen – weil die Zustellung
@@ -2197,7 +2203,41 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
         zeit,
         hoehen,
         ende_vorwaerts=ende_vorwaerts,
+        stufe_dicke=dicke,
     )
+
+
+# Zuschlag auf die Treppe (_stufen_dicke): Wo eine steile Flanke am Rand des Teils ausläuft, bleibt
+# an der Kante etwas mehr stehen als in der Fläche – gemessen bis 1,14-fach („testteil schräge“
+# × 5: 1,68 statt 1,48 mm, 2026-12-19).
+STUFE_ZUSCHLAG = 1.2
+
+
+def _stufen_dicke(huelle, maske, v_werte):
+    """So dick (mm) bleibt zwischen zwei benachbarten Zeilen höchstens eine Stufe stehen –
+    senkrecht zur Fläche, über dem Aufmaß (es steckt in der Hüllfläche `huelle`, (Zeilen,
+    Stellen)), nur wo beide Zeilen über den Flächen liegen (`maske`). Der Schaftfräser fährt jede
+    Zeile mit ebener Stirn; an einer Fläche, die quer zu den Zeilen um α steigt, liegen zwei
+    Zeilen im Abstand a um d = a·tan α auseinander, und es bleibt eine Treppe: Stufen d hoch,
+    a breit, senkrecht zur Fläche a·sin α = a·d/√(a² + d²) dick – nie mehr als a; dazu
+    STUFE_ZUSCHLAG für die Kanten. Mit dem größten d aus der Hüllfläche, die ohnehin gerechnet
+    ist (billig, keine Messung). Wo davor schon etwas weg ist, fällt eine Zeile weg, weil darunter
+    nichts mehr steht – die Treppe ist dieselbe. Gemessen 2026-12-19 als 3D-Abstand des Stands
+    zum Teil (klaer4): Die Dicke hängt am Zeilenabstand und an der Neigung, nicht an der Größe des
+    Teils."""
+    if huelle.shape[0] < 2:
+        return 0.0
+    beide = maske[1:] & maske[:-1]
+    if not beide.any():
+        return 0.0
+    with np.errstate(invalid="ignore"):
+        d = np.abs(huelle[1:] - huelle[:-1])[beide]
+    d = d[np.isfinite(d)]
+    if not d.size:
+        return 0.0
+    a = float(np.max(np.diff(v_werte)))
+    d = float(d.max())
+    return STUFE_ZUSCHLAG * a * d / math.hypot(a, d) if d > 0 else 0.0
 
 
 def _im_umlauf(maske, z, schritt, laengs_x, gleichlauf):
