@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-27 3D-Schruppen „Entlang“ im Fenster: Ablehnung sichtbar, neues Szenario (0.460.1)
+
+- Anlass: In 0.460.0 war nur die Bahnrechnung geprüft, nicht der Weg im Fenster. Neu `tests/gui/szenario_schruppen_entlang.py`: Operation am „testteil schräge“, „Entlang“ im Auswahlfeld des Bedienfelds, Bahn (11 Zeilen längs X), Prüfstand an den Sätzen im Job (kein Abtrag im Eilgang, Einschnitt 0, kein senkrechtes Eintauchen), Speichern/Wiederöffnen, zurück auf Automatik, Ablehnung an einer Kuppel.
+- Fund: Wo „Entlang“ nicht geht, schloss das Fenster nach OK normal; die Operation hatte danach eine leere Bahn, der Grund stand nur im Ausgabefenster.
+- Jetzt: `schruppen3d.py` merkt sich den Ablehnungssatz; `gui_operation_panel.py` zeigt ihn rot im Fenster, bricht die Änderung ab (alte Bahn und alte Strategie bleiben) und lässt das Fenster offen.
+- Geprüft im Wochen-Build: szenario_schruppen_entlang, szenario_operation_panel, test_schruppen3d, test_sprache – grün; Bild der Ablehnung angesehen. Nicht geprüft: Ablehnung „kein freier Rohteilrand“ und „Restschruppen“ im Fenster, Englisch, dunkles Theme, 26.3. Offen: Die rote Zeile gibt es nur fürs 3D-Schruppen; „Strategie“ steht im Fenster nur mit „Beta-Funktionen zeigen“.
+
 ## P-2026-12-19-26 3D-Schruppen: Strategie „Entlang“ – gerade Zeilen längs der Schräge, im Gleichlauf (0.460.0)
 
 - Manuel, 2026-12-19: Schruppen an Schrägen solle wie das Schlichten die Kontur entlang abzeilen (X und Z zugleich), nur gröber; zum Bild der Messung: „also c ist so wie ich es mir gedacht hatte richtig ?“

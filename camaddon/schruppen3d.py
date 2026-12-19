@@ -129,6 +129,10 @@ class Schruppen3D(PathOp.ObjectOp):
 
     @uhren.atmend_rechnen
     def opExecute(self, obj):
+        # Der Satz, mit dem das letzte Rechnen abgelehnt hat (None: es gab eine Bahn) – das
+        # kompakte Fenster zeigt ihn, statt mit einer leeren Bahn zu schließen
+        # (gui_operation_panel.uebernehmen).
+        self.abgelehnt = None
         try:
             if not self.horizFeed or self.horizFeed <= 0:
                 raise ValueError(tr("vo.fehler.vorschub"))
@@ -136,6 +140,7 @@ class Schruppen3D(PathOp.ObjectOp):
                 obj, self.job, self.model, self.horizFeed * 60.0, vo.eintauchvorschub(self)
             )
         except ValueError as fehler:
+            self.abgelehnt = str(fehler)
             obj.Lagen = obj.Zwischen = obj.Ringe = 0
             FreeCAD.Console.PrintError(f"{obj.Label}: {fehler}\n")
             self.commandlist.append(Path.Command(f"({vo._ascii(str(fehler))})"))

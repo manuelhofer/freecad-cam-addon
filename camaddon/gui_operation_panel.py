@@ -7,8 +7,9 @@ Wer nur die Zustellung oder das Aufmaß ändern will, braucht dafür nicht den g
 Flächenwahl und Vorschau: Das Fenster liest die änderbaren Eigenschaften der Operation, zeigt je
 eine Zeile und schreibt mit OK nur, was geändert wurde – in EINER Transaktion (ein Schritt
 Rückgängig); die Bahn rechnet danach FreeCAD neu wie nach jeder Änderung im Eigenschaftsfenster.
-Nicht gezeigt wird, was einer Formel folgt (Starttiefe aus dem Rohteil …), was nur ein Ergebnis
-ist (Lagen, Zeilen) und die Wahl der Strategie – die gehört in den Assistenten.
+Nicht gezeigt wird, was einer Formel folgt (Starttiefe aus dem Rohteil …) und was nur ein Ergebnis
+ist (Lagen, Zeilen). Lehnt die Operation die neuen Werte ab („Entlang“ an einer Kuppel), steht ihr
+Satz rot im Fenster, das Fenster bleibt offen und die Operation, wie sie war.
 
 Geöffnet von gui_vierachs_operation.bearbeiten, nur mit dem Haken „Beta-Funktionen zeigen“; ohne
 ihn öffnet der Doppelklick den Assistenten wie immer. Ursprung: Geminis Fassung (refs/agy/main),
@@ -21,7 +22,7 @@ from PySide import QtCore, QtGui
 
 from . import einheiten, farben
 from .gui_hilfe import zeige_hilfe
-from .gui_teile import karte_stil, knopf, primaer_knopf_stil, ruhiges_mausrad
+from .gui_teile import hinweiszeile, karte_stil, knopf, primaer_knopf_stil, ruhiges_mausrad
 from .gui_zahlen import Zahlenpruefer, zahl_lesen, zahl_zeigen
 from .sprache import tr
 
@@ -338,6 +339,11 @@ def _schmal(form):
             text.setMinimumWidth(0)
 
 
+class Abgelehnt(ValueError):
+    """Die Operation rechnet mit den neuen Werten keine Bahn – ihr Satz sagt, warum und was
+    stattdessen geht."""
+
+
 class OperationPanel:
     """Das Aufgabenfenster (FreeCADs Task-Panel) mit den Zahlen einer Bearbeitung."""
 
@@ -354,6 +360,7 @@ class OperationPanel:
         self.lbl_tc_werte = None
         self.haken_aktiv = None
         self.lbl_aenderungen = None
+        self.lbl_abgelehnt = None
         self.form = self._baue()
         _schmal(self.form)
 
@@ -436,6 +443,11 @@ class OperationPanel:
         self.lbl_aenderungen.setStyleSheet(f"color: {akzent}; font-weight: bold;")
         self.lbl_aenderungen.hide()
         aufbau.addWidget(self.lbl_aenderungen)
+        # Der Satz der Operation, wenn sie die neuen Werte ablehnt (accept) – rot, bis sich im
+        # Fenster etwas ändert.
+        self.lbl_abgelehnt = hinweiszeile()
+        self.lbl_abgelehnt.hide()
+        aufbau.addWidget(self.lbl_abgelehnt)
 
         self.knopf_assistent = knopf(
             tr("op_panel.assistent"), tr("op_panel.assistent.tooltip"), self.im_assistenten_oeffnen
@@ -636,6 +648,8 @@ class OperationPanel:
         """Zeigt unter den Feldern dezent an, wie viele Änderungen OK übernehmen wird."""
         if self.lbl_aenderungen is None:
             return
+        if self.lbl_abgelehnt is not None:
+            self.lbl_abgelehnt.hide()
         anzahl = len(self._aenderungen()) + (1 if self._kuehlung_geaendert() is not None else 0)
         if anzahl <= 0:
             self.lbl_aenderungen.hide()
@@ -711,12 +725,16 @@ class OperationPanel:
 
     def uebernehmen(self):
         """Schreibt die Änderungen in EINER Transaktion und rechnet neu; ohne Änderung geschieht
-        nichts. Scheitert es, bleibt die Operation, wie sie war, und der Fehler geht weiter."""
+        nichts. Scheitert es, bleibt die Operation, wie sie war, und der Fehler geht weiter –
+        auch, wenn die Operation mit den neuen Werten keine Bahn rechnet und das selbst sagt
+        (`abgelehnt` an ihrem Proxy, schruppen3d): Abgelehnt mit ihrem Satz."""
         aenderungen = self._aenderungen()
         kuehlung = self._kuehlung_geaendert()
         if not aenderungen and kuehlung is None:
             return
         dokument = self.objekt.Document
+        bahn = getattr(self.objekt, "Path", None)
+        saetze_vorher = int(bahn.Size) if bahn is not None else 0
         dokument.openTransaction(tr("op_panel.transaktion", name=self.objekt.Label))
         try:
             for name, wert in aenderungen:
@@ -724,6 +742,19 @@ class OperationPanel:
             if kuehlung is not None:
                 self._kuehlung_schreiben(kuehlung)
             dokument.recompute()
+            grund = getattr(getattr(self.objekt, "Proxy", None), "abgelehnt", None)
+            if grund:
+                raise Abgelehnt(grund)
+        except Abgelehnt:
+            dokument.abortTransaction()
+            proxy = self.objekt.Proxy
+            if int(self.objekt.Path.Size) != saetze_vorher:
+                # Das Zurücknehmen brachte die Bahn nicht wieder: mit den alten Werten neu rechnen.
+                self.objekt.touch()
+                dokument.recompute()
+            else:
+                proxy.abgelehnt = None
+            raise
         except Exception:
             dokument.abortTransaction()
             raise
@@ -745,6 +776,10 @@ class OperationPanel:
     def accept(self):
         try:
             self.uebernehmen()
+        except Abgelehnt as grund:  # der Satz sagt, was stattdessen geht; das Fenster bleibt
+            self.lbl_abgelehnt.setText(str(grund))
+            self.lbl_abgelehnt.show()
+            return False
         except Exception as fehler:  # noqa: BLE001 – sagen, was nicht ging; das Fenster bleibt
             FreeCAD.Console.PrintError(f"CAM-Addon: {self.objekt.Label} ändern: {fehler}\n")
             QtGui.QMessageBox.warning(
