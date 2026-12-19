@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-36 Maschine bearbeiten: Home/Wechsel-Felder zeigen ihren Platzhalter ganz; Einstellungsseite mit Abstand (0.462.2)
+
+- Anlass: Erst seit die dunklen Teilfenster-Bilder des Prüflaufs auf dem echten Grund gemalt werden (`szenario_lauf.teilbild`), waren sie beurteilbar. Fund: In „Maschine bearbeiten“ war der Platzhalter „leer: wie Home“ abgeschnitten, die Auswahl „Wechselpunkt zählt in“ gekürzt („MKS – Maschinenkoordinaten (wie der …“); auf der Einstellungsseite stießen „Sprache des Addons:“ und „Nebenrechner“ ans Feld.
+- `gui_maschine.py`: Achszeilen in einem Raster über die ganze Kastenbreite (Achse | Home | Feld | Wechsel | Feld); die Auswahl zeigt den Namen, die Erklärung steht grau mit Umbruch darunter (Texte unverändert, getrennt im Code). `gui_teile.platzhalter_ganz(feld)`: Mindestbreite aus dem Platzhaltertext. `gui_sprachwahl.py`: `FELD_ABSTAND` an allen vier Formularen.
+- Geprüft im Wochen-Build: szenario_bestueckung, szenario_erster_start (hell und dunkel), szenario_maschine_bearbeiten (dunkel), szenario_schwenkdatensatz (hell), eigenes Szenario mit 5-Achs-Maschine in de/en, MKS/WKS (außerhalb des Repos), test_sprache – grün; Bild de/en nebeneinander angesehen. Nicht geprüft: schmaler gezogenes Aufgabenfenster (Mindestbreite jetzt 324–352 px), Zoll, Windows.
+
 ## P-2026-12-19-35 Verweise klar blau und zentral; je Farbe ein eigener Mindestkontrast im dunklen Theme (0.462.1)
 
 - Anlass (offen aus P-2026-12-19-32): Verweise („wo?“, „warum?“, „T1 öffnen …“) nahmen FreeCADs hellblaue Theme-Farbe und waren auf hellem Grund blass; mit Mindestkontrast 5,5 wurden im dunklen Theme Rot und Blau fast weiß, Grün und Gelb blass.

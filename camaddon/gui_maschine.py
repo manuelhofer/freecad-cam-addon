@@ -43,6 +43,7 @@ from .gui_teile import (
     ganzer_text,
     karte_stil,
     knopfleiste_beschriften,
+    platzhalter_ganz,
     primaer_knopf_stil,
     rueckfrage,
     ruhiges_mausrad,
@@ -335,18 +336,40 @@ class MaschinenPanel:
         self.wahl_wechsel_bezug.setMinimumContentsLength(10)
         self.wahl_wechsel_bezug.setMinimumWidth(0)
         self.wahl_wechsel_bezug.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
+        # „MKS – Maschinenkoordinaten (wie der Verfahrweg)“ passt nicht in die Auswahl: Sie zeigt
+        # den Namen, die Erklärung aus der Klammer steht grau darunter – ganz, mit Umbruch.
+        saetze = {}
         for bezug, text in (
             (m.WECHSEL_MKS, tr("dialog.wechsel_bezug.mks")),
             (m.WECHSEL_WKS, tr("dialog.wechsel_bezug.wks")),
         ):
-            self.wahl_wechsel_bezug.addItem(text, bezug)
+            name, saetze[bezug] = _name_und_klammer(text)
+            self.wahl_wechsel_bezug.addItem(name, bezug)
+            self.wahl_wechsel_bezug.setItemData(
+                self.wahl_wechsel_bezug.count() - 1, text, QtCore.Qt.ToolTipRole
+            )
         self.wahl_wechsel_bezug.setCurrentIndex(
             max(0, self.wahl_wechsel_bezug.findData(m.wechsel_bezug(self.maschine)))
         )
         self.wahl_wechsel_bezug.setToolTip(tr("dialog.wechsel_bezug.tooltip"))
         self.wahl_wechsel_bezug.currentIndexChanged.connect(self._wechsel_bezug_gewaehlt)
         ruhiges_mausrad(ganzer_text(self.wahl_wechsel_bezug))
-        self.punkte_formular.addRow(tr("dialog.wechsel_bezug"), self.wahl_wechsel_bezug)
+        self.satz_wechsel_bezug = QtGui.QLabel(
+            saetze.get(self.wahl_wechsel_bezug.currentData(), "")
+        )
+        self.satz_wechsel_bezug.setStyleSheet(f"color: {farben.GRAU};")
+        self.satz_wechsel_bezug.setWordWrap(True)
+        # oben: Gibt das Formular der Zeile mehr Höhe, als der Satz braucht, klebt er an der Auswahl
+        self.satz_wechsel_bezug.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
+        self.satz_wechsel_bezug.setToolTip(tr("dialog.wechsel_bezug.tooltip"))
+        self.satz_wechsel_bezug.setVisible(bool(self.satz_wechsel_bezug.text()))
+        bezug_feld = QtGui.QWidget()
+        bezug_aufbau = QtGui.QVBoxLayout(bezug_feld)
+        bezug_aufbau.setContentsMargins(0, 0, 0, 0)
+        bezug_aufbau.setSpacing(2)
+        bezug_aufbau.addWidget(self.wahl_wechsel_bezug)
+        bezug_aufbau.addWidget(self.satz_wechsel_bezug)
+        self.punkte_formular.addRow(tr("dialog.wechsel_bezug"), bezug_feld)
         # Wie lange der Wechsel selbst dauert – „Auf der Maschine prüfen“ zählt es je Wechsel.
         eingetragen = m.wechselzeit_eingetragen(self.maschine)
         self.feld_wechselzeit = QtGui.QLineEdit(
@@ -371,24 +394,35 @@ class MaschinenPanel:
             self.punkte_formular.addRow(leer)
             return
         wks = m.wechsel_bezug(self.maschine) == m.WECHSEL_WKS
-        for ba in sorted(linear, key=m.name_von):
+        # Ein Raster über die ganze Breite des Kastens, nicht in der Feldspalte des Formulars:
+        # Neben der breiten Beschriftungsspalte („Werkzeugwechsel dauert“) blieb den zwei Feldern
+        # je Achse so wenig, dass „leer: wie Home“ abgeschnitten war. So teilen sich Home und
+        # Wechsel den Platz neben dem kurzen Achsnamen, und jedes ist mindestens so breit wie
+        # sein Platzhalter.
+        achsen = QtGui.QWidget()
+        raster = QtGui.QGridLayout(achsen)
+        raster.setContentsMargins(0, 0, 0, 0)
+        raster.setVerticalSpacing(self.punkte_formular.verticalSpacing())
+        raster.setColumnStretch(2, 1)
+        raster.setColumnStretch(4, 1)
+        for reihe, ba in enumerate(sorted(linear, key=m.name_von)):
             faktor = 2.0 if getattr(ba, "Durchmesser", False) else 1.0
-            zeile = QtGui.QWidget()
-            aufbau = QtGui.QHBoxLayout(zeile)
-            aufbau.setContentsMargins(0, 0, 0, 0)
-            for name, text, leer, tooltip in (
+            durchmesser = " Ø" if faktor != 1.0 else ""
+            raster.addWidget(QtGui.QLabel(f"{m.name_von(ba)}{durchmesser}"), reihe, 0)
+            for spalte, (name, text, leer, tooltip) in enumerate((
                 ("Home", tr("dialog.punkte.home"), tr("dialog.home.leer"),
                  tr("dialog.home.tooltip")),
                 ("Wechsel", tr("dialog.punkte.wechsel"),
                  tr("dialog.wechsel.leer_wks") if wks else tr("dialog.wechsel.leer"),
                  tr("dialog.wechsel.tooltip")),
-            ):  # fmt: skip
-                aufbau.addWidget(QtGui.QLabel(text))
-                feld = self._punktfeld(ba, name, leer, tooltip, faktor)
+            )):  # fmt: skip
+                etikett = QtGui.QLabel(text)
+                etikett.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+                raster.addWidget(etikett, reihe, 1 + 2 * spalte)
+                feld = platzhalter_ganz(self._punktfeld(ba, name, leer, tooltip, faktor))
                 self.punkte_felder[(m.name_von(ba), name)] = feld
-                aufbau.addWidget(feld, 1)
-            durchmesser = " Ø" if faktor != 1.0 else ""
-            self.punkte_formular.addRow(f"{m.name_von(ba)}{durchmesser}", zeile)
+                raster.addWidget(feld, reihe, 2 + 2 * spalte)
+        self.punkte_formular.addRow(achsen)
         self._schwenkdaten_zeilen()
 
     def _schwenkdaten_zeilen(self):
@@ -446,7 +480,7 @@ class MaschinenPanel:
         feld = QtGui.QLineEdit(text)
         feld.setValidator(Zahlenpruefer(feld, mit_minus=True))
         feld.setPlaceholderText(leer)
-        # Im schmalen Feld ist „leer: bleibt stehen“ gekürzt – der Tooltip nennt es ganz.
+        # Der Tooltip nennt den Platzhalter auch dann, wenn im Feld eine Zahl steht.
         feld.setToolTip(f"{leer}\n\n{tooltip}")
         ruhiges_mausrad(feld)
 
@@ -1318,6 +1352,16 @@ def _meldungs_symbol(meldung):
 
 
 # --- Knöpfe -------------------------------------------------------------------
+
+
+def _name_und_klammer(text):
+    """„MKS – Maschinenkoordinaten (wie der Verfahrweg)“ → („MKS – Maschinenkoordinaten“,
+    „wie der Verfahrweg“): der Name für die Auswahl und die Erklärung für die Zeile darunter.
+    Ohne Klammer am Ende: der ganze Text und „“."""
+    name, trenner, rest = text.partition(" (")
+    if not trenner or not rest.endswith(")"):
+        return text, ""
+    return name, rest[:-1]
 
 
 def _knopf(text, aktion, tooltip=""):

@@ -620,6 +620,28 @@ def ganzer_text(wahl):
     return wahl
 
 
+def platzhalter_ganz(feld):
+    """Das Eingabefeld `feld` mindestens so breit, dass sein grauer Platzhalter („leer: wie
+    Home“) ganz dasteht – gerechnet aus dem Text, der Schrift und dem Rahmen des Stils, nicht
+    geschätzt; gibt `feld` zurück. Nach einer anderen Sprache oder Schrift neu aufrufen."""
+    try:
+        feld.ensurePolished()
+        schrift = feld.fontMetrics()
+        raender = feld.textMargins()
+        # 2 × 2: der feste Innenrand von QLineEdit; 2 für die Schreibmarke
+        breite = schrift.horizontalAdvance(feld.placeholderText()) + 2 * 2 + 2
+        breite += raender.left() + raender.right()
+        option = QtGui.QStyleOptionFrame()
+        feld.initStyleOption(option)
+        groesse = feld.style().sizeFromContents(
+            QtGui.QStyle.CT_LineEdit, option, QtCore.QSize(breite, schrift.height()), feld
+        )
+        feld.setMinimumWidth(max(feld.minimumWidth(), groesse.width()))
+    except (AttributeError, RuntimeError, TypeError):
+        pass  # dann bleibt das Feld, wie Qt es bemisst
+    return feld
+
+
 def kurze_liste(wahl, zeilen=LISTE_ZEILEN):
     """Die aufgeklappte Liste einer Auswahl höchstens `zeilen` Einträge hoch, mit Rollbalken,
     und so breit wie ihr längster Eintrag; gibt `wahl` zurück. Manche Stile (unter Linux,

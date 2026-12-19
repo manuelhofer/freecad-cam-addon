@@ -219,6 +219,12 @@ def beim_ersten_start_fragen():
         QtCore.QTimer.singleShot(0, _erster_start)
 
 
+# Zwischen Beschriftung und Feld der Einstellungsseite: Ohne eigenen Wert nimmt das Formular den
+# des Stils, und der ist in FreeCADs Themes so klein, dass „Sprache des Addons:“ und
+# „Nebenrechner“ an ihr Feld stießen.
+FELD_ABSTAND = 8
+
+
 class Einstellungsseite:
     """Seite „CAM-Addon“ unter Bearbeiten → Einstellungen."""
 
@@ -233,6 +239,7 @@ class Einstellungsseite:
         gruppe, gruppe_box = _einstellungs_karte(tr("einstellungen.sprache.gruppe"))
         gruppen_aufbau = QtGui.QFormLayout()
         gruppen_aufbau.setVerticalSpacing(4)
+        gruppen_aufbau.setHorizontalSpacing(FELD_ABSTAND)
         gruppen_aufbau.addRow(tr("einstellungen.sprache.feld"), self.liste)
         _mit_satz(gruppe_box, gruppen_aufbau, hinweis)
 
@@ -243,6 +250,7 @@ class Einstellungsseite:
         zahlen, zahlen_box = _einstellungs_karte(tr("einstellungen.zahlen.gruppe"))
         zahlen_aufbau = QtGui.QFormLayout()
         zahlen_aufbau.setVerticalSpacing(4)
+        zahlen_aufbau.setHorizontalSpacing(FELD_ABSTAND)
         zahlen_aufbau.addRow(tr("einstellungen.zahlen.masssystem"), self.wahl_masssystem)
         zahlen_aufbau.addRow(tr("einstellungen.zahlen.feld"), self.wahl_dezimalzeichen)
         self.zahlen_hinweis = einleitung(
@@ -256,6 +264,7 @@ class Einstellungsseite:
         self.klone_einmal = QtGui.QCheckBox(tr("einstellungen.dateien.klone"))
         dateien_aufbau = QtGui.QFormLayout()
         dateien_aufbau.setVerticalSpacing(4)
+        dateien_aufbau.setHorizontalSpacing(FELD_ABSTAND)
         dateien_aufbau.addRow(self.klone_einmal)
         self.klone_hinweis = einleitung(
             tr("einstellungen.dateien.klone.hinweis")
@@ -279,6 +288,7 @@ class Einstellungsseite:
         self.wahl_nebenrechner.setSuffix(tr("einstellungen.rechnen.von", kerne=kerne))
         rechnen_aufbau = QtGui.QFormLayout()
         rechnen_aufbau.setVerticalSpacing(4)
+        rechnen_aufbau.setHorizontalSpacing(FELD_ABSTAND)
         # Daneben „Rechnen prüfen …“: misst, wie viele wirklich rechnen (gui_rechnen_pruefen) – ein
         # Knopf in der Zeile, keine neue Zeile: Die Seite ist voll.
         from . import gui_rechnen_pruefen
