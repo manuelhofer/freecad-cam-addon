@@ -119,6 +119,26 @@ class _Umbruch(QtGui.QLabel):
             self.setMinimumHeight(hoehe)
 
 
+class _Umbruchzeilen(QtGui.QStyledItemDelegate):
+    """Zeilen der Ergebnistabelle so hoch, wie ihr umbrochener Text braucht: Die Baumansicht fragt
+    die Höhe ohne Breite ab und ließe sonst nur eine Textzeile zu – der Rest endete mit „…“."""
+
+    RAND = 6  # px Sicherheit gegen den Innenabstand, den ein Theme den Zellen gibt
+    EINZUG = 18  # px – die Ansicht rückt die Begründung ein (im Bild rund 12)
+
+    def sizeHint(self, option, index):  # noqa: N802 – Qt-Name
+        baum = self.parent()
+        # Die Begründung (Kindzeile) geht über alle Spalten, die Hauptzeile nur über ihre eigene.
+        if index.parent().isValid():
+            breite = baum.viewport().width() - self.EINZUG
+        else:
+            breite = baum.columnWidth(index.column())
+        zelle = QtGui.QStyleOptionViewItem(option)
+        zelle.rect = QtCore.QRect(0, 0, max(40, breite - self.RAND), 10000)
+        zelle.features |= QtGui.QStyleOptionViewItem.WrapText
+        return super().sizeHint(zelle, index)
+
+
 class SimultanPanel:
     """Der Vergleich läuft in Schritten; Übernehmen bleibt bis zum Prüfergebnis gesperrt."""
 
@@ -207,29 +227,42 @@ class SimultanPanel:
         self.mit_schruppen.toggled.connect(self.lagenbereich.setEnabled)
         opt_layout.addWidget(self.lagenbereich)
         layout.addWidget(optionen_karte)
+        # Drei schmale Spalten statt sieben (Manuel, 2026-12-19: „bau es um“): Im Aufgabenbereich
+        # lagen Anstellung, Zeit, Restgrenze und die Begründung hinter dem waagrechten
+        # Rollbalken. Jetzt steht je Variante eine Hauptzeile (Zwischenlage · Werkzeug, darunter
+        # Bahn · Anstellung, rechts Zeit und Restgrenze) und darunter die Begründung als eigene
+        # Zeile über die ganze Breite – alles umbrochen, nichts gekürzt, nichts zu rollen.
         self.tabelle = QtGui.QTreeWidget()
-        self.tabelle.setColumnCount(7)
-        # Die Einheit im Kopf in die zweite Zeile: „Zwischenlage (mm)“ und „Restgrenze (mm)“ sind
-        # viel breiter als ihre Zahlen – der Platz fehlte der Spalte „Bahn“ im schmalen
-        # Aufgabenbereich.
+        self.tabelle.setColumnCount(3)
         self.tabelle.setHeaderLabels(
             [
-                kopf.replace(" (", "\n(")
-                for kopf in (
-                    tr("s5f.zwischenlage"),
-                    tr("s5p.werkzeug"),
-                    tr("s5p.bahn"),
-                    tr("s5p.anstellung"),
-                    tr("s5p.zeit"),
-                    tr("s5p.rest"),
-                    tr("s5p.pruefung"),
-                )
+                f"{tr('s5f.zwischenlage')} · {tr('s5p.werkzeug')}\n"
+                f"{tr('s5p.bahn')} · {tr('s5p.anstellung')}",
+                tr("s5p.zeit"),
+                tr("s5p.rest").replace(" (", "\n("),  # die Einheit in die zweite Kopfzeile
             ]
         )
         self.tabelle.setRootIsDecorated(False)
-        self.tabelle.setAlternatingRowColors(True)
-        self.tabelle.setUniformRowHeights(True)
-        self.tabelle.setMinimumHeight(180)
+        self.tabelle.setIndentation(0)
+        self.tabelle.setItemsExpandable(False)
+        self.tabelle.setExpandsOnDoubleClick(False)
+        self.tabelle.setWordWrap(True)
+        self.tabelle.setTextElideMode(QtCore.Qt.ElideNone)
+        self.tabelle.setUniformRowHeights(False)
+        self.tabelle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        # Der senkrechte Balken immer: Käme er erst mit der zehnten Zeile, würde die Tabelle
+        # schmaler und jede Zeile bräche neu um.
+        self.tabelle.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOn)
+        self.tabelle.setItemDelegate(_Umbruchzeilen(self.tabelle))
+        kopf = self.tabelle.header()
+        kopf.setStretchLastSection(False)
+        kopf.setSectionsMovable(False)
+        kopf.setSectionResizeMode(0, QtGui.QHeaderView.Stretch)
+        kopf.setSectionResizeMode(1, QtGui.QHeaderView.ResizeToContents)
+        kopf.setSectionResizeMode(2, QtGui.QHeaderView.ResizeToContents)
+        # Andere Breite, anderer Umbruch: die Zeilenhöhen neu erfragen.
+        kopf.sectionResized.connect(lambda *_: self.tabelle.scheduleDelayedItemsLayout())
+        self.tabelle.setMinimumHeight(260)
         layout.addWidget(self.tabelle)
         self.status = QtGui.QLabel(tr("s5p.bereit"))
         self.status.setWordWrap(True)
@@ -377,6 +410,7 @@ class SimultanPanel:
                 self.status.setText(tr("s5p.fehler.keine"))
             else:
                 self.uebernehmen.setEnabled(True)
+                self.beste_zeigen(beste)
                 if not self.feinheit.text().strip() and beste.bahngrathoehe > 0:
                     # Der Wert, mit dem die Bahn bestand – sichtbar, und fest für den nächsten Lauf.
                     self.feinheit.setText(groesse_zeigen(beste.bahngrathoehe, einheiten.LAENGE, 4))
@@ -404,53 +438,83 @@ class SimultanPanel:
             return
         QtCore.QTimer.singleShot(0, self.schritt)
 
-    def zeige(self, variante):
-        # Je Stufe der Bahnfeinheit eine eigene Zeile (P-2026-10-09-15): So sieht man, warum
-        # 75 % abgelehnt wurden und wo es bestand.
-        key = (
+    @staticmethod
+    def _schluessel(variante):
+        return (
             variante.zwischenlagen,
             variante.werkzeug.Name,
             variante.richtung,
             variante.anstellung,
             round(variante.bahngrathoehe, 6),
         )
+
+    def zeige(self, variante):
+        # Je Stufe der Bahnfeinheit eine eigene Zeile (P-2026-10-09-15): So sieht man, warum
+        # 75 % abgelehnt wurden und wo es bestand.
+        key = self._schluessel(variante)
         if key not in self._zeilen:
-            self._zeilen[key] = QtGui.QTreeWidgetItem(self.tabelle)
+            zeile = QtGui.QTreeWidgetItem(self.tabelle)
+            for spalte in (1, 2):
+                zeile.setTextAlignment(spalte, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+            grundzeile = QtGui.QTreeWidgetItem(zeile)
+            grundzeile.setFirstColumnSpanned(True)
+            zeile.setExpanded(True)
+            self._zeilen[key] = zeile
         zeile = self._zeilen[key]
         rest = (
             f"{max(0, variante.rest):.3f}".replace(".", dezimalzeichen())
             if math.isfinite(variante.rest)
             else "–"
         )
-        geprueft = tr("s5p.geprueft") if variante.kollision_geprueft else tr("s5p.kollision_offen")
+        lage = (
+            f"{variante.zwischenlagen:g}".replace(".", dezimalzeichen())
+            if variante.zwischenlagen
+            else "–"
+        )
+        bahn = (
+            richtung_text(variante.richtung)
+            + (
+                f" ({groesse_fest(variante.bahngrathoehe, einheiten.LAENGE, 4)} mm)"
+                if variante.bahngrathoehe > 0
+                else ""
+            )
+            if variante.richtung
+            else tr("s5f.schruppen")
+        )
+        anstellung = anstellung_text(variante.anstellung) if variante.anstellung else "–"
         werte = [
-            (
-                f"{variante.zwischenlagen:g}".replace(".", dezimalzeichen())
-                if variante.zwischenlagen
-                else "–"
-            ),
-            variante.werkzeug.Label,
-            (
-                richtung_text(variante.richtung)
-                + (
-                    f" ({groesse_fest(variante.bahngrathoehe, einheiten.LAENGE, 4)} mm)"
-                    if variante.bahngrathoehe > 0
-                    else ""
-                )
-                if variante.richtung
-                else tr("s5f.schruppen")
-            ),
-            anstellung_text(variante.anstellung) if variante.anstellung else "–",
+            f"{lage} · {variante.werkzeug.Label}\n{bahn} · {anstellung}",
             ab.dauer_text(variante.sekunden) if math.isfinite(variante.sekunden) else "–",
             rest,
-            variante.grund or geprueft,
         ]
         for i, wert in enumerate(werte):
             zeile.setText(i, wert)
             zeile.setToolTip(i, wert)
-        for i in range(6):
-            self.tabelle.resizeColumnToContents(i)
+        # Die Begründung darunter, über die ganze Breite: rot, was ablehnt; grün, was vollständig
+        # geprüft ist; grau, was noch aussteht.
+        if variante.grund:
+            text, farbe = variante.grund, farben.ROT
+        elif variante.kollision_geprueft:
+            text, farbe = tr("s5p.geprueft"), farben.GRUEN
+        else:
+            text, farbe = tr("s5p.kollision_offen"), farben.GRAU
+        grundzeile = zeile.child(0)
+        grundzeile.setText(0, text)
+        grundzeile.setToolTip(0, text)
+        grundzeile.setForeground(0, QtGui.QBrush(QtGui.QColor(farbe)))
         self.status.setText(tr("s5p.rechnet"))
+
+    def beste_zeigen(self, beste):
+        """Die schnellste zugelassene Variante fett, gewählt und ins Bild gerollt."""
+        zeile = self._zeilen.get(self._schluessel(beste))
+        if zeile is None:
+            return
+        for spalte in range(self.tabelle.columnCount()):
+            schrift = zeile.font(spalte)
+            schrift.setBold(True)
+            zeile.setFont(spalte, schrift)
+        self.tabelle.setCurrentItem(zeile)
+        self.tabelle.scrollToItem(zeile, QtGui.QAbstractItemView.PositionAtTop)
 
     def accept(self):
         try:

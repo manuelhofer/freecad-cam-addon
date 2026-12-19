@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-23 „5-Achs-Schlichten vergleichen“: Ergebnistabelle ohne waagrechtes Rollen, Begründung als eigene Zeile (0.458.1)
+
+- Anlass: Manuel, 2026-12-19: „bau es um“ – Anstellung, Zeit, Restgrenze und die Begründung lagen hinter dem Rollbalken.
+- Geändert: `camaddon/gui_simultan_planung.py` – 3 statt 7 Spalten (Zwischenlage · Werkzeug / Bahn · Anstellung zweizeilig; Zeit; Restgrenze), je Variante darunter die Begründung über die volle Breite (rot Ablehnung, grün geprüft, grau Prüfung offen), `_Umbruchzeilen` rechnet die Zeilenhöhe für die echte Breite, die beste Variante wird fett, gewählt und nach oben gerollt; kein waagrechter Rollbalken. `tests/gui/szenario_simultan_planung.py` prüft das und wartet vor dem Bild.
+- Überdeckter Hinweis („Zwischenlagen von …“ über dem grauen Text): Ursache gemessen – das Layout des Aufgabenbereichs zieht nach dem Wachsen des Statussatzes erst in den folgenden Durchgängen nach (7 px Überdeckung für Millisekunden); das Szenario fotografierte in diesem Augenblick. Kein Dauerfehler, am Fenster dafür nichts geändert.
+- Akzeptanz: Alle Spalten und die ganze Begründung sind bei rund 440 px ohne Rollen lesbar.
+- Geprüft: `szenario_simultan_planung` hell und dunkel grün; Bilder `2a_tabelle`, `2b_tabelle_lange_begruendung` angesehen (Bild: `docs/bilder/simultan_tabelle_neu.png`). Nicht geprüft: englisch, 26.3; ob das kurze Nachziehen bei Manuel als Zucken sichtbar ist.
+
 ## P-2026-12-19-22 Manuels Antworten vom 19.12.: Kontur wieder in der Automatik, Querbohrung nicht mehr „nicht erreichbar“, Rohteil-Knöpfe zweizeilig (0.458.0)
 
 - Anlass: Manuel beantwortet die sieben offenen Fragen (2026-12-19):

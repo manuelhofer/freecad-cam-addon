@@ -175,9 +175,63 @@ def schritte(h):
     )
     h.pruefe(panel.plan.vollstaendig, "Unvollständige Suche freigegeben")
     h.pruefe(panel.uebernehmen.isEnabled(), "Geprüfte Übernahme gesperrt")
+    # Das Ergebnis macht den Statussatz drei Zeilen hoch; bis der Aufgabenbereich nachgewachsen
+    # ist (vier ineinanderliegende Layouts, je eines pro Durchgang der Ereignisschleife), ist
+    # die Karte darüber zusammengedrückt – ein Bild im selben Augenblick zeigte die
+    # Zwischenlagen über der letzten Zeile des Hinweises.
+    yield 500
+    # Drei schmale Spalten, die Begründung als eigene Zeile darunter: nichts hinter einem
+    # waagrechten Rollbalken, nichts gekürzt.
+    tabelle = panel.tabelle
+    h.pruefe(tabelle.columnCount() == 3, "Ergebnistabelle hat nicht drei Spalten")
+    h.pruefe(
+        tabelle.horizontalScrollBar().maximum() == 0
+        and tabelle.header().length() <= tabelle.viewport().width(),
+        "Ergebnistabelle braucht einen waagrechten Rollbalken",
+    )
+    delegat = tabelle.itemDelegate()
+    for nummer in range(tabelle.topLevelItemCount()):
+        zeile = tabelle.topLevelItem(nummer)
+        grund = zeile.child(0) if zeile.childCount() == 1 else None
+        h.pruefe(grund is not None and grund.text(0), f"Zeile {nummer}: Begründung fehlt")
+        if grund is None:
+            continue
+        h.pruefe(
+            zeile.isExpanded() and grund.isFirstColumnSpanned(),
+            f"Zeile {nummer}: Begründung nicht über die ganze Breite",
+        )
+        # Jede Zeile so hoch, wie ihr umbrochener Text verlangt – sonst endete er mit „…“.
+        for eintrag in (zeile, grund):
+            index = tabelle.indexFromItem(eintrag, 0)
+            soll = delegat.sizeHint(QtGui.QStyleOptionViewItem(), index).height()
+            h.pruefe(
+                tabelle.visualRect(index).height() >= soll,
+                f"Zeile {nummer}: Text abgeschnitten ({tabelle.visualRect(index).height()} < {soll})",
+            )
+    beste_zeile = tabelle.currentItem()
+    h.pruefe(
+        beste_zeile is not None
+        and beste_zeile.font(0).bold()
+        and panel.plan.beste.werkzeug.Label in beste_zeile.text(0),
+        "Beste Variante in der Tabelle nicht hervorgehoben",
+    )
+    # Der graue Satz zur Bahnfeinheit steht ganz über den Zwischenlagen, nichts überdeckt ihn.
+    hinweis = panel.feinheit_hinweis
+    h.pruefe(
+        hinweis.geometry().bottom() < panel.lagenbereich.geometry().top()
+        and hinweis.height() >= hinweis.heightForWidth(hinweis.width()),
+        "Zwischenlagen überdecken den Hinweis zur Bahnfeinheit",
+    )
     h.bild("2_geprueft")
     # Im Bild des Hauptfensters liegt die Tabelle unter dem Rand – hier ist sie für sich zu sehen.
     h.bild("2a_tabelle", panel.tabelle)
+    # Die längste Begründung (vier Sätze, rund 250 Zeichen) ganz im Bild.
+    laengste = max(
+        (tabelle.topLevelItem(n).child(0) for n in range(tabelle.topLevelItemCount())),
+        key=lambda eintrag: len(eintrag.text(0)),
+    )
+    tabelle.scrollToItem(laengste.parent(), QtGui.QAbstractItemView.PositionAtTop)
+    h.bild("2b_tabelle_lange_begruendung", panel.tabelle)
     h.pruefe(sp._zustand(op) == panel.plan.zustand, "Prüfung verändert den Job")
     h.pruefe(
         sp._sicherheitszustand(panel.pruefung, panel.bibliothek) == panel.plan.sicherheitszustand,
