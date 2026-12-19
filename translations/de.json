@@ -4470,6 +4470,7 @@
     "op_panel.flaechen": "{n} Flächen",
     "op_panel.flaechen.eins": "{n} Fläche",
     "op_panel.saetze": "{n} Sätze",
+    "op_panel.saetze.eins": "{n} Satz",
     "cp.ampel.keine_maschine": "noch keine Maschine gewählt",
     "cp.ampel.maschine_waehlen": "Maschine einrichten …",
     "cp.ampel.keine_ops": "noch keine Bearbeitungen",

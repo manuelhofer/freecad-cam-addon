@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-11 Fenster-Reste: „Schnittwerte in den Job“ wächst mit, Spaltenköpfe im 5-Achs-Vergleich zweizeilig, „1 Satz“ (0.457.3)
+
+- Anlass: Reste aus P-2026-12-19-08 und die dort ungeprüfte Frage nach dem dunklen Theme.
+- Dunkles Theme nachgesehen (`CAMADDON_THEMA="FreeCAD Dark"`, Bilder `~/freecad_cam/wip/neon_durchsicht/nachbesserung2_dunkel/`): die mit `ganzer_text()` gezeichneten Auswahlfelder (Spannmittel, 4-Achs-Assistent, Maschine bearbeiten), „Schnittwerte in den Job“ und das Feld „Flächen“ mit STL sind lesbar – nichts zu ändern.
+- Geändert: `gui_job_schnittwerte.py` – das Fenster wächst mit der Tabelle (der Knopf „Entfernen“ überlappte ihren Rand); `gui_simultan_planung.py` – die Einheit steht im Spaltenkopf in der zweiten Zeile, „Bahn“ ist damit ganz zu lesen; `gui_operation_panel.py` + `op_panel.saetze.eins` (de/en): „1 Satz“. Szenarien: `szenario_magazine` nimmt zusätzlich das Bild im Startzustand auf (dort sind die Platzhalter ganz zu lesen – gekürzt waren sie nur, nachdem das Szenario eine Spalte breiter gezogen hatte; `gui_magazine` unverändert), `szenario_simultan_planung` ein Bild nur der Tabelle.
+- Geprüft im Wochen-Build vom 16.12.: schnittwerte_job, simultan_planung, magazine, werkstatt, operation_panel grün, `test_sprache` grün; Bilder angesehen. Offen: die übrigen Spalten des 5-Achs-Vergleichs hinter dem Rollbalken (Frage 3 in `OFFENE_FRAGEN.md`); im selben Fenster überdeckt „Zwischenlagen von …“ die letzte Zeile des Hinweises darüber; Magazine: „nicht beladen“ steht bei 71 px Spaltenbreite als „t beladen“.
+
 ## P-2026-12-19-10 Zwei in 26.3 rote Prüfungen geklärt: Referenzbahnen je voller OCC-Version, 4-Achs-Entgraten speichert die Werkzeugverwaltung
 
 - Anlass: Der volle Lauf in 26.3 RC2 (P-2026-12-19-09) ließ zwei Prüfdateien rot, beide schon auf dem Stand 57692ad8.

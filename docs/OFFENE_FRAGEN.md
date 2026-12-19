@@ -56,3 +56,14 @@ Bestehendes beim Umbau; die Oberfläche bleibt zweisprachig (Arbeitsregeln, Absc
    Haken beim Rechenkern heraus: dann rechnet wieder FreeCADs Kern (und alles andere ohne den
    Rechenkern, langsamer). Sag mir das Teil, dann bekommt der Adaptiv-Kern einen eigenen Haken.
    Fällt nichts auf → bleibt so.
+
+3. **„5-Achs-Schlichten vergleichen“: Wie soll die Ergebnistabelle Platz bekommen?**
+   Bild: [frage_simultan_tabelle.png](bilder/frage_simultan_tabelle.png). Sieben Spalten in rund
+   415 px (die Breite gibt FreeCADs Aufgabenbereich vor): „Bahn“ ist seit P-2026-12-19-11 ganz zu
+   lesen, aber Anstellung, Zeit, Restgrenze und die Begründung der Prüfung (bis 250 Zeichen)
+   liegen hinter dem waagrechten Rollbalken.
+   *Warum nur Manuel:* Ohne Texte zu kürzen geht es nur mit einem Umbau eines gewohnten Fensters
+   (Regel: große Umbauten erst als Beta, Vorgehen fragen).
+   *Was die Antwort ändert:* (a) Begründung als eigene Zeile über die volle Breite unter jeder
+   Variante; (b) eigenes breites Ergebnisfenster; (c) lassen, rollen ist in Ordnung.
+

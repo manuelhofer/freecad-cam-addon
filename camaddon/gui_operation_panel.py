@@ -294,7 +294,9 @@ def _kurzinfo(op, job):
         )
     saetze = int(op.Path.Size) if getattr(op, "Path", None) is not None else 0
     if saetze:
-        teile.append(tr("op_panel.saetze", n=saetze))
+        teile.append(
+            tr("op_panel.saetze.eins", n=1) if saetze == 1 else tr("op_panel.saetze", n=saetze)
+        )
     return " · ".join(teile)
 
 

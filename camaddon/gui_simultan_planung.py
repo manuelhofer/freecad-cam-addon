@@ -209,15 +209,21 @@ class SimultanPanel:
         layout.addWidget(optionen_karte)
         self.tabelle = QtGui.QTreeWidget()
         self.tabelle.setColumnCount(7)
+        # Die Einheit im Kopf in die zweite Zeile: „Zwischenlage (mm)“ und „Restgrenze (mm)“ sind
+        # viel breiter als ihre Zahlen – der Platz fehlte der Spalte „Bahn“ im schmalen
+        # Aufgabenbereich.
         self.tabelle.setHeaderLabels(
             [
-                tr("s5f.zwischenlage"),
-                tr("s5p.werkzeug"),
-                tr("s5p.bahn"),
-                tr("s5p.anstellung"),
-                tr("s5p.zeit"),
-                tr("s5p.rest"),
-                tr("s5p.pruefung"),
+                kopf.replace(" (", "\n(")
+                for kopf in (
+                    tr("s5f.zwischenlage"),
+                    tr("s5p.werkzeug"),
+                    tr("s5p.bahn"),
+                    tr("s5p.anstellung"),
+                    tr("s5p.zeit"),
+                    tr("s5p.rest"),
+                    tr("s5p.pruefung"),
+                )
             ]
         )
         self.tabelle.setRootIsDecorated(False)

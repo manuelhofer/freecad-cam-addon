@@ -534,6 +534,12 @@ class SchnittwerteJobDialog(QtGui.QDialog):
         zeilen = sum(tabelle.rowHeight(z) for z in range(tabelle.rowCount()))
         hoehe = zeilen + tabelle.horizontalHeader().height() + 2 * tabelle.frameWidth() + 2
         tabelle.setMinimumHeight(min(hoehe, TABELLE_HOECHSTENS))
+        # Qt hält ein Fenster mit umbrochenen Texten nicht von selbst so hoch, wie sein Inhalt
+        # mindestens braucht: Die Tabelle behielt ihre Mindesthöhe und ragte unter den Knopf
+        # „Entfernen“ darunter. Also wächst das Fenster mit (kleiner zieht es nur der Bediener).
+        noetig = self.layout().minimumHeightForWidth(self.width())
+        if noetig > self.height():
+            self.resize(self.width(), noetig)
 
     def _zustellung_zeigen(self, *_):
         """Die Spalte Zustellung nur, wenn sie auch übernommen wird; die Wahl merken."""

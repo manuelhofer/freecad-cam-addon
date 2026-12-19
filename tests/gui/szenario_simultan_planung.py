@@ -176,6 +176,8 @@ def schritte(h):
     h.pruefe(panel.plan.vollstaendig, "Unvollständige Suche freigegeben")
     h.pruefe(panel.uebernehmen.isEnabled(), "Geprüfte Übernahme gesperrt")
     h.bild("2_geprueft")
+    # Im Bild des Hauptfensters liegt die Tabelle unter dem Rand – hier ist sie für sich zu sehen.
+    h.bild("2a_tabelle", panel.tabelle)
     h.pruefe(sp._zustand(op) == panel.plan.zustand, "Prüfung verändert den Job")
     h.pruefe(
         sp._sicherheitszustand(panel.pruefung, panel.bibliothek) == panel.plan.sicherheitszustand,

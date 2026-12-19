@@ -106,6 +106,10 @@ def schritte(h):
     from PySide import QtGui as _qg
 
     kopf = m.tabelle.horizontalHeader()
+    # Das Bild vor dem Ziehen: So öffnet das Fenster – die Platzhalter „wie die Nummer“ und
+    # „wie Werkzeug“ sind ganz zu lesen (Bild 1_magazin entsteht erst nach dem Ziehen unten,
+    # das den Spalten rechts von „Werkzeug“ 60 Pixel nimmt).
+    h.bild("0_magazin_start", m)
     h.pruefe(
         all(
             kopf.sectionResizeMode(i) == _qg.QHeaderView.Interactive

@@ -4470,6 +4470,7 @@
     "op_panel.flaechen": "{n} faces",
     "op_panel.flaechen.eins": "{n} face",
     "op_panel.saetze": "{n} moves",
+    "op_panel.saetze.eins": "{n} move",
     "cp.ampel.keine_maschine": "no machine chosen yet",
     "cp.ampel.maschine_waehlen": "Set up machine …",
     "cp.ampel.keine_ops": "no steps yet",
