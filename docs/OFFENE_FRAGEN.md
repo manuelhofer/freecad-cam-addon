@@ -80,3 +80,17 @@ Bestehendes beim Umbau; die Oberfläche bleibt zweisprachig (Arbeitsregeln, Absc
    ich kürze ihn nicht allein. Vorschlag: ein kurzer Satz, die Begründung dahinter als „Warum?“
    zum Aufklappen. Soll ich das so umbauen?
 
+5. **Assistent „Bearbeitung“ im schmalen Aufgabenbereich** (2026-12-19, Bild
+   `docs/bilder/frage_assistent_schmal.png`): Bei 1280 px breitem FreeCAD-Fenster ist Schritt 1
+   rechts abgeschnitten (Maschinen-Auswahl, „Fläche anklicken“, Satzenden), ohne Rollbalken.
+   Ursache: Zeilen mit fester Mindestbreite (vier Rohteil-Knöpfe nebeneinander). Grund der Frage:
+   Das zu beheben heißt, Schritt 1 umzubauen (Knöpfe zweizeilig) – ein gewohntes Fenster. Wie
+   breit ist dein Aufgabenbereich üblicherweise, tritt das bei dir auf?
+
+6. **4-Achs-Assistent: „nicht erreichbar“ und trotzdem „gebohrt“** (2026-12-19, Bild
+   `docs/bilder/frage_vierachs_nicht_erreichbar.png`): Flächen stehen rot als „nicht erreichbar –
+   unter einem Überhang“, darunter heißt es „2 Bohrungen gebohrt“. Grund der Frage: Ich weiß
+   nicht, ob die rote Zeile hier nur das Fräsen meint (dann fehlt das Wort) oder ob die Meldung
+   falsch ist – was erwartest du an der Stelle? Ähnlich: Warnungen stehen in „Auf der Maschine
+   prüfen“ grau unter einem rundum grünen Kasten.
+
