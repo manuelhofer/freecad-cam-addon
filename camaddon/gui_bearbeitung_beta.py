@@ -415,6 +415,8 @@ class BetaPanel(BearbeitungPanel):
             )
             zeilen_aufbau.addWidget(fraeser, 1)
             zeilen_aufbau.addWidget(klapp)
+            if hasattr(block, "wahl_strategie"):
+                zeile = self._mit_strategie(block, zeile)
             karte_aufbau.addWidget(zeile)
             karte_aufbau.addWidget(huelle)
             ziel.addWidget(karte)
@@ -915,6 +917,45 @@ class BetaPanel(BearbeitungPanel):
 
         dialog.finished.connect(lambda _e: danach())
         return dialog
+
+    def _mit_strategie(self, block, zeile):
+        """Die Zeile mit dem Fräser, darunter die Auswahl „Strategie“ des 3D-Schruppens und der
+        Satz zum gewählten Weg (Manuel, 2026-12-19: „schau das C der standart ist aber man andere
+        sachen irgendwie auch auswählen kann“) – gleich in der Karte, nicht erst hinter „Werte
+        ändern“: dieselbe Liste wie im Block (ein Modell), die Wahl hin und her. Die Zeile bei
+        den Werten entfällt dafür."""
+        gruppe = QtGui.QWidget()
+        aufbau = QtGui.QVBoxLayout(gruppe)
+        aufbau.setContentsMargins(0, 0, 0, 0)
+        aufbau.setSpacing(4)
+        aufbau.addWidget(zeile)
+        wahl_zeile = QtGui.QWidget()
+        wahl_aufbau = QtGui.QHBoxLayout(wahl_zeile)
+        wahl_aufbau.setContentsMargins(16, 0, 0, 0)
+        etikett = QtGui.QLabel(tr("ba.r3.strategie"))
+        etikett.setToolTip(tr("ba.r3.strategie.tooltip"))
+        wahl_aufbau.addWidget(etikett)
+        wahl = QtGui.QComboBox()
+        wahl.setModel(block.wahl_strategie.model())
+        wahl.setToolTip(tr("ba.r3.strategie.tooltip"))
+        wahl.setCurrentIndex(block.wahl_strategie.currentIndex())
+        wahl.activated.connect(lambda i, b=block: b.wahl_strategie.setCurrentIndex(i))
+        block.wahl_strategie.currentIndexChanged.connect(
+            lambda i, w=wahl: w.setCurrentIndex(i) if w.currentIndex() != i else None
+        )
+        wahl_aufbau.addWidget(wahl, 1)
+        aufbau.addWidget(wahl_zeile)
+        satz = _grau()
+        satz_zeile = QtGui.QHBoxLayout()
+        satz_zeile.setContentsMargins(16, 0, 0, 0)
+        satz_zeile.addWidget(satz)
+        aufbau.addLayout(satz_zeile)
+        block.strategie_karte = wahl
+        block.strategie_satz_karte = satz
+        for doppelt in (block.wahl_strategie, block.strategie_etikett, block.strategie_satz):
+            doppelt.hide()
+        block._strategie_zeigen()
+        return gruppe
 
     def _werte_klappen(self, klapp, huelle, offen):
         klapp.setArrowType(QtCore.Qt.DownArrow if offen else QtCore.Qt.RightArrow)

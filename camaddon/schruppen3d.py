@@ -339,11 +339,13 @@ def lege_an(
     davor=(0.0, 0.0),
     nur_ueber=False,
     von_unten=sr.VON_UNTEN,
+    strategie=None,
 ):
     """Legt „3D-Schruppen“ im Job an – mit `davor` (Ø, Eckenradius des Fräsers davor; Ø > 0)
     als „Restschruppen“, mit `nur_ueber` nur über den Flächen, mit `von_unten` die Zwischenlagen
-    von unten nach oben – ohne eigene Transaktion, die hält der Aufrufer. Die Endtiefe ist der
-    tiefste Punkt der Flächen plus Aufmaß. Gibt die Operation zurück."""
+    von unten nach oben, mit `strategie` (STRATEGIEN) statt „Automatisch“ – ohne eigene
+    Transaktion, die hält der Aufrufer. Die Endtiefe ist der tiefste Punkt der Flächen plus
+    Aufmaß. Gibt die Operation zurück."""
     dokument = job.Document
     obj = dokument.addObject("Path::FeaturePython", "Schruppen3D")
     obj.addProperty("App::PropertyBool", "DoNotSetDefaultValues", "Path")
@@ -362,6 +364,8 @@ def lege_an(
     obj.Flaechen = list(flaechen)
     obj.NurUeber = bool(nur_ueber)
     obj.ZwischenlagenVonUnten = bool(von_unten)
+    if strategie in STRATEGIEN:
+        obj.Strategie = strategie
     _endtiefe(obj, job)
     obj.Label = namen.eindeutig(obj.Document, name or _name(tc, float(davor[0])), obj)
     if FreeCAD.GuiUp:
@@ -402,10 +406,11 @@ def aendere(
     davor=None,
     nur_ueber=None,
     von_unten=None,
+    strategie=None,
 ):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und neue Werte – ohne eigene
-    Transaktion; `flaechen`, `davor`, `nur_ueber` und `von_unten` ohne bleiben. Der Name folgt dem
-    Werkzeug, solange es der vorgeschlagene ist."""
+    Transaktion; `flaechen`, `davor`, `nur_ueber`, `von_unten` und `strategie` ohne bleiben. Der
+    Name folgt dem Werkzeug, solange es der vorgeschlagene ist."""
     if davor is not None:
         obj.DurchmesserDavor, obj.EckenradiusDavor = (float(davor[0]), float(davor[1]))
     if _vorgeschlagener_name(obj.Label):
@@ -419,6 +424,12 @@ def aendere(
         obj.NurUeber = bool(nur_ueber)
     if von_unten is not None and "ZwischenlagenVonUnten" in obj.PropertiesList:
         obj.ZwischenlagenVonUnten = bool(von_unten)
+    if (
+        strategie in STRATEGIEN
+        and "Strategie" in obj.PropertiesList
+        and str(obj.Strategie) != strategie
+    ):
+        obj.Strategie = strategie
     job = getattr(obj.Proxy, "job", None)
     if job is not None:
         _endtiefe(obj, job)

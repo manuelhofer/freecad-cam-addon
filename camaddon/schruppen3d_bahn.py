@@ -52,9 +52,22 @@ from .sprache import tr
 ZWISCHEN = 1.0  # mm – Vorschlag: so weit liegen die Zwischenlagen auseinander (0: keine)
 KONTUR = "kontur"  # Variante: saubere Z-Stufen entlang der Kontur ohne unnötiges Abheben
 RAEUMEN = "raeumen"  # nur die bisherigen Räum-Varianten (rohteil, morph, inseln)
-# Variante: gerade Zeilen längs einer durchlaufenden Schräge (_entlang) – nur auf Wahl, nie in der
-# Automatik.
+# Variante: gerade Zeilen längs einer durchlaufenden Schräge (_entlang). Ohne Vorgabe nimmt die
+# Automatik sie, wo sie geht (Manuel, 2026-12-19: „schau das C der standart ist aber man andere
+# sachen irgendwie auch auswählen kann“) – planen(), _entlang_von_selbst.
 ENTLANG = "entlang"
+# „Entlang“ räumt nur über den gewählten Flächen. Steht laut Rohteil rings um sie mehr als das
+# (mm³, `drumherum` der Räum-Varianten), bliebe es stehen: Dann bleibt die Automatik beim Räumen.
+# 100 mm³ ist so gut wie nichts: Am „testteil schräge“ lässt „Entlang“ selbst 2351 mm³ Treppe
+# stehen, das Räumen 1841 (test_schruppen3d, Abschnitt f).
+ENTLANG_DRUMHERUM = 100.0
+# Und so weit (mm) darf das Rohteil von oben gesehen über die gewählten Flächen hinausstehen:
+# Hinter den Enden der Zeilen und neben ihnen räumt „Entlang“ nicht bis hinab. Gemessen am
+# „testteil schräge“ (2026-12-19, gegenüber dem Räumen): Rohteil 0,5 mm länger +163 mm³, 1 mm
+# länger +593, ringsum 1 mm +933, 5 mm länger +2574. Bis 1 mm (das übliche Aufmaß) bleibt
+# zusammen weniger stehen als bei „Kontur“, das die Automatik dort bisher nahm; darüber bleibt
+# sie beim Bisherigen.
+ENTLANG_UEBERSTAND = 1.0
 SCHRITT = rb.SCHRITT  # mm – das Raster
 VORSCHAU_SCHRITT = rb.VORSCHAU_SCHRITT
 MATERIAL = 0.05  # mm – so viel muss über der Lage stehen, damit es als Material zählt
@@ -1805,6 +1818,49 @@ def _entlang(form_teil, flaechen, w, toleranz, davor):
     )
 
 
+def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt):
+    """Die Bahn ENTLANG für die Automatik – oder None, dann bleibt es beim Vergleich wie bisher,
+    ohne Meldung. Sie gilt nur, wenn alles zutrifft:
+    – ein Schaftfräser ohne Eckradius (mit Torus, Radien- und Kugelfräser bleibt zwischen den
+      Zeilen zu viel stehen: gemessen bis 2,5 mm bei ae 6 – dort nur auf Wahl);
+    – kein Restschruppen, kein Teil aus einem STL, nicht „Nur über den gewählten Flächen“;
+    – das Räumen hat gerechnet (`geraeumt`: seine Bahnen), und keine Operation davor hat über den
+      Flächen schon etwas weggenommen (der Materialstand gilt nicht: „Entlang“ kennt ihn nicht
+      und führe dort durch die Luft);
+    – rings um die Flächen steht laut Rohteil nichts, was „Entlang“ stehen ließe
+      (ENTLANG_DRUMHERUM): Flächen daneben, ein Rohteil, das weiter reicht;
+    – das Rohteil steht von oben gesehen nirgends mehr als ENTLANG_UEBERSTAND über den Kasten
+      der Flächen hinaus (das sieht `drumherum` bis Radius + ae neben den Flächen nicht);
+    – _entlang lehnt nicht ab (durchlaufende Richtung längs X oder Y, freier Rand am Rohteil)."""
+    from . import vierachs_flaechen as vf
+
+    if davor is not None or nur is None or nur.an or not w.form.eben or not geraeumt:
+        return None
+    if any(b.davor for b in geraeumt):
+        return None
+    if max(b.drumherum for b in geraeumt) > ENTLANG_DRUMHERUM:
+        return None
+    try:
+        kaesten = [ft.flaeche(form_teil, n).BoundBox for n in vf.nummern(flaechen)]
+    except Exception:  # noqa: BLE001 – ohne Kasten keine Aussage: wie bisher
+        return None
+    if not kaesten:
+        return None
+    x0, x1, y0, y1 = w.rohteil
+    ueber = max(
+        min(k.XMin for k in kaesten) - x0,
+        x1 - max(k.XMax for k in kaesten),
+        min(k.YMin for k in kaesten) - y0,
+        y1 - max(k.YMax for k in kaesten),
+    )
+    if ueber > ENTLANG_UEBERSTAND + GLEICH:
+        return None
+    try:
+        return _entlang(form_teil, flaechen, w, toleranz, None)
+    except Exception:  # noqa: BLE001 – abgelehnt oder gescheitert: still wie bisher
+        return None
+
+
 def variante_rechnen(
     netz,
     w,
@@ -2065,5 +2121,18 @@ def planen(
     zeiten = {}
     for (variante, _unten, _haupt), b in ergebnisse.items():
         zeiten[variante] = min(zeiten.get(variante, math.inf), b.zeit)
+    # Ohne Vorgabe: „Entlang“, wo es geht (_entlang_von_selbst) – nicht, weil es schneller wäre,
+    # sondern weil Manuel Schrägen so schruppt (2026-12-19). Die Zeiten der anderen bleiben zum
+    # Vergleich dabei.
+    if w.variante not in rb.VARIANTEN and w.variante not in (RAEUMEN, KONTUR):
+        geraeumt = [b for (v, _u, _h), b in ergebnisse.items() if v in rb.VARIANTEN]
+        entlang = _entlang_von_selbst(form_teil, _flaechen, w, toleranz, davor, nur, geraeumt)
+        if entlang is not None:
+            if nachbereiten is not None:
+                nachbereiten(entlang)
+            entlang.von_unten = entlang.haupt_vom_stand = False
+            entlang.drumherum = max(b.drumherum for b in geraeumt)
+            zeiten[ENTLANG] = entlang.zeit
+            bahn = entlang
     bahn.zeiten = zeiten
     return bahn

@@ -4594,6 +4594,7 @@ class _Schruppen3D(_Strategie):
             "stand": werte.get("materialstand"),
             "nur_ueber": bool(werte.get("nur_ueber", False)),
             "von_unten": bool(werte.get("von_unten", r3b.VON_UNTEN)),
+            "strategie": werte.get("strategie") or r3op.STRATEGIEN[0],
         }
 
     def vorschau(self, job, werkzeug, werte, flaechen):
@@ -4613,7 +4614,8 @@ class _Schruppen3D(_Strategie):
         if isinstance(bahn, s3b.Schlichtbahn):  # die Kehlnut vorgefräst (rinne_vor)
             return tr("ba.r3.rinne.ergebnis", n=bahn.stufen + 1, zeit=zeit)
         lagen = tr("ba.zahl.lage") if bahn.lagen == 1 else tr("ba.zahl.lagen", n=bahn.lagen)
-        if bahn.variante == "zeilen":  # in der N-Eck-Stange (n_eck_schruppen): Zeilen statt Ringe
+        # In der N-Eck-Stange (n_eck_schruppen) und „Entlang“: Zeilen statt Ringe.
+        if bahn.variante in ("zeilen", r3b.ENTLANG):
             zeilen = tr("ba.zahl.zeile") if bahn.ringe == 1 else tr("ba.zahl.zeilen", n=bahn.ringe)
             return tr("ba.ergebnis_raeumen", lagen=lagen, ringe=zeilen, zeit=zeit)
         ringe = tr("ba.zahl.ring") if bahn.ringe == 1 else tr("ba.zahl.ringe", n=bahn.ringe)
@@ -4656,6 +4658,7 @@ class _Schruppen3D(_Strategie):
             flaechen=flaechen,
             nur_ueber=bool(werte.get("nur_ueber", False)),
             von_unten=bool(werte.get("von_unten", r3b.VON_UNTEN)),
+            strategie=werte.get("strategie"),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -4670,6 +4673,7 @@ class _Schruppen3D(_Strategie):
             flaechen=flaechen,
             nur_ueber=bool(werte.get("nur_ueber", False)),
             von_unten=bool(werte.get("von_unten", r3b.VON_UNTEN)),
+            strategie=werte.get("strategie"),
         )
 
     def ist(self, op):
@@ -4685,6 +4689,31 @@ class _Schruppen3D(_Strategie):
             "nur_ueber": bool(getattr(op, "NurUeber", False)),
             "von_unten": bool(getattr(op, "ZwischenlagenVonUnten", False)),
         }
+
+    # Die Auswahl „Strategie“ im Schritt Schruppen (_Block.wahl_strategie): je Weg der Name in der
+    # Liste, ein Satz, was er tut, und der kurze Name für „Automatisch: … – 1,6 min“.
+    @staticmethod
+    def strategie_wahl():
+        """[(Wert der Eigenschaft „Strategie“, Name in der Liste, Satz)]."""
+        return (
+            ("Automatisch", tr("r3.strategie.auto"), tr("ba.r3.strategie.auto.satz")),
+            ("Entlang", tr("r3.strategie.entlang"), tr("ba.r3.strategie.entlang.satz")),
+            ("Raeumen", tr("r3.strategie.raeumen"), tr("ba.r3.strategie.raeumen.satz")),
+            ("Kontur", tr("r3.strategie.kontur"), tr("ba.r3.strategie.kontur.satz")),
+        )
+
+    @staticmethod
+    def strategie_name(bahn):
+        """„Entlang“, „Räumen“ oder „Kontur“ – was die Bahn `bahn` fährt; "" ohne Namen (die
+        vorgefräste Rinne, die N-Eck-Stange)."""
+        variante = getattr(bahn, "variante", None)
+        if isinstance(bahn, s3b.Schlichtbahn) or variante in (None, "zeilen"):
+            return ""
+        if variante == r3b.ENTLANG:
+            return tr("ba.r3.strategie.name.entlang")
+        if variante == r3b.KONTUR:
+            return tr("ba.r3.strategie.name.kontur")
+        return tr("ba.r3.strategie.name.raeumen")
 
 
 class _Restschruppen(_Schruppen3D):
@@ -6197,6 +6226,25 @@ class _Block:
             self.freivorschub_zeile.hide()
             self.freivorschub_etikett.hide()
             self.wahl_bahn.currentIndexChanged.connect(lambda _i: self._raeumwahl_geaendert())
+        if strategie.kennung == "schruppen3d":
+            # Wie das 3D-Schruppen fährt (Manuel, 2026-12-19: „schau das C der standart ist aber
+            # man andere sachen irgendwie auch auswählen kann“): „Automatisch“ vorbelegt, je Weg
+            # ein Satz als Tooltip des Eintrags und in der Zeile darunter.
+            self.wahl_strategie = ganzer_text(QtGui.QComboBox())
+            for i, (wert, name, satz) in enumerate(strategie.strategie_wahl()):
+                self.wahl_strategie.addItem(name, wert)
+                self.wahl_strategie.setItemData(i, satz, QtCore.Qt.ToolTipRole)
+            self.reihen.reihe(
+                tr("ba.r3.strategie"), tr("ba.r3.strategie.tooltip"), self.wahl_strategie
+            )
+            self.strategie_etikett = self.reihen._beschriftungen[-1]
+            self.strategie_satz = _grau()
+            # Im Fenster mit den Schritten steht die Auswahl gleich in der Karte des Blocks
+            # (gui_bearbeitung_beta): dieselbe Zeile dort noch einmal.
+            self.strategie_satz_karte = None
+            self.reihen.ganz(self.strategie_satz)
+            self._strategie_zeigen()
+            self.wahl_strategie.currentIndexChanged.connect(lambda _i: self._strategie_gewaehlt())
         self.felder = {}
         for feld, text, tooltip in strategie.felder():
             _zahlenfeld(
@@ -6324,6 +6372,7 @@ class _Block:
     def _haken_nach_vorschau(self):
         """Haken, die erst die Vorschau sichtbar macht („Zum Schluss eine Runde auf dem Teilboden“
         erst bei einem Rest an der Unterkante): nur sichtbar oder nicht (haken_verborgen)."""
+        self._strategie_zeigen()  # „Automatisch: Entlang – 1,6 min“ (3D-Schruppen)
         entlang = getattr(self, "haken_felder", {}).get("entlang")
         if entlang is not None:
             entlang.setVisible(not self.s.haken_verborgen("entlang", self))
@@ -6393,6 +6442,8 @@ class _Block:
             werte["voll_ap"] = self.vollnut_ap()
         if self.s.kennung == "nut":
             werte["eintauchen_bei"] = dict(self.eintauchen)
+        elif self.s.kennung == "schruppen3d":
+            werte["strategie"] = self.wahl_strategie.currentData()
         elif self.s.kennung == "raeumen":
             werte["variante"] = self.wahl_bahn.currentData()
             text = self.freivorschub.text().strip()
@@ -6403,6 +6454,33 @@ class _Block:
             except ValueError:  # unfertige Eingabe: die Vorschau nennt den ungültigen Vorschub
                 werte["freivorschub"] = 0.0
         return werte
+
+    def _strategie_gewaehlt(self):
+        self._strategie_zeigen()
+        self.panel.vorschau_starten()
+
+    def _strategie_zeigen(self):
+        """Die Zeile unter der Auswahl „Strategie“ des 3D-Schruppens: der Satz zum gewählten Weg –
+        bei „Automatisch“, sobald die Vorschau da ist, was sie genommen hat („Automatisch:
+        Entlang – 1,6 min“)."""
+        wahl = getattr(self, "wahl_strategie", None)
+        if wahl is None:
+            return
+        gewaehlt = wahl.currentData()
+        text = next((satz for wert, _n, satz in self.s.strategie_wahl() if wert == gewaehlt), "")
+        if gewaehlt == r3op.STRATEGIEN[0] and self.vorschau is not None:
+            name = self.s.strategie_name(self.vorschau)
+            if name:
+                zeit = _ziel_minuten(self.zeit) if self.zeit is not None else "?"
+                text = tr("ba.r3.strategie.genommen", name=name, zeit=zeit)
+        self.strategie_satz.setText(text)
+        if self.strategie_satz_karte is not None:
+            self.strategie_satz_karte.setText(text)
+
+    def strategie_von(self, op):
+        """Die gespeicherte Strategie des 3D-Schruppens in der Auswahl zeigen (beim Ändern)."""
+        nummer = self.wahl_strategie.findData(str(getattr(op, "Strategie", "") or ""))
+        self.wahl_strategie.setCurrentIndex(max(nummer, 0))
 
     def _raeumwahl_geaendert(self):
         schnell = self.wahl_bahn.currentData() == ra.ADAPTIV_FREI
@@ -6785,6 +6863,7 @@ class _Block:
         self.ergebnis.setText("")
         self.material.setText("")
         self.hinweis.setText("")
+        self._strategie_zeigen()  # ohne Vorschau: wieder der Satz zur Wahl
         self._angebot_flaechen = list(flaechen)  # für _bohrer_angebot
         self.zusatz_zuletzt = dict(zusatz or {})  # für den anderen Weg einer Frage (W-039)
         werkzeug, einsatz = self.fraeser(), self.einsatz()
@@ -10233,6 +10312,8 @@ class BearbeitungPanel:
                     block.felder[feld].setText(groesse_zeigen(wert, einheiten.LAENGE) or "0")
             if block is self.raeumen:
                 block.raeumwahl_von(op)
+            if block is self.schruppen3d:
+                block.strategie_von(op)
         finally:
             self._fuellt = False
         self._flaechen_zeigen()

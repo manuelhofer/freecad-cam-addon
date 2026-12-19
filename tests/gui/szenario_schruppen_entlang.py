@@ -1,5 +1,8 @@
 # 3D-Schruppen „Entlang“ so, wie der Bediener es wählt (seit 0.460.0 nur die Bahnrechnung geprüft):
-# Manuels „testteil schräge“ mit dem Schaftfräser Ø 12 über den Assistenten anlegen, dann das
+# Manuels „testteil schräge“ mit dem Schaftfräser Ø 12 im Assistenten – im Schritt 3 die Auswahl
+# „Strategie“ des 3D-Schruppens: „Automatisch“ nimmt „Entlang“ und sagt es darunter; „Räumen“,
+# „Kontur“, „Entlang“ auf Wahl; am 5 mm breiteren Rohteil steht die Ablehnung von „Entlang“ rot im
+# Schritt, die Automatik rechnet dort still wie bisher (Bilder 0_…). Dann anlegen, das
 # kompakte Fenster der Operation „3D-Schruppen“ öffnen (Beta), im echten Auswahlfeld „Strategie“
 # „Entlang“ wählen, OK. Geprüft: Bahn ohne Fehlersatz; gerade Zeilen längs X, je Flanke in einer
 # Richtung (keine Ringe in Höhenlagen); im Prüfstand kein Abtrag im Eilgang oder Schnellvorschub,
@@ -160,6 +163,179 @@ def schritte(h):
 
     yield from h.warte_auf(gerechnet, 400000)
     yield 2000
+
+    # --- Der Assistent, Schritt 3: die Auswahl „Strategie“ beim 3D-Schruppen -------------------
+    from camaddon import raeumen_bahn as rb
+    from camaddon import schruppen3d_bahn as r3b
+
+    block = panel.schruppen3d
+    h.pruefe(block.aktiv(), "im Assistenten steht kein 3D-Schruppen an")
+    wahl_a = getattr(block, "wahl_strategie", None)
+    h.pruefe(wahl_a is not None, "der Block „3D-Schruppen“ hat keine Auswahl „Strategie“")
+    if wahl_a is None:
+        return
+    h.pruefe(
+        not any(hasattr(b, "wahl_strategie") for b in panel.bloecke if b is not block),
+        "die Auswahl „Strategie“ steht auch an anderen Blöcken",
+    )
+    # Der Schritt „Schruppen“ (das Fenster mit den Schritten): die Auswahl steht in der Karte.
+    panel.seite_zeigen(beta.ERSTER_ABSCHNITT + beta.SCHRUPPEN)
+    yield 600
+    wahl_k = getattr(block, "strategie_karte", None)
+    satz_k = getattr(block, "strategie_satz_karte", None)
+    h.pruefe(wahl_k is not None and satz_k is not None, "keine Auswahl in der Karte des Blocks")
+    if wahl_k is None or satz_k is None:
+        return
+    karte = panel._beta_karten["schruppen3d"][0]
+
+    def sichtbar_machen(teil_):
+        eltern = teil_.parentWidget()
+        while eltern is not None and not isinstance(eltern, QtGui.QScrollArea):
+            eltern = eltern.parentWidget()
+        if eltern is not None:
+            eltern.ensureWidgetVisible(karte, 0, 0)
+            eltern.ensureWidgetVisible(teil_, 0, 60)
+
+    def variante():
+        return getattr(block.vorschau, "variante", None)
+
+    def waehlen(wert):
+        # Wie der Bediener: in der Liste der Karte anklicken.
+        nummer_ = wahl_k.findData(wert)
+        wahl_k.setCurrentIndex(nummer_)
+        wahl_k.activated.emit(nummer_)
+        yield 800
+        yield from h.warte_auf(gerechnet, 400000)
+        yield 800
+
+    sichtbar_machen(wahl_k)
+    yield 300
+    namen_a = [wahl_a.itemText(i) for i in range(wahl_a.count())]
+    tipps_a = [wahl_a.itemData(i, QtCore.Qt.ToolTipRole) for i in range(wahl_a.count())]
+    print("SE assistent auswahl", namen_a, [wahl_a.itemData(i) for i in range(wahl_a.count())],
+          "gewaehlt", wahl_a.currentData(), flush=True)  # fmt: skip
+    print("SE assistent saetze", tipps_a, flush=True)
+    print("SE assistent automatik", variante(), getattr(block.vorschau, "zeiten", None),
+          repr(block.strategie_satz.text()), repr(block.ergebnis.text()),
+          repr(block.hinweis.text()), flush=True)  # fmt: skip
+    h.pruefe(
+        [wahl_a.itemData(i) for i in range(wahl_a.count())]
+        == ["Automatisch", "Entlang", "Raeumen", "Kontur"],
+        f"die Auswahl im Assistenten: {namen_a}",
+    )
+    h.pruefe(all(tipps_a), f"ein Weg ohne Satz, was er tut: {tipps_a}")
+    h.pruefe(wahl_a.currentData() == "Automatisch", f"vorbelegt ist {wahl_a.currentText()!r}")
+    h.pruefe(
+        wahl_k.isVisible() and satz_k.isVisible() and wahl_k.currentData() == "Automatisch",
+        "die Auswahl „Strategie“ oder die Zeile darunter ist im Schritt nicht zu sehen",
+    )
+    h.pruefe(
+        not wahl_a.isVisible() and not block.strategie_satz.isVisible(),
+        "die Auswahl steht doppelt da (Karte und Werte)",
+    )
+    h.pruefe(satz_k.text() == block.strategie_satz.text(), f"Karte: {satz_k.text()!r}")
+    h.pruefe(variante() == r3b.ENTLANG, f"die Automatik nimmt im Assistenten {variante()!r}")
+    h.pruefe(not block.hinweis.text(), f"Automatik mit rotem Satz: {block.hinweis.text()!r}")
+    satz_auto = block.strategie_satz.text()
+    h.pruefe(
+        satz_auto.startswith("Automatisch: Entlang") and "min" in satz_auto,
+        f"unter der Auswahl steht nicht, was die Automatik nahm: {satz_auto!r}",
+    )
+    h.pruefe("Zeilen" in block.ergebnis.text(), f"Ergebniszeile: {block.ergebnis.text()!r}")
+    # Passt der längste Eintrag ins geschlossene Feld?
+    option_a = QtGui.QStyleOptionComboBox()
+    wahl_k.initStyleOption(option_a)
+    platz_a = (
+        wahl_k.style()
+        .subControlRect(
+            QtGui.QStyle.CC_ComboBox, option_a, QtGui.QStyle.SC_ComboBoxEditField, wahl_k
+        )
+        .width()
+    )
+    breit_a = max(wahl_k.fontMetrics().horizontalAdvance(t) for t in namen_a)
+    print("SE assistent feld", breit_a, "px in", platz_a, "px; Zeile darunter",
+          satz_k.width(), "x", satz_k.height(), "Karte", karte.width(), "x", karte.height(),
+          flush=True)  # fmt: skip
+    h.pruefe(breit_a <= platz_a, f"ein Eintrag ist im Feld abgeschnitten: {breit_a} > {platz_a}")
+    h.bild("0_assistent_automatik", panel.form)
+    h.bild("0_block_automatik", karte)
+    block.knopf_vorschau.click()  # „Vorschau“: die Bahn des Blocks im 3D
+    yield 800
+    h.bild("0_assistent_automatik_im_fenster")
+    wahl_k.showPopup()
+    yield 600
+    wahl_k.view().window().grab().save(os.path.join(aus, "0_assistent_auswahl_offen.png"))
+    h.bild("0_assistent_auswahl_im_fenster")
+    wahl_k.hidePopup()
+    yield 300
+    # „Räumen“: eine Räum-Bahn (Lagen und Ringe), der Satz dazu darunter.
+    yield from waehlen("Raeumen")
+    print("SE assistent raeumen", variante(), repr(block.strategie_satz.text()),
+          repr(block.ergebnis.text()), repr(block.hinweis.text()), flush=True)  # fmt: skip
+    h.pruefe(variante() in rb.VARIANTEN, f"Auswahl „Räumen“ rechnet {variante()!r}")
+    h.pruefe(
+        "Lagen" in block.strategie_satz.text(), f"Satz zu Räumen: {block.strategie_satz.text()!r}"
+    )
+    sichtbar_machen(wahl_k)
+    h.bild("0_block_raeumen", karte)
+    if not block.knopf_vorschau.isChecked():
+        block.knopf_vorschau.click()
+    yield 800
+    h.bild("0_assistent_raeumen_im_fenster")
+    # „Kontur“ und „Entlang“ auf Wahl.
+    yield from waehlen("Kontur")
+    print("SE assistent kontur", variante(), repr(block.ergebnis.text()), flush=True)
+    h.pruefe(variante() == r3b.KONTUR, f"Auswahl „Kontur“ rechnet {variante()!r}")
+    yield from waehlen("Entlang")
+    print("SE assistent entlang", variante(), repr(block.strategie_satz.text()), flush=True)
+    h.pruefe(variante() == r3b.ENTLANG, f"Auswahl „Entlang“ rechnet {variante()!r}")
+    # Die Ablehnung: Rohteil seitlich 5 mm breiter – „Entlang“ auf Wahl geht nicht; der Satz
+    # steht rot im Schritt. Die Automatik rechnet dort still wie bisher.
+    panel.felder_masse["y"].setText("25")
+    panel.felder_masse["y"].editingFinished.emit()
+    yield 1500
+    yield from h.warte_auf(gerechnet, 400000)
+    yield 800
+    grund_a = block.hinweis.text()
+    print("SE assistent ablehnung", repr(grund_a), "sichtbar", block.hinweis.isVisible(),
+          "Bahn", variante(), "Rohteil", pf.rohteil_von_oben(job), flush=True)  # fmt: skip
+    h.pruefe(
+        "geht hier nicht" in grund_a and block.hinweis.isVisible(),
+        f"die Ablehnung von „Entlang“ steht nicht im Schritt: {grund_a!r}",
+    )
+    h.pruefe(block.vorschau is None, "trotz Ablehnung eine Bahn")
+    sichtbar_machen(block.hinweis)
+    yield 300
+    h.bild("0_assistent_ablehnung", panel.form)
+    h.bild("0_block_ablehnung", karte)
+    h.bild("0_assistent_ablehnung_im_fenster")
+    yield from waehlen("Automatisch")
+    print("SE assistent automatik breit", variante(), repr(block.strategie_satz.text()),
+          repr(block.hinweis.text()), flush=True)  # fmt: skip
+    h.pruefe(
+        block.vorschau is not None and variante() != r3b.ENTLANG and not block.hinweis.text(),
+        f"Automatik am breiten Rohteil: {variante()!r}, {block.hinweis.text()!r}",
+    )
+    h.bild("0_block_automatik_breit", karte)
+    # Zurück: das Rohteil wie vorher, „Automatisch“ nimmt wieder „Entlang“.
+    panel.felder_masse["y"].setText("15")
+    panel.felder_masse["y"].editingFinished.emit()
+    yield 1500
+    yield from h.warte_auf(gerechnet, 400000)
+    yield 800
+    print("SE assistent zurueck", variante(), repr(block.strategie_satz.text()),
+          "Rohteil", pf.rohteil_von_oben(job), flush=True)  # fmt: skip
+    h.pruefe(
+        variante() == r3b.ENTLANG and block.strategie_satz.text().startswith("Automatisch: Entl"),
+        f"zurück auf „Automatisch“: {variante()!r}, {block.strategie_satz.text()!r}",
+    )
+    if block.knopf_vorschau.isChecked():
+        block.knopf_vorschau.click()
+    yield 300
+    panel.seite_zeigen(beta.UEBERSICHT)  # wieder zur Übersicht: von dort wird angelegt
+    yield 1500
+    yield from h.warte_auf(gerechnet, 400000)
+    yield 1000
     ok = panel.accept()
     print("SE anlegen", ok, flush=True)
     yield 3000
@@ -182,6 +358,7 @@ def schritte(h):
           "Flaechen", list(op.Flaechen), "ae", float(op.Zeilenabstand),
           "ap", float(op.Zustellung), flush=True)  # fmt: skip
     h.pruefe(str(op.Strategie) == "Automatisch", f"neu angelegt: Strategie {op.Strategie}")
+    h.pruefe(not _fehlersatz(op), f"Automatik: keine Bahn, sondern {_fehlersatz(op)!r}")
     automatik = _kurz(op.Path.Commands)
 
     def messen(o):
@@ -213,6 +390,11 @@ def schritte(h):
     print("SE automatik zeilen", len(z_auto[0]), "laengs", round(z_auto[1], 3),
           "quer", round(z_auto[2], 1), "mit Gefaelle",
           sum(1 for _y, a, b, _r in z_auto[0] if abs(a - b) > 1.0), flush=True)  # fmt: skip
+    # Die Automatik nimmt „Entlang“: gerade Zeilen längs X mit Gefälle.
+    h.pruefe(
+        len(z_auto[0]) >= 8 and z_auto[1] >= 0.8,
+        f"Automatik angelegt: {len(z_auto[0])} Zeilen längs X, Anteil {z_auto[1]:.2f}",
+    )
 
     # --- Das kompakte Fenster: „Strategie → Entlang“ im echten Auswahlfeld ---------------------
     beta.beta_setzen(True)
@@ -305,7 +487,7 @@ def schritte(h):
     entlang = _kurz(op.Path.Commands)
     with open(os.path.join(aus, "bahn_entlang.txt"), "w") as ausgabe:
         ausgabe.writelines(f"{n} {dict(w)}\n" for n, w in entlang)
-    h.pruefe(entlang != automatik, "Entlang rechnet dieselbe Bahn wie die Automatik")
+    h.pruefe(_gleich(entlang, automatik), "Entlang auf Wahl ist nicht die Bahn der Automatik")
     p_ent, k_ent, mitte, oben = messen(op)
     lang, anteil, quer = _zeilen(p_ent)
     print("SE entlang", len(entlang), "Saetze", ascii(ps.zeile(k_ent)), flush=True)

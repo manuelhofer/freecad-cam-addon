@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-28 3D-Schruppen: „Entlang“ ist an durchlaufenden Schrägen der Standard; Strategie im Assistenten wählbar (0.461.0)
+
+- Manuel, 2026-12-19, zur Frage, ob Kontur in der Automatik bleibt (Messung: Kontur 2,1 min, Rest bis 5,9 mm; Räumen 4,7 min; Entlang gleicher Rest wie Räumen): „schau das C der standart ist aber man andere sachen irgendwie auch auswählen kann“ (C = Entlang). Damit ist die Frage aus OFFENE_FRAGEN.md beantwortet und dort gelöscht.
+- Automatik (`schruppen3d_bahn._entlang_von_selbst`, in `planen()`): nimmt „Entlang“ unabhängig von der Zeit, wenn: Schaftfräser ohne Eckradius; kein Restschruppen, kein STL, Haken „Nur über den gewählten Flächen“ aus; keine Operation davor hat dort etwas weggenommen; neben den Flächen ist nichts zu räumen (`ENTLANG_DRUMHERUM` 100 mm³) und das Rohteil steht von oben höchstens 1,0 mm über (`ENTLANG_UEBERSTAND`, von mir gesetzt: bis dahin bleibt weniger Rest als bei Kontur, die die Automatik dort bisher nahm); `_entlang` lehnt nicht ab. Sonst still wie bisher, ohne Meldung. Mit Torus/Kugel bleibt die Automatik beim Vergleich Räumen/Kontur; wählbar ist „Entlang“ trotzdem.
+- Assistent, Schritt Schruppen, Karte „3D-Schruppen“: Zeile „Strategie“ – Automatisch (vorbelegt) · Entlang · Räumen · Kontur, je Eintrag ein Satz; darunter, was die Automatik nahm („Automatisch: Entlang – 1,4 min“). Die Wahl geht in Vorschau, Anlegen und Ändern; eine Ablehnung steht rot in der Karte. Bild: `docs/bilder/schruppen_strategie_assistent.png`.
+- Am „testteil schräge“, Schaftfräser Ø 12, Rohteil bündig: Automatik = Entlang, 1,61 min, Rest 2351 mm³ (Räumen 4,70 min, 1841 mm³; Kontur 2,08 min). Rohteil ringsum 1 mm: Entlang 2,03 min. 5 mm größer: Automatik bleibt Kontur. Torus Ø 10 R 2: Automatik bleibt Kontur.
+- Geprüft im Wochen-Build: test_schruppen3d (Erwartungen in e und f umgestellt, neue Fälle), test_goldene_bahnen (keine Bahn geändert), test_testteil, test_sprache, szenario_schruppen_entlang (erweitert um den Assistenten), szenario_schraege_schaft, szenario_testteil_schraege, szenario_bearbeitung – grün; Bild des Schritts angesehen. Nicht geprüft: Ändern-Modus mit Strategie, altes Fenster ohne Schritte, Schrägen längs Y, andere Teile, Englisch, dunkles Theme, 26.3.
+
 ## P-2026-12-19-27 3D-Schruppen „Entlang“ im Fenster: Ablehnung sichtbar, neues Szenario (0.460.1)
 
 - Anlass: In 0.460.0 war nur die Bahnrechnung geprüft, nicht der Weg im Fenster. Neu `tests/gui/szenario_schruppen_entlang.py`: Operation am „testteil schräge“, „Entlang“ im Auswahlfeld des Bedienfelds, Bahn (11 Zeilen längs X), Prüfstand an den Sätzen im Job (kein Abtrag im Eilgang, Einschnitt 0, kein senkrechtes Eintauchen), Speichern/Wiederöffnen, zurück auf Automatik, Ablehnung an einer Kuppel.

@@ -557,6 +557,7 @@ if os.path.isfile(datei_schraege):
     FreeCAD.closeDocument(doc_s.Name)
     bb_s = teil_s.BoundBox
     fl_s = [f"Face{i + 1}" for i in range(len(teil_s.Faces))]
+    ERWARTET_S = {"Flachstahl 0mm": r3.ENTLANG, "Aufmass 1mm": r3.ENTLANG}
     for titel_s, pad_s in (("Flachstahl 0mm", 0.0), ("Aufmass 1mm", 1.0)):
         rt_s = (bb_s.XMin - pad_s, bb_s.XMax + pad_s, bb_s.YMin - pad_s, bb_s.YMax + pad_s)
         ob_s = bb_s.ZMax + pad_s
@@ -575,12 +576,24 @@ if os.path.isfile(datei_schraege):
             variante=r3.KONTUR,
         )
         b_auto = r3.planen(teil_s, fl_s, w_auto, von_unten=True)
-        # Ohne Vorgabe (Automatik) tritt „Kontur“ mit an und gewinnt hier, weil sie schneller
-        # ist (Manuel, 2026-12-19).
+        # Ohne Vorgabe (Automatik) nimmt das 3D-Schruppen „Entlang“, wo es geht (Manuel,
+        # 2026-12-19: „schau das C der standart ist aber man andere sachen irgendwie auch
+        # auswählen kann“) – die anderen rechnen mit, ihre Zeiten bleiben zum Vergleich.
         b_ohne = r3.planen(teil_s, fl_s, dataclasses.replace(w_auto, variante=""), von_unten=True)
+        print(
+            ascii(
+                f"testteil schraege ({titel_s}): Automatik {b_ohne.variante}, Zeiten "
+                f"{ {k: round(v, 2) for k, v in b_ohne.zeiten.items()} }, drumherum "
+                f"{b_ohne.drumherum:.0f} mm3"
+            )
+        )
         pruefe(
-            b_ohne.variante == r3.KONTUR,
-            f"testteil schraege ({titel_s}): Automatik nahm {b_ohne.variante}, nicht kontur",
+            b_ohne.variante == ERWARTET_S[titel_s],
+            f"testteil schraege ({titel_s}): Automatik nahm {b_ohne.variante}",
+        )
+        pruefe(
+            r3.KONTUR in b_ohne.zeiten and len(b_ohne.zeiten) >= 3,
+            f"testteil schraege ({titel_s}): Vergleichszeiten fehlen: {b_ohne.zeiten}",
         )
         w_raum = rb.Raeumwerte(
             form=form,
@@ -683,7 +696,7 @@ if os.path.isfile(datei_schraege):
     pruefe(k_t.eilgang_abtrag <= 1e-9, f"testteil schraege Torus: Eilgang {k_t.eilgang_abtrag:.1f}")
     pruefe(k_t.eintauchungen == 0, f"testteil schraege Torus: {k_t.eintauchungen} Eintauchungen")
 
-# --- (f) „Entlang“: gerade Zeilen längs der Schräge, nur auf Wahl ----------------------------------
+# --- (f) „Entlang“: gerade Zeilen längs der Schräge – wählbar, und die Automatik, wo es geht -------
 # Ohne gemeinsame Richtung (die Kuppel) ein Satz statt einer Bahn.
 try:
     r3.planen(teil, kugel, werte(20.0, variante=r3.ENTLANG))
@@ -693,10 +706,11 @@ else:
     pruefe(False, "Entlang an der Kuppel: kein Satz")
 
 
-def abtrag_seiten(teil_, bahn_, rohteil_, oben_):
+def abtrag_seiten(teil_, bahn_, rohteil_, oben_, form=form):
     """(Rest über dem Teil in mm³, Anteil des Schnittwegs im Gleichlauf) – im Quader, Raster
     0,25: je Stück Vorschub (höchstens 1 mm), ob der Abtrag rechts der Fahrt liegt (M3:
-    Gleichlauf; über 80 % rechts zählt)."""
+    Gleichlauf; über 80 % rechts zählt). Danach steht in `abtrag_seiten.neben`, was neben dem
+    Teil (von oben gesehen) noch über seiner Unterkante steht (mm³)."""
     q = rm.Quader(*rohteil_, teil_.BoundBox.ZMin - 1.0, oben_, 0.25)
     xs, ys = np.meshgrid(q.x, q.y, indexing="ij")
     gleich = schnitt = 0.0
@@ -721,6 +735,9 @@ def abtrag_seiten(teil_, bahn_, rohteil_, oben_):
     soll = hf.hoehen(vf.vernetze(teil_, 0.005).netz, q.x, q.y)
     da = np.isfinite(soll)
     rest = float(np.clip(q.h[da] - soll[da], 0.0, None).sum()) * 0.25 * 0.25
+    abtrag_seiten.neben = (
+        float(np.clip(q.h[~da] - teil_.BoundBox.ZMin, 0.0, None).sum()) * 0.25 * 0.25
+    )
     return rest, (gleich / schnitt if schnitt > 0 else 0.0)
 
 
@@ -732,9 +749,10 @@ if os.path.isfile(datei_schraege):
     b_r = r3.planen(teil_s, fl_s, dataclasses.replace(w_v, variante=r3.RAEUMEN), von_unten=True)
     b_a = r3.planen(teil_s, fl_s, dataclasses.replace(w_v, variante=""), von_unten=True)
     pruefe(b_e.variante == r3.ENTLANG, f"Entlang: bekam {b_e.variante}")
+    # Die Automatik nimmt hier „Entlang“ – dieselbe Bahn wie auf Wahl.
     pruefe(
-        b_a.variante != r3.ENTLANG and r3.ENTLANG not in b_a.zeiten,
-        f"Entlang tritt in der Automatik an: {b_a.variante}, {b_a.zeiten}",
+        b_a.variante == r3.ENTLANG and len(b_a.punkte) == len(b_e.punkte),
+        f"Automatik am testteil schraege: {b_a.variante}, {b_a.zeiten}",
     )
     k_e = ps.messen([ps.Bahnlauf(b_e.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 25.0)
     rest_e, gleich_e = abtrag_seiten(teil_s, b_e, rt_e, ob_e)
@@ -785,6 +803,92 @@ if os.path.isfile(datei_schraege):
         pruefe("mitten im Rohteil" in str(grund), f"Entlang, breites Rohteil: {grund}")
     else:
         pruefe(False, "Entlang, breites Rohteil: kein Satz")
+
+    # --- Wo die Automatik „Entlang“ NICHT nimmt: still wie bisher, ohne Meldung ------------------
+    w_a = dataclasses.replace(w_v, variante="")
+    # Rohteil seitlich 5 mm breiter (auf Wahl abgelehnt, oben): Räumen oder Kontur.
+    b_breit = r3.planen(
+        teil_s,
+        fl_s,
+        dataclasses.replace(w_a, rohteil=(rt_e[0], rt_e[1], rt_e[2] - 5.0, rt_e[3] + 5.0)),
+        von_unten=True,
+    )
+    print(ascii(f"Automatik, Rohteil 5 mm breiter: {b_breit.variante}, {b_breit.zeiten}"))
+    pruefe(
+        b_breit.variante != r3.ENTLANG and r3.ENTLANG not in b_breit.zeiten,
+        f"Automatik, breites Rohteil: {b_breit.variante}",
+    )
+    # Nur eine Flanke gewählt: Auf Wahl geht „Entlang“ (b_f), aber über der anderen Flanke bliebe
+    # alles stehen – die Automatik räumt wie bisher.
+    b_fa = r3.planen(teil_s, flanke_s, w_a, von_unten=True)
+    b_fr = r3.planen(teil_s, flanke_s, dataclasses.replace(w_a, variante=r3.RAEUMEN))
+    print(
+        ascii(
+            f"Automatik, eine Flanke: {b_fa.variante}, drumherum {b_fr.drumherum:.0f} mm3, "
+            f"{b_fa.zeiten}"
+        )
+    )
+    pruefe(b_fr.drumherum > r3.ENTLANG_DRUMHERUM, f"eine Flanke: drumherum {b_fr.drumherum:.0f}")
+    pruefe(b_fa.variante != r3.ENTLANG, f"Automatik, eine Flanke: {b_fa.variante}")
+    # Rohteil in der Länge 5 mm weiter (längs der Zeilen): „Entlang“ ginge auf Wahl, ließe aber
+    # hinter den Enden des Teils 2574 mm³ mehr stehen als das Räumen (gemessen 2026-12-19) – die
+    # Automatik bleibt beim Bisherigen (ENTLANG_UEBERSTAND).
+    b_lang = r3.planen(
+        teil_s,
+        fl_s,
+        dataclasses.replace(w_a, rohteil=(rt_e[0] - 5.0, rt_e[1] + 5.0, rt_e[2], rt_e[3])),
+        von_unten=True,
+    )
+    print(ascii(f"Automatik, Rohteil 5 mm laenger: {b_lang.variante}"))
+    pruefe(
+        b_lang.variante != r3.ENTLANG and r3.ENTLANG not in b_lang.zeiten,
+        f"Automatik, laengeres Rohteil: {b_lang.variante}",
+    )
+    # Rohteil ringsum und oben 1 mm größer: Die Automatik nimmt „Entlang“ (Abschnitt e). Neben dem
+    # Teil bleibt dabei mehr stehen als beim Räumen (gemessen +933 mm³) – aber über und neben dem
+    # Teil zusammen nicht mehr als bei „Kontur“, das die Automatik hier bisher nahm.
+    rt_1 = (rt_e[0] - 1.0, rt_e[1] + 1.0, rt_e[2] - 1.0, rt_e[3] + 1.0)
+    w_1 = dataclasses.replace(w_a, rohteil=rt_1, oben=ob_e + 1.0, sicher=ob_e + 6.0)
+    b_1a = r3.planen(teil_s, fl_s, w_1, von_unten=True)
+    b_1k = r3.planen(teil_s, fl_s, dataclasses.replace(w_1, variante=r3.KONTUR), von_unten=True)
+    rest_1a, _g = abtrag_seiten(teil_s, b_1a, rt_1, ob_e + 1.0)
+    neben_1a = abtrag_seiten.neben
+    rest_1k, _g = abtrag_seiten(teil_s, b_1k, rt_1, ob_e + 1.0)
+    neben_1k = abtrag_seiten.neben
+    print(
+        ascii(
+            f"Automatik, Rohteil ringsum 1 mm: {b_1a.variante} {b_1a.zeit:.2f} min, Rest "
+            f"{rest_1a:.0f} mm3 + neben dem Teil {neben_1a:.0f}; Kontur {b_1k.zeit:.2f} min, "
+            f"{rest_1k:.0f} + {neben_1k:.0f}"
+        )
+    )
+    pruefe(b_1a.variante == r3.ENTLANG, f"Automatik, Rohteil ringsum 1 mm: {b_1a.variante}")
+    pruefe(
+        rest_1a + neben_1a <= rest_1k + neben_1k,
+        f"Automatik, Rohteil ringsum 1 mm: Rest {rest_1a + neben_1a:.0f} mm3, bisher (Kontur) "
+        f"{rest_1k + neben_1k:.0f}",
+    )
+    # Torusfräser (Ø 10, R 2, ae 2): Die Automatik bleibt beim bisherigen Vergleich – „Entlang“
+    # ließe zwischen den Zeilen zu viel stehen; wählbar bleibt es.
+    b_ta = r3.planen(teil_s, fl_s, dataclasses.replace(w_t, variante=""), von_unten=True)
+    pruefe(
+        b_ta.variante != r3.ENTLANG and r3.ENTLANG not in b_ta.zeiten,
+        f"Automatik mit Torus: {b_ta.variante}, {b_ta.zeiten}",
+    )
+    try:
+        b_te = r3.planen(teil_s, fl_s, dataclasses.replace(w_t, variante=r3.ENTLANG))
+    except ValueError as grund:
+        print(ascii(f"Torus, Entlang auf Wahl: {grund}"))
+    else:
+        rest_ta, _g = abtrag_seiten(teil_s, b_ta, rt_t, bb_s.ZMax, form_torus)
+        rest_te, _g = abtrag_seiten(teil_s, b_te, rt_t, bb_s.ZMax, form_torus)
+        print(
+            ascii(
+                f"Torus: Automatik {b_ta.variante} {b_ta.zeit:.2f} min, Rest {rest_ta:.0f} mm3; "
+                f"Entlang auf Wahl {b_te.zeit:.2f} min, Rest {rest_te:.0f} mm3"
+            )
+        )
+        pruefe(b_te.variante == r3.ENTLANG, f"Torus, Entlang auf Wahl: {b_te.variante}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))
