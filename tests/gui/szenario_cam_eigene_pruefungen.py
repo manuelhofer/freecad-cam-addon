@@ -25,8 +25,15 @@ import FreeCADGui as Gui
 # testBottomEdgeOverCone von TestPathHelixSteppedHole (finden die Kante Ø 14 nicht: StopIteration) –
 # alle drei genauso ohne das Addon (TestCAMApp im Fenster mit leerem Profil, 2026-11-27; ohne
 # Fenster grün).
+# Im Wochen-Build 2026.12.16 dazu im Fenster: testFaceMill von TestPathToolBitDerivedShapes (vier
+# Maße; der Hüllkasten des Planfräsers reicht 0,06 bis 0,26 mm unter Z 0) und test11 von
+# TestPathToolpathStore (die Liste der Sätze ist leer) – beide genauso ohne das Addon (im Fenster mit
+# leerem Profil, 2026-12-19; ohne Fenster grün). Prüfungen mit Maßen in Klammern (subTest) zählen
+# nach ihrem Namen davor.
 BEKANNT_JE_VERSION = {
     (27, 1): {
+        "CAMTests.TestPathToolBit.TestPathToolBitDerivedShapes.testFaceMill",
+        "CAMTests.TestPathToolpathStore.TestPathToolpathStore.test11",
         "CAMTests.TestPathToolBit.TestPathToolBitDerivedShapes.testLollipopBallOnAShaft",
         "CAMTests.TestPathJobRemove.TestPathJobRemove.test000_setup_is_headless",
         "CAMTests.TestPathHelix.TestPathHelixSteppedHole.testTopEdge",
@@ -95,7 +102,7 @@ def schritte(h):
         except Exception as fehler:  # noqa: BLE001 – die Prüfung selbst lädt nicht
             h.pruefe(False, f"{name} lädt nicht: {fehler}")
             continue
-        neu = sorted(set(gescheitert) - _bekannt())
+        neu = sorted(t for t in set(gescheitert) if t.split(" (")[0] not in _bekannt())
         zeilen.append(f"{name}: {anzahl} Prüfungen, gescheitert {len(gescheitert)}")
         zeilen += [f"  {t}" for t in gescheitert]
         print(ascii(f"{name}: {anzahl} Prüfungen, gescheitert {len(gescheitert)}"))

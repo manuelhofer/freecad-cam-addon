@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-07 Alle Szenarien im Wochen-Build vom 16.12.: zwei veraltete Prüfungen nachgezogen
+
+- Anlass: Tagesende nach Neons 53 Fenster-Commits und dem Build-Wechsel – alle 229 Szenarien einmal nacheinander im Wochen-Build vom 16.12. (Protokoll `~/freecad_cam/wip/neon_durchsicht/szen_voll.txt`): 226 grün, 3 rot, keines davon ein Fehler des Addons.
+  1. `szenario_cam_eigene_pruefungen`: FreeCADs eigene CAM-Prüfungen `testFaceMill` (vier Maße; Hüllkasten des Planfräsers 0,06–0,26 mm unter Z 0) und `TestPathToolpathStore.test11` scheitern im Fenster dieses Builds – genauso ohne das Addon (leeres Profil, im Fenster nachgesehen; ohne Fenster grün).
+  2. `szenario_hobeln_drehmaschine`: Die Prüfung verlangte gleich viele `C1=DC(`- wie `SPOS[1]`-Zeilen. Seit P-2026-12-01-04 schreibt der Postprozessor SPOS nur bei Winkelwechsel (≥ 0,02°), C1 als Achswort in jedem Satz (so auch `tests/test_hobeln_drehmaschine.py`); das Szenario war seither nicht gelaufen. Ausgedünnt nach derselben Schwelle sind die 23036 C1-Winkel genau die 20521 SPOS-Winkel.
+  3. `szenario_durchsicht` ist ein Werkzeug und braucht `TEIL=` – ohne Teil kein Lauf.
+- Geändert: `tests/gui/szenario_cam_eigene_pruefungen.py` (bekannte Fälle des Builds; Prüfungen mit Maßen in Klammern zählen nach ihrem Namen), `tests/gui/szenario_hobeln_drehmaschine.py` (vergleicht die Winkel selbst statt der Anzahl; M1=70 und M1=5 je einmal in dieser Reihenfolge).
+- Geprüft: beide Szenarien danach je einmal grün. Offen für die Werkstatt: ob `C1=DC(gleicher Winkel)` in jedem Satz an der Steuerung so gewollt bleibt (unschädlich, kostet rund 2500 Wörter) – an keiner Steuerung geprüft.
+
 ## P-2026-12-19-06 Rechenkern ausgeliefert: der beiliegende Kern kennt Rechnung 33 (0.457.1)
 
 - Anlass: Mit P-2026-12-19-05 ging der Adaptiv-Kern in EINEM Push zu GitHub (Manuel, 2026-12-18: Kern-Änderungen sammeln, nicht je Änderung bauen lassen). Lauf 50416850803 (Commit 7a603e4e): Linux und Windows grün, mit Tests.

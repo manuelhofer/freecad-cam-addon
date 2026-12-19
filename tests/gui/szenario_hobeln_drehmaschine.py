@@ -227,11 +227,33 @@ def _programm_fenster(h, doc, job):
         yield 2500
         mit = d._programm().text.splitlines()
         c1 = [i for i, z in enumerate(mit) if "C1=DC(" in z]
+        # Nicht gleich viele Zeilen: C1 steht als Achswort in jedem Satz, SPOS seit 0.438.0 nur,
+        # wo sich der Winkel ändert (postprozessor.WINKEL_GLEICH – auf der Geraden keine neue
+        # Orientierung). Verglichen wird deshalb wie in test_hobeln_drehmaschine: die C1-Winkel,
+        # nach derselben Schwelle ausgedünnt, sind die SPOS-Winkel.
+        from camaddon import postprozessor as pp
+
+        def winkel(zeile, wort):
+            return zeile.split(wort)[1].split(")")[0]
+
+        c1_wechsel, steht = [], None
+        for i in c1:
+            neu = float(winkel(mit[i], "C1=DC("))
+            if steht is None or abs((neu - steht + 180.0) % 360.0 - 180.0) >= pp.WINKEL_GLEICH:
+                c1_wechsel.append(winkel(mit[i], "C1=DC("))
+                steht = neu
+        spos_winkel = [winkel(zeilen[i], "SPOS[1]=DC(") for i in spos]
+        print(ascii(f"als Achse: {len(c1)} C1=DC, davon {len(c1_wechsel)} Wechsel"), flush=True)
         h.pruefe(
-            "M1=70" in mit and "M1=5" in mit and len(c1) == len(spos)
+            mit.count("M1=70") == 1
+            and mit.count("M1=5") == 1
+            and mit.index("M1=70") < mit.index("M1=5")
+            and c1_wechsel == spos_winkel
             and not any("SPOS[1]" in z for z in mit),
-            f"als Achse: M1=70 {'M1=70' in mit}, {len(c1)} C1=DC",
-        )  # fmt: skip
+            f"als Achse: {mit.count('M1=70')}x M1=70, {mit.count('M1=5')}x M1=5, {len(c1_wechsel)}"
+            f" von {len(c1)} C1=DC gegen {len(spos)} SPOS, noch SPOS:"
+            f" {any('SPOS[1]' in z for z in mit)}",
+        )
         if c1:
             zeigen(c1[0] - 6)
         d.einstellungen.ensureWidgetVisible(d.felder["werkzeug_achse_aus"][1])
