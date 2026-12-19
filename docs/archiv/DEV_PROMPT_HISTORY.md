@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-40 „Entlang“: Kehlen-Sperre bei jedem Zeilenabstand; keine Luftzeilen auf schon fertiger Flanke (0.462.6)
+
+- Fund: Ab ae über 2/3 R lag kein Streifen ganz hinter der Stirn, die Sperre `Vollschnitt` griff nicht – an der Kehle zwischen zwei Firsten schnitt „Entlang“ auf der schon gefahrenen Seite bis 0,78 mm (ae 4,8) bzw. 2,43 mm (ae 7,2/9,6, nur über `r3._entlang` direkt erreichbar) mit; der Prüfstand meldete nichts. Jetzt zählt dann der Streifen der Zeile davor (sichere Obergrenze); Kehle bei ae 4,8–9,6 abgelehnt, Dach mit First bei y +8 bei allen ae unverändert.
+- Luft neben gefahrenen Zeilen war kein echter Span (gegen die echte Form ≤ 0,04 mm, 0,4 mm³), sondern Zellmaximum über die Stirn hinaus und +inf neben dem Raster. Neu `_unter_der_stirn` (Zellen mit Mitte innerhalb R, dieselbe Regel wie der Stand) und `LUFT_DICKE` 0,05 mm. „Eine Flanke fertig“: 1,34 → 0,94 min, Luft 523 → 74 mm, Rest gegen die echte Form 2314 mm³ gleich; höchstens 0,05 mm bleiben über einer weggefallenen Zeile.
+- Bündiges testteil schräge Punkt für Punkt gleich (1,59 min, Rest 2351 mm³).
+- Geprüft im Wochen-Build: test_schruppen3d, test_schlichten3d, test_goldene_bahnen (keine Bahn geändert) – grün. Nicht geprüft: Stand aus einem echten Job, Raster, das nicht zum Zeilenabstand passt, Stand längs Y, Szenarien, 26.3.
+
 ## P-2026-12-19-39 Kompaktes Operationsfenster: bei „Entlang“ nur Felder, die etwas bewirken; Ablehnungen im Bild (0.462.5)
 
 - Gemessen je Feld (Dach und „testteil schräge“, je Feld ein zweiter Wert, Bahn verglichen): Bei „Entlang“ ändern Zwischenlagen, Zwischenlagen von unten, „Nur über den Flächen“, Raster und Eckenradius davor nichts an der Bahn; bei Räumen, Kontur und Automatik wirkt jedes gezeigte Feld (Kontur fällt sonst ggf. aufs Räumen zurück).

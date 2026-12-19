@@ -1081,6 +1081,44 @@ if os.path.isfile(datei_schraege):
     pruefe(k_5.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"Stand 2 mm: {k_5.einschnitt:.3f}")
     pruefe(k_5.eilgang_abtrag <= 1e-9, f"Stand 2 mm: im Eilgang {k_5.eilgang_abtrag:.1f} mm3")
     pruefe(k_5.eintauchungen == 0, f"Stand 2 mm: {k_5.eintauchungen}-mal senkrecht")
+    # (c) Eine Flanke ist schon entlang geschruppt (b_f): Die Zeilen neben ihr sahen im groben
+    # Streifen des Stands Material, wo keins ist – 523 von 1152 mm Vorschub durch die Luft
+    # (1,34 min). Jetzt zählt der Stand unter der Stirn (sb._unter_der_stirn, LUFT_DICKE):
+    # gemessen 74 von 706 mm, 0,94 min; der Rest gegen die echte Form (die Bahn davor im Raster
+    # 0,25 gefahren) bleibt 2314 mm³.
+    q_f = rm.Quader(*rt_e, bb_s.ZMin - 1.0, ob_e, mst.SCHRITT)
+    voll_f = q_f.h.copy()
+    for von_f, nach_f in zip(b_f.punkte, b_f.punkte[1:], strict=False):
+        stuecke_f = ps._stuecke(von_f, nach_f)
+        q_f.fahre_stuecke([t[0] for t in stuecke_f], [t[1] for t in stuecke_f], form)
+    stand_f = mst.Materialstand(q_f, voll_f, ["3D-Schruppen T1"], [q_f.h < voll_f - 1e-9])
+
+    def flanke_echt(q):
+        for von_f, nach_f in zip(b_f.punkte, b_f.punkte[1:], strict=False):
+            stuecke_f = ps._stuecke(von_f, nach_f)
+            q.fahre_stuecke([t[0] for t in stuecke_f], [t[1] for t in stuecke_f], form)
+
+    b_2 = r3.planen(teil_s, fl_s, w_e, stand=stand_f, von_unten=True)
+    k_2 = ps.messen(
+        [ps.Bahnlauf(b_2.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 25.0,
+        start=flanke_echt,
+    )  # fmt: skip
+    rest_2, _g = abtrag_seiten(teil_s, b_2, rt_e, ob_e, start=flanke_echt)
+    print(
+        ascii(
+            f"entlang, eine Flanke schon geschruppt: {b_2.zeit:.2f} min, {b_2.ringe} Zeilen, "
+            f"Luft {k_2.luftweg:.0f} von {k_2.vorschubweg:.0f} mm, Rest {rest_2:.0f} mm3 "
+            f"(buendig {rest_e:.0f}) - {ps.zeile(k_2)}"
+        )
+    )
+    pruefe(b_2.variante == r3.ENTLANG, f"eine Flanke fertig: {b_2.variante}")
+    pruefe(b_2.zeit < 1.1, f"eine Flanke fertig: {b_2.zeit:.2f} min (vorher 1,34)")
+    pruefe(k_2.luftweg <= 150.0, f"eine Flanke fertig: Luft {k_2.luftweg:.0f} mm (vorher 523)")
+    pruefe(rest_2 <= rest_e * 1.01, f"eine Flanke fertig: Rest {rest_2:.0f}, buendig {rest_e:.0f}")
+    pruefe(k_2.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"eine Flanke fertig: {k_2.einschnitt:.3f}")
+    pruefe(k_2.eilgang_abtrag <= 1e-9, f"eine Flanke fertig: Eilgang {k_2.eilgang_abtrag:.1f}")
+    pruefe(k_2.eintauchungen == 0, f"eine Flanke fertig: {k_2.eintauchungen}-mal senkrecht")
+    pruefe(abtrag_seiten.mitte <= 0.05, f"eine Flanke fertig: Stirn {abtrag_seiten.mitte:.2f}")
 
     # --- Material höher als die Schneide (2026-12-19) --------------------------------------------
     # Rohteil 30 mm höher (46 mm über der tiefsten Zeile, Schneide 26, ap 25) und bündig mit
@@ -1197,6 +1235,42 @@ for titel_k, yz_k, oben_k, satz_k in (
             abtrag_seiten.tiefe <= 25.0 + 0.05, f"{titel_k} {wie_k}: {abtrag_seiten.tiefe:.2f} tief"
         )
         pruefe(gleich_k >= 0.9, f"{titel_k} {wie_k}: nur {gleich_k * 100:.0f} % Gleichlauf")
+
+# Großer Zeilenabstand: Ab ae über 2/3 R liegt kein Streifen ganz unter der schon gefahrenen Seite
+# der Stirn – an der Kehle zwischen zwei Firsten ging „Entlang“ dann durch und schnitt hinten mit
+# (gemessen 2026-12-19: ae 4,8 bis 0,78 mm, ae 6 bis 0,41 mm, ae 7,2 und 9,6 bis 2,43 mm, je auf
+# rund 65 mm Weg). Jetzt zählt der Streifen der Zeile davor; das Dach geht bei jedem ae weiter.
+# Über R lehnt planen den Zeilenabstand vorher ab (ra.fehler.zeilenabstand) – r3._entlang direkt.
+for titel_g, yz_g, oben_g, ae_g, satz_g in (
+    ("Kehle, ae 4,8", [(-20, 0), (20, 0), (20, 15), (10, 25), (0, 18), (-10, 25), (-20, 15)], 25.0,
+     4.8, "ganzen Durchmesser"),
+    ("Kehle, ae 6", [(-20, 0), (20, 0), (20, 15), (10, 25), (0, 18), (-10, 25), (-20, 15)], 25.0,
+     6.0, "ganzen Durchmesser"),
+    ("Kehle, ae 7,2", [(-20, 0), (20, 0), (20, 15), (10, 25), (0, 18), (-10, 25), (-20, 15)], 25.0,
+     7.2, "ganzen Durchmesser"),
+    ("Dach, ae 4,8", [(-20, 0), (20, 0), (20, 18), (8, 26), (-20, 12)], 26.0, 4.8, ""),
+    ("Dach, ae 6", [(-20, 0), (20, 0), (20, 18), (8, 26), (-20, 12)], 26.0, 6.0, ""),
+):  # fmt: skip
+    teil_g = prisma(yz_g)
+    fl_g = [f"Face{i + 1}" for i in range(len(teil_g.Faces))]
+    rt_g = (0.0, 60.0, -20.0, 20.0)
+    w_g = werte(oben_g, rohteil=rt_g, variante=r3.ENTLANG, zeilenabstand=ae_g)
+    try:
+        if ae_g > form.radius:
+            b_g = r3._entlang(teil_g, r3.bereich(teil_g, fl_g)[0], w_g, r3.hf.TOLERANZ, None)
+        else:
+            b_g = r3.planen(teil_g, fl_g, w_g)
+    except ValueError as grund:
+        print(ascii(f"{titel_g}: {grund}"))
+        pruefe(bool(satz_g) and satz_g in str(grund), f"{titel_g}: abgelehnt ({grund})")
+    else:
+        k_g = ps.messen(
+            [ps.Bahnlauf(b_g.punkte, VF, EINTAUCHEN)], teil_g, rt_g, oben_g, form, ae_g, 25.0
+        )
+        print(ascii(f"{titel_g}: {b_g.zeit:.2f} min, {b_g.ringe} Zeilen - {ps.zeile(k_g)}"))
+        pruefe(not satz_g, f"{titel_g}: nicht abgelehnt")
+        pruefe(k_g.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"{titel_g}: {k_g.einschnitt:.3f}")
+        pruefe(k_g.eintauchungen == 0, f"{titel_g}: {k_g.eintauchungen}-mal senkrecht")
 
 # Eine abwärts laufende Zeile darf nie mit der Mitte der Stirn ins Volle drücken (sb.ZuSteil):
 # nachgestellt ohne Teil – Zeilen längs x vom freien Rand (y −7,5) nach innen, jede 2 mm tiefer als

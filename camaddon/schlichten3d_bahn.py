@@ -2267,6 +2267,35 @@ def _stand_streifen(stand, u_werte, v_werte, abstand, laengs_x):
     return breit
 
 
+def _unter_der_stirn(stand, u_werte, v, laengs_x, radius):
+    """(Stellen,): so hoch steht laut Materialstand `stand` das Material höchstens unter der Stirn
+    (Scheibe mit `radius`) um (u, v) je Stelle u der Zeile – jede Zelle, deren Mitte unter der
+    Scheibe liegt (so rechnet auch der Stand: eine Zelle ist weg, wenn der Fräser ihre Mitte
+    überfährt; eine Mitte genau auf dem Rand zählt als weg – die Zeile davor im selben Abstand
+    hat sie weggenommen, im Raster blieb sie nur durch Rundung stehen); längs der Zeile eine
+    halbe Zelle mehr, weil u auf die nächste Zelle fällt. −inf, wo keine Zelle ist."""
+    q = stand.quader
+    h = q.h if laengs_x else q.h.T  # (u, v)
+    qu, qv = (q.x, q.y) if laengs_x else (q.y, q.x)
+    cu = float(qu[1] - qu[0])
+    weit = radius - RAND_GLEICH
+    rand = int(math.ceil((weit + cu) / cu)) + 1
+    hoch = np.full(len(qu) + 2 * rand, -np.inf)
+    for j in np.flatnonzero(np.abs(qv - v) <= weit):
+        spalte = np.full(len(qu) + 2 * rand, -np.inf)
+        spalte[rand : rand + len(qu)] = h[:, j]
+        halb = math.sqrt(max(weit * weit - (float(qv[j]) - v) ** 2, 0.0)) + 0.5 * cu
+        np.maximum(hoch, spalte, out=hoch)
+        for d in range(1, int(math.floor(halb / cu + 1e-9)) + 1):
+            np.maximum(hoch[d:], spalte[:-d], out=hoch[d:])
+            np.maximum(hoch[:-d], spalte[d:], out=hoch[:-d])
+    i = np.rint((np.asarray(u_werte, dtype=float) - float(qu[0])) / cu).astype(int) + rand
+    ergebnis = np.full(len(u_werte), -np.inf)
+    da = (i >= 0) & (i < len(hoch))
+    ergebnis[da] = hoch[i[da]]
+    return ergebnis
+
+
 def _vom_rand(
     maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abstand, roh=None, luft=None
 ):
@@ -2285,7 +2314,10 @@ def _vom_rand(
     unter der schon gefahrenen Seite der Stirn mehr als VOLL_TIEFE stehen blieb (die Zeile liegt
     tiefer als die davor: eine Kehle – der Fräser schnitte mit dem ganzen Durchmesser, je Zeile
     um Zeilenabstand · Gefälle tief). Mit `roh` (_stand_streifen) steht das Rohteil nur so hoch
-    wie der Materialstand; Zeilenstücke ohne Material fallen weg und stehen danach in `luft`.
+    wie der Materialstand; Zeilenstücke ohne Material fallen weg und stehen danach in `luft` –
+    Material ist, was die Streifen und der Stand genau unter der Stirn (_unter_der_stirn) zeigen,
+    dicker als LUFT_DICKE. Bei großem Zeilenabstand (über 2/3 R) gilt für Vollschnitt der Streifen
+    der Zeile davor, der nur teils unter der gefahrenen Seite liegt.
     ZuSteil (mit `w.eintauchwinkel`), wenn eine Zeile steiler hinabführe als dieser Winkel und
     dabei Material unter der Mitte der Stirn läge (`innen`) – eine Kehle, ein Absatz zum
     freien Rand hin. Am Dach schneidet eine abwärts laufende Zeile nur mit dem Randstreifen in
@@ -2363,6 +2395,17 @@ def _vom_rand(
             & (quer_ab >= -(R - 0.5 * abstand) - 1e-9)
             & im_rohteil
         )
+        if not len(hinten):
+            # Zeilenabstand über 2/3 R: Kein Streifen liegt ganz unter der schon gefahrenen Seite
+            # der Stirn – dann der Streifen der Zeile davor, der teils darunter liegt. Sie nahm
+            # ihre ganze Stirn auf ihre Höhe, der Stand dort ist also höchstens diese Höhe; liegt
+            # diese Zeile tiefer, schneidet sie auch hinten (Kehle zwischen zwei Firsten: ae 4,8 bis
+            # 0,78 mm, ae 7,2 bis 2,43 mm auf je rund 65 mm Weg – gemessen 2026-12-19).
+            hinten = np.flatnonzero(
+                (quer_ab < -0.5 * abstand + 1e-9)
+                & (quer_ab > -(R + 0.5 * abstand) + 1e-9)
+                & im_rohteil
+            )
         trifft = np.flatnonzero(np.abs(v_werte - v) <= R + 1e-9)
         raeumt = np.flatnonzero(np.abs(v_werte - v) <= eben + 1e-9)
         mitte = np.flatnonzero((np.abs(v_werte - v) < innen) & im_rohteil)
@@ -2372,6 +2415,18 @@ def _vom_rand(
             # dort darf der nächste Lauf von oben beginnen).
             with np.errstate(invalid="ignore"):
                 trifft_hier = np.any(stand[trifft] > z[k] + LAGE_SCHNEIDET, axis=0)
+            if w.stand is not None and trifft_hier.any():
+                # Die Streifen sind grob (je Streifen das Höchste, bis über den Fräser hinaus):
+                # Neben einer schon gefahrenen Zeile sahen sie Material, wo keins ist. Darum
+                # zusätzlich der Stand genau unter der Stirn (_unter_der_stirn) – Material ist
+                # nur, was beides zeigt; unter LUFT_DICKE gilt als Luft.
+                unter = _unter_der_stirn(w.stand, u_werte, float(v_werte[k]), laengs_x, R)
+                with np.errstate(invalid="ignore"):
+                    trifft_hier &= unter > z[k] + LUFT_DICKE
+                if not trifft_hier.any():
+                    maske[k] = False  # die ganze Zeile durch die Luft (der Stand bleibt)
+                    laeufe[k] = []
+                    continue
             nah = np.convolve(trifft_hier, np.ones(2 * vorlauf + 1), "same") > 0.5
             leer = maske[k] & ~nah
             if leer.any() and nah.any():
@@ -2484,6 +2539,14 @@ VOM_RAND_STEIGT = 0.5
 # mm – so dick darf unter der schon gefahrenen Seite der Stirn noch Material stehen (_vom_rand):
 # mehr ist ein Schnitt mit dem ganzen Durchmesser (Vollschnitt). Wie materialstand.MATERIAL.
 VOLL_TIEFE = 0.05
+# mm – so dick muss das Material laut Materialstand unter der Stirn einer Zeile stehen, damit sie
+# dort fährt (_vom_rand mit `stand`); dünner gilt als Luft. Wie materialstand.MATERIAL. Was
+# stehen bleibt, liegt höchstens so viel über der Zeile, die wegfiel. Am „testteil schräge“, eine
+# Flanke schon entlang geschruppt: Luft 523 → 74 mm, 1,34 → 0,94 min; die weggefallenen Zeilen
+# hätten gegen die echte Form höchstens 0,04 mm (zusammen 0,4 mm³) genommen, Rest gleich 2314 mm³
+# (gemessen 2026-12-19).
+LUFT_DICKE = 0.05
+RAND_GLEICH = 1e-3  # mm – eine Zellmitte so nah am Rand der Stirn gilt als auf dem Rand
 
 
 def _rohteil_bei(w, v, laengs_x):
