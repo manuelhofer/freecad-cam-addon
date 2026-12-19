@@ -7,6 +7,13 @@
 # FreeCAD 26.3 (OCC 8.0) vernetzt OpenCascade die Form etwas anders, die Linien liegen anders und
 # ein Punkt kippt beim Runden um 1 µm – eine Bahn kann nur für eine Version bitgleich feststehen.
 # Ohne Zusatz gilt die Datei für OCC 7.9 (FreeCAD 1.1), sonst `<name>@occ-<Version>.json`.
+# Auch die letzte Stelle zählt: FreeCAD 26.3 (RC2) hat OCC 8.0.1, die Wochen-Builds seit dem
+# 26.11. haben 8.0.2 – beim Schlichten höchstens 0,009 µm anders (725 von 60433 Punkten kippen
+# beim Runden), in Linien andere Stützpunkte auf denselben Geraden (12028 statt 12033 Punkte,
+# höchstens 1,3 µm neben der anderen Bahn); beide Schruppbahnen gleich. Deshalb gilt zuerst die
+# Datei für die volle Version (`@occ-8.0.1`), und nur wenn es die nicht gibt, die für Haupt.Neben
+# (`@occ-8.0`, geschrieben mit 8.0.2). GOLDENE_BAHNEN_SCHREIBEN=1 schreibt die Datei, die gilt;
+# GOLDENE_BAHNEN_SCHREIBEN=genau legt die für die volle Version an.
 import hashlib
 import json
 import os
@@ -28,7 +35,8 @@ V = FreeCAD.Vector
 LAENGS, RADIAL = (0, 0, 1), (1, 0, 0)
 ORDNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
 OCC_GRUNDDATEI = "7.9"  # für diese OCC-Version (Haupt.Neben) gilt `<name>.json` ohne Zusatz
-SCHREIBEN = os.environ.get("GOLDENE_BAHNEN_SCHREIBEN") == "1"
+GENAU = os.environ.get("GOLDENE_BAHNEN_SCHREIBEN") == "genau"  # Datei für die volle OCC-Version
+SCHREIBEN = GENAU or os.environ.get("GOLDENE_BAHNEN_SCHREIBEN") == "1"
 STICHPROBE = 97  # jeder so vielte Punkt steht in der Datei
 fehler = []
 
@@ -108,7 +116,11 @@ def kennzahlen(bahn):
 
 
 def referenzdatei(name):
-    """Die Referenz für die OpenCascade-Version, mit der hier gerechnet wird."""
+    """Die Referenz für die OpenCascade-Version, mit der hier gerechnet wird: die für die volle
+    Version (8.0.1), wenn es sie gibt, sonst die für Haupt.Neben (8.0)."""
+    genau = os.path.join(ORDNER, f"{name}@occ-{Part.OCC_VERSION}.json")
+    if GENAU or os.path.exists(genau):
+        return genau
     occ = ".".join(Part.OCC_VERSION.split(".")[:2])
     if occ == OCC_GRUNDDATEI:
         return os.path.join(ORDNER, name + ".json")

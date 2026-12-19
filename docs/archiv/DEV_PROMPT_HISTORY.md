@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-10 Zwei in 26.3 rote Prüfungen geklärt: Referenzbahnen je voller OCC-Version, 4-Achs-Entgraten speichert die Werkzeugverwaltung
+
+- Anlass: Der volle Lauf in 26.3 RC2 (P-2026-12-19-09) ließ zwei Prüfdateien rot, beide schon auf dem Stand 57692ad8.
+  1. `test_goldene_bahnen`: 26.3 RC2 hat OpenCascade 8.0.1, der Wochen-Build vom 16.12. 8.0.2; die Referenz `@occ-8.0` gilt seit 62b698ba (27.11.) für 8.0.2. Was 26.3 RC2 rechnet, ist hash-gleich mit der Referenz davor. Gemessen: Schruppbahnen gleich; `welle_absatz_schlichten` größte Abweichung 0,0000088 mm (725 Punkte kippen beim Runden auf 1 µm); `…_linien` 12028 statt 12033 Stützpunkte auf denselben Geraden (Abstand höchstens 0,0013 mm).
+  2. `test_vierachs_entgraten` („Operation: 3/3“): CAM in 26.3 kennt die Werkzeugform „Lollipop“ nicht (kommt als Kugelfräser ohne Hals an); den Hals nimmt `hals_des_controllers` dann aus der gespeicherten Werkzeugverwaltung – die Prüfung speicherte sie nie. Kein Fehler im Addon: Bei Manuel ist die Werkzeugverwaltung gespeichert.
+- Geändert: `tests/test_goldene_bahnen.py` – `referenzdatei()` nimmt zuerst `<name>@occ-<volle Version>.json`, sonst `@occ-8.0`; `GOLDENE_BAHNEN_SCHREIBEN=genau` schreibt für die volle Version. `tests/golden/welle_absatz_schlichten@occ-8.0.1.json` und `…_linien@occ-8.0.1.json` unverändert aus git zurückgeholt (Stand vor 62b698ba). `tests/test_vierachs_entgraten.py` speichert die Bibliothek vor dem Anlegen und prüft beide Wege zum Hals.
+- Geprüft: beide Prüfdateien in 26.3 RC2 und im Wochen-Build vom 16.12. grün. Offen: Die 26.3-Endfassung kann eine andere OCC-Stelle haben als RC2 – dann zeigt die Prüfung es an.
+
 ## P-2026-12-19-09 Alle Prüfdateien in FreeCAD 26.3 (RC2); Prüfung der Job-Schnittwerte zählt das Job-Gerüst nicht mit
 
 - Anlass: Der Stand dieser Nacht war nur im Wochen-Build gelaufen. Alle 169 Prüfdateien einmal in 26.3 RC2 (`~/freecad_cam/wip/neon_durchsicht/voll_263.txt`): 165 grün. `test_job_zero` überspringt sich dort. `test_job_schnittwerte` war rot durch P-2026-12-19-01: 26.3 legt „Workplanes“ erst beim Entfernen an, die Prüfung erlaubte das Gerüst nur, wenn es vorher schon da war.

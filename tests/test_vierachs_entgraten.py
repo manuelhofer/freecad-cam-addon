@@ -717,7 +717,8 @@ pruefe(vent.kann_entgraten(lollipop), "Lollipop kann nicht entgraten")
 pruefe(
     vent.hals_des_werkzeugs(lollipop) == {"hals": 1.5, "hals_laenge": 15.0}, "Hals des Lollipops"
 )
-ue.uebergeben(wz.Bibliothek([fasenfraeser, kugelfraeser, lollipop]))
+bibliothek_r = wz.Bibliothek([fasenfraeser, kugelfraeser, lollipop])
+ue.uebergeben(bibliothek_r)
 doc_r = FreeCAD.newDocument("Querbohrung")
 doc_r.UndoMode = 1
 rohr = doc_r.addObject("Part::Feature", "Rohr")
@@ -734,6 +735,26 @@ job_r = vr.richte_ein(
 )
 tc4 = js.controller_ohne_transaktion(doc_r, job_r, lollipop, lollipop.einsaetze(wz.ALLE)[0])
 doc_r.recompute()
+# Woher die Operation den Hals kennt: aus der Werkzeugverwaltung (wie bei Manuel – nur sie kennt
+# ihn in jeder FreeCAD-Version), sonst aus dem ToolBit. Die Form „Lollipop“ hat CAM erst seit dem
+# Wochen-Build 2026.11.11; in FreeCAD 26.3 kommt der Lollipop als Kugelfräser an (Näherung,
+# uebergabe_werkzeuge.NAEHERUNGEN) – ohne Werkzeugverwaltung bleibt dann nur der Schaft Ø 6 als
+# Hals, und die Ränder innen blieben zu Recht aus („Operation: 3/3“ in 26.3, solange die Prüfung
+# die Bibliothek nicht speicherte).
+pruefe(
+    vent.hals_des_controllers(tc4)
+    == (
+        {"hals": 1.5, "hals_laenge": 15.0}
+        if ue._cam_hat_form("lollipop")
+        else {"hals": 3.0, "hals_laenge": 0.0}
+    ),
+    f"Hals aus dem ToolBit allein: {vent.hals_des_controllers(tc4)}",
+)
+bibliothek_r.speichern()
+pruefe(
+    vent.hals_des_controllers(tc4) == {"hals": 1.5, "hals_laenge": 15.0},
+    f"Hals aus der Werkzeugverwaltung: {vent.hals_des_controllers(tc4)}",
+)
 form_job = vr.modell(job_r).Shape
 loecher_job = [
     f"Face{i + 1}"
