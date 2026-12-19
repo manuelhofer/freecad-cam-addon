@@ -124,6 +124,7 @@ def _abmelden(programm, grund):
 
 
 EINSTELLUNG = "Rechenkern"  # Parameter (Bool, vorbelegt an): aus → alles wie bisher in Python
+_einstellungen = None  # die Parametergruppe des Addons, einmal geholt (an())
 
 
 def an():
@@ -135,13 +136,20 @@ def an():
     benutzt, und am Geist sprengten die Nebenrechner 10 und 14 GB (Manuel: „ich dachte das man
     eben das vermeidet … keine 24 nebenrechner mehr zu starten“). Rechnen mehrere Nebenrechner
     zugleich im Kern, teilen sie sich die Kerne – das kostet Zeit, keinen Speicher."""
-    try:
-        import FreeCAD
+    # Die Gruppe wird einmal geholt, der Wert bei jedem Aufruf frisch aus ihr gelesen: Der Haken
+    # wirkt weiter sofort (dieselbe Gruppe, gleich über welchen Griff sie geändert wird). Die
+    # Kollisionsprüfung fragt je Kapselfrage zweimal – die beiden Importe und ParamGet je Aufruf
+    # waren dort 5–7 % der Prüfung (2026-12-19).
+    global _einstellungen
+    if _einstellungen is None:
+        try:
+            import FreeCAD
 
-        from . import PARAMETER_PFAD
-    except ImportError:
-        return pfad() is not None
-    return FreeCAD.ParamGet(PARAMETER_PFAD).GetBool(EINSTELLUNG, True)
+            from . import PARAMETER_PFAD
+        except ImportError:
+            return pfad() is not None
+        _einstellungen = FreeCAD.ParamGet(PARAMETER_PFAD)
+    return _einstellungen.GetBool(EINSTELLUNG, True)
 
 
 def bereit():
@@ -170,17 +178,23 @@ def _profil(form, huelle=True):
 FENSTER_TAKT = 0.02
 
 
+_qt = None  # (QtCore, QtGui), beim ersten Gebrauch geholt (_im_fenster)
+
+
 def _im_fenster():
     """Läuft das hier im Hauptfaden des FreeCAD-Fensters (nicht in einem Nebenrechner, nicht in
     freecadcmd ohne Oberfläche)? Dann darf das Warten auf den Kern das Fenster nicht anhalten."""
+    global _qt
     if os.environ.get("CAMADDON_ARBEITER") == "1":
         return False
-    try:
-        from PySide import QtCore, QtGui
-    except ImportError:
-        return False
-    app = QtGui.QApplication.instance()
-    return app is not None and QtCore.QThread.currentThread() == app.thread()
+    if _qt is None:
+        try:
+            from PySide import QtCore, QtGui
+        except ImportError:
+            return False
+        _qt = (QtCore, QtGui)  # der Import je Aufruf kostete je Kapselfrage 4 µs
+    app = _qt[1].QApplication.instance()
+    return app is not None and _qt[0].QThread.currentThread() == app.thread()
 
 
 _sigpipe_geprueft = False
@@ -988,6 +1002,23 @@ def kapsel_abstaende_abgelegt(schluessel, ecken, von, nach, radien, flach, reich
         ),
         dtype="<f8",
     )  # fmt: skip
+    return _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite)
+
+
+def kapsel_strecken_abgelegt(schluessel, ecken, strecken, reichweite):
+    """Wie kapsel_abstaende_abgelegt(), aber mit den Kapseln schon so, wie sie zum Kern gehen:
+    `strecken` (k, 8) Fließkomma, zusammenhängend – je Kapsel (von, nach, Radius, flach als 0/1).
+    Für die Kollisionsprüfung, die je Stelle dieselben wenigen Kapseln an neuer Lage fragt: Das
+    Zusammensetzen je Ruf war dort so teuer wie die Antwort des Kerns (2026-12-19). Dieselben
+    Bytes zum Kern, dieselbe Antwort."""
+    dauer = _dauerlaeufer()
+    if dauer is None:
+        return None
+    return _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite)
+
+
+def _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite):
+    """Rechnung 14 (und 13, wenn das Netz noch nicht liegt) für fertige `strecken` (k, 8)."""
     if not np.isfinite(strecken).all() or not reichweite > 0:
         return None
     frage_teile = (

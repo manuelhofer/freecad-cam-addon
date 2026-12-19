@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-38 Kollisionsprüfung: weniger Aufrufaufwand rund um den Kern, Werte bitgleich (0.462.4)
+
+- Messung (Kuppel 5-Achs 4598 Stationen, Tasche 3-Achs 3485 Stationen): Die Kollisionsprüfung zieht nicht in den Kern – kein reiner Zahlenteil ≥ 40 % (die Netzschranke rechnet schon in Rechnung 13/14), keine Sammelfrage möglich (30–37 % der Stellen entstehen erst aus dem Abstand davor), als reine Schranke 0,1 % Wirkung; mehr umzuziehen könnte Meldungen kippen. Begründung mit Zahlen in `docs/rechenkern_plan.md` Abschnitt 7.
+- Stattdessen: `kern.an()` holt die Parametergruppe einmal und liest den Haken je Aufruf frisch aus ihr (Abschalten wirkt weiter sofort); `kern.kapsel_strecken_abgelegt` + `Koerper.kapselfelder()` (Kapselfeld einmal je Körper statt je Frage); Gliedlagen in `_stelle` nur neu, wenn sich die Achswege des Glieds geändert haben.
+- Gemessen: Kuppel 5,38 → 4,54 s, Tasche 2,78 → 2,26 s. Gleichheit: Prüfsumme über jede Antwort von `_stelle`, `_netzschranke`, `_abstand` (Bitmuster) und die Befundliste – vorher = nachher.
+- Geprüft im Wochen-Build: test_kollision (auch mit CAMADDON_KERN=aus), test_kollision_verteilt, test_simultan_planung, test_reichweite, test_abfahren, test_kern – grün. Nicht geprüft: der Weg im Fenster, Windows, große Maschine (CLX550), STL-Teil.
+
 ## P-2026-12-19-37 „Entlang“: echter Materialstand auf Wahl, Kehle zwischen zwei Firsten gesperrt, Tests für hohes Material (0.462.3)
 
 - Fund an echten Formen: Eine Kehle zwischen zwei Firsten (M-Profil) bekam eine „Entlang“-Bahn, und die Automatik nahm sie – auf 186 mm Weg bis 1,04 mm Material unter der ganzen Stirn, Eingriff laut Prüfstand 6,5 ae (Einschnitt 0). Neu `schlichten3d_bahn.Vollschnitt`: Steht unter der schon gefahrenen Seite der Stirn mehr als 0,05 mm (`VOLL_TIEFE`), lehnt „Entlang“ ab (`r3.fehler.entlang_kehle`); die Automatik nimmt dort Räumen. V-Nut und Schräge an einer Wand wurden schon vorher abgelehnt.

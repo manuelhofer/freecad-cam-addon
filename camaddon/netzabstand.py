@@ -155,24 +155,50 @@ class Netz:
 
         if not kern.bereit():
             return None
+        return kern.kapsel_abstaende_abgelegt(
+            self._schluessel_im_kern(), self.ecken, von, nach, radien, flach, reichweite
+        )
+
+    def _schluessel_im_kern(self):
+        """Der Schlüssel, unter dem dieses Netz im Dauerläufer liegt (aus seinem Inhalt, einmal)."""
         schluessel = getattr(self, "_kern_schluessel", None)
         if schluessel is None:
             import hashlib
 
             h = hashlib.blake2b(np.ascontiguousarray(self.ecken).tobytes(), digest_size=7)
             schluessel = self._kern_schluessel = int.from_bytes(h.digest(), "little")
-        return kern.kapsel_abstaende_abgelegt(
-            schluessel, self.ecken, von, nach, radien, flach, reichweite
+        return schluessel
+
+    def _strecken_im_kern(self, strecken, reichweite, ab=KERN_AB_DREIECKE_KAPSELN):
+        """Wie _kapseln_im_kern, für Kapseln, die schon als ein Feld (k, 8) vorliegen."""
+        if not len(strecken) or len(self.ecken) < ab:
+            return None
+        from . import kern
+
+        if not kern.bereit():
+            return None
+        return kern.kapsel_strecken_abgelegt(
+            self._schluessel_im_kern(), self.ecken, strecken, reichweite
         )
 
-    def kapseln(self, von, nach, reichweite=None, radien=None, flach=None):
+    def kapseln(self, von, nach, reichweite=None, radien=None, flach=None, strecken=None):
         """Je Strecke (von, nach: (k, 3)): so weit ist sie mindestens von der Oberfläche
         entfernt – wie `abstand`, für Strecken statt Punkte. Mit `radien` (k,) je Strecke der
         Abstand des Körpers mit diesem Radius um sie: einer Kapsel, oder mit `flach` (k, bool)
         eines Zylinders zwischen den Enden – ein Dreieck ganz unter seiner unteren oder über
         seiner oberen Stirnebene ist mindestens so weit weg wie von der Ebene (der Kern eines
         Schaftfräsers über dem Boden, P-2026-10-10-34). Höchstens `reichweite` (ohne Angabe eine
-        Zellenbreite) minus Radius und `toleranz`: So weit sucht es um die Strecken."""
+        Zellenbreite) minus Radius und `toleranz`: So weit sucht es um die Strecken.
+
+        `strecken`: dieselben Kapseln schon als ein Feld (k, 8) für den Kern (von, nach, Radius,
+        flach als 0/1; kern.kapsel_strecken_abgelegt) – wer viele kleine Fragen stellt (die
+        Kollisionsprüfung je Stelle), spart damit das Zusammensetzen je Ruf. Die Werte sind
+        dieselben; ohne Kern rechnet es wie sonst aus von, nach, radien, flach."""
+        im_kern_gefragt = strecken is not None and reichweite is not None
+        if im_kern_gefragt:
+            im_kern = self._strecken_im_kern(strecken, float(reichweite))
+            if im_kern is not None:
+                return im_kern - self.toleranz
         von = np.asarray(von, dtype=np.float64).reshape(-1, 3)
         nach = np.asarray(nach, dtype=np.float64).reshape(-1, 3)
         k = len(von)
@@ -180,7 +206,9 @@ class Netz:
         radien = np.zeros(k) if radien is None else np.asarray(radien, dtype=np.float64)
         radien = np.broadcast_to(radien, (k,)).astype(np.float64)
         flach = np.zeros(k, dtype=bool) if flach is None else np.asarray(flach, dtype=bool)
-        im_kern = self._kapseln_im_kern(von, nach, reichweite, radien, flach)
+        im_kern = (
+            None if im_kern_gefragt else self._kapseln_im_kern(von, nach, reichweite, radien, flach)
+        )
         if im_kern is not None:
             return im_kern - self.toleranz
         ergebnis = np.full(k, reichweite) - radien

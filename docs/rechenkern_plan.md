@@ -625,7 +625,8 @@ Geist 4-Achs 440 → 57 s, Geist 5-Achs 525 → 268 s, Simultan-Planung 298 → 
 - FreeCADs Adaptiv-Kern (`raeumen_bahn.py:…weiter`) – in fast jedem Räumen der größte Posten (Testteil,
   C-Ring je ~25 Rechensekunden). Eigener Adaptiv-Kern: Manuel zweimal gefragt, „Später“ / „Noch später“.
 - Kollision je Stelle (`kollision._stelle`, ~170 µs Python je Stelle): nur als ganzes Abfahren mit der
-  Kinematik der Glieder im Kern sinnvoll – großer Umbau, 8–20 Rechensekunden je Lauf.
+  Kinematik der Glieder im Kern sinnvoll – großer Umbau, 8–20 Rechensekunden je Lauf. Nachgemessen am
+  2026-12-19 (unten, „Kollision je Stelle – gemessen, nicht in den Kern“): kein Posten für den Kern.
 - `flanke_bahn._schneidet` (distToShape, 62 Rechensekunden an der Flanke): am Netz nicht entscheidbar
   (Toleranz 0,002 mm), siehe unten.
 - `angestellt._normale` (distToShape je Spitze, ~14 s): am Netz facettiert, bis ~2,5° daneben –
@@ -720,6 +721,32 @@ Paare), zusammen ~8 Rechensekunden in Nebenrechnern. Lohnt erst als ganzes Abfah
 (Kinematik der Glieder mitgeben) – großer Umbau, bisher nicht nötig.
 
 **Kollision am Schwenkteil – erledigt mit dem Dauerläufer (0.433.0):** `netzabstand.Netz.kapseln` legt das Netz einmal im Kern ab (Rechnung 13) und fragt danach nur noch Kapseln an (Rechnung 14); vorher baute jeder Aufruf das Gitter neu. Szenario Schwenkteil 50 → 46 s, Rechensekunden 81,8 → 58,8, davon Kapseln 20,5 → 5,3 s. Gleich bis 1e-6 (test_kern).
+
+**Kollision je Stelle – gemessen, nicht in den Kern; stattdessen Aufrufaufwand gesenkt (2026-12-19):**
+Zwei Fälle mit je einer frischen `_Welt` in einem Prozess: „Kuppel“ (5-Achs simultan, G550, 14 639
+Stellen, 43 Paare) und „Tasche“ (3-Achs, Beispiel-Fräse, 9929 Stellen, 37 Paare). `_stelle` geht nicht in
+den Kern, weil (a) kein reiner Zahlenteil ≥ 40 % übrig ist – die Netzschranke rechnet schon in Rechnung
+13/14, Hüllquader und Gliedlagen sind zusammen höchstens ~27 %, der Rest ist OpenCascade (`distToShape`,
+23–30 %) und Verwaltung; (b) keine Sammelfrage möglich ist – 30–37 % der Stellen liegen zwischen den
+Stationen und entstehen erst aus dem Abstand der Stelle davor; (c) eine Vorab-Schranke nur aus den
+Hüllquadern 0,4–0,5 % der Stellen und 0,1 % der Zeit sparte. Teuer war der Weg zum Kern in Python, je
+Kapselfrage (14 000–16 000 je Fall). Geändert, die Werte bitgleich (Prüfsumme über jede Antwort von
+`_stelle`, `_netzschranke`, `_abstand` und die Befundliste vorher = nachher):
+
+- `kern.an()` holt die Parametergruppe einmal und liest den Haken bei jedem Aufruf frisch aus ihr (vorher
+  je Aufruf zwei Importe und `ParamGet`); `_im_fenster()` merkt sich die Qt-Module. Kuppel 0,26 → 0,07 s,
+  Tasche 0,20 → 0,04 s. Der Haken und `CAMADDON_KERN=aus` wirken weiter beim nächsten Aufruf (test_kern).
+- Die Kapseln eines Werkzeugteils liegen je Körper einmal als Felder vor (`Koerper.kapselfelder`), und
+  die Netzschranke gibt sie als fertiges Feld (k, 8) durch (`Netz.kapseln(…, strecken)` →
+  `kern.kapsel_strecken_abgelegt`): `Netz.kapseln` Kuppel 1,78 → 1,25 s, Tasche 0,83 → 0,42 s. Was bleibt,
+  ist fast nur die Leitung zum Kern samt seiner Rechnung (Kuppel 0,84 s, Tasche 0,16 s).
+- Die Lage eines Glieds wird nur neu gerechnet, wenn sich die Wege der Achsen auf seinem Pfad gegenüber
+  der Stelle davor geändert haben: Kuppel 102 473 → 59 122 Lagen (0,34 → 0,24 s), Tasche 49 645 → 7490
+  (0,10 → 0,03 s).
+
+Zusammen: Kuppel 5,38 → 4,54 s (368 → 310 µs je Stelle), Tasche 2,78 → 2,26 s (280 → 227 µs). Ein Merker
+für wiederholte Netzfragen ist nicht gebaut (bitgleich wiederholt: Kuppel 726 von 16 385, 0,1 s; Tasche
+2623 von 11 944, 0,25 s). Messskript und Protokolle: `~/freecad_cam/wip/kern_umzug/kollision/` (nicht im Repo).
 
 **Freiwege – erledigt mit dem Dauerläufer (0.429.0):** am Testteil 29,9 → 13,3 Rechensekunden, alle sieben
 Programme Byte für Byte gleich. Der Dauerläufer hält je Python-Prozess einen Kern offen; das Feld im Kern ist

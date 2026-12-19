@@ -429,6 +429,23 @@ class Koerper:
     _dreiecke_gebaut: dict = field(default_factory=dict, repr=False)  # dreiecks_verbund()
     ausschnitt_gegen: object = field(default=None, repr=False)  # aus dem letzten ausschnitt()
     _huelle: object = field(default=None, repr=False)
+    _kapselfelder: object = field(default=None, repr=False)  # kapselfelder()
+
+    def kapselfelder(self):
+        """Die Kapseln als Felder, einmal gebaut: (p0, p1, Radius, flach, Vorlage) – die Vorlage
+        (k, 8) ist das Feld, wie es zum Kern geht (von, nach, Radius, flach als 0/1), mit den
+        beiden letzten Spalten schon gefüllt. Die Netzschranke baute das je Ruf neu (15–20 % der
+        Prüfung, 2026-12-19). Die Felder nicht ändern."""
+        if self._kapselfelder is None:
+            p0 = np.array([k[0] for k in self.kapseln], dtype=float)
+            p1 = np.array([k[1] for k in self.kapseln], dtype=float)
+            radius = np.array([k[2] for k in self.kapseln])
+            flach = np.array([k[3] for k in self.kapseln])
+            vorlage = np.zeros((len(self.kapseln), 8))
+            vorlage[:, 6] = np.asarray(radius, float)
+            vorlage[:, 7] = np.asarray(flach, bool).astype(float)
+            self._kapselfelder = (p0, p1, radius, flach, vorlage)
+        return self._kapselfelder
 
     def huelle(self):
         """Der Hüllquader dieses Teils aus einem STL als Körper an seiner Lage – gegen ihn ist
@@ -1598,6 +1615,8 @@ class _Welt:
         # gleich) – ein Eilgang darauf fährt die Schneide, wo sie schon im Vorschub war.
         self._vorschubwege = []
         self._eigener_zuletzt = False  # lag der Abschnitt davor auf einem eigenen Weg?
+        # Glied -> (Wege der Achsen auf seinem Pfad, Lage, Lage als 4 × 4) der letzten Stelle
+        self._lagen_gemerkt = {}
 
     def bekannt_setzen(self, bekannt):
         """Die schlimmsten Abstände, die frühere Stücke schon fanden ({(Operation, Name a, Name b,
@@ -1906,12 +1925,23 @@ class _Welt:
             wert = self.verfahren.begrenzt(achse, wert)
             wege[achse] = self.verfahren.weg_bei(achse, wert)
         # Je Glied seine Lage, je Körper (Glied · Basis) sein Hüllquader in Weltachsen.
+        # Die Lage eines Glieds hängt nur von den Wegen der Achsen auf seinem Pfad ab: Stehen die
+        # genau wie an der Stelle davor, gilt die gemerkte Lage (dieselbe Rechnung, nur gemerkt –
+        # das Bett und alles an stehenden Achsen).
         bewegung = []
         lagen = np.empty((len(feld.glieder), 4, 4))
+        gemerkt, pfad = self._lagen_gemerkt, self.verfahren.pfad
         for g, glied in enumerate(feld.glieder):
-            platz = self.pruefung._glied_lage(glied, wege)
+            werte = [wege.get(achse, 0.0) for achse in pfad(glied)]
+            alt = gemerkt.get(glied)
+            if alt is not None and alt[0] == werte:
+                platz, matrix = alt[1], alt[2]
+            else:
+                platz = self.pruefung._glied_lage(glied, wege)
+                matrix = np.array(platz.toMatrix().A).reshape(4, 4)
+                gemerkt[glied] = (werte, platz, matrix)
             bewegung.append(platz)
-            lagen[g] = np.array(platz.toMatrix().A).reshape(4, 4)
+            lagen[g] = matrix
         m = np.matmul(lagen[feld.glied_von], feld.basis)
         drehung = m[:, :3, :3]
         mitte = np.einsum("kij,kj->ki", drehung, feld.mitte) + m[:, :3, 3]
@@ -2061,26 +2091,29 @@ class _Welt:
             return None
         # Die Kapseln in die Koordinaten des anderen: seine Lage zurück, die des Werkzeugs hin.
         m = platzierung(anderer).inverse().multiply(platzierung(werkzeug)).toMatrix()
-        p0 = np.array([k[0] for k in werkzeug.kapseln], dtype=float)
-        p1 = np.array([k[1] for k in werkzeug.kapseln], dtype=float)
-        radius = np.array([k[2] for k in werkzeug.kapseln])
-        flach = np.array([k[3] for k in werkzeug.kapseln])
+        p0, p1, radius, flach, vorlage = werkzeug.kapselfelder()
         drehung = np.array(
             [[m.A11, m.A12, m.A13], [m.A21, m.A22, m.A23], [m.A31, m.A32, m.A33]], dtype=float
         )
         ursprung = np.array([m.A14, m.A24, m.A34])
         von = ursprung + p0 @ drehung.T
         nach = ursprung + p1 @ drehung.T
+        # Dieselben Kapseln als ein Feld, wie der Kern es liest – nur von und nach sind je Stelle neu.
+        strecken = vorlage.copy()
+        strecken[:, :3] = von
+        strecken[:, 3:6] = nach
         # So weit suchen, dass die Schranke über `reicht` hinaus noch einen Schritt erlaubt.
         reichweite = float(radius.max()) + reicht + NETZ_SCHRITT
-        werte = netz.kapseln(von, nach, reichweite, radius, flach)
+        werte = netz.kapseln(von, nach, reichweite, radius, flach, strecken)
         if werte.min() <= reicht and reicht >= 0.1:
             # Grob vielleicht ein Befund: erst das feine Netz, dann OpenCascade – an Manuels tiefer
             # Tasche liegt der Halter von T3 1,9 mm vom Teil, grob 0,9, fein 1,2 (über 1 mm).
             fein = anderer.netz(fein=True)
             if fein is not None:
                 netz = fein
-                werte = np.maximum(werte, netz.kapseln(von, nach, reichweite, radius, flach))
+                werte = np.maximum(
+                    werte, netz.kapseln(von, nach, reichweite, radius, flach, strecken)
+                )
         k = int(np.argmin(werte))
         knapp = bool(werte[k] < reichweite - radius[k] - netz.toleranz - 1e-9)
         return float(werte[k]), knapp
