@@ -9,8 +9,13 @@
 # kein Schnitt ins Teil; die Wahl übersteht Speichern und Wiederöffnen; zurück auf „Automatisch“
 # rechnet dieselbe Bahn wie vorher. Dann die Ablehnung: an einer Kuppel (keine durchlaufende
 # Richtung) muss der Grund im Fenster stehen, das Fenster offen und die Bahn die alte bleiben.
-# Bilder: 1_feld_vorher, 1_tooltip, 2_auswahl_offen, 2_feld_entlang(_im_fenster), 3_bahn_entlang
-# (_gross), 3_bahn_oben/_vorn/_seite, 4_nach_oeffnen, 5_ablehnung(_im_fenster); bahn_entlang.txt.
+# Im kompakten Fenster steht bei „Entlang“ nicht, was dort nichts an der Bahn ändert (Zwischenlagen,
+# Raster …); eine graue Zeile nennt es, bei „Räumen“ sind die Zeilen wieder da. Zuletzt die anderen
+# Ablehnungen im Fenster, deutsch und englisch: die Kehle zwischen zwei Firsten (M-Profil) und die
+# V-Nut ohne freien Rohteilrand – der rote Satz ganz zu lesen, das Fenster offen.
+# Bilder: 1_feld_vorher, 1_tooltip, 2_auswahl_offen, 2_feld_entlang(_im_fenster), 2_feld_raeumen,
+# 3_bahn_entlang(_gross), 3_bahn_oben/_vorn/_seite, 4_nach_oeffnen, 5_ablehnung(_im_fenster),
+# 6_kehle_de/_en, 6_rand_de/_en (je auch _im_fenster), 7_groessere_schrift; bahn_entlang.txt.
 # ZEITLIMIT: 1500
 import os
 import tempfile
@@ -415,6 +420,11 @@ def schritte(h):
     print("SE auswahl", eintraege, "gezeigt", repr(wahl.currentText()), "breite", wahl.width(),
           flush=True)  # fmt: skip
     print("SE tooltip", repr(wahl.toolTip()), flush=True)
+    # Bei „Automatisch“ stehen alle Zeilen da – auch die, die „Entlang“ nicht braucht.
+    ohne = ("Zwischenlagen", "ZwischenlagenVonUnten", "NurUeber", "Raster", "EckenradiusDavor")
+    fehlen = [n for n in ohne if n not in fenster.felder or not fenster.felder[n][1].isVisible()]
+    h.pruefe(not fehlen, f"bei „Automatisch“ fehlen Zeilen: {fehlen}")
+    h.pruefe(not fenster.lbl_ohne_wirkung.isVisible(), "„ohne Wirkung“ steht schon bei Automatik")
     h.bild("1_feld_vorher", fenster.form)
     # Der Erklärtext, wie ihn der Mauszeiger zeigt: passt er auf den Bildschirm?
     QtGui.QToolTip.showText(wahl.mapToGlobal(QtCore.QPoint(4, 4)), wahl.toolTip(), wahl)
@@ -469,12 +479,52 @@ def schritte(h):
     )
     print("SE feld", repr(wahl.currentText()), wahl.fontMetrics().horizontalAdvance(
         wahl.currentText()), "px in", platz, "px", flush=True)  # fmt: skip
+    breit_feld = wahl.fontMetrics().horizontalAdvance(wahl.currentText())
+    h.pruefe(
+        platz >= 1.2 * breit_feld,
+        f"„{wahl.currentText()}“ passt nur knapp ins Feld ({breit_feld} von {platz} px) – mit "
+        "größerer Schrift wäre es abgeschnitten",
+    )
     h.pruefe(
         fenster.lbl_aenderungen.isVisible() and "1 Änderung" in fenster.lbl_aenderungen.text(),
         f"Änderungshinweis nach der Wahl: {fenster.lbl_aenderungen.text()!r}",
     )
+    # Was bei „Entlang“ nichts an der Bahn ändert, steht nicht mehr da; die graue Zeile nennt es.
+    satz_ohne = fenster.lbl_ohne_wirkung
+    zu_sehen = [n for n in ohne if fenster.felder[n][1].isVisible()]
+    print("SE ohne wirkung", zu_sehen, satz_ohne.isVisible(), repr(satz_ohne.text()),
+          satz_ohne.width(), "x", satz_ohne.height(), "braucht",
+          satz_ohne.heightForWidth(satz_ohne.width()), flush=True)  # fmt: skip
+    h.pruefe(not zu_sehen, f"bei „Entlang“ stehen wirkungslose Zeilen da: {zu_sehen}")
+    h.pruefe(
+        all(fenster.felder[n][1].isVisible() for n in ("Zustellung", "Zeilenabstand", "Aufmass")),
+        "bei „Entlang“ fehlt Zustellung, Zeilenabstand oder Aufmaß",
+    )
+    h.pruefe(
+        satz_ohne.isVisible()
+        and "ohne Wirkung" in satz_ohne.text()
+        and "Zwischenlagen" in satz_ohne.text()
+        and "Raster" in satz_ohne.text(),
+        f"unter der Auswahl steht nicht, was bei „Entlang“ wegfällt: {satz_ohne.text()!r}",
+    )
+    h.pruefe(
+        satz_ohne.height() >= satz_ohne.heightForWidth(satz_ohne.width()),
+        "die graue Zeile „ohne Wirkung“ ist nicht ganz zu lesen",
+    )
     h.bild("2_feld_entlang", fenster.form)
     h.bild("2_feld_entlang_im_fenster")
+    # Beim Wechsel sofort: „Räumen“ zeigt die Zeilen wieder, „Entlang“ nimmt sie weg.
+    wahl.setCurrentIndex(wahl.findData("Raeumen"))
+    yield 300
+    fehlen = [n for n in ohne if not fenster.felder[n][1].isVisible()]
+    h.pruefe(not fehlen and not satz_ohne.isVisible(), f"bei „Räumen“ fehlen Zeilen: {fehlen}")
+    h.bild("2_feld_raeumen", fenster.form)
+    wahl.setCurrentIndex(nummer)
+    yield 300
+    h.pruefe(
+        not any(fenster.felder[n][1].isVisible() for n in ohne) and satz_ohne.isVisible(),
+        "zurück auf „Entlang“: die wirkungslosen Zeilen stehen wieder da",
+    )
     fenster.accept()
     yield 1500
     yield from h.warte_auf(lambda: not doc.isTouched(), 300000)
@@ -703,6 +753,122 @@ def schritte(h):
         )
     else:
         h.bild("5_ablehnung_im_fenster")
+        return
+
+    # --- Die anderen Ablehnungen im Fenster: Kehle (M-Profil) und kein freier Rand (V-Nut) -----
+    # Die Querschnitte aus tests/test_schruppen3d.py (Abschnitt „Kehlen“), 60 lang, Rohteil bündig.
+    from camaddon import sprache
+
+    def am_profil(titel, yz, code, erwartet, bild, schrift=False):
+        """Ein Prisma mit dem Querschnitt `yz` im Job, 3D-Schruppen über seine Schrägen; im
+        kompakten Fenster „Entlang“ wählen, OK: Der rote Satz enthält `erwartet`, ist ganz zu
+        lesen, das Fenster bleibt offen, die Operation, wie sie war. In der Sprache `code`."""
+        sprache.setze_sprache(code)
+        pdoc = FreeCAD.newDocument(titel)
+        koerper_ = pdoc.addObject("Part::Feature", titel)
+        draht = Part.makePolygon([FreeCAD.Vector(0, y, z) for y, z in [*yz, yz[0]]])
+        koerper_.Shape = Part.Face(draht).extrude(FreeCAD.Vector(60, 0, 0))
+        pdoc.recompute()
+        pjob = PathJob.Create("Job", [koerper_])
+        for seite in ("ExtXneg", "ExtXpos", "ExtYneg", "ExtYpos", "ExtZneg", "ExtZpos"):
+            setattr(pjob.Stock, seite, 0.0)
+        ptc = js.controller_ohne_transaktion(pdoc, pjob, vhm12, einsatz)
+        pdoc.recompute()
+        schraeg = []
+        for i, f in enumerate(pjob.Model.Group[0].Shape.Faces):
+            u0, u1, v0, v1 = f.ParameterRange
+            if 0.05 < f.normalAt((u0 + u1) / 2, (v0 + v1) / 2).z < 0.999:
+                schraeg.append(f"Face{i + 1}")
+        pop = s3.lege_an(pjob, ptc, einsatz.ap, einsatz.ae, flaechen=schraeg)
+        pdoc.recompute()
+        pdoc.UndoMode = 1
+        Gui.activateWorkbench("CAMWorkbench")
+        Gui.activeDocument().activeView().viewIsometric()
+        Gui.SendMsgToActiveView("ViewFit")
+        yield 800
+        vorher_ = _kurz(pop.Path.Commands)
+        h.pruefe(not _fehlersatz(pop), f"{titel}, Automatik: keine Bahn ({_fehlersatz(pop)!r})")
+        gvo.bearbeiten(pop)
+        yield 800
+        fenster_ = gop.OperationPanel.offen
+        h.pruefe(fenster_ is not None, f"{titel}: das kompakte Fenster öffnet nicht")
+        if fenster_ is None:
+            return
+        wahl_ = fenster_.felder["Strategie"][1]
+        wahl_.setCurrentIndex(wahl_.findData("Entlang"))
+        yield 300
+        if schrift:  # ein Viertel größere Schrift: Die Auswahl schneidet auch dann nicht ab.
+            groesser = QtGui.QFont(wahl_.font())
+            groesser.setPointSizeF(groesser.pointSizeF() * 1.25)
+            wahl_.setFont(groesser)
+            yield 300
+        option_ = QtGui.QStyleOptionComboBox()
+        wahl_.initStyleOption(option_)
+        platz_ = (
+            wahl_.style()
+            .subControlRect(
+                QtGui.QStyle.CC_ComboBox, option_, QtGui.QStyle.SC_ComboBoxEditField, wahl_
+            )
+            .width()
+        )
+        breit_ = max(
+            wahl_.fontMetrics().horizontalAdvance(wahl_.itemText(i)) for i in range(wahl_.count())
+        )
+        print("SE profil feld", titel, code, "Schrift", wahl_.font().pointSizeF(),
+              repr(wahl_.currentText()), breit_, "px in", platz_, "px", flush=True)  # fmt: skip
+        h.pruefe(
+            breit_ <= platz_,
+            f"{titel} ({code}, Schrift {wahl_.font().pointSizeF():.1f}): die Auswahl schneidet "
+            f"ab ({breit_} > {platz_} px)",
+        )
+        if schrift:
+            h.bild("7_groessere_schrift", fenster_.form)
+        QtCore.QTimer.singleShot(4000, modal_schliessen)
+        geschlossen_ = fenster_.accept()
+        yield 1500
+        offen_ = gop.OperationPanel.offen is fenster_
+        zeile = fenster_.lbl_abgelehnt
+        text = zeile.text() if offen_ and zeile.isVisible() else ""
+        unten = zeile.mapTo(fenster_.form, zeile.rect().bottomLeft()).y() if offen_ else -1
+        print("SE profil", titel, code, "accept", geschlossen_, "offen", offen_, "Satz", repr(text),
+              "Zeile", zeile.width(), "x", zeile.height(), "braucht",
+              zeile.heightForWidth(zeile.width()), "unten", unten, "Fenster",
+              fenster_.form.height(), "Strategie", pop.Strategie, flush=True)  # fmt: skip
+        h.pruefe(offen_, f"{titel} ({code}): nach der Ablehnung ist das Fenster zu")
+        h.pruefe(erwartet in text, f"{titel} ({code}): der rote Satz ist {text!r}")
+        h.pruefe(
+            ("Räumen" if code == "de" else "Clearing") in text,
+            f"{titel} ({code}): der Satz nennt keinen anderen Weg",
+        )
+        h.pruefe(
+            zeile.height() >= zeile.heightForWidth(zeile.width())
+            and unten <= fenster_.form.height(),
+            f"{titel} ({code}): der rote Satz ist nicht ganz zu lesen ({zeile.height()} von "
+            f"{zeile.heightForWidth(zeile.width())} px hoch, unten {unten} im Fenster "
+            f"{fenster_.form.height()})",
+        )
+        h.pruefe(farben.ROT in zeile.styleSheet(), f"{titel} ({code}): der Satz ist nicht rot")
+        h.pruefe(
+            str(pop.Strategie) == "Automatisch" and _gleich(_kurz(pop.Path.Commands), vorher_),
+            f"{titel} ({code}): nach der Ablehnung ist die Operation nicht mehr, wie sie war",
+        )
+        if offen_:
+            h.bild(bild, fenster_.form)
+            h.bild(bild + "_im_fenster")
+            fenster_.reject()
+        yield 300
+        FreeCAD.closeDocument(pdoc.Name)
+        yield 300
+
+    from camaddon import farben
+
+    m_profil = [(-20, 0), (20, 0), (20, 15), (10, 25), (0, 18), (-10, 25), (-20, 15)]
+    v_nut = [(-20, 0), (20, 0), (20, 30), (0, 10), (-20, 30)]
+    yield from am_profil("Kehle", m_profil, "de", "ganzen Durchmesser", "6_kehle_de")
+    yield from am_profil("Rand", v_nut, "de", "mitten im Rohteil", "6_rand_de")
+    yield from am_profil("Kehle", m_profil, "en", "full diameter", "6_kehle_en", schrift=True)
+    yield from am_profil("Rand", v_nut, "en", "inside the stock", "6_rand_en")
+    sprache.setze_sprache("de")
     beta.beta_setzen(False)
     gui_start.beta_umgeschaltet()
     yield 300

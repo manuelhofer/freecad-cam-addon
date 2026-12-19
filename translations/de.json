@@ -4568,6 +4568,7 @@
     "op_panel.abschnitt.optionen": "Optionen",
     "op_panel.aenderung_eins": "1 Änderung · OK übernimmt",
     "op_panel.aenderungen": "{n} Änderungen · OK übernimmt",
+    "op_panel.ohne_wirkung": "Bei „{wahl}“ ohne Wirkung, darum hier nicht gezeigt: {felder}.",
     "op_panel.knopf.ok": "OK",
     "op_panel.knopf.abbrechen": "Abbrechen",
     "cp.zeit.unbekannt": "Die Dauer dieser Bahn ließ sich nicht rechnen – sie fehlt in der Summe (darum „≥“).",

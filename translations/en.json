@@ -4568,6 +4568,7 @@
     "op_panel.abschnitt.optionen": "Options",
     "op_panel.aenderung_eins": "1 change · OK applies",
     "op_panel.aenderungen": "{n} changes · OK applies",
+    "op_panel.ohne_wirkung": "No effect with “{wahl}”, so not shown here: {felder}.",
     "op_panel.knopf.ok": "OK",
     "op_panel.knopf.abbrechen": "Cancel",
     "cp.zeit.unbekannt": "The time of this path could not be calculated – it is missing from the total (hence “≥”).",

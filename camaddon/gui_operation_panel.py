@@ -9,7 +9,9 @@ eine Zeile und schreibt mit OK nur, was geändert wurde – in EINER Transaktion
 Rückgängig); die Bahn rechnet danach FreeCAD neu wie nach jeder Änderung im Eigenschaftsfenster.
 Nicht gezeigt wird, was einer Formel folgt (Starttiefe aus dem Rohteil …) und was nur ein Ergebnis
 ist (Lagen, Zeilen). Lehnt die Operation die neuen Werte ab („Entlang“ an einer Kuppel), steht ihr
-Satz rot im Fenster, das Fenster bleibt offen und die Operation, wie sie war.
+Satz rot im Fenster, das Fenster bleibt offen und die Operation, wie sie war. Was bei der
+gewählten Strategie nichts an der Bahn ändert (`ohne_wirkung` am Proxy der Operation, schruppen3d:
+die Zwischenlagen bei „Entlang“), steht nicht da; eine graue Zeile unter der Auswahl nennt es.
 
 Geöffnet von gui_vierachs_operation.bearbeiten, nur mit dem Haken „Beta-Funktionen zeigen“; ohne
 ihn öffnet der Doppelklick den Assistenten wie immer. Ursprung: Geminis Fassung (refs/agy/main),
@@ -22,7 +24,14 @@ from PySide import QtCore, QtGui
 
 from . import einheiten, farben
 from .gui_hilfe import zeige_hilfe
-from .gui_teile import hinweiszeile, karte_stil, knopf, primaer_knopf_stil, ruhiges_mausrad
+from .gui_teile import (
+    ganzer_text,
+    hinweiszeile,
+    karte_stil,
+    knopf,
+    primaer_knopf_stil,
+    ruhiges_mausrad,
+)
 from .gui_zahlen import Zahlenpruefer, zahl_lesen, zahl_zeigen
 from .sprache import tr
 
@@ -354,6 +363,8 @@ class OperationPanel:
         self.objekt = objekt
         self.job = _job_von(objekt)
         self.felder = {}  # Name -> (Typ, Feld, Faktor, Wert beim Öffnen)
+        self.zeilen = {}  # Name -> (Formular, alles, was in der Zeile steht)
+        self.lbl_ohne_wirkung = None  # unter der Auswahl: was sie gerade wirkungslos macht
         self.wahl_tc = None
         self.wahl_kuehlung = None
         self._bib_magazin = None  # (Bibliothek, Magazin) – erst gelesen, wenn gebraucht
@@ -453,6 +464,7 @@ class OperationPanel:
         )
         aufbau.addWidget(self.knopf_assistent)
         ruhiges_mausrad(form)
+        self._wirkung_zeigen()
         return form
 
     def _baue_werkzeug(self, aufbau):
@@ -599,7 +611,7 @@ class OperationPanel:
             idx = feld.findData(aktuell)
             if idx >= 0:
                 feld.setCurrentIndex(idx)
-            feld.currentIndexChanged.connect(lambda _i: self._aenderungsstand())
+            feld.currentIndexChanged.connect(lambda _i: self._auswahl_geaendert())
             vorher = aktuell
         elif typ in GANZZAHLEN:
             feld = QtGui.QSpinBox()
@@ -640,8 +652,60 @@ class OperationPanel:
         feld.setToolTip(hilfe)
         text = QtGui.QLabel(beschriftung(name))
         text.setToolTip(hilfe)
-        zeilen.addRow(text, zeile if zeile is not None else feld)
+        if typ == ENUM:
+            # Die Auswahl über die ganze Breite, die Beschriftung darüber: Neben ihr passte
+            # „Entlang (Zeilen längs der Schräge)“ nur knapp (191 von 202 px) und mit größerer
+            # Schrift nicht mehr. Reicht auch das nicht: „…“ und der ganze Text im Tooltip.
+            zeilen.addRow(text)
+            zeilen.addRow(ganzer_text(feld))
+            self.lbl_ohne_wirkung = QtGui.QLabel()
+            self.lbl_ohne_wirkung.setWordWrap(True)
+            self.lbl_ohne_wirkung.setStyleSheet(f"color: {farben.GRAU};")
+            self.lbl_ohne_wirkung.hide()
+            zeilen.addRow(self.lbl_ohne_wirkung)
+        else:
+            zeilen.addRow(text, zeile if zeile is not None else feld)
+        teile = [text, feld]
+        if zeile is not None:
+            teile += [zeile.itemAt(i).widget() for i in range(1, zeile.count())]
+        self.zeilen[name] = (zeilen, teile)
         self.felder[name] = (typ, feld, faktor, vorher)
+
+    def _auswahl_geaendert(self):
+        self._wirkung_zeigen()
+        self._aenderungsstand()
+
+    def _wirkung_zeigen(self):
+        """Zeigt nur die Zeilen, die mit der gewählten Auswahl (Strategie) etwas an der Bahn
+        ändern – was die Operation selbst als wirkungslos nennt (`ohne_wirkung` an ihrem Proxy),
+        steht nicht da, und die graue Zeile unter der Auswahl sagt, was und warum. Ein Wert, der
+        so nicht zu sehen ist, bleibt, wie er ist."""
+        frage = getattr(getattr(self.objekt, "Proxy", None), "ohne_wirkung", None)
+        if frage is None or self.lbl_ohne_wirkung is None:
+            return
+        wahl = {n: f.currentData() for n, (typ, f, _fak, _v) in self.felder.items() if typ == ENUM}
+        ohne = [name for name in frage(wahl) if name in self.zeilen and name not in wahl]
+        for name, (zeilen, teile) in self.zeilen.items():
+            if name in wahl:
+                continue
+            an = name not in ohne
+            for teil in teile:
+                teil.setVisible(an)
+            if hasattr(zeilen, "setRowVisible"):  # Qt ab 6.4: auch der Abstand der Zeile fällt weg
+                zeilen.setRowVisible(teile[0], an)
+        if ohne:
+            namen = [n for n in self.zeilen if n in ohne]  # in der Reihenfolge des Fensters
+            texte = [
+                f.currentText() for _n, (typ, f, _fak, _v) in self.felder.items() if typ == ENUM
+            ]
+            self.lbl_ohne_wirkung.setText(
+                tr(
+                    "op_panel.ohne_wirkung",
+                    wahl=" · ".join(texte),
+                    felder=", ".join(beschriftung(n) for n in namen),
+                )
+            )
+        self.lbl_ohne_wirkung.setVisible(bool(ohne))
 
     def _aenderungsstand(self):
         """Zeigt unter den Feldern dezent an, wie viele Änderungen OK übernehmen wird."""

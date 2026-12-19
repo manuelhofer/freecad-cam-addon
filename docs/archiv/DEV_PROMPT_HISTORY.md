@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-39 Kompaktes Operationsfenster: bei „Entlang“ nur Felder, die etwas bewirken; Ablehnungen im Bild (0.462.5)
+
+- Gemessen je Feld (Dach und „testteil schräge“, je Feld ein zweiter Wert, Bahn verglichen): Bei „Entlang“ ändern Zwischenlagen, Zwischenlagen von unten, „Nur über den Flächen“, Raster und Eckenradius davor nichts an der Bahn; bei Räumen, Kontur und Automatik wirkt jedes gezeigte Feld (Kontur fällt sonst ggf. aufs Räumen zurück).
+- `schruppen3d.OHNE_WIRKUNG` + `Schruppen3D.ohne_wirkung(werte)`; `gui_operation_panel._wirkung_zeigen`: diese Zeilen stehen bei „Entlang“ nicht da, eine graue Zeile unter der Auswahl nennt sie (`op_panel.ohne_wirkung`); beim Wechsel der Strategie sofort um. Die Auswahl steht über die ganze Breite (vorher 191 von 202 px, mit größerer Schrift abgeschnitten).
+- Szenario `szenario_schruppen_entlang`: Wechsel Entlang ↔ Räumen; Ablehnung „Kehle“ (M-Profil) und „kein freier Rand“ (V-Nut) im Fenster, deutsch und englisch, roter Satz ganz zu lesen, Fenster offen, Operation unverändert; ein Viertel größere Schrift.
+- Bleibt so: das kompakte Fenster samt Auswahl „Strategie“ nur mit „Beta-Funktionen zeigen“ (ohne Haken der Assistent, dort die Strategie ohne Haken).
+- Geprüft im Wochen-Build: szenario_schruppen_entlang, szenario_operation_panel – grün; Bilder 2_feld_entlang und 6_kehle_en angesehen. Nicht geprüft: dunkles Theme, 26.3.
+
 ## P-2026-12-19-38 Kollisionsprüfung: weniger Aufrufaufwand rund um den Kern, Werte bitgleich (0.462.4)
 
 - Messung (Kuppel 5-Achs 4598 Stationen, Tasche 3-Achs 3485 Stationen): Die Kollisionsprüfung zieht nicht in den Kern – kein reiner Zahlenteil ≥ 40 % (die Netzschranke rechnet schon in Rechnung 13/14), keine Sammelfrage möglich (30–37 % der Stellen entstehen erst aus dem Abstand davor), als reine Schranke 0,1 % Wirkung; mehr umzuziehen könnte Meldungen kippen. Begründung mit Zahlen in `docs/rechenkern_plan.md` Abschnitt 7.

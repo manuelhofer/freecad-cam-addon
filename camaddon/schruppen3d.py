@@ -48,6 +48,22 @@ _STRATEGIE_VARIANTE = {
     "Raeumen": sr.RAEUMEN,
     "Entlang": sr.ENTLANG,
 }
+# Eigenschaften, die bei einer Strategie nichts an der Bahn ändern – das kompakte Fenster zeigt
+# sie dann nicht (gui_operation_panel, `ohne_wirkung` am Proxy). Gemessen am Dach und am „testteil
+# schräge“ (2026-12-19, je Feld ein zweiter Wert, Bahn verglichen): „Entlang“ fährt die volle
+# Tiefe in Zeilen (keine Zwischenlagen, kein Raster – sr._entlang rechnet aus der Hüllfläche) und
+# immer über das ganze Rohteil; im Restschruppen gibt es „Entlang“ nicht. Bei „Kontur“ steht
+# nichts hier: Fällt sie auf das Räumen zurück (innere Tasche, „nur über den Flächen“), wirken
+# dessen Felder.
+OHNE_WIRKUNG = {
+    "Entlang": (
+        "Zwischenlagen",
+        "ZwischenlagenVonUnten",
+        "NurUeber",
+        au.EIGENSCHAFT,
+        "EckenradiusDavor",
+    ),
+}
 
 
 class Schruppen3D(PathOp.ObjectOp):
@@ -120,6 +136,12 @@ class Schruppen3D(PathOp.ObjectOp):
             obj.Strategie = list(STRATEGIEN)
             obj.Strategie = gewaehlt if gewaehlt in STRATEGIEN else STRATEGIEN[0]
         return neu
+
+    @staticmethod
+    def ohne_wirkung(werte):
+        """Die Namen der Eigenschaften, die mit den Werten `werte` ({Name: Wert}, hier nur die
+        „Strategie“) nichts an der Bahn ändern (OHNE_WIRKUNG)."""
+        return OHNE_WIRKUNG.get(str(werte.get("Strategie", "")), ())
 
     @staticmethod
     def _editormodi(obj):
