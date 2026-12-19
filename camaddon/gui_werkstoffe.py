@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Die Werkstoffliste als eigenes Fenster und eigene Werkstoffe (W-002, Abschnitt 4).
 
-Aus der Werkzeugverwaltung heraus („Werkstoffe…“): alle Werkstoffe mit
+Aus der Werkzeugverwaltung heraus („Werkstoffe …“): alle Werkstoffe mit
 Suche und ISO-Filter, darunter die Angaben des gewählten. Mitgelieferte sind
 schreibgeschützt; „Als eigenen kopieren“ macht eine änderbare Kopie, „Neu“
 einen leeren eigenen. Geändert wird die Bibliothek der Werkzeugverwaltung –

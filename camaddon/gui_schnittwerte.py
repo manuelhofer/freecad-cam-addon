@@ -420,7 +420,7 @@ class SchnittwertBereich(QtGui.QWidget):
         Namen; gibt sie zurück.
 
         Für Varianten: dieselben Werte, dann etwa ae ändern und beide unter
-        „Strategien vergleichen…“ nebeneinanderstellen.
+        „Strategien vergleichen …“ nebeneinanderstellen.
         """
         einsatz = self.gewaehlt
         if einsatz is None:
@@ -463,7 +463,7 @@ class SchnittwertBereich(QtGui.QWidget):
         self._neu_fuellen(einsatz, EINSATZ)
 
     def strategien_vergleichen(self):
-        """„Strategien vergleichen…“: zwei Einsätze, die für den Werkstoff der gewählten Zeile
+        """„Strategien vergleichen …“: zwei Einsätze, die für den Werkstoff der gewählten Zeile
         gelten, nebeneinander."""
         kennung = self.gewaehlter_werkstoff
         liste = self.werkzeug.einsaetze(kennung) if self.werkzeug is not None else []
@@ -481,7 +481,7 @@ class SchnittwertBereich(QtGui.QWidget):
         StrategieDialog.offen = None
 
     def schruppwerte_planen(self):
-        """„Schruppwerte planen…“: der Planer; was er vorschlägt, wird eine neue Zeile für den
+        """„Schruppwerte planen …“: der Planer; was er vorschlägt, wird eine neue Zeile für den
         Werkstoff der gewählten Zeile."""
         if self.werkzeug is None or not sw.moeglich(self.werkzeug):
             return

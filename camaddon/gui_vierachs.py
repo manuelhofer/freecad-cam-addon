@@ -700,12 +700,51 @@ def _radius(fraeser):
     return float(getattr(fraeser, "durchmesser", 0.0) or 0.0) / 2.0
 
 
+def _schlicht_menge(bahn, zeit):
+    """„→ 12 Umdrehungen, etwa 3 min“ zur Vorschau des Schlichtens – Linien, Bahnen der Wendel
+    oder Umdrehungen, je mit eigener Einzahl."""
+    if bahn.linien:
+        if bahn.linien == 1:
+            return tr("va.schlichten.ergebnis_linien.eins", zeit=zeit)
+        return tr("va.schlichten.ergebnis_linien", linien=f"{bahn.linien}", zeit=zeit)
+    if getattr(bahn, "wendel_bahnen", 0):
+        if bahn.wendel_bahnen == 1:
+            return tr("va.schlichten.ergebnis_wendel.eins", zeit=zeit)
+        return tr("va.schlichten.ergebnis_wendel", bahnen=f"{bahn.wendel_bahnen}", zeit=zeit)
+    umdrehungen = f"{bahn.umdrehungen:.0f}"
+    if umdrehungen == "1":
+        return tr("va.schlichten.ergebnis.eins", zeit=zeit)
+    return tr("va.schlichten.ergebnis", umdrehungen=umdrehungen, zeit=zeit)
+
+
 def _zeit_text(minuten):
     """„56 min“, „2 h 44 min“ – auf ganze Minuten."""
     gesamt = max(1, int(round(minuten)))
     if gesamt < 60:
         return tr("va.zeit.min", min=gesamt)
     return tr("va.zeit.h", h=gesamt // 60, min=gesamt % 60)
+
+
+FLAECHEN_HOECHSTENS = 180  # Pixel: höher wird die Liste der Flächen nicht, dann rollt sie
+
+
+class _FlaechenListe(QtGui.QListWidget):
+    """Die Liste der gewählten Flächen, so hoch wie ihre (umbrochenen) Einträge – mindestens
+    zwei Zeilen, höchstens FLAECHEN_HOECHSTENS (wie die Befunde in gui_kollision)."""
+
+    def hoehe_anpassen(self):
+        if not self.count():
+            return
+        self.doItemsLayout()
+        hoehe = sum(self.visualItemRect(self.item(i)).height() for i in range(self.count()))
+        hoehe = max(hoehe, 2 * self.fontMetrics().lineSpacing())
+        hoehe = min(hoehe + 2 * self.frameWidth() + 4, FLAECHEN_HOECHSTENS)
+        if hoehe != self.height():
+            self.setFixedHeight(hoehe)
+
+    def resizeEvent(self, ereignis):  # noqa: N802 – Qt-Name
+        super().resizeEvent(ereignis)
+        self.hoehe_anpassen()  # andere Breite, anderer Umbruch
 
 
 class VierachsPanel:
@@ -770,6 +809,9 @@ class VierachsPanel:
         self._planbohrer_von_hand = False
         self.vorschau_planbohren = None
         self._plan_erlaubt = True  # beim Ändern: ob „Plan indexiert“ dazukommen darf
+        # Beim Ändern steht unter dem Haken „Haken setzen: … legt … dazu an“ – nur zeigen,
+        # solange sich der Haken setzen lässt (sonst sagt der Grund darunter, was fehlt).
+        self._plan_dazu = self._entgraten_dazu = False
         if vent.ist_entgraten(operation):
             self._art = ENTGRATEN
         self._vorwahl_entgraten = None  # beim Ändern: Kennung des Fräsers von „Rundum entgraten“
@@ -960,13 +1002,13 @@ class VierachsPanel:
             )
             schon_plan = [o for o in js.operationen(self.job) if vplan.ist_plan(o)]
             self.mit_plan.setChecked(False)
-            self._plan_erlaubt = not schon_plan
+            self._plan_erlaubt = self._plan_dazu = not schon_plan
             self.erklaerung_plan.setText(
                 tr("va.plan.schon", name=schon_plan[0].Label) if schon_plan else tr("va.plan.dazu")
             )
             schon_entgraten = [o for o in js.operationen(self.job) if vent.ist_entgraten(o)]
             self.mit_entgraten.setChecked(False)
-            self._entgraten_erlaubt = not schon_entgraten
+            self._entgraten_erlaubt = self._entgraten_dazu = not schon_entgraten
             self.erklaerung_entgraten.setText(
                 tr("va.entgraten.schon", name=schon_entgraten[0].Label)
                 if schon_entgraten
@@ -1154,6 +1196,8 @@ class VierachsPanel:
             wert = float(wert)
             if abs(wert - self._vorschlag(feld)) > 1e-6:
                 text = groesse_zeigen(wert, einheiten.LAENGE) or "0"  # Aufmaß 0 ist eine Zahl
+                if feld == "leer_plan":  # eine Anzahl, kein Maß – in Zoll nicht umrechnen
+                    text = str(int(round(wert)))
                 self._feld(feld).setText(text)
         ueberlauf = float(op.Ueberlauf)
         if abs(ueberlauf - vb.ueberlauf_vorschlag(0.0, vr.abstechbreite(self.job))) > 1e-6:
@@ -1601,9 +1645,11 @@ class VierachsPanel:
             eingabe.setValidator(Zahlenpruefer(eingabe))
             eingabe.textChanged.connect(lambda _text: self._vorschau_starten())
             felder[name] = eingabe
-            reihen.reihe(
-                text, tooltip, mit_einheit(eingabe, einheit or einheiten.einheit(einheiten.LAENGE))
-            )
+            zeile = mit_einheit(eingabe, einheit or einheiten.einheit(einheiten.LAENGE))
+            if einheit == "":  # eine Anzahl: keine Einheit, das Feld aber so breit wie die andern
+                zeile.einheit.setFixedWidth(zeile.einheit.sizeHint().width())
+                zeile.einheit.setText("")
+            reihen.reihe(text, tooltip, zeile)
 
         def aufloesungsfelder(felder, reihen, laengs, rundum):
             """Die Auflösung (T-009): längs in mm (`laengs`, None: keins) und rundum in Grad
@@ -1741,8 +1787,12 @@ class VierachsPanel:
         schrift.setBold(True)
         self.flaechen_titel.setFont(schrift)
         ziel.addWidget(self.flaechen_titel)
-        self.flaechen_liste = QtGui.QListWidget()
+        self.flaechen_liste = _FlaechenListe()
         self.flaechen_liste.setAlternatingRowColors(True)
+        # Lange Zeilen brechen um, statt hinter einem Rollbalken quer zu verschwinden – der
+        # nahm der Liste die halbe zweite Zeile.
+        self.flaechen_liste.setWordWrap(True)
+        self.flaechen_liste.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         self.flaechen_liste.setToolTip(tr("va.flaechen.liste.tooltip"))
         self.flaechen_liste.itemDoubleClicked.connect(
             lambda eintrag: self.flaeche_umschalten(eintrag.data(QtCore.Qt.UserRole))
@@ -2022,9 +2072,11 @@ class VierachsPanel:
             ("zustellung_plan", tr("va.zustellung_plan"), tr("va.zustellung_plan.tooltip")),
             ("zeilenabstand", tr("va.zeilenabstand"), tr("va.zeilenabstand.tooltip")),
             ("aufmass_plan", tr("va.aufmass_plan"), tr("va.aufmass_plan.tooltip")),
-            ("leer_plan", tr("va.leer_plan"), tr("va.leer_plan.tooltip")),
         ):
             zahlenfeld(self.felder_plan, feld, text, tooltip, plan)
+        zahlenfeld(  # eine Anzahl, kein Maß: ohne „mm“ dahinter
+            self.felder_plan, "leer_plan", tr("va.leer_plan"), tr("va.leer_plan.tooltip"), plan, ""
+        )
         zahlenfeld(  # die Auflösung (T-009): so fein wird das Teil vernetzt, leer der Vorschlag
             self.felder_plan,
             "aufloesung_plan",
@@ -2607,13 +2659,12 @@ class VierachsPanel:
         self._magazine_fuellen()
         if isinstance(eintrag, va.Maschinenwahl):
             self._achsen = list(eintrag.achsen)
+            linear = ", ".join(eintrag.linear) or "–"
+            rund = ", ".join(dict.fromkeys(a.buchstabe for a in eintrag.achsen)) or "–"
             self.maschine_text.setText(
-                tr(
-                    "va.maschine.kann",
-                    linear=", ".join(eintrag.linear) or "–",
-                    rund=", ".join(dict.fromkeys(a.buchstabe for a in eintrag.achsen)) or "–",
-                    plaetze=eintrag.plaetze,
-                )
+                tr("va.maschine.kann.eins", linear=linear, rund=rund)
+                if eintrag.plaetze == 1
+                else tr("va.maschine.kann", linear=linear, rund=rund, plaetze=eintrag.plaetze)
             )
         else:
             self._achsen = [va.zugewiesen(b) for b in _achstexte()]
@@ -3559,9 +3610,7 @@ class VierachsPanel:
             eintrag.setForeground(QtGui.QBrush(QtGui.QColor(farbe)))
             eintrag.setData(QtCore.Qt.UserRole, name)
             self.flaechen_liste.addItem(eintrag)
-        zeilen = min(len(self.gewaehlte), 5)
-        hoehe = self.flaechen_liste.sizeHintForRow(0) * zeilen
-        self.flaechen_liste.setFixedHeight(hoehe + 2 * self.flaechen_liste.frameWidth() + 4)
+        self.flaechen_liste.hoehe_anpassen()
         rundum = not self.flaechen()
         self.flaechen_text.setText(tr("va.flaechen.alle") if rundum else tr("va.flaechen.nur"))
         self._farben_zeigen(farben)
@@ -3807,12 +3856,7 @@ class VierachsPanel:
             if vorschub > 0
             else "?"
         )
-        if bahn.linien:
-            text = tr("va.schlichten.ergebnis_linien", linien=f"{bahn.linien}", zeit=zeit)
-        elif getattr(bahn, "wendel_bahnen", 0):
-            text = tr("va.schlichten.ergebnis_wendel", bahnen=f"{bahn.wendel_bahnen}", zeit=zeit)
-        else:
-            text = tr("va.schlichten.ergebnis", umdrehungen=f"{bahn.umdrehungen:.0f}", zeit=zeit)
+        text = _schlicht_menge(bahn, zeit)
         if bahn.hinten_frei > 0:
             text += " " + tr("vb.hinten_frei", laenge=weg_text(bahn.hinten_frei))
         return text
@@ -4322,6 +4366,8 @@ class VierachsPanel:
         self._fuellt = True
         try:
             self.mit_plan.setEnabled(geht)
+            if self._plan_dazu:
+                self.erklaerung_plan.setVisible(geht)
             if not geht:
                 self.mit_plan.setChecked(False)
             elif not self._plan_von_hand and self.zu_aendern is None:
@@ -4501,7 +4547,10 @@ class VierachsPanel:
     def _leerfahrten_plan(self):
         """Die Leerdurchfahrten von „Plan indexiert“ (ganze Zahl, nie unter 0)."""
         try:
-            return max(int(round(self._wert("leer_plan") or 0)), 0)
+            # Eine Anzahl, kein Maß: nicht über die Längenumrechnung lesen – in Zoll wurden aus
+            # „2“ sonst 51 Leerdurchfahrten.
+            text = self._feld("leer_plan").text().strip()
+            return max(int(round(zahl_lesen(text))), 0) if text else 0
         except (TypeError, ValueError):
             return 0
 
@@ -4556,26 +4605,29 @@ class VierachsPanel:
                 text += " " + tr("va.plan.nur_bohrungen")
             return text
         stiche = self.plan_weg() != vp.WEG_ZEILEN
-        if bahn.flaechen > 1 and stiche:
-            text = tr(
-                "va.plan.ergebnis_flaechen_stiche",
-                flaechen=bahn.flaechen,
-                lagen=bahn.lagen,
-                zeilen=bahn.zeilen,
-                zeit=zeit,
+        lagen = tr("va.plan.lage") if bahn.lagen == 1 else tr("va.plan.lagen_zahl", n=bahn.lagen)
+        if stiche:
+            zeilen = (
+                tr("va.plan.stich")
+                if bahn.zeilen == 1
+                else tr("va.plan.stiche_zahl", n=bahn.zeilen)
             )
-        elif bahn.flaechen > 1:
+        else:
+            zeilen = (
+                tr("va.plan.zeile")
+                if bahn.zeilen == 1
+                else tr("va.plan.zeilen_zahl", n=bahn.zeilen)
+            )
+        if bahn.flaechen > 1:
             text = tr(
                 "va.plan.ergebnis_flaechen",
                 flaechen=bahn.flaechen,
-                lagen=bahn.lagen,
-                zeilen=bahn.zeilen,
+                lagen=lagen,
+                zeilen=zeilen,
                 zeit=zeit,
             )
-        elif stiche:
-            text = tr("va.plan.ergebnis_stiche", lagen=bahn.lagen, zeilen=bahn.zeilen, zeit=zeit)
         else:
-            text = tr("va.plan.ergebnis", lagen=bahn.lagen, zeilen=bahn.zeilen, zeit=zeit)
+            text = tr("va.plan.ergebnis", lagen=lagen, zeilen=zeilen, zeit=zeit)
         if getattr(bahn, "nuten", 0):
             text += " " + tr("va.plan.nuten", n=bahn.nuten)
         if getattr(bahn, "bohrungen", 0):
@@ -4763,17 +4815,19 @@ class VierachsPanel:
             geht, vorschlag, grund = False, False, tr("va.entgraten.keine_kanten")
         elif werkzeug.art in wz.FASEND:
             geht, vorschlag = True, True
-            grund = tr(
-                "va.entgraten.vorschlag",
-                kanten=len(kanten),
-                werkzeug=mg.genannt(werkzeug, self._magazin()),
+            genannt = mg.genannt(werkzeug, self._magazin())
+            grund = (
+                tr("va.entgraten.vorschlag.eins", werkzeug=genannt)
+                if len(kanten) == 1
+                else tr("va.entgraten.vorschlag", kanten=len(kanten), werkzeug=genannt)
             )
         else:
             geht, vorschlag = True, False
-            grund = tr(
-                "va.entgraten.kugel",
-                kanten=len(kanten),
-                werkzeug=mg.genannt(werkzeug, self._magazin()),
+            genannt = mg.genannt(werkzeug, self._magazin())
+            grund = (
+                tr("va.entgraten.kugel.eins", werkzeug=genannt)
+                if len(kanten) == 1
+                else tr("va.entgraten.kugel", kanten=len(kanten), werkzeug=genannt)
             )
         geht = geht and self._entgraten_erlaubt
         self.entgrat_grund.setText(grund)
@@ -4782,6 +4836,8 @@ class VierachsPanel:
         self._fuellt = True
         try:
             self.mit_entgraten.setEnabled(geht)
+            if self._entgraten_dazu:
+                self.erklaerung_entgraten.setVisible(geht)
             if not geht:
                 self.mit_entgraten.setChecked(False)
             elif not self._entgraten_von_hand and self.zu_aendern is None:
@@ -4845,13 +4901,20 @@ class VierachsPanel:
             if vorschub > 0
             else "?"
         )
-        if bahn.ausgelassen:
+        eine = bahn.kanten == 1
+        if bahn.ausgelassen and eine:
+            text = tr(
+                "va.entgraten.ergebnis_ausgelassen.eins", zeit=zeit, ausgelassen=bahn.ausgelassen
+            )
+        elif bahn.ausgelassen:
             text = tr(
                 "va.entgraten.ergebnis_ausgelassen",
                 kanten=bahn.kanten,
                 zeit=zeit,
                 ausgelassen=bahn.ausgelassen,
             )
+        elif eine:
+            text = tr("va.entgraten.ergebnis.eins", zeit=zeit)
         else:
             text = tr("va.entgraten.ergebnis", kanten=bahn.kanten, zeit=zeit)
         if bahn.hinten_frei > 0:
@@ -5146,12 +5209,7 @@ class VierachsPanel:
             if vorschub > 0
             else "?"
         )
-        if bahn.linien:
-            menge = tr("va.schlichten.ergebnis_linien", linien=f"{bahn.linien}", zeit=zeit)
-        elif getattr(bahn, "wendel_bahnen", 0):
-            menge = tr("va.schlichten.ergebnis_wendel", bahnen=f"{bahn.wendel_bahnen}", zeit=zeit)
-        else:
-            menge = tr("va.schlichten.ergebnis", umdrehungen=f"{bahn.umdrehungen:.0f}", zeit=zeit)
+        menge = _schlicht_menge(bahn, zeit)
         return f"{text} {menge.removeprefix('→ ')}."
 
     def _vorschlichten_angekommen(self, nummer, name, auftrag):
@@ -6452,7 +6510,11 @@ class VierachsPanel:
             else:
                 text = tr("va.lagen", lagen=bahn.lagen, von=von, bis=bis)
         if getattr(bahn, "wendel_bahnen", 0):
-            text += " " + tr("va.lagen.wendel", bahnen=bahn.wendel_bahnen)
+            text += " " + (
+                tr("va.lagen.wendel.eins")
+                if bahn.wendel_bahnen == 1
+                else tr("va.lagen.wendel", bahnen=bahn.wendel_bahnen)
+            )
         if bahn.hinten_frei > 0:
             text += " " + tr("vb.hinten_frei", laenge=weg_text(bahn.hinten_frei))
         return text

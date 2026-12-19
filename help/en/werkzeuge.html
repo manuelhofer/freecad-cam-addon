@@ -13,14 +13,14 @@ typed – “bull nose 10.5”, “T12”, “Hoffmann”.</p>
 from the manufacturer's catalogue. The addon calculates speed, feed and
 removal rate. An end mill also has “Facing”: a large ae at a small ap (preset 0.7 D wide,
 0.1 D deep) – with it, it takes a thin layer on top much faster than with “Roughing”. The first column is the <b>material</b> the row applies to –
-“All materials” or one from the list (“Materials…” at the top shows it with
+“All materials” or one from the list (“Materials …” at the top shows it with
 search and all data). If a material has no row of its own, the rows of a material of
 the same class apply – those for 1.4301 also to 1.4404, those for 42CrMo4 also to
 34CrNiMo6 –, otherwise those for all materials. If a single material should have other
 values: <b>+ Use case</b> → “Own values for one material …” – it gets a copy of the rows that
 apply to it so far, which you then change; the other materials of the class stay as they
 are.</li>
-<li><b>Plan roughing values…</b> – suggests ae, ap and fz for the highest
+<li><b>Plan roughing values …</b> – suggests ae, ap and fz for the highest
 removal rate and adds them as “Dynamic roughing”.</li>
 <li><b>Save and hand over to CAM</b> – the tools are then in FreeCAD CAM as
 the library “CAM-Addon”.</li>
@@ -107,7 +107,7 @@ report lists them.</li>
 only “1,500” with the point set is one thousand five hundred. Which decimal
 separator the addon shows is set at the first start or later under Edit →
 Preferences → CAM Addon → Numbers.</p>
-<p><b>mm or inch:</b> the choice to the right of “Materials…” switches the whole
+<p><b>mm or inch:</b> the choice to the right of “Materials …” switches the whole
 addon – fields, list, cutting data (vc in SFM, feed in ipm, removal rate in
 in³/min), planner, strategy comparison, “Cutting data into the job” and “Move
 machine”. Values are always saved in mm: ½" stays 0.5 in, even after switching
@@ -289,7 +289,7 @@ small ae and the full flute length – that is what the <b>Adaptive</b>
 operation does when its step down is the flute length:</p>
 <ol>
 <li>In the tool manager, add a <b>Dynamic roughing</b> use case for the cutter
-– for example with <b>Plan roughing values…</b> – and <b>Save and hand over to
+– for example with <b>Plan roughing values …</b> – and <b>Save and hand over to
 CAM</b>.</li>
 <li>In the job: <b>Cutting data into the job</b> → <b>Add tool
 controller</b> → the cutter → “Dynamic roughing”. (Or add a controller by

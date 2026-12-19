@@ -1,6 +1,6 @@
 # Werkstoffliste als Fenster und eigene Werkstoffe (W-002): vorgewählt der Werkstoff der
 # gewählten Zeile der Schnittwerte (1.2379), Suche und ISO-Filter, „Als eigenen kopieren“,
-# „Neu…“ mit Pflichtfeld, Löschen mit Rückfrage (samt eigener Schnittwerte); danach bietet die
+# „Neu …“ mit Pflichtfeld, Löschen mit Rückfrage (samt eigener Schnittwerte); danach bietet die
 # Spalte „Werkstoff“ der Tabelle den neuen an; OK speichert.
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui
@@ -32,7 +32,7 @@ def schritte(h):
     QtCore.QTimer.singleShot(0, d.knopf_werkstoffe.click)
     yield 800
     f = gui_werkstoffe.WerkstoffDialog.offen
-    h.pruefe(f is not None and f.isVisible(), "„Werkstoffe…“ geht nicht auf")
+    h.pruefe(f is not None and f.isVisible(), "„Werkstoffe …“ geht nicht auf")
     if f is None:
         return
     h.pruefe(f.gewaehlt.kennung == "1.2379", f"gewählt: {f.gewaehlt.kennung}")

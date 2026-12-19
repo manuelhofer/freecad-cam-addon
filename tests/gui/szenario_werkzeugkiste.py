@@ -136,8 +136,9 @@ def schritte(h):
     meldung = h.modal()
     if isinstance(meldung, QtGui.QMessageBox):
         text = meldung.text()
-        h.pruefe("kommt nichts" in text and "1 Größen ausgelassen" in text, f"Dublette: {text!r}")
-        h.pruefe("Artikel" in meldung.detailedText(), f"Einzelheiten: {meldung.detailedText()!r}")
+        h.pruefe("kommt nichts" in text and "1 Größe ausgelassen" in text, f"Dublette: {text!r}")
+        # Wenige Zeilen stehen gleich in der Meldung, nicht hinter dem Knopf „Show Details...“.
+        h.pruefe("Artikel" in text and not meldung.detailedText(), f"Einzelheiten: {text!r}")
         h.bild("4_dublette", meldung)
         meldung.accept()
     else:

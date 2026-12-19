@@ -18,10 +18,14 @@ def zelle(d, zeile, spalte):
     return d.schnittwerte.tabelle.item(zeile, spalte).text()
 
 
-def bildschirm(name):
-    """Der ganze (unsichtbare) Bildschirm – mit aufgeklappten Listen, die eigene Fenster sind."""
+def bild_mit_liste(name, fenster, rahmen):
+    """Das Fenster samt aufgeklappter Liste (`rahmen`, ein eigenes Fenster): beide einzeln
+    aufgenommen und übereinandergelegt – der unsichtbare Bildschirm selbst kam nur schwarz."""
     QtGui.QApplication.processEvents()
-    bild = QtGui.QApplication.primaryScreen().grabWindow(0)
+    bild = fenster.grab()
+    maler = QtGui.QPainter(bild)
+    maler.drawPixmap(fenster.mapFromGlobal(rahmen.mapToGlobal(QtCore.QPoint(0, 0))), rahmen.grab())
+    maler.end()
     bild.save(os.path.join(os.environ["CAMADDON_AUSGABE"], name + ".png"))
 
 
@@ -252,7 +256,7 @@ def schritte(h):
     )
     s.tabelle.setCurrentCell(0, gs.EINSATZ)
     yield 100
-    # Ein eigener Werkstoff aus der Werkstoffliste („Werkstoffe…“) steht gleich in der
+    # Ein eigener Werkstoff aus der Werkstoffliste („Werkstoffe …“) steht gleich in der
     # Auswahl jeder Zeile – vorn, nach „Alle Werkstoffe“ (Manuel, 2026-10-01: „Man kann aber
     # noch Werkstoffe in der Werkstoffliste anlegen?“).
     from camaddon import werkstoffe as ws
@@ -289,7 +293,7 @@ def schritte(h):
         rahmen.width() > liste.sizeHintForColumn(0),
         f"Namen abgeschnitten: {rahmen.width()} für {liste.sizeHintForColumn(0)}",
     )
-    bildschirm("2b_werkstoffe_aufgeklappt")
+    bild_mit_liste("2b_werkstoffe_aufgeklappt", d, rahmen)
     wahl.hidePopup()
     yield 100
     d.bibliothek.eigene_werkstoffe.remove(eigener)

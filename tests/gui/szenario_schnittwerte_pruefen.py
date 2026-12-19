@@ -16,6 +16,12 @@ from PySide import QtCore
 BAHN = ["G0 X0 Y0 Z10", "G1 Z-5 F100", "G1 X50 Y20", "G0 Z10"]
 
 
+def ohne_nobr(text):
+    """Zahl und Einheit hält ein geschütztes Leerzeichen und ein Wortverbinder zusammen (kein
+    Umbruch in „mm/min“) – geprüft wird der Wortlaut."""
+    return text.replace("\u00a0", " ").replace("\u2060", "")
+
+
 def schritte(h):
     yield 500
     erster = h.modal()
@@ -110,7 +116,7 @@ def schritte(h):
     if panel is None:
         return
     urteil = panel.urteil_schnittwerte
-    text = urteil.text()
+    text = ohne_nobr(urteil.text())
     h.pruefe(
         "T3 Schruppen dynamisch: im Job 3183 U/min · 1432 mm/min, laut Werkzeugverwaltung "
         f'3979 U/min · 1790 mm/min – <a href="schnittwerte:{dynamisch.Name}">übernehmen</a>'
@@ -127,7 +133,7 @@ def schritte(h):
     yield 500
     h.pruefe(dynamisch.SpindleSpeed == 3979, f"übernommen: {dynamisch.SpindleSpeed}")
     h.pruefe(nut.SpindleSpeed == 3183, f"Vollnut mit übernommen: {nut.SpindleSpeed}")
-    text = urteil.text()
+    text = ohne_nobr(urteil.text())
     h.pruefe(
         "T3 Schruppen dynamisch" not in text and "T3 Vollnut" in text and "Alle" not in text,
         f"nach einem: {text!r}",

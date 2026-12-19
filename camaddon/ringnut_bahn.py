@@ -908,7 +908,7 @@ def aus_dem_katalog(nuten, katalog, ueber_von=None, hoechstens=3):
             hals_laenge=float(k.hals_laenge or 0.0),
             schaft=float(k.schaft or 0.0),
             gesamtlaenge=float(k.gesamtlaenge or 0.0),
-            name=" ".join(t for t in (k.hersteller, k.name or k.artikel) if t),
+            name=wz.mit_hersteller(k.hersteller, k.name or k.artikel),
             hersteller=k.hersteller,
             artikel=k.artikel,
             link=k.link,

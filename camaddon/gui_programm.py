@@ -1175,8 +1175,10 @@ class ProgrammDialog(QtGui.QDialog):
             gezeigt = getattr(self.steuerung(), feld).replace("\n", " | ")
             if isinstance(eingabe, QtGui.QComboBox):
                 eingabe.setEditText(gezeigt)
+                eingabe.lineEdit().setCursorPosition(0)
             elif eingabe.text() != gezeigt:
                 eingabe.setText(gezeigt)
+                eingabe.setCursorPosition(0)  # wieder der Anfang des Befehls, nicht sein Ende
 
     def option_setzen(self, feld, wert):
         """Ändert eine Einstellung der gewählten Steuerung – Befehl, Haken, Toleranz oder die

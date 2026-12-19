@@ -3938,7 +3938,11 @@ def _gewinde_text(w):
     if getattr(w, "name", ""):
         name = f"{html.escape(w.name)} ({name})"
     hersteller = getattr(w, "hersteller", "")
-    if hersteller and hersteller.split()[0].lower() not in name.lower():
+    if (
+        hersteller
+        and hersteller.split()[0].lower() not in name.lower()
+        and wz.mit_hersteller(hersteller, name) != name  # „EMUGE-FRANKEN FRANKEN …“
+    ):
         name = f"{html.escape(hersteller)} {name}"
     if getattr(w, "link", ""):
         name = f'<a href="{html.escape(w.link)}">{name}</a>'

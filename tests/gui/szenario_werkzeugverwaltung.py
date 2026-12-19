@@ -48,7 +48,7 @@ def schritte(h):
     if d is None:
         return
     h.pruefe(d.leer.isVisible(), "leere Liste: Hinweis „Neu …“ fehlt")
-    # Oben nur „Werkstoffe…“ und mm/inch – der Werkstoff steht je Zeile in den Schnittwerten
+    # Oben nur „Werkstoffe …“ und mm/inch – der Werkstoff steht je Zeile in den Schnittwerten
     # (Manuel, 2026-10-01; szenario_schnittwerte).
     h.pruefe(
         d.knopf_werkstoffe.isVisible() and not hasattr(d, "wahl_werkstoff"),

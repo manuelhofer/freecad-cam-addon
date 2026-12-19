@@ -1679,6 +1679,16 @@ def _laenge_text(mm):
     return f"{einheiten.gerundet(mm, einheiten.LAENGE):g}"
 
 
+def mit_hersteller(hersteller, name):
+    """„Gühring 5510 32,000“: der Hersteller vor dem Namen – außer der Name beginnt schon mit einem
+    Wort des Herstellers („EMUGE-FRANKEN“ + „FRANKEN 3848“, „FRAISA SA“ + „FRAISA 15232450“)."""
+    worte = [w for w in re.split(r"[^\w]+", (hersteller or "").lower()) if w]
+    anfang = re.split(r"[^\w]+", (name or "").strip().lower(), maxsplit=1)[0]
+    if anfang and anfang in worte:
+        return name
+    return " ".join(t for t in (hersteller, name) if t)
+
+
 def anzeigename(werkzeug):
     """Der eingetragene Name, sonst der Beispielname – so heißt das Werkzeug in CAM."""
     return werkzeug.name or beispielname(werkzeug)

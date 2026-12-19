@@ -128,13 +128,9 @@ class SchwenkenPanel:
         self.vorhanden = None  # der Job einer gleichen Ebene, die es schon gibt
         self._knoepfe = None
         self.werkzeugwahl = QtGui.QComboBox()
-        self.werkzeugwahl.setSizeAdjustPolicy(
-            QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon
-        )
+        self.werkzeugwahl.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.werkzeugwahl.setMinimumContentsLength(10)
-        self.werkzeugwahl.setSizePolicy(
-            QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed
-        )
+        self.werkzeugwahl.setSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Fixed)
         self.werkzeugwahl.setToolTip(tr("sw.panel.werkzeug.tooltip"))
         for tc in js.werkzeug_controller(grundjob):
             self.werkzeugwahl.addItem(tc.Label, tc.Name)
@@ -329,6 +325,8 @@ class SchwenkenPanel:
                 ),
                 ROT,
             )
+            # Derselbe Satz stand bis eben in der Zeile der Rundachsen – einmal genügt.
+            self.grenzen_text.setText("–")
             return
         normale = sw.normale_der(lage)
         if self.maschine is not None:

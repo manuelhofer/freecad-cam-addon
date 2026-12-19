@@ -240,7 +240,7 @@ def _katalog_fraeser(werkzeug):
         w = wz.Werkzeug.aus_dict(werkzeug.als_dict())  # Schnittwerte vom gewählten
         w.kennung = KATALOG + (k.artikel or f"{k.hersteller}-{k.gesamtlaenge:g}")
         w.nummer = 0
-        w.name = " ".join(t for t in (k.hersteller, k.name or k.artikel) if t)
+        w.name = wz.mit_hersteller(k.hersteller, k.name or k.artikel)
         w.schneidenlaenge, w.gesamtlaenge = float(k.schneidenlaenge), float(k.gesamtlaenge)
         w.schaft = float(k.schaft) or d
         w.hals_d, w.hals_laenge = float(k.hals_d), float(k.hals_laenge)

@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-18 Dritte Bilddurchsicht: 4-Achs-Assistent, Schwenken, Werkzeugkiste; Leerdurchfahrten sind eine Anzahl (0.457.10)
+
+- Anlass: Durchsicht der 104 Szenario-Bilder, die bisher niemand angesehen hatte (Timer-Auftrag „bedienerfreundlicher“).
+- Geändert:
+  - Einzahl/Mehrzahl: `gui_vierachs.py` („1 Lage, 1 Zeile/Stich“, „1 Außenkante“, „1 Werkzeugplatz“, Entgraten-/Schlicht-/Wendel-Ergebnis), `gui_werkzeuge.py` (Einlese-Bericht der Werkzeugkiste; bis 8 Einzelzeilen stehen gleich in der Meldung).
+  - `gui_vierachs.py`: `_FlaechenListe` so hoch wie ihre Einträge (2 Zeilen bis 180 px, Umbruch statt Quer-Rollbalken); „Leerdurchfahrten“ ohne „mm“; „Haken setzen: …“ nur bei setzbarem Haken.
+  - **Fehler:** Die Anzahl der Leerdurchfahrten lief über die Längenumrechnung – in Zoll wurden aus „2“ 51. Jetzt als Anzahl gelesen und geschrieben.
+  - Felder von vorn: `gui_werkzeuge.py` (Name, Bezeichnung), `gui_programm.py` (`befehl_setzen`).
+  - `gui_schwenken.py`: Meldung „Maschine am Job festlegen“ nur noch einmal. `gui_reichweite.py`: kein Umbruch in „mm/min“, „öffnen …“ bleibt zusammen.
+  - `werkzeuge.mit_hersteller()`: Hersteller nicht doppelt vor der Bezeichnung (Empfehlung, Ringnut-Vorschlag, Assistent). `werkzeugkiste_datei.py`: Preis mit gewähltem Dezimalzeichen.
+  - Fünf Knopftexte einheitlich „ …“ (de/en, Hilfeseiten). `szenario_schnittwerte.py`: Bild der aufgeklappten Liste war schwarz.
+- Akzeptanz: Die genannten Texte stehen im Bild richtig; in Zoll bleiben 2 Leerdurchfahrten 2.
+- Geprüft: Szenarien werkzeugkiste, vierachs_querbohrung/_aendern/_geschwenkt/_nut/_plan/_sechskant/_drehteil/_schlichten, magazin_vierachs, schwenken_maschinenwahl, schwenkteil, schnittwerte, schnittwerte_pruefen, katalog_bohrung, flanke_halter, werkzeugverwaltung, zoll grün; test_sprache, test_empfehlung, test_kataloge, test_ringnut, test_werkzeuge, test_werkzeugkiste(_datei) grün. Nicht geprüft: die Zoll-Korrektur der Leerdurchfahrten im Fenster (kein Szenario dafür), 26.3, englische Fassungen im Bild.
+- Offen: kein Knopf „Maschine am Job festlegen“ (es gibt keinen eigenen Befehl); Assistent im schmalen Aufgabenbereich rechts abgeschnitten (feste Mindestbreiten).
+
 ## P-2026-12-19-17 Werkstatt: auch „Werkstoffe (n)“ in der Liste (0.457.9)
 
 - Anlass: Nach P-2026-12-19-16 stand nur noch „Werkstoffe“ ohne Zahl.

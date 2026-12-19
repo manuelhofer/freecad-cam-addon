@@ -1753,11 +1753,15 @@ def _veraltet_satz(vergleich):
     if v.vf_anders:
         jetzt.append(tr("rw.schnittwerte.vf", vf=groesse_fest(v.vf_jetzt, einheiten.VORSCHUB, 0)))
         neu.append(tr("rw.schnittwerte.vf", vf=groesse_fest(v.vf, einheiten.VORSCHUB, 0)))
-    satz = tr(
-        "rw.schnittwerte.veraltet", tc=v.tc.Label, jetzt=" · ".join(jetzt), neu=" · ".join(neu)
+    # Zahl und Einheit bleiben beisammen (geschütztes Leerzeichen, Wortverbinder nach dem
+    # Schrägstrich): Sonst bricht die Zeile in „1432 mm/“ und „min“.
+    jetzt, neu = (
+        " · ".join(t.replace(" ", "\u00a0").replace("/", "/\u2060") for t in teile)
+        for teile in (jetzt, neu)
     )
+    satz = html.escape(tr("rw.schnittwerte.veraltet", tc=v.tc.Label, jetzt=jetzt, neu=neu))
     verweis = f'<a href="schnittwerte:{v.tc.Name}">{tr("rw.schnittwerte.uebernehmen")}</a>'
-    return f"{html.escape(satz)} – {verweis}"
+    return f"{satz} – {verweis}"
 
 
 def _zeige_urteil(label, text, farbe, fett=True):

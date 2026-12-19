@@ -494,7 +494,9 @@ def _groesse(daten, gemeinsam, titel, marke, hersteller, mit_werten, art):
     if beschichtung and beschichtung.lower() not in titel.lower():
         teile.append(beschichtung)
     if daten.get("_preis"):
-        teile.append(tr("wd.preis", preis=f"{daten['_preis']:.2f}"))
+        zeichen = einheiten.gewaehltes_dezimalzeichen() or einheiten.PUNKT
+        preis = ws.mit_dezimalzeichen(f"{daten['_preis']:.2f}", zeichen)
+        teile.append(tr("wd.preis", preis=preis))
     if not mit_werten and wz.einsatzarten(art) is not None:
         teile.append(wk.RICHTWERTE)
     werte["bezeichnung"] = " · ".join(teile)

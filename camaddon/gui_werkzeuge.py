@@ -55,6 +55,7 @@ from .sprache import tr
 FENSTER_GROESSE = (1100, 760)  # Breite, Höhe in Pixeln
 LISTE_BREITE = 300  # Pixel, Startbreite der Werkzeugliste
 GROESSTE_NUMMER = 9999
+EINZELHEITEN_IM_TEXT = 8  # so viele Zeilen eines Einlese-Berichts stehen gleich in der Meldung
 GROESSTE_SCHNEIDENZAHL = 20
 SYMBOL_GROESSE = 16  # Pixel, Kästchen mit dem ISO-Buchstaben
 # Felder mit Längen – gezeigt in mm oder inch, gespeichert in mm.
@@ -346,7 +347,7 @@ class WerkzeugDialog(QtGui.QDialog):
     # --- Aufbau -------------------------------------------------------------------
 
     def _bereich_werkstoff(self):
-        """Oben in einer Zeile: „Werkstoffe…“ (die Liste mit Suche, allen Angaben und eigenen
+        """Oben in einer Zeile: „Werkstoffe …“ (die Liste mit Suche, allen Angaben und eigenen
         Werkstoffen) und mm/inch. Der Werkstoff selbst steht je Zeile in der Schnittwert-Tabelle (Manuel,
         2026-10-01: „das Material muss zu den Schnittwerten“)."""
         rahmen = QtGui.QWidget()
@@ -691,7 +692,7 @@ class WerkzeugDialog(QtGui.QDialog):
         self._liste_aufbauen(auswahl=self.werkzeug)
 
     def werkstoffe_zeigen(self):
-        """„Werkstoffe…“: die ganze Liste, eigene anlegen und ändern – vorgewählt der Werkstoff
+        """„Werkstoffe …“: die ganze Liste, eigene anlegen und ändern – vorgewählt der Werkstoff
         der gewählten Zeile der Schnittwerte; danach bietet die Tabelle die Liste neu an."""
         dialog = WerkstoffDialog(self, self.bibliothek, iso_symbol)
         kennung = self.schnittwerte.gewaehlter_werkstoff
@@ -814,6 +815,7 @@ class WerkzeugDialog(QtGui.QDialog):
         self.feld_drehrichtung.setCurrentIndex(self.feld_drehrichtung.findData(links))
         self.feld_schneidstoff.setCurrentIndex(self.feld_schneidstoff.findData(w.schneidstoff))
         self.feld_bezeichnung.setText(w.bezeichnung)
+        self.feld_bezeichnung.setCursorPosition(0)  # der Anfang des langen Satzes, nicht sein Ende
         for eigenschaft in ("hersteller", "artikel", "link", "katalog"):
             feld = getattr(self, f"feld_{eigenschaft}")
             feld.setText(getattr(w, eigenschaft))
@@ -821,6 +823,7 @@ class WerkzeugDialog(QtGui.QDialog):
         self.knopf_link.setEnabled(bool(w.link))
         self.knopf_katalog.setEnabled(bool(w.katalog))
         self.feld_name.setText(w.name)
+        self.feld_name.setCursorPosition(0)
         self._halter_anbieten()
         self._fuellt = False
         self._felder_anordnen(w.art)
@@ -1780,26 +1783,64 @@ class KisteDialog(QtGui.QDialog):
                 )
             )
             if pruefung.ersetzt:
-                absaetze.append(tr("wv.kiste.einlesen.ersetzt", anzahl=len(pruefung.ersetzt)))
+                absaetze.append(
+                    tr("wv.kiste.einlesen.ersetzt.eins")
+                    if len(pruefung.ersetzt) == 1
+                    else tr("wv.kiste.einlesen.ersetzt", anzahl=len(pruefung.ersetzt))
+                )
         else:
             absaetze.append(tr("wv.kiste.einlesen.nichts", datei=pruefung.datei))
-        for ueberschrift, liste in (
-            (tr("wv.kiste.einlesen.doppelt", anzahl=len(pruefung.doppelt)), pruefung.doppelt),
-            (tr("wv.kiste.einlesen.fehler", anzahl=len(pruefung.fehler)), pruefung.fehler),
-            (tr("wv.kiste.einlesen.hinweise", anzahl=len(pruefung.hinweise)), pruefung.hinweise),
-        ):
-            if liste:
-                absaetze.append(ueberschrift)
-                zeilen.append(ueberschrift)
-                zeilen.extend(f"• {satz}" for satz in liste)
-                zeilen.append("")
+        doppelt, fehler, hinweise = (
+            len(pruefung.doppelt),
+            len(pruefung.fehler),
+            len(pruefung.hinweise),
+        )
+        gruppen = [
+            (ueberschrift, liste)
+            for ueberschrift, liste in (
+                (
+                    (
+                        tr("wv.kiste.einlesen.doppelt.eins")
+                        if doppelt == 1
+                        else tr("wv.kiste.einlesen.doppelt", anzahl=doppelt)
+                    ),
+                    pruefung.doppelt,
+                ),
+                (
+                    (
+                        tr("wv.kiste.einlesen.fehler.eins")
+                        if fehler == 1
+                        else tr("wv.kiste.einlesen.fehler", anzahl=fehler)
+                    ),
+                    pruefung.fehler,
+                ),
+                (
+                    (
+                        tr("wv.kiste.einlesen.hinweise.eins")
+                        if hinweise == 1
+                        else tr("wv.kiste.einlesen.hinweise", anzahl=hinweise)
+                    ),
+                    pruefung.hinweise,
+                ),
+            )
+            if liste
+        ]
+        # Wenige Zeilen stehen gleich in der Meldung; erst eine lange Liste kommt hinter den
+        # Knopf für die Einzelheiten (den beschriftet Qt selbst, in der Sprache von FreeCAD).
+        kurz = sum(len(liste) for _u, liste in gruppen) <= EINZELHEITEN_IM_TEXT
+        for ueberschrift, liste in gruppen:
+            punkte = [f"• {satz}" for satz in liste]
+            absaetze.append("\n".join([ueberschrift] + punkte) if kurz else ueberschrift)
+            zeilen.append(ueberschrift)
+            zeilen.extend(punkte)
+            zeilen.append("")
         meldung = QtGui.QMessageBox(self)
         meldung.setIcon(
             QtGui.QMessageBox.Information if pruefung.reihen else QtGui.QMessageBox.Warning
         )
         meldung.setWindowTitle(tr("wv.kiste.einlesen.titel"))
         meldung.setText("\n\n".join(absaetze))
-        if zeilen:
+        if zeilen and not kurz:
             meldung.setDetailedText("\n".join(zeilen).strip())
         meldung.setStandardButtons(QtGui.QMessageBox.Ok)
         meldung.exec()

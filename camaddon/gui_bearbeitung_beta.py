@@ -3212,7 +3212,11 @@ def _werkzeug_text(w):
         text = f"{w.name} ({text})"
     text = html.escape(text)
     hersteller = getattr(w, "hersteller", "")
-    if hersteller and hersteller.split()[0].lower() not in text.lower():
+    if (
+        hersteller
+        and hersteller.split()[0].lower() not in text.lower()
+        and wz.mit_hersteller(hersteller, text) != text  # „EMUGE-FRANKEN FRANKEN 3848“
+    ):
         text = f"{html.escape(hersteller)} {text}"
     if getattr(w, "link", ""):
         text = f'<a href="{html.escape(w.link)}">{text}</a>'
@@ -3237,7 +3241,7 @@ def _katalog_kurz(w, namen):
     if getattr(w, "name", ""):
         voll = f"{w.name} ({voll})"
     if getattr(w, "hersteller", "") and w.hersteller.split()[0].lower() not in voll.lower():
-        voll = f"{w.hersteller} {voll}"
+        voll = wz.mit_hersteller(w.hersteller, voll)
     namen[link] = voll
     return f'<a href="{html.escape(link)}">{text}</a>'
 
