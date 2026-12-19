@@ -87,10 +87,15 @@ def schritte(h):
     )
     text = bohren.ergebnis.text()
     h.pruefe(text.startswith("→ 1 Bohrung, 1 Hub, "), f"Bohren: {text!r}")
-    h.pruefe("– die schnellste; Bohrung fräsen wäre" in text, f"Bohren: {text!r}")
+    # Ab 100 % langsamer steht das Vielfache da („bräuchte 3-mal so lang“), darunter Prozent.
+    h.pruefe(
+        "– die schnellste; Bohrung fräsen wäre" in text
+        or "– die schnellste; Bohrung fräsen bräuchte" in text,
+        f"Bohren: {text!r}",
+    )
     for block in (bohrung, kontur):
         h.pruefe(
-            block.ergebnis.text().endswith("% langsamer als Bohren"),
+            block.ergebnis.text().endswith(("% langsamer als Bohren", "-mal so lang wie Bohren")),
             f"{block.s.titel()}: {block.ergebnis.text()!r}",
         )
     h.bild("1_bohren", panel.form)

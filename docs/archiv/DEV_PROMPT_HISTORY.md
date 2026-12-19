@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-13 Zweite Bilddurchsicht der Fenster: lesbare Entscheidungsknöpfe, dunkles Theme wirklich geprüft (0.457.5)
+
+- Anlass: Durchsicht der 88 Szenario-Bilder, die die erste Durchsicht ausließ (Timer-Auftrag „bedienerfreundlicher“).
+- Geändert:
+  - `gui_bearbeitung_beta.py`: die drei Taschen-Entscheidungsknöpfe im Schritt „Flächen“ untereinander in voller Breite (zeigten nur die Textmitte); „Anlegen und Teil umspannen …“ nur aktiv, wenn „Anlegen“ es ist.
+  - `tests/gui/szenario_programm_theme.py`: las `CAMADDON_THEME` (setzt niemand) und lief immer hell – jetzt `# THEMA: FreeCAD Dark`, scheitert, wenn das Fenster nicht dunkel ist.
+  - `gui_programm.py`: lange Felder zeigen den Anfang; `postprozessor.py` + Texte: Haken „zyklus32“ heißt „Zyklus 32 – Toleranz“, Feld „Befehl zum Vorwählen“ (nur Beschriftung, Ausgabe unverändert).
+  - `ganzer_text()` für Maschine, Fräser (Ändern-Fenster), Werkstoff in der Schnittwerte-Tabelle; rechnet das Bild vor dem Text mit.
+  - `gui_kollision.py`: Befundliste so hoch wie ihre Einträge (bis 220 px). `gui_werkzeuge.py`, `gui_magazine.py`: Platzhaltertext auch im Tooltip.
+  - Wortlaut: ab 100 % „braucht x-mal so lang“ statt „… % langsamer“ (sechs Schlüssel „….mal“), „U/min“ statt „1/min“, „Leergang“ statt „Leerfahrt“; `gui_fertigteil.py`, `gui_reichweite.py`: Knöpfe in der Sprache des Addons.
+  - `tests/gui/szenario_stl_anzeige.py`: setzte Flächenfarben mit Deckkraft 0 (Bild leer) – übernimmt sie jetzt wie der Assistent und prüft Transparency == 0.
+- Akzeptanz: Die genannten Texte sind im Bild ganz zu lesen; das Theme-Szenario läuft dunkel.
+- Geprüft: Szenarien beta_schritte, programm_theme, stl_anzeige, durchmesser, hobeln, programm_heidenhain, kontur, schritte_neu, werkstatt, kollision, raeumen, nut_wege, bohrung, platte, bearbeitung, bohren grün; test_sprache, test_gangfolge, test_postprozessor, test_programmkopf grün. Nicht geprüft: 26.3, englische Fassungen im Bild, Tooltips.
+- Offen: sechs `QInputDialog.getItem` zeigen OK/Cancel in FreeCADs Sprache; nach dem Wiederöffnen einer STL fehlt die Flächenfarbe im Netz.
+
 ## P-2026-12-19-12 Magazin: „nicht beladen“ steht von vorn da, nicht als „t beladen“ (0.457.4)
 
 - Anlass: Bilddurchsicht (P-2026-12-19-11): In der Spalte „Beladen auf“ zeigte das Feld bei 71 px Breite das Ende seines Textes – „t beladen“ liest sich wie „beladen“, also das Gegenteil.

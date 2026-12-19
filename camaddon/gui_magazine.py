@@ -511,7 +511,8 @@ class MagazinDialog(QtGui.QDialog):
                 groesse_zeigen(eintrag.heraus, einheiten.LAENGE) if eintrag.heraus > 0 else ""
             )
             heraus.setPlaceholderText(self._heraus_standard(werkzeug))
-            heraus.setToolTip(tr("mg.heraus.tooltip"))
+            # Der graue Text passt nicht in die Spalte („leer: wie in de…“): ganz im Tooltip.
+            heraus.setToolTip(f"{heraus.placeholderText()}\n\n{tr('mg.heraus.tooltip')}")
             heraus.textEdited.connect(lambda text, e=eintrag: self._heraus_gesetzt(e, text))
             self.tabelle.setCellWidget(zeile, SPALTE_HERAUS, heraus)
             # Der Halter an dieser Maschine (W-024): leer heißt der des Werkzeugs.

@@ -427,6 +427,8 @@ def maschine_oeffnen(hauptfenster, job, fehlt=""):
         QtGui.QMessageBox.Cancel,
         hauptfenster,
     )
+    # In der Sprache des Addons – Qt nähme die von FreeCAD („Cancel“ unter deutschem Text).
+    meldung.button(QtGui.QMessageBox.Cancel).setText(tr("ws_hub.knopf.abbrechen"))
     oeffnen = meldung.addButton(tr("rw.maschine_oeffnen"), QtGui.QMessageBox.AcceptRole)
     oeffnen.setToolTip(tr("rw.maschine_oeffnen.tooltip"))
     neu = meldung.addButton(tr("befehl.neue_maschine.titel"), QtGui.QMessageBox.ActionRole)

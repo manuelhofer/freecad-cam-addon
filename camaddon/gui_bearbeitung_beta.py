@@ -186,7 +186,9 @@ class _Zeitbalken(QtGui.QWidget):
         maler.setBrush(farbe)
         maler.drawRoundedRect(0, oben, max(4, int(self.BALKEN * self._anteil)), hoehe, 3, 3)
         if self._an:
-            text_farbe = QtGui.QColor("#e2e8f0") if dunkel else palette.color(QtGui.QPalette.WindowText)
+            text_farbe = (
+                QtGui.QColor("#e2e8f0") if dunkel else palette.color(QtGui.QPalette.WindowText)
+            )
         else:
             text_farbe = QtGui.QColor(inaktiv)
         maler.setPen(text_farbe)
@@ -287,7 +289,10 @@ class BetaPanel(BearbeitungPanel):
         self.tasche_text.setWordWrap(True)
         self.tasche_text.setTextFormat(QtCore.Qt.RichText)
         box.addWidget(self.tasche_text)
-        zeile = QtGui.QHBoxLayout()
+        # Untereinander, jeder so breit wie die Karte: Nebeneinander passten die drei Texte nicht
+        # ins Fenster, zu lesen war nur die Mitte („sche schruppen, diese Wände s“).
+        zeile = QtGui.QVBoxLayout()
+        zeile.setSpacing(4)
         self.knopf_ganze_tasche = knopf(
             tr("beta.tasche.ganz"), tr("beta.tasche.ganz.tooltip"), self.ganze_tasche
         )
@@ -303,7 +308,6 @@ class BetaPanel(BearbeitungPanel):
         zeile.addWidget(self.knopf_ganze_tasche)
         zeile.addWidget(self.knopf_nur_diese)
         self._tasche_zeile = zeile
-        zeile.addStretch()
         box.addLayout(zeile)
         self.tasche_box.hide()
         alt.insertWidget(alt.indexOf(self.flaechen_text) + 1, self.tasche_box)
@@ -1169,7 +1173,9 @@ class BetaPanel(BearbeitungPanel):
         self.knopf_alles.setVisible(alles_da)
         # Genau ein Primärknopf pro Schritt: „Alles vorschlagen →“ wenn sichtbar, sonst „Weiter →“
         # (und in der Übersicht „Anlegen“).
-        self.knopf_weiter.setStyleSheet(primaer_knopf_stil() if (weiter_da and not alles_da) else "")
+        self.knopf_weiter.setStyleSheet(
+            primaer_knopf_stil() if (weiter_da and not alles_da) else ""
+        )
         self.knopf_fertig.setStyleSheet(primaer_knopf_stil() if am_ende else "")
         # Nicht grau, weil etwas fehlt (Arbeitsregeln, Abschnitt 8): Der Klick zeigt, was fehlt
         # (_warum_betonen). Grau nur ohne Teil und an der Drehmaschine – das sagt Schritt 1.
@@ -1212,6 +1218,10 @@ class BetaPanel(BearbeitungPanel):
         if oben is not None and self.zu_aendern is None and self._vor_anlegen():
             geht, warum = self._weiter_geht()
             oben.setEnabled(geht or bool(warum))
+        # „Anlegen und Teil umspannen …“ legt an wie „Anlegen“ – geht also, wann „Anlegen“ geht
+        # (ohne Werkzeug war er als einziger noch zu klicken und legte nichts an).
+        if hasattr(self, "knopf_umspannen") and hasattr(self, "knopf_fertig"):
+            self.knopf_umspannen.setEnabled(self.knopf_fertig.isEnabled())
         if hasattr(self, "anlegen_text"):
             self._zeitbalken_setzen()
             self._anlegen_zeigen()

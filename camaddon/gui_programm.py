@@ -1102,6 +1102,9 @@ class ProgrammDialog(QtGui.QDialog):
             eingabe.editingFinished.connect(
                 lambda f=feld, e=eingabe: self._eingabe_fertig(f, e.text())
             )
+        # Ein langer Befehl zeigt seinen Anfang („O{nummer:04d} …“), nicht sein Ende.
+        zeile = eingabe.lineEdit() if isinstance(eingabe, QtGui.QComboBox) else eingabe
+        zeile.setCursorPosition(0)
         eingabe.setToolTip(erklaerung)
         titel.setToolTip(erklaerung)
         aufbau.addWidget(titel)

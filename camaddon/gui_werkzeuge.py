@@ -1016,7 +1016,10 @@ class WerkzeugDialog(QtGui.QDialog):
         else:
             platzhalter = tr("feld.unbekannt")
         self.feld_laenge_spindelnase.setPlaceholderText(platzhalter)
-        self.feld_ausspannlaenge.setPlaceholderText(self._ausspann_platzhalter(w, halter))
+        ausspann = self._ausspann_platzhalter(w, halter)
+        self.feld_ausspannlaenge.setPlaceholderText(ausspann)
+        # Der graue Text passt oft nicht ins Feld („leer: geschätzt 101 …“): ganz im Tooltip.
+        self.feld_ausspannlaenge.setToolTip(f"{ausspann}\n\n{tr('wv.ausspannlaenge.tooltip')}")
         self._ausspann_markieren(w)
         # Beim gewinkelten Halter zählt die Länge ab seinem Bezugspunkt (W-002 Stufe E).
         gewinkelt = halter is not None and halter.gewinkelt
@@ -1029,7 +1032,7 @@ class WerkzeugDialog(QtGui.QDialog):
             else tr("wv.laenge_spindelnase.tooltip")
         )
         self.beschriftung_laenge_spindelnase.setToolTip(tooltip)
-        self.feld_laenge_spindelnase.setToolTip(tooltip)
+        self.feld_laenge_spindelnase.setToolTip(f"{platzhalter}\n\n{tooltip}")
         # Leere Winkel: grau der übliche der Art (Bohrer 118°, Gewinde 60° …).
         for feld in wz.WINKEL_FELDER:
             ueblich = wz.ueblich(w.art, feld) if w is not None else 0.0

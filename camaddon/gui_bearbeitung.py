@@ -96,6 +96,7 @@ from .gui_kollision import GELB
 from .gui_maschine import _EnterBleibtImDialog
 from .gui_teile import (
     ROT,
+    ganzer_text,
     karte_stil,
     knopf,
     knopfleiste_beschriften,
@@ -193,6 +194,16 @@ VERSATZ_FELDER = ("x", "y", "z")  # der Nullpunkt, vom gewählten Punkt aus vers
 
 def _parameter():
     return FreeCAD.ParamGet(PARAMETER_PFAD)
+
+
+def _mal_so_lang(prozent):
+    """Ab 100 % langsamer liest sich das Vielfache besser („bräuchte 14-mal so lang“ statt „wäre
+    1341 % langsamer“): das Vielfache als Text – unter 10 mit einer Nachkommastelle („2,5“),
+    darüber ganz –, darunter None (es bleibt bei Prozent)."""
+    if prozent < 100:
+        return None
+    faktor = prozent / 100.0 + 1.0
+    return f"{faktor:.0f}" if faktor >= 9.95 else zahl_zeigen(round(faktor, 1))
 
 
 def _mm(wert):
@@ -396,6 +407,7 @@ class _Frage:
             zeit = _grau()
             zeit.setToolTip(tr("ba.frage.zeit.tooltip"))
             zeile.addWidget(zeit)
+            zeile.addSpacing(6)  # „geht hier nicht“ klebte sonst am Knopf „Vorschau“
             if vorschau is not None:  # ohne: die Wege sind dieselben (die Reihenfolge)
                 zeigen = knopf(
                     tr("ba.frage.vorschau"),
@@ -2024,6 +2036,11 @@ class _Planfraesen(_Strategie):
         prozent = int(round((bahn.zeit_andere / bahn.zeit - 1.0) * 100.0))
         if prozent < 1:
             return tr("ba.richtung.gleich", text=text, richtung=richtung, andere=andere)
+        mal = _mal_so_lang(prozent)
+        if mal:
+            return tr(
+                "ba.richtung.langsamer.mal", text=text, richtung=richtung, andere=andere, mal=mal
+            )
         return tr(
             "ba.richtung.langsamer", text=text, richtung=richtung, andere=andere, prozent=prozent
         )
@@ -6112,7 +6129,7 @@ class _Block:
         innen = QtGui.QVBoxLayout(self.inhalt)
         innen.setContentsMargins(0, 0, 0, 0)
         self.reihen = _Reihen()
-        self.wahl_fraeser = QtGui.QComboBox()
+        self.wahl_fraeser = ganzer_text(QtGui.QComboBox())
         self.wahl_fraeser.currentIndexChanged.connect(lambda _i: self._fraeser_gewaehlt())
         # Steht nur „Anderer Fräser …“ in der Liste, ändert der Klick den Index nicht.
         self.wahl_fraeser.activated.connect(
@@ -8063,7 +8080,7 @@ class BearbeitungPanel:
         zeile = QtGui.QWidget()
         knoepfe = QtGui.QHBoxLayout(zeile)
         knoepfe.setContentsMargins(0, 0, 0, 0)
-        self.wahl_maschine = QtGui.QComboBox()
+        self.wahl_maschine = ganzer_text(QtGui.QComboBox())
         knoepfe.addWidget(self.wahl_maschine, 1)
         self.knopf_maschinen = knopf(
             tr("befehl.maschinen.titel"), tr("ba.maschine.liste.tooltip"), self.maschinen_oeffnen
@@ -16739,16 +16756,26 @@ class BearbeitungPanel:
             return
         folge, ganz = plan.zeit + nur[1] + wechsel, alles[1]
         prozent = int(round((max(folge, ganz) / min(folge, ganz) - 1.0) * 100.0))
+        mal = _mal_so_lang(prozent)
+        basis = plan.ergebnis_basis
         if plan.aktiv():
             plan.ergebnis.setText(
-                tr("ba.wettbewerb.folge", text=plan.ergebnis_basis, prozent=prozent)
+                tr("ba.wettbewerb.folge.mal", text=basis, mal=mal)
+                if mal
+                else tr("ba.wettbewerb.folge", text=basis, prozent=prozent)
             )
             raeumen.ergebnis.setText(tr("ba.wettbewerb.nur_boeden", text=nur[2]))
         else:
             plan.ergebnis.setText(
-                tr("ba.wettbewerb.folge_langsamer", text=plan.ergebnis_basis, prozent=prozent)
+                tr("ba.wettbewerb.folge_langsamer.mal", text=basis, mal=mal)
+                if mal
+                else tr("ba.wettbewerb.folge_langsamer", text=basis, prozent=prozent)
             )
-            raeumen.ergebnis.setText(tr("ba.wettbewerb.alles", text=alles[2], prozent=prozent))
+            raeumen.ergebnis.setText(
+                tr("ba.wettbewerb.alles.mal", text=alles[2], mal=mal)
+                if mal
+                else tr("ba.wettbewerb.alles", text=alles[2], prozent=prozent)
+            )
 
     def _gruppen(self):
         """Die Strategien, die dieselbe Aufgabe lösen: Planfräsen, Räumen und Nut auf ebenen
@@ -16919,6 +16946,9 @@ class BearbeitungPanel:
         basis, andere = schnellste.ergebnis_basis, zweite.s.titel()
         if prozent(zweite) < 1:
             text = tr("ba.wettbewerb.schnellste_knapp", text=basis, andere=andere)
+        elif _mal_so_lang(prozent(zweite)):
+            mal = _mal_so_lang(prozent(zweite))
+            text = tr("ba.wettbewerb.schnellste.mal", text=basis, andere=andere, mal=mal)
         else:
             text = tr(
                 "ba.wettbewerb.schnellste", text=basis, andere=andere, prozent=prozent(zweite)
@@ -16928,6 +16958,9 @@ class BearbeitungPanel:
             basis, andere = langsamer.ergebnis_basis, schnellste.s.titel()
             if prozent(langsamer) < 1:
                 text = tr("ba.wettbewerb.langsamer_knapp", text=basis, andere=andere)
+            elif _mal_so_lang(prozent(langsamer)):
+                mal = _mal_so_lang(prozent(langsamer))
+                text = tr("ba.wettbewerb.langsamer.mal", text=basis, andere=andere, mal=mal)
             else:
                 text = tr(
                     "ba.wettbewerb.langsamer", text=basis, andere=andere, prozent=prozent(langsamer)

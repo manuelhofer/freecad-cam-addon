@@ -88,9 +88,16 @@ def schritte(h):
     h.pruefe(bohrung.aktiv() and not kontur.aktiv(), "Haken: Bohrung fräsen an, Kontur aus")
     text = bohrung.ergebnis.text()
     h.pruefe(text.startswith("→ 2 Bohrungen, 2 Lagen, "), f"Bohrung fräsen: {text!r}")
-    h.pruefe("– die schnellste; Kontur wäre" in text and "% langsamer" in text, f"{text!r}")
+    h.pruefe(
+        ("– die schnellste; Kontur wäre" in text and "% langsamer" in text)
+        or ("– die schnellste; Kontur bräuchte" in text and "-mal so lang" in text),
+        f"{text!r}",
+    )
     text_kontur = kontur.ergebnis.text()
-    h.pruefe(text_kontur.endswith("% langsamer als Bohrung fräsen"), f"Kontur: {text_kontur!r}")
+    h.pruefe(
+        text_kontur.endswith(("% langsamer als Bohrung fräsen", "-mal so lang wie Bohrung fräsen")),
+        f"Kontur: {text_kontur!r}",
+    )
     h.bild("1_bohrung", panel.form)
 
     # --- Anlegen: nur „Bohrung fräsen T1“ ----------------------------------------------------

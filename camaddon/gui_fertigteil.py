@@ -65,7 +65,9 @@ def _meldung(text, bearbeitung=False, warnung=False, speichern=None, pruefen=Non
     if speichern is not None:
         sichern = kasten.addButton(tr("ft.speichern"), QtGui.QMessageBox.AcceptRole)
     mit_knopf = bearbeitung or speichern is not None or pruefen is not None
-    kasten.addButton(QtGui.QMessageBox.Close if mit_knopf else QtGui.QMessageBox.Ok)
+    zu = kasten.addButton(QtGui.QMessageBox.Close if mit_knopf else QtGui.QMessageBox.Ok)
+    # In der Sprache des Addons – Qt nähme die von FreeCAD („Close“ unter deutschem Text).
+    zu.setText(tr("weiter.schliessen") if mit_knopf else tr("ws_hub.knopf.ok"))
     kasten.exec()
     if zum_pruefen is not None and kasten.clickedButton() is zum_pruefen:
         FreeCADGui.Selection.clearSelection()

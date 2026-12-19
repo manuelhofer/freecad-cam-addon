@@ -86,7 +86,11 @@ def schritte(h):
     else:
         h.pruefe(text.startswith("→ 2 Flächen: 2 Lagen,"), f"Räumen: {text!r}")
         h.pruefe("über alles die schnellste Folge" in text, f"Räumen: {text!r}")
-        h.pruefe("langsamer als Räumen über alles" in text_plan, f"Planfräsen: {text_plan!r}")
+        h.pruefe(
+            "langsamer als Räumen über alles" in text_plan
+            or "-mal so lang wie Räumen über alles" in text_plan,
+            f"Planfräsen: {text_plan!r}",
+        )
     text_kontur = kontur.ergebnis.text()
     h.pruefe("nur das Aufmaß an den Wänden" in text_kontur, f"Kontur: {text_kontur!r}")
     h.bild("1_platte", panel.form)

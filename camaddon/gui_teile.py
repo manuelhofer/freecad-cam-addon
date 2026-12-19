@@ -324,7 +324,10 @@ class _GanzerText(QtCore.QObject):
         feld = wahl.style().subControlRect(
             QtGui.QStyle.CC_ComboBox, option, QtGui.QStyle.SC_ComboBoxEditField, wahl
         )
-        return feld.width() - 4
+        platz = feld.width() - 4
+        if not option.currentIcon.isNull():  # das Bild davor (Werkstoffklasse) braucht auch Platz
+            platz -= option.iconSize.width() + 4
+        return platz
 
     def eventFilter(self, wahl, ereignis):
         art = ereignis.type()

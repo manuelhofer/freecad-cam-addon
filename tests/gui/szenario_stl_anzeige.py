@@ -80,9 +80,18 @@ def schritte(h):
         # (26.3 kennt DiffuseColor am Klon nicht mehr – der Assistent färbt dort nicht)
         if hasattr(klon.ViewObject, "DiffuseColor"):
             anzahl = klon.Shape.countElement("Face")
-            farben = [(0.8, 0.8, 0.8, 0.0)] * anzahl
-            farben[nummer] = (1.0, 0.0, 0.0, 0.0)
+            # Die vierte Zahl übernehmen, wie der Assistent es tut (_farben_zeigen): Im
+            # Wochen-Build ist sie die Deckkraft – mit 0,0 stellte FreeCAD den Klon auf 100 %
+            # durchsichtig, das Netz zog nach, und die Bilder 2 und 3 zeigten eine leere Ansicht.
+            vorher = list(klon.ViewObject.DiffuseColor)
+            alpha = vorher[0][3] if vorher and len(vorher[0]) > 3 else 0.0
+            farben = [(0.8, 0.8, 0.8, alpha)] * anzahl
+            farben[nummer] = (1.0, 0.0, 0.0, alpha)
             klon.ViewObject.DiffuseColor = farben
+            h.pruefe(
+                not klon.ViewObject.Transparency,
+                f"Färben macht den Klon durchsichtig: {klon.ViewObject.Transparency} %",
+            )
             # Von Hand an der Anzeige geändert, zieht das Netz erst auf Zuruf nach: Ein
             # Beobachter der Anzeigen brach FreeCADs Assembly (P-2026-10-16-11).
             sa.farben_nachziehen(klon)

@@ -79,6 +79,28 @@ def hinweise_html(hinweise, mehr=None):
     return "<br>".join(zeilen)
 
 
+LISTE_HOECHSTENS = 220  # Pixel: höher wird die Liste der Befunde nicht, dann rollt sie
+
+
+class _BefundListe(QtGui.QListWidget):
+    """Die Liste der Befunde, so hoch wie ihre (umbrochenen) Einträge – bis LISTE_HOECHSTENS.
+    Qt rechnet die Höhe ohne den Umbruch: Zwei Befunde standen in einem Fensterchen mit
+    Rollbalken, der zweite abgeschnitten, obwohl darunter Platz war."""
+
+    def hoehe_anpassen(self):
+        if not self.count():
+            return
+        self.doItemsLayout()
+        hoehe = sum(self.visualItemRect(self.item(i)).height() for i in range(self.count()))
+        hoehe = min(hoehe + 2 * self.frameWidth() + 2, LISTE_HOECHSTENS)
+        if hoehe != self.height():
+            self.setFixedHeight(hoehe)
+
+    def resizeEvent(self, ereignis):  # noqa: N802 – Qt-Name
+        super().resizeEvent(ereignis)
+        self.hoehe_anpassen()  # andere Breite, anderer Umbruch
+
+
 class KollisionsBereich(QtGui.QWidget):
     """`daten()` liefert (Abfahrt, Job, Nullpunkt, Bibliothek) vom Fenster; `hin(befund)`
     stellt den Abspieler an die Stelle eines Befunds; `sperren(ja)` sperrt den Rest des
@@ -133,7 +155,7 @@ class KollisionsBereich(QtGui.QWidget):
         self.urteil = QtGui.QLabel()
         self.urteil.setWordWrap(True)
         aufbau.addWidget(self.urteil)
-        self.liste = QtGui.QListWidget()
+        self.liste = _BefundListe()
         self.liste.setWordWrap(True)
         self.liste.setAlternatingRowColors(True)
         self.liste.setSizeAdjustPolicy(QtGui.QAbstractScrollArea.AdjustToContents)
@@ -237,6 +259,7 @@ class KollisionsBereich(QtGui.QWidget):
             eintrag.setForeground(QtGui.QColor(ROT if befund.beruehrung else GELB))
             self.liste.addItem(eintrag)
         self.liste.setVisible(bool(ergebnis.befunde))
+        self.liste.hoehe_anpassen()
         abstand = rw.weg_text(ergebnis.warnabstand)
         if ergebnis.abgebrochen:
             self._urteil(tr("kb.abgebrochen.urteil"), farben.GRAU)

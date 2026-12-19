@@ -1765,7 +1765,7 @@ def haken_text(feld):
 
 def glaetten_text(steuerung_kennung, kennung):
     """(Name, Erklärung) eines Befehls zum Glätten der Steuerung – die Schlüssel wörtlich."""
-    return {
+    texte = {
         ("linuxcnc", "g64"): (
             tr("pp.glaetten.linuxcnc.g64"),
             tr("pp.glaetten.linuxcnc.g64.erklaerung"),
@@ -1794,7 +1794,14 @@ def glaetten_text(steuerung_kennung, kennung):
         ("fanuc", "g051"): (tr("pp.glaetten.fanuc.g051"), tr("pp.glaetten.fanuc.g051.erklaerung")),
         ("haas", "g187"): (tr("pp.glaetten.haas.g187"), tr("pp.glaetten.haas.g187.erklaerung")),
         ("mach", "g64"): (tr("pp.glaetten.mach.g64"), tr("pp.glaetten.mach.g64.erklaerung")),
-    }.get((steuerung_kennung, kennung), (kennung, ""))
+    }.get((steuerung_kennung, kennung))
+    if texte is None and kennung == "zyklus32":
+        # Heidenhain: derselbe Zyklus bei jeder Klartext-Steuerung (iTNC 530, TNC 640 …).
+        texte = (
+            tr("pp.glaetten.heidenhain.zyklus32"),
+            tr("pp.glaetten.heidenhain.zyklus32.erklaerung"),
+        )
+    return texte or (kennung, "")
 
 
 def steuerung(kennung, aenderungen=None):

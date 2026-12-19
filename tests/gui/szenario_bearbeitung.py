@@ -82,7 +82,10 @@ def schritte(h):
     h.pruefe(not plan.hinweis.text(), f"rot: {plan.hinweis.text()!r}")
     text = plan.ergebnis.text()
     h.pruefe(text.startswith("→ 1 Lage, 50 Zeilen, etwa"), f"Vorschau: {text!r}")
-    h.pruefe("Zeilen längs X; längs Y wäre es" in text, f"Richtung: {text!r}")
+    h.pruefe(
+        "Zeilen längs X; längs Y wäre es" in text or "; längs Y bräuchte es" in text,
+        f"Richtung: {text!r}",
+    )
     zeile = panel.flaechen_liste.item(0).text() if panel.flaechen_liste.count() else ""
     h.pruefe(zeile.startswith(flaeche) and "eben nach oben" in zeile, f"Liste: {zeile!r}")
     # Die drei Schritte (P-2026-10-02-42): Aufspannung, was soll weg, Einstellungen.

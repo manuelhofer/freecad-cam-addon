@@ -132,7 +132,7 @@ pruefe(lf.ist_leerfahrt(leer) and not lf.ist_leerfahrt(vor), "ist_leerfahrt")
 pruefe(fahrten(leer) == fahrten(vor), "Leerfahrt fährt nicht denselben Schnitt")
 pruefe(leer.ToolController.Name == vor.ToolController.Name, "Leerfahrt mit anderem Werkzeug")
 pruefe(abs(float(leer.Aufmass) - halb) < 1e-9, f"Leerfahrt: Aufmaß {float(leer.Aufmass)}")
-pruefe("Leerfahrt" in leer.Label and vor.Label in leer.Label, f"Name: {leer.Label}")
+pruefe("Leergang" in leer.Label and vor.Label in leer.Label, f"Name: {leer.Label}")
 # Der zweite Schnitt: derselbe Zug, 0,15 näher an der Wand – sonst alles gleich.
 fertig = folge.fertig[0]
 pruefe(

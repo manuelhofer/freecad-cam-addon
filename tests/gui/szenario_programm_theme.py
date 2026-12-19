@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Programmfenster im tatsächlichen FreeCAD-Theme: Rollhintergrund und Neuaufbau."""
+# THEMA: FreeCAD Dark
+"""Programmfenster im tatsächlichen FreeCAD-Theme: Rollhintergrund und Neuaufbau.
+
+Läuft im dunklen Theme (die Zeile „# THEMA:“ oben liest scripts/oberflaeche_testen.sh); mit
+CAMADDON_THEMA="FreeCAD Light" im hellen. Bis 0.457.4 las das Szenario CAMADDON_THEME, das
+niemand setzt: Es lief hell, hieß „dunkel_…“ und meldete ok."""
 
 import json
 import os
@@ -77,8 +82,11 @@ def schritte(h):
         box = screen.availableGeometry()
         d.move(box.x() + (box.width() - d.width()) // 2, box.y() + (box.height() - d.height()) // 2)
     yield 300
-    theme = os.environ.get("CAMADDON_THEME", "")
+    theme = os.environ.get("CAMADDON_THEMA") or "FreeCAD Dark"
     hell = theme == "FreeCAD Light"
+    from camaddon import farben
+
+    h.pruefe(farben.dunkel() != hell, f"Theme {theme}: farben.dunkel() ist {farben.dunkel()}")
     report = {"theme": theme, "bildschirm": d.windowHandle().screen().name(), "farben": []}
     for kennung in ("linuxcnc", "fanuc", "siemens"):
         index = d.wahl_steuerung.findData(kennung)
@@ -94,11 +102,10 @@ def schritte(h):
         b = bild.pixelColor(punkt)
         abstand = max(abs(x - y) for x, y in zip(a.getRgb()[:3], b.getRgb()[:3], strict=True))
         report["farben"].append({"steuerung": kennung, "dialog": a.name(), "inhalt": b.name()})
-        if theme:
-            h.pruefe(
-                a.lightness() > 180 if hell else a.lightness() < 100,
-                f"FreeCAD-Theme nicht wirksam: {theme} {a.name()}",
-            )
+        h.pruefe(
+            a.lightness() > 180 if hell else a.lightness() < 110,
+            f"FreeCAD-Theme nicht wirksam: {theme} {a.name()}",
+        )
         h.pruefe(abstand <= 3, f"{kennung}: Rollinhalt {b.name()} passt nicht zu Dialog {a.name()}")
         erklaerung = next(
             w
