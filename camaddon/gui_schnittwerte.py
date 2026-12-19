@@ -27,6 +27,7 @@ from .gui_hilfe import kopfzeile
 from .gui_schruppwerte import SchruppDialog
 from .gui_strategie import StrategieDialog
 from .gui_teile import (
+    auswahl_fragen,
     ganzer_text,
     hinweiszeile,
     karte_stil,
@@ -368,7 +369,7 @@ class SchnittwertBereich(QtGui.QWidget):
                 continue
             namen.append(self._werkstoffe.itemText(i))
             kennungen.append(kennung)
-        text, ok = QtGui.QInputDialog.getItem(
+        text, ok = auswahl_fragen(
             self, tr("wv.eigene_werte.titel"), tr("wv.eigene_werte.frage"), namen, 0, False
         )
         if ok and text in namen:

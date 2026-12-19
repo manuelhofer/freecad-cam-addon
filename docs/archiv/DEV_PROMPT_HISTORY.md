@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-15 Auswahl-Rückfragen: OK / Abbrechen in der Sprache des Addons (0.457.7)
+
+- Anlass: Rest aus P-2026-12-19-13 – sechs `QInputDialog.getItem` („Von welchem Job …?“, „Welche Maschine?“ …) zeigten OK/Cancel in FreeCADs Sprache.
+- Geändert: `gui_teile.auswahl_fragen()` (wie getItem, Knöpfe beschriftet), eingesetzt in `gui_einrichtblatt`, `gui_fertigteil`, `gui_job_schnittwerte`, `gui_maschine`, `gui_reichweite`, `gui_schnittwerte`; Schlüssel `frage.ok` de/en.
+- Akzeptanz: Die Frage nach dem Job zeigt „OK“ und „Abbrechen“ bei englischem FreeCAD.
+- Geprüft: `szenario_fertigteil`, `szenario_maschine_merken` grün, Bild `1_welcher_job.png` angesehen; `test_sprache` grün. Die anderen vier Stellen nicht im Fenster geprüft (gleicher Aufruf).
+
 ## P-2026-12-19-14 STL-Netz: eigene Flächenfarben sind nach dem Öffnen der Datei wieder da (0.457.6)
 
 - Anlass: Fund der zweiten Bilddurchsicht (P-2026-12-19-13): Nach Speichern und Öffnen zeigte das Netz nur die Farbe des Objekts, die gefärbte Fläche fehlte.

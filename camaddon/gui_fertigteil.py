@@ -19,6 +19,7 @@ from . import fertigteil as ft
 from . import symbol
 from . import vierachs_rohteil as vr
 from .gui_einrichtblatt import _gewaehlter_job
+from .gui_teile import auswahl_fragen
 from .gui_zahlen import dezimal
 from .sprache import tr
 
@@ -35,7 +36,7 @@ def _job_waehlen():
     dokument = FreeCAD.ActiveDocument
     jobs = [o for o in (dokument.Objects if dokument else []) if hasattr(o, "Operations")]
     if len(jobs) > 1:
-        name, ok = QtGui.QInputDialog.getItem(
+        name, ok = auswahl_fragen(
             FreeCADGui.getMainWindow(),
             tr("befehl.fertigteil.titel"),
             tr("ft.job_waehlen"),

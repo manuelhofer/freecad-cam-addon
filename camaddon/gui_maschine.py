@@ -39,6 +39,7 @@ from .gui_bericht import BerichtFenster
 from .gui_details import DetailKasten
 from .gui_hilfe import kopfzeile
 from .gui_teile import (
+    auswahl_fragen,
     ganzer_text,
     karte_stil,
     knopfleiste_beschriften,
@@ -166,7 +167,7 @@ def _aktive_assembly():
 
 def _frage_nach_assembly(alle):
     namen = [a.Label for a in alle]
-    name, gewaehlt = QtGui.QInputDialog.getItem(
+    name, gewaehlt = auswahl_fragen(
         FreeCADGui.getMainWindow(),
         tr("dialog.titel"),
         tr("dialog.welche_baugruppe"),

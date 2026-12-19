@@ -53,6 +53,7 @@ from .gui_hilfe import kopfzeile
 from .gui_job_schnittwerte import dokument_mit_job
 from .gui_teile import (
     ROT,
+    auswahl_fragen,
     blaettere_zu,
     karte_stil,
     knopfleiste_beschriften,
@@ -548,7 +549,7 @@ def maschinen_text(assembly, maschine):
 def waehle_maschine(maschinen):
     """Fragt, auf welcher der offenen Maschinen geprüft wird; (Assembly, Maschine) oder None."""
     texte = [maschinen_text(*eintrag) for eintrag in maschinen]
-    text, ok = QtGui.QInputDialog.getItem(
+    text, ok = auswahl_fragen(
         FreeCADGui.getMainWindow(), tr("rw.titel"), tr("rw.maschine.frage"), texte, 0, False
     )
     return maschinen[texte.index(text)] if ok and text in texte else None

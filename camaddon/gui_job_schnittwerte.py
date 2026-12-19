@@ -23,6 +23,7 @@ from . import werkstoffe as ws
 from . import werkzeuge as wz
 from .gui_hilfe import kopfzeile
 from .gui_teile import (
+    auswahl_fragen,
     fenster_merken,
     grau,
     hinweiszeile,
@@ -118,9 +119,7 @@ def _gemeintes_dokument(titel, kein_job):
     namen = [d.Label for d in kandidaten]
     if len(set(namen)) < len(namen):  # gleiche Namen: der Dateiname hilft
         namen = [f"{d.Label} ({d.Name})" for d in kandidaten]
-    name, ok = QtGui.QInputDialog.getItem(
-        hauptfenster, titel, tr("jobs.welches_dokument"), namen, 0, False
-    )
+    name, ok = auswahl_fragen(hauptfenster, titel, tr("jobs.welches_dokument"), namen, 0, False)
     return kandidaten[namen.index(name)] if ok else None
 
 

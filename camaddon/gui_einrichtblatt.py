@@ -13,7 +13,7 @@ from PySide import QtCore, QtGui
 
 from . import VERSION, einheiten, farben, symbol
 from . import einrichtblatt as eb
-from .gui_teile import fenster_merken, primaer_knopf_stil
+from .gui_teile import auswahl_fragen, fenster_merken, primaer_knopf_stil
 from .gui_zahlen import dezimal, groesse_zeigen
 from .sprache import tr
 
@@ -374,7 +374,7 @@ class BefehlEinrichtblatt:
                 if hasattr(o, "Operations") and eb.grundjob(o) is o
             ]
             if len(jobs) > 1:
-                name, ok = QtGui.QInputDialog.getItem(
+                name, ok = auswahl_fragen(
                     FreeCADGui.getMainWindow(),
                     tr("befehl.einrichtblatt.titel"),
                     tr("eb.job_waehlen"),

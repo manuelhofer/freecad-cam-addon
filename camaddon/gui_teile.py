@@ -76,6 +76,22 @@ def rueckfrage(eltern, titel, text, knoepfe=None, vorgabe=None):
     return meldung.standardButton(gewaehlt) if gewaehlt is not None else kasten.Cancel
 
 
+def auswahl_fragen(eltern, titel, text, eintraege, aktuell=0, frei=False):
+    """Wie QInputDialog.getItem – gibt (gewählter Text, bestätigt) zurück –, nur sind OK und
+    Abbrechen in der Sprache des Addons beschriftet (Qt nähme die von FreeCAD)."""
+    frage = QtGui.QInputDialog(eltern)
+    frage.setWindowTitle(titel)
+    frage.setLabelText(text)
+    frage.setComboBoxItems(list(eintraege))
+    frage.setComboBoxEditable(bool(frei))
+    if 0 <= aktuell < len(eintraege):
+        frage.setTextValue(eintraege[aktuell])
+    frage.setOkButtonText(tr("frage.ok"))
+    frage.setCancelButtonText(tr("ws_hub.knopf.abbrechen"))
+    bestaetigt = frage.exec() == QtGui.QDialog.Accepted
+    return frage.textValue(), bestaetigt
+
+
 def knopf(text, tooltip, aktion):
     """Knopf, der `aktion()` ohne Argument aufruft; Enter in einem Feld löst ihn nicht aus."""
     k = QtGui.QPushButton(text)
