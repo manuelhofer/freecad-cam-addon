@@ -11,7 +11,8 @@ Je Frage: **die Frage** – *Warum nur Manuel* – *Was die Antwort ändert* –
 ## Offen seit 2026-12-19
 
 1. **Soll „Kontur“ in der Automatik bleiben, obwohl sie an der Schräge bis 5,9 mm stehen lässt – oder nur antreten, wenn danach noch geschruppt wird?**
-   Bild: [schraege_schruppen_vergleich.png](bilder/schraege_schruppen_vergleich.png) – Blick von
+   Bilder: von oben [schraege_schruppen_von_oben.png](bilder/schraege_schruppen_von_oben.png), von
+   vorn [schraege_schruppen_vergleich.png](bilder/schraege_schruppen_vergleich.png) – der Blick von
    vorn auf den Querschnitt des „testteil schräge“ (das Teil aus `tests/test_schruppen3d.py`),
    Schaftfräser Ø 12, Aufmaß 0,3 mm. Alle Bahnen, Zahlen und weitere Bilder:
    `~/freecad_cam/wip/schraege_schruppen/` (Bilder in `bilder/`).
