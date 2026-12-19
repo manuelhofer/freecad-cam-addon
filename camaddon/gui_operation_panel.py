@@ -49,6 +49,7 @@ ENUM_TEXTE = {
     "Automatisch": lambda: tr("r3.strategie.auto"),
     "Kontur": lambda: tr("r3.strategie.kontur"),
     "Raeumen": lambda: tr("r3.strategie.raeumen"),
+    "Entlang": lambda: tr("r3.strategie.entlang"),
 }
 GANZZAHLEN = ("App::PropertyInteger", "App::PropertyPercent")
 # Zahlen, die nie negativ sind – und die, die es sein dürfen (eine Tiefe unter dem Nullpunkt).

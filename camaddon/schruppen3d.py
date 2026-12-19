@@ -41,8 +41,13 @@ from .sprache import tr
 
 GRUPPE = "Fräsen"
 AUFMASS = ra.AUFMASS
-STRATEGIEN = ("Automatisch", "Kontur", "Raeumen")
-_STRATEGIE_VARIANTE = {"Automatisch": "", "Kontur": sr.KONTUR, "Raeumen": sr.RAEUMEN}
+STRATEGIEN = ("Automatisch", "Kontur", "Raeumen", "Entlang")
+_STRATEGIE_VARIANTE = {
+    "Automatisch": "",
+    "Kontur": sr.KONTUR,
+    "Raeumen": sr.RAEUMEN,
+    "Entlang": sr.ENTLANG,
+}
 
 
 class Schruppen3D(PathOp.ObjectOp):
@@ -108,6 +113,12 @@ class Schruppen3D(PathOp.ObjectOp):
                     obj.Strategie = list(STRATEGIEN)
                     obj.Strategie = STRATEGIEN[0]
                 neu.append(name)
+        # Eine gespeicherte Operation kennt „Entlang“ noch nicht: die Auswahl ergänzen, die Wahl
+        # bleibt.
+        if list(obj.getEnumerationsOfProperty("Strategie")) != list(STRATEGIEN):
+            gewaehlt = str(obj.Strategie)
+            obj.Strategie = list(STRATEGIEN)
+            obj.Strategie = gewaehlt if gewaehlt in STRATEGIEN else STRATEGIEN[0]
         return neu
 
     @staticmethod

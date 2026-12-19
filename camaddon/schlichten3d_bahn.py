@@ -187,6 +187,19 @@ class Schlichtwerte:
     # (False) – sie beginnt, wo die Zustellung davor endete (Schlichtbahn.ende_vorwaerts). None:
     # wie es sich ergibt.
     anfang_vorwaerts: object = None
+    # Der Zeilenabstand direkt (mm) statt aus der Grathöhe – das 3D-Schruppen „Entlang“ gibt
+    # das ae des Fräsers vor. 0: aus der Grathöhe wie bisher.
+    zeilenabstand: float = 0.0
+    # Schruppen ins volle Rohteil (_vom_rand; mit `umlauf` und `rohteil`): die Zeilen vom freien
+    # Rand des Rohteils her nach innen, jede im Gleichlauf nach der Reihenfolge (das Material
+    # steht dort, wo noch keine Zeile fuhr – nicht dort, wo die Fläche höher liegt); Zeilen, die
+    # nichts mehr abtragen, fallen weg; beginnt eine Zeile mitten im Rohteil, gilt ImVollen.
+    vom_rand: bool = False
+
+
+class ImVollen(ValueError):
+    """Schlichtwerte.vom_rand: Die Zeilen laufen nicht frei vom Rand des Rohteils her – die erste
+    wäre eine Nut ins Volle, oder eine Zeile begänne mitten im Rohteil."""
 
 
 @dataclass
@@ -1097,19 +1110,21 @@ def vorfraesen(rinne_, w, stufe):
     )
 
 
-def in_stufen(planen_mit, werte, fertig, stufe, lagen=False):
+def in_stufen(planen_mit, werte, fertig, stufe, lagen=False, zwischenlage=True):
     """Die Bahn `fertig` (Schlichtbahn mit `werte`) mit Zustellungen davor: dieselben Bahnen mit
     je `stufe` mm mehr Aufmaß, von oben nach unten – parallel zur Fläche, so viele, wie zwischen
     der Oberkante des Rohteils (`werte.oben`) und der tiefsten Stelle der Bahn Platz haben. Was
     davon über dem Rohteil läge, fällt weg (_ohne_luft). `planen_mit(werte)` rechnet eine Bahn.
     Manuel, 2026-11-28, an der Leiste mit 6° Schräge (am tiefen Ende 10 mm Material): „es gibt
     keinerlei grund die werkzeugbahn so aufzubauen [3D-Schruppen in Höhenlagen] einfach entlang
-    der schräge fahren“ – gerade Bahnen, X und Z zugleich, in Zustellungen statt Lagen."""
+    der schräge fahren“ – gerade Bahnen, X und Z zugleich, in Zustellungen statt Lagen. Ohne `zwischenlage` fällt die
+    Lage STUFEN_AUFMASS über dem fertigen Maß weg (das Schruppen: Die Zustellungen enden auf
+    dem Aufmaß der Bahn selbst)."""
     w = werte
     if stufe <= 0:
         return fertig
     if lagen:
-        return _in_lagen(planen_mit, w, fertig, stufe)
+        return _in_lagen(planen_mit, w, fertig, stufe, zwischenlage)
     anzahl = int(math.ceil((w.oben - fertig.z_min) / stufe - 1e-6)) - 1
     anzahl = min(max(anzahl, 0), STUFEN_HOECHSTENS)
     hoch = w.oben + w.sicherheit
@@ -1117,7 +1132,7 @@ def in_stufen(planen_mit, werte, fertig, stufe, lagen=False):
     # Die Zustellungen grob (Zeilenabstand für STUFEN_GRAT), zuletzt eine mit STUFEN_AUFMASS über
     # dem fertigen Maß: Die feine Bahn nimmt dann überall gleich wenig.
     mehr = [k * stufe for k in range(anzahl, 0, -1)]
-    if stufe > STUFEN_AUFMASS + 1e-6:
+    if zwischenlage and stufe > STUFEN_AUFMASS + 1e-6:
         mehr.append(STUFEN_AUFMASS)
     grob = max(w.grathoehe, STUFEN_GRAT)
     for zugabe in mehr:
@@ -1148,7 +1163,7 @@ def in_stufen(planen_mit, werte, fertig, stufe, lagen=False):
     return replace(fertig, punkte=punkte, laenge=laenge, zeit=zeit, stufen=gefahren)
 
 
-def _in_lagen(planen_mit, w, fertig, stufe):
+def _in_lagen(planen_mit, w, fertig, stufe, zwischenlage=True):
     """in_stufen in einer Rinne (`lagen`): Die Zustellungen parallel zur Fläche gehen dort nicht –
     der dickere Fräser passt nicht hinein und fährt oben über die Kanten, bis er auf einmal
     hineinpasst (Rinne R 10, Kugel R 4, Stufe 2: die erste Zustellung, die schnitt, nahm 5 mm,
@@ -1156,17 +1171,20 @@ def _in_lagen(planen_mit, w, fertig, stufe):
     fertigen Maß, aber nie tiefer als ihre Lage – je `stufe` tiefer, von der Oberkante des
     Rohteils bis zum Grund (Schlichtwerte.lage) –, und nur, wo sie unter die Lage davor kommt:
     gerade Zeilen längs der Rinne, von innen nach außen (_von_innen), nirgends tiefer als
-    `stufe` ins Volle. Manuel, 2026-11-28: „von oben fräsen in stufen vll mit versatz“."""
+    `stufe` ins Volle. Manuel, 2026-11-28: „von oben fräsen in stufen vll mit versatz“. Ohne `zwischenlage` (das Schruppen) liegen die
+    Zustellungen auf dem Aufmaß der Bahn selbst, und die letzte ohne Lage ist schon die fertige –
+    kein Durchgang danach."""
     hoch = w.oben + w.sicherheit
     grob = max(w.grathoehe, STUFEN_GRAT)
+    zugabe = STUFEN_AUFMASS if zwischenlage else 0.0
     vor_w = replace(
         w,
-        aufmass=w.aufmass + STUFEN_AUFMASS,
+        aufmass=w.aufmass + zugabe,
         grathoehe=grob,
         bodenrunde=False,
         unterkante=False,
     )
-    unten = fertig.z_min + STUFEN_AUFMASS
+    unten = fertig.z_min + zugabe
     lagen = []
     lage = w.oben - stufe
     while lage > unten + LAGE_SCHNEIDET and len(lagen) < STUFEN_HOECHSTENS:
@@ -1191,9 +1209,12 @@ def _in_lagen(planen_mit, w, fertig, stufe):
         ende = vor.ende_vorwaerts
     if not gefahren:
         return fertig
-    teil = _ohne_luft(fertig.punkte, w.oben, hoch)
-    _lage_daneben(punkte, teil, w)  # auch zum fertigen Durchgang unten hinüber
-    punkte.extend(teil)
+    if zwischenlage:
+        teil = _ohne_luft(fertig.punkte, w.oben, hoch)
+        _lage_daneben(punkte, teil, w)  # auch zum fertigen Durchgang unten hinüber
+        punkte.extend(teil)
+    else:
+        gefahren -= 1  # die letzte Zustellung ist die fertige Bahn
     laenge = bn.laenge(punkte)
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
     return replace(fertig, punkte=punkte, laenge=laenge, zeit=zeit, stufen=gefahren)
@@ -2027,7 +2048,24 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
     vorher = None  # (Zeile, Index am Ende) des vorigen Laufs
     rueckwaerts = False
     folge = [(k, None) for k in range(anzahl_v)]
-    if w.umlauf and not w.einseitig and lagen:
+    streng = bool(w.vom_rand and w.umlauf and w.rohteil is not None)
+
+    def frei(k, i):
+        """vom_rand: Darf ein Lauf an (Zeile, Stelle) von oben beginnen – weil die Zustellung
+        davor dort schon bis auf diese Höhe weggenommen hat? Sonst begänne er mitten im Rohteil."""
+        if not streng:
+            return True
+        return (
+            math.isfinite(w.lage_davor) and float(z[k, i]) >= w.lage_davor - LAGE_SCHNEIDET - 1e-9
+        )
+
+    def nur_frei(k, i):
+        if not frei(k, i):
+            raise ImVollen()
+
+    if streng:
+        folge = _vom_rand(maske, z, schritt, laengs_x, w.gleichlauf, v_werte, u_werte, w, abstand)
+    elif w.umlauf and not w.einseitig and lagen:
         folge = _von_innen(maske, z, schritt, laengs_x, w.gleichlauf, w.anfang_vorwaerts) or folge
     elif w.umlauf and not w.einseitig:
         folge = _im_umlauf(maske, z, schritt, laengs_x, w.gleichlauf) or folge
@@ -2065,8 +2103,9 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
                         laenge += bn.weg(punkte[-1], punkt)
                         punkte.append(punkt)
                 else:
+                    nur_frei(k, behalten[0])
                     laenge += _verbinden(punkte, x0, y0, z0, w, raster)
-            elif w.einseitig and vorher[0] != k:
+            elif w.einseitig and vorher[0] != k and not streng:
                 laenge += _zurueck(punkte, vorher, (k, behalten[0]), z, u_werte, v_werte, w, xy)
             elif vorwaerts is not None and vorher[0] != k:
                 ziel = (k, behalten[0])
@@ -2089,8 +2128,15 @@ def _eine_richtung(netz_alle, netz_rest, box, w, laengs_x, abstand, geformt, ras
                         aussen += bn.weg(punkte[-1], punkt)
                         punkte.append(punkt)
                 elif aussen is None:
+                    nur_frei(k, behalten[0])
                     aussen = _zurueck(punkte, vorher, ziel, z, u_werte, v_werte, w, xy)
                 laenge += aussen
+            elif streng:
+                # Ein zweiter Lauf in derselben Zeile: nur, wo die Zustellung davor schon frei
+                # gemacht hat – über allem hinüber (das Gleiten knapp über der Hüllfläche ginge
+                # beim Schruppen durchs Rohteil).
+                nur_frei(k, behalten[0])
+                laenge += _zurueck(punkte, vorher, (k, behalten[0]), z, u_werte, v_werte, w, xy)
             else:
                 laenge += _hinueber(punkte, vorher, (k, behalten[0]), z, u_werte, v_werte, w, xy)
             for i in behalten[1:]:
@@ -2160,6 +2206,79 @@ def _im_umlauf(maske, z, schritt, laengs_x, gleichlauf):
         folge.append((k, vor))
         vor = not vor
     return folge
+
+
+def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abstand):
+    """Die Zeilen fürs Schruppen ins volle Rohteil (Schlichtwerte.vom_rand): [(Zeile, vorwärts)] –
+    je Gruppe benachbarter Zeilen vom freien Rand des Rohteils her nach innen (dort greift die
+    erste Zeile höchstens einen Zeilenabstand breit ein), von beiden Rändern abwechselnd, wenn
+    beide frei sind (ein Dach: eine Seite hin, um das Ende, die andere zurück), sonst alle von
+    dem einen her in derselben Richtung. Jede Zeile im Gleichlauf nach der Reihenfolge: Das
+    Material steht auf der Seite, auf der noch keine Zeile fuhr (_im_umlauf liest es aus dem
+    Gefälle – beim Schlichten richtig, beim Schruppen einer einzelnen Flanke oder einer Kehle
+    nicht: `einseitig` fuhr die Flanke am „testteil schräge“ zu 100 % im Gegenlauf, Messung
+    2026-12-19). Zeilen, die nichts mehr abtragen, fallen weg (über dem First eines Dachs, wo die
+    Stirn schon von beiden Seiten darüber war): mitgerechnet je Zeile ein Streifen des Rohteils,
+    vorsichtig – weggenommen gilt nur, was ganz unter der ebenen Stirn lag, abtragen kann der
+    ganze Durchmesser. ImVollen, wenn eine Gruppe an keinem Rand frei beginnt."""
+    from . import vierachs_planbahn as vp
+
+    R = float(w.form.radius)
+    n = len(maske)
+    laeufe = {k: _laeufe(maske[k], z[k], schritt) for k in range(n)}
+    zeilen = [k for k in range(n) if laeufe[k]]
+    if not zeilen:
+        return []
+    r_von, r_bis = (w.rohteil[2], w.rohteil[3]) if laengs_x else (w.rohteil[0], w.rohteil[1])
+    l_von, l_bis = (w.rohteil[0], w.rohteil[1]) if laengs_x else (w.rohteil[2], w.rohteil[3])
+    eng = abstand + ROHTEIL_BERUEHRT + 1e-6
+    gruppen = [[zeilen[0]]]
+    for k in zeilen[1:]:
+        if k - gruppen[-1][-1] > 1:
+            gruppen.append([])
+        gruppen[-1].append(k)
+    folge = []
+    for gruppe in gruppen:
+        unten_frei = float(v_werte[gruppe[0]]) + R - r_von <= eng
+        oben_frei = r_bis - (float(v_werte[gruppe[-1]]) - R) <= eng
+        if not unten_frei and not oben_frei:
+            raise ImVollen()
+        # Das Material liegt bei größerem k (von unten herein): längs x rechts vom Vorschub −x.
+        von_unten = [(k, (not laengs_x) == bool(gleichlauf)) for k in gruppe]
+        von_oben = [(k, bool(laengs_x) == bool(gleichlauf)) for k in reversed(gruppe)]
+        if unten_frei and oben_frei:
+            halb = (len(gruppe) + 1) // 2
+            a, b = von_unten[:halb], von_oben[: len(gruppe) - halb]
+            for i in range(halb):
+                folge.append(a[i])
+                if i < len(b):
+                    folge.append(b[i])
+        else:
+            folge.extend(von_unten if unten_frei else von_oben)
+    # Was steht je Streifen (eine Zeile breit) noch? Außerhalb des Rohteils nichts.
+    start = min(float(w.oben), float(w.lage_davor))
+    stand = np.full(z.shape, -np.inf)
+    quer = (v_werte >= r_von - abstand) & (v_werte <= r_bis + abstand)
+    laengs = (u_werte >= l_von - schritt) & (u_werte <= l_bis + schritt)
+    stand[np.ix_(quer, laengs)] = start
+    eben = vp.ebener_radius(w.form) - 0.5 * abstand  # so weit ist sicher weggenommen
+    behalten = []
+    for k, vorwaerts in folge:
+        v = float(v_werte[k])
+        trifft = np.flatnonzero(np.abs(v_werte - v) <= R + 1e-9)
+        raeumt = np.flatnonzero(np.abs(v_werte - v) <= eben + 1e-9)
+        schneidet = False
+        for von, bis in laeufe[k]:
+            hoehe = z[k, von : bis + 1]
+            if np.any(stand[trifft, von : bis + 1] > hoehe + LAGE_SCHNEIDET):
+                schneidet = True
+            if len(raeumt):
+                stand[raeumt, von : bis + 1] = np.minimum(stand[raeumt, von : bis + 1], hoehe)
+        if schneidet:
+            behalten.append((k, vorwaerts))
+        else:
+            maske[k] = False  # die Hauptschleife fragt _laeufe neu
+    return behalten
 
 
 def _enden_gerade(z, maske, u_werte, u_von, u_bis):
@@ -2240,6 +2359,11 @@ UMS_ENDE_STEIGT = 0.05  # mm darf die Hüllfläche hinter dem Ende einer Zeile n
 # (1 mm) und eine halbe Zelle des Materialstands: Mit 1,0 sah freiwege das Rohteil genau am Rand
 # seines Umkreises und fuhr das Quer-Stück im Arbeitsvorschub (an der Leiste je U bis 17 mm).
 UMS_ENDE_LUFT = 1.5
+# mm darf sie dort beim Schruppen vom Rand (Schlichtwerte.vom_rand) steigen – die Zeile läuft dann
+# auf dem Höchsten hinaus: Rollt die Stirn über die Endkante eines Dachs, das längs ansteigt, liegt
+# die Hüllfläche dahinter Zehntel höher (am „testteil schräge“ 0,03 bis 0,18 mm); mit 0,05 begann
+# dort jede zweite Zeile mitten im Rohteil.
+VOM_RAND_STEIGT = 0.5
 
 
 def _rohteil_bei(w, v, laengs_x):
@@ -2288,10 +2412,13 @@ def _hinaus(z, huelle, maske, schritt, u_werte, v_werte, w, laengs_x):
             davor = huelle[k, weg]
             if not math.isfinite(hoehe) or not davor.size:
                 continue
+            erlaubt = VOM_RAND_STEIGT if w.vom_rand else UMS_ENDE_STEIGT
             with np.errstate(invalid="ignore"):
-                steigt = np.isfinite(davor) & (davor > hoehe + UMS_ENDE_STEIGT)
+                steigt = np.isfinite(davor) & (davor > hoehe + erlaubt)
             if steigt.any():
                 continue  # dort steht das Teil (ein geschlossenes Ende): nicht hinaus
+            if w.vom_rand and np.isfinite(davor).any():
+                hoehe = max(hoehe, float(np.max(davor[np.isfinite(davor)])))
             z[k, weg] = hoehe
             maske[k, weg] = True
 
@@ -3289,6 +3416,8 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
     geformt = w.form.mit_aufmass(max(w.aufmass, 0.0))
     abstand = zeilenabstand(_gewoelbt(w.form), w.grathoehe)
     abstand = _abstand_scharfe_ecke(w.form, w.grathoehe, netz_gewaehlt, abstand)
+    if w.zeilenabstand > 0:
+        abstand = float(w.zeilenabstand)
     raster = None
     vorweg = ([], 0.0, 0, math.inf)
     steil_flach = 0 < w.grenzwinkel < 90

@@ -539,6 +539,10 @@ pruefe(js.operationsart(op) == "schruppen3d", f"Art {js.operationsart(op)}")
 pruefe(
     getattr(op, "Strategie", None) == "Automatisch", f"Strategie {getattr(op, 'Strategie', None)}"
 )
+pruefe(
+    "Entlang" in op.getEnumerationsOfProperty("Strategie"),
+    f"Strategie ohne Entlang: {op.getEnumerationsOfProperty('Strategie')}",
+)
 print(ascii(f"Operation: {len(op.Path.Commands)} Befehle"))
 
 # --- (e) Kontur-Schruppen in Z-Stufen ohne unnötiges Abheben (testteil schräge) -------------------
@@ -678,6 +682,109 @@ if os.path.isfile(datei_schraege):
     )
     pruefe(k_t.eilgang_abtrag <= 1e-9, f"testteil schraege Torus: Eilgang {k_t.eilgang_abtrag:.1f}")
     pruefe(k_t.eintauchungen == 0, f"testteil schraege Torus: {k_t.eintauchungen} Eintauchungen")
+
+# --- (f) „Entlang“: gerade Zeilen längs der Schräge, nur auf Wahl ----------------------------------
+# Ohne gemeinsame Richtung (die Kuppel) ein Satz statt einer Bahn.
+try:
+    r3.planen(teil, kugel, werte(20.0, variante=r3.ENTLANG))
+except ValueError as grund:
+    pruefe("Entlang" in str(grund) and "Richtung" in str(grund), f"Entlang an der Kuppel: {grund}")
+else:
+    pruefe(False, "Entlang an der Kuppel: kein Satz")
+
+
+def abtrag_seiten(teil_, bahn_, rohteil_, oben_):
+    """(Rest über dem Teil in mm³, Anteil des Schnittwegs im Gleichlauf) – im Quader, Raster
+    0,25: je Stück Vorschub (höchstens 1 mm), ob der Abtrag rechts der Fahrt liegt (M3:
+    Gleichlauf; über 80 % rechts zählt)."""
+    q = rm.Quader(*rohteil_, teil_.BoundBox.ZMin - 1.0, oben_, 0.25)
+    xs, ys = np.meshgrid(q.x, q.y, indexing="ij")
+    gleich = schnitt = 0.0
+    for von, nach in zip(bahn_.punkte, bahn_.punkte[1:], strict=False):
+        for a, b in ps._stuecke(von, nach):
+            lang = math.dist(a, b)
+            teile = 1 if nach.eilgang else max(1, int(math.ceil(lang / 1.0)))
+            for i in range(teile):
+                p = tuple(a[j] + (b[j] - a[j]) * i / teile for j in range(3))
+                e = tuple(a[j] + (b[j] - a[j]) * (i + 1) / teile for j in range(3))
+                aus = ps._ausschnitt(q, [(p, e)], form.radius)
+                davor = q.h[aus].copy()
+                q.fahre_stuecke([p], [e], form)
+                weg = davor - q.h[aus]
+                quer = math.hypot(e[0] - p[0], e[1] - p[1])
+                if nach.eilgang or float(weg.sum()) <= 1e-9 or quer < 1e-6:
+                    continue
+                links = (e[0] - p[0]) * (ys[aus] - p[1]) - (e[1] - p[1]) * (xs[aus] - p[0]) > 0
+                schnitt += lang / teile
+                if float(weg[~links].sum()) > 0.8 * float(weg.sum()):
+                    gleich += lang / teile
+    soll = hf.hoehen(vf.vernetze(teil_, 0.005).netz, q.x, q.y)
+    da = np.isfinite(soll)
+    rest = float(np.clip(q.h[da] - soll[da], 0.0, None).sum()) * 0.25 * 0.25
+    return rest, (gleich / schnitt if schnitt > 0 else 0.0)
+
+
+if os.path.isfile(datei_schraege):
+    rt_e = (bb_s.XMin, bb_s.XMax, bb_s.YMin, bb_s.YMax)
+    ob_e = bb_s.ZMax
+    w_e = dataclasses.replace(w_v, variante=r3.ENTLANG)
+    b_e = r3.planen(teil_s, fl_s, w_e, von_unten=True)
+    b_r = r3.planen(teil_s, fl_s, dataclasses.replace(w_v, variante=r3.RAEUMEN), von_unten=True)
+    b_a = r3.planen(teil_s, fl_s, dataclasses.replace(w_v, variante=""), von_unten=True)
+    pruefe(b_e.variante == r3.ENTLANG, f"Entlang: bekam {b_e.variante}")
+    pruefe(
+        b_a.variante != r3.ENTLANG and r3.ENTLANG not in b_a.zeiten,
+        f"Entlang tritt in der Automatik an: {b_a.variante}, {b_a.zeiten}",
+    )
+    k_e = ps.messen([ps.Bahnlauf(b_e.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 25.0)
+    rest_e, gleich_e = abtrag_seiten(teil_s, b_e, rt_e, ob_e)
+    rest_r, _gleich_r = abtrag_seiten(teil_s, b_r, rt_e, ob_e)
+    print(
+        ascii(
+            f"testteil schraege entlang: {b_e.zeit:.2f} min (raeumen {b_r.zeit:.2f}), "
+            f"{b_e.ringe} Zeilen, {b_e.laeufe} Laeufe, Rest {rest_e:.0f} mm3 (raeumen "
+            f"{rest_r:.0f}), Gleichlauf {gleich_e * 100:.0f} % - {ps.zeile(k_e)}"
+        )
+    )
+    pruefe(k_e.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"Entlang: Einschnitt {k_e.einschnitt:.3f}")
+    pruefe(k_e.eilgang_abtrag <= 1e-9, f"Entlang: im Eilgang {k_e.eilgang_abtrag:.1f} mm3")
+    pruefe(k_e.eintauchungen == 0, f"Entlang: {k_e.eintauchungen}-mal senkrecht ins Material")
+    pruefe(k_e.voll <= 1e-6, f"Entlang: Vollnut {k_e.voll:.1f} mm")
+    pruefe(gleich_e >= 0.9, f"Entlang: nur {gleich_e * 100:.0f} % Gleichlauf")
+    # Mit dem ae des Fräsers (1,5) als Zeilenabstand: gemessen 2043 gegen 1673 mm³ (+22 %) –
+    # mit Zeilenabstand 1,0 wären es 1695.
+    pruefe(rest_e <= rest_r * 1.3, f"Entlang: Rest {rest_e:.0f} mm3, Raeumen {rest_r:.0f}")
+    pruefe(1.2 < b_e.zeit < min(2.2, b_r.zeit), f"Entlang: {b_e.zeit:.2f} min")
+    pruefe(b_e.lagen == 1, f"Entlang: {b_e.lagen} Lagen statt voller Tiefe")
+    # Eine Flanke allein: alle Zeilen in derselben Richtung, im Gleichlauf.
+    flanke_s = [
+        n for n in r3.bereich(teil_s, fl_s)[0] if teil_s.Faces[int(n[4:]) - 1].CenterOfMass.y < -0.5
+    ]
+    b_f = r3.planen(teil_s, flanke_s, w_e)
+    k_f = ps.messen([ps.Bahnlauf(b_f.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 25.0)
+    _rest_f, gleich_f = abtrag_seiten(teil_s, b_f, rt_e, ob_e)
+    print(ascii(f"eine Flanke entlang: {b_f.zeit:.2f} min, Gleichlauf {gleich_f * 100:.0f} %"))
+    pruefe(gleich_f >= 0.9, f"Entlang, eine Flanke: nur {gleich_f * 100:.0f} % Gleichlauf")
+    pruefe(k_f.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"Entlang, Flanke: {k_f.einschnitt:.3f}")
+    pruefe(k_f.eintauchungen == 0, f"Entlang, eine Flanke: {k_f.eintauchungen}-mal senkrecht")
+    # Steht mehr Material, als die Zustellung erlaubt (ap 6): in Lagen, keine tiefer als 6.
+    b_l = r3.planen(teil_s, fl_s, dataclasses.replace(w_e, zustellung=6.0))
+    k_l = ps.messen([ps.Bahnlauf(b_l.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 6.0)
+    print(ascii(f"entlang in Lagen (ap 6): {b_l.zeit:.2f} min, {b_l.lagen} Lagen"))
+    pruefe(b_l.lagen >= 3, f"Entlang, ap 6: {b_l.lagen} Lagen")
+    pruefe(k_l.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"Entlang, ap 6: {k_l.einschnitt:.3f}")
+    pruefe(k_l.eilgang_abtrag <= 1e-9, f"Entlang, ap 6: im Eilgang {k_l.eilgang_abtrag:.1f}")
+    # Reicht das Rohteil seitlich weit über die Schräge, begänne die erste Zeile im Vollen: ein Satz.
+    try:
+        r3.planen(
+            teil_s,
+            fl_s,
+            dataclasses.replace(w_e, rohteil=(rt_e[0], rt_e[1], rt_e[2] - 5.0, rt_e[3] + 5.0)),
+        )
+    except ValueError as grund:
+        pruefe("mitten im Rohteil" in str(grund), f"Entlang, breites Rohteil: {grund}")
+    else:
+        pruefe(False, "Entlang, breites Rohteil: kein Satz")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

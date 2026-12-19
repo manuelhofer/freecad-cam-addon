@@ -52,6 +52,9 @@ from .sprache import tr
 ZWISCHEN = 1.0  # mm – Vorschlag: so weit liegen die Zwischenlagen auseinander (0: keine)
 KONTUR = "kontur"  # Variante: saubere Z-Stufen entlang der Kontur ohne unnötiges Abheben
 RAEUMEN = "raeumen"  # nur die bisherigen Räum-Varianten (rohteil, morph, inseln)
+# Variante: gerade Zeilen längs einer durchlaufenden Schräge (_entlang) – nur auf Wahl, nie in der
+# Automatik.
+ENTLANG = "entlang"
 SCHRITT = rb.SCHRITT  # mm – das Raster
 VORSCHAU_SCHRITT = rb.VORSCHAU_SCHRITT
 MATERIAL = 0.05  # mm – so viel muss über der Lage stehen, damit es als Material zählt
@@ -1724,6 +1727,84 @@ def _schruppen_kontur(
     return haupt_n, 0
 
 
+def _entlang(form_teil, flaechen, w, toleranz, davor):
+    """Die Variante ENTLANG (Schruppbahn): gerade Zeilen längs der Richtung, in der alle Flächen
+    `flaechen` durchlaufen (sb.laengsrichtung) – X/Y und Z zugleich, Zeile neben Zeile im Abstand
+    ae, im Gleichlauf vom freien Rand des Rohteils her, mit dem Aufmaß, von der Seite hinein statt
+    senkrecht (Manuel, 2026-12-19: Schruppen wie das Schlichten, „nur das die z sprünge einfach
+    größer sind“). Gerechnet mit der Bahn des 3D-Schlichtens (sb.planen: Hüllfläche des ganzen
+    Teils – nirgends tiefer als Teil plus Aufmaß). Volle Tiefe in einem Durchgang, solange das
+    Rohteil nirgends höher über der Bahn steht, als Zustellung (ap) und Schneidenlänge erlauben;
+    sonst in Lagen je min(ap, Schneidenlänge), keine tiefer als ihre Lage (sb._in_lagen ohne
+    Zwischenlage – Zustellungen parallel zur Fläche hielten ap an steilen Flanken nicht: gemessen
+    11,6 mm bei Stufe 6). ValueError mit einem Satz, wo das nicht sicher geht: keine gemeinsame
+    Richtung längs X oder Y, im Restschruppen, oder die Zeilen begännen im vollen Rohteil."""
+    if davor is not None:
+        raise ValueError(tr("r3.fehler.entlang_rest"))
+    laengs = sb.laengsrichtung(form_teil, list(flaechen))
+    if laengs is None:
+        raise ValueError(tr("r3.fehler.entlang_richtung"))
+    if min(laengs, 180.0 - laengs) < 0.5:
+        richtung = "x"
+    elif abs(laengs - 90.0) < 0.5:
+        richtung = "y"
+    else:
+        # Schräg im Grundriss liegt der Rand des Rohteils je Zeile anders: Ob die erste Zeile
+        # dort frei beginnt, ist so nicht sicher zu sagen.
+        raise ValueError(tr("r3.fehler.entlang_richtung"))
+    werte = sb.Schlichtwerte(
+        form=w.form,
+        oben=w.oben,
+        sicher=w.sicher,
+        aufmass=w.aufmass,
+        richtung=richtung,
+        grenzwinkel=0.0,
+        gleichlauf=w.gleichlauf,
+        sicherheit=w.sicherheit,
+        vorschub=w.vorschub,
+        eintauchen=w.eintauchen,
+        umlauf=True,
+        rohteil=tuple(w.rohteil),
+        unterkante=False,
+        seitlich=True,
+        zeilenabstand=w.zeilenabstand,
+        vom_rand=True,
+    )
+
+    def rechnen(werte_):
+        return sb.planen(form_teil, list(flaechen), werte_, toleranz)
+
+    try:
+        fertig = rechnen(werte)
+        stufe = w.zustellung
+        if w.schneidenlaenge > 0:
+            stufe = min(stufe, w.schneidenlaenge)
+        if w.oben - fertig.z_min > stufe + 1e-6:
+            ganz = fertig
+            fertig = sb.in_stufen(rechnen, werte, ganz, stufe, lagen=True, zwischenlage=False)
+            if fertig is ganz:  # keine Lage fuhr: die volle Tiefe bleibt verboten
+                raise sb.ImVollen()
+            punkte = fertig.punkte
+        else:
+            punkte = sb._ohne_luft(fertig.punkte, w.oben, w.oben + w.sicherheit)
+    except sb.ImVollen:
+        raise ValueError(tr("r3.fehler.entlang_frei")) from None
+    laeufe = sum(1 for a, b in zip(punkte, punkte[1:], strict=False) if a.eilgang and not b.eilgang)
+    zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
+    return Schruppbahn(
+        punkte,
+        fertig.stufen + 1,
+        0,
+        fertig.zeilen,
+        laeufe,
+        fertig.z_min,
+        bn.laenge(punkte),
+        zeit,
+        ENTLANG,
+        zeiten={ENTLANG: zeit},
+    )
+
+
 def variante_rechnen(
     netz,
     w,
@@ -1859,6 +1940,12 @@ def planen(
     if w.zeilenabstand > r + GLEICH:
         raise ValueError(tr("ra.fehler.zeilenabstand"))
     _flaechen, z_unten = bereich(form_teil, namen)
+    if w.variante == ENTLANG:
+        bahn = _entlang(form_teil, _flaechen, w, toleranz, davor)
+        if nachbereiten is not None:
+            nachbereiten(bahn)
+        bahn.von_unten = bahn.haupt_vom_stand = False
+        return bahn
     netz = vf.vernetze(form_teil, toleranz).netz
     from . import stl_teil
 

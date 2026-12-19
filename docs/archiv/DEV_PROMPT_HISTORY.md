@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-26 3D-Schruppen: Strategie „Entlang“ – gerade Zeilen längs der Schräge, im Gleichlauf (0.460.0)
+
+- Manuel, 2026-12-19: Schruppen an Schrägen solle wie das Schlichten die Kontur entlang abzeilen (X und Z zugleich), nur gröber; zum Bild der Messung: „also c ist so wie ich es mir gedacht hatte richtig ?“
+- Neu `schruppen3d_bahn.ENTLANG` / `_entlang()`: Zeilen längs der durchlaufenden Richtung (`laengsrichtung`), Zeilenabstand = ae der Schruppwerte, Aufmaß wie beim Schruppen, vom freien Rohteilrand nach innen (dadurch Gleichlauf, auch an einer einzelnen Flanke), kein senkrechtes Eintauchen ins Volle (`seitlich`), Zeilen ohne Abtrag fallen weg. Volle Tiefe, solange ap und Schneidenlänge reichen; sonst waagrecht begrenzte Lagen (`_in_lagen`) – Zustellungen parallel zur Fläche hielten ap an steilen Flanken nicht.
+- `schlichten3d_bahn`: `Schlichtwerte.zeilenabstand` (0 = wie bisher aus der Grathöhe), `in_stufen(zwischenlage=True)`, `Schlichtwerte.vom_rand`. Das 3D-Schlichten rechnet unverändert (Referenzbahnen grün).
+- Nur wählbar (Eigenschaft „Strategie“ und Bedienfeld der Operation), nicht in der Automatik – das entscheidet Manuel (OFFENE_FRAGEN.md). Abgelehnt mit Meldung: keine durchlaufende Richtung, Richtung schräg im Grundriss, keine Seite frei am Rohteilrand, STL, Restschruppen.
+- Am „testteil schräge“ (Schaftfräser Ø 12, ae 1,5, ap 25): 1,61 min, 7 Läufe, Rest 2,0 cm³ / 1,62 mm, 100 % Gleichlauf, Einschnitt 0 – Räumen 4,70 min, 46 Läufe, 1,7 cm³ / 1,30 mm; Kontur 2,08 min, 5,0 cm³ / 5,92 mm. Bild: `docs/bilder/schraege_entlang_eingebaut.png`.
+- Geprüft im Wochen-Build: test_schruppen3d (neuer Abschnitt f: Einschnitt, Rest, Gleichlauf, Eintauchen, eine Flanke, Lagen, Meldung, Automatik nimmt sie nicht), test_schlichten3d, test_goldene_bahnen, test_testteil, test_sprache, szenario_bearbeitung_stl, szenario_schraege_schaft – grün. Nicht geprüft: Material höher als die Schneide, Kehle/V-Form, andere Teile, die Operation im Job mit Freiwegen, das Bedienfeld im Bild. Bekannt: gemessener ae bis 2,27 mm bei Abstand 1,5 (Ursache offen); firstnahe Zeilen fahren 5,7° hinab (Eintauchwinkel 3°), nur der Stirnrand schneidet.
+
 ## P-2026-12-19-25 Commit-Prüfung: auch die Texte (gleiche Schlüssel, nichts unbenutzt, nichts fehlend)
 
 - Anlass: 0.458.1 ging mit einem unbenutzten Text hinaus (`test_sprache` rot), weil die Prüfdatei nach dem Umbau nicht lief – dieselbe Lehre wie bei P-2026-12-19-20: was als Prüfung vor dem Commit läuft, wird nicht vergessen.
