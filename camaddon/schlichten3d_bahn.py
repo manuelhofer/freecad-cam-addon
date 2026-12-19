@@ -195,11 +195,19 @@ class Schlichtwerte:
     # steht dort, wo noch keine Zeile fuhr – nicht dort, wo die Fläche höher liegt); Zeilen, die
     # nichts mehr abtragen, fallen weg; beginnt eine Zeile mitten im Rohteil, gilt ImVollen.
     vom_rand: bool = False
+    # Mit `vom_rand`: So steil (Grad) darf eine Zeile hinabfahren, während sie breiter schneidet
+    # als mit dem Randstreifen der Stirn – sonst gilt ZuSteil (_vom_rand). 0: keine Prüfung.
+    eintauchwinkel: float = 0.0
 
 
 class ImVollen(ValueError):
     """Schlichtwerte.vom_rand: Die Zeilen laufen nicht frei vom Rand des Rohteils her – die erste
     wäre eine Nut ins Volle, oder eine Zeile begänne mitten im Rohteil."""
+
+
+class ZuSteil(ImVollen):
+    """Schlichtwerte.vom_rand: Eine Zeile führe steiler hinab als `eintauchwinkel` und schnitte
+    dabei nicht nur mit dem Randstreifen der Stirn, sondern bis zu ihrer Mitte im Vollen."""
 
 
 @dataclass
@@ -1198,6 +1206,12 @@ def _in_lagen(planen_mit, w, fertig, stufe, zwischenlage=True):
         anfang = None if ende is None else not ende
         try:
             vor = planen_mit(replace(vor_w, lage=lage, lage_davor=ueber, anfang_vorwaerts=anfang))
+        except ImVollen:
+            if w.vom_rand:
+                # Das Schruppen ins Volle: Fiele diese Lage still weg, führe die nächste doppelt
+                # so tief – und in der Annahme, hier sei schon frei. Dann lieber gar nicht.
+                raise
+            continue
         except ValueError:
             continue
         teil = _ohne_luft(vor.punkte, w.oben, hoch)
@@ -2220,7 +2234,13 @@ def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abst
     2026-12-19). Zeilen, die nichts mehr abtragen, fallen weg (über dem First eines Dachs, wo die
     Stirn schon von beiden Seiten darüber war): mitgerechnet je Zeile ein Streifen des Rohteils,
     vorsichtig – weggenommen gilt nur, was ganz unter der ebenen Stirn lag, abtragen kann der
-    ganze Durchmesser. ImVollen, wenn eine Gruppe an keinem Rand frei beginnt."""
+    ganze Durchmesser. ImVollen, wenn eine Gruppe an keinem Rand frei beginnt.
+    ZuSteil (mit `w.eintauchwinkel`), wenn eine Zeile steiler hinabführe als dieser Winkel und
+    dabei Material unter der Mitte der Stirn läge (`innen`) – eine Kehle, ein Absatz zum
+    freien Rand hin. Am Dach schneidet eine abwärts laufende Zeile nur mit dem Randstreifen in
+    Breite des Zeilenabstands (gemessen am „testteil schräge“, 5,7° hinab bei 3° Eintauchwinkel:
+    Abtrag nie näher als 4,5 mm an der Achse des Ø 12, unter der Stirn 0,8 mm² je mm Weg – das
+    Kreissegment des Streifens mal der Neigung): das bleibt erlaubt."""
     from . import vierachs_planbahn as vp
 
     R = float(w.form.radius)
@@ -2262,16 +2282,28 @@ def _vom_rand(maske, z, schritt, laengs_x, gleichlauf, v_werte, u_werte, w, abst
     laengs = (u_werte >= l_von - schritt) & (u_werte <= l_bis + schritt)
     stand[np.ix_(quer, laengs)] = start
     eben = vp.ebener_radius(w.form) - 0.5 * abstand  # so weit ist sicher weggenommen
+    # Die Mitte der Stirn (ZuSteil): Streifen, die näher an der Achse liegen als der Randstreifen
+    # und der daneben (der Stand ist je Streifen vorsichtig: bis einen Zeilenabstand zu viel) –
+    # bei großem Zeilenabstand der Streifen, in dem die Achse läuft. Nur Streifen im Rohteil.
+    steil = math.tan(math.radians(w.eintauchwinkel)) * schritt if w.eintauchwinkel > 0 else None
+    innen = max(R - 2.0 * abstand, 0.5 * abstand) - 1e-6
+    im_rohteil = (v_werte + 0.5 * abstand > r_von + 1e-6) & (v_werte - 0.5 * abstand < r_bis - 1e-6)
     behalten = []
     for k, vorwaerts in folge:
         v = float(v_werte[k])
         trifft = np.flatnonzero(np.abs(v_werte - v) <= R + 1e-9)
         raeumt = np.flatnonzero(np.abs(v_werte - v) <= eben + 1e-9)
+        mitte = np.flatnonzero((np.abs(v_werte - v) < innen) & im_rohteil)
         schneidet = False
         for von, bis in laeufe[k]:
             hoehe = z[k, von : bis + 1]
             if np.any(stand[trifft, von : bis + 1] > hoehe + LAGE_SCHNEIDET):
                 schneidet = True
+            if steil is not None and len(mitte) and bis > von:
+                voll = np.any(stand[mitte, von : bis + 1] > hoehe + LAGE_SCHNEIDET, axis=0)
+                hinab = -np.diff(hoehe) if vorwaerts else np.diff(hoehe)
+                if np.any((hinab > steil + 1e-9) & (voll[:-1] | voll[1:])):
+                    raise ZuSteil()
             if len(raeumt):
                 stand[raeumt, von : bis + 1] = np.minimum(stand[raeumt, von : bis + 1], hoehe)
         if schneidet:

@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-29 „Entlang“: offene Punkte geklärt – Sperre gegen steiles Hinabfahren ins Volle, Materialstand nach Planfräsen, Lagen-Regel, längs Y (0.461.1)
+
+- Seitlicher Eingriff „bis 2,27 mm“ aus der Messung: kein breiterer Eingriff. Der Streifen ist in jeder Zeile 1,5 mm breit; auf den abwärts laufenden Zeilen trägt die Stirn zusätzlich ab (8,16 mm² × tan 5,7° = 0,82 mm² je mm), die Messung teilt das durch die Tiefe. Nichts geändert.
+- Hinabfahren: Am Testteil schneidet nur der Stirnrand (unter der Stirnmitte 0 mm³). Allgemein neu `schlichten3d_bahn.ZuSteil`/`_vom_rand`: Läuft eine Zeile steiler hinab als der Eintauchwinkel und liegt Material unter der Stirnmitte, lehnt „Entlang“ ab (`r3.fehler.entlang_hinab`); die Automatik bleibt dann beim Bisherigen. Abgelehnt statt umgedreht, weil Umdrehen die Verbindungswege ändert und kein Teil zum Prüfen da war. `_in_lagen`: eine Lage „im Vollen“ fällt nicht mehr still weg.
+- Lagen: Braucht „Entlang“ mehr als eine Lage, nimmt die Automatik es nur, wenn es nicht langsamer ist als die bisherige Wahl.
+- Materialstand: Ist der Stand davor eben (Planfräsen), beginnt „Entlang“ auf dieser Höhe und die Automatik nimmt es (`_ebener_stand`). Unebener Stand: wie bisher.
+- Drei Stiche in die Luft entfallen (`_ohne_leere_stiche`): am Testteil 1,59 statt 1,61 min, 4 statt 7 Läufe, Rest unverändert 2351 mm³.
+- Neu: Fall „Schräge längs Y“ in test_schruppen3d (1,62 min, gleicher Rest, 100 % Gleichlauf); `tests/gui/szenario_schruppen_entlang_aendern.py` (Englisch, dunkel): Ändern einer Räum-Operation auf „Entlang“, altes Fenster, Ablehnung.
+- Geprüft im Wochen-Build: test_schruppen3d, test_schlichten3d, test_goldene_bahnen (keine Bahn geändert), test_sprache, szenario_schruppen_entlang, szenario_schraege_schaft, szenario_schruppen_entlang_aendern – grün. Nicht geprüft: die neue Sperre an einer echten Kehle (nur nachgestellte Zeilen), 26.3.
+
 ## P-2026-12-19-28 3D-Schruppen: „Entlang“ ist an durchlaufenden Schrägen der Standard; Strategie im Assistenten wählbar (0.461.0)
 
 - Manuel, 2026-12-19, zur Frage, ob Kontur in der Automatik bleibt (Messung: Kontur 2,1 min, Rest bis 5,9 mm; Räumen 4,7 min; Entlang gleicher Rest wie Räumen): „schau das C der standart ist aber man andere sachen irgendwie auch auswählen kann“ (C = Entlang). Damit ist die Frage aus OFFENE_FRAGEN.md beantwortet und dort gelöscht.

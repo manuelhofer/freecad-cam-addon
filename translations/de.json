@@ -3212,6 +3212,7 @@
     "r3.strategie.entlang": "Entlang (Zeilen längs der Schräge)",
     "r3.fehler.entlang_richtung": "„Entlang“ geht hier nicht: Die gewählten Flächen laufen nicht alle gerade in einer Richtung längs X oder Y durch (eine Leiste, ein Dach, eine einzelne Schräge) – „Räumen“ oder „Kontur“ wählen.",
     "r3.fehler.entlang_frei": "„Entlang“ geht hier nicht: Die Zeilen begännen mitten im Rohteil statt frei an seinem Rand (die Schräge reicht seitlich nicht bis ans Rohteil, oder etwas steht im Weg) – „Räumen“ oder „Kontur“ wählen.",
+    "r3.fehler.entlang_hinab": "„Entlang“ geht hier nicht: Eine Zeile führe steiler hinab, als der Fräser eintauchen darf, und schnitte dabei mit der Mitte der Stirn im Vollen (eine Kehle, ein Absatz zum freien Rand hin) – „Räumen“ oder „Kontur“ wählen.",
     "r3.fehler.entlang_rest": "„Entlang“ gibt es nicht im Restschruppen – „Automatisch“ oder „Räumen“ wählen.",
     "ba.r3.fraeser.tooltip": "Der Fräser fürs Schruppen – aus der Werkzeugverwaltung, mit ebener Stirn: Schaft- oder Torusfräser.",
     "ba.r3.einsatz.tooltip": "Welche Schnittwerte des Fräsers gelten – vorgewählt „Schruppen“, sonst „Planen“ oder „Schlichten“. Er gibt Drehzahl, Vorschub und die Vorschläge für ae und ap.",

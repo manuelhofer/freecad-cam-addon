@@ -1740,7 +1740,44 @@ def _schruppen_kontur(
     return haupt_n, 0
 
 
-def _entlang(form_teil, flaechen, w, toleranz, davor):
+def _ohne_leere_stiche(punkte, oben):
+    """`punkte` ohne die Stiche in die Luft: im Vorschub senkrecht hinab bis über die Oberkante
+    des Rohteils `oben` und gleich im Eilgang wieder weg. Sie bleiben, wo eine Zeile über dem
+    Rohteil begänne und sb._ohne_luft ihren Anfang zum Eilgang macht (am „testteil schräge“
+    dreimal je 1,7 mm im Eintauchvorschub, gemessen 2026-12-19)."""
+    bleibt = []
+    for i, p in enumerate(punkte):
+        if (
+            0 < i < len(punkte) - 1
+            and not p.eilgang
+            and p.bogen is None
+            and p.z >= oben - 1e-6
+            and punkte[i - 1].eilgang
+            and punkte[i + 1].eilgang
+            and math.hypot(p.x - punkte[i - 1].x, p.y - punkte[i - 1].y) < 1e-9
+        ):
+            continue
+        bleibt.append(p)
+    return bleibt
+
+
+def _ebener_stand(stand):
+    """Die Höhe (mm), auf der das Material laut Materialstand überall gleich hoch steht (nur
+    plangefräst, EBENER_STAND wie in _mit_stand) – None, wenn es keinen Stand gibt oder er
+    nicht eben ist (dann weiß „Entlang“ nicht, wo noch etwas steht)."""
+    if stand is None:
+        return None
+    h = stand.quader.h
+    da = np.isfinite(h)
+    if not da.any():
+        return None
+    hoch = float(h[da].max())
+    if hoch - float(h[da].min()) > EBENER_STAND:
+        return None
+    return hoch
+
+
+def _entlang(form_teil, flaechen, w, toleranz, davor, stand=None):
     """Die Variante ENTLANG (Schruppbahn): gerade Zeilen längs der Richtung, in der alle Flächen
     `flaechen` durchlaufen (sb.laengsrichtung) – X/Y und Z zugleich, Zeile neben Zeile im Abstand
     ae, im Gleichlauf vom freien Rand des Rohteils her, mit dem Aufmaß, von der Seite hinein statt
@@ -1750,10 +1787,17 @@ def _entlang(form_teil, flaechen, w, toleranz, davor):
     Rohteil nirgends höher über der Bahn steht, als Zustellung (ap) und Schneidenlänge erlauben;
     sonst in Lagen je min(ap, Schneidenlänge), keine tiefer als ihre Lage (sb._in_lagen ohne
     Zwischenlage – Zustellungen parallel zur Fläche hielten ap an steilen Flanken nicht: gemessen
-    11,6 mm bei Stufe 6). ValueError mit einem Satz, wo das nicht sicher geht: keine gemeinsame
-    Richtung längs X oder Y, im Restschruppen, oder die Zeilen begännen im vollen Rohteil."""
+    11,6 mm bei Stufe 6). Mit `stand` (Materialstand), wenn er eben ist (davor nur plangefräst):
+    Das Rohteil beginnt auf dieser Höhe – keine Zeile und keine Lage durch die Luft darüber; ein
+    Stand, der nicht eben ist, zählt nicht (volles Rohteil: sicher, aber mit Luft). ValueError mit
+    einem Satz, wo das nicht sicher geht: keine gemeinsame Richtung längs X oder Y, im
+    Restschruppen, die Zeilen begännen im vollen Rohteil, oder eine führe steiler hinab als der
+    Eintauchwinkel und schnitte dabei mit der Mitte der Stirn (sb.ZuSteil)."""
     if davor is not None:
         raise ValueError(tr("r3.fehler.entlang_rest"))
+    eben = _ebener_stand(stand)
+    if eben is not None and eben < w.oben - GLEICH:
+        w = dataclasses.replace(w, oben=eben)
     laengs = sb.laengsrichtung(form_teil, list(flaechen))
     if laengs is None:
         raise ValueError(tr("r3.fehler.entlang_richtung"))
@@ -1782,6 +1826,7 @@ def _entlang(form_teil, flaechen, w, toleranz, davor):
         seitlich=True,
         zeilenabstand=w.zeilenabstand,
         vom_rand=True,
+        eintauchwinkel=w.eintauchwinkel if w.eintauchwinkel > 0 else vb.EINTAUCHWINKEL,
     )
 
     def rechnen(werte_):
@@ -1800,8 +1845,11 @@ def _entlang(form_teil, flaechen, w, toleranz, davor):
             punkte = fertig.punkte
         else:
             punkte = sb._ohne_luft(fertig.punkte, w.oben, w.oben + w.sicherheit)
+    except sb.ZuSteil:
+        raise ValueError(tr("r3.fehler.entlang_hinab")) from None
     except sb.ImVollen:
         raise ValueError(tr("r3.fehler.entlang_frei")) from None
+    punkte = _ohne_leere_stiche(punkte, w.oben)
     laeufe = sum(1 for a, b in zip(punkte, punkte[1:], strict=False) if a.eilgang and not b.eilgang)
     zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
     return Schruppbahn(
@@ -1818,15 +1866,16 @@ def _entlang(form_teil, flaechen, w, toleranz, davor):
     )
 
 
-def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt):
+def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt, stand=None):
     """Die Bahn ENTLANG für die Automatik – oder None, dann bleibt es beim Vergleich wie bisher,
     ohne Meldung. Sie gilt nur, wenn alles zutrifft:
     – ein Schaftfräser ohne Eckradius (mit Torus, Radien- und Kugelfräser bleibt zwischen den
       Zeilen zu viel stehen: gemessen bis 2,5 mm bei ae 6 – dort nur auf Wahl);
     – kein Restschruppen, kein Teil aus einem STL, nicht „Nur über den gewählten Flächen“;
     – das Räumen hat gerechnet (`geraeumt`: seine Bahnen), und keine Operation davor hat über den
-      Flächen schon etwas weggenommen (der Materialstand gilt nicht: „Entlang“ kennt ihn nicht
-      und führe dort durch die Luft);
+      Flächen schon etwas weggenommen – außer sie hat nur plangefräst (der Materialstand `stand`
+      ist eben, _ebener_stand: Dann beginnt „Entlang“ auf dieser Höhe; jeden anderen Stand kennt
+      es nicht und führe dort durch die Luft);
     – rings um die Flächen steht laut Rohteil nichts, was „Entlang“ stehen ließe
       (ENTLANG_DRUMHERUM): Flächen daneben, ein Rohteil, das weiter reicht;
     – das Rohteil steht von oben gesehen nirgends mehr als ENTLANG_UEBERSTAND über den Kasten
@@ -1836,7 +1885,7 @@ def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt):
 
     if davor is not None or nur is None or nur.an or not w.form.eben or not geraeumt:
         return None
-    if any(b.davor for b in geraeumt):
+    if any(b.davor for b in geraeumt) and _ebener_stand(stand) is None:
         return None
     if max(b.drumherum for b in geraeumt) > ENTLANG_DRUMHERUM:
         return None
@@ -1856,7 +1905,7 @@ def _entlang_von_selbst(form_teil, flaechen, w, toleranz, davor, nur, geraeumt):
     if ueber > ENTLANG_UEBERSTAND + GLEICH:
         return None
     try:
-        return _entlang(form_teil, flaechen, w, toleranz, None)
+        return _entlang(form_teil, flaechen, w, toleranz, None, stand)
     except Exception:  # noqa: BLE001 – abgelehnt oder gescheitert: still wie bisher
         return None
 
@@ -1997,7 +2046,7 @@ def planen(
         raise ValueError(tr("ra.fehler.zeilenabstand"))
     _flaechen, z_unten = bereich(form_teil, namen)
     if w.variante == ENTLANG:
-        bahn = _entlang(form_teil, _flaechen, w, toleranz, davor)
+        bahn = _entlang(form_teil, _flaechen, w, toleranz, davor, stand)
         if nachbereiten is not None:
             nachbereiten(bahn)
         bahn.von_unten = bahn.haupt_vom_stand = False
@@ -2123,16 +2172,27 @@ def planen(
         zeiten[variante] = min(zeiten.get(variante, math.inf), b.zeit)
     # Ohne Vorgabe: „Entlang“, wo es geht (_entlang_von_selbst) – nicht, weil es schneller wäre,
     # sondern weil Manuel Schrägen so schruppt (2026-12-19). Die Zeiten der anderen bleiben zum
-    # Vergleich dabei.
+    # Vergleich dabei. Braucht „Entlang“ aber mehrere Lagen (kleines ap, Material höher als die
+    # Schneide), fährt es jede Zeile mehrmals: Dann tritt es nur an, wenn es nicht langsamer ist
+    # als die bisherige Wahl (am „testteil schräge“ mit ap 6: 3,1 min in 3 Lagen) – seine Zeit
+    # steht trotzdem beim Vergleich; wählen kann man es weiter.
     if w.variante not in rb.VARIANTEN and w.variante not in (RAEUMEN, KONTUR):
         geraeumt = [b for (v, _u, _h), b in ergebnisse.items() if v in rb.VARIANTEN]
-        entlang = _entlang_von_selbst(form_teil, _flaechen, w, toleranz, davor, nur, geraeumt)
+        entlang = _entlang_von_selbst(
+            form_teil, _flaechen, w, toleranz, davor, nur, geraeumt, stand
+        )
         if entlang is not None:
             if nachbereiten is not None:
                 nachbereiten(entlang)
             entlang.von_unten = entlang.haupt_vom_stand = False
             entlang.drumherum = max(b.drumherum for b in geraeumt)
             zeiten[ENTLANG] = entlang.zeit
-            bahn = entlang
+            if entlang.lagen <= 1 or entlang.zeit <= bahn.zeit + 1e-9:
+                # Was die Operationen davor nahmen, steht weiter dabei (Materialstand).
+                mit_stand = next((b for b in geraeumt if b.davor), None)
+                if mit_stand is not None:
+                    entlang.davor = list(mit_stand.davor)
+                    entlang.noch, entlang.weg = mit_stand.noch, mit_stand.weg
+                bahn = entlang
     bahn.zeiten = zeiten
     return bahn

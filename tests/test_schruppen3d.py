@@ -36,6 +36,7 @@ from camaddon import materialstand as mst
 from camaddon import pruefstand as ps
 from camaddon import raeumen_bahn as rb
 from camaddon import restmaterial as rm
+from camaddon import schlichten3d_bahn as sb
 from camaddon import schruppen3d as r3op
 from camaddon import schruppen3d_bahn as r3
 from camaddon import sprache
@@ -889,6 +890,146 @@ if os.path.isfile(datei_schraege):
             )
         )
         pruefe(b_te.variante == r3.ENTLANG, f"Torus, Entlang auf Wahl: {b_te.variante}")
+
+    # --- Die offenen Punkte aus 0.461.0 (geklärt 2026-12-19) --------------------------------------
+    # Schräge längs Y: dasselbe Teil um 90° um Z gedreht – dieselbe Bahn (Zeit, Rest, Gleichlauf,
+    # kein Einschnitt), und die Automatik nimmt „Entlang“ ebenso.
+    teil_y = teil_s.copy()
+    teil_y.rotate(FreeCAD.Vector(0, 0, 0), FreeCAD.Vector(0, 0, 1), 90)
+    bb_y = teil_y.BoundBox
+    rt_y = (bb_y.XMin, bb_y.XMax, bb_y.YMin, bb_y.YMax)
+    w_y = dataclasses.replace(w_e, rohteil=rt_y)
+    b_y = r3.planen(teil_y, fl_s, w_y, von_unten=True)
+    b_ya = r3.planen(teil_y, fl_s, dataclasses.replace(w_y, variante=""), von_unten=True)
+    k_y = ps.messen([ps.Bahnlauf(b_y.punkte, 902.0, 270.0)], teil_y, rt_y, ob_e, form, 1.5, 25.0)
+    rest_y, gleich_y = abtrag_seiten(teil_y, b_y, rt_y, ob_e)
+    print(
+        ascii(
+            f"testteil schraege um 90 Grad gedreht (laengs Y) entlang: {b_y.zeit:.2f} min, "
+            f"{b_y.ringe} Zeilen, Rest {rest_y:.0f} mm3, Gleichlauf {gleich_y * 100:.0f} %, "
+            f"Automatik {b_ya.variante} - {ps.zeile(k_y)}"
+        )
+    )
+    pruefe(abs(b_y.zeit - b_e.zeit) <= 0.05, f"laengs Y: {b_y.zeit:.2f} min, X {b_e.zeit:.2f}")
+    pruefe(b_y.ringe == b_e.ringe, f"laengs Y: {b_y.ringe} Zeilen, laengs X {b_e.ringe}")
+    pruefe(abs(rest_y - rest_e) <= 0.02 * rest_e, f"laengs Y: Rest {rest_y:.0f}, X {rest_e:.0f}")
+    pruefe(gleich_y >= 0.9, f"laengs Y: nur {gleich_y * 100:.0f} % Gleichlauf")
+    pruefe(k_y.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"laengs Y: Einschnitt {k_y.einschnitt:.3f}")
+    pruefe(k_y.eilgang_abtrag <= 1e-9, f"laengs Y: im Eilgang {k_y.eilgang_abtrag:.1f} mm3")
+    pruefe(k_y.eintauchungen == 0, f"laengs Y: {k_y.eintauchungen}-mal senkrecht ins Material")
+    pruefe(
+        b_ya.variante == r3.ENTLANG and len(b_ya.punkte) == len(b_y.punkte),
+        f"Automatik laengs Y: {b_ya.variante}, {b_ya.zeiten}",
+    )
+    # Braucht „Entlang“ Lagen (ap 6: drei), nimmt die Automatik es nur, wenn es nicht langsamer
+    # ist als ihre bisherige Wahl; seine Zeit steht trotzdem beim Vergleich.
+    b_la = r3.planen(teil_s, fl_s, dataclasses.replace(w_a, zustellung=6.0), von_unten=True)
+    andere = min(zeit for name, zeit in b_la.zeiten.items() if name != r3.ENTLANG)
+    print(
+        ascii(
+            f"Automatik mit ap 6: {b_la.variante} {b_la.zeit:.2f} min, entlang in {b_l.lagen} "
+            f"Lagen {b_l.zeit:.2f} min, {b_la.zeiten}"
+        )
+    )
+    pruefe(
+        r3.ENTLANG in b_la.zeiten, f"Automatik mit ap 6: Entlang fehlt im Vergleich {b_la.zeiten}"
+    )
+    pruefe(
+        (b_la.variante == r3.ENTLANG) == (b_la.zeiten.get(r3.ENTLANG, math.inf) <= andere + 1e-9),
+        f"Automatik mit ap 6: {b_la.variante}, {b_la.zeiten}",
+    )
+    # Am Testteil ist „Entlang“ auch in Lagen nie langsamer (ap 6: 3,10 gegen 3,29 min Kontur;
+    # ap 3: 5,28 gegen 7,12). Die Regel selbst darum mit einer verstellten Bahn: drei Lagen und
+    # langsamer als alles andere – die Automatik bleibt beim Bisherigen, die Zeit steht dabei.
+    echt_von_selbst = r3._entlang_von_selbst
+
+    def langsam_in_lagen(*argumente, **mehr):
+        bahn_ = echt_von_selbst(*argumente, **mehr)
+        bahn_.lagen, bahn_.zeit = 3, 99.0
+        return bahn_
+
+    r3._entlang_von_selbst = langsam_in_lagen
+    try:
+        b_ll = r3.planen(teil_s, fl_s, w_a, von_unten=True)
+    finally:
+        r3._entlang_von_selbst = echt_von_selbst
+    pruefe(
+        b_ll.variante != r3.ENTLANG and b_ll.zeiten.get(r3.ENTLANG) == 99.0,
+        f"Entlang in Lagen und langsamer: Automatik {b_ll.variante}, {b_ll.zeiten}",
+    )
+    # Davor nur plangefräst (Rohteil oben 1 mm höher, ein Planfräsen nahm es auf 40): Der
+    # Materialstand ist eben – „Entlang“ beginnt auf seiner Höhe, die Automatik nimmt es, und
+    # die Bahn ist die des bündigen Rohteils (nichts durch die Luft darüber).
+    w_p = dataclasses.replace(w_a, oben=ob_e + 1.0, sicher=ob_e + 6.0)
+    q_p = rm.Quader(*rt_e, bb_s.ZMin - 1.0, ob_e + 1.0, mst.SCHRITT)
+    voll_p = q_p.h.copy()
+    q_p.h[:] = np.minimum(q_p.h, ob_e)
+    stand_p = mst.Materialstand(q_p, voll_p, ["Planfräsen T2"], [q_p.h < voll_p - 1e-9])
+    b_p = r3.planen(teil_s, fl_s, w_p, stand=stand_p, von_unten=True)
+    hoch_p = max(p.z for a, p in zip(b_p.punkte, b_p.punkte[1:], strict=False) if not p.eilgang)
+    print(
+        ascii(
+            f"Automatik nach Planfraesen (eben): {b_p.variante} {b_p.zeit:.2f} min, {b_p.ringe} "
+            f"Zeilen, Vorschub bis z {hoch_p:.2f}, davor {b_p.davor}"
+        )
+    )
+    pruefe(b_p.variante == r3.ENTLANG, f"nach Planfraesen: {b_p.variante}, {b_p.zeiten}")
+    pruefe(
+        b_p.ringe == b_e.ringe and abs(b_p.zeit - b_e.zeit) <= 0.05,
+        f"nach Planfraesen: {b_p.ringe} Zeilen {b_p.zeit:.2f} min, buendig {b_e.ringe}, {b_e.zeit:.2f}",
+    )
+    pruefe(hoch_p <= ob_e + 1e-6, f"nach Planfraesen: im Vorschub bis z {hoch_p:.2f} (Luft)")
+    pruefe(b_p.davor == ["Planfräsen T2"], f"nach Planfraesen: davor {b_p.davor}")
+    k_p = ps.messen([ps.Bahnlauf(b_p.punkte, 902.0, 270.0)], teil_s, rt_e, ob_e, form, 1.5, 25.0)
+    pruefe(k_p.einschnitt > -ps.EINSCHNITT_ZULAESSIG, f"nach Planfraesen: {k_p.einschnitt:.3f}")
+    pruefe(k_p.eilgang_abtrag <= 1e-9, f"nach Planfraesen: Eilgang {k_p.eilgang_abtrag:.1f}")
+    # Ein Stand, der nicht eben ist (davor wurde über einer Hälfte etwas weggenommen): Den kennt
+    # „Entlang“ nicht – die Automatik bleibt beim Bisherigen.
+    q_u = rm.Quader(*rt_e, bb_s.ZMin - 1.0, ob_e + 1.0, mst.SCHRITT)
+    voll_u = q_u.h.copy()
+    q_u.h[: len(q_u.x) // 2, :] = ob_e - 2.0
+    stand_u2 = mst.Materialstand(q_u, voll_u, ["Räumen T1"], [q_u.h < voll_u - 1e-9])
+    b_u2 = r3.planen(teil_s, fl_s, w_p, stand=stand_u2, von_unten=True)
+    print(ascii(f"Automatik nach einem Raeumen (Stand nicht eben): {b_u2.variante}"))
+    pruefe(b_u2.variante != r3.ENTLANG, f"Stand nicht eben: {b_u2.variante}")
+
+# Eine abwärts laufende Zeile darf nie mit der Mitte der Stirn ins Volle drücken (sb.ZuSteil):
+# nachgestellt ohne Teil – Zeilen längs x vom freien Rand (y −7,5) nach innen, jede 2 mm tiefer als
+# die davor (ein Absatz zum freien Rand hin, die halbe Kehle), 5,7° geneigt. Im Gleichlauf laufen
+# sie nach −x: steigt z mit x, geht es hinab, die Stirn läge bis zur Mitte im Vollen.
+u_z = np.arange(0.0, 100.0 + 1e-9, 0.5)
+v_z = np.arange(-13.5, 0.0 + 1e-9, 1.5)
+w_z = sb.Schlichtwerte(
+    form=form, oben=45.0, sicher=50.0, rohteil=(0.0, 100.0, -7.5, 7.5), umlauf=True, vom_rand=True
+)
+
+
+def zeilen_vom_rand(stufe, steigung, winkel):
+    z_z = np.array([30.0 - stufe * (k - 1) + steigung * u_z for k in range(len(v_z))])
+    maske_z = np.ones(z_z.shape, dtype=bool)
+    maske_z[0] = False  # die Zeile neben dem Rohteil
+    werte_z = dataclasses.replace(w_z, eintauchwinkel=winkel)
+    return sb._vom_rand(maske_z, z_z, 0.5, True, True, v_z, u_z, werte_z, 1.5)
+
+
+try:
+    zeilen_vom_rand(2.0, 0.1, 3.0)
+except sb.ZuSteil:
+    pass
+else:
+    pruefe(False, "Absatz zum Rand, 5,7 Grad hinab, Eintauchwinkel 3: nicht abgelehnt")
+for titel_z, argumente_z in (
+    ("derselbe Absatz bergauf", (2.0, -0.1, 3.0)),
+    ("derselbe Absatz, Eintauchwinkel 10", (2.0, 0.1, 10.0)),
+    ("ein Dach (jede Zeile höher), hinab", (-2.0, 0.1, 3.0)),
+):
+    try:
+        folge_z = zeilen_vom_rand(*argumente_z)
+    except sb.ImVollen as grund:
+        pruefe(False, f"{titel_z}: abgelehnt ({type(grund).__name__})")
+    else:
+        pruefe(len(folge_z) >= 5, f"{titel_z}: nur {len(folge_z)} Zeilen")
+        pruefe(all(not vor for _k, vor in folge_z), f"{titel_z}: Richtung {folge_z}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))
