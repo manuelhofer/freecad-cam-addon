@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-19-06 Rechenkern ausgeliefert: der beiliegende Kern kennt Rechnung 33 (0.457.1)
+
+- Anlass: Mit P-2026-12-19-05 ging der Adaptiv-Kern in EINEM Push zu GitHub (Manuel, 2026-12-18: Kern-Änderungen sammeln, nicht je Änderung bauen lassen). Lauf 50416850803 (Commit 7a603e4e): Linux und Windows grün, mit Tests.
+- Geändert: `camaddon/bin/linux-x86_64/cam-kernel`, `camaddon/bin/windows-x86_64/cam-kernel.exe`, `camaddon/bin/README.md` (über `scripts/kern_ausliefern.sh`); `package.xml` 0.457.1, Projektstand.
+- Akzeptanz: Nach dem Update rechnet das Räumen den Adaptiv-Kern im Rechenkern; mit abgewähltem Haken „Rechenkern benutzen“ wieder FreeCADs Kern.
+- Geprüft im Wochen-Build vom 16.12. mit dem beiliegenden Kern (ohne `CAMADDON_KERN`): `test_kern` (Rechnung 33 Ecke für Ecke wie FreeCADs Kern), `test_raeumen`, `test_nut_offen` grün. Das Windows-Programm antwortet unter Wine mit der Liste seiner Rechnungen; gerechnet hat es dort nichts.
+
 ## P-2026-12-19-05 Adaptiv-Kern in Rust: Ursache der drei abweichenden Formen belegt; Version 0.457.0
 
 - Anlass: Der Zweifler fand 3 von 64 Formen, in denen Rust eine andere (gleich sichere) Bahn gibt als FreeCADs Kern (P-2026-12-19-04). Gezielte Suche (`~/freecad_cam/wip/adaptiv_rust/abweichung/`): (1) offen_zwei_inseln, tasche_stern – die Polygonbibliothek `clipper2-rs` sortiert Schnittknoten stabil, Clipper2 mit `std::sort` (ab 17 Elementen nicht stabil); bei zwei Knoten am selben Punkt hat eine Vereinigung dann eine Ecke mehr oder weniger, der Einstieg eines Verbindungswegs rückt um 0,002 mm. Mit einer Kopie der Bibliothek, die `std::sort` nachbildet, sind 64 von 64 gleich. (2) material_ragt_hinaus – `cos` unterscheidet sich zwischen glibc und musl im letzten Bit.
