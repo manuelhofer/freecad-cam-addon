@@ -8,6 +8,7 @@ the Addon Manager and “Check for updates” install `main`.
 
 ## Deutsch
 
+- 2026-12-19 – [Wochen-Update: Schrägen schruppen „Entlang“, FreeCADs Adaptiv-Rechnung im Rust-Kern, 1 GB weniger Speicher, lesbar im dunklen Theme (0.463.0)](post_191226_17_wochenupdate/de.md)
 - 2026-12-13 – [Wochen-Update: CAM-Begleiter und Werkstatt als Beta, Kühlung je Werkzeug, Schrägen mit dem Schaftfräser, Rechnen unter Windows (0.455.0)](post_131226_05_wochenupdate/de.md)
 - 2026-12-06 – [Wochen-Update: wenig Zeit diese Woche – Rechenkern, Hobeln mit Stoßwerkzeug, drei Fehlermeldungen behoben (0.440.1)](post_061226_19_wochenupdate/de.md)
 - 2026-11-28 – [Wochen-Update: Schrägen entlang fahren, jede Bahn mit dem Blick des Fräsers, Kehlnut, Querbohrungen am Drehteil entgraten (0.412.0)](post_281126_19_wochenupdate/de.md)
@@ -23,6 +24,7 @@ the Addon Manager and “Check for updates” install `main`.
 
 ## English
 
+- 2026-12-19 – [Weekly update: roughing slopes “Along”, FreeCAD's adaptive algorithm in the Rust kernel, 1 GB less memory, readable in the dark theme (0.463.0)](post_191226_17_wochenupdate/en.md)
 - 2026-12-13 – [Weekly update: CAM Guide and workshop as beta, coolant per tool, slopes with a flat end mill, computing on Windows (0.455.0)](post_131226_05_wochenupdate/en.md)
 - 2026-12-06 – [Weekly update: little time this week – compute kernel, planing with a shaping tool, three reported bugs fixed (0.440.1)](post_061226_19_wochenupdate/en.md)
 - 2026-11-28 – [Weekly update: cutting along slopes, every toolpath seen with a machinist's eye, round-bottom grooves, deburring cross holes on turned parts (0.412.0)](post_281126_19_wochenupdate/en.md)
