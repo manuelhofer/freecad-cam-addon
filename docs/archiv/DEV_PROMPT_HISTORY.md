@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-21-01 Schritte der Bearbeitung: Stil der Strategiekarten nur setzen, wenn er sich ändert (0.463.1)
+
+- Manuel, 2026-12-21: „verbessere kern und bedienbarkeit soweit wie möglich ... rechenzeit eingespart“. Die Stichproben des Hauptfadens im Szenario `szenario_schritte_testteil` (alle 0,25 s) standen in 46 von 102 Proben in `BetaPanel._beta_knoepfe`, an `karte.setStyleSheet(...)`.
+- Ursache: Qt vergleicht beim Setzen eines Stils nicht und poliert die Karte mit allen Kindern neu – je Aufruf für jede Strategiekarte und beide Knöpfe, obwohl sich der Stil fast nie ändert.
+- Neu `gui_teile.stil_setzen(element, stil)`: setzt nur, wenn der Stil anders ist; `_beta_knoepfe` nimmt es für die Karten, „Weiter“ und „Anlegen“.
+- Gemessen im Wochen-Build (Szenario mit Zeitnahme um `_beta_knoepfe`): 77 Aufrufe 12,44 s → 0,24 s, längster 0,18 → 0,05 s. Bild `1_seite_3` bitgleich.
+- Geprüft im Wochen-Build: szenario_schritte_testteil (unter Qt offscreen) – grün. Nicht geprüft: dunkles Theme, Wechsel des Themes bei offenem Fenster, 26.3.
+
 ## P-2026-12-19-41 Automatik nimmt „Entlang“ auch nach unebener Vorarbeit, solange die dickste Stelle ≤ 3 mm bleibt (0.463.0)
 
 - Manuel, 2026-12-19, zur offenen Frage: „frage 1 denke ja ... aber es sollte halt immer so sein das beim schlichten nicht all zu viel steht ... sinds 3 mm ists egal fürs schlichten ... sind 30 mm wirds schwirg“. Für die Wahl zählt die größte stehende Dicke senkrecht zur Fläche über dem Aufmaß, nicht das Restvolumen.

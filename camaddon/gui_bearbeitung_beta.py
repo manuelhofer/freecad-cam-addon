@@ -53,6 +53,7 @@ from .gui_teile import (
     knopfleiste_beschriften,
     ohne_naht,
     primaer_knopf_stil,
+    stil_setzen,
 )
 from .gui_teile import verweis as _verweis
 from .gui_zahlen import Zahlenpruefer, dezimal, groesse_lesen, groesse_zeigen
@@ -1225,10 +1226,8 @@ class BetaPanel(BearbeitungPanel):
         self.knopf_alles.setVisible(alles_da)
         # Genau ein Primärknopf pro Schritt: „Alles vorschlagen →“ wenn sichtbar, sonst „Weiter →“
         # (und in der Übersicht „Anlegen“).
-        self.knopf_weiter.setStyleSheet(
-            primaer_knopf_stil() if (weiter_da and not alles_da) else ""
-        )
-        self.knopf_fertig.setStyleSheet(primaer_knopf_stil() if am_ende else "")
+        stil_setzen(self.knopf_weiter, primaer_knopf_stil() if (weiter_da and not alles_da) else "")
+        stil_setzen(self.knopf_fertig, primaer_knopf_stil() if am_ende else "")
         # Nicht grau, weil etwas fehlt (Arbeitsregeln, Abschnitt 8): Der Klick zeigt, was fehlt
         # (_warum_betonen). Grau nur ohne Teil und an der Drehmaschine – das sagt Schritt 1.
         self.knopf_weiter.setEnabled(geht or bool(warum))
@@ -1248,7 +1247,7 @@ class BetaPanel(BearbeitungPanel):
             karte, karte_aufbau = self._beta_karten[block.s.kennung]
             an = block.moeglich and block.aktiv()
             karte.setVisible(block.moeglich)
-            karte.setStyleSheet(_strategie_karte_stil(an))
+            stil_setzen(karte, _strategie_karte_stil(an))
             if an:
                 karte_aufbau.setContentsMargins(9, 7, 9, 7)
             else:

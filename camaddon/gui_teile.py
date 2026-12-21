@@ -145,6 +145,14 @@ def _rahmen_gewohnt(objektname, klasse="QFrame"):
     return f"{klasse}#{objektname} {{ border: 1px solid palette(mid); border-radius: 3px; }}"
 
 
+def stil_setzen(element, stil):
+    """`element.setStyleSheet(stil)`, aber nur, wenn sich der Stil ändert. Qt vergleicht nicht selbst
+    und poliert bei jedem Setzen das Element mit allen Kindern neu – in den Schritten der Bearbeitung
+    kostete das je Klick 0,16 s für die Strategiekarten, die ihren Stil gar nicht wechselten."""
+    if element.styleSheet() != stil:
+        element.setStyleSheet(stil)
+
+
 def primaer_knopf_stil():
     """Ruhiger, deutlich sichtbarer Primärknopf (helles und dunkles Theme) – ohne Beta der
     gewohnte Knopf (leerer Stil)."""
