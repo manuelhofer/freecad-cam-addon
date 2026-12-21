@@ -184,18 +184,23 @@ class _Strahlen:
         Aufspannung“ an der 3-Achs-Fräse) 14 s in dieser Schleife."""
         d = np.asarray(richtung, dtype=float)
         e1, e2, a, h, inv, gitter = self._vorbereitet(d)
+        starts = np.asarray(starts, dtype=float).reshape(-1, 3)
         ergebnis = np.ones(len(starts), dtype=bool)
-        for i, s in enumerate(np.asarray(starts, dtype=float)):
-            nah = gitter.kandidaten(s)
+        # Alle Strahlen zugleich, je Block: die Paare (Strahl, Kandidat) aus dem Gitter, dieselbe
+        # Rechnung je Paar wie je Strahl. Strahl für Strahl kostete am Geist in der N-Eck-Stange
+        # (117 000 Strahlen) der Aufruf mehr als die Rechnung.
+        for von in range(0, len(starts), STRAHLEN_JE_BLOCK):
+            block = starts[von : von + STRAHLEN_JE_BLOCK]
+            strahl, nah = gitter.paare(block)
             if not len(nah):
                 continue
-            sv = s - a[nah]
+            sv = block[strahl] - a[nah]
             u = np.einsum("tj,tj->t", sv, h[nah]) * inv[nah]
             q = np.cross(sv, e1[nah])
             v = (q @ d) * inv[nah]
             t = np.einsum("tj,tj->t", e2[nah], q) * inv[nah]
             treffer = (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-9) & (t < laenge)
-            ergebnis[i] = not treffer.any()
+            ergebnis[von + strahl[treffer]] = False
         return ergebnis
 
     def _vorbereitet(self, d):
@@ -214,12 +219,14 @@ class _Strahlen:
 
 
 STRAHL_RAND = 1e-6  # mm: so viel größer zählt der Schatten eines Dreiecks (Rundung in frei())
+STRAHLEN_JE_BLOCK = 4096  # so viele Strahlen rechnet frei() zugleich
 
 
 class _StrahlGitter:
-    """Die Schatten der Dreiecke (a, a+e1, a+e2) quer zur Richtung `d` in einem Gitter: kandidaten(s)
-    sind die, deren Hüllrechteck (um STRAHL_RAND größer) den Schatten von `s` enthält – nur sie kann
-    ein Strahl von `s` längs `d` treffen. Dreiecke über viele Zellen stehen in jeder Liste."""
+    """Die Schatten der Dreiecke (a, a+e1, a+e2) quer zur Richtung `d` in einem Gitter: paare()
+    nennt je Strahl die, deren Hüllrechteck (um STRAHL_RAND größer) den Schatten seines Anfangs
+    enthalten kann – nur sie kann ein Strahl längs `d` treffen. Dreiecke über viele Zellen gelten
+    für jeden Strahl."""
 
     ZELLEN = 512  # höchstens so viele Zellen je Seite
     GROSS = 16  # ein Dreieck über mehr Zellen je Seite steht in jeder Liste
@@ -262,16 +269,26 @@ class _StrahlGitter:
         self.dreiecke = dreieck[folge]
         self.anfang = np.searchsorted(zellen[folge], np.arange(self.n[0] * self.n[1] + 1))
 
-    def kandidaten(self, s):
-        if self.zelle is None:
-            return self.alle
-        p = s @ self.quer
-        i = np.floor((p - self.null) / self.zelle).astype(np.int64)
-        if (i < 0).any() or (i >= self.n).any():
-            return self.alle  # außerhalb aller kleinen Dreiecke
-        k = i[0] * self.n[1] + i[1]
-        hier = self.dreiecke[self.anfang[k] : self.anfang[k + 1]]
-        return np.concatenate((hier, self.alle)) if len(self.alle) else hier
+    def paare(self, starts):
+        """(Strahl, Dreieck): je Strahl von `starts` (n, 3) die Dreiecke, deren Schatten seinen
+        Anfang enthalten kann – die seiner Zelle und die großen; außerhalb des Gitters nur die
+        großen."""
+        n = len(starts)
+        strahlen = np.arange(n)
+        if self.zelle is None or not n:
+            return np.repeat(strahlen, len(self.alle)), np.tile(self.alle, n)
+        i = np.floor((starts @ self.quer - self.null) / self.zelle).astype(np.int64)
+        drin = ((i >= 0) & (i < self.n)).all(axis=1)
+        k = np.where(drin, i[:, 0] * self.n[1] + i[:, 1], 0)
+        anfang = self.anfang[k]
+        je = np.where(drin, self.anfang[k + 1] - anfang, 0)
+        strahl = np.repeat(strahlen, je)
+        stelle = np.arange(len(strahl)) - np.repeat(np.cumsum(je) - je, je)
+        dreieck = self.dreiecke[np.repeat(anfang, je) + stelle]
+        if len(self.alle):
+            strahl = np.concatenate((strahl, np.repeat(strahlen, len(self.alle))))
+            dreieck = np.concatenate((dreieck, np.tile(self.alle, n)))
+        return strahl, dreieck
 
 
 def _deckt(fl, k, strahlen, merken):
@@ -616,7 +633,7 @@ def mit_schraegen_von_oben(form, zugang_):
     oben = Vector(0.0, 0.0, 1.0)
     kv = np.array((0.0, 0.0, 1.0))
     try:
-        strahlen = None
+        pruefen = []  # (Name, Anfänge der Strahlen) der Flächen, die nach oben schauen
         namen = []
         # Alle auf einmal (formteile.flaechen): einzeln geholt geht getElement jedes Mal alle
         # Flächen durch – am Geist (68 242) zehntausend Kandidaten, Sekunden im Fenster.
@@ -634,11 +651,14 @@ def mit_schraegen_von_oben(form, zugang_):
             fl = _flaeche(nummer, f)
             if not bool(np.all(fl.normalen @ kv > GENAU)):
                 continue  # senkrecht oder nach unten: das bleibt der Mantel bzw. unerreichbar
-            if strahlen is None:
-                strahlen = _Strahlen(form)
-            starts = fl.punkte + ABSTAND * fl.normalen + ABSTAND * kv
-            if bool(strahlen.frei(starts, kv).all()):
-                namen.append(name)
+            pruefen.append((name, fl.punkte + ABSTAND * fl.normalen + ABSTAND * kv))
+        if pruefen:
+            # Alle Strahlen in einem Aufruf (_Strahlen.frei), dann je Fläche: alle frei?
+            frei = _Strahlen(form).frei(np.concatenate([st for _n, st in pruefen]), kv)
+            grenzen = np.cumsum([0] + [len(st) for _n, st in pruefen])
+            for (name, _st), von, bis in zip(pruefen, grenzen[:-1], grenzen[1:], strict=True):
+                if bool(frei[von:bis].all()):
+                    namen.append(name)
     except Exception:  # noqa: BLE001 – keine Form mit Flächen: wie bisher
         return zugang_
     if not namen:

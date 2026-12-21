@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-21-06 Sichtprüfung von oben: alle Strahlen zugleich – N-Eck-Stange 10 statt 163 s im Fenster (0.463.5)
+
+- Nach P-2026-12-21-05 stand das Fenster in `szenario_bearbeitung_n_eck` (der Geist in der 8-Eck-Stange, gedreht: viel mehr Dreiecke schauen nach oben) noch 12 bzw. 9 s bei „Alles aus dieser Aufspannung“ (am 19.12.: 163 bzw. 111 s). Gezählt: 23 418 Aufrufe von `_Strahlen.frei` mit 117 000 Strahlen, je Strahl ~140 Kandidaten – der Aufwand je Aufruf und Strahl überwog die Rechnung.
+- `_Strahlen.frei` rechnet alle Strahlen eines Aufrufs zugleich (Blöcke zu `STRAHLEN_JE_BLOCK` 4096): `_StrahlGitter.paare` gibt je Strahl seine Kandidaten als Paare, dieselbe Rechnung je Paar, Treffer je Strahl zusammengeführt. `mit_schraegen_von_oben` sammelt die Anfänge aller Flächen und fragt einmal.
+- Gegenprobe am Geist, das ursprüngliche `frei` (jeder Strahl gegen alle Dreiecke) gegen das neue: 5 Richtungen × 6000 Strahlen (knapp über der Oberfläche und zufällig), 0 abweichend; je Richtung 6,9 s → 0,08 s. Zugang am Geist für alle 68 242 Flächen gleich, `ohne_schwenken` 5,1 → 4,7 s.
+- Pausen im Fenster: N-Eck 12,0 → 10,0 s und 9,2 → 7,1 s, STL 5,0 → 4,5 s. Der Rest ist `_flaeche` (OpenCascade `isInside` je Probe) – nicht bitgleich zu ersetzen.
+- Geprüft im Wochen-Build: test_zugang, szenario_bearbeitung_n_eck, szenario_bearbeitung_stl – grün. Nicht geprüft: 26.3.
+
 ## P-2026-12-21-05 „Alles aus dieser Aufspannung“ am STL: Fenster steht 5 statt 26 s (0.463.4)
 
 - Gefunden in den Pausen von `szenario_bearbeitung_stl` (Geist, 68 242 Flächen, 3-Achs-Fräse): „Alles aus dieser Aufspannung“ rechnet im Hauptfaden `zugang.ohne_schwenken` → `mit_schraegen_von_oben`, das Fenster stand 25,9 s.
