@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-21-02 Katalog der Hersteller im Fenster: gleiche Zahlen und Fähigkeiten nur einmal (0.463.2)
+
+- Manuel, 2026-12-19/21: „schau das speicher nutzung optimiert wird“. Gemessen am Ende von `szenario_schritte_testteil` (je globaler Variable der camaddon-Module die erreichbare Größe): `werkzeugwahl._KATALOG` hielt im Hauptprozess 202 MB – 320 314 Katalogwerkzeuge; alles andere zusammen unter 15 MB.
+- Ursache: Die Tupel kommen gepickelt aus dem Nebenrechner, und pickle legt jede Kommazahl als eigenes Objekt neu an – 10 Zahlen je Werkzeug, 3,2 Mio. Objekte, 73 MB, verschieden sind 16 000. Dazu 36 777 Fähigkeiten-dicts.
+- Neu `_Katalogwerkzeug.gebaut(daten)`: gleiche Zahlen, Arten, Hersteller und Fähigkeiten als ein Objekt (`_EINMAL`; Fähigkeiten nach `repr`, damit True, 1 und 1.0 getrennt bleiben). Alle Wege, die den Katalog bauen, nehmen es; `kataloge.geaendert` leert die Tabelle mit.
+- Gemessen (Wochen-Build, alle 320 314 Werkzeuge): 202 → 122 MB, alle 5,1 Mio. Felder nach Typ und Wert gleich; Bauen 0,58 → 0,80 s, im Fenster weiter in Häppchen (+14 ms je Takt). Im Szenario: `_KATALOG` 202 → 120 MB, RSS am Ende 1003 → 976 MB (der Rest liegt verstreut frei im Prozess und wird dort wieder benutzt).
+- Geprüft im Wochen-Build: test_werkzeugwahl, test_kataloge, test_empfehlung, szenario_schritte_testteil – grün. Nicht geprüft: 26.3, Windows.
+
 ## P-2026-12-21-01 Schritte der Bearbeitung: Stil der Strategiekarten nur setzen, wenn er sich ändert (0.463.1)
 
 - Manuel, 2026-12-21: „verbessere kern und bedienbarkeit soweit wie möglich ... rechenzeit eingespart“. Die Stichproben des Hauptfadens im Szenario `szenario_schritte_testteil` (alle 0,25 s) standen in 46 von 102 Proben in `BetaPanel._beta_knoepfe`, an `karte.setStyleSheet(...)`.

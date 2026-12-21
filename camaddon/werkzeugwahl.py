@@ -122,6 +122,34 @@ class _Katalogwerkzeug:
         for feld, wert in zip(self.__slots__, daten, strict=True):
             setattr(self, feld, wert)
 
+    @classmethod
+    def gebaut(cls, daten):
+        """Die Werkzeuge zu den Tupeln `daten` (daten()) – gleiche Zahlen, Arten, Hersteller und
+        Fähigkeiten als ein Objekt (_EINMAL). Aus dem Nebenrechner kommt jede Zahl als eigenes
+        Objekt (pickle merkt sich Zahlen nicht): 320 000 Größen hielten so 3,2 Mio. Zahlen, 73 MB
+        – verschieden sind keine 20 000. Die Fähigkeiten teilen sich die Größen schon jetzt
+        (eine Reihe, ein dict); niemand ändert sie."""
+        einmal = _EINMAL.setdefault
+        felder = cls.__slots__
+        nr_faehig = felder.index("faehigkeiten")
+        geteilt = [k for k, feld in enumerate(felder) if feld not in _EINZELN and k != nr_faehig]
+        je_objekt = {}  # id(Fähigkeiten) → das geteilte dict; die Tupel halten sie solange
+        ergebnis = []
+        for d in daten:
+            if len(d) != len(felder):
+                raise ValueError(f"{len(d)} Werte für {len(felder)} Felder")
+            werte = list(d)
+            for k in geteilt:
+                werte[k] = einmal(werte[k], werte[k])
+            faehig = werte[nr_faehig]
+            geteilt_ = je_objekt.get(id(faehig))
+            if geteilt_ is None:
+                # Nach repr: True, 1 und 1.0 sind als Schlüssel gleich, als Fähigkeit nicht.
+                geteilt_ = je_objekt[id(faehig)] = einmal((_FAEHIG, repr(faehig)), faehig)
+            werte[nr_faehig] = geteilt_
+            ergebnis.append(cls(werte))
+        return ergebnis
+
     @staticmethod
     def daten(reihe, werte, faehigkeiten):
         """Das Tupel in der Reihenfolge der Felder (so geht es aus dem Nebenrechner)."""
@@ -140,6 +168,14 @@ class _Katalogwerkzeug:
         return (reihe.art, *masse, faehigkeiten, name, reihe.hersteller, artikel, link, *form)
 
 
+# Wert → derselbe Wert, einmal (_Katalogwerkzeug.gebaut); Fähigkeiten unter (_FAEHIG, repr).
+# Zahlen und Texte als Schlüssel: 0.0 und -0.0 wären gleich – -0.0 kommt nicht vor (daten(): „or
+# 0.0“). Bleibt, solange es den Katalog gibt; ein paar zehntausend Einträge.
+_EINMAL = {}
+_FAEHIG = object()
+_EINZELN = ("name", "artikel", "link")  # fast je Größe anders: nicht in _EINMAL
+
+
 def katalog_werkzeuge():
     """Alle Werkzeuge des Katalogs der Hersteller, nur mit Maßen (_Katalogwerkzeug; einmal gebaut;
     auch aus einem Faden – gui_bearbeitung_beta.im_katalog: ohne Zwischenspeicher der
@@ -148,14 +184,14 @@ def katalog_werkzeuge():
     with _KATALOG_SPERRE:
         if not _KATALOG and _GELIEFERT:  # aus dem Nebenrechner, in Häppchen unterwegs: der Rest
             daten, gebaut, k = _GELIEFERT
-            gebaut.extend(_Katalogwerkzeug(d) for d in daten[k:])
+            gebaut.extend(_Katalogwerkzeug.gebaut(daten[k:]))
             _KATALOG.extend(gebaut)
             _GELIEFERT.clear()
             _LAEDT = False
         if not _KATALOG:
             from . import werkzeugkiste as wk
 
-            _KATALOG.extend(_Katalogwerkzeug(d) for d in _katalog_daten(wk.reihen()))
+            _KATALOG.extend(_Katalogwerkzeug.gebaut(_katalog_daten(wk.reihen())))
     return _KATALOG
 
 
@@ -180,7 +216,7 @@ def _aus_den_daten(daten):
     if not fenster:
         with _KATALOG_SPERRE:
             if not _KATALOG:
-                _KATALOG.extend(_Katalogwerkzeug(d) for d in daten)
+                _KATALOG.extend(_Katalogwerkzeug.gebaut(daten))
         _LAEDT = False
         return
     with _KATALOG_SPERRE:
@@ -191,7 +227,7 @@ def _aus_den_daten(daten):
         with _KATALOG_SPERRE:
             if _GELIEFERT:
                 daten_, gebaut, k = _GELIEFERT
-                gebaut.extend(_Katalogwerkzeug(d) for d in daten_[k : k + HAEPPCHEN])
+                gebaut.extend(_Katalogwerkzeug.gebaut(daten_[k : k + HAEPPCHEN]))
                 _GELIEFERT[2] = k + HAEPPCHEN
                 if _GELIEFERT[2] < len(daten_):
                     QtCore.QTimer.singleShot(0, schritt)
