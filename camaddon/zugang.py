@@ -173,25 +173,105 @@ class _Strahlen:
         self.a = p[d[:, 0]]
         self.e1 = p[d[:, 1]] - self.a
         self.e2 = p[d[:, 2]] - self.a
+        self._je_richtung = {}  # Richtung → (Dreiecke, h, inv, Gitter) – _vorbereitet
 
     def frei(self, starts, richtung, laenge=SICHT):
-        """Je Strahl von `starts` (n, 3) längs `richtung`: trifft er nichts bis `laenge`?"""
+        """Je Strahl von `starts` (n, 3) längs `richtung`: trifft er nichts bis `laenge`?
+
+        Möller-Trumbore, je Strahl aber nur gegen die Dreiecke, deren Schatten quer zur Richtung
+        (mit STRAHL_RAND) seinen Anfang enthält (_StrahlGitter) – die anderen trifft er nicht.
+        Gegen alle gerechnet stand das Fenster am Geist (68 242 Flächen, „Alles aus dieser
+        Aufspannung“ an der 3-Achs-Fräse) 14 s in dieser Schleife."""
         d = np.asarray(richtung, dtype=float)
-        h = np.cross(d, self.e2)  # (T, 3)
-        det = np.einsum("tj,tj->t", self.e1, h)
-        brauchbar = np.abs(det) > 1e-12
-        e1, e2, a, h, det = (x[brauchbar] for x in (self.e1, self.e2, self.a, h, det))
-        inv = 1.0 / det
+        e1, e2, a, h, inv, gitter = self._vorbereitet(d)
         ergebnis = np.ones(len(starts), dtype=bool)
         for i, s in enumerate(np.asarray(starts, dtype=float)):
-            sv = s - a
-            u = np.einsum("tj,tj->t", sv, h) * inv
-            q = np.cross(sv, e1)
-            v = (q @ d) * inv
-            t = np.einsum("tj,tj->t", e2, q) * inv
+            nah = gitter.kandidaten(s)
+            if not len(nah):
+                continue
+            sv = s - a[nah]
+            u = np.einsum("tj,tj->t", sv, h[nah]) * inv[nah]
+            q = np.cross(sv, e1[nah])
+            v = (q @ d) * inv[nah]
+            t = np.einsum("tj,tj->t", e2[nah], q) * inv[nah]
             treffer = (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-9) & (t < laenge)
             ergebnis[i] = not treffer.any()
         return ergebnis
+
+    def _vorbereitet(self, d):
+        """(e1, e2, a, h, inv, Gitter) der Dreiecke, die die Richtung `d` treffen kann (det nicht
+        null) – einmal je Richtung."""
+        schluessel = tuple(float(x) for x in d)
+        fertig = self._je_richtung.get(schluessel)
+        if fertig is None:
+            h = np.cross(d, self.e2)  # (T, 3)
+            det = np.einsum("tj,tj->t", self.e1, h)
+            brauchbar = np.abs(det) > 1e-12
+            e1, e2, a, h, det = (x[brauchbar] for x in (self.e1, self.e2, self.a, h, det))
+            fertig = (e1, e2, a, h, 1.0 / det, _StrahlGitter(a, e1, e2, d))
+            self._je_richtung[schluessel] = fertig
+        return fertig
+
+
+STRAHL_RAND = 1e-6  # mm: so viel größer zählt der Schatten eines Dreiecks (Rundung in frei())
+
+
+class _StrahlGitter:
+    """Die Schatten der Dreiecke (a, a+e1, a+e2) quer zur Richtung `d` in einem Gitter: kandidaten(s)
+    sind die, deren Hüllrechteck (um STRAHL_RAND größer) den Schatten von `s` enthält – nur sie kann
+    ein Strahl von `s` längs `d` treffen. Dreiecke über viele Zellen stehen in jeder Liste."""
+
+    ZELLEN = 512  # höchstens so viele Zellen je Seite
+    GROSS = 16  # ein Dreieck über mehr Zellen je Seite steht in jeder Liste
+
+    def __init__(self, a, e1, e2, d):
+        hilfe = np.array((1.0, 0.0, 0.0)) if abs(d[0]) < 0.9 else np.array((0.0, 1.0, 0.0))
+        x = np.cross(d, hilfe)
+        x /= np.linalg.norm(x)
+        y = np.cross(d, x)
+        self.quer = np.stack((x, y), axis=1)  # (3, 2)
+        ecken = np.stack((a, a + e1, a + e2), axis=1) @ self.quer  # (T, 3, 2)
+        unten = ecken.min(axis=1) - STRAHL_RAND
+        oben = ecken.max(axis=1) + STRAHL_RAND
+        self.anzahl = len(a)
+        if not self.anzahl:
+            self.alle = np.zeros(0, dtype=np.int64)
+            self.zelle = None
+            return
+        self.null = unten.min(axis=0)
+        ausdehnung = np.maximum(oben.max(axis=0) - self.null, 1e-9)
+        typisch = float(np.median((oben - unten).max(axis=1)))
+        self.zelle = max(typisch, float(ausdehnung.max()) / self.ZELLEN, 1e-6)
+        self.n = np.floor(ausdehnung / self.zelle).astype(np.int64) + 1
+        i0 = np.floor((unten - self.null) / self.zelle).astype(np.int64)
+        i1 = np.floor((oben - self.null) / self.zelle).astype(np.int64)
+        i0 = np.clip(i0, 0, self.n - 1)
+        i1 = np.clip(i1, 0, self.n - 1)
+        breit = i1 - i0 + 1
+        gross = (breit > self.GROSS).any(axis=1)
+        self.alle = np.flatnonzero(gross)
+        klein = np.flatnonzero(~gross)
+        bx, by = breit[klein, 0], breit[klein, 1]
+        je = bx * by
+        dreieck = np.repeat(klein, je)
+        stelle = np.arange(len(dreieck)) - np.repeat(np.cumsum(je) - je, je)
+        zx = i0[dreieck, 0] + stelle // np.repeat(by, je)
+        zy = i0[dreieck, 1] + stelle % np.repeat(by, je)
+        zellen = zx * self.n[1] + zy
+        folge = np.argsort(zellen, kind="stable")
+        self.dreiecke = dreieck[folge]
+        self.anfang = np.searchsorted(zellen[folge], np.arange(self.n[0] * self.n[1] + 1))
+
+    def kandidaten(self, s):
+        if self.zelle is None:
+            return self.alle
+        p = s @ self.quer
+        i = np.floor((p - self.null) / self.zelle).astype(np.int64)
+        if (i < 0).any() or (i >= self.n).any():
+            return self.alle  # außerhalb aller kleinen Dreiecke
+        k = i[0] * self.n[1] + i[1]
+        hier = self.dreiecke[self.anfang[k] : self.anfang[k + 1]]
+        return np.concatenate((hier, self.alle)) if len(self.alle) else hier
 
 
 def _deckt(fl, k, strahlen, merken):
@@ -538,8 +618,20 @@ def mit_schraegen_von_oben(form, zugang_):
     try:
         strahlen = None
         namen = []
-        for name in kandidaten:
-            fl = _flaeche(int(name[4:]) - 1, ft.flaeche(form, int(name[4:]) - 1))
+        # Alle auf einmal (formteile.flaechen): einzeln geholt geht getElement jedes Mal alle
+        # Flächen durch – am Geist (68 242) zehntausend Kandidaten, Sekunden im Fenster.
+        nummern_ = [int(name[4:]) - 1 for name in kandidaten]
+        geholt = ft.flaechen(form, nummern_)
+        if len(geholt) != len(nummern_):
+            return zugang_  # eine fehlt: wie bisher (dort fing es der Fehler ab)
+        for name, (nummer, f) in zip(kandidaten, geholt, strict=True):
+            if f.Surface.__class__.__name__ == "Plane":
+                # Eine Ebene hat überall dieselbe Normale: eine reicht, um sie auszusortieren –
+                # die Proben von _flaeche (je neun mit isInside) erst für die, die bleiben.
+                u0, _u1, v0, _v1 = f.ParameterRange
+                if not bool(np.all(np.array((tuple(f.normalAt(u0, v0)),)) @ kv > GENAU)):
+                    continue
+            fl = _flaeche(nummer, f)
             if not bool(np.all(fl.normalen @ kv > GENAU)):
                 continue  # senkrecht oder nach unten: das bleibt der Mantel bzw. unerreichbar
             if strahlen is None:

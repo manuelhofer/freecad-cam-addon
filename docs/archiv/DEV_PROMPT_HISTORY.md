@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-21-05 „Alles aus dieser Aufspannung“ am STL: Fenster steht 5 statt 26 s (0.463.4)
+
+- Gefunden in den Pausen von `szenario_bearbeitung_stl` (Geist, 68 242 Flächen, 3-Achs-Fräse): „Alles aus dieser Aufspannung“ rechnet im Hauptfaden `zugang.ohne_schwenken` → `mit_schraegen_von_oben`, das Fenster stand 25,9 s.
+- Drei Ursachen, je bitgleich behoben: (1) `_Strahlen.frei` prüfte jeden Strahl gegen alle ~136 000 Dreiecke – jetzt je Richtung ein Gitter über die Schatten der Dreiecke quer zur Richtung (`_StrahlGitter`, Rand `STRAHL_RAND` 1e-6 mm), Möller-Trumbore unverändert, nur auf den Kandidaten: 14 → 0,5 s. (2) Die Kandidatenflächen kamen einzeln über `getElement` (geht je Aufruf alle Flächen durch) – jetzt `formteile.flaechen` auf einmal. (3) Eine Ebene hat überall dieselbe Normale: Zeigt sie nicht nach oben, fällt sie vor den neun Proben von `_flaeche` heraus (85 % der Kandidaten am Geist).
+- Gemessen (Wochen-Build): `ohne_schwenken` am Geist allein 20,7 → 5,1 s (davon 2,5 s Vernetzen samt Kopie); Pause im Szenario 25,9 (19.12.) → 13,3 → 7,0 → 5,0 s. Ergebnis (Richtungen, Flächen, Gründe für alle 68 242 Flächen) vorher = nachher.
+- Geprüft im Wochen-Build: test_zugang, test_bahnzugang, szenario_bearbeitung_stl – grün. Nicht geprüft: 26.3, andere STL-Teile, 5-Achs (dort läuft `mit_schraegen_von_oben` nicht).
+
 ## P-2026-12-21-04 Snapshot: „test_postprozessor_nachfahren am C-Ring rot“ ist überholt
 
 - Am 21.12. im Wochen-Build (eigenes, frisches Profil) grün, 159 s, auch am C-Ring (28 212 Vorschubsätze im Job, 6726 im Programm). Der Punkt aus P-2026-12-09-01 ist aus dem Snapshot genommen. Reine Doku, kein Lauf.
