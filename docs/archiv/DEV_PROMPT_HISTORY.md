@@ -12,6 +12,10 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-21-04 Snapshot: „test_postprozessor_nachfahren am C-Ring rot“ ist überholt
+
+- Am 21.12. im Wochen-Build (eigenes, frisches Profil) grün, 159 s, auch am C-Ring (28 212 Vorschubsätze im Job, 6726 im Programm). Der Punkt aus P-2026-12-09-01 ist aus dem Snapshot genommen. Reine Doku, kein Lauf.
+
 ## P-2026-12-21-03 Katalog kommt spaltenweise aus dem Nebenrechner: Hauptprozess 976 → 854 MB (0.463.3)
 
 - Nach P-2026-12-21-02 hielt der Katalog 120 MB, die RSS des Hauptprozesses fiel aber nur um 27 MB: Die 320 314 Tupel und 3,2 Mio. Zahlobjekte, die aus dem Nebenrechner ankamen, lagen danach verstreut frei zwischen den bleibenden Objekten und gingen nicht ans System zurück.

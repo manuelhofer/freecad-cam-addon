@@ -41,8 +41,6 @@ Neueste zuerst. Jeder Punkt ist offen oder angefangen.
   schließen lässt man ihm. Auch Kommentare auf geschlossenen Issues ansehen.
 - **„Auf der Maschine prüfen“ fährt nach dem Werkzeugwechsel noch „erst Z, dann X/Y“**
   (`abfahren._von_oben`); das Programm ist schon umgestellt (Verlauf P-2026-12-09-01).
-- **`test_postprozessor_nachfahren` ist am C-Ring rot:** In einem frischen Profil ist seine Maschine
-  nicht lesbar (Verlauf P-2026-12-09-01).
 - **Kühlart:** Der Nebel-Befehl M7 an Haas ist ungeprüft; „innen“ und „Luft“ sind nur an Haas
   vorbelegt (Verlauf P-2026-12-09-04).
 - **Hobeln an der iTNC 530 ruckelt** (ein Halt je Orientierung). Manuel probiert M19/M20 und fragt, ob
