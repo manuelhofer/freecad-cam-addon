@@ -231,6 +231,12 @@ def schritte(h):
         return
     yield 1500
     spieler = pruef.abspieler
+    # Die Abfahrt rechnet im Takt (gui_reichweite, abfahrt_schritte): auf einem langsameren Rechner
+    # stand sie nach 1,5 s noch nicht da (2026-12-21, unter tracemalloc: AttributeError).
+    yield from h.warte_auf(lambda: spieler.abfahrt is not None, 120000)
+    h.pruefe(spieler.abfahrt is not None, "keine Abfahrt nach 2 min")
+    if spieler.abfahrt is None:
+        return
     h.pruefe(spieler.abfahrt.dauer < 17.0 * 60.0, f"Abfahrt: {spieler.abfahrt.dauer / 60:.1f} min")
     spieler.setze_zeit(spieler.abfahrt.dauer)
     yield from h.warte_auf(lambda: spieler.rest.text().startswith("Am Ende"), 600000)

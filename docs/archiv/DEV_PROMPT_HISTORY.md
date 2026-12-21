@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-21-07 szenario_schritte_testteil wartet auf die Abfahrt statt fest 1,5 s
+
+- Unter Last (tracemalloc im Hauptprozess) endete das Szenario mit `AttributeError: 'NoneType' object has no attribute 'dauer'`: Die Abfahrt rechnet im Takt und stand nach den festen 1,5 s noch nicht da. Jetzt `h.warte_auf(... abfahrt is not None, 120 s)` mit eigener Meldung.
+- Gegenprobe: derselbe Lauf unter tracemalloc jetzt grün. Nur die Prüfung, kein Code des Addons.
+
 ## P-2026-12-21-06 Sichtprüfung von oben: alle Strahlen zugleich – N-Eck-Stange 10 statt 163 s im Fenster (0.463.5)
 
 - Nach P-2026-12-21-05 stand das Fenster in `szenario_bearbeitung_n_eck` (der Geist in der 8-Eck-Stange, gedreht: viel mehr Dreiecke schauen nach oben) noch 12 bzw. 9 s bei „Alles aus dieser Aufspannung“ (am 19.12.: 163 bzw. 111 s). Gezählt: 23 418 Aufrufe von `_Strahlen.frei` mit 117 000 Strahlen, je Strahl ~140 Kandidaten – der Aufwand je Aufruf und Strahl überwog die Rechnung.
