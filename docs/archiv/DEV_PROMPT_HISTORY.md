@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-21-03 Katalog kommt spaltenweise aus dem Nebenrechner: Hauptprozess 976 → 854 MB (0.463.3)
+
+- Nach P-2026-12-21-02 hielt der Katalog 120 MB, die RSS des Hauptprozesses fiel aber nur um 27 MB: Die 320 314 Tupel und 3,2 Mio. Zahlobjekte, die aus dem Nebenrechner ankamen, lagen danach verstreut frei zwischen den bleibenden Objekten und gingen nicht ans System zurück.
+- `werkzeugwahl.katalog_daten` schickt jetzt `_Spalten`: je Feld eine Spalte, die zehn Zahlen als `array('d')` (Bit für Bit dieselben Werte). `_zeilen` liest daraus Häppchen; eine Zahl entsteht erst beim Bauen und ist gleich wieder weg (`_EINMAL`). Tupel-Listen gehen weiter (Weg ohne Nebenrechner).
+- Gemessen (Wochen-Build, eigener Prozess, nach `malloc_trim`): Python-Spitze beim Bauen 259 → 174 MB, RSS-Zuwachs 178 → 29 MB; alle Felder aller 320 314 Werkzeuge nach Typ und Wert gleich. Bauen in Häppchen etwa ein Viertel langsamer (unter tracemalloc 1,84 → 2,31 s, verteilt auf 16 Takte). Im Szenario `szenario_schritte_testteil`: RSS am Ende 976 → 854 MB (vor P-2026-12-21-02: 1003 MB).
+- Geprüft im Wochen-Build: test_werkzeugwahl, szenario_schritte_testteil – grün. Nicht geprüft: 26.3, Windows.
+
 ## P-2026-12-21-02 Katalog der Hersteller im Fenster: gleiche Zahlen und Fähigkeiten nur einmal (0.463.2)
 
 - Manuel, 2026-12-19/21: „schau das speicher nutzung optimiert wird“. Gemessen am Ende von `szenario_schritte_testteil` (je globaler Variable der camaddon-Module die erreichbare Größe): `werkzeugwahl._KATALOG` hielt im Hauptprozess 202 MB – 320 314 Katalogwerkzeuge; alles andere zusammen unter 15 MB.

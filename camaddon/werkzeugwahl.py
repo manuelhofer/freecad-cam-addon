@@ -184,7 +184,7 @@ def katalog_werkzeuge():
     with _KATALOG_SPERRE:
         if not _KATALOG and _GELIEFERT:  # aus dem Nebenrechner, in Häppchen unterwegs: der Rest
             daten, gebaut, k = _GELIEFERT
-            gebaut.extend(_Katalogwerkzeug.gebaut(daten[k:]))
+            gebaut.extend(_Katalogwerkzeug.gebaut(_zeilen(daten, k, len(daten))))
             _KATALOG.extend(gebaut)
             _GELIEFERT.clear()
             _LAEDT = False
@@ -199,11 +199,44 @@ def katalog_werkzeuge():
 # 0,1 s): Am Stück waren es 320 000 – 0,7 bis 2 s Pause im Fenster (szenario_ringnut,
 # szenario_hobeln; gemessen 2026-11-15).
 HAEPPCHEN = 20000
-_GELIEFERT = []  # [Tupel, schon gebaut, Stelle] – solange _aus_den_daten in Häppchen baut
+_GELIEFERT = []  # [Daten, schon gebaut, Stelle] – solange _aus_den_daten in Häppchen baut
+_ZAHLEN = (
+    "durchmesser", "schneidenlaenge", "gesamtlaenge", "auskragung", "steigung",
+    "schaft", "hals_d", "hals_laenge", "eckradius", "schneidenbreite",
+)  # fmt: skip
+
+
+class _Spalten:
+    """Der Katalog spaltenweise, wie ihn der Nebenrechner schickt (katalog_daten): je Feld von
+    _Katalogwerkzeug eine Spalte, die Zahlen als array('d') – Bit für Bit dieselben Werte. Als
+    320 000 Tupel kam jede Zahl als eigenes Objekt an (pickle merkt sich Zahlen nicht): 3,2 Mio.
+    Zahlen und die Tupel selbst, danach verstreut frei im Fenster. Jetzt entsteht eine Zahl erst
+    beim Bauen und ist gleich wieder weg (_Katalogwerkzeug.gebaut nimmt die aus _EINMAL)."""
+
+    def __init__(self, daten):
+        import array
+
+        self.anzahl = len(daten)
+        self.spalten = []
+        for k, feld in enumerate(_Katalogwerkzeug.__slots__):
+            werte = [d[k] for d in daten]
+            self.spalten.append(array.array("d", werte) if feld in _ZAHLEN else werte)
+
+    def __len__(self):
+        return self.anzahl
+
+
+def _zeilen(daten, von, bis):
+    """Die Werte der Werkzeuge `von` bis vor `bis` aus `daten` (Tupel oder _Spalten), je eine
+    Folge in der Reihenfolge der Felder."""
+    if not isinstance(daten, _Spalten):
+        return daten[von:bis]
+    spalten = daten.spalten
+    return ([spalte[i] for spalte in spalten] for i in range(von, min(bis, daten.anzahl)))
 
 
 def _aus_den_daten(daten):
-    """Baut _KATALOG aus den Tupeln eines Nebenrechners (katalog_daten) – mit Fenster in Häppchen
+    """Baut _KATALOG aus den Daten eines Nebenrechners (katalog_daten) – mit Fenster in Häppchen
     je Uhrtakt (HAEPPCHEN), dieselben Werkzeuge in derselben Reihenfolge; fertig erst mit dem
     letzten (katalog_bereit)."""
     global _LAEDT
@@ -216,18 +249,18 @@ def _aus_den_daten(daten):
     if not fenster:
         with _KATALOG_SPERRE:
             if not _KATALOG:
-                _KATALOG.extend(_Katalogwerkzeug.gebaut(daten))
+                _KATALOG.extend(_Katalogwerkzeug.gebaut(_zeilen(daten, 0, len(daten))))
         _LAEDT = False
         return
     with _KATALOG_SPERRE:
-        _GELIEFERT[:] = [list(daten), [], 0]
+        _GELIEFERT[:] = [daten if isinstance(daten, _Spalten) else list(daten), [], 0]
 
     def schritt():
         global _LAEDT
         with _KATALOG_SPERRE:
             if _GELIEFERT:
                 daten_, gebaut, k = _GELIEFERT
-                gebaut.extend(_Katalogwerkzeug.gebaut(daten_[k : k + HAEPPCHEN]))
+                gebaut.extend(_Katalogwerkzeug.gebaut(_zeilen(daten_, k, k + HAEPPCHEN)))
                 _GELIEFERT[2] = k + HAEPPCHEN
                 if _GELIEFERT[2] < len(daten_):
                     QtCore.QTimer.singleShot(0, schritt)
@@ -252,14 +285,15 @@ def _katalog_daten(reihen):
 
 
 def katalog_daten():
-    """Im Nebenrechner: der Katalog als Tupel (_Katalogwerkzeug.daten) – die geprüften Reihen
-    belegen über 400 MB; so bleiben sie aus dem Fenster. Danach gibt der Arbeiter sie frei."""
+    """Im Nebenrechner: der Katalog spaltenweise (_Spalten aus _Katalogwerkzeug.daten) – die
+    geprüften Reihen belegen über 400 MB; so bleiben sie aus dem Fenster. Danach gibt der
+    Arbeiter sie frei."""
     import gc
 
     from . import werkzeugkiste as wk
     from . import werkzeugkiste_datei as wd
 
-    daten = _katalog_daten(wk.reihen())
+    daten = _Spalten(_katalog_daten(wk.reihen()))
     wd._mitgeliefert = None
     wd._basis = None
     gc.collect()
