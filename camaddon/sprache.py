@@ -33,8 +33,15 @@ _geladen = {}  # Code -> Inhalt der Sprachdatei; jede Datei wird nur einmal gele
 _freecad = []  # die Sprache von FreeCAD, einmal ermittelt (sie wechselt erst mit einem Neustart)
 
 
+_GRUPPE = []  # die Gruppe der Einstellungen, einmal geholt – wie in einheiten.py
+
+
 def _parameter():
-    return FreeCAD.ParamGet(PARAMETER_PFAD)
+    # Jedes tr() fragt die gewählte Sprache; ParamGet kostete dabei mehr als die Hälfte
+    # (Halter-Katalog öffnen: 172 000 Aufrufe, 0,33 s).
+    if not _GRUPPE:
+        _GRUPPE.append(FreeCAD.ParamGet(PARAMETER_PFAD))
+    return _GRUPPE[0]
 
 
 def lade_datei(code):

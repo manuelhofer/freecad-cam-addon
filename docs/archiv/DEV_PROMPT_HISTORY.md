@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-22-03 tr(): die Gruppe der Einstellungen einmal holen – 2,7 statt 1,0 µs je Text (0.463.8)
+
+- Gefunden mit cProfile um `KatalogDialog.fuellen` (Halter aus dem Katalog, szenario_spannmittel): 172 069 Aufrufe von `tr()`, davon 0,33 s allein `FreeCAD.ParamGet` – jedes `tr()` fragt die gewählte Sprache und holte dafür jedes Mal die Gruppe neu.
+- `sprache._parameter` merkt sich die Gruppe wie `einheiten._parameter` schon seit Langem (`_GRUPPE`); gelesen wird der Wert weiter bei jedem Aufruf, eine neue Wahl gilt also sofort.
+- Gemessen (Wochen-Build, 100 000 × `tr("sm.feld.laenge")`): 2,72 → 0,97 µs je Aufruf.
+- Geprüft im Wochen-Build: test_sprache, szenario_erster_start (unter `LANG=C.UTF-8`; mit deutscher Systemsprache scheitert es auch ohne diesen Patch, weil FreeCAD dann Deutsch spricht) – grün. Nicht geprüft: 26.3.
+
 ## P-2026-12-22-02 Spannmittel-Vorschläge aus dem Katalog: 28 statt 113 ms (0.463.7)
 
 - Gefunden mit cProfile um „Bearbeitung“ öffnen (szenario_tauchfraesen): 78 587 Aufrufe von `tr()`, davon 70 564 aus `spannmittel.feld_text` – es baute bei jedem Aufruf ein dict mit allen 13 Beschriftungen und nahm eine. `aus_katalog` fragt für jeden der 1 798 Katalogeinträge die fehlenden Maße ab, `aus_dem_katalog` läuft beim Öffnen und bei jedem neuen Rohteil.
