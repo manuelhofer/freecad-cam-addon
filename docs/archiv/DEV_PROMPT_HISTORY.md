@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-22-08 B-036: Körper als Rohteil – der Materialstand reicht bis an den Rand (0.463.12)
+
+- Der Patch vom 14.11. (`~/freecad_cam/wip/strategien/rand_stand/rand_fix.diff`) ist drin: `materialstand._eingezogen` zählt den Rand des Rasters nicht mehr als „außerhalb“. Bei einem Körper, der seinen Kasten füllt (Klotz, gerade Seiten eines Gussteils), fehlte rundum eine Knotenreihe; das 3D-Schruppen hielt das unberührte Rohteil deshalb für einen Materialstand. Ein rundes Rohteil bleibt um eine Zelle eingezogen.
+- Damals zurückgestellt, weil das Simultan-Beispiel 61,1 statt 56,8 s brauchte (Eintauchen am Rand). Mit P-2026-12-22-07: 56,83 statt 56,82 s.
+- Block mit Kuppel allein (3D-Schruppen, mit Rampenanlauf): Zwischenlagen 1 / 2 / 3 mm 31,7 / 23,9 / 15,0 s statt 31,0 / 23,4 / 15,0 s – bis 2,5 % mehr, weil der halbe Millimeter am Rand jetzt mitzählt.
+- Referenz `simultan_folge.json` ohne Kern neu geschrieben: dieselbe Folge (3 mm, x, frei), 56,828 statt 56,818 s, 5001 statt 4999 Punkte, 5072 statt 5064 Sätze.
+- Geprüft im Wochen-Build, alle grün: 42 Prüfdateien (alle zu Materialstand, Räumen, 3D-Schruppen, Simultan, Fertigteil, Rest, Nut, Bohrung, Kontur), test_simultan_folge mit und ohne Kern; szenario_materialstand, szenario_fertigteil, szenario_schritte_cring_alles, szenario_schlichten3d. Nicht geprüft: 26.3, Windows.
+
 ## P-2026-12-22-07 3D-Schruppen über dem Teil: hinab neben dem Rohteil statt hinein (0.463.11)
 
 - Voraussetzung für B-036 („erst das Einfahren am vollen Rohteil angleichen“). Ursache am Block mit flacher Kuppel (20 × 16, Rohteil 3 mm darüber, Zwischenlagen 3) nachgestellt: Die Lage über dem ganzen Teil hat Zeilen bis 0,8 R, ihr erster Ring liegt nah am Rohteil, und das Einfahren (Gerade und Viertelkreis) darf bis zur `schwelle` über Material beginnen – der Fräser tauchte 1,4 mm überdeckt 2,4 mm tief senkrecht ein. Das gilt für jedes volle Rohteil, auch für den Kasten des Jobs.

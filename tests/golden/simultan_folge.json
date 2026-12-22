@@ -2,10 +2,10 @@
   "zwischenlagen_mm": 3.0,
   "richtung": "x",
   "anstellung": "frei",
-  "sekunden": 56.81782760836523,
-  "punkte": 4999,
-  "nc_sha256": "515794aaf10eaef90fcb6a6a741eed66a311e1bacf062ea38767a53e10bc0235",
-  "nc_saetze": 5064,
-  "laufzeit_s": 96.03675655900224,
-  "spitzenspeicher_python_mb": 77.92618083953857
+  "sekunden": 56.82837756146704,
+  "punkte": 5001,
+  "nc_sha256": "2a5910b477b914f171e4453324703f31e381a9121315c8c5b45ed9a5a57d7634",
+  "nc_saetze": 5072,
+  "laufzeit_s": 122.41629002000263,
+  "spitzenspeicher_python_mb": 75.5973253250122
 }

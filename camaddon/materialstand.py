@@ -541,10 +541,16 @@ def _ist_quader(rohteil):
 
 def _eingezogen(h):
     """`h` (Höhen je Knoten, −inf außerhalb) um einen Knoten eingezogen: Wo ein Nachbar (auch
-    schräg, auch über den Rand des Rasters hinaus) außerhalb liegt, ist auch der Knoten außerhalb.
+    schräg) außerhalb liegt, ist auch der Knoten außerhalb. Der Rand des Rasters selbst zählt
+    nicht als außerhalb: Das Raster ist der Kasten des Rohteils, und wo der Körper seinen Kasten
+    füllt (ein Klotz als Körper, die geraden Seiten eines Gussteils), steht dort Material. Bis
+    0.463.10 fehlte so rundum eine Knotenreihe (B-036): Das 3D-Schruppen hielt das unberührte
+    Rohteil für einen Materialstand (Simultan-Beispiel: 73 von 1353 Knoten ohne Wert), und der
+    Rampenanlauf sah am Rand kein Material (0,02 mm³ im Freivorschub). Ein rundes Rohteil berührt
+    den Kasten nur in vier Punkten – dort hat der Knoten daneben keinen Wert, es bleibt eingezogen.
     """
     drin = np.isfinite(h)
-    rand = np.pad(drin, 1, constant_values=False)
+    rand = np.pad(drin, 1, constant_values=True)
     bleibt = drin.copy()
     nx, ny = drin.shape
     for di in (-1, 0, 1):

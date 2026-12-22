@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.463.11 auf `main`. Was die letzten Versionen brachten, steht im Verlauf (neueste oben); seit 0.457.0 rechnet das Räumen mit dem Adaptiv-Kern im Rust-Rechenkern, FreeCADs Kern bleibt Rückfall.
+- **Version:** 0.463.12 auf `main`. Was die letzten Versionen brachten, steht im Verlauf (neueste oben); seit 0.457.0 rechnet das Räumen mit dem Adaptiv-Kern im Rust-Rechenkern, FreeCADs Kern bleibt Rückfall.
 - **Voller Lauf am 12.12. auf f4fcf40b** (Wochen-Build 27.1 dev vom 09.12.): 168 Prüfdateien grün, dazu
   `test_simultan_gesamt` und `test_simultan_folge` ohne Kern grün. Szenarien der Oberfläche liefen nur einzeln zu den
   geänderten Fenstern; die stabile Version 26.3 und Windows sind nicht gelaufen.
@@ -164,9 +164,6 @@ Ein Satz je Wunsch. Ohne eigene Spezifikation steht der Patch im Verlauf.
 
 Nächste freie Nummer: B-039.
 
-- **B-036 Ein Körper als Rohteil: Dem Materialstand fehlt rundum eine Knotenreihe**
-  (`materialstand._eingezogen`). Erst das Einfahren am vollen Rohteil angleichen, dann der fertige Patch
-  `~/freecad_cam/wip/strategien/rand_stand/rand_fix.diff` (Verlauf P-2026-11-14-04).
 - **Zu B-031:** Das Ein- und Ausfahren der Kontur darf weiter `WAND_SPIEL` 0,05 mm näher an eine Wand
   (`kontur_bahn._lauf`); Prüfdateien unter `~/freecad_cam/wip/pruefung_1113/kontur/`.
 

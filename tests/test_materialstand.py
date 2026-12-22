@@ -26,6 +26,7 @@ ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ADDON)
 
 import FreeCAD
+import numpy as np
 import Part
 import Path
 import Path.Main.Job as PathJob
@@ -34,6 +35,7 @@ from Path.Tool.camassets import user_asset_store
 
 from camaddon import bahn as bn
 from camaddon import gui_materialstand as gms
+from camaddon import hoehenfeld as hf
 from camaddon import job_schnittwerte as js
 from camaddon import kontur as ko
 from camaddon import materialstand as mst
@@ -43,6 +45,7 @@ from camaddon import raeumen as ra
 from camaddon import schruppen3d as r3op
 from camaddon import sprache
 from camaddon import uebergabe_werkzeuge as ue
+from camaddon import vierachs_flaechen as vf
 from camaddon import vierachs_schlichten as vs
 from camaddon import werkzeuge as wz
 
@@ -281,6 +284,21 @@ if stand2 is not None:
            f"Körper: über der Nut {oben_nut}, am Zapfen {oben_zapfen}")  # fmt: skip
     pruefe(not math.isfinite(stand2.quader.h[0, 0]) or stand2.quader.h[0, 0] <= -10.0 + 1e-6,
            f"Ecke {stand2.quader.h[0, 0]}")  # fmt: skip
+    # Der Körper füllt seinen Kasten: Auch die Knoten am Rand des Rasters sind Material (B-036 –
+    # bis 0.463.10 fehlte rundum eine Reihe, 816 Knoten; das 3D-Schruppen hielt so das unberührte
+    # Rohteil für einen Materialstand, der Rampenanlauf sah am Rand kein Material).
+    pruefe(bool(np.isfinite(stand2.quader.h).all()),
+           f"Körper als Rohteil: {int((~np.isfinite(stand2.quader.h)).sum())} Knoten ohne Material")  # fmt: skip
+    # Ein rundes Rohteil bleibt um eine Zelle eingezogen (sonst räumte das Räumen am Mantel einen
+    # Saum durch die Luft): Kein Knoten am Rand des Rasters hat Material.
+    rund_h = hf.hoehen(
+        vf.vernetze(Part.makeCylinder(30, 20, V(0, 0, -20)), hf.VORSCHAU_TOLERANZ).netz,
+        np.arange(-30.0, 30.01, mst.SCHRITT), np.arange(-30.0, 30.01, mst.SCHRITT),
+    )  # fmt: skip
+    rund = np.isfinite(mst._eingezogen(rund_h))
+    pruefe(not (rund[0].any() or rund[-1].any() or rund[:, 0].any() or rund[:, -1].any())
+           and 0.93 < rund.sum() / np.isfinite(rund_h).sum() < 0.97,
+           f"rundes Rohteil: {int(rund.sum())} von {int(np.isfinite(rund_h).sum())} Knoten")  # fmt: skip
     # Das Räumen des Bodens mit 4 mm je Lage: über dem Boden steht nur noch der Rand um den
     # Zapfen (Ø 32 statt 30) – je Lage ein, zwei Ringe statt des ganzen Bodens.
     guss_mit = raeumen_bahn(job2, 4.0, stand2)
