@@ -155,41 +155,51 @@ def lage_text(art, drehung):
     return tr("sm.lage.x") if drehung in (90, 270) else tr("sm.lage.y")
 
 
+# Je Maß die Beschriftung und der Tooltip – als Funktion, damit nur der eine gefragte Text gesucht
+# wird: Das Fenster der Bearbeitung fragt beim Öffnen für jeden Katalogeintrag die fehlenden Maße
+# (spannmittel.aus_katalog), das waren 70 000 Aufrufe von tr() statt 5 400.
+_FELD_TEXT = {
+    "backenbreite": lambda: tr("sm.feld.backenbreite"),
+    "backenhoehe": lambda: tr("sm.feld.backenhoehe"),
+    "spannweite_min": lambda: tr("sm.feld.spannweite_min"),
+    "spannweite_max": lambda: tr("sm.feld.spannweite_max"),
+    "laenge": lambda: tr("sm.feld.laenge"),
+    "breite": lambda: tr("sm.feld.breite"),
+    "hoehe": lambda: tr("sm.feld.hoehe"),
+    "spanntiefe": lambda: tr("sm.feld.spanntiefe"),
+    "durchmesser": lambda: tr("sm.feld.durchmesser"),
+    "anzahl": lambda: tr("sm.feld.anzahl"),
+    "dicke": lambda: tr("sm.feld.dicke"),
+    "hoehe_max": lambda: tr("sm.feld.hoehe_max"),
+    "auflage": lambda: tr("sm.feld.auflage"),
+}
+
+_FELD_HILFE = {
+    "backenbreite": lambda: tr("sm.feld.backenbreite.tooltip"),
+    "backenhoehe": lambda: tr("sm.feld.backenhoehe.tooltip"),
+    "spannweite_min": lambda: tr("sm.feld.spannweite_min.tooltip"),
+    "spannweite_max": lambda: tr("sm.feld.spannweite_max.tooltip"),
+    "laenge": lambda: tr("sm.feld.laenge.tooltip"),
+    "breite": lambda: tr("sm.feld.breite.tooltip"),
+    "hoehe": lambda: tr("sm.feld.hoehe.tooltip"),
+    "spanntiefe": lambda: tr("sm.feld.spanntiefe.tooltip"),
+    "durchmesser": lambda: tr("sm.feld.durchmesser.tooltip"),
+    "dicke": lambda: tr("sm.feld.dicke.tooltip"),
+    "hoehe_max": lambda: tr("sm.feld.hoehe_max.tooltip"),
+    "auflage": lambda: tr("sm.feld.auflage.tooltip"),
+}
+
+
 def feld_text(feld):
     """Die Beschriftung eines Maßes (FELDER)."""
-    return {
-        "backenbreite": tr("sm.feld.backenbreite"),
-        "backenhoehe": tr("sm.feld.backenhoehe"),
-        "spannweite_min": tr("sm.feld.spannweite_min"),
-        "spannweite_max": tr("sm.feld.spannweite_max"),
-        "laenge": tr("sm.feld.laenge"),
-        "breite": tr("sm.feld.breite"),
-        "hoehe": tr("sm.feld.hoehe"),
-        "spanntiefe": tr("sm.feld.spanntiefe"),
-        "durchmesser": tr("sm.feld.durchmesser"),
-        "anzahl": tr("sm.feld.anzahl"),
-        "dicke": tr("sm.feld.dicke"),
-        "hoehe_max": tr("sm.feld.hoehe_max"),
-        "auflage": tr("sm.feld.auflage"),
-    }.get(feld, feld)
+    text = _FELD_TEXT.get(feld)
+    return text() if text else feld
 
 
 def feld_hilfe(feld):
     """Der Tooltip eines Maßes (FELDER)."""
-    return {
-        "backenbreite": tr("sm.feld.backenbreite.tooltip"),
-        "backenhoehe": tr("sm.feld.backenhoehe.tooltip"),
-        "spannweite_min": tr("sm.feld.spannweite_min.tooltip"),
-        "spannweite_max": tr("sm.feld.spannweite_max.tooltip"),
-        "laenge": tr("sm.feld.laenge.tooltip"),
-        "breite": tr("sm.feld.breite.tooltip"),
-        "hoehe": tr("sm.feld.hoehe.tooltip"),
-        "spanntiefe": tr("sm.feld.spanntiefe.tooltip"),
-        "durchmesser": tr("sm.feld.durchmesser.tooltip"),
-        "dicke": tr("sm.feld.dicke.tooltip"),
-        "hoehe_max": tr("sm.feld.hoehe_max.tooltip"),
-        "auflage": tr("sm.feld.auflage.tooltip"),
-    }.get(feld, "")
+    text = _FELD_HILFE.get(feld)
+    return text() if text else ""
 
 
 def _zahl(wert, standard=0.0):

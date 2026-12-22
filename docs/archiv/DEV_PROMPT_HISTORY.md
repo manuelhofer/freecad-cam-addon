@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-22-02 Spannmittel-Vorschläge aus dem Katalog: 28 statt 113 ms (0.463.7)
+
+- Gefunden mit cProfile um „Bearbeitung“ öffnen (szenario_tauchfraesen): 78 587 Aufrufe von `tr()`, davon 70 564 aus `spannmittel.feld_text` – es baute bei jedem Aufruf ein dict mit allen 13 Beschriftungen und nahm eine. `aus_katalog` fragt für jeden der 1 798 Katalogeinträge die fehlenden Maße ab, `aus_dem_katalog` läuft beim Öffnen und bei jedem neuen Rohteil.
+- `feld_text`/`feld_hilfe` schlagen jetzt in `_FELD_TEXT`/`_FELD_HILFE` (je Maß eine Funktion mit dem wörtlichen `tr("…")`, damit test_sprache die Schlüssel weiter findet) nach und suchen nur den einen Text.
+- Gemessen (Wochen-Build, Rohteil 100 × 80 × 40): `aus_dem_katalog` 113 → 28 ms je Aufruf, Vorschläge samt Quellentext gleich; `tr()` beim Öffnen 78 587 → 13 451 Aufrufe.
+- Geprüft im Wochen-Build: test_spannmittel, test_sprache, szenario_tauchfraesen – grün. Nicht geprüft: 26.3, englische Oberfläche.
+
 ## P-2026-12-22-01 Start von FreeCAD: CAMs Werkzeugformen nachsehen statt importieren (0.463.6)
 
 - In den Pausen jedes Szenarios stand der Start des Addons (Import von `gui_bearbeitung`) 1,2 s, davon 2–3 Proben in `uebergabe_werkzeuge._cam_hat_form`: Beim Import des Moduls fragte es mit `import Path.Tool.shape.models.lollipop`, ob CAM den Lollipop kennt – das zog CAMs ganzes Werkzeugpaket, bei jedem Start von FreeCAD, auch ohne CAM.
