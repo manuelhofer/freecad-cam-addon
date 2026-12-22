@@ -183,6 +183,10 @@ class _Lage3D(rb._Lage):
             return True
         return super()._schneidet(x, y, streng)
 
+    def _luft_unter(self, p):
+        oben = _hoechstes(self.feld, self.hoehe, self.stempel, p[0], p[1])
+        return oben <= self.lage + MATERIAL and self._nichts_unter(p)
+
     def _hinab(self, start, hoch):
         knapp = min(hoch, self.lage + self.w.sicherheit)
         oben = _hoechstes(self.feld, self.hoehe, self.stempel, start[0], start[1])
@@ -971,6 +975,7 @@ def _schruppen(
         ablauf.stempel = stempel
         if ((vom_material or haupt_stand) and not ist_zwischen) or ueber_allem:
             ablauf.stand_hoehe = hoehe
+        ablauf.hinab_daneben = ueber_allem
         if ist_zwischen:
             # Einfahren wie in der Hauptlage: unter der Stirn höchstens so viel Material wie im
             # Streifen ae der Hauptlage – nicht die breiteren Ringe der Zwischenlage.

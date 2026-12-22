@@ -258,6 +258,36 @@ pruefe(
     f"Kuppel + 5: über der Spitze steht bis {float(qk.h[spitze].max()):.2f} (Spitze 20)",
 )
 
+# Ein kleiner Block mit flacher Kuppel, das Rohteil 3 mm darüber: Die Lage über dem ganzen Teil hat
+# breite Zeilen (0,8 R), das Einfahren endet nah am Rohteil. Es geht daneben hinab, dann seitlich
+# hinein (Regel 1) – bis 0.463.10 tauchte der Fräser dort 1,4 mm überdeckt 2,4 mm tief ein (B-036).
+klein = (
+    Part.makeBox(20, 16, 6)
+    .fuse(Part.makeSphere(40, V(10, 8, -25)).common(Part.makeBox(20, 16, 20, V(0, 0, 6))))
+    .removeSplitter()
+)
+kappe_k = [f"Face{i + 1}" for i, f in enumerate(klein.Faces) if isinstance(f.Surface, Part.Sphere)]
+for zwischen_k in (2.0, 3.0):
+    bahn_k = r3.planen(
+        klein, kappe_k, werte(18.0, rohteil=(0.0, 20.0, 0.0, 16.0)), zwischen_k, von_unten=True
+    )
+    erster = next(p for p in bahn_k.punkte if not p.eilgang)  # hinab auf die oberste Lage
+    neben = math.hypot(
+        max(0.0 - erster.x, erster.x - 20.0, 0.0), max(0.0 - erster.y, erster.y - 16.0, 0.0)
+    )
+    pruefe(
+        neben >= form.radius,
+        f"Block mit Kuppel, Lagen {zwischen_k:g}: hinab bei ({erster.x:.2f}; {erster.y:.2f}), "
+        f"nur {neben:.2f} mm neben dem Rohteil",
+    )
+    k_k = gemessen(klein, bahn_k, 18.0, rohteil=(0, 20, 0, 16))
+    print(ascii(f"Block mit Kuppel, Lagen {zwischen_k:g}: {bahn_k.zeit:.2f} min, hinab "
+                f"{neben:.2f} mm neben dem Rohteil – {ps.zeile(k_k)}"))  # fmt: skip
+    pruefe(
+        k_k.eilgang_abtrag <= 1e-9 and k_k.einschnitt > -ps.EINSCHNITT_ZULAESSIG,
+        f"Block mit Kuppel, Lagen {zwischen_k:g}: {ps.zeile(k_k)}",
+    )
+
 # --- (e) Zwischenlagen von unten (Frage 4, VON_UNTEN) ---------------------------------------------
 # Je Zwischenlage ein Streifen an der Wand mit voller Tiefe, eine Lage erst, wo die Stufe sonst
 # breiter als STUFE würde: kürzer als von oben, die Treppe auf der Kuppel in derselben Grenze,

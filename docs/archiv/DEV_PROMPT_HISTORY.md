@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-22-07 3D-Schruppen über dem Teil: hinab neben dem Rohteil statt hinein (0.463.11)
+
+- Voraussetzung für B-036 („erst das Einfahren am vollen Rohteil angleichen“). Ursache am Block mit flacher Kuppel (20 × 16, Rohteil 3 mm darüber, Zwischenlagen 3) nachgestellt: Die Lage über dem ganzen Teil hat Zeilen bis 0,8 R, ihr erster Ring liegt nah am Rohteil, und das Einfahren (Gerade und Viertelkreis) darf bis zur `schwelle` über Material beginnen – der Fräser tauchte 1,4 mm überdeckt 2,4 mm tief senkrecht ein. Das gilt für jedes volle Rohteil, auch für den Kasten des Jobs.
+- `raeumen_bahn._Lage._daneben_hinab`: Beginnt das Einfahren über Material, geht es am nächsten Punkt daneben hinab (bis 2 R weit, Weg geprüft wie jedes Einfahren, dazu `LUFT_DANEBEN` 0,5 mm, damit der Eilgang bis unten darf) und gerade zum Anfang des Bogens – Regel 1 zum Einfahren. Nur an, wo die Lage über dem ganzen Teil liegt (`hinab_daneben`, gesetzt in `schruppen3d_bahn._schruppen`).
+- **Versucht und zurückgenommen:** überall. In der Tasche einer Insel nur ein längerer Weg (test_raeumen), an der Kuppel mit geräumter Tasche daneben führte er durch eine Ecke des Materials (Eingriff bis 3,6 statt 2,0 ae, test_schruppen3d).
+- Gemessen: Block mit Kuppel, Lagen 3: hinab 7,38 statt 4,61 mm neben dem Rohteil (Fräser R 6), 0 statt 1 Eintauchen, 0,26 statt 0,27 min; Schale mit 5 mm darüber 2,67 statt 2,68 min. Alle anderen Zeiten in test_schruppen3d gleich, goldene Bahnen unverändert.
+- Neue Prüfung in test_schruppen3d (Block mit Kuppel, Lagen 2 und 3) – am alten Stand rot.
+- Geprüft im Wochen-Build: test_schruppen3d, test_schruppen3d_anlauf, test_raeumen, test_pruefstand, test_testteil, test_goldene_bahnen – grün. Nicht geprüft: 26.3.
+
 ## P-2026-12-22-06 szenario_raeumen: geschütztes Leerzeichen zwischen Zahl und Einheit
 
 - Seit P-2026-12-19-32 steht „3 min“ mit geschütztem Leerzeichen; das Szenario verglich mit einem normalen und war seither rot (auch auf fd6f5b8d nachgeprüft). Jetzt vergleicht es den Text mit normalen Leerzeichen. Nur die Prüfung, kein Code des Addons.

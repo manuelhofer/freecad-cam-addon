@@ -119,6 +119,10 @@ MINDESTFLAECHE = 2.0  # mm²
 # Klotz, die Nut zuerst: 25 Ringe über der Nut, je zweimal einfahren, eine Minute mehr).
 LUECKE = 2.0
 LUECKE_MIN = 20.0  # mm
+# So weit neben dem Material (mm) geht es hinab, wenn das Einfahren sonst über ihm begänne
+# (_daneben_hinab): eine Zelle des Materialstands – näher daran lässt freiwege._rand den Eilgang
+# nur bis über das Rohteil hinab, und der Rest ginge im Eintauchvorschub durch die Luft.
+LUFT_DANEBEN = 0.5
 
 
 class _KeinMorph(Exception):
@@ -1236,6 +1240,11 @@ class _Lage:
         self.eintauch_ort = None
 
     runde_durch_luft = False  # 3D-Schruppen: _runde_durch_die_luft
+    # Begänne das Einfahren über Material, daneben hinab (_daneben_hinab). Nur in der Lage des
+    # 3D-Schruppens über dem ganzen Teil: Dort steht ein Klotz im Freien. Überall gemessen
+    # (2026-12-22) war es schlechter – in einer Tasche nur ein längerer Weg, und neben einer
+    # geräumten Tasche führte er durch eine Ecke des Materials (Eingriff bis 3,6 statt 2,0 ae).
+    hinab_daneben = False
 
     def hinab_im_freien(self, p):
         """Senkrecht hinab an `p`, wo unter der Stirn nichts mehr steht (ein Vorbohrloch): der
@@ -1635,6 +1644,11 @@ class _Lage:
             unten_hin = (
                 self.eckenboegen and (ein is not None or seitlich is not None)
             ) and self._rueckweg_aussen(start)
+            bogen_ab = None  # hier beginnt das Einfahren, wenn es daneben hinabgeht
+            if self.hinab_daneben and not unten_hin and (ein is not None or seitlich is not None):
+                daneben = self._daneben_hinab(start)
+                if daneben is not None:
+                    bogen_ab, start = start, daneben
             hoch = self.knapp if self.unten else w.sicher
             if not unten_hin:
                 if self.unten and self.ort is not None:
@@ -1646,6 +1660,7 @@ class _Lage:
                     knapp = self._hinab(start, hoch)
                     punkte.append(bn.Punkt(True, start[0], start[1], knapp))
                     punkte.append(bn.Punkt(False, start[0], start[1], self.lage, True))
+                    laenge += self._zum_bogen(bogen_ab)
                 laenge += kb._anfahrt_punkte(punkte, ein, self.lage, hinein=True)
                 self.st.einfahrten += 1
             elif seitlich is not None:
@@ -1655,6 +1670,7 @@ class _Lage:
                     knapp = self._hinab(start, hoch)
                     punkte.append(bn.Punkt(True, start[0], start[1], knapp))
                     punkte.append(bn.Punkt(False, start[0], start[1], self.lage, True))
+                    laenge += self._zum_bogen(bogen_ab)
                 punkt = bn.Punkt(False, p0[0], p0[1], self.lage)
                 laenge += bn.weg(punkte[-1], punkt)
                 punkte.append(punkt)
@@ -2050,6 +2066,56 @@ class _Lage:
         anzahl = max(2, int(math.ceil(abs(bis - von) * radius / self.schritt)) + 1)
         t = np.linspace(von, bis, anzahl)
         self.feld.merke(mitte[0] + radius * np.cos(t), mitte[1] + radius * np.sin(t))
+
+    def _zum_bogen(self, ort):
+        """Nach dem Hinab daneben (_daneben_hinab): gerade zum Anfang des Einfahrens `ort`; gibt
+        die Länge zurück (0 ohne `ort`)."""
+        if ort is None:
+            return 0.0
+        punkte = self.st.punkte
+        punkt = bn.Punkt(False, float(ort[0]), float(ort[1]), self.lage)
+        weg = bn.weg(punkte[-1], punkt)
+        punkte.append(punkt)
+        return weg
+
+    def _luft_unter(self, p):
+        """Steht unter der Stirn an `p` auf dieser Lage gar nichts – nicht nur nichts, was diese
+        Lage noch nehmen will (_Lage3D sieht auch die Höhen)?"""
+        return self._nichts_unter(p)
+
+    def _daneben_hinab(self, start):
+        """Beginnt das Einfahren über Material – es darf bis zur `schwelle` unter die Stirn ragen –,
+        der nächste Punkt daneben, unter dem nichts steht, bis 2 R weit und mit freiem Weg zu
+        `start`; None, wenn schon `start` in der Luft liegt oder es keinen gibt. Regel 1 zum
+        Einfahren: senkrecht in der Luft hinab, dann seitlich hinein. Bei breiten Zeilen (die Lage
+        über dem Teil: bis 0,8 R) endet der Bogen so nah am Rohteil, dass er über ihm beginnt – am
+        vollen Rohteil tauchte der Fräser dort 1,4 mm überdeckt 2,4 mm tief senkrecht ein (B-036).
+        """
+        if self._luft_unter(start):
+            return None
+        weiten = np.arange(self.schritt, 2.0 * self.r + self.schritt, self.schritt)
+        winkel = np.linspace(0.0, 2 * math.pi, 16, endpoint=False)
+        qx = start[0] + weiten[:, None] * np.cos(winkel)[None, :]
+        qy = start[1] + weiten[:, None] * np.sin(winkel)[None, :]
+        leer = self.feld.im_raster(qx.ravel(), qy.ravel())
+        leer[leer] = self.feld.ungeschnitten(qx.ravel()[leer], qy.ravel()[leer]) <= 0.0
+        for k in np.flatnonzero(leer).tolist():  # die nächsten zuerst
+            q = (float(qx.ravel()[k]), float(qy.ravel()[k]))
+            if not self._luft_unter(q):
+                continue
+            weite = float(weiten[k // len(winkel)])
+            weiter = (weite + LUFT_DANEBEN + self.schritt) / weite
+            aussen = (
+                start[0] + (q[0] - start[0]) * weiter,
+                start[1] + (q[1] - start[1]) * weiter,
+            )
+            anzahl = max(2, int(math.ceil(weite * weiter / self.schritt)) + 1)
+            for ort in (aussen, q):  # ein Stück weiter draußen, wo auch dort Luft ist
+                wx = np.linspace(ort[0], start[0], anzahl)
+                wy = np.linspace(ort[1], start[1], anzahl)
+                if self.frei(wx, wy) and self._luft_unter(ort):
+                    return ort
+        return None
 
     def _von_aussen(self, p0):
         """Ein Punkt neben `p0` (ein bis zwei Fräserradien weit), unter dessen Stirn nichts
