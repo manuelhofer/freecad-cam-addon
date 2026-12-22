@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-22-01 Start von FreeCAD: CAMs Werkzeugformen nachsehen statt importieren (0.463.6)
+
+- In den Pausen jedes Szenarios stand der Start des Addons (Import von `gui_bearbeitung`) 1,2 s, davon 2–3 Proben in `uebergabe_werkzeuge._cam_hat_form`: Beim Import des Moduls fragte es mit `import Path.Tool.shape.models.lollipop`, ob CAM den Lollipop kennt – das zog CAMs ganzes Werkzeugpaket, bei jedem Start von FreeCAD, auch ohne CAM.
+- Jetzt sucht `_cam_hat_form` die Datei `Tool/shape/models/<form>.py` im Paket `Path` (`importlib.util.find_spec`, importiert nichts).
+- Gegenprobe in Wochen-Build 16.12. und 26.3 RC2: für lollipop, endmill, ballend und eine erfundene Form dieselbe Antwort wie der Import (Wochen-Build: Lollipop ja, 26.3: nein); danach ist `Path.Tool` nicht geladen. Import von `uebergabe_werkzeuge` 0,2 → 0,04 s (warm; kalt sparte der Import bis 1,7 s); Startpause in szenario_beta_tasche 1,23 → 1,16 s, szenario_kollision 1,23 → 1,06 s.
+- Geprüft im Wochen-Build: test_uebergabe_werkzeuge, test_cam_formen, szenario_beta_tasche, szenario_kollision – grün. Nicht geprüft: Windows, FreeCAD aus einem Paket ohne `.py`-Dateien (nur `.pyc`) – dort käme der Lollipop als Kugelfräser an wie in 26.3.
+
 ## P-2026-12-21-07 szenario_schritte_testteil wartet auf die Abfahrt statt fest 1,5 s
 
 - Unter Last (tracemalloc im Hauptprozess) endete das Szenario mit `AttributeError: 'NoneType' object has no attribute 'dauer'`: Die Abfahrt rechnet im Takt und stand nach den festen 1,5 s noch nicht da. Jetzt `h.warte_auf(... abfahrt is not None, 120 s)` mit eigener Meldung.

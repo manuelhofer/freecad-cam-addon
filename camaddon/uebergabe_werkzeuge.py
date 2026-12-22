@@ -28,8 +28,9 @@ Läuft ohne Oberfläche.
 """
 
 import functools
-import importlib
+import importlib.util
 import json
+import os
 from dataclasses import dataclass, field, replace
 
 from . import werkzeuge as wz
@@ -82,12 +83,19 @@ FORMEN.update({art: FORMEN[ziel] for art, ziel in NAEHERUNGEN.items()})
 
 
 def _cam_hat_form(modul):
-    """Kennt CAM in dieser FreeCAD-Version die Form (Path.Tool.shape.models.<modul>)?"""
+    """Kennt CAM in dieser FreeCAD-Version die Form (Path.Tool.shape.models.<modul>)?
+
+    Nachgesehen wird die Datei, nicht importiert: Der Import zog beim Start von FreeCAD das ganze
+    Werkzeugpaket von CAM (0,2 s warm, 1,7 s kalt), auch wenn CAM gar nicht benutzt wird.
+    """
     try:
-        importlib.import_module(f"Path.Tool.shape.models.{modul}")
-    except Exception:  # noqa: BLE001 – ohne FreeCAD oder ohne diese Form
+        spec = importlib.util.find_spec("Path")
+    except Exception:  # noqa: BLE001 – ohne FreeCAD
         return False
-    return True
+    orte = (spec.submodule_search_locations or []) if spec is not None else []
+    return any(
+        os.path.isfile(os.path.join(ort, "Tool", "shape", "models", f"{modul}.py")) for ort in orte
+    )
 
 
 # Seit dem Wochen-Build 2026.11.11 hat CAM die Form „Lollipop“ – dort kommt der Lollipopfräser als
