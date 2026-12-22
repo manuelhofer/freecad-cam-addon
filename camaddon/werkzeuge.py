@@ -216,48 +216,54 @@ def datei_pfad():
     return os.path.join(FreeCAD.getUserAppDataDir(), "CamAddon", DATEINAME)
 
 
+_ART_TEXT = {
+    SCHAFTFRAESER: lambda: tr("wv.art.schaftfraeser"),
+    KUGELFRAESER: lambda: tr("wv.art.kugelfraeser"),
+    TORUSFRAESER: lambda: tr("wv.art.torusfraeser"),
+    KONIKFRAESER: lambda: tr("wv.art.konikfraeser"),
+    SCHWALBENSCHWANZFRAESER: lambda: tr("wv.art.schwalbenschwanzfraeser"),
+    LOLLIPOPFRAESER: lambda: tr("wv.art.lollipopfraeser"),
+    FASENFRAESER: lambda: tr("wv.art.fasenfraeser"),
+    ENTGRATER: lambda: tr("wv.art.entgrater"),
+    RADIENFRAESER: lambda: tr("wv.art.radienfraeser"),
+    PLANFRAESER: lambda: tr("wv.art.planfraeser"),
+    NUTENFRAESER: lambda: tr("wv.art.nutenfraeser"),
+    FORMFRAESER: lambda: tr("wv.art.formfraeser"),
+    GEWINDEFRAESER: lambda: tr("wv.art.gewindefraeser"),
+    BOHRER: lambda: tr("wv.art.bohrer"),
+    ZENTRIERBOHRER: lambda: tr("wv.art.zentrierbohrer"),
+    NC_ANBOHRER: lambda: tr("wv.art.nc_anbohrer"),
+    GEWINDEBOHRER_RECHTS: lambda: tr("wv.art.gewindebohrer_rechts"),
+    GEWINDEBOHRER_LINKS: lambda: tr("wv.art.gewindebohrer_links"),
+    KEGELSENKER: lambda: tr("wv.art.kegelsenker"),
+    FLACHSENKER: lambda: tr("wv.art.flachsenker"),
+    REIBAHLE: lambda: tr("wv.art.reibahle"),
+    BOHRSTANGE: lambda: tr("wv.art.bohrstange"),
+    AUSSPINDELWERKZEUG: lambda: tr("wv.art.ausspindelwerkzeug"),
+    DREHWERKZEUG: lambda: tr("wv.art.drehwerkzeug"),
+    EINSTECHWERKZEUG: lambda: tr("wv.art.einstechwerkzeug"),
+    STOSSWERKZEUG: lambda: tr("wv.art.stosswerkzeug"),
+    GEWINDEDREHWERKZEUG: lambda: tr("wv.art.gewindedrehwerkzeug"),
+    TASTER: lambda: tr("wv.art.taster"),
+}
+
+
 def art_text(art):
     """Anzeigename einer Werkzeugart."""
-    return {
-        SCHAFTFRAESER: tr("wv.art.schaftfraeser"),
-        KUGELFRAESER: tr("wv.art.kugelfraeser"),
-        TORUSFRAESER: tr("wv.art.torusfraeser"),
-        KONIKFRAESER: tr("wv.art.konikfraeser"),
-        SCHWALBENSCHWANZFRAESER: tr("wv.art.schwalbenschwanzfraeser"),
-        LOLLIPOPFRAESER: tr("wv.art.lollipopfraeser"),
-        FASENFRAESER: tr("wv.art.fasenfraeser"),
-        ENTGRATER: tr("wv.art.entgrater"),
-        RADIENFRAESER: tr("wv.art.radienfraeser"),
-        PLANFRAESER: tr("wv.art.planfraeser"),
-        NUTENFRAESER: tr("wv.art.nutenfraeser"),
-        FORMFRAESER: tr("wv.art.formfraeser"),
-        GEWINDEFRAESER: tr("wv.art.gewindefraeser"),
-        BOHRER: tr("wv.art.bohrer"),
-        ZENTRIERBOHRER: tr("wv.art.zentrierbohrer"),
-        NC_ANBOHRER: tr("wv.art.nc_anbohrer"),
-        GEWINDEBOHRER_RECHTS: tr("wv.art.gewindebohrer_rechts"),
-        GEWINDEBOHRER_LINKS: tr("wv.art.gewindebohrer_links"),
-        KEGELSENKER: tr("wv.art.kegelsenker"),
-        FLACHSENKER: tr("wv.art.flachsenker"),
-        REIBAHLE: tr("wv.art.reibahle"),
-        BOHRSTANGE: tr("wv.art.bohrstange"),
-        AUSSPINDELWERKZEUG: tr("wv.art.ausspindelwerkzeug"),
-        DREHWERKZEUG: tr("wv.art.drehwerkzeug"),
-        EINSTECHWERKZEUG: tr("wv.art.einstechwerkzeug"),
-        STOSSWERKZEUG: tr("wv.art.stosswerkzeug"),
-        GEWINDEDREHWERKZEUG: tr("wv.art.gewindedrehwerkzeug"),
-        TASTER: tr("wv.art.taster"),
-    }[art]
+    return _ART_TEXT[art]()
+
+
+_GRUPPEN_TEXT = {
+    GRUPPE_FRAESEN: lambda: tr("wv.gruppe.fraesen"),
+    GRUPPE_BOHREN: lambda: tr("wv.gruppe.bohren"),
+    GRUPPE_DREHEN: lambda: tr("wv.gruppe.drehen"),
+    GRUPPE_ANTASTEN: lambda: tr("wv.gruppe.antasten"),
+}
 
 
 def gruppen_text(gruppe):
     """Überschrift einer Gruppe in der Auswahl: „Fräsen“, „Bohren“ …"""
-    return {
-        GRUPPE_FRAESEN: tr("wv.gruppe.fraesen"),
-        GRUPPE_BOHREN: tr("wv.gruppe.bohren"),
-        GRUPPE_DREHEN: tr("wv.gruppe.drehen"),
-        GRUPPE_ANTASTEN: tr("wv.gruppe.antasten"),
-    }[gruppe]
+    return _GRUPPEN_TEXT[gruppe]()
 
 
 def feld_text(feld, art):
@@ -414,26 +420,29 @@ def schneidstoff_text(schneidstoff):
     }[schneidstoff]
 
 
+_EINSATZART_TEXT = {
+    VOLLNUT: lambda: tr("wv.einsatz.vollnut"),
+    SCHRUPPEN: lambda: tr("wv.einsatz.schruppen"),
+    DYNAMISCH: lambda: tr("wv.einsatz.dynamisch"),
+    SCHLICHTEN: lambda: tr("wv.einsatz.schlichten"),
+    BOHREN: lambda: tr("wv.einsatz.bohren"),
+    PLANEN: lambda: tr("wv.einsatz.planen"),
+    FASEN: lambda: tr("wv.einsatz.fasen"),
+    VERRUNDEN: lambda: tr("wv.einsatz.verrunden"),
+    GEWINDEFRAESEN: lambda: tr("wv.einsatz.gewindefraesen"),
+    ZENTRIEREN: lambda: tr("wv.einsatz.zentrieren"),
+    SENKEN: lambda: tr("wv.einsatz.senken"),
+    REIBEN: lambda: tr("wv.einsatz.reiben"),
+    GEWINDEBOHREN: lambda: tr("wv.einsatz.gewindebohren"),
+    AUSDREHEN: lambda: tr("wv.einsatz.ausdrehen"),
+    HOBELN: lambda: tr("wv.einsatz.hobeln"),
+    EIGEN: lambda: tr("wv.einsatz.eigen"),
+}
+
+
 def einsatzart_text(art):
     """Anzeigename einer Einsatzart."""
-    return {
-        VOLLNUT: tr("wv.einsatz.vollnut"),
-        SCHRUPPEN: tr("wv.einsatz.schruppen"),
-        DYNAMISCH: tr("wv.einsatz.dynamisch"),
-        SCHLICHTEN: tr("wv.einsatz.schlichten"),
-        BOHREN: tr("wv.einsatz.bohren"),
-        PLANEN: tr("wv.einsatz.planen"),
-        FASEN: tr("wv.einsatz.fasen"),
-        VERRUNDEN: tr("wv.einsatz.verrunden"),
-        GEWINDEFRAESEN: tr("wv.einsatz.gewindefraesen"),
-        ZENTRIEREN: tr("wv.einsatz.zentrieren"),
-        SENKEN: tr("wv.einsatz.senken"),
-        REIBEN: tr("wv.einsatz.reiben"),
-        GEWINDEBOHREN: tr("wv.einsatz.gewindebohren"),
-        AUSDREHEN: tr("wv.einsatz.ausdrehen"),
-        HOBELN: tr("wv.einsatz.hobeln"),
-        EIGEN: tr("wv.einsatz.eigen"),
-    }[art]
+    return _EINSATZART_TEXT[art]()
 
 
 @dataclass
@@ -1747,26 +1756,34 @@ class BeschaedigteDatei(Exception):
 KUEHLARTEN = ("keine", "aussen", "innen", "luft", "nebel")
 
 
+_KUEHLART_TEXT = {
+    "keine": lambda: tr("kuehlart.keine"),
+    "aussen": lambda: tr("kuehlart.aussen"),
+    "innen": lambda: tr("kuehlart.innen"),
+    "luft": lambda: tr("kuehlart.luft"),
+    "nebel": lambda: tr("kuehlart.nebel"),
+}
+
+
 def kuehlart_text(art):
     """Die Kühlart in Worten – „wie an der Bearbeitung“ ohne."""
-    return {
-        "keine": tr("kuehlart.keine"),
-        "aussen": tr("kuehlart.aussen"),
-        "innen": tr("kuehlart.innen"),
-        "luft": tr("kuehlart.luft"),
-        "nebel": tr("kuehlart.nebel"),
-    }.get(art, tr("kuehlart.wie_bearbeitung"))
+    text = _KUEHLART_TEXT.get(art)
+    return text() if text else tr("kuehlart.wie_bearbeitung")
+
+
+_KUEHLART_KURZ = {
+    "keine": lambda: tr("kuehlart.kurz.keine"),
+    "aussen": lambda: tr("kuehlart.kurz.aussen"),
+    "innen": lambda: tr("kuehlart.kurz.innen"),
+    "luft": lambda: tr("kuehlart.kurz.luft"),
+    "nebel": lambda: tr("kuehlart.kurz.nebel"),
+}
 
 
 def kuehlart_kurz(art):
     """Die Kühlart in einem Wort, für schmale Felder (Spalte „Kühlung“ der Magazine)."""
-    return {
-        "keine": tr("kuehlart.kurz.keine"),
-        "aussen": tr("kuehlart.kurz.aussen"),
-        "innen": tr("kuehlart.kurz.innen"),
-        "luft": tr("kuehlart.kurz.luft"),
-        "nebel": tr("kuehlart.kurz.nebel"),
-    }.get(art, tr("kuehlart.kurz.wie_bearbeitung"))
+    text = _KUEHLART_KURZ.get(art)
+    return text() if text else tr("kuehlart.kurz.wie_bearbeitung")
 
 
 def kuehlart_vorschlag(werkzeug):

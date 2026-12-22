@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-22-04 Namen aus Tabellen: nur den einen Text suchen – art_text 24,7 → 1,8 µs (0.463.9)
+
+- Wie `spannmittel.feld_text` (P-2026-12-22-02) bauten weitere Namensfunktionen bei jedem Aufruf ein dict mit allen Übersetzungen und nahmen eine: im Halter-Katalog (18 858 Zeilen) `halter_katalog.typ_text` 7 × `tr()` je Zeile, `werkzeuge.art_text` 28 × je Aufruf.
+- Umgebaut (mechanisch, Helfer `~/freecad_cam/wip/pi_sitzung/tabellen/umbau.py`): `werkzeuge.art_text`, `gruppen_text`, `einsatzart_text`, `kuehlart_text`, `kuehlart_kurz`; `halter_katalog.typ_text`; `werkstoffe.gruppe_text`, `zustand_text`, `iso_text`, `klasse_text`; `spannmittel.art_text`. Je eine Tabelle auf Modulebene mit einer Funktion je Eintrag (der wörtliche `tr("…")` bleibt, test_sprache findet ihn); unbekannte Werte wie vorher (KeyError bzw. der Rückfallwert).
+- Gegenprobe: alle 294 Werte (jeder Schlüssel, dazu „gibtsnicht“, None, "", in Deutsch und Englisch) alt = neu. Gemessen: `art_text` 24,7 → 1,8 µs, `gruppe_text` 17,8 → 0,8 µs; im Halter-Katalog `_katalog_zeile` zusammen 1,5 → 0,9 s (unter cProfile).
+- Geprüft im Wochen-Build: test_sprache, test_werkzeuge, test_werkstoffe, test_halter, test_spannmittel, szenario_spannmittel – grün. Nicht geprüft: 26.3. Weitere Funktionen dieser Form (`werkzeuge.feld_text`, `halter.vorlage_text`, `maschine.wert_text`, `gui_werkzeuge._tooltip` u. a.) nicht umgebaut – in den Messungen nicht aufgefallen.
+
 ## P-2026-12-22-03 tr(): die Gruppe der Einstellungen einmal holen – 2,7 statt 1,0 µs je Text (0.463.8)
 
 - Gefunden mit cProfile um `KatalogDialog.fuellen` (Halter aus dem Katalog, szenario_spannmittel): 172 069 Aufrufe von `tr()`, davon 0,33 s allein `FreeCAD.ParamGet` – jedes `tr()` fragt die gewählte Sprache und holte dafür jedes Mal die Gruppe neu.

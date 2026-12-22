@@ -161,72 +161,87 @@ def neue_kennung(werkstoffe):
 # --- Anzeige -----------------------------------------------------------------
 
 
+_GRUPPE_TEXT = {
+    "baustahl": lambda: tr("werkstoff.gruppe.baustahl"),
+    "automatenstahl": lambda: tr("werkstoff.gruppe.automatenstahl"),
+    "einsatzstahl": lambda: tr("werkstoff.gruppe.einsatzstahl"),
+    "verguetungsstahl": lambda: tr("werkstoff.gruppe.verguetungsstahl"),
+    "waelzlagerstahl": lambda: tr("werkstoff.gruppe.waelzlagerstahl"),
+    "formenstahl": lambda: tr("werkstoff.gruppe.formenstahl"),
+    "kaltarbeitsstahl": lambda: tr("werkstoff.gruppe.kaltarbeitsstahl"),
+    "warmarbeitsstahl": lambda: tr("werkstoff.gruppe.warmarbeitsstahl"),
+    "edelstahl_austenitisch": lambda: tr("werkstoff.gruppe.edelstahl_austenitisch"),
+    "edelstahl_ferritisch": lambda: tr("werkstoff.gruppe.edelstahl_ferritisch"),
+    "edelstahl_martensitisch": lambda: tr("werkstoff.gruppe.edelstahl_martensitisch"),
+    "edelstahl_duplex": lambda: tr("werkstoff.gruppe.edelstahl_duplex"),
+    "edelstahl_ph": lambda: tr("werkstoff.gruppe.edelstahl_ph"),
+    "grauguss": lambda: tr("werkstoff.gruppe.grauguss"),
+    "sphaeroguss": lambda: tr("werkstoff.gruppe.sphaeroguss"),
+    "aluminium_knet": lambda: tr("werkstoff.gruppe.aluminium_knet"),
+    "aluminium_guss": lambda: tr("werkstoff.gruppe.aluminium_guss"),
+    "kupfer": lambda: tr("werkstoff.gruppe.kupfer"),
+    "messing": lambda: tr("werkstoff.gruppe.messing"),
+    "bronze": lambda: tr("werkstoff.gruppe.bronze"),
+    "titan": lambda: tr("werkstoff.gruppe.titan"),
+    "nickel": lambda: tr("werkstoff.gruppe.nickel"),
+    "kunststoff": lambda: tr("werkstoff.gruppe.kunststoff"),
+}
+
+
 def gruppe_text(gruppe):
     """Anzeigename einer Werkstoffgruppe; ein freier Text (eigene Werkstoffe) bleibt, wie er ist."""
-    return {
-        "baustahl": tr("werkstoff.gruppe.baustahl"),
-        "automatenstahl": tr("werkstoff.gruppe.automatenstahl"),
-        "einsatzstahl": tr("werkstoff.gruppe.einsatzstahl"),
-        "verguetungsstahl": tr("werkstoff.gruppe.verguetungsstahl"),
-        "waelzlagerstahl": tr("werkstoff.gruppe.waelzlagerstahl"),
-        "formenstahl": tr("werkstoff.gruppe.formenstahl"),
-        "kaltarbeitsstahl": tr("werkstoff.gruppe.kaltarbeitsstahl"),
-        "warmarbeitsstahl": tr("werkstoff.gruppe.warmarbeitsstahl"),
-        "edelstahl_austenitisch": tr("werkstoff.gruppe.edelstahl_austenitisch"),
-        "edelstahl_ferritisch": tr("werkstoff.gruppe.edelstahl_ferritisch"),
-        "edelstahl_martensitisch": tr("werkstoff.gruppe.edelstahl_martensitisch"),
-        "edelstahl_duplex": tr("werkstoff.gruppe.edelstahl_duplex"),
-        "edelstahl_ph": tr("werkstoff.gruppe.edelstahl_ph"),
-        "grauguss": tr("werkstoff.gruppe.grauguss"),
-        "sphaeroguss": tr("werkstoff.gruppe.sphaeroguss"),
-        "aluminium_knet": tr("werkstoff.gruppe.aluminium_knet"),
-        "aluminium_guss": tr("werkstoff.gruppe.aluminium_guss"),
-        "kupfer": tr("werkstoff.gruppe.kupfer"),
-        "messing": tr("werkstoff.gruppe.messing"),
-        "bronze": tr("werkstoff.gruppe.bronze"),
-        "titan": tr("werkstoff.gruppe.titan"),
-        "nickel": tr("werkstoff.gruppe.nickel"),
-        "kunststoff": tr("werkstoff.gruppe.kunststoff"),
-    }.get(gruppe, gruppe)
+    text = _GRUPPE_TEXT.get(gruppe)
+    return text() if text else gruppe
+
+
+_ZUSTAND_TEXT = {
+    "gegluet": lambda: tr("werkstoff.zustand.gegluet"),
+    "normalgegluet": lambda: tr("werkstoff.zustand.normalgegluet"),
+    "verguetet": lambda: tr("werkstoff.zustand.verguetet"),
+    "gehaertet": lambda: tr("werkstoff.zustand.gehaertet"),
+    "ausgehaertet": lambda: tr("werkstoff.zustand.ausgehaertet"),
+}
 
 
 def zustand_text(zustand):
     """Anzeigename eines Zustands; Kürzel wie „T6“ oder „H111“ bleiben, wie sie sind."""
-    return {
-        "gegluet": tr("werkstoff.zustand.gegluet"),
-        "normalgegluet": tr("werkstoff.zustand.normalgegluet"),
-        "verguetet": tr("werkstoff.zustand.verguetet"),
-        "gehaertet": tr("werkstoff.zustand.gehaertet"),
-        "ausgehaertet": tr("werkstoff.zustand.ausgehaertet"),
-    }.get(zustand, zustand)
+    text = _ZUSTAND_TEXT.get(zustand)
+    return text() if text else zustand
+
+
+_ISO_TEXT = {
+    "P": lambda: tr("werkstoff.iso.p"),
+    "M": lambda: tr("werkstoff.iso.m"),
+    "K": lambda: tr("werkstoff.iso.k"),
+    "N": lambda: tr("werkstoff.iso.n"),
+    "S": lambda: tr("werkstoff.iso.s"),
+    "H": lambda: tr("werkstoff.iso.h"),
+}
 
 
 def iso_text(iso):
     """Was der ISO-Kennbuchstabe umfasst, in Worten."""
-    return {
-        "P": tr("werkstoff.iso.p"),
-        "M": tr("werkstoff.iso.m"),
-        "K": tr("werkstoff.iso.k"),
-        "N": tr("werkstoff.iso.n"),
-        "S": tr("werkstoff.iso.s"),
-        "H": tr("werkstoff.iso.h"),
-    }[iso]
+    return _ISO_TEXT[iso]()
+
+
+_KLASSE_TEXT = {
+    "P1": lambda: tr("werkstoff.klasse.p1"),
+    "P2": lambda: tr("werkstoff.klasse.p2"),
+    "M": lambda: tr("werkstoff.klasse.m"),
+    "K": lambda: tr("werkstoff.klasse.k"),
+    "N1": lambda: tr("werkstoff.klasse.n1"),
+    "N2": lambda: tr("werkstoff.klasse.n2"),
+    "N3": lambda: tr("werkstoff.klasse.n3"),
+    "S": lambda: tr("werkstoff.klasse.s"),
+    "H": lambda: tr("werkstoff.klasse.h"),
+}
 
 
 def klasse_text(klasse):
     """Die Klasse in Worten, wie sie in der Werkstoff-Spalte steht: „M – rostfreier Stahl“,
     „P1 – Stahl bis 750 N/mm²“."""
-    return {
-        "P1": tr("werkstoff.klasse.p1"),
-        "P2": tr("werkstoff.klasse.p2"),
-        "M": tr("werkstoff.klasse.m"),
-        "K": tr("werkstoff.klasse.k"),
-        "N1": tr("werkstoff.klasse.n1"),
-        "N2": tr("werkstoff.klasse.n2"),
-        "N3": tr("werkstoff.klasse.n3"),
-        "S": tr("werkstoff.klasse.s"),
-        "H": tr("werkstoff.klasse.h"),
-    }.get(klasse, klasse)
+    text = _KLASSE_TEXT.get(klasse)
+    return text() if text else klasse
 
 
 def anzeige(werkstoff):

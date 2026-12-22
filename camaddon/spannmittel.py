@@ -126,16 +126,20 @@ LAGEN_SCHRAUBSTOCK = (180, 0, 270, 90)  # hinten, vorn, links, rechts
 LAGEN_SONST = (0, 90)  # spannt in Y, in X
 
 
+_ART_TEXT = {
+    SCHRAUBSTOCK: lambda: tr("sm.art.schraubstock"),
+    ZENTRISCH: lambda: tr("sm.art.zentrisch"),
+    FUTTER: lambda: tr("sm.art.futter"),
+    PRATZEN: lambda: tr("sm.art.pratzen"),
+    NULLPUNKT: lambda: tr("sm.art.nullpunkt"),
+    PLATTE: lambda: tr("sm.art.platte"),
+}
+
+
 def art_text(art):
     """Der Name einer Art zum Lesen."""
-    return {
-        SCHRAUBSTOCK: tr("sm.art.schraubstock"),
-        ZENTRISCH: tr("sm.art.zentrisch"),
-        FUTTER: tr("sm.art.futter"),
-        PRATZEN: tr("sm.art.pratzen"),
-        NULLPUNKT: tr("sm.art.nullpunkt"),
-        PLATTE: tr("sm.art.platte"),
-    }.get(art, art)
+    text = _ART_TEXT.get(art)
+    return text() if text else art
 
 
 def lagen(art):

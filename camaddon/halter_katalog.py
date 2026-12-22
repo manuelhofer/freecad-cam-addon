@@ -36,16 +36,20 @@ KEGEL = 4.5  # Grad je Seite, wenn das Schrumpffutter keinen nennt
 NASE_KURZ = 9.5  # mm: so lang ist vorn der Übergang, wenn nichts genannt ist
 
 
+_TYP_TEXT = {
+    SCHRUMPF: lambda: tr("hk.typ.schrumpf"),
+    HYDRO: lambda: tr("hk.typ.hydro"),
+    SPANNZANGE: lambda: tr("hk.typ.spannzange"),
+    POLYGON: lambda: tr("hk.typ.polygon"),
+    KRAFTSPANN: lambda: tr("hk.typ.kraftspann"),
+    WELDON: lambda: tr("hk.typ.weldon"),
+    AUFSTECK: lambda: tr("hk.typ.aufsteck"),
+}
+
+
 def typ_text(typ):
-    return {
-        SCHRUMPF: tr("hk.typ.schrumpf"),
-        HYDRO: tr("hk.typ.hydro"),
-        SPANNZANGE: tr("hk.typ.spannzange"),
-        POLYGON: tr("hk.typ.polygon"),
-        KRAFTSPANN: tr("hk.typ.kraftspann"),
-        WELDON: tr("hk.typ.weldon"),
-        AUFSTECK: tr("hk.typ.aufsteck"),
-    }.get(typ, typ)
+    text = _TYP_TEXT.get(typ)
+    return text() if text else typ
 
 
 def katalog_reihen():
