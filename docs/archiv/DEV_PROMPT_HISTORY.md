@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-22-05 zahlenformat(): gewähltes Zahlenformat einmal bauen – 2,5–4,0 → 1,0–1,2 µs (0.463.10)
+
+- Jede Zahl in einer Tabelle holt `gui_zahlen.zahlenformat()` (Halter-Katalog beim Öffnen 37 600 Mal). Je Aufruf entstand ein neues QLocale, beim Komma das deutsche (1,4 µs), und die beiden Qt-Optionen wurden neu verknüpft (1,4 µs, PySides Flag-`|`).
+- Die Optionen werden einmal verknüpft (`_ohne_tausender`); bei gewähltem Komma oder Punkt liegt das fertige Format als Vorlage bereit (`_VORLAGEN`), heraus geht eine Kopie. Ohne Wahl (FreeCADs Zahlenformat) entsteht es weiter jedes Mal neu, weil FreeCAD sein Format ändern kann.
+- Gegenprobe (Komma, Punkt, ohne Wahl): Dezimalzeichen, Optionen, Name des Formats und `toString` in „f“ und „g“ für sieben Zahlen, `groesse_fest`, `dezimalzeichen()` alt = neu. `zahlenformat` 2,5–4,0 → 1,0–1,2 µs, `groesse_fest` 5,1–6,7 → 3,7 µs.
+- Halter aus dem Katalog öffnen (szenario_spannmittel, Pause): 1,31 s (vor P-2026-12-22-03) → 0,83 → 0,73 s; „Kataloge“ nach dem Laden 1,50 → 0,83 s.
+- Geprüft im Wochen-Build: szenario_zoll, szenario_erster_start (LANG=C.UTF-8), szenario_spannmittel, szenario_schnittwerte, szenario_felder – grün. Nicht geprüft: 26.3, Wechsel von FreeCADs eigenem Zahlenformat bei offenem Fenster (unverändert jedes Mal neu).
+
 ## P-2026-12-22-04 Namen aus Tabellen: nur den einen Text suchen – art_text 24,7 → 1,8 µs (0.463.9)
 
 - Wie `spannmittel.feld_text` (P-2026-12-22-02) bauten weitere Namensfunktionen bei jedem Aufruf ein dict mit allen Übersetzungen und nahmen eine: im Halter-Katalog (18 858 Zeilen) `halter_katalog.typ_text` 7 × `tr()` je Zeile, `werkzeuge.art_text` 28 × je Aufruf.

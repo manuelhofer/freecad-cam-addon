@@ -26,16 +26,35 @@ def zahlenformat():
     ergab das 30 statt 30000 (B-004); ohne sie ist jede Zahl eindeutig.
     """
     zeichen = einheiten.gewaehltes_dezimalzeichen()
+    vorlage = _VORLAGEN.get(zeichen)
+    if vorlage is not None:
+        return QtCore.QLocale(vorlage)  # eine Kopie: wer sie ändert, ändert nicht die Vorlage
     if zeichen == einheiten.KOMMA:
         zahlenformat = QtCore.QLocale(QtCore.QLocale.German, QtCore.QLocale.Germany)
     elif zeichen == einheiten.PUNKT:
         zahlenformat = QtCore.QLocale.c()
     else:
+        # FreeCADs Zahlenformat kann sich ändern (QLocale.setDefault) – jedes Mal neu.
         zahlenformat = QtCore.QLocale()
-    zahlenformat.setNumberOptions(
-        QtCore.QLocale.OmitGroupSeparator | QtCore.QLocale.RejectGroupSeparator
-    )
+    zahlenformat.setNumberOptions(_ohne_tausender())
+    if zeichen in (einheiten.KOMMA, einheiten.PUNKT):
+        _VORLAGEN[zeichen] = QtCore.QLocale(zahlenformat)
     return zahlenformat
+
+
+# Gewähltes Dezimalzeichen → fertiges Zahlenformat; Kopien davon gibt zahlenformat() heraus. Jede
+# Zahl in einer Tabelle fragt zahlenformat() – der Halter-Katalog 37 600 Mal beim Öffnen, und das
+# Verknüpfen der beiden Qt-Optionen allein kostete je Aufruf 1,4 µs, das deutsche QLocale 1,4 µs.
+_VORLAGEN = {}
+_OHNE_TAUSENDER = []
+
+
+def _ohne_tausender():
+    if not _OHNE_TAUSENDER:
+        _OHNE_TAUSENDER.append(
+            QtCore.QLocale.OmitGroupSeparator | QtCore.QLocale.RejectGroupSeparator
+        )
+    return _OHNE_TAUSENDER[0]
 
 
 def dezimalzeichen():
