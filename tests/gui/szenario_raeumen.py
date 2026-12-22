@@ -84,7 +84,8 @@ def schritte(h):
         or ("– die schnellste; Planfräsen bräuchte" in text and "-mal so lang" in text),
         f"{text!r}",
     )
-    text_plan = plan.ergebnis.text()
+    # Zahl und Einheit stehen mit geschütztem Leerzeichen zusammen (seit P-2026-12-19-32).
+    text_plan = plan.ergebnis.text().replace("\xa0", " ")
     # Seit P-2026-10-03-29/-04-34 (Zelle für Zelle, keine unnötigen Rampen) 3 statt 6 min.
     h.pruefe(text_plan.startswith("→ 1 Lage, 56 Zeilen, etwa 3 min"), f"Planfräsen: {text_plan!r}")
     h.pruefe(

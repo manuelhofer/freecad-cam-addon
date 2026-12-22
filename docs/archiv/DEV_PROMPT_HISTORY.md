@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-22-06 szenario_raeumen: geschütztes Leerzeichen zwischen Zahl und Einheit
+
+- Seit P-2026-12-19-32 steht „3 min“ mit geschütztem Leerzeichen; das Szenario verglich mit einem normalen und war seither rot (auch auf fd6f5b8d nachgeprüft). Jetzt vergleicht es den Text mit normalen Leerzeichen. Nur die Prüfung, kein Code des Addons.
+- Geprüft im Wochen-Build: szenario_raeumen – grün.
+
 ## P-2026-12-22-05 zahlenformat(): gewähltes Zahlenformat einmal bauen – 2,5–4,0 → 1,0–1,2 µs (0.463.10)
 
 - Jede Zahl in einer Tabelle holt `gui_zahlen.zahlenformat()` (Halter-Katalog beim Öffnen 37 600 Mal). Je Aufruf entstand ein neues QLocale, beim Komma das deutsche (1,4 µs), und die beiden Qt-Optionen wurden neu verknüpft (1,4 µs, PySides Flag-`|`).
