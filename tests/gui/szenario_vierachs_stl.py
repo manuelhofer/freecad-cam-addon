@@ -74,7 +74,7 @@ def schritte(h):
         return
     h.pruefe(dialog.windowTitle() == "STL als Teil", f"Titel: {dialog.windowTitle()!r}")
     h.pruefe(
-        dialog.masse_text.text() == "Danach: 80,7 × 50,9 × 82,7 mm.",
+        dialog.masse_text.text() == "Danach: 80,7 × 50,9 × 82,7\u00a0mm.",
         f"Maße: {dialog.masse_text.text()!r}",
     )
     dialog.feld_massstab.setValue(2.0)

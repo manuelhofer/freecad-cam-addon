@@ -1,3 +1,4 @@
+# LANG: C.UTF-8
 # Erster Start nach der Installation: Sprachwahl erscheint auf Englisch (so
 # läuft FreeCAD hier), mit dem Namen des Addons im Titel und Platz für die
 # Texte jeder Sprache; beim Wählen von Deutsch beschriftet sie sich um.

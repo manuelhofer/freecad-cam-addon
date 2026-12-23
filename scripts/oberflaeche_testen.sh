@@ -54,9 +54,13 @@ for szenario in "$@"; do
     if [ -n "$eigenes" ] && [ "$eigenes" -gt "$limit" ] 2>/dev/null; then
         limit="$eigenes"
     fi
+    # FreeCAD spricht beim ersten Start die Sprache des Systems: Ein Szenario, das eine bestimmte
+    # erwartet, nennt sie in einer Zeile "# LANG: <Locale>".
+    sprache="$(sed -n 's/^# LANG: //p' "$szenario" | head -1)"
     # CAMADDON_OHNE_UPDATE: keine Update-Suche beim Start (kein Netz im Test).
     CAMADDON_OHNE_UPDATE=1 FREECAD_USER_HOME="$profil" CAMADDON_SZENARIO="$(cd "$(dirname "$szenario")" && pwd)/$(basename "$szenario")" \
         CAMADDON_AUSGABE="$ausgabe" \
+        ${sprache:+env LANG="$sprache" LC_ALL="$sprache" LANGUAGE=} \
         timeout "$limit" xvfb-run -a -s "-screen 0 1280x800x24" "$fc" > "$ausgabe/freecad.log" 2>&1
     rueckgabe=$?
     if [ "$rueckgabe" -eq 124 ]; then

@@ -147,7 +147,7 @@ def schritte(h):
         and "„VDI30 angetrieben radial“" in gelb,
         f"gelb bei T3: {gelb!r}",
     )
-    h.pruefe('href="werkzeug:3">T3 öffnen …</a>' in gelb, f"Verweis zu T3: {gelb!r}")
+    h.pruefe('href="werkzeug:3">T3 öffnen\u00a0…</a>' in gelb, f"Verweis zu T3: {gelb!r}")
     h.bild("1b_t3_ohne_halter", panel.form)
     # „T3 öffnen …“ (D-41): die Werkzeugverwaltung bei T3, Halter wählen, OK – der Assistent
     # liest neu, der gelbe Satz geht weg.

@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-23-01 Vier Szenarien prüfen wieder nur Echtes: geschütztes Leerzeichen, eigene Sprache
+
+- `szenario_vierachs_aendern`, `szenario_vierachs_stl` und `szenario_rundum_drehmaschine` waren rot, weil sie ein normales Leerzeichen vor „mm“ und „…“ erwarteten; seit P-2026-12-19-32 steht dort ein geschütztes. Die Funktionen selbst stimmten.
+- `szenario_erster_start` erwartet Englisch und war auf einem Rechner mit deutscher Systemsprache rot. Ein Szenario kann seine Sprache jetzt selbst nennen: Zeile `# LANG: C.UTF-8`, ausgewertet in `scripts/oberflaeche_testen.sh` wie `# THEMA:`.
+- Geprüft im Wochen-Build unter `LANG=de_DE.UTF-8`: alle vier grün. Nur Prüfungen, kein Code des Addons.
+
 ## P-2026-12-22-08 B-036: Körper als Rohteil – der Materialstand reicht bis an den Rand (0.463.12)
 
 - Der Patch vom 14.11. (`~/freecad_cam/wip/strategien/rand_stand/rand_fix.diff`) ist drin: `materialstand._eingezogen` zählt den Rand des Rasters nicht mehr als „außerhalb“. Bei einem Körper, der seinen Kasten füllt (Klotz, gerade Seiten eines Gussteils), fehlte rundum eine Knotenreihe; das 3D-Schruppen hielt das unberührte Rohteil deshalb für einen Materialstand. Ein rundes Rohteil bleibt um eine Zelle eingezogen.

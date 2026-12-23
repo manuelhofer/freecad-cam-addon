@@ -114,7 +114,7 @@ def schritte(h):
     panel.wahl_fraeser.setCurrentIndex(2)
     yield from h.warte_auf(lambda: panel.vorschau is not None, 15000)
     rund = panel.hinweis_rund.text()
-    h.pruefe(rund.startswith("Kugelfräser:") and "0,42 mm" in rund, f"Kugelfräser: {rund!r}")
+    h.pruefe(rund.startswith("Kugelfräser:") and "0,42\u00a0mm" in rund, f"Kugelfräser: {rund!r}")
     h.bild("1b_kugelfraeser", panel.form)
 
     # T2 und Aufmaß 0,5: Die Zustellung folgt dem Vorschlag von T2.
