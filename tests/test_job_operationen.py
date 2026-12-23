@@ -62,7 +62,7 @@ wand = next(
 oben = next(f"Face{i + 1}" for i, f in enumerate(flaechen) if f.CenterOfMass.z > 19.9)
 a = ko.lege_an(job, tc, 5.0, 3.0, flaechen=[wand])
 b = eg.lege_an(job, tc3, flaechen=[oben])
-c = ko.lege_an(job, tc, 5.0, 0.0, flaechen=[wand])
+c = ko.lege_an(job, tc, 4.0, 3.0, flaechen=[wand])
 doc.recompute()
 
 
@@ -80,6 +80,7 @@ def gesehen():
 vorher = gesehen()
 pruefe(vorher["operationen_von"] == [a.Name, b.Name, c.Name], f"ohne Gruppen: {vorher}")
 pruefe(sum(map(len, vorher["Programm"])) > 20, "das Programm ist leer")
+pruefe(all(op.Path.Size > 5 for op in (a, b, c)), "eine Operation hat keine Bahn")
 pruefe(jo.operationen_von(None) == [] and jo.job_von(teil) is None, "ohne Job nicht leer")
 
 # --- a und b in eine Gruppe in einer Gruppe ---------------------------------------------------

@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-23-03 szenario_cockpit: ein schneller Nebenrechner zählt als Auftrag
+
+- `szenario_cockpit` war im neuen Wochen-Build auch ohne diese Änderung rot: Es sah nach, ob noch ein Auftrag beim Nebenrechner liegt, der war aber schon beantwortet. Es schreibt jetzt mit, ob der Auftrag hinausging.
+- `test_job_operationen`: Die dritte Operation hatte Zustellung 0 und damit keine Bahn; jetzt haben alle drei eine, und die Prüfung verlangt es. Nur Prüfungen, kein Code des Addons.
+
 ## P-2026-12-23-02 Operationen in Untergruppen zählen überall mit (0.463.13)
 
 - Seit dem Wochen-Build vom 23.12.2026 lassen sich Operationen im Job in Gruppen sortieren (FreeCAD-PR 32224). Das Addon las an rund 45 Stellen nur die oberste Ebene (`job.Operations.Group`); was in einer Gruppe lag, fehlte zum Beispiel im Programm des Addons, im Cockpit und beim Umrechnen des Nullpunkts. Kollisionsprüfung und Materialstand kannten schon eine Ebene von Gruppen, aber keine Gruppe in einer Gruppe.

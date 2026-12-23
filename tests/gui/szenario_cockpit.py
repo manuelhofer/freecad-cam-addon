@@ -220,11 +220,20 @@ def schritte(h):
     echter = nr.pool()
     if echter.verfuegbar():
         beta.MINUTEN_IM_NEBENRECHNER_AB = 1
+        # Mitschreiben, ob ein Auftrag hinausging: Ein schneller Nebenrechner hat ihn schon
+        # beantwortet, bevor das Szenario das nächste Mal nachsieht.
+        gesendet, senden = [], dock._zeit_im_nebenrechner
+
+        def mitschreiben(*auftrag):
+            gesendet.append(senden(*auftrag))
+            return gesendet[-1]
+
+        dock._zeit_im_nebenrechner = mitschreiben
         try:
             dock._zeit_merk.clear()
             dock.aktualisieren()
             yield from h.warte_auf(lambda: not dock._zeit_offen)
-            h.pruefe(bool(dock._zeit_ausstehend), "kein Auftrag an den echten Nebenrechner")
+            h.pruefe(gesendet and all(gesendet), "kein Auftrag an den echten Nebenrechner")
             yield from h.warte_auf(lambda: not dock._zeit_ausstehend, 60000)
             yield 200
             h.pruefe(not dock._zeit_fehlt, "echter Nebenrechner: Zeiten fehlen")
@@ -234,6 +243,7 @@ def schritte(h):
             )
             print("NEBENRECHNER_ZEIT echt", dock._gesamt_min, soll, flush=True)
         finally:
+            del dock._zeit_im_nebenrechner
             beta.MINUTEN_IM_NEBENRECHNER_AB = ab_vorher
     else:
         print("NEBENRECHNER_ZEIT kein Pool verfügbar – nicht geprüft", flush=True)
