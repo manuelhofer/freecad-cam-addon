@@ -15,6 +15,7 @@ import Path
 from . import bahn as bn
 from . import schruppen3d as r3
 from . import simultan_planung as sp
+from .job_operationen import operationen_von
 from .sprache import tr
 
 
@@ -23,7 +24,7 @@ def schruppen_vor(operation):
     job = sp.job_von(operation)
     if job is None:
         return None
-    aktive = [o for o in job.Operations.Group if getattr(o, "Active", True)]
+    aktive = [o for o in operationen_von(job) if getattr(o, "Active", True)]
     if operation not in aktive or aktive.index(operation) == 0:
         return None
     op = aktive[aktive.index(operation) - 1]

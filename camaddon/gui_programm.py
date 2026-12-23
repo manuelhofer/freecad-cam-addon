@@ -37,6 +37,7 @@ from .gui_teile import (
     ruhiges_mausrad,
 )
 from .gui_zahlen import zahlenformat
+from .job_operationen import operationen_von
 from .sprache import tr
 
 EIGENSCHAFT_STEUERUNG = pp.EIGENSCHAFT_STEUERUNG  # am Job: die Kennung der Steuerung
@@ -317,12 +318,12 @@ def _hobelt(job):
         from . import hobeln as hop
     except ImportError:  # ohne CAM-Workbench: keine Operationen des Addons
         return False
-    ops = list(getattr(getattr(job, "Operations", None), "Group", []) or [])
+    ops = operationen_von(job)
     while ops:
         op = ops.pop()
         if hop.ist_hobeln(op):
             return True
-        ops.extend(getattr(getattr(op, "Operations", None), "Group", []) or [])  # Ebenen (3+2)
+        ops.extend(operationen_von(op))  # Ebenen (3+2)
     return False
 
 

@@ -38,6 +38,7 @@ from . import planfraesen as pf
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .job_operationen import operationen_von
 from .sprache import tr
 
 GRUPPE = "Hobeln"
@@ -356,7 +357,7 @@ def _nicht_vorgefraest(job, obj, nut, rest):
     mx, my = proben.x, proben.y
     gedeckt = np.zeros(len(mx), dtype=bool)
     grenze = nut.z_boden + rest + 0.01
-    for op in job.Operations.Group:
+    for op in operationen_von(job):
         if op.Name == obj.Name:
             break
         if not getattr(op, "Active", True) or getattr(op, "Path", None) is None:

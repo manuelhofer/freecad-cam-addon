@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-23-02 Operationen in Untergruppen zählen überall mit (0.463.13)
+
+- Seit dem Wochen-Build vom 23.12.2026 lassen sich Operationen im Job in Gruppen sortieren (FreeCAD-PR 32224). Das Addon las an rund 45 Stellen nur die oberste Ebene (`job.Operations.Group`); was in einer Gruppe lag, fehlte zum Beispiel im Programm des Addons, im Cockpit und beim Umrechnen des Nullpunkts. Kollisionsprüfung und Materialstand kannten schon eine Ebene von Gruppen, aber keine Gruppe in einer Gruppe.
+- Neu `camaddon/job_operationen.py`: `operationen_von(job)`, `job_von(operation)`, `verschiebe_neben(…)`. **Operationen nur noch darüber lesen**, nie über `job.Operations.Group`. Die Pfeile im Cockpit schieben eine Operation in die Gruppe ihres neuen Nachbarn, statt alle Gruppen aufzulösen.
+- Geprüft: `tests/test_job_operationen.py` – Programm, Kollisionsprüfung und Materialstand mit einer Gruppe in einer Gruppe genau wie ohne.
+
 ## P-2026-12-23-01 Vier Szenarien prüfen wieder nur Echtes: geschütztes Leerzeichen, eigene Sprache
 
 - `szenario_vierachs_aendern`, `szenario_vierachs_stl` und `szenario_rundum_drehmaschine` waren rot, weil sie ein normales Leerzeichen vor „mm“ und „…“ erwarteten; seit P-2026-12-19-32 steht dort ein geschütztes. Die Funktionen selbst stimmten.

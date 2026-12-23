@@ -17,6 +17,8 @@ import math
 import os
 from dataclasses import dataclass, field
 
+from .job_operationen import operationen_von
+
 
 @dataclass
 class Werkzeug:
@@ -818,7 +820,7 @@ def _nullpunkt_geschwenkt(job, tr, steuerung=None):
             return tr("eb.nullpunkt.trafo_aufmass", mm=_mm(), vorn=_zahl(vorn), befehl=befehl)
         return tr("eb.nullpunkt.trafo", befehl=befehl)
     schwenk = vr.schwenk_anzeige(job).rstrip("°")
-    ops = [o for o in getattr(getattr(job, "Operations", None), "Group", []) if o.Active]
+    ops = [o for o in operationen_von(job) if o.Active]
     ohne = [o for o in ops if not (vo.ist_rundum(o) and vo.schwenk(o)) and not pp.ohne_arbeit(o)]
     if not ohne:
         return tr("eb.nullpunkt.geschwenkt", schwenk=schwenk)

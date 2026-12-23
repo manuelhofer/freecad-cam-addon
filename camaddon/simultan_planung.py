@@ -33,6 +33,7 @@ from . import schwenken as sw
 from . import simultan_abtrag as sa
 from . import simultan_operation as so
 from . import vierachs_schlichten as vs
+from .job_operationen import job_von, operationen_von
 from .sprache import tr
 
 RICHTUNGEN = ("x", "y", "spirale", "flaeche", "aequidistant")
@@ -179,7 +180,7 @@ def _zustand(op):
                 )
             ),
         )
-        for o in job.Operations.Group
+        for o in operationen_von(job)
         if o != op and hasattr(o, "Path")
     ]
     daten = (
@@ -201,15 +202,6 @@ def _geometrie(form):
     # wird schon durch tessellate geändert, obwohl die Geometrie gleich bleibt.
     # Nur dieses Prüfmerkmal normalisieren; Kurven, Flächen, Toleranzen und Lage bleiben.
     return re.sub(r"(?m)^([01]{2})[01]([01]{4})(?=\n[+*\-])", r"\g<1>0\g<2>", brep)
-
-
-def job_von(operation):
-    """Der CAM-Job einer Operation, über deren Operationsgruppe."""
-    for gruppe in operation.InList:
-        for job in [gruppe, *gruppe.InList]:
-            if operation in getattr(getattr(job, "Operations", None), "Group", []):
-                return job
-    return None
 
 
 def _sicherheitszustand(pruefung, bibliothek):
@@ -247,7 +239,7 @@ def _sicherheitszustand(pruefung, bibliothek):
 def _job_mit(job, op, variante):
     ansicht = _Ansicht(job)
     gruppe = _Ansicht(
-        job.Operations, Group=[variante if o == op else o for o in job.Operations.Group]
+        job.Operations, Group=[variante if o == op else o for o in operationen_von(job)]
     )
     ansicht.Operations = gruppe
     gruppe.InList = [ansicht]

@@ -38,6 +38,7 @@ import FreeCAD
 import Part
 
 from . import formteile as ft
+from .job_operationen import operationen_von
 from .sprache import tr
 
 # Rundachse ohne Maschine → (Stangenachse nach vorne, woher das Werkzeug
@@ -912,7 +913,7 @@ def auf_achse_umstellen(job, achse):
         raise ValueError(tr("vr.umstellen.fehler"))
     neu = lage(e.vermessung, achse, e.mitte, e.drehlage, e.stange.durchmesser)
     richte_ein(job.Document, e.teil, neu, e.stange, achse, job=job)
-    for op in job.Operations.Group:
+    for op in operationen_von(job):
         if vo.ist_rundum(op) and "Rundachse" in op.PropertiesList:
             vo.setze_achse(op, achse)
     job.Document.recompute()

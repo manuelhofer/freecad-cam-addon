@@ -50,6 +50,7 @@ from . import messstopp as ms
 from . import schwenken as sw
 from . import simultan as si
 from . import simultan_operation as so
+from .job_operationen import operationen_von
 from .sprache import tr
 
 STELLEN = 3  # Nachkommastellen der Koordinaten und des Vorschubs je Minute
@@ -2031,7 +2032,7 @@ def rohr_unter_transformation_im_job(job, s):
     def aktiv(j):
         return [
             op
-            for op in getattr(getattr(j, "Operations", None), "Group", [])
+            for op in operationen_von(j)
             if getattr(op, "Active", True) and getattr(op, "Path", None) is not None
         ]
 
@@ -3927,7 +3928,7 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
         for f in (getattr(rw.grundjob_von(job) or job, "Fixtures", None) or [])
         if str(f).strip()
     )
-    for op in getattr(getattr(job, "Operations", None), "Group", []):
+    for op in operationen_von(job):
         if not getattr(op, "Active", True) or getattr(op, "Path", None) is None:
             continue
         schwenkung = None

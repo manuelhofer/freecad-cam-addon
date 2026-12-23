@@ -44,6 +44,8 @@ import os
 
 import numpy as np
 
+from .job_operationen import operationen_von
+
 MATERIAL = 0.05  # mm – so viel über der Fräserform zählt als Material (wie materialstand)
 HEBT = 1.0  # mm über beiden Enden: ein Abheben
 RAND = 1.0  # mm um den Radius: so weit frei muss ein gerader Weg sein (wie freiwege.RAND)
@@ -763,7 +765,7 @@ def job_ansehen(job, ordner, praefix=""):
     if feld is None:
         return ergebnis
     f, kasten = feld
-    for nr, op in enumerate(job.Operations.Group, 1):
+    for nr, op in enumerate(operationen_von(job), 1):
         if not getattr(op, "Active", True) or not hasattr(op, "Path"):
             continue
         tc = getattr(op, "ToolController", None)

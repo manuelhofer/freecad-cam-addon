@@ -21,6 +21,7 @@ from . import vierachs_rohteil as vr
 from .gui_einrichtblatt import _gewaehlter_job
 from .gui_teile import auswahl_fragen
 from .gui_zahlen import dezimal
+from .job_operationen import operationen_von
 from .sprache import tr
 
 FARBE = (0.55, 0.75, 0.45)  # hellgrün, durchscheinend: das Teil liegt darin
@@ -270,7 +271,7 @@ def _ist_stange(job):
     """Fräst der Job rundum an der Stange (eine Operation dreht die Rundachse)?"""
     from . import vierachs_operation as vo
 
-    return any(vo.ist_rundum(op) for op in (job.Operations.Group or []))
+    return any(vo.ist_rundum(op) for op in (operationen_von(job)))
 
 
 def fertigteil_anlegen(job, speichern=True):
@@ -315,7 +316,7 @@ def ausfuehren(job, abtrag=None):
     except (ValueError, RuntimeError) as fehler:
         QtGui.QApplication.restoreOverrideCursor()
         statuszeile.clearMessage()
-        ohne = not list(job.Operations.Group or [])
+        ohne = not operationen_von(job)
         _meldung(str(fehler), bearbeitung=ohne, warnung=not ohne)
         return
     QtGui.QApplication.restoreOverrideCursor()

@@ -37,6 +37,7 @@ import os
 
 import numpy as np
 
+from .job_operationen import operationen_von
 from .sprache import tr
 
 # Vereinfachen (Mesh.decimate): so viele Dreiecke weg, der Reihe nach versucht, bis das Volumen
@@ -624,7 +625,7 @@ def anfang_des_jobs(job):
     """Die Höhen des Rohteils im Materialstand (vor der ersten Operation) – für im_teil."""
     from . import materialstand as mst
 
-    ops = list(job.Operations.Group)
+    ops = operationen_von(job)
     stand = mst.fuer(job, vor=ops[0]) if ops else None
     return None if stand is None else stand.quader.h
 

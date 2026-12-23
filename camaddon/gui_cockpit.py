@@ -25,6 +25,7 @@ from . import farben, symbol
 from . import maschinenspeicher as msp
 from .gui_hilfe import zeige_hilfe
 from .gui_teile import knopf
+from .job_operationen import operationen_von, verschiebe_neben
 from .sprache import tr
 
 DOCK_NAME = "CamAddon_JobCockpitDock"
@@ -932,7 +933,7 @@ class CockpitDock(QtGui.QDockWidget):
             self._fokus_aufheben()
             self._durchsichtig_aufheben()
             self._letzter_job = job
-        self._ops = list(job.Operations.Group) if job is not None else []
+        self._ops = operationen_von(job) if job is not None else []
         self._bereich_ops.setVisible(bool(self._ops))
         self._leer_uebersicht.setVisible(job is None)
         self._sicht_bereich.setVisible(job is not None)
@@ -1519,11 +1520,9 @@ class CockpitDock(QtGui.QDockWidget):
         ziel = zeile + richtung
         if job is None or not 0 <= zeile < len(self._ops) or not 0 <= ziel < len(self._ops):
             return
-        reihe = list(self._ops)
-        reihe[zeile], reihe[ziel] = reihe[ziel], reihe[zeile]
 
         def tauschen():
-            job.Operations.Group = reihe
+            verschiebe_neben(job, self._ops[zeile], self._ops[ziel], dahinter=richtung > 0)
 
         self._in_transaktion(job.Document, tr("cp.aktion.reihenfolge"), tauschen)
         self.op_tabelle.selectRow(ziel)

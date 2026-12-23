@@ -64,6 +64,7 @@ from . import formteile as ft
 from . import fraeserform as ff
 from . import uhren
 from . import vierachs_huelle as vh
+from .job_operationen import operationen_von
 
 SCHRITT_A = 0.5  # mm – Raster längs der Achse
 SCHRITT_PHI = 1.0  # Grad – Raster rundum
@@ -848,7 +849,7 @@ def fuer_rundum(abfahrt, job, am_werkstueck):
     rohteil = getattr(job, "Stock", None)
     if rohteil is None or not hasattr(rohteil, "Radius") or not hasattr(rohteil, "Height"):
         return None
-    ops = {o.Label: o for o in getattr(job.Operations, "Group", []) if ist_rundum(o)}
+    ops = {o.Label: o for o in operationen_von(job) if ist_rundum(o)}
     rundum = [
         k
         for k, op in enumerate(abfahrt.operationen)
@@ -1646,7 +1647,7 @@ def fuer_quader(abfahrt, job, am_werkstueck):
         fraeser[k] = _fraeser(op.tc)
     if not fraeser:
         return None
-    ops = {o.Label: o for o in getattr(job.Operations, "Group", [])}
+    ops = {o.Label: o for o in operationen_von(job)}
     operation = np.array([s.operation for s in abfahrt.stationen])
     gueltig = np.array(
         [s.stellungen is not None and s.operation in fraeser for s in abfahrt.stationen]
@@ -1726,7 +1727,7 @@ def _ist_ringnut(job, name):
     from .ringnut import ist_ringnut
     from .schraege_bohrung import ist_unter_dem_rand
 
-    ops = getattr(getattr(job, "Operations", None), "Group", None) or []
+    ops = operationen_von(job)
     return any(o.Label == name and (ist_ringnut(o) or ist_unter_dem_rand(o)) for o in ops)
 
 

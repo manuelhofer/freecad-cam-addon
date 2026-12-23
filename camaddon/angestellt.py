@@ -35,6 +35,7 @@ import FreeCAD
 
 from . import bahn as bn
 from . import simultan as si
+from .job_operationen import job_von
 from .sprache import tr
 
 WINKEL = 15.0  # Grad – so weit steht die Achse mindestens von der Flächennormale weg
@@ -518,9 +519,4 @@ def befehle(op, maschine, rohteil=None, tcpm=False, bei_null=False):
 
 def rohteil_von(op):
     """Die Form des Rohteils im Job der Operation – None ohne."""
-    for gruppe in op.InList:
-        for job in [gruppe, *gruppe.InList]:
-            operationen = getattr(job, "Operations", None)
-            if operationen is not None and op in getattr(operationen, "Group", []):
-                return getattr(getattr(job, "Stock", None), "Shape", None)
-    return None
+    return getattr(getattr(job_von(op), "Stock", None), "Shape", None)

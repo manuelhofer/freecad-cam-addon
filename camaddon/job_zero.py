@@ -20,6 +20,7 @@ for an operation on a work plane of FreeCAD, the program leaves the operation ou
 
 import FreeCAD
 
+from .job_operationen import operationen_von
 from .sprache import tr
 
 TOLERANCE = 1e-7  # mm and the parts of the rotation: below it, a zero counts as not moved
@@ -44,7 +45,7 @@ def has_own_operations(job):
     """Does the job hold an operation of the add-on, or is it a plane or setup of another job?"""
     if getattr(job, "Grundjob", None) is not None:
         return True
-    group = getattr(getattr(job, "Operations", None), "Group", None) or []
+    group = operationen_von(job)
     package = __name__.split(".")[0] + "."
     return any(
         type(getattr(part, "Proxy", None)).__module__.startswith(package)
@@ -68,7 +69,7 @@ def _move_start_points(job, back):
     """Start and end points are kept in document coordinates: they move along with the part."""
     import Path.Main.Job as PathJob
 
-    for operation in job.Operations.Group:
+    for operation in operationen_von(job):
         for name in getattr(PathJob, "WORLD_POINTS", ()):
             point = getattr(operation, name, None)
             if isinstance(point, FreeCAD.Vector):
@@ -103,7 +104,7 @@ def reset_zero(job):
         _move_start_points(job, back)
         _adjust_planes(job, zero, back)
         job.Zero.Placement = FreeCAD.Placement()
-        for operation in job.Operations.Group:
+        for operation in operationen_von(job):
             operation.touch()
         document.recompute()
     except Exception:

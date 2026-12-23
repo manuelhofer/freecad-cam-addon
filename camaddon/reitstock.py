@@ -33,6 +33,7 @@ import numpy as np
 from . import kette as kette_modul
 from . import maschine as m
 from . import vierachs_rohteil as vr
+from .job_operationen import operationen_von
 from .kette import LINEAR
 from .sprache import tr
 
@@ -185,7 +186,7 @@ def ohne_reitstock(job):
     if grund is None or not vr.mit_reitstock(grund):
         return False
     setattr(grund, vr.EIGENSCHAFT_REITSTOCK, False)
-    for op in getattr(getattr(grund, "Operations", None), "Group", []):
+    for op in operationen_von(grund):
         if vo.ist_rundum(op):
             op.touch()
     grund.Document.recompute()

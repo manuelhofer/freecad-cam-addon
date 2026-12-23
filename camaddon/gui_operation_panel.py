@@ -33,6 +33,7 @@ from .gui_teile import (
     ruhiges_mausrad,
 )
 from .gui_zahlen import Zahlenpruefer, zahl_lesen, zahl_zeigen
+from .job_operationen import job_von
 from .sprache import tr
 
 # Was nie eine Zeile bekommt: was FreeCAD selbst verwaltet, und was das Fenster oben eigens
@@ -225,15 +226,6 @@ def kompakt_an():
     return gui_bearbeitung_beta.beta_an()
 
 
-def _job_von(op):
-    """Der Job der Operation – sie hängt in seiner Gruppe „Operations“."""
-    for eltern in op.InList:
-        for kandidat in (eltern, *eltern.InList):
-            if hasattr(kandidat, "Operations") and hasattr(kandidat, "Tools"):
-                return kandidat
-    return None
-
-
 def _schnittwerte_text(tc):
     """„8000 U/min · vf 1200 mm/min · vz 400 mm/min“ – Drehzahl und Vorschübe des Controllers."""
     if tc is None:
@@ -361,7 +353,7 @@ class OperationPanel:
     def __init__(self, objekt):
         OperationPanel.offen = self
         self.objekt = objekt
-        self.job = _job_von(objekt)
+        self.job = job_von(objekt)
         self.felder = {}  # Name -> (Typ, Feld, Faktor, Wert beim Öffnen)
         self.zeilen = {}  # Name -> (Formular, alles, was in der Zeile steht)
         self.lbl_ohne_wirkung = None  # unter der Auswahl: was sie gerade wirkungslos macht

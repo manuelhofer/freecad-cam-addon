@@ -31,6 +31,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .job_operationen import operationen_von
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -184,7 +185,7 @@ def _bohrung_davor(obj, job, modell):
     Kontur, Schlichten danach); sonst ValueError mit dem Satz."""
     form_teil = vs._teil(modell)
     davor = set()
-    for op in job.Operations.Group:
+    for op in operationen_von(job):
         if op == obj:
             break
         if getattr(op, "Active", True):

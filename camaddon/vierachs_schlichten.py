@@ -44,6 +44,7 @@ from . import vierachs_flaechen as vf
 from . import vierachs_huelle as vh
 from . import vierachs_operation as vo
 from . import vierachs_rohteil as vr
+from .job_operationen import operationen_von
 from .sprache import tr
 
 AUFMASS = 0.0  # mm – Schlichten macht fertig
@@ -241,7 +242,7 @@ def schruppbahnen(job, modell):
     Fräser als seine Form (fraeserform.Form), sonst als Radius: So nimmt rest_nach() mit der
     Kugel weg, was die Kugel wegnimmt (P-2026-10-03-07)."""
     ergebnis = []
-    for op in getattr(getattr(job, "Operations", None), "Group", []):
+    for op in operationen_von(job):
         if not vo.ist_schruppen(op) or not getattr(op, "Active", True):
             continue
         radius = float(op.OpToolDiameter) / 2

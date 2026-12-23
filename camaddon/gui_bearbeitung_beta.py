@@ -57,6 +57,7 @@ from .gui_teile import (
 )
 from .gui_teile import verweis as _verweis
 from .gui_zahlen import Zahlenpruefer, dezimal, groesse_lesen, groesse_zeigen
+from .job_operationen import operationen_von
 from .sprache import tr
 
 _KURZER_WEG = {
@@ -2379,7 +2380,7 @@ class BetaPanel(BearbeitungPanel):
         sie voll; sonst fragt es den Materialstand über den Böden der Tasche – mehr als
         TASCHE_REST über einem Boden heißt: noch zu."""
         job = rw.grundjob_von(self.job)
-        if not list(getattr(getattr(job, "Operations", None), "Group", []) or []):
+        if not operationen_von(job):
             return True, []
         from . import materialstand as mst
         from . import schwenken as sw
@@ -2572,7 +2573,7 @@ class BetaPanel(BearbeitungPanel):
         """Mit „Messstopp davor“ (Weiter bearbeiten): erst der Messstopp, dann die Operationen –
         geht das Anlegen nicht, kommt er wieder heraus."""
         stopp = None
-        ops = list(self.job.Operations.Group) if self.job is not None else []
+        ops = operationen_von(self.job) if self.job is not None else []
         folge = getattr(self, "_beta_folge", None)
         davor_namen = {o.Name for o in ops}
         if getattr(self, "_beta_messstopp", False) and ops:
@@ -2583,7 +2584,7 @@ class BetaPanel(BearbeitungPanel):
             tc = getattr(davor, "ToolController", None)
             if tc is not None:
                 stopp = ms.lege_an(self.job, tc, tc, messmerkmal(self.job, davor))
-        vorher = {o.Name for o in self.job.Operations.Group} if stopp is not None else set()
+        vorher = {o.Name for o in operationen_von(self.job)} if stopp is not None else set()
         ergebnis = super()._anlegen()
         if stopp is not None and not ergebnis:
             self.job.Document.removeObject(stopp.Name)
@@ -2591,7 +2592,7 @@ class BetaPanel(BearbeitungPanel):
             self._beta_messstopp = False  # nur einmal
             if getattr(self, "_beta_korrigieren", False):
                 # Das Schlichtwerkzeug danach – das erste neue mit Radiuskorrektur.
-                neu = [o for o in self.job.Operations.Group if o.Name not in vorher]
+                neu = [o for o in operationen_von(self.job) if o.Name not in vorher]
                 mit = next((o for o in neu if getattr(o, "Radiuskorrektur", False)), None)
                 tc = getattr(mit, "ToolController", None)
                 if tc is not None:
@@ -2608,7 +2609,7 @@ class BetaPanel(BearbeitungPanel):
         from . import gangfolge as gf
         from . import messstopp as ms
 
-        neu = [o for o in self.job.Operations.Group if o.Name not in davor_namen]
+        neu = [o for o in operationen_von(self.job) if o.Name not in davor_namen]
         if folge.get("nur_bohrungen"):
             # Bei den Löchern: nur „Bohrung fräsen“ mit Schlichtzug – Bohren, Senken, Gewinde noch
             # einmal wären Luft (gangfolge.schruppt_mit).
@@ -2654,7 +2655,7 @@ class BetaPanel(BearbeitungPanel):
         from . import gangfolge as gf
         from . import messstopp as ms
 
-        alle = list(self.job.Operations.Group)
+        alle = operationen_von(self.job)
         neu = [o for o in alle if o.Name not in davor_namen]
         davor = next((o for o in reversed(neu) if bo.ist_bohrungsfraesen(o)), None)
         if davor is None:
@@ -2715,7 +2716,7 @@ class BetaPanel(BearbeitungPanel):
             bis = hoechste if in_stufen else KANTEN
         self._beta_bis = min(bis, KANTEN)
         job = self.job
-        vorher = {o.Name for o in job.Operations.Group} if job is not None else set()
+        vorher = {o.Name for o in operationen_von(job)} if job is not None else set()
         try:
             ergebnis = super().accept()
         finally:
@@ -2725,7 +2726,7 @@ class BetaPanel(BearbeitungPanel):
         if ergebnis is not False and _UMSPANNEN:
             QtCore.QTimer.singleShot(500, _umspannen_wenn_frei)
         elif ergebnis is not False and job is not None and fertig_zeigen_an():
-            neu = {o.Name for o in job.Operations.Group} - vorher
+            neu = {o.Name for o in operationen_von(job)} - vorher
             if neu:
                 _FERTIG.append((job, neu))
                 QtCore.QTimer.singleShot(300, _fertig_wenn_frei)
@@ -3000,7 +3001,7 @@ class WeiterFrage(QtGui.QDialog):
         self._aufmass_zeigen()
         self.messstopp = QtGui.QCheckBox(tr("beta.weiter.messstopp"))
         self.messstopp.setToolTip(tr("beta.weiter.messstopp.tooltip"))
-        self.messstopp.setChecked(bool(list(job.Operations.Group)))
+        self.messstopp.setChecked(bool(operationen_von(job)))
         option_aufbau.addWidget(self.messstopp)
         self._messen_bauen(option_aufbau, job)
         aufbau.addWidget(option_karte)
@@ -3338,7 +3339,7 @@ def messmerkmal(job, davor=None):
     if not flaechen:
         return None
     if davor is None:
-        davor = gf.davor_messen(job.Operations.Group)
+        davor = gf.davor_messen(operationen_von(job))
     try:
         form = vr.modell(job).Shape
     except Exception:  # noqa: BLE001 – kein Modell am Job
@@ -3418,7 +3419,7 @@ def gang_davor(job):
     from . import leerfahrt as lf
     from . import messstopp as ms
 
-    for op in reversed(list(job.Operations.Group)):
+    for op in reversed(operationen_von(job)):
         if getattr(op, "ToolController", None) is None or ms.ist_messstopp(op):
             continue
         if gf.ist_bohrungsgang(op):
@@ -3565,7 +3566,7 @@ def _knapp_liste(job):
         mg.des_jobs(rw.grundjob_von(job), bibliothek)
         geschwenkt = sw.ist_ebene(job)
         merk = {}
-        for op in job.Operations.Group:
+        for op in operationen_von(job):
             tc = getattr(op, "ToolController", None)
             nummer = int(getattr(tc, "ToolNumber", 0) or 0) if tc is not None else 0
             if not nummer:

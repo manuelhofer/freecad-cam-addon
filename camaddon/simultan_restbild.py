@@ -12,6 +12,7 @@ import numpy as np
 from . import kern
 from . import restmaterial as rm
 from . import simultan_abtrag as sa
+from .job_operationen import operationen_von
 
 # Ab so vielen Strecken hintereinander mit demselben Werkzeug rechnet der Rechenkern
 # (Rechnung 16, wie simultan_abtrag._volumina_im_kern). Gemessen 2026-12-11: Das Feld geht jedes
@@ -90,7 +91,7 @@ def fuer(abfahrt, job, spitzen):
 
     if sw.ist_ebene(job) or not abfahrt.stationen:
         return None
-    operationen = list(job.Operations.Group)
+    operationen = operationen_von(job)
     if not any(
         o.Active and s3.ist_schlichten3d(o) and float(getattr(o, "BahnGrathoehe", 0)) > 0
         for o in operationen

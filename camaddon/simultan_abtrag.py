@@ -29,6 +29,7 @@ from . import restmaterial as rm
 from . import vierachs_flaechen as vf
 from . import vierachs_schlichten as vs
 from . import werkzeuge as wz
+from .job_operationen import operationen_von
 from .sprache import tr
 
 RASTER = 0.1  # mm, zusätzlich im Test mit halbem Raster geprüft
@@ -406,10 +407,10 @@ class Pruefstand:
                 del _hoehen_gemerkt[next(iter(_hoehen_gemerkt))]
         self.soll, self.nur = gemerkt
         self.vorher = []
-        aktive = [o for o in job.Operations.Group if getattr(o, "Active", True)]
+        aktive = [o for o in operationen_von(job) if getattr(o, "Active", True)]
         if not aktive or aktive[-1] != operation:
             raise ValueError(tr("s5p.fehler.letzte"))
-        for op in job.Operations.Group:
+        for op in operationen_von(job):
             if op == operation:
                 break
             if not getattr(op, "Active", True):

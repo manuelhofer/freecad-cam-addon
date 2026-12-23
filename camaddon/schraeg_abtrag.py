@@ -25,6 +25,7 @@ import numpy as np
 
 from . import kern, uhren
 from . import restmaterial as rm
+from .job_operationen import operationen_von
 
 FLACHSTE_ACHSE = 0.2  # z-Anteil der Werkzeugachse (zur Spindel), flacher im Material: kein Bild
 SENKRECHT = 1e-9  # so wenig darf die Achse von +z abweichen, um senkrecht zu zählen
@@ -293,7 +294,7 @@ def fuer(abfahrt, job, spitzen):
     aufmass = next(
         (
             float(o.Aufmass)
-            for o in reversed(list(getattr(job.Operations, "Group", [])))
+            for o in reversed(operationen_von(job))
             if getattr(o, "Active", True) and hasattr(o, "Aufmass")
         ),
         0.0,

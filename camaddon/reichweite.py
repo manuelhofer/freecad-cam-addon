@@ -44,6 +44,7 @@ from . import maschine as m
 from . import verfahren as vf
 from . import vierachs_rohteil as vr
 from . import werkzeuge as wz
+from .job_operationen import operationen_von
 from .kette import LINEAR
 from .sprache import tr
 from .werkstoffe import mit_dezimalzeichen
@@ -1583,16 +1584,10 @@ def _programmbuchstabe(maschine, achse):
 
 
 def _operationen(job):
-    """Die aktiven Operationen des Jobs, wie der Postprozessor sie nimmt: oben in der
-    Gruppe „Operations“ (eine Nachbearbeitung trägt die Bahn ihrer Operation)."""
-    gruppe = getattr(getattr(job, "Operations", None), "Group", [])
-    ergebnis = []
-    for op in gruppe:
-        if hasattr(op, "Group") and not hasattr(op, "Path"):
-            ergebnis += [o for o in op.Group if hasattr(o, "Path")]
-        elif hasattr(op, "Path"):
-            ergebnis.append(op)
-    return [op for op in ergebnis if getattr(op, "Active", True) and op.Path is not None]
+    """Die aktiven Operationen des Jobs, wie der Postprozessor sie nimmt (eine Nachbearbeitung
+    trägt die Bahn ihrer Operation)."""
+    alle = (op for op in operationen_von(job) if hasattr(op, "Path"))
+    return [op for op in alle if getattr(op, "Active", True) and op.Path is not None]
 
 
 # --- Sammeln ------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ Läuft ohne Oberfläche.
 import collections
 from dataclasses import dataclass
 
+from .job_operationen import operationen_von
 from .sprache import tr
 
 # Programme echter Operationen, je Inhalt gemerkt (_inhalt): Der Beobachter des Materialstands,
@@ -47,10 +48,7 @@ def ist_simultan(op):
 
 def im_job(job):
     """Steht im Job eine aktive Operation mit Werkzeugachse je Satz?"""
-    return any(
-        getattr(op, "Active", True) and ist_simultan(op)
-        for op in getattr(getattr(job, "Operations", None), "Group", [])
-    )
+    return any(getattr(op, "Active", True) and ist_simultan(op) for op in operationen_von(job))
 
 
 def senkrecht_moeglich(op):

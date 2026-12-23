@@ -24,6 +24,7 @@ from . import job_schnittwerte as js
 from . import materialstand as ms
 from . import simultan_abtrag as sa
 from . import werkzeuge as wz
+from .job_operationen import operationen_von
 from .sprache import tr
 
 HELIX_ANTEIL = 0.5  # vom Fräserradius: der Radius der Helix (_helix)
@@ -37,7 +38,7 @@ def ergaenzen(bahn, job, operation, radius, vorschub, eintauchen):
     # zur Quelle gehen, wenn sie dort fehlt; sonst würden die eigene alte Bahn
     # oder sogar das Schlichten schon als Vorbearbeitung gezählt.
     vor = operation
-    while vor is not None and not any(vor is o for o in job.Operations.Group):
+    while vor is not None and not any(vor is o for o in operationen_von(job)):
         vor = getattr(vor, "_quelle", None)
     if vor is None:
         raise ValueError(tr("s5p.fehler.operation"))

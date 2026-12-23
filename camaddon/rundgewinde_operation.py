@@ -31,6 +31,7 @@ from . import rundgewinde as rg
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_rohteil as vr
+from .job_operationen import operationen_von
 from .sprache import tr
 
 RUNDUNG, KANTEN = "Rundung", "Kanten"  # Werte der Eigenschaft „Schritt“ (bleiben in jeder Datei)
@@ -240,7 +241,7 @@ def plan_der_operation(obj, g, form, vorher=(), job=None):
 def rundungen_davor(obj, job, g):
     """[(Form, Lagen)] der aktiven „Rundgewinde“ mit dem Schritt Rundung vor `obj` im Job."""
     ergebnis = []
-    for op in getattr(getattr(job, "Operations", None), "Group", []):
+    for op in operationen_von(job):
         if op is obj:
             break
         if not ist_rundgewinde(op) or not getattr(op, "Active", True) or op.Schritt != RUNDUNG:
