@@ -502,7 +502,7 @@ pub unsafe extern "C" fn cam_kernel_voxel_bar(
             tool_radius,
             ball: ball != 0,
         };
-        let counts = voxelbar::run(&mut job);
+        let counts = voxelbar::run(&mut job).map_err(|_| ())?;
         cells.copy_from_slice(&job.material);
         Ok(counts)
     });

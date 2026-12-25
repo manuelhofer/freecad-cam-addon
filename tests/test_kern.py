@@ -3217,6 +3217,13 @@ if vom_kern(36, "stangenrest", kern.stangenrest((9, 360), 9.0, 0.0, 0.5, 0.2, fo
     }.items():
         antwort_37 = kern.quer_kette(*gut_37, fest_37, hoechstens_37, 3.0, toleranz_37, 0.1, 0.1)
         pruefe(antwort_37 is None, f"Kette, {name_36}: müsste None geben")
+    # Rechnung 7 ebenso: Ein Satz ohne Ende hielt den Kern bis 2026-12-23 fest (kein Ende in Sicht).
+    endlos_7 = np.array([[1.0, 5.0, 0.0, 0.0], [1.0, 5.0, 0.0, 1e300]])
+    voll_7 = np.ones((10, 20, 20), dtype=bool)
+    pruefe(
+        kern.voxelstange(10.0, 0.0, 1.0, voll_7, endlos_7, 2.0, False) is None,
+        "Voxelstange: ein Satz ohne Ende müsste None geben",
+    )
     pruefe(time.monotonic() - beginn_36 < 20.0, "kaputte Fragen halten den Kern auf")
 vom_kern(38, "tiefste", kern.tiefste(rest_38, 0.5, grad_38, 20, formen_36["Kugel"]))
 

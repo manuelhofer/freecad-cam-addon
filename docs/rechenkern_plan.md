@@ -235,6 +235,9 @@ Anfragen (jede Antwort alt gegen neu verglichen) und an erfundenen Eingaben.
   1,7 Mio. Körpern, Rechenzeit 53 → 0,9 s, Wanduhr 4,3 → 0,2 s, jede Entscheidung gleich. Die Halterprüfung
   legt das Netz einmal ab und schickt die Kapseln in Blöcken: Speicherspitze des Kerns 177 → 21 MB – das
   wirkt schon mit dem beiliegenden Kern.
+- **Rechnung 7 (Voxelstange) auf allen Kernen**: jeder Faden fährt alle Sätze auf seinen eigenen Scheiben,
+  gezählt wird in eine gemeinsame Liste. Geist, fünf Anfragen: 1,08 → 0,15 s Wanduhr, Spitze gleich (11 MB),
+  Stange und Zahlen gleich. Dazu die Obergrenze für die Teilschritte: Ein Satz ohne Ende hielt den Kern fest.
 
 **Nachtrag 2026-12-19: Rechnung 34 und 35 (Manuel: „schau, dass alles mit dem neuen Kern in Rust
 verarbeitet wird, was geht“).** Die zwei Posten, die unten noch als „nicht gebaut“ stehen:

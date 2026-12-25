@@ -94,10 +94,15 @@ fn answer_unguarded(input: &[u8]) -> Vec<u8> {
             let flat: Vec<f64> = segments.iter().flatten().copied().collect();
             wire::reply_grid(segments.len(), 5, &flat)
         }
-        Ok(wire::Request::VoxelBar(mut job)) => {
-            let removed = voxelbar::run(&mut job);
-            let values: Vec<f64> = removed.iter().map(|&v| v as f64).collect();
-            wire::reply_grid_bytes(values.len(), 1, &values, &job.material)
+        Ok(wire::Request::VoxelBar(mut job, count)) => {
+            threads(count);
+            match voxelbar::run(&mut job) {
+                Ok(removed) => {
+                    let values: Vec<f64> = removed.iter().map(|&v| v as f64).collect();
+                    wire::reply_grid_bytes(values.len(), 1, &values, &job.material)
+                }
+                Err(message) => wire::reply_error(&message),
+            }
         }
         Ok(wire::Request::StockMeasured(mut job, measured)) => {
             match job

@@ -113,7 +113,7 @@
 //! moves      f64 × 4 × n_moves   (a, x, q, ψ in degrees)
 //! ```
 //! Reply: status 2 – grid `n_moves × 1` (voxels removed per move, the first 0) followed
-//! by the bar afterwards as bytes.
+//! by the bar afterwards as bytes. An error for more than `stock::MAX_SUBSTEPS` sub-steps.
 //!
 //! **op 8 – stock cut, measured** (`stock.rs`, `HeightField::cut_measured`). flags: 0.
 //! The body of op 2, followed by `measured  u8 × n_moves` (1 = measure this move). The
@@ -758,7 +758,7 @@ pub enum Request {
     Poses(PosesJob),
     Capsules(CapsulesJob),
     Section(SectionJob),
-    VoxelBar(VoxelBarJob),
+    VoxelBar(VoxelBarJob, u32),
     StockMeasured(StockCutJob, Vec<bool>),
     Coverage(CoverageJob),
     Sweep(SweepJob),
@@ -928,7 +928,9 @@ impl Request {
             OP_POSES => parse_poses(&mut r, threads).map(Request::Poses),
             OP_CAPSULES => parse_capsules(&mut r, threads).map(Request::Capsules),
             OP_SECTION => parse_section(&mut r, threads).map(Request::Section),
-            OP_VOXEL_BAR => parse_voxel_bar(&mut r, flags).map(Request::VoxelBar),
+            OP_VOXEL_BAR => {
+                parse_voxel_bar(&mut r, flags).map(|job| Request::VoxelBar(job, threads))
+            }
             OP_STOCK_MEASURED => {
                 let job = parse_stock_cut(&mut r, threads)?;
                 let measured = r.take(job.moves.len())?.iter().map(|&b| b != 0).collect();

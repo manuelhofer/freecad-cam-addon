@@ -12,6 +12,20 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-04 Rechenkern: Voxelstange auf allen Kernen, endlose Sätze werden abgelehnt (0.463.17)
+
+- Rechnung 7 (was jeder 4-Achs-Satz von der Stange abträgt) lief auf einem Kern. Was ein Satz in einer Scheibe der Stange wegnimmt,
+  hängt nur von den Sätzen davor in derselben Scheibe ab: Jetzt fährt jeder Faden alle Sätze der Reihe nach auf seinen eigenen
+  Scheiben. Gezählt wird in eine gemeinsame Liste (der Prototyp legte je Scheibenblock eine eigene an).
+- Gemessen am STL-Teil, fünf Anfragen: Wanduhr 1,08 -> 0,15 s, Rechenzeit 1,08 -> 1,79 s, Speicherspitze gleich (11 MB); Stange und
+  Zahlen je Satz Byte für Byte gleich, auch an 1500 erfundenen Stangen.
+- Ein Satz ohne Ende (Drehung um 1e300 Grad) hielt den Kern fest; er lief auch weiter, als niemand mehr fragte. Rechnung 7 hat jetzt
+  dieselbe Obergrenze für Teilschritte wie die anderen und lehnt ihn sofort ab.
+- Neue Prüfungen: test_kern (Satz ohne Ende -> None; der alte Kern antwortete binnen 10 s nicht), Rust: gleiches Ergebnis mit 1, 3
+  und 24 Fäden, leere Bahn, leere Stange.
+- Geprüft: cargo test. Im Wochen-Build mit neuem Kern: test_kern.
+- Nicht geprüft: der Windows-Bau (baut GitHub).
+
 ## P-2026-12-25-03 Halterprüfung: Kapseln in Blöcken, Netz einmal, Quaderbaum im Kern (0.463.16)
 
 - Die Halterprüfung (`flanke_bahn.stoesst_an`) schickte dem Kern je Frage das ganze Netz und alle Körper auf einmal. Am STL-Teil mit
