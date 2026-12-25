@@ -5,7 +5,7 @@
 #    it at the height exactly at the end: finishing as a spiral, in rows over chosen faces and in
 #    lines along, plus roughing and finishing a helical groove with a collar at both ends. Where the
 #    groove is open the tool runs out at its depth. Chosen faces all the way round: the rotary axis
-#    turns in one direction only.
+#    turns in one direction only; where the spiral begins over the part it plunges at that feed.
 # 2. Finishing a shaft with a step: a few moves per turn instead of one every 1–2°, and lines
 #    along do not cut into the edge of the step – nor does the spiral between the fewer points.
 # 3. Roughing a flat between two shoulders, later layers only where needed: rows right up to both
@@ -130,6 +130,35 @@ def turns_back(path, behind=math.inf):
     )
 
 
+def first_down(path):
+    """The first feed move straight down of `path`."""
+    return next(
+        end
+        for start, end in zip(path.punkte, path.punkte[1:], strict=False)
+        if not end.eilgang and end.r < start.r and end.a == start.a and end.phi == start.phi
+    )
+
+
+# Only the waist of the dumbbell chosen, or only a piece along: the spiral begins over the part
+# (a shoulder in front of it) and goes down at the plunge feed. In front of the part it is air.
+waist = np.where((a_view > -30.0) & (a_view < -10.0))[0]
+drin = np.zeros_like(region.drin)
+drin[waist] = True
+inside = {
+    "Mitte": replace(values, bereich=replace(region, drin=drin)),
+    "Stück": replace(values, laengs_bereich=(-30.0, -10.0)),
+}
+for name, chosen in inside.items():
+    path = vb.schlichten(mesh, ALONG, RADIAL, chosen)
+    down = first_down(path)
+    print(ascii(f"{name}: hinab bei a {down.a:.2f} auf r {down.r:.2f}, {down.eintauchen}"))
+    check(-10.5 < down.a < -9.5 and down.r < 21.0, f"{name}: beginnt bei a {down.a:.2f}")
+    check(down.eintauchen, f"{name}: mit dem Schnittvorschub senkrecht ins Teil")
+    check(turns_back(path) == 0, f"{name}: {turns_back(path)} Sätze zurück")
+    deep, where = gouge(path, points, ball)
+    check(deep <= 1e-3, f"{name}: {deep:.4f} mm ins Teil bei a {where:.2f}")
+check(not first_down(finished["Spirale"]).eintauchen, "Spirale: taucht vor dem Teil ein")
+check(first_down(finished["Alle Flächen"]).eintauchen, "Alle Flächen: Schnittvorschub hinab")
 # Chosen faces all the way round: one spiral in one direction instead of back and forth. Partly
 # round: the full rings in the direction of the spiral, the other rows back and forth.
 rough_all = vb.Schruppwerte(6.0, 35.0, 5.0, 4.0, 0.3, 1.0, -60.0, bereich=region)

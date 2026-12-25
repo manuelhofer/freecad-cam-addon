@@ -2719,7 +2719,10 @@ def schlichten(netz, laengs, radial, werte, schritt_phi=SCHRITT_PHI_SCHLICHTEN):
             netz, laengs, radial, form, w, a, r, winkel, teil_hinten, teil_vorne
         )
         frei = _frei(a, r, winkel, r >= _material_oben(w, form, a, winkel) - LEER)
-        _spirale(punkte, a, r, winkel, 0, len(a) - 1, sicher, abstand, drehung, t, frei)
+        # Cut to the chosen faces or to a piece along, it begins over the part instead of in the
+        # air in front of it: straight down into what is left there, at the plunge feed.
+        ueber_teil = a_spirale < teil_vorne + radius
+        _spirale(punkte, a, r, winkel, 0, len(a) - 1, sicher, abstand, drehung, t, frei, ueber_teil)
         r_min = float(np.min(r))
     punkte.append(Punkt(True, a_anfang, sicher, punkte[-1].phi))
     return Schlichtbahn(
@@ -3766,12 +3769,25 @@ def _verfeinert_je_fahrt(netz, laengs, radial, form, w, fahrten, teil_hinten, te
     return list(zip(*(np.split(x, grenzen) for x in (a, r, winkel, t)), strict=True))
 
 
-def _spirale(punkte, a, r, winkel, von, bis, sicher, abstand, drehung=1, t=None, frei=None):
+def _spirale(
+    punkte,
+    a,
+    r,
+    winkel,
+    von,
+    bis,
+    sicher,
+    abstand,
+    drehung=1,
+    t=None,
+    frei=None,
+    eintauchen=False,
+):
     """Hängt das Stück von..bis der Spirale an `punkte`: im Eilgang über den Anfang, hinein,
     die Spirale mit Sehnenfehler und zusammengefasst, radial hinaus. Der Winkel zählt weiter,
     wo die Rundachse steht – sie dreht nicht zurück (`drehung`: −1, wenn er fällt). `t`: mit
     Zwischenpunkten (_verfeinert) die gebrochene Nummer je Punkt; `frei` je Punkt (_frei): das
-    Stück dorthin durchs Freie."""
+    Stück dorthin durchs Freie. `eintauchen`: into the first point at the plunge feed."""
     weiter = punkte[-1].phi
     if drehung > 0:
         versatz = 360.0 * math.ceil((weiter - winkel[von]) / 360.0 - 1e-9)
@@ -3797,6 +3813,7 @@ def _spirale(punkte, a, r, winkel, von, bis, sicher, abstand, drehung=1, t=None,
                 float(a[j]),
                 r_i,
                 float(winkel[j] + versatz),
+                eintauchen=eintauchen and i == 0,
                 frei=bool(teil_frei[i]) if teil_frei is not None and i > 0 else False,
             )
         )

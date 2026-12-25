@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-13 Umfang schlichten: über dem Teil mit dem Eintauchvorschub hinab (0.464.11)
+
+- Gehört zu f773b5a1 (Spirale über gewählten Flächen). Was war falsch: Beginnt die Spirale über dem Teil statt davor in der
+  Luft (gewählter Absatz hinter einer Schulter), ging es mit dem vollen Schnittvorschub senkrecht ins Material, rund
+  dreimal so schnell wie der Eintauchvorschub. Dasselbe tat die Spirale ohne Y schon vorher, wenn sie nur ein Stück
+  längs fährt (Vorschlichten).
+- Ursache: Der erste Punkt der Spirale war nie als Eintauchen gekennzeichnet; vor dem Teil ist das auch nicht nötig.
+- Jetzt: Beginnt sie so, dass der Fräser schon über dem Teil steht, fährt der erste Satz hinab mit dem Eintauchvorschub.
+  Die ganze Spirale beginnt weiter vor dem Teil und bleibt, wie sie war. Die Bahn selbst ändert sich nirgends.
+- Gemessen am Einstich (Kugel Ø 6, Torus Ø 10, Schaftfräser Ø 10 ohne geschruppte Schulter): je 1 -> 0 Sätze zu schnell
+  hinab; Satzzahl, Rest und Laufzeit (auf 0,1 min) gleich, kein Einschnitt.
+- Geprüft im Wochen-Build: test_vierachs_umfang (neu, am Stand davor drei Fehler), test_vierachs_schlichten, _schlichten_op,
+  test_goldene_bahnen und test_pruefstand (Referenzen unverändert).
+- Nicht geprüft: an der Maschine, kein Szenario im Fenster.
+
 ## P-2026-12-26-12 Umfang über gewählten Flächen: ganz herum in einer Richtung statt hin und her (0.464.10)
 
 - Was war falsch: War eine ganze Mantelfläche gewählt (ein Wellenabsatz), fuhr der Fräser ohne Y Zeilen hin und her: Die
