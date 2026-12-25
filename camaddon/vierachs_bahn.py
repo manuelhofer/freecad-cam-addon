@@ -143,6 +143,10 @@ ZWISCHEN_GENAU = 0.05  # mm
 # So weit dreht die Rundachse höchstens in einem Satz: FreeCAD 1.1.3 zeigt einen Satz
 # über mehrere Umdrehungen als Gerade (PathSegmentWalker rechnet den Winkel modulo 360°).
 HOECHSTENS_GRAD = 90.0
+# mm – while roughing in rows, so far from the front end of a piece its first row may lie at most
+# (_uebersehene): One row then serves several angles where that end runs obliquely. A row at every
+# grid step left no less standing and took 8 % more time.
+FRONT_OPEN = 1.0
 SCHRITT_PHI_SCHLICHTEN = 0.5  # Grad – so dicht liegen die Punkte der Schlichtspirale
 VORLAUF_SCHLICHTEN = 1.0  # mm – so weit vor der Spitze des Teils beginnt die Schlichtspirale
 # Mit der Querachse: Springt ψ zwischen zwei Punkten um mehr als so viele Winkelschritte, ist
@@ -1946,7 +1950,7 @@ def _zeilen(bereich, a_von, a_bis, abstand, ringe=(), luecken=False):
     """Die Stellen längs der Zeilen im Bereich, von vorn nach hinten: gleich weit auseinander,
     höchstens `abstand`, die erste an seinem vorderen, die letzte an seinem hinteren Ende –
     nur zwischen a_von und a_bis; dazu die Ringe vor den Wänden (`ringe`). Mit `luecken` dazu
-    je Stück des Bereichs ohne Zeile an seinem hinteren Ende eine (_uebersehene) – nur für die
+    je Stück des Bereichs ohne Zeile an einem seiner Enden eine (_uebersehene) – nur für die
     Sektoren beim Schruppen; das Schlichten in Zeilen braucht sie gleich weit."""
     belegt = bereich.drin.any(axis=1)
     if not belegt.any():
@@ -1969,18 +1973,19 @@ def _zeilen(bereich, a_von, a_bis, abstand, ringe=(), luecken=False):
 
 def _uebersehene(bereich, stellen, unten, oben):
     """Die Stellen, die zu den Zeilen `stellen` dazukommen, damit jedes Stück des Bereichs längs
-    eine Zeile an seinem hinteren Ende hat (in dessen Zelle): Je Winkel das Stück, dessen hinteres
-    Ende keine Zeile hat, bekommt dort eine – von dort reicht die Stirn am weitesten nach hinten.
-    An Manuels
-    Ring ist die Stirnseite der Stange nur von einem 0,5 mm schmalen Band vor ihr aus zu
-    erreichen (davor hält die Hüllfläche die Stirn über dem Teil); die gleich weiten Zeilen
-    trafen es nicht, die Spirale schon."""
+    eine Zeile an seinem hinteren und eine an seinem vorderen Ende hat (in dessen Zelle): Je
+    Winkel das Stück, dessen Ende keine Zeile hat, bekommt dort eine – von dort reicht die Stirn
+    am weitesten nach hinten und nach vorn. Vorn fehlte sie: In einer Abflachung zwischen zwei
+    Schultern stand davor auf bis zu 4,3 mm Länge das volle Material. An Manuels Ring ist die
+    Stirnseite der Stange nur von einem 0,5 mm schmalen Band vor ihr aus zu erreichen (davor
+    hält die Hüllfläche die Stirn über dem Teil); die gleich weiten Zeilen trafen es nicht, die
+    Spirale schon."""
     a = bereich.a
     if len(a) < 2:
         return []
     schritt = float(a[1] - a[0])
     vorhanden = np.sort(np.asarray(stellen, dtype=float))
-    neu = set()
+    neu, vorn = set(), set()
     for spalte in bereich.drin.T:
         if not spalte.any():
             continue
@@ -1989,9 +1994,18 @@ def _uebersehene(bereich, stellen, unten, oben):
             if a_bis < unten - GLEICH or a_von > oben + GLEICH:
                 continue
             i = int(np.searchsorted(vorhanden, a_von - GLEICH))
-            if i < len(vorhanden) and vorhanden[i] <= min(a_von + schritt, a_bis) + GLEICH:
-                continue  # eine Zeile liegt am hinteren Ende des Stücks
-            neu.add(round(min(max(a_von, unten), oben), 6))
+            if i >= len(vorhanden) or vorhanden[i] > min(a_von + schritt, a_bis) + GLEICH:
+                neu.add(round(min(max(a_von, unten), oben), 6))  # no row at the back end
+            vorn.add((min(max(a_bis, unten), oben), max(a_bis - max(schritt, FRONT_OPEN), a_von)))
+    # From the back, each front end without a row close behind it: One row serves all the pieces
+    # that end within FRONT_OPEN in front of it.
+    vorhanden = sorted([*vorhanden.tolist(), *neu])
+    for a_bis, ab in sorted(vorn):
+        i = bisect.bisect_left(vorhanden, ab - GLEICH)
+        if i < len(vorhanden) and vorhanden[i] <= a_bis + GLEICH:
+            continue
+        bisect.insort(vorhanden, a_bis)
+        neu.add(round(a_bis, 6))
     return sorted(neu)
 
 

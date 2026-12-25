@@ -6,6 +6,8 @@
 #    lines along, plus roughing and finishing a helical groove with a collar at both ends.
 # 2. Finishing a shaft with a step: a few moves per turn instead of one every 1–2°, and lines
 #    along do not cut into the edge of the step – nor does the spiral between the fewer points.
+# 3. Roughing a flat between two shoulders, later layers only where needed: rows right up to both
+#    shoulders.
 import math
 import os
 import sys
@@ -168,6 +170,25 @@ lines = vb.schlichten(
 deep, where = gouge(lines, step_points, ball, up_to=5.0)
 print(ascii(f"Absatz, Linien: {deep:+.4f} mm bei a {where:.2f}, {len(lines.punkte)} Punkte"))
 check(deep <= 1e-3, f"Absatz, Linien: {deep:.4f} mm ins Teil bei a {where:.2f}")
+
+# --- 3. Roughing a flat between two shoulders -----------------------------------------------------
+# Ø 60 with a flat at 21 mm from a -20 to -60, end mill Ø 12, stock allowance 0.3: The middle of the
+# tool may go from -26.3 to -53.7. The rows were spaced from the front of the whole layer, the
+# front one in the flat lay at -30.4: a strip of up to 8 mm height stayed there.
+flat = Part.makeCylinder(30, 80, V(0, 0, -80)).cut(Part.makeBox(40, 80, 40, V(21, -40, -60)))
+flat_mesh = vh.vernetze(flat)
+rough = vb.Schruppwerte(6.0, 35.0, 2.0, 4.8, 0.3, 1.0, -120.0, ueberlauf=0.0, nur_noetig=True)
+path = vb.schruppen(flat_mesh, ALONG, RADIAL, rough)
+layers = {}
+for p in path.punkte:
+    if not p.eilgang and 21.29 < p.r < 29.0 and -60.0 < p.a < -20.0:
+        layers.setdefault(35.0 - 2.0 * math.ceil((35.0 - p.r) / 2.0 - 1e-6), []).append(p.a)
+for layer, stellen in sorted(layers.items()):
+    print(ascii(f"Abflachung, Lage {layer:g}: a {min(stellen):.2f} bis {max(stellen):.2f}"))
+    check(max(stellen) > -26.3 - 1.3, f"Abflachung, Lage {layer:g}: vorn nur {max(stellen):.2f}")
+    check(min(stellen) < -53.7 + 0.6, f"Abflachung, Lage {layer:g}: hinten {min(stellen):.2f}")
+    check(min(stellen) > -53.71 and max(stellen) < -26.29, f"Lage {layer:g}: in der Schulter")
+check(len(layers) >= 3, f"Abflachung: nur {len(layers)} Lagen")
 
 if errors:
     print(f"{len(errors)} Fehler", flush=True)  # freecadcmd drops what is still buffered

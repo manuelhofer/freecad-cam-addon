@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-05 Umfang schruppen ohne Y: Abflachung zwischen Schultern auch vorn ausräumen (0.464.5)
+
+- Was war falsch: Mit „Folgelagen nur, wo nötig“ (Vorgabe) blieb am vorderen Ende einer Abflachung zwischen zwei
+  Schultern ein Streifen von 4,1 mm Länge und bis zu 8 mm Höhe stehen: Die vorderste Zeile lag bei a −30,42 statt
+  −26,5, in allen Lagen. Ursache: Die Zeilen liegen gleich weit auseinander, vom vorderen Ende der ganzen Lage aus;
+  nur für hintere Enden kam eine Zeile dazu (_uebersehene).
+- Jetzt bekommt auch ein vorderes Ende eine Zeile, wenn dort keine näher als 1 mm liegt (FRONT_OPEN). Läuft das Ende
+  schräg, bedient eine Zeile mehrere Winkel. Eine Zeile je Rasterschritt hätte an einem Teil 158 statt 150 min
+  gebraucht, bei gleichem Rest.
+- Gemessen am Körper: Abflachung Rest (99 %) 1,99 -> 1,11 mm, 648 -> 683 Sätze, 30,4 -> 30,7 min; Kante quer 2,00 ->
+  1,74 mm, 42,2 -> 44,2 min, dazu eine Eilgangfahrt durch Material weniger (1 -> 0). An drei Kopien echter
+  Werkstattteile Rest im Median 0,690 -> 0,659, 0,623 -> 0,620, 0,551 -> 0,551 mm bei 138 -> 150, 188 -> 192 und
+  86 -> 87 min. Das Aufmaß bleibt überall unberührt wie vorher, Teile ohne solche Stellen fahren dieselbe Bahn.
+- Geprüft im Wochen-Build: test_vierachs_umfang (Abflachung neu, am alten Stand rot), test_vierachs_bahn, _operation,
+  _flaechen, _eilgang, test_pruefstand; test_goldene_bahnen unverändert, auch in 26.3 RC2.
+- Nicht geprüft: an der Maschine.
+
 ## P-2026-12-26-04 Umfang schlichten ohne Y: Linien längs ohne Einschnitt an Kanten, Spirale mit viel weniger Sätzen (0.464.4)
 
 - Was war falsch (Linien längs): An Absätzen, Taschenrändern und Wendelflanken schnitt die Linie ins Fertigteil, am
