@@ -277,6 +277,41 @@ frisch = vr.modell(job).Shape.copy()
 vor = ro.modellkennung(frisch)
 frisch.tessellate(0.05)
 pruefe(ro.modellkennung(frisch) == vor == kennung, f"Kennung: {vor} / {ro.modellkennung(frisch)}")
+
+
+# It counts the faces without building the list of them (700 ms and 230 MB at an STL body with
+# 68,080 faces, in the window), and the number stays the one stored in the jobs – also where a face
+# is used several times, upside down or in another place.
+class _NoFaceList:
+    def __init__(self, shape):
+        self.shape = shape
+
+    def __getattr__(self, name):
+        if name == "Faces":
+            raise AssertionError("modellkennung() builds the list of all faces")
+        return getattr(self.shape, name)
+
+
+try:
+    pruefe(ro.modellkennung(_NoFaceList(frisch)) == kennung, "Kennung ohne Flächenliste anders")
+except AssertionError as liste:
+    pruefe(False, str(liste))
+quader = Part.makeBox(10, 10, 10)
+gedreht = Part.Shape(quader)
+gedreht.Placement = FreeCAD.Placement(
+    FreeCAD.Vector(30, 0, 0), FreeCAD.Rotation(FreeCAD.Vector(1, 1, 0), 30)
+)
+seite = quader.Faces[0]
+umgedreht = Part.Shape(seite)
+umgedreht.reverse()
+for name, form in (
+    ("the same solid twice", Part.makeCompound([quader, quader])),
+    ("a solid and itself elsewhere", Part.makeCompound([quader, gedreht])),
+    ("one face three times, once reversed", Part.makeCompound([seite, seite, umgedreht])),
+    ("nested", Part.makeCompound([Part.makeCompound([quader, gedreht]), quader, seite])),
+):
+    zahl = int(ro.modellkennung(form).split("/")[0])
+    pruefe(zahl == len(form.Faces), f"Kennung, {name}: {zahl} statt {len(form.Faces)} Flächen")
 # Hinten: 3 mm Überlauf plus der Radius hinter dem Teilende (in die Stange zum Abstechen).
 bahn1 = ro.rechne(op1, job, modell)
 a_min = min(p.a for p in bahn1.punkte if not p.eilgang)

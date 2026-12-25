@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-12 Kennung des Modells zählt die Flächen, ohne sie alle anzulegen (0.463.20)
+
+- Was war: Die Kennung, an der ein Rundgewinde sein Modell wiedererkennt, baute für eine einzige Zahl die Liste aller Flächen auf: an einem Körper aus einem STL mit 68.080 Flächen 0,7 s und 230 MB mehr Spitze.
+- Geändert: gezählt wird mit countElement('Face'), wie die Kanten daneben schon: 25 ms, kein zusätzlicher Speicher.
+- Gespeicherte Kennungen passen weiter: an 1564 Formen verglichen (Quader, Schalen, leere und verschachtelte Verbunde, mehrfach und umgedreht benutzte Flächen, Klone, Links, Verknüpfungen, STL-Körper, alle Formen der Beispiele und der eigenen Testteile, je mit Kopie) – überall dieselbe Zahl.
+- Geprüft im Wochen-Build: test_rundgewinde (neu: Kennung ohne Flächenliste, am alten Stand rot; dieselbe Zahl bei mehrfach benutzten Flächen).
+- Nicht geprüft: stabile Version 1.1.3, Windows.
+
 ## P-2026-12-25-11 Geschlossene Fenster geben ihren Speicher wieder her (0.463.19)
 
 - Was war: Jedes geschlossene Fenster blieb bis zum Ende von FreeCAD im Speicher, beim Assistenten „4 Achsen“ und „Bearbeitung“ mit seiner Vorschau (10–15 MB je Öffnen, mit einem großen STL rund 160 MB).

@@ -144,7 +144,7 @@ def modellkennung(form):
     summe = zlib.crc32(np.ascontiguousarray(ecken).tobytes())
     werte = (*ecken.min(axis=0), *ecken.max(axis=0)) if len(ecken) else (0.0,) * 6
     return (
-        f"{len(form.Faces)}/{form.countElement('Edge')}/{len(ecken)}/"
+        f"{form.countElement('Face')}/{form.countElement('Edge')}/{len(ecken)}/"
         + "/".join(f"{w:.4f}" for w in werte)
         + f"/{summe:08x}"
     )
