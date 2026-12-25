@@ -436,6 +436,10 @@ def rest_nach(schruppen, radius, a_von, a_bis):
     r = np.full((len(a), n_phi), float(radius))
     for bahn, fraeser, _aufmass in schruppen:
         form = fraeser if isinstance(fraeser, ff.Form) else ff.scheibe(float(fraeser))
+        neu = _rest_im_kern(r.shape, float(radius), a_von, bahn, form)
+        if neu is not None:
+            np.minimum(r, neu, out=r)
+            continue
         punkte = _im_vorschub(bahn, schritt_a, radius * schritt_phi)
         if not len(punkte[0]):
             continue
@@ -446,6 +450,19 @@ def rest_nach(schruppen, radius, a_von, a_bis):
             for teil in teile:
                 np.minimum(r, teil, out=r)
     return a, phi, r
+
+
+def _rest_im_kern(form_r, radius, a_von, bahn, form):
+    """Der Rest nach einer Bahn aus dem Rechenkern (kern.stangenrest): ein eigenes Raster mit dem
+    Stangenradius, wo die Stirn nicht hinkam – oder None (dann rechnet rest_nach selbst)."""
+    from . import kern
+
+    trennt = (math.nan,) * 4
+    weg = [trennt if p.eilgang else (p.a, p.r, math.radians(p.phi), p.q) for p in bahn.punkte]
+    if not weg:
+        return None
+    bogen = radius * math.radians(rm.SCHRITT_PHI)
+    return kern.stangenrest(form_r, radius, a_von, rm.SCHRITT_A, bogen, form, weg)
 
 
 def _rest_winkel(punkte, form, n_phi):

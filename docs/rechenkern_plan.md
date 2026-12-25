@@ -72,6 +72,9 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 33 | `kernel/src/adaptive.rs`, `kernel/src/adaptive/` | Räumbahnen mit gleichbleibendem Eingriff: FreeCADs Adaptiv-Kern (`Adaptive2d`, libarea) nach Rust übertragen – dieselbe Rechnung, aber dieselbe Eingabe gibt jedes Mal dieselbe Bahn (die Zeitgrenze der Verbindungssuche ist durch gezählte Arbeit ersetzt), getrennte Gebiete rechnen nebeneinander. Polygonrechnung: `clipper2-rs` (reines Rust). Brücke `kern.adaptiv`; in `raeumen_bahn.adaptiv_kern` noch nicht eingehängt. Zahlen und Abweichungen: `kernel/README.md`, „Adaptive clearing“ |
 | Rechnung 34 | `kernel/src/stencil.rs`, `set` | Den Stempel der Stirn an vielen Stellen in eine Maske setzen – `raeumen_bahn._Feld.merke` (ab `KERN_AB_MERKSTELLEN` = 40 Stellen, höchstens `KERN_MERKE_ZELLEN_JE_STELLE` Zellen Ausschnitt je Stelle); nur Wahrheitswerte, Zelle für Zelle gleich |
 | Rechnung 35 | `kernel/src/stock.rs`, `cut_probed` | Abtrag der Reihe nach, in Gruppen gemessen (Summe der gesenkten Höhen, höchstes Material davor, tiefster Grund danach) – `pruefstand.messen` fährt und misst alle Sätze in einer Frage (ab `pruefstand.KERN_AB_STUECKE` = 32 Stücken) |
+| Rechnung 36 | `kernel/src/bar_rest.rs`, `rest` | Was eine Schruppbahn rund um die Stange stehen lässt, je Strahl der kleinste Radius – `vierachs_schlichten.rest_nach` (immer, wenn der Kern sie kennt; Brücke `kern.stangenrest`) |
+| Rechnung 37 | `kernel/src/cross_chain.rs` | Welche Punkte einer Spirale mit der Querachse bleiben – `vierachs_bahn._zusammen_quer` (Brücke `kern.quer_kette`); dieselben Punkte wie Python |
+| Rechnung 38 | `kernel/src/bar_rest.rs`, `lowest` | Wie tief die Spitze über diesem Rest höchstens darf – `vierachs_bahn._tiefste` (Brücke `kern.tiefste`) |
 | Einhängung Adaptiv | `camaddon/raeumen_bahn.py`, `adaptiv_kern` → `_adaptiv_im_rechenkern` | immer, wenn der Kern Rechnung 33 kennt; sonst FreeCADs Kern (`_adaptiv_in_freecad`); `CAMADDON_ADAPTIV=freecad` erzwingt ihn (P-2026-12-19-03) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
@@ -220,7 +223,14 @@ Anfragen (jede Antwort alt gegen neu verglichen) und an erfundenen Eingaben.
   bitgleich; test_schruppen3d (37 887 kleine Anfragen) Rechenzeit 193 → 83 s. An erfundenen Netzen
   höchstens 1,4e-14 mm Unterschied, nie „trifft / trifft nicht“ vertauscht. Die Stellungen gehen in festen
   Blöcken an die Fäden: gleiche Bits bei jeder Fadenzahl (im ersten Versuch hing die letzte Stelle davon ab,
-  wie die Arbeit verteilt wurde – 28 von 433 Anfragen).
+  wie die Arbeit verteilt wurde – 28 von 433 Anfragen). Auf kleinen Netzen kostet der Baum etwas mehr
+  Speicher als die Gitter (72 000 erfundene Dreiecke: 34 statt 18 MB).
+- **Rechnung 36, 37, 38 (4-Achs rund um die Stange)**: Rest nach dem Schruppen, Zusammenfassen der Kette
+  mit Y, tiefste Spitze. Sie liefen in Python auf den Nebenrechnern. Schlichten nach dem Schruppen an vier
+  4-Achs-Teilen (zwölf Bahnen Kugel Ø 6: rund, mit Y, längs): zusammen 50,7 → 17,0 s Wanduhr, jede Bahn
+  Satz für Satz gleich. An erfundenen Bahnen höchstens 6,5e-13 mm neben Python, Ketten Punkt für Punkt
+  gleich. Der Prototyp hielt je Faden ein eigenes Raster; jetzt teilen sich die Fäden eines, in Bändern.
+  Liegt ein Kern ohne diese Rechnungen bei, rechnet Python wie bisher.
 
 **Nachtrag 2026-12-19: Rechnung 34 und 35 (Manuel: „schau, dass alles mit dem neuen Kern in Rust
 verarbeitet wird, was geht“).** Die zwei Posten, die unten noch als „nicht gebaut“ stehen:

@@ -4338,10 +4338,23 @@ def _zusammen_quer(
     die Punkte in `fest` bleiben (Ringe, Innenecken). Mit radius 0 (die Spitze eines Fräsers,
     der keine Kugel ist) seitlich höchstens QUER_SEITLICH_SPITZE. Steht die Kugel um `neigung`
     neben der Normalen (normale_quer), zählt längs und quer zur Normalen ψ − `neigung` – oder zu
-    `normale` (Grad je Punkt, _QuerAbstand). Lange Bahnen rechnen die Nebenrechner in Stücken (_zusammen_quer_verteilt) – Punkt für
+    `normale` (Grad je Punkt, _QuerAbstand). Das rechnet der Rechenkern (kern.quer_kette); ohne
+    ihn rechnen lange Bahnen die Nebenrechner in Stücken (_zusammen_quer_verteilt) – Punkt für
     Punkt dasselbe Ergebnis."""
+    from . import kern
+
     n = len(x)
     grenzen = sorted({0, n - 1} | {int(i) for i in fest if 0 < i < n - 1})
+    if normale is None:
+        richtung = np.radians(np.asarray(psi, dtype=float)) - math.radians(neigung)
+    else:
+        richtung = np.radians(np.asarray(normale, dtype=float))
+    seitlich = QUER_SEITLICH if radius > 0 else QUER_SEITLICH_SPITZE
+    bleibt = kern.quer_kette(
+        x, q, psi, richtung, grenzen, hoechstens, radius, toleranz, innen, seitlich
+    )
+    if bleibt is not None:
+        return bleibt
     if n >= QUER_PARALLEL_AB:
         bleibt = _zusammen_quer_verteilt(
             x, q, psi, radius, toleranz, hoechstens, grenzen, neigung, innen, normale
@@ -4579,6 +4592,8 @@ def _tiefste(rest, form):
     """Je Rasterstelle des Rests: so tief darf die Spitze dort höchstens, damit der Fräser nirgends
     unter den Rest schneidet (_nicht_tiefer ohne Grenze und Nachschlagen)."""
     global _tiefste_gemerkt
+    from . import kern
+
     if _tiefste_gemerkt[0] is rest[2] and _tiefste_gemerkt[1] == form:
         return _tiefste_gemerkt[2]
     rest_a, rest_phi, rest_r = rest
@@ -4590,8 +4605,8 @@ def _tiefste(rest, form):
     n_phi = min(len(rest_phi) // 2, int(math.ceil(math.asin(radius / klein) / schritt_phi)) + 1)
     rand = np.full((n_a, rest_r.shape[1]), -math.inf)
     breit = np.concatenate([rand, rest_r, rand])
-    tiefste = None
-    if rest_r.size * (2 * n_a + 1) * (2 * n_phi + 1) >= TIEFSTE_PARALLEL_AB:
+    tiefste = kern.tiefste(rest_r, schritt_a, schritt_phi, n_phi, form)
+    if tiefste is None and rest_r.size * (2 * n_a + 1) * (2 * n_phi + 1) >= TIEFSTE_PARALLEL_AB:
         tiefste = _tiefste_verteilt(breit, n_a, n_phi, schritt_a, schritt_phi, form, len(rest_a))
     if tiefste is None:
         tiefste = tiefste_stueck(breit, n_a, n_phi, schritt_a, schritt_phi, form, len(rest_a))

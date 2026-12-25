@@ -7,7 +7,8 @@
 //!   [`raster::run`], [`poses::run`], [`capsules::run`],
 //!   [`section::run`], [`voxelbar::run`], [`coverage::run`], [`sweep::run`], [`contour::run`], [`load_window::run`],
 //!   [`stencil::run`], [`envelope::run`], [`simplify::run`], [`surface_foot::run`],
-//!   [`surface_foot::segment::run_on`], [`adaptive::run`]
+//!   [`surface_foot::segment::run_on`], [`adaptive::run`], [`bar_rest::rest`],
+//!   [`bar_rest::lowest`], [`cross_chain::run`]
 //! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
 //!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
 //!   static library
@@ -26,11 +27,13 @@
 
 pub mod adaptive;
 pub mod arcfit;
+pub mod bar_rest;
 pub mod bar_stock;
 pub mod box_tree;
 pub mod capsules;
 pub mod contour;
 pub mod coverage;
+pub mod cross_chain;
 pub mod distance;
 pub mod dropcutter;
 pub mod envelope;

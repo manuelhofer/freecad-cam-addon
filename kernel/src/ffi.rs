@@ -9,9 +9,11 @@
 
 use crate::adaptive::{self, AdaptiveJob, OperationType};
 use crate::arcfit::{self, ArcFitJob};
+use crate::bar_rest::{self, LowestJob, Raster, RestJob};
 use crate::bar_stock::{self, BarStockJob};
 use crate::capsules::{self, CapsulesJob};
 use crate::coverage::{self, CoverageJob};
+use crate::cross_chain::{self, CrossChainJob};
 use crate::distance::{self, SurfaceDistanceJob};
 use crate::dropcutter::{self, DropCutterJob};
 use crate::envelope::{self, EnvelopeJob};
@@ -1891,6 +1893,194 @@ pub unsafe extern "C" fn cam_kernel_adaptive_clearing(
             if values.len() <= capacity && !values.is_empty() {
                 std::slice::from_raw_parts_mut(out, values.len()).copy_from_slice(&values);
             }
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// The pieces of a tool profile, 8 doubles each.
+unsafe fn segments_of(segments: *const f64, n_segments: usize) -> Result<Vec<Segment>, ()> {
+    let n = n_segments.checked_mul(8).ok_or(())?;
+    std::slice::from_raw_parts(segments, n)
+        .chunks_exact(8)
+        .map(|c| Segment::from_wire(c).map_err(|_| ()))
+        .collect()
+}
+
+/// What a roughing path around the rotary axis leaves on the bar (`bar_rest.rs`,
+/// `vierachs_schlichten.rest_nach`).
+///
+/// * `path`: `4 * n_points` doubles (a, radius of the tip, phi in radians, q); a row whose
+///   first number is NaN separates stretches
+/// * `segments`: the tool profile as in `cam_kernel_stock_cut`
+/// * `out`: `na * nphi` doubles
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_bar_rest(
+    na: usize,
+    nphi: usize,
+    stock: f64,
+    a_from: f64,
+    da: f64,
+    arc: f64,
+    path: *const f64,
+    n_points: usize,
+    segments: *const f64,
+    n_segments: usize,
+    threads: u32,
+    out: *mut f64,
+) -> i32 {
+    if (n_points > 0 && path.is_null()) || segments.is_null() || out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let n = n_points.checked_mul(4).ok_or(())?;
+        let path = if n == 0 {
+            &[]
+        } else {
+            std::slice::from_raw_parts(path, n)
+        };
+        let job = RestJob {
+            raster: Raster {
+                na,
+                nphi,
+                a_from,
+                da,
+            },
+            stock,
+            arc,
+            path: path
+                .chunks_exact(4)
+                .map(|c| [c[0], c[1], c[2], c[3]])
+                .collect(),
+            form: segments_of(segments, n_segments)?,
+        };
+        crate::service::threads(threads);
+        bar_rest::rest(&job).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(radii)) => {
+            std::slice::from_raw_parts_mut(out, radii.len()).copy_from_slice(&radii);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// How deep the tip of a tool may go over a rest on the bar (`bar_rest.rs`,
+/// `vierachs_bahn.tiefste_stueck`).
+///
+/// * `rest`, `out`: `na * nphi` doubles
+/// * `dphi`: angle between two columns (radians); `around`: columns looked at to either side
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_bar_lowest_tip(
+    na: usize,
+    nphi: usize,
+    da: f64,
+    dphi: f64,
+    around: usize,
+    rest: *const f64,
+    segments: *const f64,
+    n_segments: usize,
+    threads: u32,
+    out: *mut f64,
+) -> i32 {
+    if rest.is_null() || segments.is_null() || out.is_null() {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let cells = na.checked_mul(nphi).ok_or(())?;
+        let job = LowestJob {
+            na,
+            nphi,
+            da,
+            dphi,
+            around,
+            rest: std::slice::from_raw_parts(rest, cells).to_vec(),
+            form: segments_of(segments, n_segments)?,
+        };
+        crate::service::threads(threads);
+        bar_rest::lowest(&job).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(tips)) => {
+            std::slice::from_raw_parts_mut(out, tips.len()).copy_from_slice(&tips);
+            CAM_KERNEL_OK
+        }
+        Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,
+        Err(_) => CAM_KERNEL_INTERNAL,
+    }
+}
+
+/// Which points of a spiral with the cross axis stay (`cross_chain.rs`,
+/// `vierachs_bahn._zusammen_quer`).
+///
+/// * `x`, `q`, `psi`, `normal`: `n` doubles each (radius of the tip, cross axis, rotary axis
+///   in degrees, direction of the surface normal in the part in radians)
+/// * `fixed`: `n_fixed` indices that stay, ascending from 0 to `n - 1`
+/// * `limits`: 4 doubles (ball radius, tolerance outside, inside, sideways)
+/// * `most`: longest stretch in points
+/// * `keep_out`: `n` bytes, 1 where the point stays
+///
+/// # Safety
+/// All pointers must be valid for the sizes given above.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn cam_kernel_cross_axis_chain(
+    n: usize,
+    x: *const f64,
+    q: *const f64,
+    psi: *const f64,
+    normal: *const f64,
+    fixed: *const u64,
+    n_fixed: usize,
+    limits: *const f64,
+    most: usize,
+    threads: u32,
+    keep_out: *mut u8,
+) -> i32 {
+    if [x, q, psi, normal, limits].iter().any(|p| p.is_null())
+        || fixed.is_null()
+        || keep_out.is_null()
+    {
+        return CAM_KERNEL_BAD_ARGUMENT;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let take = |p: *const f64| std::slice::from_raw_parts(p, n).to_vec();
+        let limits = std::slice::from_raw_parts(limits, 4);
+        let job = CrossChainJob {
+            x: take(x),
+            q: take(q),
+            psi: take(psi),
+            normal: take(normal),
+            fixed: std::slice::from_raw_parts(fixed, n_fixed)
+                .iter()
+                .map(|&f| usize::try_from(f).map_err(|_| ()))
+                .collect::<Result<_, _>>()?,
+            most,
+            radius: limits[0],
+            tolerance: limits[1],
+            inside: limits[2],
+            sideways: limits[3],
+        };
+        crate::service::threads(threads);
+        cross_chain::run(&job).map_err(|_| ())
+    });
+    match result {
+        Ok(Ok(stay)) => {
+            let keep = std::slice::from_raw_parts_mut(keep_out, n);
+            keep.fill(0);
+            stay.iter().for_each(|&k| keep[k] = 1);
             CAM_KERNEL_OK
         }
         Ok(Err(())) => CAM_KERNEL_BAD_ARGUMENT,

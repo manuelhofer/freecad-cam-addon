@@ -1330,6 +1330,7 @@ if kern.bereit():
 # einer Frage – der Kern zählt Zellen (ganze Zahlen), also Bit für Bit wie die Schleife in Python.
 # Dazu die Sammelfrage der Eingangssuche (_Lage.frei_viele, _eingang_gesammelt) gegen den Weg
 # Stelle für Stelle (frei, _eingang_einzeln), der ohne Kern läuft.
+import time
 import types
 
 
@@ -3066,6 +3067,174 @@ if kern.bereit():
         gefahren_e is None and np.array_equal(q_e.h, davor_e),
         "Prüfstand: nach einem Fehler vom Kern ist der Quader verändert oder die Antwort gilt",
     )
+
+# Rechnung 36–38: rund um die Stange (kernel/src/bar_rest.rs, cross_chain.rs) – an erfundenen Bahnen
+# gegen Python. Ein älterer Kern kennt sie nicht: Dann geben die Brücken None, und das Addon rechnet
+# in Python weiter.
+from collections import namedtuple
+
+from camaddon import vierachs_bahn as vba
+from camaddon import vierachs_schlichten as vsl
+
+Weg36 = namedtuple("Weg36", "eilgang a r phi q")
+zufall_36 = np.random.default_rng(36)
+
+
+def bahn_36(z, radius, a_bis):
+    """Ein paar Stücke Bahn mit Eilgang dazwischen: rundum, längs, schräg; auch neben dem Raster,
+    mit der Spitze jenseits der Achse (r < 0) und versetzter Werkzeugachse (q)."""
+    punkte, phi = [], z.uniform(-500.0, 500.0)
+    for _ in range(int(z.integers(1, 5))):
+        n = int(z.integers(1, 50))
+        t = np.linspace(0.0, 1.0, n)
+        a, r, q = z.uniform(-15, a_bis + 15, 2), z.uniform(-3, radius, 2), z.uniform(-9, 9, 2)
+        if z.random() < 0.4:
+            q[:] = 0.0
+        winkel = phi + float(z.choice([0.0, 5.0, 31.7])) * np.arange(n)
+        phi = float(winkel[-1])
+        reihen = zip(
+            a[0] + t * (a[1] - a[0]), r[0] + t * (r[1] - r[0]), winkel, q[0] + t * (q[1] - q[0]),
+            strict=True,
+        )  # fmt: skip
+        for k, werte in enumerate(reihen):
+            punkte.append(Weg36(k == 0 and z.random() < 0.8, *(float(w) for w in werte)))
+    return types.SimpleNamespace(punkte=punkte)
+
+
+def kette_36(z):
+    """Eine erfundene Spirale mit Querachse: Bögen, Ebenen (ψ steht), Rauschen."""
+    n = int(z.integers(2, 1500))
+    psi = np.cumsum(z.choice([0.0, 0.5, 1.0, 3.0], n)) * float(z.choice([-1.0, 1.0]))
+    x = 20.0 + np.cumsum(z.normal(0.0, float(z.choice([0.0, 0.002, 0.02])), n))
+    q = np.cumsum(float(z.choice([0.0, 0.05])) * z.choice([1.0, 1.0, -1.0], n))
+    if z.random() < 0.4:
+        psi = 60.0 * (np.arange(n) // 200)
+        q, x = np.tile(np.linspace(-15.0, 15.0, 200), n // 200 + 1)[:n], np.full(n, 20.0)
+    normale = None if z.random() < 0.5 else psi + z.normal(0.0, 3.0, n)
+    fest = z.integers(0, n, int(z.integers(0, 12))).tolist()
+    return {
+        "x": x, "q": q, "psi": psi, "radius": float(z.choice([0.0, 3.0])), "toleranz": 0.002,
+        "hoechstens": int(z.choice([1, 40, 300])), "fest": fest, "neigung": float(z.choice([0.0, 12.0])),
+        "innen": vba.QUER_INNEN, "normale": normale,
+    }  # fmt: skip
+
+
+formen_36 = {
+    "Schaft": ff.scheibe(6.0),
+    "Kugel": ff.kugel(3.0),
+    "Torus": ff.torus(5.0, 1.0),
+    "Radien": ff.radien(2.0, 3.0, 5.0),
+}
+for name_36, form_36 in formen_36.items():
+    ab_36 = {"Rest": 0.0, "tiefste Spitze": 0.0}
+    for _ in range(3):
+        radius_36, a_bis_36 = float(zufall_36.uniform(8, 25)), float(zufall_36.uniform(2, 12))
+        schruppen_36 = [(bahn_36(zufall_36, radius_36, a_bis_36), form_36, 0.0) for _ in range(2)]
+
+        def rechnen_36(schruppen=schruppen_36, radius=radius_36, a_bis=a_bis_36, form=form_36):
+            rest = vsl.rest_nach(schruppen, radius, 0.0, a_bis)
+            vba._tiefste_gemerkt = (None, None, None)
+            return rest[2], vba._tiefste(rest, form)
+
+        with gezaehlt("stangenrest") as rufe_36, gezaehlt("tiefste") as rufe_38:
+            mit_36 = rechnen_36()
+        with ohne_kern():
+            ohne_36 = rechnen_36()
+        pruefe(len(rufe_36) == 2 and len(rufe_38) == 1, f"{name_36}: der Kern wird nicht gefragt")
+        pruefe((ohne_36[0] < radius_36).any(), f"Rest {name_36}: die Probe trägt nichts ab")
+        for was_36, k, o in zip(ab_36, mit_36, ohne_36, strict=True):
+            pruefe(np.isfinite(k).all() and np.isfinite(o).all(), f"{was_36} {name_36}: Lücken")
+            ab_36[was_36] = max(ab_36[was_36], float(np.abs(k - o).max()))
+    for was_36, ab in ab_36.items():
+        pruefe(ab <= 1e-12, f"{was_36} {name_36}: Kern und Python {ab:.3e} mm verschieden")
+    print(f"Rechnung 36/38 {name_36}: " + ", ".join(f"{w} {ab:.1e} mm" for w, ab in ab_36.items()))
+
+punkte_37 = 0
+for _ in range(60):
+    frage_37 = kette_36(zufall_36)
+    mit_37 = vba._zusammen_quer(**frage_37)
+    with ohne_kern():
+        ohne_37 = vba._zusammen_quer(**frage_37)
+    pruefe(mit_37 == ohne_37, f"Kette mit Y: {len(mit_37)} statt {len(ohne_37)} Punkte bleiben")
+    punkte_37 += len(ohne_37)
+print(f"Rechnung 37: {punkte_37} bleibende Punkte in 60 Ketten, alle gleich")
+
+rest_38 = np.full((9, 360), 10.0)
+grad_38 = math.radians(1.0)
+if vom_kern(36, "stangenrest", kern.stangenrest((9, 360), 9.0, 0.0, 0.5, 0.2, formen_36["Schaft"],
+                                                 [(1.0, 5.0, 0.0, 0.0)])):  # fmt: skip
+
+    def rest_mit(gestalt=(9, 360), radius=9.0, schritt=0.5, bogen=0.2, a=1.0, r=5.0):
+        weg = [(0.0, 5.0, 0.0, 0.0), (a, r, 1.0, 0.0)]
+        return kern.stangenrest(gestalt, radius, 0.0, schritt, bogen, formen_36["Schaft"], weg)
+
+    # Kaputte oder uferlose Fragen lehnt der Kern ab (None), statt zu hängen oder zu sterben.
+    beginn_36 = time.monotonic()
+    pruefe(rest_mit() is not None, "Rest: die heile Frage geht nicht")
+    kaputt_36 = {
+        "Schritt 0": {"schritt": 0.0},
+        "Schritt nan": {"schritt": math.nan},
+        "Weg endlos": {"a": 1e300},
+        "Weg inf": {"a": math.inf},
+        "Radius nan": {"r": math.nan},
+        "Stange inf": {"radius": math.inf},
+        "Bogen winzig": {"bogen": 1e-14},
+        "Raster riesig": {"gestalt": (1 << 40, 360)},
+        "kein Raster": {"gestalt": (0, 360)},
+    }
+    for name_36, wert_36 in kaputt_36.items():
+        pruefe(rest_mit(**wert_36) is None, f"Rest, {name_36}: müsste None geben")
+    krumm_38 = rest_38.copy()
+    krumm_38[2, 2] = math.nan
+    for name_36, frage_36 in {
+        "nan": (krumm_38, 0.5, grad_38, 20),
+        "Schritt 0": (rest_38, 0.0, grad_38, 20),
+        "Spalten": (rest_38, 0.5, grad_38, 9999),
+    }.items():
+        pruefe(kern.tiefste(*frage_36, formen_36["Kugel"]) is None, f"tiefste Spitze, {name_36}")
+    gut_37 = (np.arange(5.0), np.zeros(5), np.zeros(5), np.zeros(5))
+    pruefe(kern.quer_kette(*gut_37, [0, 4], 9, 3.0, 0.1, 0.1, 0.1) == [0, 4], "Kette: gerade")
+    for name_36, (fest_37, hoechstens_37, toleranz_37) in {
+        "Grenze fehlt": ([0, 3], 9, 0.1),
+        "Grenze doppelt": ([0, 2, 2, 4], 9, 0.1),
+        "kein Schritt": ([0, 4], 0, 0.1),
+        "nan": ([0, 4], 9, math.nan),
+    }.items():
+        antwort_37 = kern.quer_kette(*gut_37, fest_37, hoechstens_37, 3.0, toleranz_37, 0.1, 0.1)
+        pruefe(antwort_37 is None, f"Kette, {name_36}: müsste None geben")
+    pruefe(time.monotonic() - beginn_36 < 20.0, "kaputte Fragen halten den Kern auf")
+vom_kern(38, "tiefste", kern.tiefste(rest_38, 0.5, grad_38, 20, formen_36["Kugel"]))
+
+# Die Hüllfläche je Stellung sucht seit 2026-12-23 in einem Quaderbaum statt in Gittern je
+# Richtungssektor. Gezählt wird die Rechenzeit des Kerns, nicht die Uhr – sie hängt nicht davon ab, was
+# der Rechner sonst tut: Diese Frage kostete 6,5 s und kostet 0,7 s. Ein Kern mit Rechnung 36 hat den Baum.
+if sys.platform == "linux" and kennt(36):
+    laengs_h, rund_h = np.meshgrid(np.linspace(0.0, 90.0, 301), np.arange(120), indexing="ij")
+    winkel_h = np.radians(3.0 * rund_h)
+    halb_h = 20.0 + 2.0 * np.sin(5 * winkel_h) + np.sin(laengs_h / 4.0)
+    punkte_h = np.stack(
+        [laengs_h, halb_h * np.cos(winkel_h), halb_h * np.sin(winkel_h)], axis=-1
+    ).reshape(-1, 3)
+    ecke_h = (np.arange(300)[:, None] * 120 + np.arange(120)).ravel()
+    weiter_h = (np.arange(300)[:, None] * 120 + (np.arange(120) + 1) % 120).ravel()
+    dreiecke_h = np.concatenate(
+        [
+            np.stack([ecke_h, weiter_h, ecke_h + 120], axis=1),
+            np.stack([weiter_h, weiter_h + 120, ecke_h + 120], axis=1),
+        ]
+    )
+    n_h = 28800
+    phi_h = np.radians(np.linspace(0.0, 360.0, n_h, endpoint=False))
+    kern._dauer_beenden()
+    antwort_h = kern.huellflaeche_stellungen(
+        punkte_h, dreiecke_h, ff.kugel(6.0), phi_h, np.zeros(n_h), np.linspace(1.0, 89.0, n_h)
+    )
+    with open(f"/proc/{kern._dauerlaeufer()._prozess.pid}/stat", encoding="ascii") as datei_h:
+        takte_h = datei_h.read().rsplit(")", 1)[1].split()[11:13]
+    zeit_h = sum(int(t) for t in takte_h) / os.sysconf("SC_CLK_TCK")
+    pruefe(antwort_h is not None and np.isfinite(antwort_h).all(), "Stellungen, großes Netz: Lücke")
+    pruefe(zeit_h < 2.5, f"Stellungen, großes Netz: der Kern rechnet {zeit_h:.1f} s")
+    print(f"Stellungen, 72000 Dreiecke rundum: der Kern rechnet {zeit_h:.2f} s")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

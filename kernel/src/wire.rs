@@ -550,6 +550,56 @@
 //! the highest height before and the lowest height after over the cells that count as cut
 //! (both NaN when none does).
 //!
+//! **op 36 – rest on a bar after roughing** (`src/bar_rest.rs`, `rest`). flags: 0.
+//! ```text
+//! na         u64      rows along the bar
+//! nphi       u64      columns over the full turn
+//! n_points   u64
+//! n_pieces   u64
+//! stock      f64      radius of the bar
+//! a_from     f64      place of the first row
+//! da         f64      distance of the rows; also the longest step along the bar and sideways
+//! arc        f64      longest step around the bar (mm)
+//! path       f64 × 4 × n_points   (a, radius of the tip, phi in radians, q); a row whose
+//!                                 first number is NaN: nothing is cut from the point before
+//!                                 it to the one after it
+//! profile    f64 × 8 × n_pieces
+//! ```
+//! Reply: grid `na × nphi`: per cell the radius that is left on its ray, `stock` where the
+//! tool never came. An error for more than `bar_rest::MAX_CELLS` cells, more than
+//! `stock::MAX_SUBSTEPS` steps or more than `bar_rest::MAX_WORK` looks at a cell.
+//!
+//! **op 37 – points of a cross-axis spiral that stay** (`src/cross_chain.rs`). flags: 0.
+//! ```text
+//! n          u64      points (≥ 2)
+//! n_fixed    u64
+//! most       u64      longest stretch in points (≥ 1)
+//! radius     f64      ball radius: the point that is watched, above the tip
+//! tolerance  f64      so far outside, along the normal, a point left out may be missed
+//! inside     f64      so far inside
+//! sideways   f64      so far across the normal
+//! x          f64 × n  radius of the tip
+//! q          f64 × n  cross axis
+//! psi        f64 × n  rotary axis in degrees
+//! normal     f64 × n  direction of the surface normal in the part, radians
+//! fixed      u64 × n_fixed   points that stay, ascending from 0 to n − 1
+//! ```
+//! Reply: grid `n_stay × 1`, the indices of the points that stay, ascending.
+//!
+//! **op 38 – how deep a tip may go over that rest** (`src/bar_rest.rs`, `lowest`). flags: 0.
+//! ```text
+//! na         u64
+//! nphi       u64
+//! around     u64      columns looked at to either side (≤ nphi)
+//! n_pieces   u64
+//! da         f64      distance of the rows
+//! dphi       f64      angle between two columns, radians
+//! rest       f64 × na × nphi     as op 36 answers it
+//! profile    f64 × 8 × n_pieces
+//! ```
+//! Reply: grid `na × nphi`: the lowest radius of the tip at which the tool, standing over that
+//! cell, does not cut into the rest; `-inf` where nothing is under it. Limits as for op 36.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -585,10 +635,12 @@
 
 use crate::adaptive::{self, AdaptiveJob, OperationType};
 use crate::arcfit::ArcFitJob;
+use crate::bar_rest::{self, LowestJob, Raster, RestJob};
 use crate::bar_stock::BarStockJob;
 use crate::capsules::CapsulesJob;
 use crate::contour::ContourJob;
 use crate::coverage::CoverageJob;
+use crate::cross_chain::{self, CrossChainJob};
 use crate::distance::SurfaceDistanceJob;
 use crate::dropcutter::DropCutterJob;
 use crate::envelope::{self, EnvelopeJob};
@@ -648,6 +700,9 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_ADAPTIVE, "adaptive-clearing"),
     (OP_STENCIL_SET, "stencil-set"),
     (OP_STOCK_PROBED, "stock-cut-probed"),
+    (OP_BAR_REST, "bar-rest"),
+    (OP_CROSS_CHAIN, "cross-axis-chain"),
+    (OP_BAR_LOWEST, "bar-lowest-tip"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -684,6 +739,9 @@ const OP_SEGMENTS_STORED: u32 = 32;
 const OP_ADAPTIVE: u32 = 33;
 const OP_STENCIL_SET: u32 = 34;
 const OP_STOCK_PROBED: u32 = 35;
+const OP_BAR_REST: u32 = 36;
+const OP_CROSS_CHAIN: u32 = 37;
+const OP_BAR_LOWEST: u32 = 38;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -720,6 +778,9 @@ pub enum Request {
     StencilSet(StencilCountJob),
     /// The cut, per move whether it begins a group, and from which lowering a cell counts.
     StockProbed(StockCutJob, Vec<bool>, f64),
+    BarRest(RestJob, u32),
+    CrossChain(CrossChainJob, u32),
+    BarLowest(LowestJob, u32),
 }
 
 struct Reader<'a> {
@@ -841,13 +902,12 @@ impl<'a> Reader<'a> {
         }
         Ok((points, triangles))
     }
-    fn profile(&mut self, pieces: usize) -> Result<Profile, String> {
+    fn segments(&mut self, pieces: usize) -> Result<Vec<Segment>, String> {
         let flat = self.f64s(pieces.checked_mul(8).ok_or("request too large")?)?;
-        let segments: Vec<Segment> = flat
-            .chunks_exact(8)
-            .map(Segment::from_wire)
-            .collect::<Result<_, _>>()?;
-        Profile::new(segments)
+        flat.chunks_exact(8).map(Segment::from_wire).collect()
+    }
+    fn profile(&mut self, pieces: usize) -> Result<Profile, String> {
+        Profile::new(self.segments(pieces)?)
     }
 }
 
@@ -911,6 +971,11 @@ impl Request {
                 let starts = r.take(job.moves.len())?.iter().map(|&b| b != 0).collect();
                 Ok(Request::StockProbed(job, starts, counted_from))
             }
+            OP_BAR_REST => parse_bar_rest(&mut r).map(|job| Request::BarRest(job, threads)),
+            OP_CROSS_CHAIN => {
+                parse_cross_chain(&mut r).map(|job| Request::CrossChain(job, threads))
+            }
+            OP_BAR_LOWEST => parse_bar_lowest(&mut r).map(|job| Request::BarLowest(job, threads)),
             OP_STORE_FIELD
             | OP_CUT_STORED
             | OP_STORE_MESH
@@ -1535,6 +1600,77 @@ fn parse_adaptive(r: &mut Reader, flags: u32) -> Result<AdaptiveJob, String> {
         cleared_paths,
     };
     adaptive::check(&job)?;
+    Ok(job)
+}
+
+fn parse_bar_rest(r: &mut Reader) -> Result<RestJob, String> {
+    let (na, nphi) = (r.count()?, r.count()?);
+    let (n_points, n_pieces) = (r.count()?, r.count()?);
+    let stock = r.f64()?;
+    let a_from = r.f64()?;
+    let da = r.f64()?;
+    let arc = r.f64()?;
+    let job = RestJob {
+        raster: Raster {
+            na,
+            nphi,
+            a_from,
+            da,
+        },
+        stock,
+        arc,
+        path: r.f64_arrays::<4>(n_points)?,
+        form: r.segments(n_pieces)?,
+    };
+    bar_rest::check_rest(&job)?;
+    Ok(job)
+}
+
+fn parse_cross_chain(r: &mut Reader) -> Result<CrossChainJob, String> {
+    let (n, n_fixed) = (r.count()?, r.count()?);
+    // More than all points is as good as all points.
+    let most = usize::try_from(r.u64()?).unwrap_or(usize::MAX);
+    let radius = r.f64()?;
+    let tolerance = r.f64()?;
+    let inside = r.f64()?;
+    let sideways = r.f64()?;
+    let (x, q, psi, normal) = (r.f64s(n)?, r.f64s(n)?, r.f64s(n)?, r.f64s(n)?);
+    let fixed = r
+        .u64_arrays::<1>(n_fixed)?
+        .iter()
+        .map(|f| usize::try_from(f[0]).map_err(|_| "a fixed point is out of range".to_string()))
+        .collect::<Result<_, _>>()?;
+    let job = CrossChainJob {
+        x,
+        q,
+        psi,
+        normal,
+        fixed,
+        most,
+        radius,
+        tolerance,
+        inside,
+        sideways,
+    };
+    cross_chain::check(&job)?;
+    Ok(job)
+}
+
+fn parse_bar_lowest(r: &mut Reader) -> Result<LowestJob, String> {
+    let (na, nphi) = (r.count()?, r.count()?);
+    let (around, n_pieces) = (r.count()?, r.count()?);
+    let da = r.f64()?;
+    let dphi = r.f64()?;
+    let job = LowestJob {
+        na,
+        nphi,
+        da,
+        dphi,
+        around,
+        rest: r.f64s(na.checked_mul(nphi).ok_or("request too large")?)?,
+        form: r.segments(n_pieces)?,
+    };
+    bar_rest::check_lowest(&job)?;
     Ok(job)
 }
 

@@ -32,7 +32,7 @@ const FLAT_SLACK: f64 = 1e-9;
 /// So many pressed tool positions one request may ask for, summed over its moves. At
 /// the addon's sub-step of 0.5 mm that is a path of 50 km – far beyond any program, and
 /// close enough to stop a broken request (see the head of this file). Shared by the
-/// other cutting operations (`tilted_stock.rs`, `bar_stock.rs`).
+/// other cutting operations (`tilted_stock.rs`, `bar_stock.rs`, `bar_rest.rs`).
 pub const MAX_SUBSTEPS: f64 = 1e8;
 
 /// So many pressed positions are collected before they are pressed into the field. The
@@ -63,7 +63,7 @@ pub fn check_substeps(counts: impl Iterator<Item = f64>) -> Result<(), String> {
 /// The index of the grid line nearest to `value`, kept far enough from the ends of i64
 /// that adding the reach of a tool cannot overflow (coordinates far outside the field).
 #[inline]
-fn nearest(value: f64, first: f64, step: f64) -> i64 {
+pub(crate) fn nearest(value: f64, first: f64, step: f64) -> i64 {
     const FAR: i64 = i64::MAX / 4;
     (((value - first) / step).round_ties_even() as i64).clamp(-FAR, FAR)
 }

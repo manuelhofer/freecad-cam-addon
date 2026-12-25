@@ -42,6 +42,9 @@ the clearing yet):
 | 33 | adaptive clearing: tool paths that clear an area of the plane with a constant cut – a port of FreeCAD's `Adaptive2d`, deterministic | `src/adaptive.rs`, `src/adaptive/` | `area.Adaptive2d(...).Execute(...)` of FreeCAD in `raeumen_bahn.adaptiv_kern` (bridge: `kern.adaptiv`) |
 | 34 | set the cells of a mask under a stencil, at many places | `src/stencil.rs` (`set`) | `raeumen_bahn._Feld.merke` (the tool has passed here: what lay under its face is cut) |
 | 35 | stock cut on a height field, probed in groups of moves (removed height sum, depth of cut) | `src/stock.rs` (`cut_probed`) | `pruefstand.messen` (the test bench: removed volume and width of cut of every block of a path) |
+| 36 | what a roughing path around the rotary axis leaves on the bar | `src/bar_rest.rs` (`rest`) | `vierachs_schlichten.rest_nach` (rest that finishing and flat levels have to deal with) |
+| 37 | points of a spiral with the cross axis that stay when it is written as few straight moves | `src/cross_chain.rs` | `vierachs_bahn._zusammen_quer` |
+| 38 | how deep a tip may go over that rest | `src/bar_rest.rs` (`lowest`) | `vierachs_bahn.tiefste_stueck` (finishing never cuts into the rest it was not made for) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -229,6 +232,34 @@ The answers to those requests are the same bits. In general they may differ in t
 digits (up to 1.4e-14 mm on random meshes): which elements are skipped because they cannot
 beat the best contact depends on the order in which they are looked at. With the tree that
 order is fixed, whatever the number of threads.
+
+## Around the bar: rest, lowest tip, chain (ops 36–38)
+
+Three pieces of the 4-axis paths that Python spread over its helper processes. All three work
+on the raster of the bar (rows along the axis, columns around it) or on the points of a spiral.
+
+- **op 36** walks the roughing path in steps no longer than the raster and notes per ray the
+  smallest radius the face left. The worker threads share one raster in bands of rows; each
+  walks the whole path and writes only its own rows. So nothing is copied per thread, and the
+  result has the same bits for any number of threads.
+- **op 38** is a drop cutter on that raster: per cell the highest contact with the rest under
+  the face. The nearest cells are looked at first; one whose material cannot reach above what
+  is already found is skipped without looking up the height of the face.
+- **op 37** follows the addon's own rule for leaving out points (double the stretch until it no
+  longer fits, then halve), number by number in the same order.
+
+Measured (2026-12-23) against the addon's Python code on 1 800 invented roughing paths
+(cylinder spirals, straight passes, gaps, tips beyond the axis, a shifted tool axis; end mills,
+balls, bull noses, cones, corner-rounding cutters): op 36 differs by at most 6.5e-13 mm (rays
+almost at right angles to the tip, where the tangent is large), op 38 by at most 3.3e-14 mm on
+800 of them, op 37 keeps the same points in all 800 chains. Wall clock on a busy machine, one
+Python process against the kernel with 24 threads: op 36 91 s → 4.4 s (600 paths), op 38 350 s
+→ 6.2 s, op 37 10 s → 0.6 s (400 each). On four real 4-axis parts the finished tool paths are
+identical, block by block.
+
+A request is refused when it asks for more than 2e7 cells, 1e8 steps or 1e13 looks at a cell –
+the raster of op 36 is not part of the request, so a broken number could otherwise ask for any
+amount of memory.
 
 ## Holder and shank against the part
 

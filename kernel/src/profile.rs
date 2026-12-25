@@ -56,8 +56,9 @@ impl Segment {
         })
     }
 
+    /// Height of this piece at `rho`, which must lie on it.
     #[inline]
-    fn height(&self, rho: f64) -> f64 {
+    pub(crate) fn height(&self, rho: f64) -> f64 {
         match self.kind {
             Kind::Flat => self.z_from,
             Kind::Line => {

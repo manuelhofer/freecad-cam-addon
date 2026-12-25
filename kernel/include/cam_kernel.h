@@ -484,6 +484,61 @@ int32_t cam_kernel_adaptive_clearing(const uint64_t *counts, size_t n_stock, siz
                                      uint32_t threads, double *out, size_t capacity,
                                      size_t *count);
 
+/* What a roughing path around the rotary axis leaves on the bar
+ * (vierachs_schlichten.rest_nach): per cell the radius up to which material still stands.
+ *
+ * na, nphi    rows along the bar and columns over the full turn
+ * stock       radius of the bar: what stands where no tool came
+ * a_from, da  place of the first row, distance of the rows; da is also the longest step
+ *             along the bar and sideways
+ * arc         longest step around the bar (mm)
+ * path        4 * n_points doubles: a, radius of the tip, phi in radians, q (tool axis off the
+ *             axis of the bar); a row whose first number is NaN: nothing is cut from the point
+ *             before it to the one after it
+ * segments    tool profile, hollow pieces allowed (as cam_kernel_stock_cut)
+ * out         na * nphi doubles, cell (i, j) at i * nphi + j
+ * threads     worker count, 0 for all cores
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for numbers that are not finite, more than 2e7 cells, more than 1e8
+ * steps or more than 1e13 looks at a cell. */
+int32_t cam_kernel_bar_rest(size_t na, size_t nphi, double stock, double a_from, double da,
+                            double arc, const double *path, size_t n_points,
+                            const double *segments, size_t n_segments, uint32_t threads,
+                            double *out);
+
+/* How deep the tip of a tool may go over such a rest without cutting into it
+ * (vierachs_bahn.tiefste_stueck).
+ *
+ * na, nphi, da  the raster as above
+ * dphi          angle between two columns (radians)
+ * around        columns looked at to either side (at most nphi)
+ * rest          na * nphi doubles, finite
+ * segments      tool profile, hollow pieces allowed
+ * out           na * nphi doubles: the lowest radius of the tip over that cell; -infinity
+ *               where nothing is under the tool
+ *
+ * CAM_KERNEL_BAD_ARGUMENT as above. */
+int32_t cam_kernel_bar_lowest_tip(size_t na, size_t nphi, double da, double dphi, size_t around,
+                                  const double *rest, const double *segments, size_t n_segments,
+                                  uint32_t threads, double *out);
+
+/* Which points of a spiral with the cross axis stay when it is written as few straight moves
+ * (vierachs_bahn._zusammen_quer).
+ *
+ * n          points (at least 2)
+ * x, q, psi  n doubles each: radius of the tip, cross axis, rotary axis in degrees
+ * normal     n doubles: direction of the surface normal in the part (radians)
+ * fixed      n_fixed indices that stay, ascending from 0 to n - 1
+ * limits     4 doubles: ball radius, tolerance outside, inside, sideways
+ * most       longest stretch in points, at least 1
+ * keep_out   n bytes: 1 = the point stays
+ *
+ * CAM_KERNEL_BAD_ARGUMENT for numbers that are not finite or fixed points out of order. */
+int32_t cam_kernel_cross_axis_chain(size_t n, const double *x, const double *q,
+                                    const double *psi, const double *normal,
+                                    const uint64_t *fixed, size_t n_fixed, const double *limits,
+                                    size_t most, uint32_t threads, uint8_t *keep_out);
+
 #ifdef __cplusplus
 }
 #endif

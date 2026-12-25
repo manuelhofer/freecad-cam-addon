@@ -1502,3 +1502,125 @@ fn adaptive_clearing_refuses_what_it_does_not_compute() {
     };
     assert_eq!(status, ffi::CAM_KERNEL_BAD_ARGUMENT);
 }
+
+/// A torus end mill: flat to 2 mm, then a corner of 1 mm.
+const TORUS: [f64; 16] = [
+    0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
+    2.0, 2.0, 3.0, 0.0, 1.0, 2.0, 1.0, 1.0,
+];
+
+#[test]
+fn bar_rest_and_lowest_tip_match_the_program() {
+    let (na, nphi) = (24usize, 180usize);
+    let mut path: Vec<f64> = (0..300)
+        .flat_map(|k| {
+            let t = k as f64 * 0.11;
+            [t * 0.25, 9.0 + (t * 1.7).sin(), t, 0.8 * t.cos()]
+        })
+        .collect();
+    path[4 * 150] = f64::NAN; // a gap
+    let mut body = Vec::new();
+    for v in [na, nphi, path.len() / 4, 2] {
+        body.extend_from_slice(&(v as u64).to_le_bytes());
+    }
+    put(&mut body, &[12.0, 0.0, 0.5, 0.4]);
+    put(&mut body, &path);
+    put(&mut body, &TORUS);
+    let wire = request(36, 0, &body);
+    let mut rest = vec![0.0; na * nphi];
+    let status = unsafe {
+        ffi::cam_kernel_bar_rest(
+            na,
+            nphi,
+            12.0,
+            0.0,
+            0.5,
+            0.4,
+            path.as_ptr(),
+            path.len() / 4,
+            TORUS.as_ptr(),
+            2,
+            0,
+            rest.as_mut_ptr(),
+        )
+    };
+    assert_eq!(status, ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, rest);
+    let cut = rest.iter().filter(|&&r| r < 12.0).count();
+    assert!(cut > 1000 && cut < na * nphi, "{cut} cells cut");
+
+    let dphi = 2f64.to_radians();
+    let mut body = Vec::new();
+    for v in [na, nphi, 12, 2] {
+        body.extend_from_slice(&(v as u64).to_le_bytes());
+    }
+    put(&mut body, &[0.5, dphi]);
+    put(&mut body, &rest);
+    put(&mut body, &TORUS);
+    let wire = request(38, 0, &body);
+    let mut tips = vec![0.0; na * nphi];
+    let mut call = |da: f64| unsafe {
+        ffi::cam_kernel_bar_lowest_tip(
+            na,
+            nphi,
+            da,
+            dphi,
+            12,
+            rest.as_ptr(),
+            TORUS.as_ptr(),
+            2,
+            0,
+            tips.as_mut_ptr(),
+        )
+    };
+    assert_eq!(call(f64::NAN), ffi::CAM_KERNEL_BAD_ARGUMENT);
+    assert_eq!(call(0.5), ffi::CAM_KERNEL_OK);
+    assert_eq!(wire, tips);
+    // The tip never goes below what stands right under it.
+    assert!(tips.iter().zip(&rest).all(|(t, r)| t >= r && *t <= 12.0));
+}
+
+#[test]
+fn cross_axis_chain_matches_the_program() {
+    let n = 400usize;
+    let psi: Vec<f64> = (0..n).map(|k| k as f64 * 0.9).collect();
+    let normal: Vec<f64> = psi.iter().map(|p| p.to_radians()).collect();
+    let x: Vec<f64> = normal.iter().map(|w| 15.0 + (3.0 * w).sin()).collect();
+    let q: Vec<f64> = normal.iter().map(|w| 0.7 * (2.0 * w).cos()).collect();
+    let fixed = [0u64, 77, n as u64 - 1];
+    let limits = [3.0, 0.002, 0.001, 0.5];
+    let mut body = Vec::new();
+    for v in [n as u64, 3, 60] {
+        body.extend_from_slice(&v.to_le_bytes());
+    }
+    put(&mut body, &limits);
+    for row in [&x, &q, &psi, &normal] {
+        put(&mut body, row);
+    }
+    for v in fixed {
+        body.extend_from_slice(&v.to_le_bytes());
+    }
+    let wire: Vec<usize> = request(37, 0, &body).iter().map(|&v| v as usize).collect();
+
+    let mut keep = vec![9u8; n];
+    let mut call = |most: usize| unsafe {
+        ffi::cam_kernel_cross_axis_chain(
+            n,
+            x.as_ptr(),
+            q.as_ptr(),
+            psi.as_ptr(),
+            normal.as_ptr(),
+            fixed.as_ptr(),
+            3,
+            limits.as_ptr(),
+            most,
+            0,
+            keep.as_mut_ptr(),
+        )
+    };
+    assert_eq!(call(0), ffi::CAM_KERNEL_BAD_ARGUMENT);
+    assert_eq!(call(60), ffi::CAM_KERNEL_OK);
+    let staying: Vec<usize> = (0..n).filter(|&k| keep[k] == 1).collect();
+    assert_eq!(wire, staying);
+    assert!(staying.contains(&77) && staying.len() > 20 && staying.len() < n / 2);
+}

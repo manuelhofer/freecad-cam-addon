@@ -59,6 +59,9 @@ _OP_STRECKENABSTAND = 32
 _OP_ADAPTIV = 33
 _OP_STEMPEL_SETZEN = 34
 _OP_ABTRAG_GRUPPEN = 35
+_OP_STANGENREST = 36
+_OP_QUER_KETTE = 37
+_OP_STANGENREST_TIEFSTE = 38
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1680,6 +1683,85 @@ def linien_kleinstes(g, ys):
     if ergebnis is None or ergebnis.shape != g.shape:
         return None
     return ergebnis
+
+
+def stangenrest(gestalt, radius, a_von, schritt_a, bogen, form, weg):
+    """Was nach einer Bahn rund um die Stange noch steht: je Rasterstelle (Zeilen ab `a_von` alle
+    `schritt_a`, `gestalt[1]` Spalten über die ganze Umdrehung) der kleinste Radius, bis zu dem
+    die Stirn von `form` kam, sonst `radius` (Rechnung 36, kernel/src/bar_rest.rs) – wie
+    `vierachs_schlichten._im_vorschub` und `_rest_stirn`. `weg` (n, 4): a, Radius der Spitze, φ
+    (rad), q; eine Zeile, die mit nan beginnt, trennt (Eilgang). Kein Schritt der Rechnung ist
+    länger als `schritt_a` oder `bogen` (mm am Umfang). None ohne Kern, mit einem älteren oder
+    wenn er ablehnt (nicht endliche Zahlen, viel zu viel Arbeit)."""
+    dauer = _dauer_fuer(_OP_STANGENREST)
+    profil = None if dauer is None else _profil(form, huelle=False)
+    if profil is None:
+        return None
+    weg = np.ascontiguousarray(weg, dtype="<f8")
+    if weg.ndim != 2 or weg.shape[1] != 4 or not weg.size:
+        return None
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_STANGENREST, 0, 0, 0),
+        struct.pack("<4Q", *gestalt, len(weg), len(profil) // 8),
+        struct.pack("<4d", radius, a_von, schritt_a, bogen),
+        weg,
+        profil,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    return ergebnis if ergebnis is not None and ergebnis.shape == tuple(gestalt) else None
+
+
+def tiefste(rest, schritt_a, schritt_phi, n_phi, form):
+    """Je Stelle eines Rests rund um die Stange (Radien, Zeilen alle `schritt_a`, Spalten alle
+    `schritt_phi` rad): so tief darf die Spitze von `form` dort höchstens, ohne in den Rest zu
+    schneiden – `n_phi` Spalten nach jeder Seite angesehen (Rechnung 38,
+    kernel/src/bar_rest.rs, `lowest`) – wie `vierachs_bahn.tiefste_stueck`. None ohne Kern, mit
+    einem älteren oder wenn er ablehnt."""
+    dauer = _dauer_fuer(_OP_STANGENREST_TIEFSTE)
+    profil = None if dauer is None else _profil(form, huelle=False)
+    if profil is None:
+        return None
+    rest = np.ascontiguousarray(rest, dtype="<f8")
+    if rest.ndim != 2 or not rest.size:
+        return None
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_STANGENREST_TIEFSTE, 0, 0, 0),
+        struct.pack("<4Q", *rest.shape, int(n_phi), len(profil) // 8),
+        struct.pack("<2d", schritt_a, schritt_phi),
+        rest,
+        profil,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    return ergebnis if ergebnis is not None and ergebnis.shape == rest.shape else None
+
+
+def quer_kette(x, q, psi, normale, fest, hoechstens, radius, toleranz, innen, seitlich):
+    """Die Punkte (aufsteigende Liste), die von einer Spirale mit der Querachse bleiben (Rechnung
+    37, kernel/src/cross_chain.rs) – wie `vierachs_bahn.zusammen_quer_kette` über die ganze Bahn.
+    Je Punkt: Radius der Spitze, Querachse, Drehachse (Grad), Richtung der Flächennormalen im
+    Teil (rad). `fest`: Punkte, die bleiben, aufsteigend von 0 bis n − 1. Sinus und Kosinus
+    kommen aus einer anderen Bibliothek als in numpy: Nur wo eine Abweichung ihre Grenze auf
+    1e-15 mm trifft, kann ein anderer Punkt bleiben. None ohne Kern, mit einem älteren oder wenn
+    er ablehnt (weniger als zwei Punkte, nicht endliche Zahlen)."""
+    dauer = _dauer_fuer(_OP_QUER_KETTE)
+    if dauer is None:
+        return None
+    reihen = [np.ascontiguousarray(r, dtype="<f8") for r in (x, q, psi, normale)]
+    fest = np.ascontiguousarray(fest, dtype="<u8")
+    if len(reihen[0]) < 2 or any(r.shape != reihen[0].shape for r in reihen) or hoechstens < 1:
+        return None
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_QUER_KETTE, 0, 0, 0),
+        struct.pack("<3Q", len(reihen[0]), len(fest), int(hoechstens)),
+        struct.pack("<4d", radius, toleranz, innen, seitlich),
+        *reihen,
+        fest,
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    return None if ergebnis is None else ergebnis[:, 0].astype(np.int64).tolist()
 
 
 # math.hypot liegt seit Python 3.10 höchstens eine Stelle (ulp) neben der wahren Länge; darauf baut

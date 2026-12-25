@@ -19,9 +19,9 @@ use crate::poses::PoseBase;
 use crate::stock::HeightField;
 use crate::surface_foot::{self, FootBase};
 use crate::{
-    adaptive, arcfit, bar_stock, capsules, contour, coverage, distance, dropcutter, envelope,
-    geodesic, harmonic, height_mesh, load_window, poses, raster, section, simplify, stencil, sweep,
-    tilted_stock, voxelbar, wire,
+    adaptive, arcfit, bar_rest, bar_stock, capsules, contour, coverage, cross_chain, distance,
+    dropcutter, envelope, geodesic, harmonic, height_mesh, load_window, poses, raster, section,
+    simplify, stencil, sweep, tilted_stock, voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -240,6 +240,30 @@ fn answer_unguarded(input: &[u8]) -> Vec<u8> {
                     values.extend(probes.iter().flatten());
                     wire::reply_grid(values.len(), 1, &values)
                 }
+                Err(message) => wire::reply_error(&message),
+            }
+        }
+        Ok(wire::Request::BarRest(job, count)) => {
+            threads(count);
+            match bar_rest::rest(&job) {
+                Ok(radii) => wire::reply_grid(job.raster.na, job.raster.nphi, &radii),
+                Err(message) => wire::reply_error(&message),
+            }
+        }
+        Ok(wire::Request::CrossChain(job, count)) => {
+            threads(count);
+            match cross_chain::run(&job) {
+                Ok(stay) => {
+                    let values: Vec<f64> = stay.iter().map(|&k| k as f64).collect();
+                    wire::reply_grid(values.len(), 1, &values)
+                }
+                Err(message) => wire::reply_error(&message),
+            }
+        }
+        Ok(wire::Request::BarLowest(job, count)) => {
+            threads(count);
+            match bar_rest::lowest(&job) {
+                Ok(tips) => wire::reply_grid(job.na, job.nphi, &tips),
                 Err(message) => wire::reply_error(&message),
             }
         }

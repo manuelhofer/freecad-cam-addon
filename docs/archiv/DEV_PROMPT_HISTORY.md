@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-02 4-Achs-Schlichten: Rest, Kette mit Y und tiefste Spitze im Rechenkern (0.463.15)
+
+- Drei Stellen des 4-Achs-Schlichtens rechneten in Python auf den Nebenrechnern: was nach dem Schruppen noch steht
+  (`vierachs_schlichten.rest_nach`), welche Punkte einer Spirale mit Y bleiben (`vierachs_bahn._zusammen_quer`) und wie tief die
+  Spitze über dem Rest darf (`vierachs_bahn._tiefste`). Sie sind jetzt Rechnung 36, 37 und 38 des Kerns
+  (`kernel/src/bar_rest.rs`, `cross_chain.rs`). Python bleibt der Rückfall, auch mit dem beiliegenden älteren Kern.
+- Gemessen an vier 4-Achs-Teilen, zwölf Schlichtbahnen Kugel Ø 6 (rund, mit Y, längs): zusammen 50,7 -> 17,0 s Wanduhr, alle 24
+  Bahnen (Schruppen, Schlichten, Plan) Satz für Satz gleich wie vorher.
+- Gegen Python an erfundenen Bahnen: Rest höchstens 6,5e-13 mm (1800 Bahnen), tiefste Spitze höchstens 3,3e-14 mm (800), Ketten
+  Punkt für Punkt gleich (800). Dabei fiel ein Fehler des eigenen Umbaus auf und ist behoben: Ein Fräser neben dem Ende einer
+  sehr kurzen Stange trug nichts ab.
+- Speicher: Der Prototyp hielt für den Rest je Faden ein eigenes Raster. Jetzt teilen sich die Fäden eines in Bändern von Zeilen;
+  das Ergebnis hat bei jeder Fadenzahl dieselben Bits.
+- Kaputte oder uferlose Anfragen (nicht endliche Zahlen, mehr als 2e7 Zellen, 1e8 Schritte, 1e13 Zellblicke, Ketten ohne
+  Fortschritt) lehnt der Kern ab, statt zu hängen.
+- Neue Prüfungen in test_kern: Rechnung 36-38 gegen Python und kaputte Anfragen; dazu die Rechenzeit der Hüllfläche je Stellung an
+  72 000 Dreiecken (0,6 s mit dem Quaderbaum, rot mit dem Kern davor: 6,2 s).
+- Geprüft: cargo test, clippy. Im Wochen-Build mit neuem Kern: test_kern, test_vierachs_bahn, test_vierachs_schlichten; mit dem
+  beiliegenden älteren Kern: test_kern, test_vierachs_schlichten.
+- Nicht geprüft: der Windows-Bau (baut GitHub). Wirksam wird das erst mit einem neu ausgelieferten Kern.
+
 ## P-2026-12-25-01 Rechenkern: Hüllfläche je Stellung über einen Quaderbaum (0.463.14)
 
 - Rechnung 4/12 (wie tief darf der Fräser aus jeder Richtung rund um die Stange) legte je Anfrage bis zu 60 Gitter an, je
