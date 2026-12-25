@@ -2767,6 +2767,7 @@ def _spirale_rechnen(
     anzahl = int(math.ceil((a_anfang - a_ende) / s * je_umdrehung - 1e-9))
     umdrehungen = int(math.ceil(anzahl / je_umdrehung))
     zugabe = w.aufmass + netz.toleranz  # das Netz liegt bis zu seiner Toleranz innen
+    entlang = drehung is not None  # along a helical groove
     # Mit fallendem Winkel (drehung −1) kommt die Spirale am Winkel j vorbei, wo k ≡ −j.
     if drehung is None:
         drehung = _drehung(a_anfang, a_ende, w.gleichlauf)
@@ -2782,13 +2783,17 @@ def _spirale_rechnen(
         umdrehungen + 1,
         phi,
     )
-    enden = _hull_at_ends(
-        netz, laengs, radial, form.mit_aufmass(zugabe), teil_vorne, teil_hinten, phi
-    )
-    huelle = _auffuellen(huelle, anfang_je_winkel, s, teil_vorne, teil_hinten, enden) + zugabe
+    if not entlang:
+        enden = _hull_at_ends(
+            netz, laengs, radial, form.mit_aufmass(zugabe), teil_vorne, teil_hinten, phi
+        )
+        huelle = _auffuellen(huelle, anfang_je_winkel, s, teil_vorne, teil_hinten, enden)
+    huelle = huelle + zugabe
     k = np.arange(anzahl + 1)
     a = a_anfang - s * k / je_umdrehung
     r = huelle[umdrehungen - k // je_umdrehung, (drehung * k + spalte0) % je_umdrehung]
+    if entlang:
+        r = _held_beyond(a, r, teil_vorne, teil_hinten)
     # Vor jeder Wand hält die Spirale eine Umdrehung an (Ringgang, D-42) – die Hüllfläche
     # dort genau an dieser Stelle gerechnet; so weit vor der Wand, dass der um Aufmaß und
     # Vernetzung größere Fräser sie nicht streift.
@@ -3017,7 +3022,7 @@ def wendel_stueck(
             )
         else:
             a, r, winkel, t, _ = _verfeinert(
-                netz, laengs, radial, form, w, a, r, winkel, teil_hinten, teil_vorne
+                netz, laengs, radial, form, w, a, r, winkel, teil_hinten, teil_vorne, entlang=True
             )
             frei = _frei(a, r, winkel, r >= _material_oben(w, form, a, winkel) - LEER)
             _spirale(punkte, a, r, winkel, 0, len(a) - 1, sicher, abstand, drehung, t, frei)
@@ -3646,8 +3651,9 @@ def _schlichten_linien(
 
 
 def _verfeinert(
-    netz, laengs, radial, form, w, a, r, winkel, teil_hinten, teil_vorne, stueck=None, unten=None
-):
+    netz, laengs, radial, form, w, a, r, winkel, teil_hinten, teil_vorne, stueck=None, unten=None,
+    entlang=False,
+):  # fmt: skip
     """Die Spirale (a, r, Winkel) mit Zwischenpunkten, wo die Hüllfläche sich zwischen zwei
     Punkten um mehr als SEHNE_FEIN nach außen wölbt (geschätzt: ein Viertel dessen, was ein Punkt
     über der Sehne seiner Nachbarn liegt – bei gleichen Abständen die zweite Differenz / 8):
@@ -3657,6 +3663,7 @@ def _verfeinert(
     ein Rest. Gibt (a, r, Winkel, t, Stück) zurück – t die gebrochene Nummer je Punkt (für
     _spirale). `stueck`: je Punkt die Nummer der Fahrt (_verfeinert_je_fahrt) – Punkte zweier
     Fahrten sind keine Nachbarn; `unten`: tiefer nicht (ohne: Schlichtwerte.r_tiefste).
+    `entlang`: along a helical groove, beyond the part as in _held_beyond.
     Gefunden an Manuels Teil (P-2026-10-03-22): Von der Achse aus gesehen steigt die Hüllfläche
     an den Kanten seiner ebenen Seite um 3–4 mm je Grad und biegt dabei – die Gerade zwischen
     zwei Punkten 0,5° auseinander lag bis 0,22 mm (Kugel) und 0,38 mm (Schaftfräser) unter ihr,
@@ -3698,11 +3705,13 @@ def _verfeinert(
         # Die Richtung auf eine Umdrehung gebracht und gerundet: gleiche Richtungen rechnen
         # zusammen; davor und dahinter wie am Ende des Teils.
         richtung = np.radians(np.round(np.mod(winkel_z, 360.0), 6))
-        stelle = np.clip(a_z, teil_hinten, teil_vorne)
+        stelle = a_z if entlang else np.clip(a_z, teil_hinten, teil_vorne)
         r_z = (
             vh.je_stellung(netz, laengs, radial, geformt, richtung, np.zeros(len(a_z)), stelle)
             + zugabe
         )
+        if entlang:
+            r_z = np.where((a_z > teil_vorne) | (a_z < teil_hinten), np.maximum(r_z, unten), r_z)
         r_z = np.where(np.isfinite(r_z), r_z, w.stange_radius)
         r_z = np.maximum(r_z, unten)
         t_alle = np.concatenate([t, t_z])
@@ -3712,6 +3721,8 @@ def _verfeinert(
         winkel = np.concatenate([winkel, winkel_z])[ordnung]
         stueck = np.concatenate([stueck, stueck[welcher]])[ordnung]
         t = t_alle[ordnung]
+        if entlang:
+            r = _held_beyond(a, r, teil_vorne, teil_hinten)
     return a, r, winkel, t, stueck
 
 
@@ -4597,6 +4608,22 @@ def _hull_at_ends(netz, laengs, radial, form, teil_vorne, teil_hinten, phi):
     hinten = np.full(len(phi), teil_hinten)
     zeilen = vh.je_winkel(netz, laengs, radial, form, hinten, weite, 2, phi)
     return zeilen[1], zeilen[0]
+
+
+def _held_beyond(a, r, teil_vorne, teil_hinten):
+    """The radii `r` of a path along a helical groove, in front of and behind the part at least as
+    high as where the path crosses its end: The groove turns on with the path. At the angle of the
+    moment (_auffuellen) the end of the part is no longer groove, and the tool rose while half of
+    it was still in the open end – 3 mm of the groove stayed there. Never below the hull itself, so
+    also safe with a collar. `r` is not finite where the tool meets nothing."""
+    im_teil = np.flatnonzero((a <= teil_vorne + GLEICH) & (a >= teil_hinten - GLEICH))
+    if not len(im_teil):
+        return r
+    i, j = im_teil[0], im_teil[-1]
+    r = np.where(np.isfinite(r), r, -np.inf)
+    r[:i] = np.maximum(r[:i], r[i])
+    r[j + 1 :] = np.maximum(r[j + 1 :], r[j])
+    return r
 
 
 def _auffuellen(huelle, anfang_je_winkel, schritt, teil_vorne, teil_hinten, enden):

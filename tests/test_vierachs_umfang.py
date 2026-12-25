@@ -3,7 +3,8 @@
 # between the points of the path.
 # 1. Where the part rises towards its ends (cone, collar) the tool passes in front of and behind
 #    it at the height exactly at the end: finishing as a spiral, in rows over chosen faces and in
-#    lines along, plus roughing and finishing a helical groove with a collar at both ends.
+#    lines along, plus roughing and finishing a helical groove with a collar at both ends. Where the
+#    groove is open the tool runs out at its depth.
 # 2. Finishing a shaft with a step: a few moves per turn instead of one every 1–2°, and lines
 #    along do not cut into the edge of the step – nor does the spiral between the fewer points.
 # 3. Roughing a flat between two shoulders, later layers only where needed: rows right up to both
@@ -145,6 +146,22 @@ for name, path in milled.items():
     )
     check(in_groove < 25.0, f"Wendelnut {name}: nur bis r {in_groove:.2f}")
     check(min(beyond) >= 30.0, f"Wendelnut {name}: r {min(beyond):.3f} am Bund statt 30")
+# Without the collars the groove is open at both ends: There the tool runs out at its depth – raised
+# to the height of the end at the angle of the moment it left 3 mm of the groove.
+R = np.where(np.abs(off) < 7.0, 24.0, 30.0)
+grid = np.column_stack([(R * np.cos(PHI)).ravel(), (R * np.sin(PHI)).ravel(), A.ravel()])
+path = vb.schlichten(
+    vh.Netz(grid, triangles, 0.005),
+    ALONG,
+    RADIAL,
+    replace(values, muster=vb.WENDEL, wendel=groove, stange_radius=30.0, a_futter=-80.0),
+)
+a, r = feed_positions(path)
+for end, beyond in (("vorn", a - 0.0), ("hinten", -60.0 - a)):
+    near = (beyond > 0.5) & (beyond < 2.0)
+    deepest, high = r[near].min(), np.median(r[near])
+    print(ascii(f"Wendelnut offen, {end} aus dem Teil: Spitze {deepest:.2f}, Mitte {high:.2f}"))
+    check(high < 24.1, f"Wendelnut offen: {end} hebt der Fräser auf r {high:.2f}")
 
 # --- 2. A shaft with a step: few moves, and never into the part ---------------------------------
 # Ø 60 with a step to Ø 40. The hull follows the facets of the mesh by ±0.0004 mm; merged without

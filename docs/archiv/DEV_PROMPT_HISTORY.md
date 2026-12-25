@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-11 Wendelnut ohne Y: an offenen Enden in der Tiefe der Nut hinausfahren (0.464.9)
+
+- Was war falsch: Seit „am Teilende genau in der Höhe des Endes fahren“ (dieser Marathon) hob der Fräser hinter einem
+  offenen Ende der Wendelnut zu früh ab: Auf den ersten und letzten 3 mm der Nut blieb beim Schlichten 1 % der
+  Nutfläche ungedeckt (davor 0 %), beim Schruppen stieg der Rest im Median von 0,736 auf 0,780 mm.
+- Ursache: Aufgefüllt wurde mit der Höhe des Endes beim selben Winkel. Die Nut dreht sich aber mit der Bahn weiter; dort
+  ist am Ende schon keine Nut mehr. Jetzt hält eine Bahn der Nut nach die Höhe, in der sie das Ende kreuzt
+  (_held_beyond), und nie weniger als die Hüllfläche an der Stelle selbst – so bleibt auch ein Bund heil.
+- Gemessen am Körper: offene Nut geschlichtet, Rest 99 % 1,865 -> 0,025 mm (vor dem Marathon 0,027), ungedeckt 1,0 ->
+  0,0 %; geschruppt Median 0,780 -> 0,739 mm. Mit Bund kein Einschnitt (geschlichtet −0,0012, geschruppt mindestens
+  0,18 mm Aufmaß). Sätze 19170 -> 16407, Laufzeit gleich.
+- Geprüft im Wochen-Build: test_vierachs_umfang (offene Nut neu, am Stand davor rot: r 27,18 statt 24,0),
+  test_vierachs_wendel, _kurvennut, _bahn, _schlichten, _operation, _schlichten_op, _flaechen, test_pruefstand;
+  test_goldene_bahnen unverändert, auch in 26.3 RC2.
+- Nicht geprüft: Wendelnut mit Querachse Y. Sie rechnet ihre Höhen neben dem Teil selbst (vierachs_quer.stellungen),
+  bekommt den Anfangswert aber auch von hier.
+
 ## P-2026-12-26-10 Kurze Wendelnut mit Bund wird wieder erkannt (0.464.8)
 
 - Gehört zu 110765fc (Steigung bei Wendelnut mit Bund). Was war falsch: Seit dort nur noch Nutstücke in voller Breite
