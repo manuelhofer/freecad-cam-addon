@@ -163,12 +163,16 @@ def schnitte_im_kern(form, laengs, radial, winkel):
     Winkel die Strecken des Schnitts als (2, 2)-Stücke (a, s), wie schnitte() sie liefert. None
     für Körper mit wenigen oder gekrümmten Flächen (dort schneidet OpenCascade genau) oder ohne
     den Kern."""
-    from . import kern
+    from . import kern, stl_teil
 
-    flaechen = getattr(form, "Faces", ())
-    if len(flaechen) < KERN_AB_FLAECHEN or not kern.bereit():
+    if form.countElement("Face") < KERN_AB_FLAECHEN or not kern.bereit():
         return None
-    if any(f.Surface.TypeId != "Part::GeomPlane" for f in flaechen):
+    # A body from an STL brings its mesh along. Tessellating the ghost's 68,242 faces once more took
+    # 2.2 GB and 2.6 s in the worker, the mesh at hand 17 MB and 0.1 s (2026-12-23).
+    aus_stl = stl_teil.netz_fuer(form)
+    if aus_stl is not None:
+        return schnitte_am_netz(aus_stl[0], aus_stl[1], laengs, radial, winkel)
+    if any(f.Surface.TypeId != "Part::GeomPlane" for f in form.Faces):
         return None
     punkte, dreiecke = form.tessellate(0.1)  # ebene Dreiecke: genau, gleich welche Toleranz
     if not len(dreiecke):

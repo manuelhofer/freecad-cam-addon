@@ -419,6 +419,33 @@ if kern.pfad() is not None:
                 da = np.isfinite(ko) & np.isfinite(kk)
                 ab = float(np.abs(ko[da] - kk[da]).max()) if da.any() else 0.0
                 pruefe(ab < 1e-6, f"Gewinde {phi}° Seite {seite}: weicht {ab:.2e} mm ab")
+    # A body from an STL is cut with the mesh it brings along, in its place in the job: tessellating
+    # its faces once more took 2.2 GB at 68,242 faces. The segments are the same.
+    from camaddon import stl_teil  # noqa: E402
+
+    netz_objekt = gewinde_doc.addObject("Mesh::Feature", "Netz")
+    netz_objekt.Mesh = grob
+    stl_koerper, _bericht = stl_teil.koerper_aus_netz(gewinde_doc, netz_objekt)
+    gewinde_doc.recompute()
+    im_job = stl_koerper.Shape.copy()
+    im_job.Placement = FreeCAD.Placement(
+        FreeCAD.Vector(0, 0, 3), FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 7.3)
+    )
+    mitgebracht = []
+    netz_fuer = stl_teil.netz_fuer
+    stl_teil.netz_fuer = lambda form: mitgebracht.append(netz_fuer(form)) or mitgebracht[-1]
+    try:
+        am_stl = rg.schnitte_im_kern(im_job, G_L, G_R, winkel)
+    finally:
+        stl_teil.netz_fuer = netz_fuer
+    pruefe(
+        bool(mitgebracht) and mitgebracht[0] is not None, "Gewinde: STL-Körper wird neu vernetzt"
+    )
+    neu_vernetzt = rg.schnitte_am_netz(*map(np.array, im_job.tessellate(0.1)), G_L, G_R, winkel)
+    for (phi, sk), (_phi, sn) in zip(am_stl, neu_vernetzt, strict=True):
+        laenge = [sum(float(np.hypot(*(st[1] - st[0]))) for st in x) for x in (sk, sn)]
+        pruefe(len(sk) == len(sn), f"Gewinde STL {phi}°: {len(sk)} Strecken statt {len(sn)}")
+        pruefe(abs(laenge[0] - laenge[1]) < 1e-3, f"Gewinde STL {phi}°: Schnitt {laenge} mm lang")
     FreeCAD.closeDocument(gewinde_doc.Name)
 
 # Die Lastmessung des Räumens (Rechnung 8, raeumen_bahn._last_volumen): Stück für Stück der

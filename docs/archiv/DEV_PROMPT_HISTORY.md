@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-10 Rundgewinde-Suche schneidet einen STL-Körper mit dem Netz, das er mitbringt (0.463.18)
+
+- Was war: Beim Öffnen des 4-Achs-Assistenten sucht ein Nebenrechner nach einem Rundgewinde. Einen Körper aus einem STL vernetzte er dafür Fläche für Fläche neu: bei 68.242 Flächen 2,2 GB und 2,6 s, obwohl das Netz am Körper hängt.
+- Geändert: schnitte_im_kern() nimmt das mitgebrachte Netz (stl_teil.netz_fuer) in der Lage der Form; neu vernetzt wird nur noch ein Körper aus ebenen Flächen ohne Netz. Gezählt wird mit countElement statt mit der Liste aller Flächen.
+- Unverändert: STL-Körper unter 2000 Flächen schneidet weiter OpenCascade. Dort liefert der Kern zwar dieselbe Außenkontur (16 Vergleiche, größte Abweichung 0,03 mm an einer Kugel, sonst höchstens 0,005 mm), aber lose Strecken, und damit wird ein Gewinde nicht erkannt, das OpenCascade erkennt (1 Fall von 16).
+- Geprüft im Wochen-Build: test_kern (neu: der STL-Körper wird nicht mehr neu vernetzt, je Winkel gleich viele Strecken und gleiche Schnittlänge wie mit neuer Vernetzung; am alten Stand rot), test_rundgewinde, test_stl_teil.
+- Nicht geprüft: stabile Version 1.1.3, Windows.
+
 ## P-2026-12-25-09 test_kern läuft auch mit abgeschaltetem Rechenkern (CAMADDON_KERN=aus) durch
 
 - Mit CAMADDON_KERN=aus endete test_kern auf Linux immer mit „der Kern fehlt“, obwohl alle Rückfälle in Python stimmten: Die
