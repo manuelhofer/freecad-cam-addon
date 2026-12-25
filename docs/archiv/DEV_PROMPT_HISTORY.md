@@ -12,6 +12,24 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-02 3D-Schlichten: Zeilen fahren am Ende nicht mehr die fertige Taschenwand hinauf (0.464.2)
+
+- Falsch war: In einer Tasche mit Bodenrundung fuhr die schnellste Bahn am Ende fast jeder Zeile die
+  fertige Wand 13 mm hinauf und wieder hinab – mit dem Schaftfräser Ø 12 an der Tasche 60 × 40 × 15
+  mit Rundung R 3 zusammen 768-mal, 10 m.
+- Ursache: Jede Zeile wird um eine Stelle verlängert. Fiel diese Stelle genau auf die Wand, war ihre
+  Höhe die Oberkante der Wand.
+- Geändert: Die Zeile endet vor einer Wand – wo es steiler als 80° und zugleich dreimal so stark
+  hinaufgeht wie auf dem letzten Stück davor. Steile gewählte Flächen behalten ihr letztes Stück.
+- Gemessen an dieser Tasche: 768 → 0 Fahrten die Wand hinauf, 5546 → 4208 s; Rest in der Rundung gleich
+  (höchstens 0,040 mm, ab 1 mm neben der Wand 0,014), kein Einschnitt. Mit Kugel Ø 5 und in den
+  anderen Richtungen unverändert.
+- Versucht und verworfen: „äquidistant“ mit den steilen Wänden als Höhenlinien vorweg – am Geist
+  Rohbahn 144 statt 56 min, 2360 statt 673 Eilgänge.
+- Geprüft im Wochen-Build: test_schlichten3d, test_goldene_bahnen, test_pruefstand,
+  szenario_beta_tasche (Bilder angesehen).
+- Nicht geprüft: an der Maschine.
+
 ## P-2026-12-26-01 Rundum schlichten mit Torusfräser: Schrittweite folgt der Neigung der Flächen (0.464.1)
 
 - Falsch war: Für den Torusfräser Ø 12, Eckradius 1 schlug das Fenster überall 10,4 mm/U vor und

@@ -350,6 +350,44 @@ print(ascii(f"Kavität äquidistant: {len(b_k.punkte)} Punkte, tiefste {tiefste:
 pruefe(tiefste > -0.01, f"Kavität: {tiefste:.3f} mm ins Teil (B-014)")
 pruefe(len(b_k.punkte) > 3000, f"Kavität: nur {len(b_k.punkte)} Punkte")
 
+# Eine Tasche 60 × 40 × 15 mit senkrechten Wänden, unten eine Rundung R 3 (gewählt), der scharfe
+# Schaftfräser Ø 12: Fällt die Stelle hinter dem Zeilenende genau auf die Wand, war ihre Höhe die
+# Oberkante der Tasche – jede Zeile fuhr 13 mm an der fertigen Wand hoch und wieder hinab
+# (2026-12-25). Eine gewählte Fläche, die schon vorher so steil steigt, behält ihr letztes Stück.
+tasche = Part.makeBox(100, 80, 40, V(-50, -40, -41)).cut(Part.makeBox(60, 40, 15, V(-30, -20, -16)))
+tasche = tasche.makeFillet(
+    3.0,
+    [
+        e
+        for e in tasche.Edges
+        if abs(e.BoundBox.ZMax + 16) < 1e-6 and abs(e.BoundBox.ZMin + 16) < 1e-6
+    ],
+)
+unten_rund = [
+    f"Face{i + 1}" for i in range(len(tasche.Faces)) if s3.ist_freiform(tasche, f"Face{i + 1}")
+]
+b_t = s3.planen(
+    tasche,
+    unten_rund,
+    s3.Schlichtwerte(form=ff.scheibe(6.0), oben=0.0, sicher=3.0, richtung="x", vorschub=1000.0),
+)
+pt = b_t.punkte
+hinauf = sum(
+    1
+    for a, b in zip(pt, pt[1:], strict=False)
+    if not b.eilgang and b.z - a.z > 5.0 and 1e-6 < math.hypot(b.x - a.x, b.y - a.y) < 0.5
+)
+print(ascii(f"Tasche mit Bodenrundung: {hinauf} Zeilen die Wand hinauf, {b_t.zeit:.2f} min"))
+pruefe(hinauf == 0, f"Bodenrundung: {hinauf} Zeilen klettern die Taschenwand hinauf")
+an_der_wand = np.array([True, True, True, False, False])
+for hoehen, bis in (
+    ([0.0, 0.05, 0.2, 13.0, 13.0], 2),  # eine Wand hinter dem Ende der Rundung
+    ([0.0, 1.42, 2.84, 4.26, 4.26], 3),  # die gewählte Fläche steht 82° steil
+    ([0.0, -0.1, -0.2, -0.3, -0.4], 3),
+):
+    lauf = s3._laeufe(an_der_wand, np.array(hoehen), 0.2)
+    pruefe(lauf == [(0, bis)], f"Zeilenende bei {hoehen}: {lauf}")
+
 # --- Die Operation im Job -----------------------------------------------------------------------
 import Path.Main.Job as PathJob
 

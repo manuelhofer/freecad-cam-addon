@@ -93,6 +93,11 @@ HEBEN_EILGANG = 2.0
 LUECKE_FAHREN = 10.0  # mm – kürzere Lücken in einer Zeile fährt er auf der Hüllfläche durch
 BODEN_GLEICH = 1e-6  # mm – so genau gilt „auf dem Teilboden“
 LUECKE_KNICK = 0.04  # mm – so weit darf die Hüllfläche in einer Lücke je Stelle nach unten knicken
+# Steigt die Hüllfläche hinter dem Zeilenende steiler als so viele Grad und zugleich so viel mal
+# stärker als auf dem letzten Stück davor, steht dort eine Wand (eine steile gewählte Fläche steigt
+# schon vorher so – an ihr bleibt das letzte Stück dabei).
+ENDE_STEIL = 80.0
+ENDE_SPRUNG = 3.0
 TOLERANZ_GERADE = 0.002  # mm – so weit darf ein ausgelassener Punkt von der Geraden liegen
 NACH_OBEN = 0.05  # so weit muss eine Normale nach oben zeigen (n_z) – sonst sieht er nichts
 GRENZWINKEL = 45.0  # Grad – steiler: Höhenlinien, flacher: Zeilen; 0: nur Zeilen
@@ -507,8 +512,10 @@ def _vereinfacht_selbst(u, z):
 
 def _laeufe(maske, z, schritt):
     """[(von, bis)] – die Stücke einer Zeile, wo gefräst wird (Indizes, `bis` eingeschlossen),
-    je um eine Stelle verlängert; Lücken kürzer als LUECKE_FAHREN über festem Grund zu einem
-    Stück verbunden."""
+    je um eine Stelle verlängert – nicht an einer Wand hinauf (ENDE_STEIL): Fiel die nächste
+    Stelle genau auf die Taschenwand, war ihre Höhe die Oberkante, und jede Zeile rieb 13 mm an der
+    fertigen Wand hoch und wieder hinab (Tasche mit Bodenrundung, 2026-12-25). Lücken kürzer als
+    LUECKE_FAHREN über festem Grund zu einem Stück verbunden."""
     n = len(maske)
     stellen = np.flatnonzero(maske)
     if not len(stellen):
@@ -535,12 +542,22 @@ def _laeufe(maske, z, schritt):
         von = bis = i
     laeufe.append((von, bis))
     ergebnis = []
+    wand = schritt * math.tan(math.radians(ENDE_STEIL))
+
+    def weiter(aussen, rand, innen):
+        """Geht es am Zeilenende noch eine Stelle weiter – oder steht dort eine Wand?"""
+        if not 0 <= aussen < n or not np.isfinite(z[aussen]):
+            return False
+        davor = z[rand] - z[innen] if rand != innen else 0.0
+        return z[aussen] - z[rand] <= max(wand, ENDE_SPRUNG * davor)
+
     for von, bis in laeufe:
-        if von > 0 and np.isfinite(z[von - 1]):
-            von -= 1
-        if bis < n - 1 and np.isfinite(z[bis + 1]):
-            bis += 1
-        ergebnis.append((von, bis))
+        ergebnis.append(
+            (
+                von - 1 if weiter(von - 1, von, min(von + 1, bis)) else von,
+                bis + 1 if weiter(bis + 1, bis, max(bis - 1, von)) else bis,
+            )
+        )
     return ergebnis
 
 
