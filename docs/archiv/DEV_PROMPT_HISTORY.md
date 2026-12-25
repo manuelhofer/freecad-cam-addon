@@ -12,6 +12,17 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-06 Rechenkern: Netzhöhen wecken nur so viele Fäden, wie die Arbeit trägt
+
+- Rechnung 3 (Oberseite des Teils je Rasterzelle) teilte auch kleine Fragen auf alle 24 Fäden auf. Das Wecken kostete mehr als die
+  Rechnung selbst.
+- Jetzt richtet sich die Zahl der Bänder nach der Arbeit (rund 100 000 Zellen je Band), und Dreiecke werden in Blöcken vorbereitet.
+- Gemessen an Mitschnitten, alle 277 Antworten Byte für Byte gleich: test_schruppen3d Rechenzeit 7,3 -> 0,4 s, Wanduhr 1,28 -> 0,34 s;
+  test_schlichten3d Rechenzeit 1,6 -> 0,4 s. Auch 2500 erfundene Netze gleich.
+- Eine Prüfung, die auf dem alten Stand rot ist, gibt es nicht: Geändert ist nur die Geschwindigkeit.
+- Geprüft: cargo test. Im Wochen-Build mit neuem Kern: test_kern, test_schruppen3d, test_schlichten3d, test_raeumen.
+- Nicht geprüft: der Windows-Bau (baut GitHub).
+
 ## P-2026-12-25-05 Rechenkern: Höhenlinien überspringen gleiche Zellen, eine Kantentabelle in einem Stück
 
 - Rechnung 17 (Höhenlinien für Räumen, Ringgrenze, 3D-Schruppen) verglich je Zelle vier Ecken mit dem Niveau und legte je Kante eine

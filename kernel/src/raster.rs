@@ -44,6 +44,9 @@ struct Prepared {
     j_to: usize,
 }
 
+/// So many cells a band of rows should have to test, to be worth a thread.
+const BAND_WORK: usize = 100_000;
+
 /// heights[i * y.len() + j]
 pub fn run(job: &MeshHeightsJob) -> Vec<f64> {
     let (n_x, n_y) = (job.x.len(), job.y.len());
@@ -57,6 +60,7 @@ pub fn run(job: &MeshHeightsJob) -> Vec<f64> {
     let prepared: Vec<Prepared> = job
         .triangles
         .par_iter()
+        .with_min_len(8192)
         .filter_map(|t| {
             let (a, b, c) = (
                 job.points[t[0] as usize],
@@ -90,7 +94,14 @@ pub fn run(job: &MeshHeightsJob) -> Vec<f64> {
         })
         .collect();
 
-    let rows_per_band = (n_x / (rayon::current_num_threads() * 4)).max(8);
+    // Waking a thread costs more than a small share of the work: so many bands that each has
+    // about `BAND_WORK` cells to test, but no more than keep all threads busy.
+    let work: usize = prepared
+        .iter()
+        .map(|t| (t.i_to - t.i_from) * (t.j_to - t.j_from) + 4)
+        .sum();
+    let bands = (work / BAND_WORK).clamp(1, rayon::current_num_threads() * 4);
+    let rows_per_band = n_x.div_ceil(bands).max(8);
     heights
         .par_chunks_mut(rows_per_band * n_y)
         .enumerate()
