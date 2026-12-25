@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-03 Umfang ohne Y: am Teilende genau in der Höhe des Endes fahren (0.464.3)
+
+- Was war falsch: Vor und hinter dem Teil fuhr der Fräser die Höhe der letzten Zeile IM Teil, nicht die am Ende.
+  Steigt das Teil zum Ende hin an, ist das zu tief: Spirale mit Kugel Ø 6 bis 0,078 mm (vordere und hintere
+  Stirnkante), Zeilen über gewählten Flächen bis 0,075 mm. Der Wendelnut nach liegt die letzte Zeile eine ganze
+  Steigung weiter innen, dort ist Nut: An einem Bund hinter der Nut 6,0 mm ins Fertigteil beim Schruppen (mit
+  Freiweg-Vorschub), 3,0 mm beim Schlichten; auch ohne Bund schruppte es 0,08 mm ins Fertigteil.
+- Ursache: _auffuellen nahm die Rasterzeile innerhalb des Teils. Jetzt rechnet _hull_at_ends je eine Zeile der
+  Hüllfläche genau am vorderen und hinteren Ende, mit diesen wird aufgefüllt – in der Spirale (auch der Wendel nach),
+  in den Zeilen und in den Linien längs (dort waren es nur 0,005 mm, weil die Punkte alle 0,25 mm liegen).
+- Gemessen am Körper (Punkte alle 0,25 mm, Kanten alle 0,05 mm): Wendelnut mit Bund 5,997 -> kein Einschnitt
+  (Aufmaß bleibt mindestens 0,21 mm), geschlichtet 2,999 -> 0; Spirale 0,078 -> 0; Zeilen 0,075 -> 0. Sätze meist
+  weniger (48213 -> 44321, 66766 -> 64016), Rest nirgends größer als vorher + 0,008 mm, Laufzeit gleich.
+- Referenzbahnen welle_absatz_schlichten für OCC 8.0.1 und 8.0.2 neu (60433 -> 60425 Punkte): die Höhe vor und hinter
+  dem Teil kommt jetzt vom Ende selbst, vor dem Teil in der Stichprobe höchstens 0,0006 mm anders.
+- Geprüft im Wochen-Build: test_vierachs_umfang (neu, am alten Stand rot), test_vierachs_schlichten, _bahn, _flaechen,
+  _operation, _schlichten_op, _frei, _eilgang, _wendel, test_pruefstand; test_goldene_bahnen auch in 26.3 RC2.
+- Nicht geprüft: die Referenz für OCC 7.9 (FreeCAD 1.1), dafür ist hier kein FreeCAD mehr da – sie ist veraltet.
+
 ## P-2026-12-26-02 3D-Schlichten: Zeilen fahren am Ende nicht mehr die fertige Taschenwand hinauf (0.464.2)
 
 - Falsch war: In einer Tasche mit Bodenrundung fuhr die schnellste Bahn am Ende fast jeder Zeile die

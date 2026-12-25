@@ -1,0 +1,146 @@
+# Checks machining around the part without the Y axis (C turns, X follows) on small turned parts
+# whose cross-section can be calculated: the tool against the densely sampled outline, also
+# between the points of the path.
+# 1. Where the part rises towards its ends (cone, collar) the tool passes in front of and behind
+#    it at the height exactly at the end: finishing as a spiral, in rows over chosen faces and in
+#    lines along, plus roughing and finishing a helical groove with a collar at both ends.
+import math
+import os
+import sys
+from dataclasses import replace
+
+ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ADDON)
+
+import FreeCAD
+import numpy as np
+import Part
+
+from camaddon import fraeserform as ff
+from camaddon import vierachs_bahn as vb
+from camaddon import vierachs_flaechen as vf
+from camaddon import vierachs_huelle as vh
+from camaddon import vierachs_wendel as vw
+
+errors = []
+
+
+def check(condition, text):
+    if not condition:
+        errors.append(text)
+        print("FEHLER:", ascii(text))
+
+
+V = FreeCAD.Vector
+ALONG, RADIAL = (0, 0, 1), (1, 0, 0)
+
+
+def outline(corners, step=0.002):
+    """Points (a, r) densely on the outline [(a, r), …] of a turned part."""
+    parts = []
+    for (a1, r1), (a2, r2) in zip(corners, corners[1:], strict=False):
+        t = np.linspace(0.0, 1.0, max(2, int(math.hypot(a2 - a1, r2 - r1) / step) + 1))
+        parts.append(np.column_stack([a1 + t * (a2 - a1), r1 + t * (r2 - r1)]))
+    return np.concatenate(parts)
+
+
+def feed_positions(path, step=0.05):
+    """The tip (a, r) every `step` mm along and every 0.5° of the feed moves of `path`."""
+    a, r = [], []
+    for start, end in zip(path.punkte, path.punkte[1:], strict=False):
+        if end.eilgang or end.eintauchen:
+            continue
+        way = math.hypot(end.a - start.a, end.r - start.r)
+        t = np.linspace(
+            0.0, 1.0, 1 + max(1, math.ceil(way / step), int(abs(end.phi - start.phi) * 2))
+        )
+        a.append(start.a + t * (end.a - start.a))
+        r.append(start.r + t * (end.r - start.r))
+    return np.concatenate(a), np.concatenate(r)
+
+
+def gouge(path, points, form):
+    """(depth in mm, a) – how deep the tool on `path` cuts into the turned part with the outline
+    `points` (negative: how far it stays away). Seen along the tool axis, over the axis of the
+    part – that is where a turned part is highest."""
+    a, r = feed_positions(path)
+    seen = np.unique(np.round(np.column_stack([a, r]), 4), axis=0)
+    order = np.argsort(points[:, 0], kind="stable")
+    along, high = points[order, 0], points[order, 1]
+    worst, where = -math.inf, 0.0
+    for stelle, tip in seen:
+        i, j = np.searchsorted(along, [stelle - form.radius, stelle + form.radius])
+        if i < j:
+            beside = np.minimum(np.abs(along[i:j] - stelle), form.radius)
+            deep = float(np.max(high[i:j] - form.hoehe(beside))) - tip
+            if deep > worst:
+                worst, where = deep, float(stelle)
+    return worst, where
+
+
+# --- 1. The part rises towards both ends ------------------------------------------------------
+# Ø 40, at both ends a cone up to Ø 60 over 5 mm. The depth in front of and behind the part came
+# from the last turn inside the part instead of its end: up to 0.077 mm too deep.
+CORNERS = [(0.0, 0.0), (0.0, 30.0), (-5.0, 20.0), (-35.13, 20.0), (-40.13, 30.0), (-40.13, 0.0)]
+dumbbell = Part.makePolygon([V(r, 0, a) for a, r in [*CORNERS, CORNERS[0]]])
+dumbbell = Part.Face(dumbbell).revolve(V(0, 0, 0), V(0, 0, 1), 360)
+points = outline(CORNERS)
+mesh = vh.vernetze(dumbbell, vb.TOLERANZ_SCHLICHTEN)
+ball = ff.kugel(3.0)
+values = vb.Schlichtwerte(ball, 35.0, 0.7, 0.0, 1.0, -60.0)
+view = vf.sicht(vf.vernetze(dumbbell), ALONG, RADIAL, vf.raster_a(-46.0, 5.0), vh.raster_phi())
+region = vf.bereich(view, vf.mantelflaechen(view), ball.radius)
+finished = {
+    "Spirale": vb.schlichten(mesh, ALONG, RADIAL, values),
+    "Zeilen": vb.schlichten(mesh, ALONG, RADIAL, replace(values, bereich=region)),
+}
+for name, path in finished.items():
+    deep, where = gouge(path, points, ball)
+    print(ascii(f"{name}: {deep:+.4f} mm bei a {where:.2f}, {len(path.punkte)} Punkte"))
+    check(deep <= 1e-3, f"{name}: {deep:.4f} mm ins Teil bei a {where:.2f}")
+# Lines along: in front of and behind the part exactly at the height of its end.
+lines = vb.schlichten(mesh, ALONG, RADIAL, replace(values, muster=vb.LINIEN))
+beyond = [p for p in lines.punkte if not p.eilgang and not -40.13 < p.a < 0.0]
+low = min(p.r for p in beyond)
+check(low >= 30.0, f"Linien: neben dem Teil bis r {low:.4f} statt 30")
+
+# A helical groove on Ø 60, pitch 40, 6 deep, with a collar of 5 mm at the front and the back:
+# Beyond the part the tool ran at the depth of the groove one pitch further in – 6 mm through the
+# collar.
+a_grid, phi_grid = vh.raster_a(-60.0, 0.0, 0.5), np.radians(np.arange(0.0, 360.0, 2.0))
+A, PHI = np.meshgrid(a_grid, phi_grid, indexing="ij")
+off = (A - 40.0 * PHI / (2 * math.pi) + 20.0) % 40.0 - 20.0
+R = np.where((np.abs(off) < 7.0) & (A < -5.0) & (A > -55.0), 24.0, 30.0)
+grid = np.column_stack([(R * np.cos(PHI)).ravel(), (R * np.sin(PHI)).ravel(), A.ravel()])
+n_a, n_phi = A.shape
+i, j = np.meshgrid(np.arange(n_a - 1), np.arange(n_phi), indexing="ij")
+p00, p01 = i * n_phi + j, i * n_phi + (j + 1) % n_phi
+triangles = np.concatenate(
+    [
+        np.stack([p00, p01, p00 + n_phi], axis=-1).reshape(-1, 3),
+        np.stack([p01, p01 + n_phi, p00 + n_phi], axis=-1).reshape(-1, 3),
+    ]
+)
+grooved = vh.Netz(grid, triangles, 0.005)
+groove = vw.Wendel(steigung=40.0, a0=0.0, gaenge=1, breite=14.0, tiefe=6.0, r_aussen=30.0)
+milled = {
+    "geschlichtet": vb.schlichten(
+        grooved, ALONG, RADIAL, replace(values, muster=vb.WENDEL, wendel=groove, stange_radius=30.0)
+    ),
+    "geschruppt": vb.schruppen(
+        grooved, ALONG, RADIAL, vb.Schruppwerte(5.0, 30.0, 2.0, 4.0, 0.3, 1.0, -80.0, wendel=groove)
+    ),
+}
+for name, path in milled.items():
+    beyond = [p.r for p in path.punkte if not p.eilgang and not -60.0 < p.a < 0.0]
+    in_groove = min(p.r for p in path.punkte if not p.eilgang)
+    print(
+        ascii(f"Wendelnut {name}: tiefste Spitze {in_groove:.2f}, neben dem Teil {min(beyond):.2f}")
+    )
+    check(in_groove < 25.0, f"Wendelnut {name}: nur bis r {in_groove:.2f}")
+    check(min(beyond) >= 30.0, f"Wendelnut {name}: r {min(beyond):.3f} am Bund statt 30")
+
+if errors:
+    print(f"{len(errors)} Fehler")
+    sys.exit(1)
+print("OK test_vierachs_umfang")

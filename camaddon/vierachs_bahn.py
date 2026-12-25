@@ -2440,7 +2440,8 @@ def _schlichten_zeilen(
     )
     anfang = np.full(n, unten)
     huelle = vh.je_winkel(netz, laengs, radial, geformt, anfang, weite, len(gleichmaessig), phi)
-    huelle = _auffuellen(huelle, anfang, weite, teil_vorne, teil_hinten)[::-1] + zugabe
+    enden = _hull_at_ends(netz, laengs, radial, geformt, teil_vorne, teil_hinten, phi)
+    huelle = _auffuellen(huelle, anfang, weite, teil_vorne, teil_hinten, enden)[::-1] + zugabe
     zeilen = dict(zip(gleichmaessig.tolist(), huelle, strict=True))
     for ring in ringe:
         if unten - GLEICH <= ring <= gleichmaessig[0] + GLEICH:
@@ -2748,7 +2749,10 @@ def _spirale_rechnen(
         umdrehungen + 1,
         phi,
     )
-    huelle = _auffuellen(huelle, anfang_je_winkel, s, teil_vorne, teil_hinten) + zugabe
+    enden = _hull_at_ends(
+        netz, laengs, radial, form.mit_aufmass(zugabe), teil_vorne, teil_hinten, phi
+    )
+    huelle = _auffuellen(huelle, anfang_je_winkel, s, teil_vorne, teil_hinten, enden) + zugabe
     k = np.arange(anzahl + 1)
     a = a_anfang - s * k / je_umdrehung
     r = huelle[umdrehungen - k // je_umdrehung, (drehung * k + spalte0) % je_umdrehung]
@@ -3512,7 +3516,8 @@ def _schlichten_linien(
         phi[belegt],
     )
     anfang = np.full(int(belegt.sum()), a_ende)
-    huelle = _auffuellen(huelle, anfang, schritt, teil_vorne, teil_hinten).T + zugabe
+    enden = _hull_at_ends(netz, laengs, radial, geformt, teil_vorne, teil_hinten, phi[belegt])
+    huelle = _auffuellen(huelle, anfang, schritt, teil_vorne, teil_hinten, enden).T + zugabe
     hoehe = np.full((n, anzahl), float(w.stange_radius))
     hoehe[belegt] = np.where(np.isfinite(huelle), huelle, w.stange_radius)
     hoehe = np.maximum(hoehe, radius)
@@ -4543,19 +4548,29 @@ def _zusammen_quer_verteilt(
     return ergebnis
 
 
-def _auffuellen(huelle, anfang_je_winkel, schritt, teil_vorne, teil_hinten):
+def _hull_at_ends(netz, laengs, radial, form, teil_vorne, teil_hinten, phi):
+    """The hull exactly at both ends of the part, one row each: (front, back) – for _auffuellen."""
+    weite = max(teil_vorne - teil_hinten, GLEICH)
+    hinten = np.full(len(phi), teil_hinten)
+    zeilen = vh.je_winkel(netz, laengs, radial, form, hinten, weite, 2, phi)
+    return zeilen[1], zeilen[0]
+
+
+def _auffuellen(huelle, anfang_je_winkel, schritt, teil_vorne, teil_hinten, enden):
     """Vor und hinter dem Teil – wo die Mitte des Fräsers über das Teil hinaus ist – die Tiefe
     an seinem Ende: Der Fräser fährt so an und aus dem Teil heraus, wie er an dessen Ende war,
     statt mit dem Rand an der Kante hinabzurollen (wie das Schruppen, V3f)."""
+    # `enden` (_hull_at_ends): the height exactly at the end, not the one of the last row inside.
+    # That row lies up to one step further in – 0.7 mm for the spiral, a whole pitch (60 mm) along
+    # a helical groove: where the part rises towards its end (a collar behind the groove) the tool
+    # went up to 6 mm into it. Beyond the end the hull is never higher than at the end.
     ergebnis = huelle.copy()
     zeilen = np.arange(len(huelle))[:, None]
-    spalten = np.arange(huelle.shape[1])
     vorne = np.floor((teil_vorne - anfang_je_winkel) / schritt + 1e-9).astype(np.int64)
     hinten = np.ceil((teil_hinten - anfang_je_winkel) / schritt - 1e-9).astype(np.int64)
     vorne = np.clip(vorne, 0, len(huelle) - 1)
     hinten = np.clip(hinten, 0, len(huelle) - 1)
-    wert_vorne = huelle[vorne, spalten]
-    wert_hinten = huelle[hinten, spalten]
+    wert_vorne, wert_hinten = enden
     davor = (zeilen > vorne[None, :]) & np.isfinite(wert_vorne)[None, :]
     dahinter = (zeilen < hinten[None, :]) & np.isfinite(wert_hinten)[None, :]
     ergebnis = np.where(davor, wert_vorne[None, :], ergebnis)
