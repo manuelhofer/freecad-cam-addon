@@ -1029,6 +1029,11 @@ class Nebenrechner:
         """Ordner, Verbindung und Schlüssel – einmal, beim ersten Bedarf."""
         if self._listener is not None:
             return
+        # Writing to a worker that has just died must be an OSError, not the end of FreeCAD: its
+        # Python starts with SIGPIPE set to "terminate".
+        from . import kern
+
+        kern._leitung_darf_enden()
         self._ordner = tempfile.mkdtemp(prefix="camaddon-nebenrechner-")
         self._schluessel = secrets.token_bytes(32)
         self._listener = _listener_anlegen(self._schluessel)

@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-14 Stirbt ein Nebenrechner beim Schreiben, endet nicht mehr das ganze FreeCAD (0.463.22)
+
+- Was war: Endet ein Nebenrechner (vom System beendet, startet nicht), während das Fenster ihm noch schreibt, beendete das System FreeCAD wortlos mit. Ursache: FreeCAD startet sein Python so, dass SIGPIPE den Prozess beendet, statt als Fehler anzukommen. Beim Rechenkern war das schon behoben (kern._leitung_darf_enden), bei den Nebenrechnern nicht.
+- Gefunden, weil test_nebenrechner_takt unter Last manchmal ohne Meldung abbrach – auch am alten Stand.
+- Geändert: Derselbe Schutz vor dem ersten Nebenrechner; der Auftrag scheitert dann, und der Aufrufer rechnet selbst.
+- Geprüft im Wochen-Build: test_nebenrechner (neu: einen Nebenrechner beenden und ihm schreiben; am alten Stand endet der Prozess, jetzt lebt er weiter), test_nebenrechner_takt fünfmal grün. In test_nebenrechner wartet eine ältere Messung jetzt 0,5 s, bis der Nebenrechner seinen Speicher zurückgegeben hat; ohne die Pause war sie unter Last manchmal rot.
+- Nicht geprüft: stabile Version 1.1.3. Windows kennt das Signal nicht.
+
 ## P-2026-12-25-13 Vier Sekunden nach der letzten Rechnung geht der freie Speicher zurück ans System (0.463.21)
 
 - Was war: Nach einer Rechnung behielt jeder Prozess den Speicher, den er nicht mehr brauchte – zurückgegeben wurde erst ab 512 MB und im Fenster nur einmal in der Minute.

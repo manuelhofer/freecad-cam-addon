@@ -6,7 +6,9 @@ sich abbrechen und enden mit dem Pool. Rechnet nur Kleinigkeiten – Sekunden, n
 import contextlib
 import os
 import pathlib
+import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
@@ -340,6 +342,7 @@ assert pool.warten(auftraege) == [True, True, True]
 if sys.platform.startswith("linux"):
     einer = nr.Nebenrechner(anzahl=1)
     (danach,) = einer.warten([einer.auftrag("nebenrechner", "_probe_speicher", 1500)])
+    time.sleep(0.5)  # only after a job that no other follows at once
     (spaeter,) = einer.warten([einer.auftrag("nebenrechner", "_probe_belegt")])
     einer.beenden()
     assert danach > 1000 and spaeter < danach - 800, f"belegt {danach:.0f} → {spaeter:.0f} MB"
@@ -392,6 +395,41 @@ finally:
     nr.LEERLAUF_KNAPP, nr.KNAPP_ALLE = knapp_vorher
     einer.beenden()
     FreeCAD.closeDocument(doc.Name)
+
+# A worker dies while the pool still writes to it: the job fails, and the process lives on. FreeCAD's
+# Python leaves SIGPIPE at "terminate" – then the window was gone without a word. (Another process,
+# because this one has long set it: every calculation in the kernel does.)
+if sys.platform != "win32":
+    skript = f"""
+import os, sys
+sys.path.insert(0, {str(pathlib.Path(__file__).resolve().parents[1])!r})
+from camaddon import nebenrechner as nr
+einer = nr.Nebenrechner(anzahl=1)
+assert einer.warten([einer.auftrag("nebenrechner", "_probe", 3)]) == [9]
+(der,) = einer._arbeiter
+der.prozess.kill()
+der.prozess.wait()
+auftrag = einer.auftrag("nebenrechner", "_probe", 4)
+try:
+    einer.warten([auftrag])
+except nr.Fehler:
+    pass
+einer.beenden()
+open(os.environ["LEBT"], "w").write("ja")
+"""
+    with tempfile.TemporaryDirectory() as ordner_pipe:
+        lebt = os.path.join(ordner_pipe, "lebt.txt")
+        datei = pathlib.Path(ordner_pipe, "pipe.py")
+        datei.write_text(skript, encoding="utf-8")
+        subprocess.run(  # noqa: S603
+            [nr.freecadcmd_pfad(), str(datei)],
+            env={**os.environ, "LEBT": lebt},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=120,
+            check=False,
+        )
+        assert os.path.exists(lebt), "writing to a dead worker ended the whole process"
 
 # Beenden: keine Arbeiter mehr, der Ordner ist weg; danach geht es wieder.
 ordner = pool._ordner
