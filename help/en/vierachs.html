@@ -191,7 +191,9 @@ all around. <b>Clear selection</b> does the same.</li>
 mill where the cutter touches one of them – so it also reaches their edges.
 The calculation still uses the whole part: it stays intact. The cutter moves
 in <b>rows back and forth</b>: each row across the face, at its end one step
-along the axis, and the rotary axis turns back. It only lifts between separate
+along the axis, and the rotary axis turns back. If the faces go all the way round
+(a shaft step), it turns in one direction only, climb milling: finishing as a spiral
+as without a selection, roughing ring by ring. It only lifts between separate
 faces. It enters by rapid down to just above what is left there, then along a
 ramp with the cutter's plunge angle from the tool manager (5° if none is
 given) – when finishing straight down at the plunge feed. When roughing and for
@@ -429,7 +431,7 @@ spiral runs with rotary axis and radius, the tip also beyond the turning centre.
 (selected, or without those “indexed facing” finishes) the spiral still runs all round with the
 cross axis: where the cutter would only touch the other faces, it passes 2 mm higher at the
 free-run feed (on the nose test part 11 m, 162 instead of 180 min). Unticked, finishing with
-faces runs rows back and forth, without Y.</li>
+faces runs rows back and forth, without Y – or a spiral if the faces go all the way round.</li>
 <li><b>Tilt the ball 15° (not cutting with the tip)</b> – with the cross axis, ticked: without
 tilting, the tool axis would stand exactly on the surface normal and the ball would cut with its
 tip, where the cutting speed is 0. Tilted it stands 15° beside it, leaning in the feed direction:

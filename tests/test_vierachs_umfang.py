@@ -4,7 +4,8 @@
 # 1. Where the part rises towards its ends (cone, collar) the tool passes in front of and behind
 #    it at the height exactly at the end: finishing as a spiral, in rows over chosen faces and in
 #    lines along, plus roughing and finishing a helical groove with a collar at both ends. Where the
-#    groove is open the tool runs out at its depth.
+#    groove is open the tool runs out at its depth. Chosen faces all the way round: the rotary axis
+#    turns in one direction only.
 # 2. Finishing a shaft with a step: a few moves per turn instead of one every 1–2°, and lines
 #    along do not cut into the edge of the step – nor does the spiral between the fewer points.
 # 3. Roughing a flat between two shoulders, later layers only where needed: rows right up to both
@@ -95,16 +96,60 @@ points = outline(CORNERS)
 mesh = vh.vernetze(dumbbell, vb.TOLERANZ_SCHLICHTEN)
 ball = ff.kugel(3.0)
 values = vb.Schlichtwerte(ball, 35.0, 0.7, 0.0, 1.0, -60.0)
-view = vf.sicht(vf.vernetze(dumbbell), ALONG, RADIAL, vf.raster_a(-46.0, 5.0), vh.raster_phi())
+a_view, phi_view = vf.raster_a(-46.0, 5.0), vh.raster_phi()
+view = vf.sicht(vf.vernetze(dumbbell), ALONG, RADIAL, a_view, phi_view)
 region = vf.bereich(view, vf.mantelflaechen(view), ball.radius)
+# Rows back and forth where the chosen faces do not go all the way round: here 40° are missing –
+# and only on the front half, so that rows and full rings meet.
+gap, half = region.drin.copy(), region.drin.copy()
+missing = np.abs(np.degrees(phi_view) - 180.0) < 20.0
+gap[:, missing] = False
+half[np.ix_(a_view > -20.0, missing)] = False
 finished = {
     "Spirale": vb.schlichten(mesh, ALONG, RADIAL, values),
-    "Zeilen": vb.schlichten(mesh, ALONG, RADIAL, replace(values, bereich=region)),
+    "Alle Flächen": vb.schlichten(mesh, ALONG, RADIAL, replace(values, bereich=region)),
+    "Zeilen": vb.schlichten(
+        mesh, ALONG, RADIAL, replace(values, bereich=replace(region, drin=gap))
+    ),
+    "Halb": vb.schlichten(mesh, ALONG, RADIAL, replace(values, bereich=replace(region, drin=half))),
 }
 for name, path in finished.items():
     deep, where = gouge(path, points, ball)
     print(ascii(f"{name}: {deep:+.4f} mm bei a {where:.2f}, {len(path.punkte)} Punkte"))
     check(deep <= 1e-3, f"{name}: {deep:.4f} mm ins Teil bei a {where:.2f}")
+
+
+def turns_back(path, behind=math.inf):
+    """How often the rotary axis turns against the direction of the spiral between two feed moves
+    without lifting – only up to `behind` along the axis."""
+    way = math.copysign(1.0, finished["Spirale"].punkte[-1].phi)
+    return sum(
+        not end.eilgang and not start.eilgang and way * (end.phi - start.phi) < -1e-6
+        for start, end in zip(path.punkte, path.punkte[1:], strict=False)
+        if max(start.a, end.a) < behind
+    )
+
+
+# Chosen faces all the way round: one spiral in one direction instead of back and forth. Partly
+# round: the full rings in the direction of the spiral, the other rows back and forth.
+rough_all = vb.Schruppwerte(6.0, 35.0, 5.0, 4.0, 0.3, 1.0, -60.0, bereich=region)
+roughed = vb.schruppen(vh.vernetze(dumbbell), ALONG, RADIAL, rough_all)
+counts = {name: turns_back(path) for name, path in finished.items()}
+counts["Halb, Ringe"] = turns_back(finished["Halb"], -21.0)
+print(ascii(f"Zurückgedreht: {counts}"))
+check(counts["Alle Flächen"] == 0, f"alle Flächen: {counts['Alle Flächen']} Sätze zurück")
+check(counts["Halb, Ringe"] == 0, f"Ringe: {counts['Halb, Ringe']} Sätze zurück")
+check(counts["Zeilen"] > 0 and counts["Halb"] > 0, "Zeilen fahren nicht mehr hin und her")
+# Roughing: only the ramps into the material go back and forth.
+ways = [
+    end.phi - start.phi
+    for start, end in zip(roughed.punkte, roughed.punkte[1:], strict=False)
+    if not end.eilgang
+]
+back = 100.0 * min(-sum(x for x in ways if x < 0), sum(x for x in ways if x > 0))
+back /= sum(abs(x) for x in ways)
+print(ascii(f"Schruppen, alle Flächen: {back:.1f} % des Drehwegs zurück"))
+check(back < 10.0, f"Schruppen, alle Flächen: {back:.1f} % des Drehwegs zurück")
 # Lines along: in front of and behind the part exactly at the height of its end.
 lines = vb.schlichten(mesh, ALONG, RADIAL, replace(values, muster=vb.LINIEN))
 beyond = [p for p in lines.punkte if not p.eilgang and not -40.13 < p.a < 0.0]

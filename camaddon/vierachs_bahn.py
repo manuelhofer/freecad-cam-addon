@@ -2046,16 +2046,17 @@ def _einzeln(drin, steigend, absteigend=False):
     return fahrten
 
 
-def _fahrten(drin):
+def _fahrten(drin, ring=None):
     """Wie die Zeilen hin und her gefahren werden: [[Teil, …], …] – je Fahrt, was ohne Abheben
     am Stück geht. Ein Teil ist ("zeile", m, js): Zeile m über die Winkelschritte js
     (fortlaufend), oder ("schritt", m, j): von Zeile m zur nächsten beim Winkelschritt j. Die
     Richtung wechselt von Zeile zu Zeile. `drin`: (Zeilen, N) – wo gefräst wird. Getrennte
     Stücke des Bereichs (zwei Abflachungen) fährt es nacheinander ganz – so hebt der Fräser nur
-    zwischen ihnen ab, nicht in jeder Zeile."""
+    zwischen ihnen ab, nicht in jeder Zeile. `ring`: +1 or −1 – rows all the way round are all
+    driven with rising or falling angle (climb milling, the rotary axis never turns back)."""
     ergebnis = []
     for teil in _zusammenhaengend(drin):
-        ergebnis += _fahrten_eines(teil)
+        ergebnis += _fahrten_eines(teil, ring)
     return ergebnis
 
 
@@ -2130,7 +2131,7 @@ def _zusammenhaengend(drin):
     return ergebnis
 
 
-def _fahrten_eines(drin):
+def _fahrten_eines(drin, ring=None):
     """_fahrten() für ein zusammenhängendes Stück des Bereichs."""
     anzahl, n = drin.shape
     fahrten, fahrt, ende, richtung = [], None, 0, 1
@@ -2140,6 +2141,8 @@ def _fahrten_eines(drin):
             if fahrt:
                 fahrten.append(fahrt)
             fahrt = None
+        if ring is not None and stuecke and stuecke[0][1] >= n:
+            richtung = ring
         for nummer, (anfang, laenge) in enumerate(stuecke[::richtung]):
             teile = None
             if nummer == 0 and fahrt:
@@ -2379,6 +2382,7 @@ def _schruppen_zeilen(
     n = boden.shape[1]
     phi_werte = np.radians(schritt_phi * np.arange(n))
     drin = w.bereich.bei(zeilen_a[:, None], phi_werte[None, :])
+    ring = _drehung(float(zeilen_a[0]), float(zeilen_a[-1]), w.gleichlauf)
     if w.nur_gleichlauf:
         # Jede Zeile für sich, der Winkel so, dass das Material – bei der nächsten Zeile längs –
         # für den Gleichlauf auf der richtigen Seite liegt (P-2026-10-02-26).
@@ -2403,7 +2407,7 @@ def _schruppen_zeilen(
         if w.nur_gleichlauf:
             fahrten = _einzeln(noetig, steigend == bool(w.gleichlauf))
         else:
-            fahrten = _fahrten(noetig)
+            fahrten = _fahrten(noetig, ring)
 
         def schritt_hoehe(_m, j, stellen, ebene=ebene):
             return np.maximum(boden_bei(stellen, j % n), ebene)
@@ -2485,6 +2489,7 @@ def _schlichten_zeilen(
     hoehe = np.array([zeilen[z] for z in zeilen_a.tolist()])
     hoehe = np.maximum(np.where(np.isfinite(hoehe), hoehe, w.stange_radius), radius)
     drin = w.bereich.bei(zeilen_a[:, None], phi[None, :])
+    ring = _drehung(float(zeilen_a[0]), float(zeilen_a[-1]), w.gleichlauf)
 
     def schritt_hoehe(m, j, stellen, ebene=None):
         """Die Hüllfläche genau auf dem Weg von Zeile m zur nächsten beim Winkelschritt j –
@@ -2513,7 +2518,7 @@ def _schlichten_zeilen(
         nonlocal umdrehungen
         gefraest = np.zeros(ziel.shape, dtype=bool)
         fahrten, jetzt = [], punkte[-1].phi
-        for fahrt in _fahrten(wo):
+        for fahrt in _fahrten(wo, ring):
             a, r, j, m = _folge(
                 fahrt, zeilen_a, ziel, lambda mm, jj, st: schritt_hoehe(mm, jj, st, ebene)
             )
@@ -2551,6 +2556,19 @@ def _schlichten_zeilen(
     _eilgang(punkte, a_anfang, sicher, punkte[-1].phi)
     r_min = float(np.min(hoehe[drin])) if drin.any() else 0.0
     return Schlichtbahn(punkte, umdrehungen, r_min, form.kammhoehe(s), hinten_frei, rest_ueber)
+
+
+def _rundum_laenge(bereich):
+    """(from, to) along the axis if the region is one piece that goes all the way round, else
+    None."""
+    if bereich is None:
+        return None
+    belegt = bereich.drin.any(axis=1)
+    stuecke = _stuecke(belegt)
+    if len(stuecke) != 1 or not bereich.drin[belegt].all():
+        return None
+    von, bis = stuecke[0]
+    return float(bereich.a[von]), float(bereich.a[bis])
 
 
 @_ohne_luft_hinab
@@ -2608,7 +2626,12 @@ def schlichten(netz, laengs, radial, werte, schritt_phi=SCHRITT_PHI_SCHLICHTEN):
             schritt_phi,
         )
     ueberspringen = w.bereich is not None and bool(w.querachse) and w.flaechen_netz is not None
-    if w.bereich is not None and not ueberspringen:  # gewählte Flächen: Zeilen hin und her (V4)
+    # Faces chosen that go all the way round (a whole shaft step): the same spiral as without a
+    # choice, only over their length – one direction, climb milling, no seam from row to row.
+    laenge = None if w.querachse else _rundum_laenge(w.bereich)
+    if laenge is not None and max(a_ende, laenge[0]) < min(a_spirale_vorne, laenge[1]) - GLEICH:
+        a_ende, a_spirale_vorne = max(a_ende, laenge[0]), min(a_spirale_vorne, laenge[1])
+    elif w.bereich is not None and not ueberspringen:  # sonst Zeilen hin und her (V4)
         return _schlichten_zeilen(
             netz,
             laengs,

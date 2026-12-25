@@ -12,6 +12,28 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-12 Umfang über gewählten Flächen: ganz herum in einer Richtung statt hin und her (0.464.10)
+
+- Was war falsch: War eine ganze Mantelfläche gewählt (ein Wellenabsatz), fuhr der Fräser ohne Y Zeilen hin und her: Die
+  Rundachse kehrte nach jeder Umdrehung um (Welle mit Absatz 153-mal), nur die Hälfte lief im Gleichlauf. Ohne
+  Auswahl fuhr dieselbe Fläche eine Spirale.
+- Jetzt: Gehen die gewählten Flächen auf ganzer Länge ganz herum, fährt das Schlichten dieselbe Spirale wie ohne
+  Auswahl, nur über ihre Länge. Gehen sie nur stellenweise ganz herum, und beim Schruppen, laufen die vollen Ringe alle
+  in der Richtung des Gleichlaufs. Teilflächen fahren wie bisher hin und her. Hilfe und Hinweise angepasst.
+- Gemessen am Körper: Welle mit Absatz schlichten 153 -> 0 Kehren, Gleichlauf 50 -> 100 %, 881 -> 634 Sätze; schruppen
+  53 -> 18 Kehren, 49 -> 91 %. Nocke 222 -> 80 Kehren, 50 -> 84 %; Hantel 94 -> 0. Kopien echter Werkstattteile
+  181 -> 99, 180 -> 70 und 102 -> 0 Kehren; wo nur Teilflächen gewählt sind, dieselbe Bahn. Nirgends ein Einschnitt,
+  Rest im Median gleich (höchstens 0,001 mm mehr), Laufzeit gleich bis 1 min kürzer.
+- Preis: In der Kehle zwischen Kegel und Zylinder der Hantel bleiben stellenweise bis 0,80 statt 0,60 mm stehen (99 %:
+  0,48 -> 0,59 mm), genau wie bei der Spirale ohne Auswahl. Je nach Lage der Zeile zur Kehle sind es rechnerisch 0,53
+  bis 0,80 mm; die Zeilen lagen dort zufällig günstig, die Spirale trifft rundum jede Lage. An einem Werkstattteil
+  mit Wendelnut steigen die 99 % von 0,38 auf 0,47 mm; dort ist der Grund nicht einzeln nachgemessen.
+- Geprüft im Wochen-Build: test_vierachs_umfang (neu, am alten Stand rot: 2097 Sätze zurück, beim Schruppen 48 % des
+  Drehwegs), test_vierachs_schlichten, _bahn, _operation, _schlichten_op, _flaechen, _frei, _eilgang, test_pruefstand,
+  test_goldene_bahnen, test_sprache, szenario_vierachs_flaechen, _schlichten, _nocke.
+- Nicht geprüft: an der Maschine. test_hilfe ist rot, aber schon am Ausgangsstand (das Suchmuster trifft einen
+  Kommentar in gui_teile.py); die geänderten Hilfeseiten beanstandet sie nicht.
+
 ## P-2026-12-26-11 Wendelnut ohne Y: an offenen Enden in der Tiefe der Nut hinausfahren (0.464.9)
 
 - Was war falsch: Seit „am Teilende genau in der Höhe des Endes fahren“ (dieser Marathon) hob der Fräser hinter einem
