@@ -17,8 +17,9 @@
 //! at the first unused segment and takes, at every edge, the first unused segment that
 //! touches it – forwards first, then backwards from the start. Infinite values count as
 //! ±1e9, NaN as −1e9. The tests in `tests/test_kern.py` compare it with the Python path.
-
-use std::collections::HashMap;
+//!
+//! Nearly every cell has four equal corners. So the comparison with the level is made once
+//! per node, two rows of answers are kept, and eight equal cells are passed over in one step.
 
 pub struct ContourJob {
     pub xs: Vec<f64>,
@@ -109,25 +110,44 @@ pub fn run(job: &ContourJob) -> Vec<Line> {
     let sx = job.xs[1] - job.xs[0];
     let sy = job.ys[1] - job.ys[0];
     let mut segments = Vec::new();
+    // Per node of a row: 1 where the value is above the level (as `f(i, j) > level`).
+    let (far_up, far_down) = ((1e9 > level) as u8, (-1e9 > level) as u8);
+    let mark = |i: usize, row: &mut Vec<u8>| {
+        row.clear();
+        row.extend(job.field[i * ny..(i + 1) * ny].iter().map(|&v| {
+            let far = if v > 0.0 { far_up } else { far_down };
+            if v.is_finite() {
+                (v > level) as u8
+            } else {
+                far
+            }
+        }));
+    };
+    let (mut here, mut next) = (Vec::with_capacity(ny), Vec::with_capacity(ny));
+    mark(0, &mut next);
     for i in 0..nx - 1 {
-        for j in 0..ny - 1 {
+        std::mem::swap(&mut here, &mut next);
+        mark(i + 1, &mut next);
+        let mut j = 0;
+        while j < ny - 1 {
+            let equal = equal_cells(&here, &next, j);
+            if equal > 0 {
+                j += equal;
+                continue;
+            }
             let (f00, f10, f11, f01) = (f(i, j), f(i + 1, j), f(i + 1, j + 1), f(i, j + 1));
             let case = (f00 > level) as u8
                 | ((f10 > level) as u8) << 1
                 | ((f11 > level) as u8) << 2
                 | ((f01 > level) as u8) << 3;
-            if case == 0 || case == 15 {
-                continue;
-            }
+            let k = i * ny + j;
+            j += 1;
             if let Some(b) = &job.blocked {
-                if b[i * ny + j]
-                    || b[(i + 1) * ny + j]
-                    || b[(i + 1) * ny + j + 1]
-                    || b[i * ny + j + 1]
-                {
+                if b[k] || b[k + ny] || b[k + ny + 1] || b[k + 1] {
                     continue;
                 }
             }
+            let j = k % ny;
             let x = [
                 job.xs[i] + sx * share(f00, f10),
                 job.xs[i + 1],
@@ -155,13 +175,71 @@ pub fn run(job: &ContourJob) -> Vec<Line> {
     chain(&segments)
 }
 
+/// How many cells from cell `j` on certainly have four equal corners: 8, 1 or 0. `here` and
+/// `next` are the marks (0 or 1) of the two rows of nodes.
+#[inline]
+fn equal_cells(here: &[u8], next: &[u8], j: usize) -> usize {
+    if let (Some(a), Some(b)) = (here.get(j..j + 9), next.get(j..j + 9)) {
+        let all = [a[0]; 8];
+        if a[..8] == all && a[1..] == all && b[..8] == all && b[1..] == all {
+            return 8;
+        }
+    }
+    let first = here[j];
+    (first == here[j + 1] && first == next[j] && first == next[j + 1]) as usize
+}
+
+const NONE: u32 = u32::MAX;
+
+/// The segments at every grid edge, in the order they were found. An edge belongs to two
+/// cells and no cell uses it twice, so there are at most two. Open addressing in one block of
+/// memory: a hash map with a list per edge spent most of its time allocating.
+struct EdgeTable {
+    /// Key (0: empty) and segments (`NONE`: no more).
+    slots: Vec<(u64, [u32; 2])>,
+    mask: usize,
+}
+
+impl EdgeTable {
+    /// Which slot holds this edge, or the empty one where it belongs.
+    fn slot(&self, (kind, i, j): Edge) -> (usize, u64) {
+        // Never 0. Rows and columns stay below 2^31: more nodes do not fit into memory.
+        let key = 1 + (kind as u64 | (i as u64) << 1 | (j as u64) << 32);
+        let mut at = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) as usize & self.mask;
+        while self.slots[at].0 != 0 && self.slots[at].0 != key {
+            at = (at + 1) & self.mask;
+        }
+        (at, key)
+    }
+
+    fn of(segments: &[Segment]) -> EdgeTable {
+        // At most two edges per segment, so a third of the slots stays empty.
+        let size = (segments.len() * 3).next_power_of_two().max(16);
+        let mut table = EdgeTable {
+            slots: vec![(0, [NONE; 2]); size],
+            mask: size - 1,
+        };
+        for (n, s) in segments.iter().enumerate() {
+            for edge in [s.a, s.b] {
+                let (at, key) = table.slot(edge);
+                let (kept, pair) = &mut table.slots[at];
+                *kept = key;
+                let free = (pair[0] != NONE) as usize;
+                debug_assert!(pair[free] == NONE, "a third segment at one edge");
+                pair[free] = n as u32;
+            }
+        }
+        table
+    }
+
+    fn get(&self, edge: Edge) -> [u32; 2] {
+        self.slots[self.slot(edge).0].1
+    }
+}
+
 /// Chains segments into polylines (the addon's `_verketten`).
 fn chain(segments: &[Segment]) -> Vec<Line> {
-    let mut at_edge: HashMap<Edge, Vec<usize>> = HashMap::new();
-    for (n, s) in segments.iter().enumerate() {
-        at_edge.entry(s.a).or_default().push(n);
-        at_edge.entry(s.b).or_default().push(n);
-    }
+    let at_edge = EdgeTable::of(segments);
     let mut used = vec![false; segments.len()];
     let mut lines = Vec::new();
     for start in 0..segments.len() {
@@ -178,9 +256,12 @@ fn chain(segments: &[Segment]) -> Vec<Line> {
             let goal = if direction == 1 { s.a } else { s.b };
             loop {
                 let next = at_edge
-                    .get(&edge)
-                    .and_then(|list| list.iter().copied().find(|&n| !used[n]));
-                let Some(n) = next else { break };
+                    .get(edge)
+                    .into_iter()
+                    .find(|&n| n != NONE && !used[n as usize]);
+                let Some(n) = next.map(|n| n as usize) else {
+                    break;
+                };
                 used[n] = true;
                 let t = &segments[n];
                 let point;
@@ -249,6 +330,32 @@ mod tests {
         for p in &lines[0].points {
             let r = (p[0] - 5.0).hypot(p[1] - 5.0);
             assert!((r - 3.0).abs() < 0.2, "{r}");
+        }
+    }
+
+    /// Eight equal cells are passed over in one step: a single high or low node must not be
+    /// lost, wherever it lies in its row – including beside the edges and in short rows.
+    #[test]
+    fn a_single_node_is_found_everywhere() {
+        for ny in [2usize, 3, 8, 9, 10, 17, 26] {
+            for at in 0..ny {
+                for other in [1.0, f64::INFINITY, -1.0, f64::NAN] {
+                    let level = if other > 0.0 { 0.5 } else { -0.5 };
+                    let mut field = vec![0.0; 3 * ny];
+                    field[ny + at] = other;
+                    let lines = run(&ContourJob {
+                        xs: vec![0.0, 1.0, 2.0],
+                        ys: (0..ny).map(|j| j as f64).collect(),
+                        field,
+                        level,
+                        blocked: None,
+                    });
+                    let inner = at > 0 && at < ny - 1;
+                    assert_eq!(lines.len(), 1, "{ny} nodes, {other} at {at}");
+                    assert_eq!(lines[0].closed, inner);
+                    assert_eq!(lines[0].points.len(), if inner { 4 } else { 3 });
+                }
+            }
         }
     }
 

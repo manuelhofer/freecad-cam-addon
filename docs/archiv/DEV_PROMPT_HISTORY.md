@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-05 Rechenkern: Höhenlinien überspringen gleiche Zellen, eine Kantentabelle in einem Stück
+
+- Rechnung 17 (Höhenlinien für Räumen, Ringgrenze, 3D-Schruppen) verglich je Zelle vier Ecken mit dem Niveau und legte je Kante eine
+  eigene Liste in einer Streutabelle an. Fast alle Zellen haben vier gleiche Ecken.
+- Jetzt wird jeder Knoten einmal verglichen, acht gleiche Zellen gehen in einem Schritt vorbei, und die Kanten liegen in einer
+  Tabelle aus einem Stück (an einer Kante treffen sich höchstens zwei Stücke).
+- Gemessen an Mitschnitten, alle 16 649 Antworten Byte für Byte gleich: Rechenzeit in test_schruppen3d 5,8 -> 3,4 s, test_raeumen 2,8 ->
+  1,8 s, test_testteil 1,1 -> 0,7 s. Auch 2500 erfundene Felder (nan, inf, gesperrte Knoten) gleich.
+- Neue Rust-Prüfung: ein einzelner hoher, tiefer, unendlicher oder nan-Knoten an jeder Stelle verschieden langer Reihen wird gefunden.
+  Sie ist auf dem alten Stand nicht rot: Geändert ist nur die Geschwindigkeit.
+- Geprüft: cargo test. Im Wochen-Build mit neuem Kern: test_kern, test_raeumen, test_schruppen3d, test_goldene_bahnen, test_testteil.
+- Nicht geprüft: der Windows-Bau (baut GitHub).
+
 ## P-2026-12-25-04 Rechenkern: Voxelstange auf allen Kernen, endlose Sätze werden abgelehnt (0.463.17)
 
 - Rechnung 7 (was jeder 4-Achs-Satz von der Stange abträgt) lief auf einem Kern. Was ein Satz in einer Scheibe der Stange wegnimmt,
