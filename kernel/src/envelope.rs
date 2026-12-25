@@ -14,7 +14,10 @@
 //! outwards, to the left and to the right. `(y[j'] − y[j])²` grows with every step (the
 //! positions `y` ascend), and `g` is never negative – so as soon as the squared distance
 //! to a line alone is not below the best sum found so far, no line further out can win,
-//! and the walk in that direction ends. Near the boundary that is after a few lines.
+//! and the walk in that direction ends. Two things make that early: the first sum tried is
+//! that of the line which won for the node before (it nearly always wins again, or one next
+//! to it does), and the lines go by in blocks of eight, each with its smallest `g` – a block
+//! that cannot win even at its nearest line is passed over whole.
 //!
 //! **Exactly the same numbers as the plain search.** Every candidate is the same sum of
 //! the same two doubles as in Python (`d = y[j'] − y[j]`, `d · d`, `g + d · d`), and the
@@ -96,33 +99,56 @@ fn plain(g: &[f64], y: &[f64], out: &mut [f64]) {
     }
 }
 
+/// Lines per block of `outwards`.
+const BLOCK: usize = 8;
+
 /// One row of nodes, walking outwards from the node's own line (see the module text).
-/// Only for ascending `y` and `g` without negative values.
-fn outwards(g: &[f64], y: &[f64], out: &mut [f64]) {
-    let m = y.len();
+/// Only for ascending `y` and `g` without negative values. `low` is working memory, reused
+/// from row to row.
+fn outwards(g: &[f64], y: &[f64], low: &mut Vec<f64>, out: &mut [f64]) {
+    low.clear();
+    low.extend(
+        g.chunks(BLOCK)
+            .map(|c| c.iter().copied().fold(f64::INFINITY, f64::min)),
+    );
+    let mut won = 0;
     for (jp, best) in out.iter_mut().enumerate() {
-        // The own line: distance 0, and `g + 0.0` is `g`.
-        let mut smallest = g[jp] + 0.0;
-        for j in (0..jp).rev() {
+        let sum = |j: usize| {
             let d = y[jp] - y[j];
-            let across = d * d;
-            if !(across < smallest) {
+            g[j] + d * d
+        };
+        let mut smallest = sum(won);
+        let mut look = |block: usize, smallest: &mut f64| {
+            for j in block * BLOCK..((block + 1) * BLOCK).min(y.len()) {
+                let s = sum(j);
+                if s < *smallest {
+                    (*smallest, won) = (s, j);
+                }
+            }
+        };
+        let own = jp / BLOCK;
+        if low[own] < smallest {
+            look(own, &mut smallest);
+        }
+        // Outwards block by block; the line of a block nearest to the node decides.
+        let left = (0..own).rev().map(|b| (b, b * BLOCK + BLOCK - 1));
+        let right = (own + 1..low.len()).map(|b| (b, b * BLOCK));
+        for (block, nearest) in left {
+            let d = y[jp] - y[nearest];
+            if !(d * d < smallest) {
                 break;
             }
-            let sum = g[j] + across;
-            if sum < smallest {
-                smallest = sum;
+            if low[block] + d * d < smallest {
+                look(block, &mut smallest);
             }
         }
-        for j in jp + 1..m {
-            let d = y[jp] - y[j];
-            let across = d * d;
-            if !(across < smallest) {
+        for (block, nearest) in right {
+            let d = y[jp] - y[nearest];
+            if !(d * d < smallest) {
                 break;
             }
-            let sum = g[j] + across;
-            if sum < smallest {
-                smallest = sum;
+            if low[block] + d * d < smallest {
+                look(block, &mut smallest);
             }
         }
         *best = smallest;
@@ -141,9 +167,9 @@ pub fn run(job: &EnvelopeJob) -> Result<Vec<f64>, String> {
     // The short cut needs both: lines in ascending order (equal positions are fine) and
     // no negative value (−0.0 counts as 0).
     let ascending = job.y.windows(2).all(|pair| pair[0] <= pair[1]);
-    let row = |(g, out): (&[f64], &mut [f64])| {
+    let row = |low: &mut Vec<f64>, (g, out): (&[f64], &mut [f64])| {
         if ascending && g.iter().all(|&v| v >= 0.0) {
-            outwards(g, &job.y, out);
+            outwards(g, &job.y, low, out);
         } else {
             plain(g, &job.y, out);
         }
@@ -152,12 +178,13 @@ pub fn run(job: &EnvelopeJob) -> Result<Vec<f64>, String> {
         job.g
             .par_chunks_exact(m)
             .zip(out.par_chunks_exact_mut(m))
-            .for_each(row);
+            .with_min_len((PARALLEL_FROM / 2).div_ceil(m))
+            .for_each_init(Vec::new, row);
     } else {
-        job.g
-            .chunks_exact(m)
-            .zip(out.chunks_exact_mut(m))
-            .for_each(row);
+        let mut low = Vec::new();
+        for pair in job.g.chunks_exact(m).zip(out.chunks_exact_mut(m)) {
+            row(&mut low, pair);
+        }
     }
     Ok(out)
 }

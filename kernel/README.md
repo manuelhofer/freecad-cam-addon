@@ -396,7 +396,8 @@ roughing.
 
 Operation 27 (`src/envelope.rs`) does the second step. For a node it walks outwards from
 its own line and stops in a direction as soon as the squared distance to the next line
-alone is not below the best sum so far – no line further out can win then. Every
+alone is not below the best sum so far – no line further out can win then. It starts with
+the line that won for the node before and passes over lines in blocks of eight. Every
 candidate is the same sum of the same two doubles as in numpy, and the result is the
 smallest of them: the answer is the same **bit for bit** (`tests/test_kern.py` compares
 the bytes; where the short cut does not hold – positions that do not ascend, negative
@@ -405,7 +406,9 @@ values – every line is looked at). NaN is refused, the caller then computes in
 Measured 2026-12-12 on whole test files, every field computed twice: 1814 fields of
 `ringgrenze._quer` and 782 of `_Feld.abstand_zu`, none different. `_quer` for one 3D roughing
 (1254 fields, 52 million nodes): 5.3 s as one numpy block, 3.3 s line by line in numpy, 1.05 s
-here. `abstand_zu` for one clearing test (297 fields): 1.53 s → 0.43 s.
+here. `abstand_zu` for one clearing test (297 fields): 1.53 s → 0.43 s. The start with the last
+winner and the blocks came on 2026-12-23: 6288 recorded fields 60 → 29 s of processor time,
+every answer the same bytes.
 
 ## Simplifying a polyline
 

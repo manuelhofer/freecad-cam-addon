@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-07 Rechenkern: Abstandsfeld beginnt mit dem Gewinner davor und nimmt Linien in Achterblöcken
+
+- Rechnung 27 (zweite Achse des Abstandsfelds, `ringgrenze._quer` und `raeumen_bahn._Feld.abstand_zu`) suchte je Knoten von der eigenen
+  Linie aus Linie für Linie nach außen. Weit weg vom Rand sind das viele.
+- Jetzt beginnt sie mit der Linie, die am Knoten davor gewann, und überspringt acht Linien auf einmal, wenn keine gewinnen kann.
+- Gemessen an Mitschnitten, alle 6629 Antworten Byte für Byte gleich: test_schruppen3d Rechenzeit 60 -> 29 s, test_raeumen 2,0 -> 0,9 s.
+  Auch 2500 erfundene Felder gleich.
+- Eine Prüfung, die auf dem alten Stand rot ist, gibt es nicht: Geändert ist nur die Geschwindigkeit.
+- `kernel/README.md` und `docs/rechenkern_plan.md`, Abschnitt 7, tragen die Messungen aller Änderungen dieser Spur.
+- Geprüft: cargo test, clippy. Im Wochen-Build mit neuem Kern: test_kern, test_schruppen3d, test_raeumen, test_goldene_bahnen,
+  test_kollision, test_testteil, test_simultan_planung, test_pruefstand, test_flanke und alle test_vierachs_*.
+- Nicht geprüft: der Windows-Bau (baut GitHub); die Wanduhr auf dem Arbeitsrechner mit sechs Kernen.
+
 ## P-2026-12-25-06 Rechenkern: Netzhöhen wecken nur so viele Fäden, wie die Arbeit trägt
 
 - Rechnung 3 (Oberseite des Teils je Rasterzelle) teilte auch kleine Fragen auf alle 24 Fäden auf. Das Wecken kostete mehr als die

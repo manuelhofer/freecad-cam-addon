@@ -238,6 +238,14 @@ Anfragen (jede Antwort alt gegen neu verglichen) und an erfundenen Eingaben.
 - **Rechnung 7 (Voxelstange) auf allen Kernen**: jeder Faden fährt alle Sätze auf seinen eigenen Scheiben,
   gezählt wird in eine gemeinsame Liste. Geist, fünf Anfragen: 1,08 → 0,15 s Wanduhr, Spitze gleich (11 MB),
   Stange und Zahlen gleich. Dazu die Obergrenze für die Teilschritte: Ein Satz ohne Ende hielt den Kern fest.
+- **Rechnung 17, 3 und 27 (Höhenlinien, Netzhöhen, zweite Achse des Abstandsfelds)**: Antworten Byte für
+  Byte gleich, Rechenzeit an den Anfragen von test_schruppen3d 5,8 → 3,4 s, 7,3 → 0,4 s und 60 → 29 s.
+  Höhenlinien überspringen acht gleiche Zellen auf einmal, und eine Tabelle in einem Stück ersetzt die
+  Streutabelle mit einer Liste je Kante. Netzhöhen wecken nur so viele Fäden, wie die Arbeit trägt.
+  Rechnung 27 beginnt mit der Linie, die am Knoten davor gewann, und nimmt die Linien in Achterblöcken.
+- **Nicht gebaut**: das Dreiecksnetz der Hüllfläche über den Baum (Rechnung 1: eine Gegenprobe hat den
+  gemeldeten Gewinn widerlegt) und eine andere Speicherverwaltung im Kern (schneller, braucht aber mehr
+  Speicher).
 
 **Nachtrag 2026-12-19: Rechnung 34 und 35 (Manuel: „schau, dass alles mit dem neuen Kern in Rust
 verarbeitet wird, was geht“).** Die zwei Posten, die unten noch als „nicht gebaut“ stehen:
