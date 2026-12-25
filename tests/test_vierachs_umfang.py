@@ -4,6 +4,8 @@
 # 1. Where the part rises towards its ends (cone, collar) the tool passes in front of and behind
 #    it at the height exactly at the end: finishing as a spiral, in rows over chosen faces and in
 #    lines along, plus roughing and finishing a helical groove with a collar at both ends.
+# 2. Finishing a shaft with a step: a few moves per turn instead of one every 1–2°, and lines
+#    along do not cut into the edge of the step – nor does the spiral between the fewer points.
 import math
 import os
 import sys
@@ -44,11 +46,12 @@ def outline(corners, step=0.002):
     return np.concatenate(parts)
 
 
-def feed_positions(path, step=0.05):
-    """The tip (a, r) every `step` mm along and every 0.5° of the feed moves of `path`."""
+def feed_positions(path, up_to=math.inf, step=0.05):
+    """The tip (a, r) every `step` mm along and every 0.5° of the feed moves of `path`, as far as
+    C has turned less than `up_to` degrees."""
     a, r = [], []
     for start, end in zip(path.punkte, path.punkte[1:], strict=False):
-        if end.eilgang or end.eintauchen:
+        if end.eilgang or end.eintauchen or abs(end.phi - path.punkte[1].phi) > up_to:
             continue
         way = math.hypot(end.a - start.a, end.r - start.r)
         t = np.linspace(
@@ -59,11 +62,11 @@ def feed_positions(path, step=0.05):
     return np.concatenate(a), np.concatenate(r)
 
 
-def gouge(path, points, form):
+def gouge(path, points, form, up_to=math.inf):
     """(depth in mm, a) – how deep the tool on `path` cuts into the turned part with the outline
     `points` (negative: how far it stays away). Seen along the tool axis, over the axis of the
     part – that is where a turned part is highest."""
-    a, r = feed_positions(path)
+    a, r = feed_positions(path, up_to)
     seen = np.unique(np.round(np.column_stack([a, r]), 4), axis=0)
     order = np.argsort(points[:, 0], kind="stable")
     along, high = points[order, 0], points[order, 1]
@@ -140,7 +143,33 @@ for name, path in milled.items():
     check(in_groove < 25.0, f"Wendelnut {name}: nur bis r {in_groove:.2f}")
     check(min(beyond) >= 30.0, f"Wendelnut {name}: r {min(beyond):.3f} am Bund statt 30")
 
+# --- 2. A shaft with a step: few moves, and never into the part ---------------------------------
+# Ø 60 with a step to Ø 40. The hull follows the facets of the mesh by ±0.0004 mm; merged without
+# any play a move stayed every 1–2° (58000 points here). Along, the straight line between two points
+# 0.25 mm apart cut 0.037 mm into the edge of the step.
+STEP = [(0.0, 0.0), (0.0, 20.0), (-20.0, 20.0), (-20.0, 30.0), (-40.0, 30.0), (-40.0, 0.0)]
+stepped = Part.Face(Part.makePolygon([V(r, 0, a) for a, r in [*STEP, STEP[0]]]))
+stepped = stepped.revolve(V(0, 0, 0), V(0, 0, 1), 360)
+step_points = outline(STEP)
+step_mesh = vh.vernetze(stepped, vb.TOLERANZ_SCHLICHTEN)
+spiral = vb.schlichten(step_mesh, ALONG, RADIAL, replace(values, schrittweite=0.35))
+deep, where = gouge(spiral, step_points, ball)
+turns = spiral.umdrehungen
+print(
+    ascii(f"Absatz, Spirale: {deep:+.4f} mm, {len(spiral.punkte)} Punkte, {turns:.0f} Umdrehungen")
+)
+check(len(spiral.punkte) < 15 * turns, f"Absatz: {len(spiral.punkte)} Punkte in {turns:.0f} Umdr.")
+check(deep <= 1e-3, f"Absatz, Spirale: {deep:.4f} mm ins Teil bei a {where:.2f}")
+high = max(p.r for p in spiral.punkte if not p.eilgang and -39.0 < p.a < -24.0)
+check(high < 30.0 + 0.005 + 0.004, f"Absatz, Spirale: bis {high - 30.0:.4f} mm über Ø 60")
+lines = vb.schlichten(
+    step_mesh, ALONG, RADIAL, replace(values, schrittweite=0.35, muster=vb.LINIEN)
+)
+deep, where = gouge(lines, step_points, ball, up_to=5.0)
+print(ascii(f"Absatz, Linien: {deep:+.4f} mm bei a {where:.2f}, {len(lines.punkte)} Punkte"))
+check(deep <= 1e-3, f"Absatz, Linien: {deep:.4f} mm ins Teil bei a {where:.2f}")
+
 if errors:
-    print(f"{len(errors)} Fehler")
+    print(f"{len(errors)} Fehler", flush=True)  # freecadcmd drops what is still buffered
     sys.exit(1)
 print("OK test_vierachs_umfang")

@@ -135,7 +135,8 @@ pruefe(op.Muster == "Linien", f"Muster: {op.Muster}")
 pruefe(op.Linien == math.ceil(2 * math.pi * 30.005 / 0.3), f"Linien: {op.Linien}")
 pruefe(op.getEditorMode("Linien") == ["ReadOnly"], "Linien änderbar")
 schnitte = [b for b in op.Path.Commands if b.Name == "G1"]
-ueber = [b.Parameters["X"] for b in schnitte if -100 <= b.Parameters["Z"] <= 0]
+# On a plain shaft each line is one straight move from in front of the part to behind it.
+ueber = [b.Parameters["X"] for b in schnitte]
 pruefe(
     min(ueber) >= 29.999 and max(ueber) <= 30.01,
     f"Linien über dem Teil: {min(ueber)} … {max(ueber)}",

@@ -200,6 +200,11 @@ QUER_NACHSEHEN_RUNDEN = 6
 ANSTELLEN_QUER = 15.0
 TOLERANZ_SCHLICHTEN = 0.005  # mm – so fein wird das Teil fürs Schlichten vernetzt
 BAHN_TOLERANZ = 0.002  # mm – so weit darf die zusammengefasste Bahn über den Punkten liegen
+# mm – while merging, the finishing path may pass this far below the points it leaves out; then the
+# points that stay are raised by as much (_merged), so it never lies below one. The hull follows the
+# facets of the mesh by ±0.0004 mm: Without this play a plain shaft kept a move every 1–2° (73000
+# moves for a shaft with one step, now 1200).
+FINISH_PLAY = 0.001
 # mm – höchstens so viel hebt der Sehnenfehler einen Punkt: Er gilt für Rundungen; an einer
 # Kante springt die Hüllfläche, dort dringt die Gerade kaum ein (längs, um Tausendstel).
 SEHNE_HOECHSTENS = 0.02
@@ -393,6 +398,14 @@ def _gehoben(r, bleibt, t=None):
             hebung[k] = max(hebung[k], fehlt)
             hebung[k + 1] = max(hebung[k + 1], fehlt)
     return (r[list(bleibt)] + hebung).tolist()
+
+
+def _merged(r, hoechstens, fest=(), t=None):
+    """The points of a finishing path that stay: [(index, radius)] – merged with FINISH_PLAY and
+    raised again (_gehoben), so the line between them lies above every point left out, at most
+    BAHN_TOLERANZ + FINISH_PLAY. Arguments as in _zusammengefasst."""
+    bleibt = _zusammengefasst(r, BAHN_TOLERANZ, hoechstens, fest, t, innen=FINISH_PLAY)
+    return list(zip(bleibt, _gehoben(r, bleibt, t), strict=True))
 
 
 def rillenhoehe(fraeser_radius, eckradius, steigung):
@@ -2500,8 +2513,8 @@ def _schlichten_zeilen(
             gehoben = r + _sehnenfehler(r, t)
             knicke = _a_knicke(a, t) | _a_knicke(winkel, t) if len(a) > 2 else []
             fest = np.flatnonzero(knicke) + 1
-            for i in _zusammengefasst(gehoben, BAHN_TOLERANZ, abstand, list(fest), t):
-                punkte.append(Punkt(False, float(a[i]), float(gehoben[i]), float(winkel[i])))
+            for i, r_i in _merged(gehoben, abstand, fest.tolist(), t):
+                punkte.append(Punkt(False, float(a[i]), r_i, float(winkel[i])))
             punkte.append(Punkt(True, float(a[-1]), sicher, float(winkel[-1])))
         return gefraest
 
@@ -3562,21 +3575,31 @@ def _schlichten_linien(
             fahrten = _einzeln(mit_luecke, steigend == bool(w.gleichlauf))
         else:
             fahrten = _fahrten(mit_luecke)
+        roh, jetzt = [], punkte[-1].phi
         for fahrt in fahrten:
             a, r, grad, m, k = folge(fahrt, ziel)
             grad = np.degrees(np.unwrap(np.radians(grad)))  # über die Naht bei 0° hinweg
-            grad = grad + 360.0 * round((punkte[-1].phi - float(grad[0])) / 360.0)
+            grad = grad + 360.0 * round((jetzt - float(grad[0])) / 360.0)
+            jetzt = float(grad[-1])
             m0, k0 = int(m[0]), int(k[0])
             oben = w.stange_radius if stand is None else max(float(stand[m0, k0]), float(r[0]))
-            _einfahrt(punkte, a, r, grad, oben, True, w)
-            gehoben = r + _sehnenfehler(r)
-            fest = np.flatnonzero(_a_knicke(a) | _a_knicke(grad)) + 1 if len(a) > 2 else []
-            for i in _zusammengefasst(gehoben, BAHN_TOLERANZ, len(a), list(fest)):
-                punkte.append(Punkt(False, float(a[i]), float(gehoben[i]), float(grad[i])))
-            punkte.append(Punkt(True, float(a[-1]), sicher, float(grad[-1])))
+            roh.append((a, r, grad, oben))
             auf_linie = m >= 0
             gefraest[m[auf_linie], k[auf_linie]] = True
             umdrehungen += float(np.sum(np.abs(np.diff(grad)))) / 360.0
+        # At a shoulder the hull falls or rises by millimetres within one step along: the straight
+        # line cut up to 0.13 mm into the edge – points in between, as for the rows (_verfeinert).
+        fein = _verfeinert_je_fahrt(
+            netz, laengs, radial, form, w, roh, teil_hinten, teil_vorne, radius
+        )
+        for (a, r, grad, t), (*_, oben) in zip(fein, roh, strict=True):
+            _einfahrt(punkte, a, r, grad, oben, True, w)
+            gehoben = r + _sehnenfehler(r, t)
+            knicke = _a_knicke(a, t) | _a_knicke(grad, t) if len(a) > 2 else []
+            fest = np.flatnonzero(knicke) + 1
+            for i, r_i in _merged(gehoben, len(a), fest.tolist(), t):
+                punkte.append(Punkt(False, float(a[i]), r_i, float(grad[i])))
+            punkte.append(Punkt(True, float(a[-1]), sicher, float(grad[-1])))
         return gefraest
 
     # Nach dem Schruppen: so hoch steht noch etwas (für die Einfahrt), und wie viel über der
@@ -3676,8 +3699,8 @@ def _verfeinert_je_fahrt(netz, laengs, radial, form, w, fahrten, teil_hinten, te
     """_verfeinert für die Fahrten [(a, r, Winkel, …)] der Zeilen auf einmal – je Fahrt (a, r,
     Winkel, t). Dort lag die Gerade zwischen zwei Punkten genauso unter der Hüllfläche wie bei
     der Spirale, denn die Zeilen laufen über den Winkel: an Manuels Teil bis 0,19 mm (Kugel)
-    und 0,30 mm (Schaftfräser), danach 0,002 mm (P-2026-10-03-24). Linien längs brauchen es
-    nicht – längs ist die Gerade eine Gerade im Raum, dort lagen sie ohne schon 0,007 mm."""
+    und 0,30 mm (Schaftfräser), danach 0,002 mm (P-2026-10-03-24). Auch für die Linien längs: An
+    Schulterkanten schnitten sie ohne bis 0,13 mm ins Teil."""
     if not fahrten:
         return []
     stueck = np.repeat(np.arange(len(fahrten)), [len(f[0]) for f in fahrten])
@@ -3712,13 +3735,13 @@ def _spirale(punkte, a, r, winkel, von, bis, sicher, abstand, drehung=1, t=None,
     if frei is not None:
         teil_frei = np.asarray(frei[von : bis + 1], dtype=bool)
         fest += np.flatnonzero(teil_frei[:-1] != teil_frei[1:]).tolist()  # die Wechsel bleiben
-    for i in _zusammengefasst(stueck, BAHN_TOLERANZ, abstand, sorted(set(fest)), teil_t):
+    for i, r_i in _merged(stueck, abstand, sorted(set(fest)), teil_t):
         j = von + i
         punkte.append(
             Punkt(
                 False,
                 float(a[j]),
-                float(stueck[i]),
+                r_i,
                 float(winkel[j] + versatz),
                 frei=bool(teil_frei[i]) if teil_frei is not None and i > 0 else False,
             )

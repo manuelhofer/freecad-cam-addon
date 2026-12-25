@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-04 Umfang schlichten ohne Y: Linien längs ohne Einschnitt an Kanten, Spirale mit viel weniger Sätzen (0.464.4)
+
+- Was war falsch (Linien längs): An Absätzen, Taschenrändern und Wendelflanken schnitt die Linie ins Fertigteil, am
+  Körper gemessen 0,037 mm (Welle mit Absatz), 0,067–0,092 mm (Kante quer), 0,080 mm (Wendelnut mit Bund), 0,130 mm
+  (Teil mit Taschen rundum). Ursache: Die Punkte lagen fest alle 0,25 mm; fällt die Hüllfläche dazwischen um
+  Millimeter, geht die Gerade durch die Kante. Spirale und Zeilen rechnen dort seit P-2026-10-03-24 Punkte dazwischen,
+  die Linien nicht. Jetzt tun sie es auch (_verfeinert_je_fahrt).
+- Was war falsch (Sätze): Beim Schlichten durfte die Gerade zwischen zwei Punkten um 0,000 mm unter einem ausgelassenen
+  Punkt liegen. Das Netz schwankt um ±0,0004 mm, also blieb an einer glatten Welle alle 1–2° ein Satz. Jetzt darf sie
+  beim Auswählen 0,001 mm darunter liegen (FINISH_PLAY), danach hebt _gehoben die bleibenden Punkte wieder an: Die Bahn
+  liegt über jedem ausgelassenen Punkt, höchstens 0,003 mm darüber. Ein Satz dreht weiter höchstens 90°.
+- Gemessen am Körper (12 Teile, Kugel Ø 6, Torus und Schaftfräser Ø 10, dazu gewählte Flächen und Wendel; darunter vier
+  Kopien echter Werkstattteile): kein Einschnitt über 0,005 mm mehr, bei keinem Muster. Sätze der Spirale: Welle mit
+  Absatz 72992 -> 1226, Abflachung 80788 -> 15685, Nocke 74230 -> 12358, Kante quer 99028 -> 44033, Wendel 48213 ->
+  24645, Taschen rundum 86343 -> 59062. Rest im Median höchstens 0,002 mm mehr, 99 % meist gleich oder kleiner,
+  Laufzeit gleich bis 15 % kürzer.
+- Preis: Linien längs brauchen an Kanten mehr Sätze (Welle mit Absatz 12698 -> 36800, Wendel 41885 -> 74649), ohne
+  Kanten weniger (39570 -> 12406); Rechenzeit bis 1,5 s mehr, Laufzeit höchstens 0,4 min mehr.
+- Referenzbahnen welle_absatz_schlichten und _linien neu (60425 -> 12714 und 12033 -> 31146 Punkte), aus eben diesen
+  zwei Gründen. test_vierachs_schlichten_op: An der glatten Welle ist eine Linie jetzt ein einziger Satz.
+- Geprüft im Wochen-Build: test_vierachs_umfang (Absatz neu, am alten Stand rot: 0,163 mm, 34005 Punkte),
+  test_vierachs_schlichten, _bahn, _flaechen, _operation, _schlichten_op, _frei, _eilgang, _wendel, test_pruefstand;
+  test_goldene_bahnen auch in 26.3 RC2.
+- Nicht geprüft: an der Maschine; Referenz für OCC 7.9 (kein solches FreeCAD hier).
+
 ## P-2026-12-26-03 Umfang ohne Y: am Teilende genau in der Höhe des Endes fahren (0.464.3)
 
 - Was war falsch: Vor und hinter dem Teil fuhr der Fräser die Höhe der letzten Zeile IM Teil, nicht die am Ende.
