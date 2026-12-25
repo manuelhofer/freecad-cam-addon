@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-16 Rechenkern: Programme mit Rechnung 36 bis 38 liegen bei (0.464.0)
+
+- Programme aus dem GitHub-Lauf 51858141571 (Commit aae63e12, Linux und Windows) über `scripts/kern_ausliefern.sh` eingelegt; beide melden die Rechnungen 1–38 (Windows unter Wine).
+- Damit rechnet das 4-Achs-Schlichten Rest an der Stange, Kette der Querachse und tiefste Spitze im Kern (P-2026-12-25-02), und die Voxelstange läuft auf allen Kernen (-04). Bisher fiel es auf Python zurück.
+- Geprüft im Wochen-Build mit den beiliegenden Programmen (ohne CAMADDON_KERN): test_kern, test_vierachs_schlichten, test_vierachs_bahn, test_goldene_bahnen – grün. Nicht geprüft: echtes Windows, Fenster-Szenarien mit dem neuen Kern.
+
 ## P-2026-12-25-15 Dokumentkopien der Nebenrechner liegen auf der Platte und gehen mit ihrem Dokument (0.463.23)
 
 - Was war: Für die Nebenrechner speichert das Addon Kopien des Dokuments nach /tmp – unter Linux oft Arbeitsspeicher. Bis zu drei je Dokument blieben bis zum Ende von FreeCAD liegen, auch wenn das Dokument längst zu war (Teil aus einem STL mit 68.242 Flächen: 91 MB); nach einem Absturz blieben sie bis zum Neustart des Rechners.
