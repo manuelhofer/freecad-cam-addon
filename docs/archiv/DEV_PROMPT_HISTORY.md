@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-08 Doku: offene Frage zur Rundung am Rundgewinde
+
+- `docs/OFFENE_FRAGEN.md`: Soll die Kugel mittig fahren, je Tiefe eine Bahn? Mit Bild und Zahlen.
+- Nur Doku, kein Testlauf.
+
 ## P-2026-12-26-07 Doku: Ergebnis der Strategiesuche vom 25./26.12.
 
 - Spezifikation Strategien 13.11: was gebaut, bestätigt und in Arbeit, zurückgestellt und verworfen ist und was
