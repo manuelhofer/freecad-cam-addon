@@ -265,14 +265,16 @@ amount of memory.
 
 Tool holder, collet and shank are bodies along the tool axis: capsules or flat-ended
 cylinders. For each body the kernel finds the closest triangle through the tree of boxes
-(`src/box_tree.rs`, the one behind the poses) and the exact segment–triangle distance; for a flat-ended cylinder a sharper bound at the end
-edges keeps it from reporting contact the rounded capsule end would invent. The addon's
+(`src/box_tree.rs`, the one behind the poses) and the exact segment–triangle distance; for a
+flat-ended cylinder a sharper bound at the end edges keeps it from reporting contact the rounded capsule end would invent. The addon's
 Python version built, for 16 tool positions at a time, a table of all body segments ×
 all triangles in their box – 447 MB at once on a 68 000-triangle mesh – and gave up
 ("undecided", counted as clear) beyond 60 000 pairs. See `src/capsules.rs`.
 
 The tree replaced a 3D grid on 2026-12-23. The holder check of the same mesh, 14 requests with
-1.7 million bodies in all: 53 s → 0.9 s of processor time, the same answer for every body. The
+1.7 million bodies in all: 53 s → 0.9 s of processor time, the same decision for every body.
+(A yes/no question passes a bound, `stop`: a body found to be deeper than that is settled, and
+its distance is then only known to be below the bound. All other distances are the same.) The
 addon now stores the mesh once (op 13) and sends the bodies in blocks of 50 000, which takes
 the peak memory of the kernel from 177 to 21 MB.
 
@@ -294,7 +296,7 @@ more exact one, by up to about 1e-5 mm (`tests/test_kern.py` checks both: agains
 table to 1e-5, against the exact face to 1e-9).
 
 **A request must not be able to hang the kernel.** The number of sub-steps comes from the
-request (way / sub-step). Ops 2, 8, 10, 21 and 24 add them up before they start and
+request (way / sub-step). Ops 2, 7, 8, 10, 21, 24 and 36 add them up before they start and
 refuse the request with an error answer when the sum is not finite or exceeds
 `stock::MAX_SUBSTEPS` (1e8) – a broken number (sub-step 1e-300, a way of 1e300) used to
 keep all cores busy without end, or to ask for memory that does not exist. The
@@ -409,6 +411,23 @@ Measured 2026-12-12 on whole test files, every field computed twice: 1814 fields
 here. `abstand_zu` for one clearing test (297 fields): 1.53 s → 0.43 s. The start with the last
 winner and the blocks came on 2026-12-23: 6288 recorded fields 60 → 29 s of processor time,
 every answer the same bytes.
+
+## Bar as voxels, contour lines, mesh heights: sharing out the work
+
+Three operations whose answer did not change on 2026-12-23, only the way there. All recorded
+answers of the old and the new kernel are the same bytes.
+
+- **Op 7** (`src/voxelbar.rs`): how many voxels a move removes depends on the moves before it,
+  but only within the same slice of the bar. So every thread runs all moves in order on its own
+  slices, and the counts go into one shared list. Five requests of a real part: 1.08 s →
+  0.15 s of wall clock with 24 threads, processor time 1.1 → 1.8 s, the same peak memory.
+- **Op 17** (`src/contour.rs`): nearly every cell has four corners on the same side of the
+  level. Each node is compared once, eight equal cells are passed over in one step, and the
+  segments at an edge sit in one flat table instead of a hash map of lists. 3D roughing:
+  processor time 5.8 → 3.4 s.
+- **Op 3** (`src/raster.rs`): small requests were spread over all threads, and waking them cost
+  more than the work. Now there is one band of rows per 100 000 cells to test. 3D roughing:
+  processor time 7.3 → 0.4 s, wall clock 1.28 → 0.34 s.
 
 ## Simplifying a polyline
 

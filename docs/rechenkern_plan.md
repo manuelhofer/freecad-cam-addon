@@ -916,9 +916,9 @@ STL-Körpern sofort zurück, sonst `formteile.flaechen`. **Lehre: Aufrufe von `j
   Kugel in Rechnung 4 wich an Gleichständen bis 0,008 mm von der bisherigen Suche ab und ist wieder
   heraus. Alt gegen neu muss für Rechnung 1 und 4 auf 1e-12 gleich bleiben.
 - **Eine Anfrage darf den Kern nicht aufhängen:** Die Zahl der Teilschritte kommt aus der Anfrage.
-  Rechnung 2, 8, 10, 21 und 24 zählen sie vorher und lehnen über `stock::MAX_SUBSTEPS` (1e8) mit
+  Rechnung 2, 7, 8, 10, 21, 24 und 36 zählen sie vorher und lehnen über `stock::MAX_SUBSTEPS` (1e8) mit
   einer Fehlerantwort ab; gerechnet wird in Blöcken, der Speicher wächst nicht mit der Anfrage.
-  Neue Abtrag-Rechnungen genauso bauen. Rechnung 7 und 16 haben die Grenze noch nicht.
+  Neue Abtrag-Rechnungen genauso bauen. Rechnung 16 hat die Grenze noch nicht.
 - **Pythons `sum()` ist seit 3.12 eine ausgeglichene Summe (Neumaier):** `sum([0.1] * 10)` ist dort
   genau 1,0, davor 0,9999999999999999. Wo eine Schwelle an einer solchen Summe hängt (das Fenster der
   Last: `weg − erstes >= LAST_FENSTER` bei gleich langen Stücken), entscheidet das letzte Bit über ein

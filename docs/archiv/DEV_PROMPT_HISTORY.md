@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-08 Rechenkern: README und Plan nennen Voxelstange, Höhenlinien und Netzhöhen, Obergrenzen berichtigt
+
+- `kernel/README.md` beschrieb die drei Änderungen an Rechnung 7, 17 und 3 noch nicht (nur `docs/rechenkern_plan.md`, Abschnitt 7).
+  Neuer kurzer Abschnitt mit Ursache und Messung.
+- Rechnung 5/14: „für jeden Körper dieselbe Antwort“ war ungenau. Gleich ist jede Entscheidung; liegt ein Körper tiefer als die
+  mitgeschickte Schranke, hört die Suche auf, und der Abstand ist dann nur als „darunter“ bekannt.
+- Die Listen der Rechnungen mit Obergrenze für Teilschritte nennen jetzt auch 7 und 36; offen ist nur noch Rechnung 16.
+- Reine Doku, kein Prüflauf nötig.
+
 ## P-2026-12-25-07 Rechenkern: Abstandsfeld beginnt mit dem Gewinner davor und nimmt Linien in Achterblöcken
 
 - Rechnung 27 (zweite Achse des Abstandsfelds, `ringgrenze._quer` und `raeumen_bahn._Feld.abstand_zu`) suchte je Knoten von der eigenen
