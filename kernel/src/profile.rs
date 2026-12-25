@@ -261,6 +261,60 @@ pub fn golden_max(mut a: f64, mut b: f64, f: impl Fn(f64) -> f64) -> (f64, f64) 
     best
 }
 
+/// As `golden_max`, for a caller that only wants a maximum above `best`: gives up (−∞) as
+/// soon as the maximum provably stays below it. A concave function lies below the line
+/// through any two of its points outside of them. With the four places a < c < d < b of the
+/// search this bounds it everywhere: left of c and right of d by the line through c and d,
+/// between them by the lines a–c and b–d; the ratios of the distances are the golden ones at
+/// every step. A search that is not given up runs the same steps as `golden_max` and gives
+/// the same bits.
+#[inline]
+pub fn golden_max_above(mut a: f64, mut b: f64, best: f64, f: impl Fn(f64) -> f64) -> (f64, f64) {
+    // Later the interval is too short for the ratios (rounding), and little is left to save.
+    const BOUNDED_STEPS: usize = 20;
+    // 1.618 and 0.618, rounded up, and room for the rounding of the values.
+    const OUTSIDE: f64 = 1.62;
+    const BETWEEN: f64 = 0.62;
+    const SLACK: f64 = 1e-6;
+    let mut c = b - GOLDEN * (b - a);
+    let mut d = a + GOLDEN * (b - a);
+    let (mut fc, mut fd) = (f(c), f(d));
+    let ends = [(a, f(a)), (b, f(b))];
+    let (mut fa, mut fb) = (ends[0].1, ends[1].1);
+    for step in 0..GOLDEN_STEPS {
+        if step < BOUNDED_STEPS {
+            let outside = fc.max(fd) + OUTSIDE * (fc - fd).abs();
+            let between =
+                (fc + BETWEEN * (fc - fa).max(0.0)).min(fd + BETWEEN * (fd - fb).max(0.0));
+            if outside.max(between) + SLACK <= best {
+                return (a, f64::NEG_INFINITY);
+            }
+        }
+        if fc > fd {
+            b = d;
+            fb = fd;
+            d = c;
+            fd = fc;
+            c = b - GOLDEN * (b - a);
+            fc = f(c);
+        } else {
+            a = c;
+            fa = fc;
+            c = d;
+            fc = fd;
+            d = a + GOLDEN * (b - a);
+            fd = f(d);
+        }
+    }
+    let mut top = if fc > fd { (c, fc) } else { (d, fd) };
+    for end in ends {
+        if end.1 > top.1 {
+            top = end;
+        }
+    }
+    top
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,5 +369,38 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Same bits as the plain search where the maximum is above `best`, and never given up
+    /// there – for concave functions of every slope, with the maximum inside or at an end.
+    #[test]
+    fn giving_up_never_costs_a_maximum() {
+        let profile = Profile::new(vec![
+            piece(Kind::Flat, 0.0, 2.0, 0.0, 0.0, (0.0, 0.0), 0.0),
+            piece(Kind::Arc, 2.0, 5.0, 0.0, 3.0, (2.0, 3.0), 3.0),
+        ])
+        .unwrap();
+        let mut given_up = 0;
+        for k in 0..4000 {
+            let (rise, off) = ((k % 41) as f64 * 0.15 - 3.0, (k % 53) as f64 * 0.1);
+            let half = (25.0 - off * off).max(0.0).sqrt();
+            let (from, to) = (
+                -half * ((k % 7) as f64 / 6.0),
+                half * ((k % 5) as f64 / 4.0),
+            );
+            let f = |t: f64| t * rise - profile.height(t.hypot(off));
+            let plain = golden_max(from, to, f);
+            for above in [-1.0, -1e-3, -1e-9, 0.0, 1e-9, 1e-3, 1.0, f64::NEG_INFINITY] {
+                let best = plain.1 + above;
+                let got = golden_max_above(from, to, best, f);
+                if got.1 == f64::NEG_INFINITY {
+                    given_up += 1;
+                    assert!(plain.1 <= best, "case {k}: {} given up for {best}", plain.1);
+                } else {
+                    assert_eq!(got, plain, "case {k}");
+                }
+            }
+        }
+        assert!(given_up > 4000, "given up only {given_up} times");
     }
 }

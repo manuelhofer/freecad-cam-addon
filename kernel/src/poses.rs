@@ -13,29 +13,25 @@
 //! and the question is the same as for the plain drop cutter (`dropcutter.rs`) at the
 //! single station `(a, q)` with `x` as the height: how far may the tip come in?
 //!
-//! Finding the few elements under the tool is most of the work. Two facts make an index
-//! possible that serves every direction:
+//! Finding the few elements under the tool is most of the work. All elements – triangles,
+//! edges and points – lie in one tree of boxes in the frame of the bar (`box_tree.rs`). Seen
+//! from a pose, a box has a smallest distance from the tool axis and a greatest height, and
+//! nothing in it can hold the tip higher than `greatest height − tool face at that distance`.
+//! The search looks at the boxes with the highest bound first and leaves out every box that
+//! cannot beat the best contact it has. One tree serves every direction and every tool.
 //!
-//! * the coordinate `a` does not change with the direction;
-//! * across the bar, an element is a circle (centre and radius in the u-v plane), and for
-//!   directions close to each other its sideways position `y` changes by at most
-//!   (distance from the axis) × (difference of the angles).
+//! Two short cuts make most of the rest cheap: neighbouring poses mostly rest on the same
+//! element, so each pose starts with the one that held the pose before; and the search along
+//! an edge gives up as soon as it cannot beat the best contact (`golden_max_above`).
 //!
-//! So the full turn is cut into 60 sectors of 6°. For each sector that is actually used,
-//! the elements are filed once into a grid over (`a`, `y` at the middle of the sector),
-//! each widened by what the angle can shift it, and every cell is sorted by an upper bound
-//! on how high its elements can reach seen from that sector. A pose looks only at the
-//! cells under its tool and stops reading a cell as soon as that bound falls below the
-//! best contact it already has – with a large tool (a holder, radius 32 mm) this took one
-//! request from 12 s to 0.8 s with the same result. Sectors are built on first use, by
-//! whichever thread gets there first – but only for sectors with enough poses to pay for
-//! it (`GRID_FROM_SCANS`, depending on the tool's size): the others use a plain list of the
-//! elements sorted along the bar (`pose_scan`), which costs no building at all. Poses are independent – every thread takes its share and writes
-//! its own results.
+//! Poses are independent. They are handed to the threads in fixed blocks of `BLOCK`, and
+//! only within a block a pose starts from the one before it: which thread gets which block,
+//! and how many there are, does not change a single bit of the result.
 //!
 //! This is the addon's `vierachs_huelle.je_stellung`.
 
-use crate::profile::{golden_max, Profile};
+use crate::box_tree::{self, box_of, Aabb, Pair, Tree};
+use crate::profile::{golden_max_above, Profile};
 use rayon::prelude::*;
 
 pub const NO_HIT: f64 = f64::NEG_INFINITY;
@@ -44,11 +40,11 @@ const INSIDE_SLACK: f64 = 1e-9;
 /// A triangle whose normal is closer than this to "across the tool axis" stands on edge
 /// for this pose: only its edges and points can touch.
 const UPRIGHT: f64 = 1e-9;
-/// Sectors over a full turn (6° each). Each sector sorts its cells by how high an element
-/// can reach seen from that sector, so it is not shared with the opposite direction.
-const SECTORS: usize = 60;
-/// At most this many cells per grid direction.
-const MAX_CELLS: usize = 2048;
+/// Room in the height bound of a box: the contact inside a triangle comes from its plane's
+/// equation and may lie some rounding steps above its corners.
+const HEIGHT_SLACK: f64 = 1e-9;
+/// So many poses in a row go to one thread (see the head of this file).
+const BLOCK: usize = 32;
 
 pub struct PosesJob {
     pub threads: u32,
@@ -76,171 +72,27 @@ struct Place {
     u: f64,
     v: f64,
     radius: f64,
-    /// Distance of the farthest point of the circle from the axis.
-    far: f64,
 }
 
-fn place(points: &[[f64; 3]], corners: &[u32]) -> Place {
-    let mut low = [f64::INFINITY; 3];
-    let mut high = [f64::NEG_INFINITY; 3];
-    for &i in corners {
-        let p = points[i as usize];
-        for k in 0..3 {
-            low[k] = low[k].min(p[k]);
-            high[k] = high[k].max(p[k]);
-        }
-    }
-    let (u, v) = ((low[1] + high[1]) / 2.0, (low[2] + high[2]) / 2.0);
-    let radius = (high[1] - low[1]).hypot(high[2] - low[2]) / 2.0;
+fn place(b: &Aabb) -> Place {
     Place {
-        a_from: low[0],
-        a_to: high[0],
-        u,
-        v,
-        radius,
-        far: u.hypot(v) + radius,
+        a_from: b[0][0],
+        a_to: b[0][1],
+        u: (b[1][0] + b[1][1]) / 2.0,
+        v: (b[2][0] + b[2][1]) / 2.0,
+        radius: (b[1][1] - b[1][0]).hypot(b[2][1] - b[2][0]) / 2.0,
     }
-}
-
-/// The grid of one sector: cells over (a, y); an element is listed in every cell its
-/// widened box overlaps. `first` remembers its first cell, so that a query that covers
-/// several of its cells takes it exactly once.
-struct Grid {
-    y_start: f64,
-    n_y: usize,
-    /// members[offsets[c]..offsets[c + 1]] are the elements of cell c = ia * n_y + iy.
-    offsets: Vec<u32>,
-    members: Vec<u32>,
-    first: Vec<(u16, u16)>,
-    /// Per element: an upper bound on its height seen from this sector (see `build`).
-    bound: Vec<f32>,
 }
 
 /// What a mesh needs for the poses, whatever the tool: its points and triangles, every
-/// element (triangle, edge, point) with its place, and a list sorted along the bar. Owned,
+/// element (triangle, edge, point) with its place, and the tree of boxes over them. Owned,
 /// so that the server mode can keep it between requests (op 11, `service.rs`).
 pub struct PoseBase {
     points: Vec<[f64; 3]>,
     triangles: Vec<[u32; 3]>,
     elements: Vec<Element>,
     places: Vec<Place>,
-    a_start: f64,
-    a_end: f64,
-    /// Largest distance of any element from the axis.
-    far: f64,
-    /// All elements sorted by where they start along the bar, and the longest extent –
-    /// for poses in sectors that get no grid (`pose_scan`).
-    by_a: std::sync::OnceLock<(Vec<u32>, f64)>,
-    /// The longest extent of any element along the bar.
-    longest: f64,
-}
-
-/// The base seen with a tool of a given size: the cell size of the sector grids and the
-/// grids themselves, built on demand and dropped with the view (they take 275–475 MB on a
-/// 68 000-triangle mesh – too much to keep).
-struct Mesh<'a> {
-    base: &'a PoseBase,
-    n_a: usize,
-    cell: f64,
-    sectors: Vec<std::sync::OnceLock<Grid>>,
-}
-
-impl std::ops::Deref for Mesh<'_> {
-    type Target = PoseBase;
-    fn deref(&self) -> &PoseBase {
-        self.base
-    }
-}
-
-impl Mesh<'_> {
-    #[inline]
-    fn a_cell(&self, a: f64) -> usize {
-        (((a - self.a_start) / self.cell).floor().max(0.0) as usize).min(self.n_a - 1)
-    }
-
-    /// Middle direction of a sector and half its width, in radians.
-    fn sector_angle(index: usize) -> (f64, f64) {
-        let width = 2.0 * std::f64::consts::PI / SECTORS as f64;
-        ((index as f64 + 0.5) * width, width / 2.0)
-    }
-
-    fn build(&self, sector: usize) -> Grid {
-        let (middle, half) = Self::sector_angle(sector);
-        let (sin, cos) = middle.sin_cos();
-        // x = u·cos + v·sin is the height seen from the direction, y = v·cos − u·sin sideways.
-        // Seen from any direction of the sector, y stays within ±(far + shift).
-        let reach = self.far * (1.0 + half) + self.cell;
-        let n_y = (((2.0 * reach) / self.cell).ceil() as usize).clamp(1, MAX_CELLS);
-        let y_start = -reach;
-        let y_cell = |y: f64| (((y - y_start) / self.cell).floor().max(0.0) as usize).min(n_y - 1);
-        // How high an element can reach seen from any direction of this sector: x of its
-        // circle's centre at the middle direction, plus its radius, plus what the angle can
-        // add (|dx/dφ| ≤ distance from the axis).
-        let bound: Vec<f32> = self
-            .places
-            .iter()
-            .map(|p| {
-                let x = p.u * cos + p.v * sin + p.radius + p.far * half;
-                // Rounded up, so that the f32 never says less than the truth.
-                (x as f32).next_up()
-            })
-            .collect();
-        let boxes: Vec<(usize, usize, usize, usize)> = self
-            .places
-            .iter()
-            .map(|p| {
-                let y = p.v * cos - p.u * sin;
-                let wide = p.radius + p.far * half;
-                (
-                    self.a_cell(p.a_from),
-                    self.a_cell(p.a_to),
-                    y_cell(y - wide),
-                    y_cell(y + wide),
-                )
-            })
-            .collect();
-        let mut sizes = vec![0u32; self.n_a * n_y + 1];
-        for &(a0, a1, y0, y1) in &boxes {
-            for ia in a0..=a1 {
-                for iy in y0..=y1 {
-                    sizes[ia * n_y + iy + 1] += 1;
-                }
-            }
-        }
-        for c in 0..self.n_a * n_y {
-            sizes[c + 1] += sizes[c];
-        }
-        let offsets = sizes.clone();
-        let mut next = sizes;
-        let mut members = vec![0u32; offsets[self.n_a * n_y] as usize];
-        let mut first = Vec::with_capacity(boxes.len());
-        for (index, &(a0, a1, y0, y1)) in boxes.iter().enumerate() {
-            first.push((a0 as u16, y0 as u16));
-            for ia in a0..=a1 {
-                for iy in y0..=y1 {
-                    let c = ia * n_y + iy;
-                    members[next[c] as usize] = index as u32;
-                    next[c] += 1;
-                }
-            }
-        }
-        // Within each cell the elements that can reach highest come first, so a pose can
-        // stop reading a cell as soon as `bound` drops to what it already has. With a large
-        // tool (a holder, radius 32 mm) almost the whole part lies under it, and without
-        // this every pose read almost every element (12 s for one request).
-        for c in 0..self.n_a * n_y {
-            let cell = &mut members[offsets[c] as usize..offsets[c + 1] as usize];
-            cell.sort_unstable_by(|&x, &y| bound[y as usize].total_cmp(&bound[x as usize]));
-        }
-        Grid {
-            y_start,
-            n_y,
-            offsets,
-            members,
-            first,
-            bound,
-        }
-    }
+    tree: Tree,
 }
 
 /// The base of a mesh (see `PoseBase`); None for a mesh without points.
@@ -259,111 +111,99 @@ pub fn base(points: Vec<[f64; 3]>, triangles: Vec<[u32; 3]>) -> Option<PoseBase>
     edges.par_sort_unstable();
     edges.dedup();
 
-    // Triangles first: they lay down the surface, so that most edges and points of the
-    // same cell can be skipped.
     let mut elements = Vec::with_capacity(triangles.len() + edges.len() + points.len());
-    let mut places = Vec::with_capacity(elements.capacity());
-    for (index, t) in triangles.iter().enumerate() {
-        elements.push(Element::Triangle(index as u32));
-        places.push(place(&points, t));
-    }
-    for &(i, j) in &edges {
-        elements.push(Element::Edge(i, j));
-        places.push(place(&points, &[i, j]));
-    }
-    for index in 0..points.len() as u32 {
-        elements.push(Element::Point(index));
-        places.push(place(&points, &[index]));
-    }
-    let a_start = places
+    elements.extend((0..triangles.len() as u32).map(Element::Triangle));
+    elements.extend(edges.iter().map(|&(i, j)| Element::Edge(i, j)));
+    elements.extend((0..points.len() as u32).map(Element::Point));
+    let around = |corners: &[u32]| box_of(corners.iter().map(|&i| points[i as usize]));
+    let boxes: Vec<(Aabb, u32)> = elements
         .iter()
-        .map(|p| p.a_from)
-        .fold(f64::INFINITY, f64::min);
-    let a_end = places
-        .iter()
-        .map(|p| p.a_to)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let far = places.iter().map(|p| p.far).fold(0.0, f64::max);
-    let longest = places.iter().map(|p| p.a_to - p.a_from).fold(0.0, f64::max);
+        .enumerate()
+        .map(|(m, element)| {
+            let b = match *element {
+                Element::Triangle(t) => around(&triangles[t as usize]),
+                Element::Edge(i, j) => around(&[i, j]),
+                Element::Point(i) => around(&[i]),
+            };
+            (b, m as u32)
+        })
+        .collect();
+    let places = boxes.iter().map(|(b, _)| place(b)).collect();
+    let tree = box_tree::build(boxes)?;
     Some(PoseBase {
         points,
         triangles,
         elements,
         places,
-        a_start,
-        a_end,
-        far,
-        by_a: std::sync::OnceLock::new(),
-        longest,
+        tree,
     })
 }
 
-fn view(base: &PoseBase, radius: f64) -> Mesh<'_> {
-    // Cells half a tool radius wide: a tool covers about 5 × 5 of them.
-    let extent = (base.a_end - base.a_start).max(2.0 * base.far);
-    let cell = (radius / 2.0).max(extent / MAX_CELLS as f64).max(1e-6);
-    let n_a = ((((base.a_end - base.a_start) / cell).floor() as usize) + 1).clamp(1, MAX_CELLS);
-    Mesh {
-        base,
-        n_a,
-        cell,
-        sectors: (0..SECTORS).map(|_| std::sync::OnceLock::new()).collect(),
-    }
-}
-
 /// One pose. Local coordinates of a mesh point: (along, side, height) =
-/// (a − a_pose, y − q, x).
-fn pose(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
+/// (a − a_pose, y − q, x). `last`: the element that held the pose before (`u32::MAX`: none).
+fn pose(mesh: &PoseBase, profile: &Profile, [phi, q, a0]: [f64; 3], last: &mut u32) -> f64 {
     let (sin, cos) = phi.sin_cos();
     let reach = profile.radius + SEAM;
-
-    // The sector of this direction.
-    let sector = sector_of(phi);
-    let grid = mesh.sectors[sector].get_or_init(|| mesh.build(sector));
-    let centre = q;
-    if a0 + reach < mesh.a_start || a0 - reach > mesh.a_start + mesh.cell * mesh.n_a as f64 {
-        return NO_HIT;
-    }
-    let (ia0, ia1) = (mesh.a_cell(a0 - reach), mesh.a_cell(a0 + reach));
-    let y_cell =
-        |y: f64| (((y - grid.y_start) / mesh.cell).floor().max(0.0) as usize).min(grid.n_y - 1);
-    if centre - reach > grid.y_start + mesh.cell * grid.n_y as f64 || centre + reach < grid.y_start
-    {
-        return NO_HIT;
-    }
-    let (iy0, iy1) = (y_cell(centre - reach), y_cell(centre + reach));
-
-    let mut best = NO_HIT;
-    for ia in ia0..=ia1 {
-        for iy in iy0..=iy1 {
-            let c = ia * grid.n_y + iy;
-            for &m in &grid.members[grid.offsets[c] as usize..grid.offsets[c + 1] as usize] {
-                // Sorted by `bound`, highest first: the rest of the cell cannot beat `best`.
-                if (grid.bound[m as usize] as f64) <= best {
-                    break;
-                }
-                // Listed in several cells: take it in the first one of this query.
-                let (fa, fy) = grid.first[m as usize];
-                if (fa as usize).max(ia0) != ia || (fy as usize).max(iy0) != iy {
-                    continue;
-                }
-                let z = element_contact(mesh, profile, m as usize, sin, cos, q, a0, reach, best);
-                if z > best {
-                    best = z;
-                }
-            }
+    // A little more than the tool's reach: no element at its very rim may be left out because
+    // the distance of its box was rounded the other way.
+    let r = reach + 1e-9;
+    let r2 = r * r;
+    // Which end of a box in u and in v is high (its index), given the signs of cos and sin.
+    // The bounds take the same products and sums as `element_contact` takes for a point;
+    // those are monotone in floating point too, so a box is never below its points.
+    let (su, sv) = ((sin >= 0.0) as usize, (cos >= 0.0) as usize);
+    let bounds = |[a, u, v]: &Pair, best: f64| {
+        let mut d2 = [0.0; 2];
+        let mut x = [0.0; 2];
+        for i in 0..2 {
+            let along = (a[0][i] - a0).max(a0 - a[1][i]).max(0.0);
+            let y_low = v[1 - sv][i] * cos - u[su][i] * sin - q;
+            let y_high = v[sv][i] * cos - u[1 - su][i] * sin - q;
+            let side = y_low.max(-y_high).max(0.0);
+            d2[i] = along * along + side * side;
+            x[i] = u[sv][i] * cos + v[su][i] * sin + HEIGHT_SLACK;
         }
-    }
-    best
+        [0, 1].map(|i| {
+            if d2[i] > r2 {
+                NO_HIT
+            } else if x[i] <= best {
+                x[i]
+            } else {
+                x[i] - profile.height((d2[i].sqrt() - 1e-9).max(0.0))
+            }
+        })
+    };
+    let contact = |m: u32, best: f64| {
+        element_contact(mesh, profile, m as usize, sin, cos, q, a0, reach, best)
+    };
+    let start = if *last == u32::MAX {
+        NO_HIT
+    } else {
+        contact(*last, NO_HIT)
+    };
+    mesh.tree.highest(
+        start,
+        bounds,
+        |m, best| {
+            let z = contact(m, best);
+            if z > best {
+                *last = m;
+                z
+            } else {
+                best
+            }
+        },
+        |_| false,
+    )
 }
 
-/// Contact of one element with the tool at a pose, or NO_HIT – what `pose` and `pose_scan`
-/// do for every element they look at. `best` is what the pose has so far; an element that
-/// cannot beat it may be skipped (NO_HIT), which does not change the maximum.
+/// Contact of one element with the tool at a pose, or NO_HIT. `best` is what the pose has so
+/// far; an element that cannot beat it may be skipped (NO_HIT), which does not change the
+/// maximum.
 #[inline]
 #[allow(clippy::too_many_arguments)]
 fn element_contact(
-    mesh: &Mesh,
+    mesh: &PoseBase,
     profile: &Profile,
     m: usize,
     sin: f64,
@@ -406,44 +246,6 @@ fn element_contact(
         }
         Element::Edge(i, j) => along_edge(profile, local(i), local(j), reach * reach, best),
     }
-}
-
-/// The same as `pose`, without the grid of a sector: every element whose extent along the
-/// bar comes within reach, from a list sorted along the bar. Cheaper than building a
-/// sector's grid when only a few poses look that way (`run`).
-fn pose_scan(mesh: &Mesh, profile: &Profile, phi: f64, q: f64, a0: f64) -> f64 {
-    let (sin, cos) = phi.sin_cos();
-    let reach = profile.radius + SEAM;
-    let (by_a, longest) = mesh.by_a.get_or_init(|| {
-        let mut order: Vec<u32> = (0..mesh.places.len() as u32).collect();
-        order.sort_unstable_by(|&x, &y| {
-            mesh.places[x as usize]
-                .a_from
-                .total_cmp(&mesh.places[y as usize].a_from)
-        });
-        let longest = mesh
-            .places
-            .iter()
-            .map(|p| p.a_to - p.a_from)
-            .fold(0.0, f64::max);
-        (order, longest)
-    });
-    // Elements starting in [a0 − reach − longest, a0 + reach] can reach the tool.
-    let from = by_a.partition_point(|&m| mesh.places[m as usize].a_from < a0 - reach - longest);
-    let to = by_a.partition_point(|&m| mesh.places[m as usize].a_from <= a0 + reach);
-    let mut best = NO_HIT;
-    for &m in &by_a[from..to] {
-        let place = &mesh.places[m as usize];
-        // x of anything in the element is at most its circle's x plus its radius.
-        if place.u * cos + place.v * sin + place.radius <= best {
-            continue;
-        }
-        let z = element_contact(mesh, profile, m as usize, sin, cos, q, a0, reach, best);
-        if z > best {
-            best = z;
-        }
-    }
-    best
 }
 
 /// Contact inside a triangle: the point where the tool face is parallel to its plane.
@@ -523,25 +325,10 @@ fn along_edge(profile: &Profile, p: [f64; 3], e: [f64; 3], r2: f64, best: f64) -
     if z_part_max - profile.height(near) <= best {
         return NO_HIT;
     }
-    golden_max(t_from, t_to, |t| {
+    golden_max_above(t_from, t_to, best, |t| {
         p[2] + t * d2 - profile.height((p[0] + t * d0).hypot(p[1] + t * d1))
     })
     .1
-}
-
-/// When a sector gets its grid. Measured on a 68 000-triangle mesh: building a sector's
-/// grid costs about 20 ms; `pose_scan` costs about 7 µs per pose with a small tool, whose
-/// window along the bar holds 8 % of the elements – about 0.1 µs per element looked at.
-/// A sector gets its grid when its poses would look at more than this many times the
-/// elements of the whole mesh: poses × window share > GRID_FROM_SCANS.
-const GRID_FROM_SCANS: f64 = 200.0;
-/// Never fewer poses than this for a grid.
-const GRID_FROM_POSES: usize = 100;
-
-#[inline]
-fn sector_of(phi: f64) -> usize {
-    let turn = phi.rem_euclid(2.0 * std::f64::consts::PI);
-    ((turn / (2.0 * std::f64::consts::PI) * SECTORS as f64) as usize).min(SECTORS - 1)
 }
 
 /// One height per pose.
@@ -554,26 +341,17 @@ pub fn run(job: &PosesJob) -> Vec<f64> {
 
 /// One height per pose, on a base that may be kept between requests.
 pub fn run_on(base: &PoseBase, poses: &[[f64; 3]], profile: &Profile) -> Vec<f64> {
-    let mesh = view(base, profile.radius);
-    let mut count = [0usize; SECTORS];
-    for p in poses {
-        count[sector_of(p[0])] += 1;
-    }
-    // Share of the elements a scanned pose looks at: its window along the bar.
-    let length = (mesh.cell * mesh.n_a as f64).max(1e-9);
-    let reach = profile.radius + SEAM;
-    let share = ((2.0 * reach + mesh.longest) / length).min(1.0);
-    let from = ((GRID_FROM_SCANS / share).ceil() as usize).max(GRID_FROM_POSES);
-    poses
-        .par_iter()
-        .map(|p| {
-            if count[sector_of(p[0])] >= from {
-                pose(&mesh, profile, p[0], p[1], p[2])
-            } else {
-                pose_scan(&mesh, profile, p[0], p[1], p[2])
+    let mut heights = vec![NO_HIT; poses.len()];
+    heights
+        .par_chunks_mut(BLOCK)
+        .zip(poses.par_chunks(BLOCK))
+        .for_each(|(heights, poses)| {
+            let mut last = u32::MAX;
+            for (height, &p) in heights.iter_mut().zip(poses) {
+                *height = pose(base, profile, p, &mut last);
             }
-        })
-        .collect()
+        });
+    heights
 }
 
 #[cfg(test)]
@@ -633,5 +411,99 @@ mod tests {
         assert!((z[1] - 50f64.sqrt()).abs() < 1e-12, "{}", z[1]);
         assert_eq!(z[2], NO_HIT);
         assert_eq!(z[3], NO_HIT);
+    }
+
+    fn ball_nose(radius: f64, corner: f64) -> Profile {
+        let flat = radius - corner;
+        let mut pieces = Vec::new();
+        if flat > 0.0 {
+            pieces.push(Segment {
+                kind: Kind::Flat,
+                rho_from: 0.0,
+                rho_to: flat,
+                z_from: 0.0,
+                z_to: 0.0,
+                centre_rho: 0.0,
+                centre_z: 0.0,
+                radius: 0.0,
+            });
+        }
+        pieces.push(Segment {
+            kind: Kind::Arc,
+            rho_from: flat,
+            rho_to: radius,
+            z_from: 0.0,
+            z_to: corner,
+            centre_rho: flat,
+            centre_z: corner,
+            radius: corner,
+        });
+        Profile::new(pieces).unwrap()
+    }
+
+    /// A wavy tube of 2·n·m triangles, poses all around it, on its corners and beside it.
+    fn tube(n: u32, m: u32) -> (PoseBase, Vec<[f64; 3]>) {
+        let turn = 2.0 * std::f64::consts::PI;
+        let mut points = Vec::new();
+        for i in 0..=m {
+            for k in 0..n {
+                let angle = k as f64 / n as f64 * turn;
+                let r = 15.0 + 3.0 * (3.0 * angle).sin() + (i as f64 * 0.7).cos();
+                points.push([i as f64 * 1.3, r * angle.cos(), r * angle.sin()]);
+            }
+        }
+        let mut triangles = Vec::new();
+        for i in 0..m {
+            for k in 0..n {
+                let (a, b) = (i * n + k, i * n + (k + 1) % n);
+                triangles.push([a, b, b + n]);
+                triangles.push([a, b + n, a + n]);
+            }
+        }
+        let poses = (0..500)
+            .map(|k| {
+                let phi = (k * 7 % 48) as f64 / 48.0 * turn - 1.0;
+                let q = [0.0, 0.0, 4.5, -11.0, 19.0][k % 5];
+                [phi, q, (k * 13 % 101) as f64 * 0.3 - 2.0]
+            })
+            .collect();
+        (base(points, triangles).unwrap(), poses)
+    }
+
+    /// The tree leaves nothing out: every pose against all elements one by one.
+    #[test]
+    fn the_tree_finds_what_a_look_at_everything_finds() {
+        let (mesh, poses) = tube(40, 20);
+        for profile in [flat(6.0), ball_nose(3.0, 3.0), ball_nose(5.0, 1.0)] {
+            let reach = profile.radius + SEAM;
+            let mut hits = 0;
+            for (got, [phi, q, a]) in run_on(&mesh, &poses, &profile).into_iter().zip(&poses) {
+                let (sin, cos) = phi.sin_cos();
+                let all = (0..mesh.elements.len())
+                    .map(|m| element_contact(&mesh, &profile, m, sin, cos, *q, *a, reach, NO_HIT))
+                    .fold(NO_HIT, f64::max);
+                assert!(
+                    got == all || (got - all).abs() < 1e-13,
+                    "{got} against {all}"
+                );
+                hits += (got > NO_HIT) as usize;
+            }
+            assert!(hits > 300, "only {hits} poses hit");
+        }
+    }
+
+    /// The same bits with one thread and with many, however the work was shared out.
+    #[test]
+    fn the_number_of_threads_changes_nothing() {
+        let (mesh, poses) = tube(60, 30);
+        let profile = ball_nose(5.0, 1.0);
+        let with = |threads: usize| {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build();
+            pool.unwrap().install(|| run_on(&mesh, &poses, &profile))
+        };
+        let one = with(1);
+        for _ in 0..5 {
+            assert_eq!(one, with(7));
+        }
     }
 }

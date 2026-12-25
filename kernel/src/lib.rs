@@ -27,6 +27,7 @@
 pub mod adaptive;
 pub mod arcfit;
 pub mod bar_stock;
+pub mod box_tree;
 pub mod capsules;
 pub mod contour;
 pub mod coverage;

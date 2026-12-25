@@ -4,8 +4,7 @@
 //! The server mode keeps state between requests: a height field stored under a key (op 9)
 //! can then be cut move by move (op 10) without sending the field each time – only the
 //! window that may have changed comes back; a mesh stored for poses (op 11) serves many
-//! pose requests (op 12) without being sent and prepared again (the sector grids are still
-//! built per request – kept, they would take hundreds of MB); the surfaces and the mesh of a part
+//! pose requests (op 12) without being sent and prepared again; the surfaces and the mesh of a part
 //! (op 29 or 31) answer foot-point questions (op 30) and the distance of whole segments
 //! (op 32). This is for callers that ask many small
 //! questions in a row, like the free-move check of the addon (`freiwege._abfahren`), where

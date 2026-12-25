@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-01 Rechenkern: Hüllfläche je Stellung über einen Quaderbaum (0.463.14)
+
+- Rechnung 4/12 (wie tief darf der Fräser aus jeder Richtung rund um die Stange) legte je Anfrage bis zu 60 Gitter an, je
+  Richtungssektor eins. Am STL-Teil mit 68 242 Dreiecken im 4-Achs-Assistenten (234 Anfragen, rund 3,7 Mio. Stellungen)
+  kostete das 300 s Rechenzeit und 474 MB Speicherspitze im Kern.
+- Jetzt liegt ein Baum aus Quadern beim Netz (`kernel/src/box_tree.rs`), gebaut einmal je Netz und gültig für jede Richtung und
+  jeden Fräser. Die Suche nimmt den Quader mit der höchsten Schranke zuerst, jede Stellung beginnt mit dem Treffer der vorigen,
+  und die Suche längs einer Kante bricht ab, sobald sie nichts Höheres mehr finden kann. Die Sektorgitter sind entfernt.
+- Gemessen am Mitschnitt: Rechenzeit 300 -> 23 s, Wanduhr rund 15 -> 1,5 s, Speicherspitze 474 -> 45 MB, alle 234 Antworten
+  bitgleich. test_vierachs_bahn: Rechenzeit 20,8 -> 10,2 s, 2126 Werte anders um höchstens 3,6e-15 mm. test_schruppen3d (37 887
+  kleine Anfragen): Rechenzeit 193 -> 83 s, alle gleich. 1500 erfundene Netze: höchstens 7,1e-15 mm, kein Treffer vertauscht.
+- Gegenüber dem Prototyp geändert: Die Stellungen gehen in festen Blöcken an die Fäden. Vorher hing die letzte Stelle davon ab, wie
+  die Arbeit verteilt wurde (28 von 433 Anfragen je nach Fadenzahl anders), jetzt 0 von 433.
+- Geprüft: cargo test (neu: Baum gegen Durchsehen aller Stücke, gleiche Bits bei 1 und 7 Fäden, Abbruch der Kantensuche). Im
+  Wochen-Build mit dem neuen Kern: test_kern, test_vierachs_huelle, test_vierachs_bahn, test_schlichten3d, test_goldene_bahnen.
+- Nicht geprüft: der Windows-Bau (baut GitHub).
+
 ## P-2026-12-23-03 szenario_cockpit: ein schneller Nebenrechner zählt als Auftrag
 
 - `szenario_cockpit` war im neuen Wochen-Build auch ohne diese Änderung rot: Es sah nach, ob noch ein Auftrag beim Nebenrechner liegt, der war aber schon beantwortet. Es schreibt jetzt mit, ob der Auftrag hinausging.

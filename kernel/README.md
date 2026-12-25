@@ -208,10 +208,27 @@ For 4-axis work the tool does not come from above but from any direction around 
 bar. The mesh is given in the frame of the bar (`a` along the axis, `u`, `v` across); a
 pose is a direction, a sideways shift and a position along the bar. Seen from the tool
 this is the plain drop cutter at one station. Finding the few elements under the tool is
-most of the work: directions are cut into sectors of a few degrees, and for each sector
-in use the mesh is filed once into a grid over (position along the bar, sideways
-position), widened by what the angle can shift an element. A pose looks only at the
-cells under its tool. See `src/poses.rs`.
+most of the work: all triangles, edges and points lie in one tree of boxes in the frame
+of the bar (`src/box_tree.rs`). Seen from a pose, nothing in a box can hold the tip higher
+than the box's greatest height minus the tool face at the box's smallest distance from the
+axis; the search takes the box with the highest bound first and leaves out what cannot beat
+the best contact so far. See `src/poses.rs`.
+
+Until 2026-12-23 directions were cut into 60 sectors, and each sector in use got its own
+grid, built anew for every request. The tree is built once per mesh and serves every
+direction and every tool. Measured on the 4-axis assistant's requests at a part of 68 242
+triangles (234 requests, about 3.7 million poses, replayed):
+
+| | sector grids | tree of boxes |
+|---|---|---|
+| wall clock, 24 threads | 15 s | 1.5 s |
+| processor time | 300 s | 23 s |
+| peak memory of the kernel | 474 MB | 45 MB |
+
+The answers to those requests are the same bits. In general they may differ in the last
+digits (up to 1.4e-14 mm on random meshes): which elements are skipped because they cannot
+beat the best contact depends on the order in which they are looked at. With the tree that
+order is fixed, whatever the number of threads.
 
 ## Holder and shank against the part
 

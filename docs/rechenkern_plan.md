@@ -42,6 +42,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Teil | Wo | Was |
 |---|---|---|
 | Bibliothek | `kernel/src/lib.rs` | `cam_kernel`: die Rechnungen, ohne Ein-/Ausgabe |
+| Quaderbaum | `kernel/src/box_tree.rs` | ein Baum aus Quadern über den Stücken eines Netzes, höchste Schranke zuerst – der Index hinter Rechnung 4/12 (seit 2026-12-23) |
 | Fräserprofil | `kernel/src/profile.rs` | die Stirn als Stücke (eben, gerade, Bogen, hohl) – wie `fraeserform.Form` |
 | Rechnung 1 | `kernel/src/dropcutter.rs` | Hüllfläche über einem Dreiecksnetz, je Zeile parallel |
 | Rechnung 2 | `kernel/src/stock.rs` | Restmaterial als Höhenfeld, Abtrag längs gerader Wege |
@@ -209,6 +210,17 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-23: vorhandene Rechnungen schneller und sparsamer, Rechnung 36–38 neu** (Manuel:
+„eigenen Rechenkern so weit wie möglich optimieren“; Speicher sparen). Gemessen an Mitschnitten echter
+Anfragen (jede Antwort alt gegen neu verglichen) und an erfundenen Eingaben.
+- **Rechnung 4/12 (Hüllfläche je Stellung) über einen Quaderbaum** (`box_tree.rs`) statt 60 Sektorgitter. Der
+  Baum liegt einmal beim Netz und gilt für jede Richtung und jeden Fräser. Geist im 4-Achs-Assistenten, 234
+  Anfragen: Rechenzeit 300 → 23 s, Wanduhr 15 → 1,5 s, Speicherspitze des Kerns 474 → 45 MB, alle Antworten
+  bitgleich; test_schruppen3d (37 887 kleine Anfragen) Rechenzeit 193 → 83 s. An erfundenen Netzen
+  höchstens 1,4e-14 mm Unterschied, nie „trifft / trifft nicht“ vertauscht. Die Stellungen gehen in festen
+  Blöcken an die Fäden: gleiche Bits bei jeder Fadenzahl (im ersten Versuch hing die letzte Stelle davon ab,
+  wie die Arbeit verteilt wurde – 28 von 433 Anfragen).
 
 **Nachtrag 2026-12-19: Rechnung 34 und 35 (Manuel: „schau, dass alles mit dem neuen Kern in Rust
 verarbeitet wird, was geht“).** Die zwei Posten, die unten noch als „nicht gebaut“ stehen:
