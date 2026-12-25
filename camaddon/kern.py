@@ -1008,26 +1008,26 @@ def kapsel_abstaende_abgelegt(schluessel, ecken, von, nach, radien, flach, reich
     return _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite)
 
 
-def kapsel_strecken_abgelegt(schluessel, ecken, strecken, reichweite):
+def kapsel_strecken_abgelegt(schluessel, ecken, strecken, reichweite, stop=-np.inf):
     """Wie kapsel_abstaende_abgelegt(), aber mit den Kapseln schon so, wie sie zum Kern gehen:
     `strecken` (k, 8) Fließkomma, zusammenhängend – je Kapsel (von, nach, Radius, flach als 0/1).
     Für die Kollisionsprüfung, die je Stelle dieselben wenigen Kapseln an neuer Lage fragt: Das
     Zusammensetzen je Ruf war dort so teuer wie die Antwort des Kerns (2026-12-19). Dieselben
-    Bytes zum Kern, dieselbe Antwort."""
+    Bytes zum Kern, dieselbe Antwort. `stop`: wie in kapsel_abstaende()."""
     dauer = _dauerlaeufer()
     if dauer is None:
         return None
-    return _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite)
+    return _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite, stop)
 
 
-def _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite):
+def _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite, stop=-np.inf):
     """Rechnung 14 (und 13, wenn das Netz noch nicht liegt) für fertige `strecken` (k, 8)."""
     if not np.isfinite(strecken).all() or not reichweite > 0:
         return None
     frage_teile = (
         _MAGIC_HIN,
         struct.pack("<4I", _OP_KAPSELN_ABGELEGT, 0, 0, 0),
-        struct.pack("<2Q2d", schluessel, len(strecken), float(reichweite), -np.inf),
+        struct.pack("<2Q2d", schluessel, len(strecken), float(reichweite), float(stop)),
         strecken,
     )
     for _versuch in range(2):

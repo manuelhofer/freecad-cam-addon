@@ -264,12 +264,17 @@ amount of memory.
 ## Holder and shank against the part
 
 Tool holder, collet and shank are bodies along the tool axis: capsules or flat-ended
-cylinders. For each body the kernel finds the closest triangle through a 3D grid and the
-exact segment–triangle distance; for a flat-ended cylinder a sharper bound at the end
+cylinders. For each body the kernel finds the closest triangle through the tree of boxes
+(`src/box_tree.rs`, the one behind the poses) and the exact segment–triangle distance; for a flat-ended cylinder a sharper bound at the end
 edges keeps it from reporting contact the rounded capsule end would invent. The addon's
 Python version built, for 16 tool positions at a time, a table of all body segments ×
 all triangles in their box – 447 MB at once on a 68 000-triangle mesh – and gave up
 ("undecided", counted as clear) beyond 60 000 pairs. See `src/capsules.rs`.
+
+The tree replaced a 3D grid on 2026-12-23. The holder check of the same mesh, 14 requests with
+1.7 million bodies in all: 53 s → 0.9 s of processor time, the same answer for every body. The
+addon now stores the mesh once (op 13) and sends the bodies in blocks of 50 000, which takes
+the peak memory of the kernel from 177 to 21 MB.
 
 ## Cutting stock
 

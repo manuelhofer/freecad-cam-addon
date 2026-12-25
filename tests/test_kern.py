@@ -629,6 +629,21 @@ if kern.pfad() is not None:
     pruefe(
         np.array_equal(mit, ohne), f"Halter: {int((mit != ohne).sum())} Stellen anders entschieden"
     )
+    # Viele Stellen gehen in Blöcken hin, das Netz nur einmal: dieselbe Entscheidung je Stelle, und
+    # der Kern bleibt klein (in einer Frage: 58 MB Spitze, in Blöcken 8 MB).
+    if kern.bereit():
+        kern._dauer_beenden()
+        viele_h = np.tile(spitzen, (700, 1))
+        viele_a = np.tile(achsen, (700, 1))
+        mit_viele = fb.stoesst_an(abstandsnetz, viele_h, viele_a, teile, np.zeros(len(viele_h)))
+        pruefe(
+            np.array_equal(mit_viele, np.tile(ohne, 700)), "Halter in Blöcken: anders entschieden"
+        )
+        if sys.platform == "linux" and kern._dauer is not None:
+            with open(f"/proc/{kern._dauer._prozess.pid}/status", encoding="ascii") as datei_h:
+                spitze_h = next(int(z.split()[1]) for z in datei_h if z.startswith("VmHWM")) / 1024
+            pruefe(spitze_h < 40.0, f"Halter: der Kern braucht {spitze_h:.0f} MB")
+            print(f"Halter, 420 000 Kapseln: der Kern braucht {spitze_h:.0f} MB")
 
 # Rechnung 15: Deckung der Flächenzellen durch die Kapseln einer Kugelbahn – dieselbe Zahl und
 # dieselben Zellen wie simultan_abtrag.deckung_stueck (gleiches Gitter der Kandidaten).

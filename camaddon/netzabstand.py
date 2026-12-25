@@ -169,8 +169,9 @@ class Netz:
             schluessel = self._kern_schluessel = int.from_bytes(h.digest(), "little")
         return schluessel
 
-    def _strecken_im_kern(self, strecken, reichweite, ab=KERN_AB_DREIECKE_KAPSELN):
-        """Wie _kapseln_im_kern, für Kapseln, die schon als ein Feld (k, 8) vorliegen."""
+    def _strecken_im_kern(self, strecken, reichweite, ab=KERN_AB_DREIECKE_KAPSELN, stop=-np.inf):
+        """Wie _kapseln_im_kern, für Kapseln, die schon als ein Feld (k, 8) vorliegen. `stop`:
+        Unter diesem Abstand darf eine Kapsel aufhören zu suchen (ja/nein-Fragen)."""
         if not len(strecken) or len(self.ecken) < ab:
             return None
         from . import kern
@@ -178,7 +179,7 @@ class Netz:
         if not kern.bereit():
             return None
         return kern.kapsel_strecken_abgelegt(
-            self._schluessel_im_kern(), self.ecken, strecken, reichweite
+            self._schluessel_im_kern(), self.ecken, strecken, reichweite, stop
         )
 
     def kapseln(self, von, nach, reichweite=None, radien=None, flach=None, strecken=None):

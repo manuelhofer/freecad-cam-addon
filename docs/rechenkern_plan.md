@@ -42,7 +42,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Teil | Wo | Was |
 |---|---|---|
 | Bibliothek | `kernel/src/lib.rs` | `cam_kernel`: die Rechnungen, ohne Ein-/Ausgabe |
-| Quaderbaum | `kernel/src/box_tree.rs` | ein Baum aus Quadern über den Stücken eines Netzes, höchste Schranke zuerst – der Index hinter Rechnung 4/12 (seit 2026-12-23) |
+| Quaderbaum | `kernel/src/box_tree.rs` | ein Baum aus Quadern über den Stücken eines Netzes, höchste Schranke zuerst – der Index hinter Rechnung 4/12 und 5/14 (seit 2026-12-23) |
 | Fräserprofil | `kernel/src/profile.rs` | die Stirn als Stücke (eben, gerade, Bogen, hohl) – wie `fraeserform.Form` |
 | Rechnung 1 | `kernel/src/dropcutter.rs` | Hüllfläche über einem Dreiecksnetz, je Zeile parallel |
 | Rechnung 2 | `kernel/src/stock.rs` | Restmaterial als Höhenfeld, Abtrag längs gerader Wege |
@@ -84,7 +84,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Einhängung 2 | `camaddon/restmaterial.py`, `Quader._im_kern_fahren` | ab `Quader._kern_ab()`: ein Teilschritt je 300 Zellen, mindestens 64, höchstens `KERN_AB_TEILSCHRITTE` |
 | Einhängung 3 | `camaddon/hoehenfeld.py`, `hoehen` | ab `KERN_AB_DREIECKE` und `KERN_AB_ZELLEN` |
 | Einhängung 4 | `camaddon/vierachs_huelle.py`, `je_stellung` | ab `KERN_AB_STELLUNGEN` Stellungen oder `KERN_AB_ARBEIT` Stellungen × Dreiecken; die Raster (`_raster_im_kern`) ab `KERN_AB_ARBEIT_RASTER` |
-| Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern`; `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
+| Einhängung 5 | `camaddon/flanke_bahn.py`, `_stoesst_an_im_kern` (Rechnung 13/14: Netz einmal, Kapseln in Blöcken zu `KAPSELN_JE_FRAGE`); `vierachs_halter._verteilt` verteilt dann nicht | immer, wenn `kern.bereit()` |
 | Weitere Einhängungen | `vierachs_huelle._raster_im_kern` (Schaft, je Winkel, je Versatz), `ringgrenze.Nachrechner.hoehe`, `rundgewinde.schnitte_im_kern`, `voxelstange._fahre_im_kern`, `raeumen_bahn._last_volumen_im_kern`, `freiwege._feld_im_kern`/`_im_kern_abtragen`, `netzabstand.Netz._kapseln_im_kern` (damit `kollision.py`, `hinterschnitt_bahn.py`), `simultan_abtrag._deckung_im_kern`/`_volumina_im_kern`, `raeumen_bahn._hoehenlinien` | je mit eigener Schwelle (`KERN_AB_…`) in der Datei; seit P-2026-12-11-02: `raeumen_bahn._harmonisch`/`_geodaetisch` (ab `KERN_AB_KNOTEN`), `schlichten3d_bahn._abstandsfeld` (ab `KERN_AB_ZELLEN`), `schraeg_abtrag._abtragen`, `bogenfit.stuecke` (ab `KERN_AB_PUNKTE`), `fertigteil.netz_aus_hoehen`, `restmaterial.Stange.fahre_stuecke` (ab `KERN_AB_TEILSCHRITTE_STANGE`), `simultan_restbild` (Rechnung 16, ab `KERN_AB_STRECKEN`), `netzabstand.Netz.abstand` (Rechnung 13/14); seit P-2026-12-12-01: `raeumen_bahn._last_auswerten` (Rechnung 25, ab `KERN_AB_LASTSTUECKE`), und `ringgrenze.Nachrechner.hoehe` fragt den Kern schon ab `ringgrenze.KERN_AB_ARBEIT` (20 000 statt 500 000; seit P-2026-12-12-04: jede Frage); seit P-2026-12-12-04: `schlichten3d_bahn._Genau._rechnen`/`_ganz` (Rechnung 11/12, ab `KERN_AB_STELLEN_GENAU`); seit P-2026-12-12-09: `ringgrenze._quer` (Rechnung 27, ab `ringgrenze.KERN_AB_SUMMEN`) und `raeumen_bahn._Feld.abstand_zu` (ab `KERN_AB_ABSTAND_SUMMEN`), und `ringgrenze.Nachrechner._im_kern` merkt je Teilnetz Punkte, Dreiecke und Fingerabdruck (`kern.netz_fuer_stellungen`); seit P-2026-12-12-13: `raeumen_bahn._vereinfacht` (Rechnung 28, ab `KERN_AB_ECKEN` = 32 Punkten), `schlichten3d_bahn._vereinfacht` (ab `KERN_AB_ECKEN` = 16) und `_vereinfacht3d` (ab `KERN_AB_ECKEN_RAUM` = 8) |
 | Fertige Programme | `camaddon/bin/<system>-<maschine>/` | aus dem GitHub-Lauf, Herkunft in `camaddon/bin/README.md` |
 | Bau | `.github/workflows/kernel.yml` | Linux (musl, statisch) und Windows, mit `cargo test` |
@@ -231,6 +231,10 @@ Anfragen (jede Antwort alt gegen neu verglichen) und an erfundenen Eingaben.
   Satz für Satz gleich. An erfundenen Bahnen höchstens 6,5e-13 mm neben Python, Ketten Punkt für Punkt
   gleich. Der Prototyp hielt je Faden ein eigenes Raster; jetzt teilen sich die Fäden eines, in Bändern.
   Liegt ein Kern ohne diese Rechnungen bei, rechnet Python wie bisher.
+- **Rechnung 5/14 (Halter gegen Teil) mit demselben Baum** statt eines 3D-Gitters: am Geist 14 Anfragen mit
+  1,7 Mio. Körpern, Rechenzeit 53 → 0,9 s, Wanduhr 4,3 → 0,2 s, jede Entscheidung gleich. Die Halterprüfung
+  legt das Netz einmal ab und schickt die Kapseln in Blöcken: Speicherspitze des Kerns 177 → 21 MB – das
+  wirkt schon mit dem beiliegenden Kern.
 
 **Nachtrag 2026-12-19: Rechnung 34 und 35 (Manuel: „schau, dass alles mit dem neuen Kern in Rust
 verarbeitet wird, was geht“).** Die zwei Posten, die unten noch als „nicht gebaut“ stehen:

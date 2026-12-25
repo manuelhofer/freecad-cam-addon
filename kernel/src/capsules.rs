@@ -21,11 +21,16 @@
 //!
 //! This mirrors the addon's `netzabstand.Netz.kapseln` with `zylinder_schranke`. Unlike
 //! the addon, the kernel never gives up on a crowded query – it keeps no table of all
-//! pairs, only a grid of triangles.
+//! pairs, only a tree of boxes over the triangles (`box_tree.rs`). The search follows the
+//! box that can lie deepest in the body first; one that cannot lie deeper than what is
+//! already found falls away with every triangle in it. The smallest distance does not depend
+//! on the order of looking, except in its last digit: whether a triangle is worth a closer
+//! look is decided by comparing rounded numbers.
 //!
 //! Parallel: segments are independent; each thread takes its share and only reads the
-//! grid.
+//! tree.
 
+use crate::box_tree::{self, box_of, Aabb, Tree};
 use rayon::prelude::*;
 
 pub struct CapsulesJob {
@@ -214,6 +219,9 @@ pub fn segment_triangle_closest(p0: V, p1: V, a: V, b: V, c: V) -> (f64, f64, V)
     best
 }
 
+/// Sine and cosine of the angles of `cylinder_bound`, computed once.
+static ANGLES: std::sync::OnceLock<[(f64, f64); 7]> = std::sync::OnceLock::new();
+
 /// Lower bound on the distance from a triangle to the flat-ended cylinder (axis from
 /// `start` along the unit vector `axis`, `length` long, `radius`), sharper than the
 /// capsule at the end edges.
@@ -247,21 +255,26 @@ fn cylinder_bound(start: V, axis: V, length: f64, radius: f64, tri: [V; 3]) -> f
     };
     h = h.map(|v| v * sign - radius);
     // Places: the corners, and where each edge crosses an end plane.
-    let mut places: Vec<(f64, f64)> = (0..3).map(|i| (h[i], t[i])).collect();
+    let mut places = [(0.0, 0.0); 9];
+    for i in 0..3 {
+        places[i] = (h[i], t[i]);
+    }
+    let mut count = 3;
     for (i, j) in [(0, 1), (1, 2), (2, 0)] {
         for plane in [0.0, length] {
             let (a, b) = (t[i] - plane, t[j] - plane);
             if a * b < 0.0 {
                 let u = a / (a - b);
-                places.push((h[i] + u * (h[j] - h[i]), plane));
+                places[count] = (h[i] + u * (h[j] - h[i]), plane);
+                count += 1;
             }
         }
     }
     let mut best = f64::NEG_INFINITY;
-    for step in 0..=6 {
-        let phi = (step as f64 * 15.0).to_radians();
-        let (sin, cos) = phi.sin_cos();
-        let low = places
+    for &(sin, cos) in ANGLES
+        .get_or_init(|| [0, 1, 2, 3, 4, 5, 6].map(|k| (k as f64 * 15.0).to_radians().sin_cos()))
+    {
+        let low = places[..count]
             .iter()
             .map(|&(hh, tt)| {
                 let e = (-tt).max(tt - length).max(0.0);
@@ -273,132 +286,28 @@ fn cylinder_bound(start: V, axis: V, length: f64, radius: f64, tri: [V; 3]) -> f
     best
 }
 
-/// Triangles filed into a uniform 3D grid (each into every cell its box touches).
-struct Grid {
-    origin: V,
-    cell: f64,
-    n: [usize; 3],
-    offsets: Vec<u32>,
-    members: Vec<u32>,
-}
-
-impl Grid {
-    #[inline]
-    fn index(&self, p: V, k: usize) -> usize {
-        (((p[k] - self.origin[k]) / self.cell).floor().max(0.0) as usize).min(self.n[k] - 1)
-    }
-}
-
-fn build(boxes: &[(V, V)]) -> Grid {
-    let mut low = [f64::INFINITY; 3];
-    let mut high = [f64::NEG_INFINITY; 3];
-    for (lo, hi) in boxes {
-        for k in 0..3 {
-            low[k] = low[k].min(lo[k]);
-            high[k] = high[k].max(hi[k]);
-        }
-    }
-    let extent = (0..3).map(|k| high[k] - low[k]).fold(0.0, f64::max);
-    // About 24 cells along the longest side, as in the addon (2 … 25 mm).
-    let cell = (extent / 24.0).clamp(2.0, 25.0);
-    let n = [0, 1, 2].map(|k| (((high[k] - low[k]) / cell).floor() as usize + 1).max(1));
-    let mut grid = Grid {
-        origin: low,
-        cell,
-        n,
-        offsets: Vec::new(),
-        members: Vec::new(),
-    };
-    let cells = n[0] * n[1] * n[2];
-    let mut sizes = vec![0u32; cells + 1];
-    let span = |g: &Grid, lo: V, hi: V| {
-        (
-            [0, 1, 2].map(|k| g.index(lo, k)),
-            [0, 1, 2].map(|k| g.index(hi, k)),
-        )
-    };
-    for (lo, hi) in boxes {
-        let (a, b) = span(&grid, *lo, *hi);
-        for i in a[0]..=b[0] {
-            for j in a[1]..=b[1] {
-                for k in a[2]..=b[2] {
-                    sizes[(i * n[1] + j) * n[2] + k + 1] += 1;
-                }
-            }
-        }
-    }
-    for c in 0..cells {
-        sizes[c + 1] += sizes[c];
-    }
-    let mut next = sizes.clone();
-    let mut members = vec![0u32; sizes[cells] as usize];
-    for (t, (lo, hi)) in boxes.iter().enumerate() {
-        let (a, b) = span(&grid, *lo, *hi);
-        for i in a[0]..=b[0] {
-            for j in a[1]..=b[1] {
-                for k in a[2]..=b[2] {
-                    let c = (i * n[1] + j) * n[2] + k;
-                    members[next[c] as usize] = t as u32;
-                    next[c] += 1;
-                }
-            }
-        }
-    }
-    grid.offsets = sizes;
-    grid.members = members;
-    grid
-}
-
-/// Gap between two axis-aligned boxes (0 where they overlap).
-#[inline]
-fn box_gap(a_lo: V, a_hi: V, b_lo: V, b_hi: V) -> f64 {
-    let mut s = 0.0;
-    for k in 0..3 {
-        let g = (a_lo[k] - b_hi[k]).max(b_lo[k] - a_hi[k]).max(0.0);
-        s += g * g;
-    }
-    s.sqrt()
-}
-
-/// A triangle mesh prepared for capsule queries: corners, boxes and the grid. Owned, so
-/// that the server mode can keep it between requests (op 13, `service.rs`) – the collision
-/// check asks a few bodies per tool position, many positions in a row.
+/// A triangle mesh prepared for capsule queries. Owned, so that the server mode can keep it
+/// between requests (op 13, `service.rs`) – the collision check asks a few bodies per tool
+/// position, many positions in a row.
 pub struct CapsuleBase {
     corners: Vec<[V; 3]>,
-    boxes: Vec<(V, V)>,
-    grid: Option<Grid>,
+    tree: Option<Tree>,
 }
 
 /// The base of a mesh for capsule queries.
 pub fn base(points: &[[f64; 3]], triangles: &[[u32; 3]]) -> CapsuleBase {
     let corners: Vec<[V; 3]> = triangles
         .iter()
-        .map(|t| {
-            [
-                points[t[0] as usize],
-                points[t[1] as usize],
-                points[t[2] as usize],
-            ]
-        })
+        .map(|t| t.map(|p| points[p as usize]))
         .collect();
-    let boxes: Vec<(V, V)> = corners
-        .iter()
-        .map(|c| {
-            let lo = [0, 1, 2].map(|k| c[0][k].min(c[1][k]).min(c[2][k]));
-            let hi = [0, 1, 2].map(|k| c[0][k].max(c[1][k]).max(c[2][k]));
-            (lo, hi)
-        })
-        .collect();
-    let grid = if corners.is_empty() {
-        None
-    } else {
-        Some(build(&boxes))
-    };
-    CapsuleBase {
-        corners,
-        boxes,
-        grid,
-    }
+    let tree = box_tree::build(
+        corners
+            .iter()
+            .zip(0..)
+            .map(|(c, t)| (box_of(c.iter().copied()), t))
+            .collect(),
+    );
+    CapsuleBase { corners, tree }
 }
 
 /// One value per segment.
@@ -413,89 +322,130 @@ pub fn run(job: &CapsulesJob) -> Vec<f64> {
 
 /// One value per segment, on a base that may be kept between requests.
 pub fn run_on(base: &CapsuleBase, segments: &[[f64; 8]], reach: f64, stop: f64) -> Vec<f64> {
-    let (corners, boxes) = (&base.corners, &base.boxes);
-    let grid = match &base.grid {
-        None => return segments.iter().map(|s| reach - s[6]).collect(),
-        Some(g) => g,
-    };
-    let m = corners.len();
     segments
         .par_iter()
-        .map_init(
-            || (vec![0u32; m], 0u32),
-            |(seen, stamp), s| {
-                *stamp = stamp.wrapping_add(1);
-                if *stamp == 0 {
-                    seen.iter_mut().for_each(|v| *v = 0);
-                    *stamp = 1;
-                }
-                let (p0, p1, radius, flat) =
-                    ([s[0], s[1], s[2]], [s[3], s[4], s[5]], s[6], s[7] != 0.0);
-                let mut best = reach - radius;
-                let seg_lo = [0, 1, 2].map(|k| p0[k].min(p1[k]));
-                let seg_hi = [0, 1, 2].map(|k| p0[k].max(p1[k]));
-                let axis = sub(p1, p0);
-                let length = norm(axis);
-                let unit = if length > 1e-12 {
-                    scale(axis, 1.0 / length)
-                } else {
-                    [0.0; 3]
-                };
-                let lo = [0, 1, 2].map(|k| grid.index([seg_lo[k] - reach; 3], k));
-                let hi = [0, 1, 2].map(|k| grid.index([seg_hi[k] + reach; 3], k));
-                'cells: for i in lo[0]..=hi[0] {
-                    for j in lo[1]..=hi[1] {
-                        for k in lo[2]..=hi[2] {
-                            let c = (i * grid.n[1] + j) * grid.n[2] + k;
-                            for &t in &grid.members
-                                [grid.offsets[c] as usize..grid.offsets[c + 1] as usize]
-                            {
-                                let t = t as usize;
-                                if seen[t] == *stamp {
-                                    continue;
-                                }
-                                seen[t] = *stamp;
-                                let gap = box_gap(seg_lo, seg_hi, boxes[t].0, boxes[t].1);
-                                if gap >= reach || gap - radius >= best {
-                                    continue;
-                                }
-                                let [a, b, cc] = corners[t];
-                                let mut slab = f64::NEG_INFINITY;
-                                if flat {
-                                    let st = [
-                                        dot(sub(a, p0), unit),
-                                        dot(sub(b, p0), unit),
-                                        dot(sub(cc, p0), unit),
-                                    ];
-                                    let (smin, smax) =
-                                        (st[0].min(st[1]).min(st[2]), st[0].max(st[1]).max(st[2]));
-                                    slab = (-smax).max(smin - length);
-                                    if slab >= best {
-                                        continue;
-                                    }
-                                }
-                                let mut d = (segment_triangle(p0, p1, a, b, cc) - radius).max(slab);
-                                if flat {
-                                    let sharper =
-                                        cylinder_bound(p0, unit, length, radius, [a, b, cc]);
-                                    if sharper > 0.0 {
-                                        d = d.max(sharper);
-                                    }
-                                }
-                                if d < best {
-                                    best = d;
-                                    if best < stop {
-                                        break 'cells;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                best
-            },
-        )
+        .map(|s| {
+            let body = Body::new(s);
+            let nothing = reach - body.radius;
+            let Some(tree) = &base.tree else {
+                return nothing;
+            };
+            // The tree looks for the greatest value: how deep a triangle lies in the body.
+            -tree.highest(
+                -nothing,
+                |pair, _| {
+                    [0, 1].map(|c| -body.box_at_least(&pair.map(|k| [k[0][c], k[1][c]]), reach))
+                },
+                |t, deepest| -body.triangle(base.corners[t as usize], reach, -deepest),
+                |deepest| -deepest < stop || deepest >= body.radius,
+            )
+        })
         .collect()
+}
+
+/// One segment with what every triangle needs of it.
+struct Body {
+    p0: V,
+    p1: V,
+    radius: f64,
+    flat: bool,
+    /// Unit vector along the segment; 0 for a point.
+    unit: V,
+    length: f64,
+    /// Smallest and largest coordinates.
+    low: V,
+    high: V,
+}
+
+impl Body {
+    fn new(s: &[f64; 8]) -> Body {
+        let (p0, p1) = ([s[0], s[1], s[2]], [s[3], s[4], s[5]]);
+        let axis = sub(p1, p0);
+        let length = norm(axis);
+        Body {
+            p0,
+            p1,
+            radius: s[6],
+            flat: s[7] != 0.0,
+            unit: if length > 1e-12 {
+                scale(axis, 1.0 / length)
+            } else {
+                [0.0; 3]
+            },
+            length,
+            low: [0, 1, 2].map(|k| p0[k].min(p1[k])),
+            high: [0, 1, 2].map(|k| p0[k].max(p1[k])),
+        }
+    }
+
+    /// Gap between a box and the box around the segment (0 where they overlap).
+    #[inline]
+    fn gap(&self, b: &Aabb) -> f64 {
+        let mut s = 0.0;
+        for k in 0..3 {
+            let g = (self.low[k] - b[k][1]).max(b[k][0] - self.high[k]).max(0.0);
+            s += g * g;
+        }
+        s.sqrt()
+    }
+
+    /// No triangle in the box gives `triangle` a value below this. A point of the box is off
+    /// the segment by at least the gap between the boxes, and by the gaps in two directions at
+    /// right angles: along the segment (`beyond` its ends) and across it, towards the middle of
+    /// the box. A nanometre is taken off for rounding.
+    #[inline]
+    fn box_at_least(&self, b: &Aabb, reach: f64) -> f64 {
+        let gap = self.gap(b);
+        if gap >= reach {
+            return f64::INFINITY;
+        }
+        let half = b.map(|[low, high]| (high - low) * 0.5);
+        let extent = |n: V| half[0] * n[0].abs() + half[1] * n[1].abs() + half[2] * n[2].abs();
+        let middle = sub(b.map(|[low, high]| (high + low) * 0.5), self.p0);
+        let along = dot(middle, self.unit);
+        let wide = extent(self.unit);
+        let beyond = (-(along + wide)).max(along - wide - self.length);
+        let out = sub(middle, scale(self.unit, along));
+        let size = norm(out);
+        let across = if size > 1e-9 {
+            (size - extent(scale(out, 1.0 / size))).max(0.0)
+        } else {
+            0.0
+        };
+        let end = beyond.max(0.0);
+        let d = (across * across + end * end).sqrt().max(gap) - self.radius;
+        (if self.flat { d.max(beyond) } else { d }) - 1e-9
+    }
+
+    /// The smaller of `best` and the distance of this triangle (head of this file).
+    #[inline]
+    fn triangle(&self, corners: [V; 3], reach: f64, best: f64) -> f64 {
+        let gap = self.gap(&box_of(corners.into_iter()));
+        if gap >= reach || gap - self.radius >= best {
+            return best;
+        }
+        let [a, b, c] = corners;
+        let mut slab = f64::NEG_INFINITY;
+        if self.flat {
+            let t = corners.map(|p| dot(sub(p, self.p0), self.unit));
+            let (first, last) = (t[0].min(t[1]).min(t[2]), t[0].max(t[1]).max(t[2]));
+            slab = (-last).max(first - self.length);
+            if slab >= best {
+                return best;
+            }
+        }
+        let mut d = (segment_triangle(self.p0, self.p1, a, b, c) - self.radius).max(slab);
+        if d >= best {
+            return best; // the sharper bound only raises it
+        }
+        if self.flat {
+            let sharper = cylinder_bound(self.p0, self.unit, self.length, self.radius, corners);
+            if sharper > 0.0 {
+                d = d.max(sharper);
+            }
+        }
+        best.min(d)
+    }
 }
 
 #[cfg(test)]
@@ -537,6 +487,58 @@ mod tests {
         let expected = [3.0, -1.0, 1.0, 0.5, -0.5, 9.0];
         for (k, (got, want)) in d.iter().zip(expected).enumerate() {
             assert!((got - want).abs() < 1e-12, "segment {k}: {got} vs {want}");
+        }
+    }
+
+    /// Against a look at every triangle: the same bits, for a crowd of loose triangles and
+    /// bodies of every kind; with `stop` the same answer to "is it below?".
+    #[test]
+    fn the_tree_finds_what_a_look_at_everything_finds() {
+        let mut state = 7u64;
+        let mut random = |scale: f64| {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((state >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0) * scale
+        };
+        let mut points = Vec::new();
+        for _ in 0..900 {
+            let at = [random(40.0), random(40.0), random(10.0)];
+            for _ in 0..3 {
+                points.push(at.map(|v| v + random(3.0)));
+            }
+        }
+        let triangles: Vec<[u32; 3]> = (0..900).map(|t| [3 * t, 3 * t + 1, 3 * t + 2]).collect();
+        let segments: Vec<[f64; 8]> = (0..600)
+            .map(|k| {
+                let p = [random(50.0), random(50.0), random(20.0)];
+                let long = [0.0, 1.0, 30.0][k % 3];
+                let q = p.map(|v| v + random(long));
+                let flat = (k % 2) as f64;
+                [p[0], p[1], p[2], q[0], q[1], q[2], random(3.0).abs(), flat]
+            })
+            .collect();
+        let base = base(&points, &triangles);
+        let reach = 8.0;
+        let plain: Vec<f64> = segments
+            .iter()
+            .map(|s| {
+                let body = Body::new(s);
+                (base.corners.iter()).fold(reach - s[6], |best, &c| body.triangle(c, reach, best))
+            })
+            .collect();
+        assert_eq!(run_on(&base, &segments, reach, f64::NEG_INFINITY), plain);
+        for stop in [0.0, 1.5] {
+            let quick = run_on(&base, &segments, reach, stop);
+            let below = plain.iter().filter(|&&d| d < stop).count();
+            assert!(below > 50 && below < 550, "{below} below {stop}");
+            for (q, d) in quick.iter().zip(&plain) {
+                assert!(if *d < stop {
+                    *q < stop && q >= d
+                } else {
+                    q == d
+                });
+            }
         }
     }
 

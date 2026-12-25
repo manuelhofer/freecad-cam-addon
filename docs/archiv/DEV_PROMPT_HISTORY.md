@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-03 Halterprüfung: Kapseln in Blöcken, Netz einmal, Quaderbaum im Kern (0.463.16)
+
+- Die Halterprüfung (`flanke_bahn.stoesst_an`) schickte dem Kern je Frage das ganze Netz und alle Körper auf einmal. Am STL-Teil mit
+  68 242 Dreiecken waren das bis zu 456 000 Kapseln; der Kern brauchte dafür 177 MB und für 14 Anfragen 53 s Rechenzeit.
+- Jetzt liegt das Netz einmal im Kern (Rechnung 13), und die Kapseln gehen in Blöcken zu 50 000 hin (Rechnung 14). Auch Python baut nur
+  noch einen Block auf einmal. Das wirkt schon mit dem beiliegenden Kern: Spitze 177 -> 23 MB.
+- Im Kern sucht Rechnung 5/14 über denselben Quaderbaum wie die Hüllfläche statt über ein 3D-Gitter: Rechenzeit 53 -> 0,9 s, Wanduhr
+  4,3 -> 0,2 s, mit Blöcken 21 MB Spitze.
+- Verglichen: 1,7 Mio. mitgeschnittene Körper, jede Entscheidung gleich, jeder Abstand ab der Schranke bitgleich. An 1500
+  erfundenen Netzen 9 Abstände in der letzten Stelle anders (höchstens 3,6e-15 mm), keine Entscheidung. Die 16 624 kleinen
+  Fragen der Kollisionsprüfung (Rechnung 14): bitgleich, Rechenzeit 4,6 -> 3,7 s.
+- Neue Prüfung in test_kern: 420 000 Kapseln, dieselbe Entscheidung je Stelle und höchstens 40 MB im Kern (8 MB; rot auf dem alten
+  Stand: 58 MB). Rust: Baum gegen Durchsehen aller Dreiecke.
+- Geprüft: cargo test. Im Wochen-Build mit neuem Kern: test_kern, test_flanke, test_vierachs_halter, test_kollision.
+- Nicht geprüft: der Windows-Bau (baut GitHub).
+
 ## P-2026-12-25-02 4-Achs-Schlichten: Rest, Kette mit Y und tiefste Spitze im Rechenkern (0.463.15)
 
 - Drei Stellen des 4-Achs-Schlichtens rechneten in Python auf den Nebenrechnern: was nach dem Schruppen noch steht

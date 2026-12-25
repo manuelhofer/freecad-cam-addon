@@ -705,9 +705,14 @@ def ausgewaehlt(spitzen, schritt=HALTER_SCHRITT):
     return np.unique(np.minimum(np.searchsorted(weg, marken), len(weg) - 1))
 
 
+# So viele Kapseln gehen auf einmal zum Kern (3 MB): Am Geist waren es 456 000 in einer Frage, und
+# Kern und Python hielten sie mehrfach (Spitze des Kerns 176 MB, 2026-12-23).
+KAPSELN_JE_FRAGE = 50_000
+
+
 def _stoesst_an_im_kern(netz, spitzen, achsen, teile, weiter, reichweite):
-    """stoesst_an im Rechenkern (kern.kapsel_abstaende: alle Stellen und Körper auf einmal, ein
-    Gitter statt eines Felds Strecken × Dreiecke) – None, wenn er aus ist, fehlt oder scheitert.
+    """stoesst_an im Rechenkern (Rechnung 13/14: das Netz liegt einmal dort, die Kapseln gehen in
+    Blöcken hin) – None, wenn er aus ist, fehlt oder scheitert.
     Dieselbe Entscheidung: Abstand − Toleranz des Netzes < −HALTER_TIEFER. Am Geist legte der
     Python-Weg je 16 Stellen ein Feld von 447 MB an, und ein Nebenrechner scheiterte daran; bei
     mehr als PAARE_HOECHSTENS Paaren gab er „nichts entschieden“ zurück (zählte als frei) – der
@@ -716,16 +721,24 @@ def _stoesst_an_im_kern(netz, spitzen, achsen, teile, weiter, reichweite):
 
     if not len(spitzen) or not kern.bereit():
         return None
-    von = np.concatenate([spitzen + (t[0] + weiter)[:, None] * achsen for t in teile])
-    nach = np.concatenate([spitzen + (t[1] + weiter)[:, None] * achsen for t in teile])
-    radien = np.concatenate([np.full(len(spitzen), t[2]) for t in teile])
     grenze = float(netz.toleranz) - HALTER_TIEFER
-    abstand = kern.kapsel_abstaende(
-        netz.ecken, von, nach, radien, True, reichweite, stop=grenze - 1e-9
-    )
-    if abstand is None:
-        return None
-    return (abstand.reshape(len(teile), -1) < grenze).any(axis=0)
+    ergebnis = np.zeros(len(spitzen), dtype=bool)
+    je_frage = max(1, KAPSELN_JE_FRAGE // len(teile))
+    for anfang in range(0, len(spitzen), je_frage):
+        hier = slice(anfang, anfang + je_frage)
+        s, a, w = spitzen[hier], achsen[hier], weiter[hier]
+        strecken = np.ones((len(teile), len(s), 8))  # von, nach, Radius, flach (1)
+        for koerper, (von, nach, radius) in zip(strecken, teile, strict=True):
+            koerper[:, 0:3] = s + (von + w)[:, None] * a
+            koerper[:, 3:6] = s + (nach + w)[:, None] * a
+            koerper[:, 6] = radius
+        abstand = netz._strecken_im_kern(
+            strecken.reshape(-1, 8), reichweite, ab=0, stop=grenze - 1e-9
+        )
+        if abstand is None:
+            return None
+        ergebnis[hier] = (abstand.reshape(len(teile), -1) < grenze).any(axis=0)
+    return ergebnis
 
 
 def stoesst_an(netz, spitzen, achsen, teile, weiter):
