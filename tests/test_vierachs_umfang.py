@@ -7,7 +7,8 @@
 # 2. Finishing a shaft with a step: a few moves per turn instead of one every 1–2°, and lines
 #    along do not cut into the edge of the step – nor does the spiral between the fewer points.
 # 3. Roughing a flat between two shoulders, later layers only where needed: rows right up to both
-#    shoulders.
+#    shoulders. With only the flat chosen, no layer drives where the one before already stood at the
+#    height of the part.
 import math
 import os
 import sys
@@ -189,6 +190,41 @@ for layer, stellen in sorted(layers.items()):
     check(min(stellen) < -53.7 + 0.6, f"Abflachung, Lage {layer:g}: hinten {min(stellen):.2f}")
     check(min(stellen) > -53.71 and max(stellen) < -26.29, f"Lage {layer:g}: in der Schulter")
 check(len(layers) >= 3, f"Abflachung: nur {len(layers)} Lagen")
+
+
+def nothing_to_cut(path, top, step):
+    """Share of the feed path (%) where the tool stands above the depth of the layer before – the
+    part held it at the same height there already."""
+    below, total, idle = top, 0.0, 0.0
+    for start, end in zip(path.punkte, path.punkte[1:], strict=False):
+        if end.eilgang:
+            continue
+        below = min(below, end.r)
+        layer = math.ceil((top - below) / step - 1e-6)
+        r = 0.5 * (start.r + end.r)
+        way = math.hypot(end.a - start.a, r * math.radians(end.phi - start.phi))
+        total += way
+        idle += way if r > top - (layer - 1) * step + 0.01 else 0.0
+    return 100.0 * idle / total
+
+
+a_grid, phi_grid = vf.raster_a(-87.0, 8.0), vh.raster_phi()
+view = vf.sicht(vf.vernetze(flat), ALONG, RADIAL, a_grid, phi_grid)
+chosen = [
+    i
+    for i, face in enumerate(flat.Faces)
+    if isinstance(face.Surface, Part.Plane) and (face.CenterOfMass - V(21, 0, -40)).Length < 1e-3
+]
+region = vf.bereich(view, chosen, 6.0)
+for climb in (False, True):
+    path = vb.schruppen(
+        flat_mesh, ALONG, RADIAL, replace(rough, bereich=region, nur_gleichlauf=climb)
+    )
+    idle = nothing_to_cut(path, 35.0, 2.0)
+    deepest = min(p.r for p in path.punkte if not p.eilgang)
+    print(ascii(f"Abflachung gewählt, nur Gleichlauf {climb}: {idle:.1f} % ohne Material"))
+    check(len(chosen) == 1 and deepest < 21.5, f"Abflachung gewählt: nur bis r {deepest:.2f}")
+    check(idle < 10.0, f"Abflachung gewählt: {idle:.1f} % des Wegs ohne Material")
 
 if errors:
     print(f"{len(errors)} Fehler", flush=True)  # freecadcmd drops what is still buffered

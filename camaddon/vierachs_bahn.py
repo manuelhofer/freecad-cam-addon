@@ -2384,9 +2384,6 @@ def _schruppen_zeilen(
         # für den Gleichlauf auf der richtigen Seite liegt (P-2026-10-02-26).
         vor = 1.0 if len(zeilen_a) > 1 and zeilen_a[1] > zeilen_a[0] else -1.0
         steigend = sp.ist_gleichlauf((-1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, vor))
-        fahrten = _einzeln(drin, steigend == bool(w.gleichlauf))
-    else:
-        fahrten = _fahrten(drin)
     sicher = sicher_radius(w)
     abstand = int(round(HOECHSTENS_GRAD / schritt_phi))
     spiel = schrupp_spiel(w.aufmass)
@@ -2398,6 +2395,15 @@ def _schruppen_zeilen(
         hoehe = np.maximum(boden, ebene)
         gefraest = np.zeros(boden.shape, dtype=bool)
         anfang_lage = len(punkte)
+        # Only where this layer goes below the one before: Elsewhere the tool would stand exactly
+        # where it stood a layer earlier and cut nothing (over the finished shaft beside a flat 41 %
+        # of the feed time). One angle step more on both sides, so the way down is driven too.
+        tiefer = boden < ebene + w.zustellung - BAHN_TOLERANZ
+        noetig = drin & (tiefer | np.roll(tiefer, 1, axis=1) | np.roll(tiefer, -1, axis=1))
+        if w.nur_gleichlauf:
+            fahrten = _einzeln(noetig, steigend == bool(w.gleichlauf))
+        else:
+            fahrten = _fahrten(noetig)
 
         def schritt_hoehe(_m, j, stellen, ebene=ebene):
             return np.maximum(boden_bei(stellen, j % n), ebene)

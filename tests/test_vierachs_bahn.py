@@ -518,7 +518,8 @@ nah = np.abs(winkel) <= 20
 ebene = 8.0 / np.cos(np.radians(winkel[nah]))[None, :]  # die Ebene x = 8 auf dem Strahl
 ueber = stange.r[np.ix_((stange.a > -28.5) & (stange.a < -11.5), nah)]
 rest_flach = float((ueber - ebene).max())
-pruefe(rest_flach < 0.3 + 0.2, f"über der Abflachung bleiben {rest_flach:.3f} mm")
+# 0.45 mm with every point of the path; which points stay after merging moves it to 0.49–0.51.
+pruefe(rest_flach < 0.3 + 0.25, f"über der Abflachung bleiben {rest_flach:.3f} mm")
 # Dicht an den Wänden kommt nur der Rand des Fräsers hin, und seine Stirn steht schräg zur
 # Ebene, wo er nicht senkrecht über ihr steht: Dort bleibt mehr – ohne Ring bis 2,3 mm, mit
 # Ring gut 1 mm. Eben fräst sie erst „Plan indexiert“ (V4c).

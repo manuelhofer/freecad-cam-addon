@@ -12,6 +12,24 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-06 Umfang schruppen über gewählten Flächen: keine Lage mehr durch die Luft (0.464.6)
+
+- Was war falsch: Beim Schruppen gewählter Flächen (Zeilen) fuhr jede tiefere Lage die ganze Zeile, auch dort, wo das
+  Teil den Fräser schon in der Lage davor auf derselben Höhe gehalten hatte. An der Abflachung einer Welle waren so
+  41,5 % der Vorschubzeit ohne Material, mit „nur im Gleichlauf“ 40,2 %.
+- Jetzt fährt eine Lage nur, wo sie tiefer kommt als die davor, dazu einen Winkelschritt auf beiden Seiten.
+- Gemessen am Körper: Abflachung 13,1 -> 7,8 min (Luft 41,5 -> 2,6 %, Sätze 1093 -> 613), nur Gleichlauf 13,9 ->
+  8,6 min; Hantel 49,2 -> 35,9 min (27,8 -> 0,3 %), Nocke 40,8 -> 37,6 min. Rest und Aufmaß unverändert (höchstens
+  0,002 mm Unterschied). An der Abflachung mit jedem Punkt der Bahn gerechnet, tragen alte und neue Bahn Zelle für
+  Zelle dasselbe ab. Die Zeilen in den Sektoren beim Schruppen rundum bleiben gleich (drei Kopien echter
+  Werkstattteile: höchstens 4 Sätze Unterschied).
+- test_vierachs_bahn: Grenze für den Rest über der Abflachung 0,5 -> 0,55 mm. Der Abtrag ist derselbe; nur bleiben
+  nach dem Zusammenfassen andere Punkte stehen (0,493 -> 0,514 mm in zwei Zellen, mit allen Punkten beide 0,454).
+- Geprüft im Wochen-Build: test_vierachs_umfang (Abflachung gewählt, am alten Stand rot: 41,6 und 39,8 % ohne
+  Material), test_vierachs_bahn, _operation, _flaechen, _eilgang, _frei, _plan, test_pruefstand, test_goldene_bahnen,
+  szenario_vierachs_flaechen.
+- Nicht geprüft: an der Maschine.
+
 ## P-2026-12-26-05 Umfang schruppen ohne Y: Abflachung zwischen Schultern auch vorn ausräumen (0.464.5)
 
 - Was war falsch: Mit „Folgelagen nur, wo nötig“ (Vorgabe) blieb am vorderen Ende einer Abflachung zwischen zwei
