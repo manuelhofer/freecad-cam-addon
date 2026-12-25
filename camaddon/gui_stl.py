@@ -273,17 +273,23 @@ def teil_aus_netz(dokument, netzobjekt, frage=True, n_eck=False):
     if vorhanden is not None:
         if n_eck and frage:
             dialog = StlDialog(netzobjekt, n_eck=True, nur_rohteil=True)
-            if dialog.exec() != QtGui.QDialog.Accepted:
-                return None
-            teil_aus_netz.n_eck = dialog.n_eck_wahl()
+            try:
+                if dialog.exec() != QtGui.QDialog.Accepted:
+                    return None
+                teil_aus_netz.n_eck = dialog.n_eck_wahl()
+            finally:
+                dialog.deleteLater()  # child of the main window: it would keep the mesh object
         return vorhanden
     massstab = 1.0
     if frage:
         dialog = StlDialog(netzobjekt, n_eck=n_eck)
-        if dialog.exec() != QtGui.QDialog.Accepted:
-            return None
-        massstab = dialog.massstab()
-        teil_aus_netz.n_eck = dialog.n_eck_wahl()
+        try:
+            if dialog.exec() != QtGui.QDialog.Accepted:
+                return None
+            massstab = dialog.massstab()
+            teil_aus_netz.n_eck = dialog.n_eck_wahl()
+        finally:
+            dialog.deleteLater()
     dokument.openTransaction(tr("stl.titel"))
     QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
     try:

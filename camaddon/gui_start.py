@@ -346,7 +346,9 @@ class BefehlUeber:
         return True
 
     def Activated(self):
-        UeberDialog(FreeCADGui.getMainWindow()).exec_()
+        dialog = UeberDialog(FreeCADGui.getMainWindow())
+        dialog.exec_()
+        dialog.deleteLater()  # its parent is the main window: it would stay until FreeCAD ends
 
 
 BEFEHLE = {}  # Name → Befehl, in Anzeigereihenfolge

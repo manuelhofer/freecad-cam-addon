@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-11 Geschlossene Fenster geben ihren Speicher wieder her (0.463.19)
+
+- Was war: Jedes geschlossene Fenster blieb bis zum Ende von FreeCAD im Speicher, beim Assistenten „4 Achsen“ und „Bearbeitung“ mit seiner Vorschau (10–15 MB je Öffnen, mit einem großen STL rund 160 MB).
+- Ursachen: Eine Uhr hielt über ihre Verbindung in Qt das Fenster fest, wo Pythons Aufräumer nicht hinsieht (uhren.aus_der_schleife); ein Nebenrechner merkte sich den zuletzt gelesenen Auftrag samt Fenster; die Frage nach einem STL und „Über“ hängen am Hauptfenster und wurden nie gelöscht; in der Werkzeugverwaltung hatten Maße, die noch keine Werkzeugart gezeigt hat, kein Elternteil und blieben mit dem ganzen Fenster übrig; „Maschine bearbeiten“ merkte sich das letzte Fenster über das Schließen hinaus.
+- Geändert: Die Uhr kennt Fenster und Uhr nur noch schwach; alle Aufrufer durchgesehen – jede Uhr gehört einem Fenster oder Objekt, das sie hält, keine verschwindet zu früh. Der Nebenrechner vergisst den fertigen Auftrag. Die beiden Fragen werden nach dem Schließen gelöscht, die Maße der Werkzeugverwaltung gehören von Anfang an zum Fenster.
+- Gemessen (je dreimal öffnen, arbeiten lassen, schließen): „4 Achsen“, „Bearbeitung“, „Maschine bearbeiten“, Werkzeugverwaltung, STL-Frage und „Über“ vorher 3 von 3 noch im Speicher, jetzt 0 von 3.
+- Geprüft im Wochen-Build: szenario_closed_windows (neu, am alten Stand an allen sechs Stellen rot), szenario_werkzeugverwaltung, szenario_maschine_bearbeiten, szenario_zeigen, test_nebenrechner, test_nebenrechner_takt.
+- Nicht geprüft: stabile Version 1.1.3, Windows. Beim Assistenten „4 Achsen“ bleiben weiter rund 16 leere Fensterteile je Öffnen in Qt übrig (kein messbarer Speicher).
+
 ## P-2026-12-25-10 Rundgewinde-Suche schneidet einen STL-Körper mit dem Netz, das er mitbringt (0.463.18)
 
 - Was war: Beim Öffnen des 4-Achs-Assistenten sucht ein Nebenrechner nach einem Rundgewinde. Einen Körper aus einem STL vernetzte er dafür Fläche für Fläche neu: bei 68.242 Flächen 2,2 GB und 2,6 s, obwohl das Netz am Körper hängt.

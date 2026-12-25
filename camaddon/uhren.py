@@ -15,8 +15,10 @@ der Slot kommt, wenn die Rechnung darunter fertig ist.
 
 import contextlib
 import functools
+import inspect
 import sys
 import time
+import weakref
 
 # atmen(): höchstens so oft (s) arbeitet eine lange Rechnung im Hauptprozess die Ereignisse ab.
 ATMEN_ALLE = 0.1
@@ -125,12 +127,24 @@ def verschachtelt(tiefe=2):
 
 def aus_der_schleife(uhr, slot):
     """Für `uhr.timeout.connect(...)`: ruft `slot`, wenn Qt die Uhr aus seiner Ereignisschleife
-    auslöst; mitten in einer Rechnung startet es die Uhr neu (mit ihrem Takt)."""
+    auslöst; mitten in einer Rechnung startet es die Uhr neu (mit ihrem Takt).
+
+    The timer and the owner of a bound method are held weakly: the connection keeps this function
+    inside Qt, where Python's garbage collector cannot look. With strong references every closed
+    assistant stayed in memory for good, preview included (10–15 MB each, about 160 MB with a large
+    STL). So pass a bound method – a lambda is held as it is, and whatever it captures stays – and
+    let the owner keep the timer (`self.uhr`)."""
+    timer = weakref.ref(uhr)
+    target = weakref.WeakMethod(slot) if inspect.ismethod(slot) else lambda: slot
 
     def abgelaufen():
         if verschachtelt():
-            uhr.start()
+            running = timer()
+            if running is not None:
+                running.start()
             return
-        slot()
+        call = target()
+        if call is not None:
+            call()
 
     return abgelaufen

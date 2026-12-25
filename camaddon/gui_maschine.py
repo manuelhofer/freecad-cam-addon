@@ -198,9 +198,7 @@ class MaschinenPanel:
         self._zeige_uhr = QtCore.QTimer()
         self._zeige_uhr.setSingleShot(True)
         self._zeige_uhr.setInterval(ZEIGEN_NACH_MS)
-        self._zeige_uhr.timeout.connect(
-            uhren.aus_der_schleife(self._zeige_uhr, lambda: self.zeige(self._zeige_ziel))
-        )
+        self._zeige_uhr.timeout.connect(uhren.aus_der_schleife(self._zeige_uhr, self._ziel_zeigen))
 
         self.form = self._baue()
         self.neu_aufbauen()
@@ -235,6 +233,8 @@ class MaschinenPanel:
     def _vor_dem_schliessen(self):
         """Bewegung anhalten und alles zurückstellen, Markierung in 3D weg."""
         self.geschlossen = True
+        if MaschinenPanel.offen is self:
+            MaschinenPanel.offen = None
         self._zeige_uhr.stop()
         if self.wackeln:
             self.wackeln.stopp()
@@ -1115,6 +1115,9 @@ class MaschinenPanel:
         """Merkt die Zeile unter der Maus vor; gezeigt wird erst nach kurzem Verweilen."""
         self._zeige_ziel = daten
         self._zeige_uhr.start()
+
+    def _ziel_zeigen(self):
+        self.zeige(self._zeige_ziel)
 
     def _zeige_achse(self, achse):
         if achse is None:

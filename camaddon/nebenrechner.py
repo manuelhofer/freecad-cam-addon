@@ -1501,6 +1501,8 @@ class Nebenrechner:
             self._speicher_gelesen = None  # er gab Speicher frei – für die Wartenden neu lesen
         arbeiter.wartet = False  # wartet er weiter, meldet er es wieder („warte“)
         arbeiter.zuletzt = time.monotonic()
+        if arbeiter.beim_lesen is not None and arbeiter.beim_lesen[0] is auftrag:
+            arbeiter.beim_lesen = None  # it would keep the result and the window it reports to
         if not weich_abgebrochen:
             self._melden(auftrag)
 

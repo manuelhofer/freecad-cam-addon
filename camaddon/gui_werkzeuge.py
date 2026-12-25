@@ -541,6 +541,10 @@ class WerkzeugDialog(QtGui.QDialog):
         for feld, (beschriftung, zeile) in self._felder.items():
             setattr(self, f"beschriftung_{feld}", beschriftung)
             setattr(self, f"zeile_{feld}", zeile)
+            # A field no tool type has shown yet is in no layout and would have no parent: Qt would
+            # not delete it with the dialog, and its slots would keep the dialog in memory.
+            beschriftung.setParent(self.formular_rahmen)
+            zeile.setParent(self.formular_rahmen)
         for feld, eingabe in self._zahlenfelder.items():
             setattr(self, f"feld_{feld}", eingabe)
         self._angeordnet = None  # für welche Art die Felder gerade angeordnet sind
