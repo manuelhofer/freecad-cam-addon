@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-07 Doku: Ergebnis der Strategiesuche vom 25./26.12.
+
+- Spezifikation Strategien 13.11: was gebaut, bestätigt und in Arbeit, zurückgestellt und verworfen ist und was
+  Manuels Ja braucht. Snapshot: „Nächster Schritt“ dazu, der Punkt zum vollen Prüflauf berichtigt.
+- Nur Doku, kein Testlauf.
+
 ## P-2026-12-26-06 Umfang schruppen über gewählten Flächen: keine Lage mehr durch die Luft (0.464.6)
 
 - Was war falsch: Beim Schruppen gewählter Flächen (Zeilen) fuhr jede tiefere Lage die ganze Zeile, auch dort, wo das
