@@ -9103,6 +9103,9 @@ class BearbeitungPanel:
     def _vor_dem_schliessen(self):
         BearbeitungPanel.offen = None
         self.geschlossen = True
+        from . import nebenrechner as nr
+
+        nr.memory_back_soon()
         self.flaeche_hervorheben("")
         if self._bahnvorschau is not None:
             self._bahnvorschau.weg()

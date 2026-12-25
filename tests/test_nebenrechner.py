@@ -344,6 +344,22 @@ if sys.platform.startswith("linux"):
     einer.beenden()
     assert danach > 1000 and spaeter < danach - 800, f"belegt {danach:.0f} → {spaeter:.0f} MB"
 
+    # What is free below the threshold (ZURUECKGEBEN_AB, 512 MB) stays after a job; once nothing
+    # has been calculated for a moment the window and its idle workers give it back as well.
+    einer = nr.Nebenrechner(anzahl=1)
+    (danach,) = einer.warten([einer.auftrag("nebenrechner", "_probe_speicher", 300)])
+    laeuft = einer.auftrag("nebenrechner", "_probe_belegt")
+    einer.give_memory_back()  # a job is waiting: not now
+    (der,) = einer._arbeiter
+    assert der.trimmed is None, "gave memory back although a job is waiting"
+    (belegt,) = einer.warten([laeuft])
+    assert belegt > danach - 50, f"already given back after the job: {danach:.0f} → {belegt:.0f} MB"
+    einer.give_memory_back()
+    assert der.trimmed == der.zuletzt and einer._given_back_at == einer.in_arbeit
+    (spaeter,) = einer.warten([einer.auftrag("nebenrechner", "_probe_belegt")])
+    einer.beenden()
+    assert spaeter < danach - 200, f"300 MB free, still there: {danach:.0f} → {spaeter:.0f} MB"
+
 # Leerlauf bei knappem Speicher (2026-12-19, nr.LEERLAUF_KNAPP): Ein Arbeiter, der nichts zu tun
 # hat, schließt seine Kopien, wenn der Speicher knapp ist – bei genug Speicher bleiben sie offen.
 # Er selbst bleibt und öffnet die Kopie beim nächsten Auftrag wieder.

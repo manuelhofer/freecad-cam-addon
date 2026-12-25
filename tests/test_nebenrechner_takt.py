@@ -58,6 +58,12 @@ erste = [pool.auftrag("nebenrechner", "_probe", k, dauer=0.3) for k in range(N *
 assert pool.arbeiter == nr.START_ZUERST, pool.arbeiter
 assert pool.warten(erste) == [k * k for k in range(N * 2)]
 assert pool.arbeiter == N, f"die übrigen sind nicht nachgekommen: {pool.arbeiter}"
+# The last job is done: soon the window and its workers give free memory back (give_memory_back).
+assert pool._memory_timer.isActive() and pool._memory_timer.interval() == nr.MEMORY_BACK_MS
+pool._memory_timer.stop()
+pool.give_memory_back()
+pool.abfragen()
+assert not pool._memory_timer.isActive(), "gives memory back again and again without a new job"
 
 # --- Takt ------------------------------------------------------------------------------------
 faeden = set()

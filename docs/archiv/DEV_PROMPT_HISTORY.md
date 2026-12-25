@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-13 Vier Sekunden nach der letzten Rechnung geht der freie Speicher zurück ans System (0.463.21)
+
+- Was war: Nach einer Rechnung behielt jeder Prozess den Speicher, den er nicht mehr brauchte – zurückgegeben wurde erst ab 512 MB und im Fenster nur einmal in der Minute.
+- Geändert: Rechnet vier Sekunden lang nichts, gibt das Fenster zurück, was frei ist, und sagt es jedem Nebenrechner, der seither gerechnet hat; dasselbe nach dem Schließen von „4 Achsen“ und „Bearbeitung“. Steht noch ein Auftrag an, wartet es. Der Takt von einer Minute mit seiner Schwelle bleibt als Netz.
+- Im Fenster ohne Pythons Aufräumer, damit man nichts merkt: gemessen am STL-Teil mit 68.242 Flächen 1511 → 1371 MB in 2,3 ms. In den Nebenrechnern räumt er mit auf, dort wartet niemand.
+- Gemessen an diesem Teil, 75 s nach der letzten Rechnung: Fenster und zwei Nebenrechner zusammen 2503 und 2630 MB (zwei Läufe) statt 2766 MB.
+- Unter Windows und macOS gibt es den Aufruf nicht; dort ändert sich nichts.
+- Geprüft im Wochen-Build: test_nebenrechner (neu: 300 MB unter der Schwelle gehen zurück, nicht solange ein Auftrag wartet; am alten Stand rot), test_nebenrechner_takt, szenario_vierachs_schlichten.
+- Nicht geprüft: stabile Version 1.1.3, Windows.
+
 ## P-2026-12-25-12 Kennung des Modells zählt die Flächen, ohne sie alle anzulegen (0.463.20)
 
 - Was war: Die Kennung, an der ein Rundgewinde sein Modell wiedererkennt, baute für eine einzige Zahl die Liste aller Flächen auf: an einem Körper aus einem STL mit 68.080 Flächen 0,7 s und 230 MB mehr Spitze.

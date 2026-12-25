@@ -128,6 +128,10 @@ ARBEIT_MESSEN_ALLE = 0.25  # s: so oft höchstens misst der Pool die Arbeiter
 # er um ZURUECKGEBEN_WACHSTUM gewachsen ist (speicher_zurueckgeben).
 ZURUECKGEBEN_AB = 512.0
 ZURUECKGEBEN_WACHSTUM = 1.25
+# ms: so long nothing is calculated, then the window and its workers give back what is free, without
+# those thresholds. Before, only every AUFRAEUMEN_MS and from ZURUECKGEBEN_AB on: after a finished
+# preview up to 0.5 GB per process stayed that no one used.
+MEMORY_BACK_MS = 4000
 
 
 class Fehler(Exception):
@@ -341,6 +345,7 @@ class _Arbeiter:
         self.lebt_geprueft = 0.0  # wann _lesen zuletzt nach dem Prozess sah (LEBT_ALLE)
         self.geleert = None  # `zuletzt`, als er im Leerlauf zuletzt geleert wurde (LEERLAUF_KNAPP)
         self.knapp_geprueft = 0.0  # wann der Pool für ihn zuletzt nach dem Speicher sah
+        self.trimmed = None  # `zuletzt` when he last gave free memory back (give_memory_back)
 
     @property
     def auftrag(self):
@@ -711,6 +716,8 @@ class Nebenrechner:
         self._verteilt = (None, 0.0)  # (_verteil_stand, Zeit) nach dem letzten Verteilen
         self._eigen_abgelehnt = False  # _naechster: abgewiesen wegen der Kopien dieses Arbeiters
         self.in_arbeit = 0  # so viele Aufträge liefen bisher in Arbeitern (für Prüfungen)
+        self._memory_timer = None
+        self._given_back_at = 0  # `in_arbeit` when free memory was last given back
         if self._freecadcmd is None and os.environ.get("CAMADDON_ARBEITER") != "1":
             # Bis 0.443 still – wer sich wunderte, warum nur ein Kern rechnet, erfuhr es nirgends.
             FreeCAD.Console.PrintWarning(
@@ -1736,6 +1743,45 @@ class Nebenrechner:
             self._aufraeumuhr.stop()
             self._aufraeumuhr = None
 
+        if not self.offen() and self.in_arbeit != self._given_back_at:
+            self.memory_back_soon()
+
+    def memory_back_soon(self):
+        """Give free memory back once nothing has been calculated for MEMORY_BACK_MS – called when
+        the last job is done, and by a window that has just closed. Every call starts anew."""
+        try:
+            from PySide import QtCore
+        except ImportError:
+            return
+        if QtCore.QCoreApplication.instance() is None:
+            return
+        if self._memory_timer is None:
+            from . import uhren
+
+            self._memory_timer = QtCore.QTimer()
+            self._memory_timer.setSingleShot(True)
+            self._memory_timer.setInterval(MEMORY_BACK_MS)
+            self._memory_timer.timeout.connect(
+                uhren.aus_der_schleife(self._memory_timer, self.give_memory_back)
+            )
+        self._memory_timer.start()
+
+    def give_memory_back(self):
+        """The window returns its free memory to the system (malloc_trim, a few ms; no garbage
+        collection here – that would be felt), and so does every idle worker that has calculated
+        since it last did."""
+        if self.offen():
+            return  # asks again when it is done (_uhren)
+        self._given_back_at = self.in_arbeit
+        speicher_zurueckgeben(immer=True)
+        for arbeiter in self._arbeiter:
+            if arbeiter.verbindung is None or arbeiter.stapel:
+                continue
+            if arbeiter.trimmed != arbeiter.zuletzt:
+                arbeiter.trimmed = arbeiter.zuletzt
+                with contextlib.suppress(OSError, EOFError):
+                    arbeiter.verbindung.send(("trim",))
+
     def _aufraeumen(self):
         """Im Takt AUFRAEUMEN_MS: Arbeiter im Leerlauf beenden (abfragen) – und läuft nichts, gibt
         das Fenster zurück, was frei ist (speicher_zurueckgeben)."""
@@ -2529,6 +2575,12 @@ def pool():
     if _pool is None:
         _pool = Nebenrechner()
     return _pool
+
+
+def memory_back_soon():
+    """An assistant has closed: what it held is free now (Nebenrechner.memory_back_soon)."""
+    if _pool is not None:
+        _pool.memory_back_soon()
 
 
 # --- Für die Prüfung -------------------------------------------------------------------------

@@ -188,6 +188,13 @@ def _verarbeiten(nachricht):
             _dokumente.schliessen()
         gc.collect()
         nr.speicher_zurueckgeben(immer=True)
+    elif art == "trim":  # nothing to calculate for a while (nebenrechner.MEMORY_BACK_MS)
+        import gc
+
+        from camaddon import nebenrechner as nr
+
+        gc.collect()
+        nr.speicher_zurueckgeben(immer=True)
     elif art == "laden":  # vorwaermen: die Module schon jetzt, nicht beim ersten Auftrag
         for modul in nachricht[1]:
             # Scheitert es, dann eben beim Auftrag, mit dessen Fehler.

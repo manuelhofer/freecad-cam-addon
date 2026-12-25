@@ -1378,6 +1378,9 @@ class VierachsPanel:
         """Bewegung anhalten, Auswahl-Hilfen abmelden."""
         VierachsPanel.offen = None
         self.geschlossen = True
+        from . import nebenrechner as nr
+
+        nr.memory_back_soon()
         self._rechnet.ende()
         from .gui_reichweite import job_merken
 
