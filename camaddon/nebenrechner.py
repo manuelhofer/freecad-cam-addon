@@ -54,13 +54,14 @@ import sys
 import tempfile
 import threading
 import time
+import weakref
 from collections import OrderedDict
 from dataclasses import dataclass
 from multiprocessing import connection, reduction
 
 import FreeCAD
 
-from . import ADDON_ORDNER, PARAMETER_PFAD
+from . import ADDON_ORDNER, PARAMETER_PFAD, work_folder
 
 EINSTELLUNG_ANZAHL = "Nebenrechner"  # so viele Arbeiter; 0 = so viele wie Kerne
 # Einmal zurück auf alle Kerne: Im alten Feld (bis 0.291.1) hieß 0 „alle“, ein Klick auf den Pfeil
@@ -698,6 +699,8 @@ class Nebenrechner:
         self._je_gemeldet = False
         self._in_abfrage = False
         self._kopien = {}  # Dokumentname -> [Pfade der Kopien]
+        self._copies = 0  # so many copies made
+        self._stale = []  # copies of closed documents that a job still needs (document_closed)
         self._uhr = None
         self._aufraeumuhr = None
         self._melder = {}  # Arbeiter -> QSocketNotifier (_melder_abgleichen)
@@ -843,6 +846,8 @@ class Nebenrechner:
         name = dokument.Name
         pfade = self._kopien.setdefault(name, [])
         aenderungen = _Aenderungen.beobachten()
+        if aenderungen is not None:
+            aenderungen.pools.add(self)
         if (
             wiederverwenden
             and pfade
@@ -851,9 +856,10 @@ class Nebenrechner:
             and os.path.isfile(pfade[-1])
         ):
             return Dokument(pfade[-1])
-        pfad = os.path.join(ordner, f"{name}-{len(pfade) + 1}.FCStd")
-        while pfad in pfade or os.path.exists(pfad):
-            pfad = os.path.join(ordner, f"{name}-{secrets.token_hex(3)}.FCStd")
+        # A number of its own for every copy: a path never means two different documents, even if
+        # one is closed and the next has the same name.
+        self._copies += 1
+        pfad = os.path.join(ordner, f"{name}-{self._copies}.FCStd")
         if aenderungen is not None:
             aenderungen.kopiert(dokument, pfad)
         with _schnell_speichern(), _klone_leicht(dokument):
@@ -864,6 +870,24 @@ class Nebenrechner:
                 os.remove(alt)
         del pfade[:-KOPIEN_JE_DOKUMENT]
         return Dokument(pfad)
+
+    def document_closed(self, name):
+        """The copies of a closed document go at once – one that a job still names, once it is
+        done (give_memory_back, _aufraeumen)."""
+        self._stale.extend(self._kopien.pop(name, ()))
+        self._delete_stale()
+
+    def _delete_stale(self):
+        if not self._stale:
+            return
+        needed = set()
+        for auftrag in [*self._warteschlange, *self._laufend.values()]:
+            needed |= auftrag.pfade
+        for pfad in self._stale:
+            if pfad not in needed:
+                with contextlib.suppress(OSError):  # Windows: a worker is just reading it
+                    os.remove(pfad)
+        self._stale = [pfad for pfad in self._stale if os.path.exists(pfad)]
 
     def abfragen(self):
         """Nimmt entgegen, was die Arbeiter melden, verteilt wartende Aufträge, ruft die
@@ -981,9 +1005,10 @@ class Nebenrechner:
             self._listener = None
         self._annehmer = None
         if self._ordner is not None:
-            shutil.rmtree(self._ordner, ignore_errors=True)
+            work_folder.release(self._ordner)
             self._ordner = None
         self._kopien.clear()
+        self._stale.clear()
         self._uhren()
 
     @property
@@ -1034,7 +1059,7 @@ class Nebenrechner:
         from . import kern
 
         kern._leitung_darf_enden()
-        self._ordner = tempfile.mkdtemp(prefix="camaddon-nebenrechner-")
+        self._ordner = work_folder.create()
         self._schluessel = secrets.token_bytes(32)
         self._listener = _listener_anlegen(self._schluessel)
         self._annehmer = threading.Thread(
@@ -1778,6 +1803,7 @@ class Nebenrechner:
         if self.offen():
             return  # asks again when it is done (_uhren)
         self._given_back_at = self.in_arbeit
+        self._delete_stale()
         speicher_zurueckgeben(immer=True)
         for arbeiter in self._arbeiter:
             if arbeiter.verbindung is None or arbeiter.stapel:
@@ -1791,6 +1817,7 @@ class Nebenrechner:
         """Im Takt AUFRAEUMEN_MS: Arbeiter im Leerlauf beenden (abfragen) – und läuft nichts, gibt
         das Fenster zurück, was frei ist (speicher_zurueckgeben)."""
         self.abfragen()
+        self._delete_stale()
         if not self.offen():
             speicher_zurueckgeben()
 
@@ -1886,6 +1913,7 @@ class _Aenderungen:
 
     def __init__(self):
         self._kopie = {}  # Dokumentname -> Pfad der Kopie, solange es sich nicht geändert hat
+        self.pools = weakref.WeakSet()  # the pools that made copies: they delete them again
 
     def unveraendert(self, dokument, pfad):
         return self._kopie.get(dokument.Name) == pfad
@@ -1913,7 +1941,12 @@ class _Aenderungen:
     def _dokument(self, dokument, *_):
         self._geaendert(dokument)
 
-    slotCreatedDocument = slotDeletedDocument = slotChangedDocument = _dokument  # noqa: N815
+    def slotDeletedDocument(self, dokument):  # noqa: N802 – the name FreeCAD calls
+        self._geaendert(dokument)
+        for pool in list(self.pools):
+            pool.document_closed(dokument.Name)
+
+    slotCreatedDocument = slotChangedDocument = _dokument  # noqa: N815
     slotUndoDocument = slotRedoDocument = slotRelabelDocument = _dokument  # noqa: N815
 
 

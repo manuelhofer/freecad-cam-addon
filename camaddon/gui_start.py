@@ -48,6 +48,7 @@ from . import (
     sprache,
     stl_anzeige,
     symbol,
+    work_folder,
 )
 from .sprache import tr
 
@@ -168,6 +169,7 @@ def starten():
     stl_anzeige.beobachten()  # ein Teil aus einem STL als Netz (W-017)
     gui_sprachwahl.beim_ersten_start_fragen()
     gui_aktualisierung.beim_start()
+    work_folder.sweep_in_background()  # document copies that a crashed FreeCAD left behind
     _werkzeugkiste_vorbereiten()
     from . import gui_kataloge
 

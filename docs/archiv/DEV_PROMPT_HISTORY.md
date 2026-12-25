@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-15 Dokumentkopien der Nebenrechner liegen auf der Platte und gehen mit ihrem Dokument (0.463.23)
+
+- Was war: Für die Nebenrechner speichert das Addon Kopien des Dokuments nach /tmp – unter Linux oft Arbeitsspeicher. Bis zu drei je Dokument blieben bis zum Ende von FreeCAD liegen, auch wenn das Dokument längst zu war (Teil aus einem STL mit 68.242 Flächen: 91 MB); nach einem Absturz blieben sie bis zum Neustart des Rechners.
+- Geändert: Der Ordner liegt jetzt in FreeCADs Cache-Ordner auf der Platte, ohne einen beschreibbaren wie bisher im temporären. Wird ein Dokument geschlossen, gehen seine Kopien sofort; eine, die noch ein Auftrag braucht, sobald er fertig ist. Jede Kopie hat ihre eigene Nummer, ein Pfad meint nie zwei Dokumente.
+- Was ein abgestürztes FreeCAD liegen ließ, räumt das nächste beim Start im Hintergrund weg – nur Ordner mit unserem Namen und nur, wenn ihr Prozess nachweislich tot ist: Er hält eine Sperre auf eine Datei darin, die das System beim Ende freigibt. Die Prozessnummer beweist das nicht (neu vergeben, in Flatpak eigene Zählung). Ordner ohne diese Datei, auch die alten in /tmp, bleiben unberührt.
+- Windows: Sperre über msvcrt, die Datei wird vor dem Löschen geschlossen; was gerade noch gelesen wird, geht beim nächsten Aufräumen.
+- Gemessen: Eine Kopie des STL-Teils (30 MB) dauert auf der Platte 0,31–0,39 s, in /tmp 0,38–0,48 s; nach dem Schließen liegen 0 statt 3 Kopien da.
+- Geprüft im Wochen-Build: test_work_folder (neu: laufender Prozess bleibt, abgeschossener wird weggeräumt, Fremdes bleibt), test_nebenrechner, test_nebenrechner_systeme, test_shape_caches, test_kollision_verteilt, szenario_closed_windows, szenario_reichweite, szenario_programm, szenario_programm_im_hintergrund, szenario_rechnen_pruefen.
+- Nicht geprüft: Windows (dort nur nachgelesen), macOS, Flatpak, stabile Version 1.1.3.
+
 ## P-2026-12-25-14 Stirbt ein Nebenrechner beim Schreiben, endet nicht mehr das ganze FreeCAD (0.463.22)
 
 - Was war: Endet ein Nebenrechner (vom System beendet, startet nicht), während das Fenster ihm noch schreibt, beendete das System FreeCAD wortlos mit. Ursache: FreeCAD startet sein Python so, dass SIGPIPE den Prozess beendet, statt als Fehler anzukommen. Beim Rechenkern war das schon behoben (kern._leitung_darf_enden), bei den Nebenrechnern nicht.
