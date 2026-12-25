@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-25-09 test_kern läuft auch mit abgeschaltetem Rechenkern (CAMADDON_KERN=aus) durch
+
+- Mit CAMADDON_KERN=aus endete test_kern auf Linux immer mit „der Kern fehlt“, obwohl alle Rückfälle in Python stimmten: Die
+  Prüfung unterschied nicht zwischen „abgeschaltet“ und „fehlt“. Das war schon vor dieser Spur so.
+- Jetzt meldet sie den fehlenden Kern nur noch, wenn ihn niemand abgeschaltet hat. Fehlt er wirklich, bleibt sie rot.
+- Geprüft im Wochen-Build: test_kern mit CAMADDON_KERN=aus (vorher rot, jetzt grün), dazu test_vierachs_schlichten; beide auch mit dem
+  beiliegenden älteren Kern grün.
+
 ## P-2026-12-25-08 Rechenkern: README und Plan nennen Voxelstange, Höhenlinien und Netzhöhen, Obergrenzen berichtigt
 
 - `kernel/README.md` beschrieb die drei Änderungen an Rechnung 7, 17 und 3 noch nicht (nur `docs/rechenkern_plan.md`, Abschnitt 7).

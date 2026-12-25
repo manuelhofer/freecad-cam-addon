@@ -55,9 +55,10 @@ FORMEN = {
 }
 
 if kern.pfad() is None:
-    # Auf einem System ohne mitgelieferten Kern: nur der Rückfall.
+    # Auf einem System ohne mitgelieferten Kern oder mit CAMADDON_KERN=aus: nur der Rückfall.
     pruefe(
-        sys.platform != "linux" or os.uname().machine != "x86_64", "Linux x86_64: der Kern fehlt"
+        KERN_VORHER == "aus" or sys.platform != "linux" or os.uname().machine != "x86_64",
+        "Linux x86_64: der Kern fehlt",
     )
     pruefe(
         kern.huellflaeche(netz, ff.scheibe(6.0), v, u0, SCHRITT, anzahl) is None,
