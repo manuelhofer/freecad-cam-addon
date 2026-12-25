@@ -33,6 +33,7 @@ import Path
 import Path.Op.Base as PathOp
 
 from . import aufloesung as au
+from . import formteile as ft
 from . import fraeserform as ff
 from . import freiwege as fw
 from . import namen, uhren
@@ -615,7 +616,95 @@ def _im_vorschub(bahn, schritt_a, schritt_bogen):
     return np.array(a), np.array(r), np.array(phi), np.array(q)
 
 
-def schrittweite_vorschlag(werkzeug, einsatz, kammhoehe=None, angestellt=False, eingegeben=False):
+# Steiler gegen die Stangenachse gilt eine Stelle als Schulter: Sie bestimmt die Schrittweite nicht.
+NEIGUNG_SCHULTER = 45.0
+# So viel der Fläche (von flach nach steil) muss unter der Neigung liegen, mit der gerechnet wird –
+# ein schmaler Rand, der in eine Schulter kippt, soll nicht alles bestimmen.
+NEIGUNG_ANTEIL = 0.98
+NEIGUNG_PROBEN = 8  # je Fläche und Richtung so viele Stichproben ihrer Normale
+
+
+def _normalen(form_teil, namen):
+    """(Orte, Normalen, Flächeninhalte) an Stichproben der Flächen `namen` (leer: alle) – an den
+    echten Flächen, nicht am Netz: Dessen Dreiecke liegen an einem Kegel bis zur Netztoleranz
+    schräg, an einem kurzen Kegel mehrere Grad."""
+    from . import stl_teil
+
+    daten = stl_teil.daten(form_teil)
+    if daten is not None:  # ein Körper aus einem STL: die Dreiecke sind die Flächen
+        dreiecke = np.asarray(daten.dreiecke)
+        if namen:
+            dreiecke = dreiecke[np.isin(np.asarray(daten.flaeche), vf.nummern(namen))]
+        ecken = np.asarray(daten.punkte, dtype=float)[dreiecke]
+        normalen = np.cross(ecken[:, 1] - ecken[:, 0], ecken[:, 2] - ecken[:, 0])
+        inhalt = np.linalg.norm(normalen, axis=1)
+        return ecken.mean(axis=1), normalen / np.maximum(inhalt, 1e-12)[:, None], inhalt
+    orte, normalen, inhalt = [], [], []
+    for _nummer, flaeche in ft.flaechen(
+        form_teil, vf.nummern(namen) or range(ft.anzahl(form_teil))
+    ):
+        u0, u1, v0, v1 = flaeche.ParameterRange
+        teile = (np.arange(NEIGUNG_PROBEN) + 0.5) / NEIGUNG_PROBEN
+        stellen = [(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b) for a in teile for b in teile]
+        drauf = [s for s in stellen if flaeche.isPartOfDomain(*s)]
+        for u, v in drauf:
+            orte.append(tuple(flaeche.valueAt(u, v)))
+            normalen.append(tuple(flaeche.normalAt(u, v)))
+            inhalt.append(flaeche.Area / len(drauf))
+    return np.reshape(orte, (-1, 3)), np.reshape(normalen, (-1, 3)), np.array(inhalt, dtype=float)
+
+
+def laengsneigung(form_teil, laengs, namen=()):
+    """Grad, um die die Flächen `namen` („Face3“ …; leer: alle) längs der Stangenachse `laengs`
+    steigen oder fallen – die, unter der NEIGUNG_ANTEIL der Fläche liegen; ohne Schultern
+    (NEIGUNG_SCHULTER) und ohne die Wände von Löchern (ihre Normale zeigt nicht nach außen)."""
+    orte, normale, flaeche = _normalen(form_teil, namen)
+    if not len(orte):
+        return 0.0
+    achse = np.asarray(laengs, dtype=float)
+    achse = achse / np.linalg.norm(achse)
+    hinaus = orte - np.outer(orte @ achse, achse)
+    hinaus /= np.maximum(np.linalg.norm(hinaus, axis=1), 1e-9)[:, None]
+    neigung = np.degrees(np.arcsin(np.clip(np.abs(normale @ achse), 0.0, 1.0)))
+    zaehlt = (
+        (flaeche > 1e-12)
+        & (neigung <= NEIGUNG_SCHULTER)
+        & (np.einsum("ij,ij->i", normale, hinaus) >= 0.3)
+    )
+    if not zaehlt.any():
+        return 0.0
+    reihe = np.argsort(neigung[zaehlt])
+    anteil = np.cumsum(flaeche[zaehlt][reihe]) / flaeche[zaehlt].sum()
+    stelle = min(int(np.searchsorted(anteil, NEIGUNG_ANTEIL)), len(reihe) - 1)
+    grad = float(neigung[zaehlt][reihe][stelle])
+    return grad if grad > 0.05 else 0.0
+
+
+def kammhoehe_geneigt(form, schrittweite, neigung):
+    """So hoch bleibt zwischen zwei Bahnen im Abstand `schrittweite` stehen (mm, senkrecht zur
+    Fläche), wenn die Fläche längs der Stangenachse um `neigung` Grad steigt. Bei 0 die Höhe der
+    Stirn (Form.kammhoehe) – mit einer ebenen Stirn 0. Geneigt trägt nur ihr Rand: Beim Torusfräser
+    Ø 12, Eckradius 1, stehen bei 10,4 mm Schrittweite und 2° schon 0,34 mm."""
+    if neigung <= 0 or schrittweite >= 2.0 * form.radius:
+        return form.kammhoehe(schrittweite)
+    steigung = math.tan(math.radians(neigung))
+    x = np.linspace(-form.radius, form.radius, 4001)
+    tief = float(np.min(form.hoehe(np.abs(x)) - steigung * x))  # hier berührt er die Fläche
+    x = np.linspace(-form.radius, form.radius + schrittweite, 8001)
+    # inf, wo der Fräser nicht ist: Dort begrenzt nur der andere.
+    rest = np.minimum(
+        form.hoehe(np.abs(x)) - steigung * x,
+        form.hoehe(np.abs(x - schrittweite)) - steigung * (x - schrittweite),
+    )
+    # Zwischen den beiden Berührstellen – daneben schneiden die Bahnen davor und danach.
+    beruehrt = x[int(np.argmin(form.hoehe(np.abs(x)) - steigung * x))]
+    zwischen = (x >= beruehrt - 1e-9) & (x <= beruehrt + schrittweite + 1e-9)
+    return float(np.max(rest[zwischen]) - tief) * math.cos(math.radians(neigung))
+
+
+def schrittweite_vorschlag(
+    werkzeug, einsatz, kammhoehe=None, angestellt=False, eingegeben=False, neigung=0.0
+):
     """Die Schrittweite, wenn nichts anderes gesagt ist. Mit `kammhoehe` (mm) und einer runden
     Stirn (Kugel, Torus): so weit, dass zwischen zwei Bahnen höchstens diese Kammhöhe stehen
     bleibt (Manuel, 2026-10-11, Frage 6: „kammhöhe sollte … unseren vorschlag beeinflussen“,
@@ -625,11 +714,12 @@ def schrittweite_vorschlag(werkzeug, einsatz, kammhoehe=None, angestellt=False, 
     „selbst wenn ich die kammhöhe eingebe .. ändert sich die schrittweite und kammhöhe nicht ?? das
     is so nicht richtig“ – über ae max sagt es das Fenster gelb). Sonst ae des Einsatzes aus der
     Werkzeugtabelle (Manuel, 2026-09-30), sonst D/50 wie die Vorlage „Schlichten“ – höchstens der
-    Durchmesser."""
+    Durchmesser. `neigung` (Grad, laengsneigung): So stark steigen die Flächen längs der Stange –
+    zählt beim Torusfräser, dessen ebene Stirn dort nicht mehr aufliegt."""
     durchmesser = werkzeug.durchmesser
     form = ff.von_werkzeug(werkzeug) if kammhoehe else None
     if form is not None and not form.eben and kammhoehe > 0:
-        schritt = schrittweite_fuer_kammhoehe(form, kammhoehe)
+        schritt = schrittweite_fuer_kammhoehe(form, kammhoehe, neigung)
         if einsatz is not None and einsatz.ae_max > 0 and not (angestellt or eingegeben):
             schritt = min(schritt, einsatz.ae_max)
         return round(min(schritt, durchmesser), 3)
@@ -638,15 +728,15 @@ def schrittweite_vorschlag(werkzeug, einsatz, kammhoehe=None, angestellt=False, 
     return SCHRITTWEITE_ANTEIL * durchmesser
 
 
-def schrittweite_fuer_kammhoehe(form, kammhoehe):
+def schrittweite_fuer_kammhoehe(form, kammhoehe, neigung=0.0):
     """Die größte Schrittweite (mm), bei der zwischen zwei Bahnen höchstens `kammhoehe` stehen
-    bleibt (fraeserform.Form.kammhoehe, halbiert) – höchstens der Durchmesser."""
+    bleibt (kammhoehe_geneigt, halbiert) – höchstens der Durchmesser."""
     unten, oben = 0.0, 2.0 * form.radius
-    if form.kammhoehe(oben) <= kammhoehe:
+    if kammhoehe_geneigt(form, oben, neigung) <= kammhoehe:
         return oben
-    for _ in range(50):
+    for _ in range(50 if neigung <= 0 else 20):
         mitte = (unten + oben) / 2
-        if form.kammhoehe(mitte) <= kammhoehe:
+        if kammhoehe_geneigt(form, mitte, neigung) <= kammhoehe:
             unten = mitte
         else:
             oben = mitte

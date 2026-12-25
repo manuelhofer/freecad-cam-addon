@@ -828,6 +828,7 @@ class VierachsPanel:
         self._schlichten_vorschlag = False  # … und so war der Vorschlag (ein Fräser mit Einsatz)
         self._schlichten_von_hand = False  # der Haken „Rundum schlichten“ wurde von Hand gesetzt
         self._schlichten_selbst = False  # der Assistent setzt ihn gerade selbst
+        self._neigung_gemerkt = None  # (Schlüssel, Grad) – _schlichtneigung
         self._schruppen_von_hand = False  # der Haken „Rundum schruppen“ wurde von Hand gesetzt
         self._schruppen_selbst = False  # der Assistent setzt ihn gerade selbst
         # Die Schruppbahn nimmt nur eine Scheibe vor einer Stirnfläche weg (Bahn.vor_stirn):
@@ -3392,11 +3393,29 @@ class VierachsPanel:
             )
         self._kammhoehe_zeigen()
 
+    def _schlichtneigung(self, form):
+        """Grad, um die die zu schlichtenden Flächen längs der Stange steigen (vierachs_schlichten.
+        laengsneigung) – nur für einen Fräser mit ebener Stirn: Er liegt geneigt nur noch mit dem
+        Rand auf, die Kugel überall gleich. Gemerkt je Teil, Achse und Flächen."""
+        if self.job is None or not any(s.art == ff.EBEN for s in form.stuecke):
+            return 0.0
+        try:
+            teil = vr.modell(self.job).Shape
+            laengs = tuple(float(w) for w in self.achse().laengs)
+            flaechen = tuple(self._schlicht_flaechen())
+            schluessel = (vh.form_kennung(teil), laengs, flaechen)
+            if self._neigung_gemerkt is None or self._neigung_gemerkt[0] != schluessel:
+                self._neigung_gemerkt = (schluessel, vs.laengsneigung(teil, laengs, flaechen))
+            return self._neigung_gemerkt[1]
+        except (AttributeError, ValueError, RuntimeError):
+            return 0.0  # noch kein Teil, keine Achse
+
     def _kammhoehe_zeigen(self):
         """„→ Kammhöhe …“ unter der Schrittweite – aus der eingetragenen oder vorgeschlagenen, so
         genau, dass man sie sieht (0,15 mm mit der Kugel Ø 12: 0,0005 statt „0,000“; Manuel,
         2026-10-18: „auch wenn ich die schrittweite eingebe .. ändert sich an der kammhöhe nix“).
-        Mit flacher Stirn gilt sie auf ebenen Stellen; liegt die Schrittweite über „ae max“ des
+        Steigen die Flächen längs der Stange, gilt sie dort (_schlichtneigung). Mit flacher Stirn
+        gilt sie sonst auf ebenen Stellen; liegt die Schrittweite über „ae max“ des
         Einsatzes und die Kugel fährt nicht angestellt, ein Satz in Gelb."""
         werkzeug = self.schlichtfraeser() if self.felder_schlichten else None
         schrittweite = self._wert("schrittweite") if werkzeug is not None else 0.0
@@ -3405,10 +3424,13 @@ class VierachsPanel:
             self.kammhoehe_ae.hide()
             return
         form = ff.von_werkzeug(werkzeug)
-        hoehe = form.kammhoehe(schrittweite)
+        neigung = self._schlichtneigung(form)
+        hoehe = vs.kammhoehe_geneigt(form, schrittweite, neigung)
         stellen = 3 if hoehe >= 0.01 or hoehe < 1e-5 else 4
         text = tr("va.kammhoehe", hoehe=groesse_fest(hoehe, einheiten.LAENGE, stellen))
-        if form.eben:
+        if neigung > 0:
+            text += " " + tr("va.kammhoehe.neigung", grad=dezimal(f"{neigung:.1f}"))
+        elif any(s.art == ff.EBEN for s in form.stuecke):
             text += " " + tr("va.kammhoehe.eben")
         self.kammhoehe.setText(text)
         self.kammhoehe.show()
@@ -4955,6 +4977,7 @@ class VierachsPanel:
                 self._wert("kammhoehe_ziel"),
                 angestellt=self.querachse() and self.anstellen(),
                 eingegeben=bool(self._feld("kammhoehe_ziel").text().strip()),
+                neigung=self._schlichtneigung(ff.von_werkzeug(werkzeug)),
             )
         if feld == "zustellung_plan":
             einsatz = self.planeinsatz()
@@ -5112,7 +5135,7 @@ class VierachsPanel:
         if form.eben:
             return vs.schrittweite_vorschlag(werkzeug, einsatz)
         kamm = max(self._vorschlicht_aufmass() * VORSCHLICHTEN_KAMM_ANTEIL, 0.01)
-        schritt = vs.schrittweite_fuer_kammhoehe(form, kamm)
+        schritt = vs.schrittweite_fuer_kammhoehe(form, kamm, self._schlichtneigung(form))
         if einsatz is not None and einsatz.art == wz.SCHRUPPEN and einsatz.ae > 0:
             schritt = min(schritt, einsatz.ae)
         return round(min(schritt, werkzeug.durchmesser), 3)

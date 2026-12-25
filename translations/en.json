@@ -2030,6 +2030,7 @@
     "va.muster.vorschlag.linien": "Suggestion: lines along the axis – the selected faces do not go all round.",
     "va.kammhoehe": "→ scallop height {hoehe} {e_laenge}",
     "va.kammhoehe.eben": "(on flat areas – on slopes and flanks more is left)",
+    "va.kammhoehe.neigung": "(on the slopes, up to {grad}° along the bar)",
     "va.kammhoehe.ueber_ae": "Step-over {schrittweite} – more than “ae max” {ae} of the use in the tool table. The scallop height applies as entered; if the cutting data are not meant for it, enter the step-over.",
     "va.vorschau.rechnet": "… computing",
     "va.schlichten.ergebnis": "→ {umdrehungen} revolutions, about {zeit}",

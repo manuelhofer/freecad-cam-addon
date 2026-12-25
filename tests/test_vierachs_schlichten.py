@@ -868,6 +868,33 @@ pruefe(
     "ohne Kammhöhe nicht wie bisher",
 )
 
+# Der Torusfräser liegt nur auf einer Fläche genau längs der Stange mit der ebenen Stirn auf: An
+# einem Kegel mit 2° blieben bei seinem Vorschlag 10,4 mm/U 0,34 mm stehen, angezeigt waren 0,02
+# (2026-12-25). Die Schrittweite folgt jetzt der Neigung der Flächen – ohne Schultern und Löcher.
+V_ = FreeCAD.Vector
+kegel = Part.makeCone(20.0, 20.0 + 60.0 * math.tan(math.radians(2.0)), 60.0, V_(), V_(1, 0, 0))
+welle_ = Part.makeCylinder(20.0, 60.0, V_(), V_(1, 0, 0)).cut(
+    Part.makeCylinder(4.0, 80.0, V_(30, 0, -40), V_(0, 0, 1))
+)
+grad_kegel = vs_.laengsneigung(kegel, (1.0, 0.0, 0.0))
+grad_welle = vs_.laengsneigung(welle_, (1.0, 0.0, 0.0))
+kurz = Part.makeCone(20.0, 20.0 + 5.0 * math.tan(math.radians(2.0)), 5.0, V_(), V_(1, 0, 0))
+grad_kurz = vs_.laengsneigung(kurz, (1.0, 0.0, 0.0))
+pruefe(abs(grad_kurz - 2.0) < 0.05, f"kurzer Kegel 2°: {grad_kurz}")
+pruefe(abs(grad_kegel - 2.0) < 0.05, f"Kegel 2°: {grad_kegel}")
+pruefe(grad_welle == 0.0, f"Welle mit Querbohrung: {grad_welle}")
+torus12 = ff.torus(6.0, 1.0)
+s_gerade = vs_.schrittweite_fuer_kammhoehe(torus12, 0.02)
+s_kegel = vs_.schrittweite_fuer_kammhoehe(torus12, 0.02, grad_kegel)
+k_alt = vs_.kammhoehe_geneigt(torus12, s_gerade, grad_kegel)
+print(ascii(f"Torus 12 r 1: {s_gerade:.2f} mm/U, am Kegel {s_kegel:.2f}; dort bisher {k_alt:.2f}"))
+pruefe(10.3 < s_gerade < 10.5 and 0.7 < s_kegel < 0.9, f"Torus: {s_gerade}, {s_kegel}")
+pruefe(0.3 < k_alt < 0.38, f"Torus am Kegel mit der alten Schrittweite: {k_alt}")
+pruefe(
+    abs(vs_.kammhoehe_geneigt(ff.kugel(3.0), 0.69, 2.0) - ff.kugel(3.0).kammhoehe(0.69)) < 1e-3,
+    "Kugel: die Neigung ändert die Kammhöhe",
+)
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # FreeCADCmd 1.1.3 schreibt Fortschritt ohne Zeilenende davor

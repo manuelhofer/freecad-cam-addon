@@ -2030,6 +2030,7 @@
     "va.muster.vorschlag.linien": "Vorschlag: Linien längs – die gewählten Flächen gehen nicht rundum.",
     "va.kammhoehe": "→ Kammhöhe {hoehe} {e_laenge}",
     "va.kammhoehe.eben": "(auf ebenen Stellen – an Schrägen und Flanken bleibt mehr stehen)",
+    "va.kammhoehe.neigung": "(an den Schrägen, bis {grad}° längs)",
     "va.kammhoehe.ueber_ae": "Schrittweite {schrittweite} – mehr als „ae max“ {ae} des Einsatzes in der Werkzeugtabelle. Die Kammhöhe gilt, wie eingetragen; sind die Schnittwerte dafür nicht gedacht, die Schrittweite eintragen.",
     "va.vorschau.rechnet": "… rechnet",
     "va.schlichten.ergebnis": "→ {umdrehungen} Umdrehungen, etwa {zeit}",

@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-01 Rundum schlichten mit Torusfräser: Schrittweite folgt der Neigung der Flächen (0.464.1)
+
+- Falsch war: Für den Torusfräser Ø 12, Eckradius 1 schlug das Fenster überall 10,4 mm/U vor und
+  zeigte 0,02 mm Kammhöhe. Das gilt nur, wo die Fläche genau längs der Stange liegt. An einem Kegel
+  mit 2° bleiben damit rund 0,34 mm stehen.
+- Ursache: Gerechnet wurde mit der ebenen Stirn; geneigt trägt nur ihr Rand.
+- Geändert: Vorschlag und angezeigte Kammhöhe rechnen mit der Neigung der gewählten Flächen längs der
+  Stange (98 % der Fläche liegen darunter; Schultern über 45° und Lochwände zählen nicht), gemessen an
+  den echten Flächen, bei STL-Teilen an den Dreiecken. Am Kegel mit 2° sind es 0,79 mm/U. An Wellen
+  ohne Schräge und mit der Kugel bleibt alles, wie es war. Unter der Schrittweite steht, für welche
+  Neigung die Kammhöhe gilt. Hilfe in beiden Sprachen ergänzt.
+- Geprüft im Wochen-Build: test_vierachs_schlichten, test_vierachs_schlichten_op, test_sprache,
+  szenario_vierachs_schlichten (Bilder angesehen, dort mit Kugelfräser).
+- Nicht geprüft: der neue Satz mit Torusfräser im Fenster, ein STL-Teil, an der Maschine.
+
 ## P-2026-12-25-16 Rechenkern: Programme mit Rechnung 36 bis 38 liegen bei (0.464.0)
 
 - Programme aus dem GitHub-Lauf 51858141571 (Commit aae63e12, Linux und Windows) über `scripts/kern_ausliefern.sh` eingelegt; beide melden die Rechnungen 1–38 (Windows unter Wine).
