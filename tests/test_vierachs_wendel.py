@@ -51,6 +51,22 @@ if w is not None:
 w2 = vw.aus_huelle(huelle(-40.0, gaenge=2))
 pruefe(w2 is not None and abs(w2.steigung + 40.0) < 0.2 and w2.gaenge == 2, f"zweigängig: {w2}")
 pruefe(vw.aus_huelle(huelle(0.0, ring=True)) is None, "Ringnut als Wendel erkannt")
+# The groove ends before the part does (a collar at one end or both): the same pitch and position.
+# Counting the pieces cut short at the end it was 46.8 mm instead of 60.
+for width in (12.0, 25.0):
+    for back, front in ((0.0, 0.0), (8.0, 0.0), (20.0, 0.0), (4.0, 4.0), (15.0, 15.0)):
+        a, phi = np.arange(-65.0 - back, front, 0.25), vh.raster_phi(vw.SCHRITT_PHI)
+        A, PHI = np.meshgrid(a, phi, indexing="ij")
+        off = (A - 60.0 * PHI / (2 * math.pi) + 30.0 - 7.0) % 60.0 - 30.0
+        groove = (np.abs(off) < width / 2) & (A > -65.0) & (A < 0.0)
+        found = vw.aus_huelle(vh.Huelle(a, phi, np.where(groove, 32.0, 40.0)))
+        name = f"Nut {width:g} breit, Bund {back:g}/{front:g}"
+        print(ascii(f"{name}: {found}"))
+        good = found is not None and abs(found.steigung - 60.0) < 0.1 and found.gaenge == 1
+        pruefe(good, f"{name}: {found}")
+        if good:
+            pruefe(abs(found.a0 - 7.0) < 0.3, f"{name}: Mitte {found.a0:.2f} statt 7")
+            pruefe(abs(found.breite - width) < 0.6, f"{name}: Breite {found.breite:.2f}")
 glatt = huelle(60.0)
 glatt.r[:] = 30.0
 pruefe(vw.aus_huelle(glatt) is None, "glatte Welle als Wendel erkannt")

@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-09 Wendelnut mit Bund: Steigung richtig erkennen (0.464.7)
+
+- Was war falsch: Endet eine Wendelnut vor dem Teil (Bund an einem Ende oder an beiden), erkannte das Addon eine zu
+  kleine Steigung: 46,76 und 45,35 statt 60,0 mm, am Bildschirm wie in der Bahn. Die Bahnen liefen schräg zur Nut,
+  beim Schruppen blieb die halbe Nut stehen (50,6 und 55,3 % der Nutfläche mit mehr als 2 mm). Auch ohne Bund war die
+  Steigung an einer langen, rechnerisch genauen Nut um 1,1 bis 5,2 mm daneben.
+- Ursache: Am Ende der Nut werden ihre Stücke je Winkel schmaler, und die Mitte eines schmaleren Stücks wandert nur
+  halb so schnell. Diese Stücke zählten mit. Jetzt zählen für Steigung, Gangzahl, Lage, Breite und Tiefe nur Stücke mit
+  voller Breite (größte häufige Breite, höchstens 2 % bzw. einen Rasterschritt von 0,25 mm schmaler). Der Median taugte
+  dafür nicht: Mit Bund an beiden Enden sind zu viele Stücke angeschnitten.
+- Gemessen: künstliche Nut, 12 und 25 mm breit, Steigung 60, ohne und mit Bund: 51,22–58,87 -> 59,98–60,01 mm. Am
+  Werkstattteil ohne Bund unverändert 60,01, mit Bund 46,76 -> 59,98 und 45,35 -> 59,95. Schlichten der Nut mit Bund:
+  Rest auf 90 % der Nutfläche 0,504 -> 0,023 und 1,098 -> 0,025 mm, 23,5 -> 15,4 und 22,4 -> 16,1 min; Schruppen
+  ungedeckt 50,6 -> 21,1 % und 55,3 -> 28,2 % (ohne Bund sind es 15,5 %). Über alle Mantelflächen steigt der Median
+  an einem Teil von 0,097 auf 0,256 mm: Die schräg laufenden Bahnen hatten außen neben der Nut mehr mitgenommen.
+- Geprüft im Wochen-Build: test_vierachs_wendel (zehn Fälle neu, am alten Stand alle rot), test_vierachs_umfang,
+  test_vierachs_operation, test_vierachs_schlichten, test_rundgewinde.
+- Nicht geprüft: mehrgängige Nut mit Bund am Körper.
+
 ## P-2026-12-26-08 Doku: offene Frage zur Rundung am Rundgewinde
 
 - `docs/OFFENE_FRAGEN.md`: Soll die Kugel mittig fahren, je Tiefe eine Bahn? Mit Bild und Zahlen.

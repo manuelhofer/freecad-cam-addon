@@ -29,6 +29,9 @@ STIMMIG_MINDESTENS = 0.8  # so viele Schritte von Winkel zu Winkel mit derselben
 STIMMIG_TOLERANZ = 0.6  # mm – so weit darf ein Schritt von der Steigung abweichen
 GAENGE_HOECHSTENS = 4
 GAENGE_EINIG = 0.9  # so dicht müssen die Gänge beieinander liegen (Länge des Mittelwerts)
+# A piece of groove counts as whole if it is at most this share (at least one grid step) narrower
+# than the usual width (_usual_width).
+WHOLE_NARROWER = 0.02
 PROFIL_SCHRITT = 0.05  # mm – so fein wird das Profil quer über die Nut abgetastet
 
 
@@ -84,9 +87,8 @@ def aus_huelle(huelle):
         aussen = np.nanmax(np.where(zeilen[:, None], r, -np.inf), axis=1)
         nut = (r < aussen[:, None] - TIEFE_MINDESTENS) & np.isfinite(r)
     schritt_a = float(a[1] - a[0])
-    # Je Winkel die Stücke Nut längs: Mitte, Breite, Tiefe; „innen“: berührt kein Ende.
-    spalten = []
-    breiten, tiefen = [], []
+    # Je Winkel die Stücke Nut längs: Mitte, Breite, Tiefe, „innen“ (berührt kein Ende).
+    roh = []
     for j in range(n_phi):
         stuecke = []
         spalte = nut[:, j]
@@ -100,16 +102,20 @@ def aus_huelle(huelle):
                 enden.append(n_a - 1)
             for i0, i1 in zip(anfaenge, enden, strict=True):
                 innen = i0 > 0 and i1 < n_a - 1
-                mitte = 0.5 * (a[i0] + a[i1])
-                stuecke.append((mitte, innen))
-                if innen:
-                    breiten.append(a[i1] - a[i0] + schritt_a)
-                    tiefen.append(float(np.max(aussen[i0 : i1 + 1] - r[i0 : i1 + 1, j])))
-        spalten.append(stuecke)
-    mit_nut = sum(1 for s in spalten if s)
-    if mit_nut < SPALTEN_MINDESTENS * n_phi or not breiten:
+                tiefe = float(np.max(aussen[i0 : i1 + 1] - r[i0 : i1 + 1, j]))
+                stuecke.append((0.5 * (a[i0] + a[i1]), i1 - i0 + 1, tiefe, innen))
+        roh.append(stuecke)
+    mit_nut = sum(1 for s in roh if s)
+    schmal = [n for stuecke in roh for _m, n, _t, innen in stuecke if innen]
+    if mit_nut < SPALTEN_MINDESTENS * n_phi or not schmal:
         return None
-    breite = float(np.median(breiten))
+    # Only whole pieces count. Where the groove ends before the part does (a collar), the pieces
+    # get narrower and their middle moves only half as fast: 46.8 instead of 60 mm pitch.
+    voll = _usual_width(schmal)
+    voll -= max(1, WHOLE_NARROWER * voll)
+    spalten = [[(m, innen and n >= voll) for m, n, _t, innen in stuecke] for stuecke in roh]
+    ganze = [(n, t) for stuecke in roh for _m, n, t, innen in stuecke if innen and n >= voll]
+    breite = float(np.median([n for n, _t in ganze])) * schritt_a
     # Von Winkel zu Winkel: die nächste Mitte im Nachbarn – die Schritte müssen gleich sein.
     schritte = []
     for j in range(n_phi - 1):
@@ -155,9 +161,17 @@ def aus_huelle(huelle):
         a0=a0,
         gaenge=gaenge,
         breite=breite,
-        tiefe=float(np.median(tiefen)),
+        tiefe=float(np.median([t for _n, t in ganze])),
         r_aussen=float(np.nanmedian(aussen[zeilen])),
     )
+
+
+def _usual_width(widths):
+    """The largest frequent width (in grid steps) among the pieces of groove `widths` – not the
+    median: With both ends of the groove closed, too many pieces are cut short."""
+    anzahl = np.bincount(np.asarray(widths, dtype=np.int64))
+    nahe = np.convolve(anzahl, [1, 1, 1], mode="same")  # one step more or less is the grid
+    return int(np.flatnonzero((nahe >= 0.5 * nahe.max()) & (anzahl > 0)).max())
 
 
 def _steigung(spalten, schritt, winkel_schritt):
