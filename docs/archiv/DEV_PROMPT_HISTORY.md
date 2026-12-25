@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-10 Kurze Wendelnut mit Bund wird wieder erkannt (0.464.8)
+
+- Gehört zu 110765fc (Steigung bei Wendelnut mit Bund). Was war falsch: Seit dort nur noch Nutstücke in voller Breite
+  zählen, galt eine kurze Nut mit Bund nicht mehr als Wendelnut (Steigung 60: 12 mm breit bis 40 mm Länge, 25 mm breit
+  bis 50 mm). „Der Wendelnut nach“ wurde nicht mehr vorgeschlagen, eine vorhandene Operation damit endete beim
+  Neuberechnen mit einem Fehler. Davor wurde die Nut erkannt, aber mit falscher Steigung (36 bis 54 statt 60 mm).
+- Ursache: Die Grenze „über den halben Umfang“ stammt aus der Zeit, als auch die angeschnittenen Stücke zählten.
+- Jetzt: Die Nut muss weiter am halben Umfang vorkommen, die Stücke in voller Breite nur über ein Viertel. Das reicht für
+  die Steigung: 59,6 bis 60,0 mm in jeder Winkellage. Ein Zehntel wäre zu wenig (59,0 bis 59,4 mm).
+- Gegenprobe: 78 gerechnete Formen ohne Wendelnut (schräge Ebenen, schräge Sägeschnitte, versetzte Taschen, Bohrungen,
+  Exzenter, Sechskant) gelten weiter nicht als Wendel.
+- Gemessen am Körper (Wendel-Testteil Ø 80, bis auf 45 mm Nut zugesetzt) gegen den Stand vor der ganzen Spur (9a3a7ba7):
+  Einschnitt beim Schruppen 6,0 -> 0 mm, beim Schlichten 3,0 -> 0 mm; Rest auf 90 % der Nutfläche 0,84 -> 0,07 mm;
+  Schlichten 33821 -> 12216 Sätze, 24 -> 15 min.
+- Geprüft im Wochen-Build: test_vierachs_wendel (neue Fälle, am Stand davor vier Fehler), _umfang, _kurvennut, _schlichten,
+  _schlichten_op, test_rundgewinde, test_goldene_bahnen, test_pruefstand. Der rote Lauf und die Gegenprobe liefen ohne
+  FreeCAD, nur mit der Rechnung.
+- Nicht geprüft: an der Maschine, kein Szenario im Fenster. Grenze: Ist die Nut kürzer als ihre Breite plus ein Viertel
+  der Steigung, wird sie weiterhin nicht als Wendelnut erkannt.
+
 ## P-2026-12-26-09 Wendelnut mit Bund: Steigung richtig erkennen (0.464.7)
 
 - Was war falsch: Endet eine Wendelnut vor dem Teil (Bund an einem Ende oder an beiden), erkannte das Addon eine zu

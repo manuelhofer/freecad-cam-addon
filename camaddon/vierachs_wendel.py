@@ -32,6 +32,9 @@ GAENGE_EINIG = 0.9  # so dicht müssen die Gänge beieinander liegen (Länge des
 # A piece of groove counts as whole if it is at most this share (at least one grid step) narrower
 # than the usual width (_usual_width).
 WHOLE_NARROWER = 0.02
+# Whole pieces must follow each other over this share of the circumference: enough for the pitch.
+# A groove with a collar at both ends has fewer of them than SPALTEN_MINDESTENS asks for.
+WHOLE_MINIMUM = 0.25
 PROFIL_SCHRITT = 0.05  # mm – so fein wird das Profil quer über die Nut abgetastet
 
 
@@ -127,7 +130,7 @@ def aus_huelle(huelle):
             k = int(np.argmin(np.abs(weiter - m)))
             if abs(weiter[k] - m) < breite:
                 schritte.append(float(weiter[k] - m))
-    if len(schritte) < SPALTEN_MINDESTENS * n_phi:
+    if len(schritte) < WHOLE_MINIMUM * n_phi:
         return None
     schritte = np.array(schritte)
     mittel = float(np.median(schritte))
