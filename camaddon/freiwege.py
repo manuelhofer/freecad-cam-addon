@@ -50,6 +50,7 @@ RAND = 1.0  # mm über den Radius hinaus muss es frei sein
 SEHNE = 1.0  # mm – so fein wird nachgesehen
 GLEICH = 0.05  # mm
 _HOEHE_GLEICH = 1e-6  # mm – so gleich müssen Höhen für _ohne_ausflug sein
+FERTIG_GLEICH = 0.005  # mm – a new way may lie at most this much below the finished part (_frei)
 ABTRAG_SCHMALER = 0.005  # mm – um so viel kleiner trägt der Fräser hier ab (_schmaler)
 LINK_LUFT = (
     2.0  # mm – so hoch über dem höchsten Material fährt ein Weg, der nicht unten bleibt (wie der
@@ -80,7 +81,11 @@ def _frei(q, a, b, weite, fertig_zaehlt=False, enden_gelten=False):
     hoch = h > z + GLEICH
     fertig = None
     soll = getattr(q, "soll", None)
-    if soll is not None and not fertig_zaehlt:
+    if soll is not None and fertig_zaehlt:
+        # A new way may not cut into the finished part, not even by GLEICH (that is for the raster of
+        # the stock): across the head of the ghost it lay 0.045 mm too deep (2026-12-26).
+        hoch = hoch | (soll[i0:i1, j0:j1] > z + FERTIG_GLEICH)
+    elif soll is not None:
         # Nur, was über dem Fertigteil steht: Eine fertige Wand daneben ist kein Material, vor dem
         # der Fräser langsam fahren muss (Manuel, 2026-11-06, am Testteil: „noch relativ viel in
         # der Luft“ – am Rand geräumter Böden fuhr er die Wand entlang im Arbeitsvorschub).
@@ -874,7 +879,9 @@ def _abheben(punkte, i, hoeher=False):
     b, p = punkte[j], punkte[j + 1]
     if p.bogen is not None or math.hypot(p.x - b.x, p.y - b.y) > GLEICH:
         return None
-    if (p.z > a.z + GLEICH) != hoeher:  # `hoeher`: nur, wenn es danach höher weitergeht
+    # `hoeher`: nur, wenn es danach höher weitergeht – by however little: at the height of `a` the way
+    # would end below p, and p may lie on the finished part.
+    if (p.z > a.z + _HOEHE_GLEICH) != hoeher:
         return None
     if any(punkte[k].z < a.z - GLEICH for k in range(i + 1, j)):
         return None

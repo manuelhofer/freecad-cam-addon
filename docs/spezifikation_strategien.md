@@ -466,7 +466,10 @@ eben). Kein OCL.
    (`_bodenrunde`, `_mit_bodenrunde`): Sie kam erst nach dieser Prüfung dazu und schnitt am Fuß
    einer 3° steilen, gewellten Wand bis 0,20 mm ins Teil; hängt die Wand örtlich über, stieg die
    Kugel mehrere Millimeter an ihr hinauf und wieder hinab. Jetzt liegen auch ihre Ecken genau auf
-   dem Boden, und ihre Sätze werden geprüft. Das gilt für die Bahn aus `planen`. Rechenzeit ohne Rechenkern am Geist: Ringe 5,9 → 21,6 s, Zeilen 1,9 → 25,2 s
+   dem Boden, und ihre Sätze werden geprüft. Das gilt für die Bahn aus `planen`. Danach kürzt
+   `freiwege` die Wege im Freien: Bis 2026-12-26 durfte ein neuer Weg dort bis 0,05 mm unter dem
+   Fertigteil liegen (Geist, oben am Kopf: 0,045 und 0,013 mm), seither höchstens 0,005 mm
+   (`FERTIG_GLEICH`). Rechenzeit ohne Rechenkern am Geist: Ringe 5,9 → 21,6 s, Zeilen 1,9 → 25,2 s
    (mit Kern 0,6 → 1,1 und 0,5 → 1,1 s). Gemessen (Kugel Ø 6, Grathöhe 0,01, 796 mm/min): Kuppel – 51
    Ringe, 5,07 min (Fläche entlang 4,29 bleibt), auf der Kuppel höchstens 0,017 statt 0,020;
    Halbkugel 4,91 min, an der Flanke 0,021 mm (Höhenlinien mit Zeilen 0,026, Fläche entlang

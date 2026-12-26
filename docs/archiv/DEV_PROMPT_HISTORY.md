@@ -12,6 +12,30 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-59 Wege im Freien: ein neuer Weg streift das Fertigteil nicht mehr (0.467.12)
+
+- Hebt eine Bahn ab und taucht woanders wieder ein, fährt das Addon stattdessen unten hinüber, wenn
+  dort frei ist. „Frei“ hieß bis 0,05 mm unter dem Fertigteil. Im ausgegebenen Programm vom Geist
+  lagen so zwei Sätze oben am Kopf 0,045 und 0,013 mm tief im Teil.
+- Ursache belegt: Beide Sätze entstehen genau so aus freiwege, der eine beim Hinüberfahren auf der
+  neuen Höhe (_hoeher_weiter), der andere auf der alten (_unten_bleiben). Die 0,05 mm sind für das
+  Raster des Materialstands gedacht, nicht für das Fertigteil. Dasselbe Maß galt am Ziel: Ging es
+  dort bis 0,05 mm höher weiter, fuhr der Weg um so viel zu tief an.
+- Neu: Ein neuer Weg darf höchstens 0,005 mm unter dem Fertigteil liegen (FERTIG_GLEICH), und geht es
+  am Ziel höher weiter, fährt er auf der höheren Höhe. Sonst hebt er wie bisher nur über das
+  Material oder fährt außen herum. Das gilt für alle Strategien, die freiwege nutzen.
+- Gemessen am ausgegebenen Programm vom Geist (szenario_bearbeitung_stl), zusammen mit der Korrektur
+  der Runde auf dem Teilboden: tiefster Satz 0,0451 → 0,0049 mm, Sätze tiefer als 0,01 mm 2 → 0,
+  Eilgänge 380 → 384. An zwei dünnen Finnen (Kugel Ø 3) 0,033 und 0,025 → 0,005 und 0,004 mm.
+  Fahrzeit an fünf Teilen, je Ringe und Zeilen: in sechs von zehn Fällen gleich, sonst höchstens
+  0,07 min mehr.
+- Neue Prüfung in test_freiwege, drei Fälle über eine 0,04 mm hohe Kuppe: am alten Stand rot
+  (0,040 mm tief), jetzt 0.
+- Geprüft im Wochen-Build: test_freiwege, test_goldene_bahnen (Referenzen unverändert),
+  test_pruefstand, test_schruppen3d, test_entlang, test_gangfolge, test_rundgewinde,
+  test_vierachs_hinauf, szenario_bearbeitung_stl.
+- Nicht geprüft: an der Maschine; das Release von FreeCAD; die übrigen Strategien einzeln.
+
 ## P-2026-12-26-58 3D-Schlichten: auch die Runde auf dem Teilboden schneidet nicht mehr ins Teil (0.467.11)
 
 - Die Runde zum Schluss auf dem Teilboden kam erst nach der Prüfung auf Einschnitte (806bdc88) dazu

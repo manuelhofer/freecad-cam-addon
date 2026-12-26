@@ -541,6 +541,34 @@ pruefe(
 )
 print(f"Eintauchen auf den Boden: {folge_b}")
 
+# A new way across the finished part never cuts into it, not even by hundredths (at the head of the
+# ghost 0.045 mm deep, 2026-12-26): the finished block is 5 high, `mehr` higher where `wo` says. The
+# path lifts at x 5 and goes on at x 35; it must not take a straight way below the finished part.
+for was, wo, z_nach in (
+    ("eine flache Kuppe dazwischen", lambda x: abs(x - 20.0) < 3.0, 5.0),
+    ("eine flache Kuppe dazwischen, tiefer weiter", lambda x: abs(x - 20.0) < 3.0, 4.0),
+    ("das Ziel wenig höher", lambda x: x > 28.0, 5.04),
+):
+    q_f = quader()
+    q_f.soll = np.where(wo(q_f.x)[:, None], 5.04, 5.0) * np.ones_like(q_f.h)
+    if z_nach < 5.0:
+        q_f.soll[q_f.x > 28.0] = z_nach
+    q_f.h[:] = q_f.soll
+    soll_f = q_f.soll.copy()
+    ueber = [P(False, 5, 15, 5), P(False, 5, 20, 5), P(True, 5, 20, 20), P(True, 35, 20, 20),
+             P(False, 35, 20, z_nach), P(False, 35, 25, z_nach)]  # fmt: skip
+    neu_f, _weg_f = fw.schneller(ueber, form, q_f, VF)
+    tief_f = 0.0
+    for a, b in zip(neu_f, neu_f[1:], strict=False):
+        for t in np.linspace(0.0, 1.0, 121):
+            x, y, z = a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)
+            unter = (q_f.x[:, None] - x) ** 2 + (q_f.y[None, :] - y) ** 2 < 4.9**2
+            tief_f = max(tief_f, float((soll_f[unter] - z).max(initial=0.0)))
+    folge_f = [(p.eilgang, round(p.x, 2), round(p.z, 3)) for p in neu_f]
+    print(ascii(f"Über das Fertigteil, {was}: {tief_f:.3f} mm tief, {folge_f}"))
+    pruefe(tief_f < 0.006, f"Über das Fertigteil, {was}: {tief_f:.3f} mm tief im Teil {folge_f}")
+    pruefe(max(p.z for p in neu_f) < 10.0, f"Über das Fertigteil, {was}: hebt ganz ab {folge_f}")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()
