@@ -133,7 +133,8 @@ Regel gilt für jede Strategie. Luft wird ohne Rückfrage beseitigt.
 ## 7. Rundum (4 Achsen)
 
 - **Spirale**, solange rundum Material steht. Steht in einer Lage nur noch in Sektoren etwas
-  (höchstens die Hälfte des Umfangs), fährt die Lage Zeilen nur in den Sektoren. Ein Sektor, der
+  (höchstens die Hälfte des Umfangs), fährt die Lage Zeilen nur in den Sektoren – einen Sektor
+  nach dem anderen ganz fertig, auch wenn ein voller Ring davor sie verbindet. Ein Sektor, der
   vorn offen ist, wird wie eine offene Nut in D-Bögen von vorn aus der Luft gefahren (Manuel,
   2026-10-18: „ausen ist doch frei“).
 - **Einer Wendelnut nach**, wenn das Teil eine hat: Bahn neben Bahn mit ihrer Steigung, C dreht

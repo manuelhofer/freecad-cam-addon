@@ -1031,7 +1031,74 @@ ring_mehr = (~ring_stangen["spirale"].material) & ring_stangen["sektoren"].mater
 ring_mehr_mm3 = float(ring_mehr.sum()) * 0.5**3
 print(ascii(f"Ring: die Spirale nahm {ring_mehr_mm3:.0f} mm³ mehr"))
 pruefe(ring_mehr_mm3 < 600.0, f"Ring: Sektoren lassen {ring_mehr_mm3:.0f} mm³ mehr stehen")
+# Der volle Ring vor dem Teil verband die drei Schlitze zu einem Stück: Der Fräser hob in jeder Zeile
+# ab und drehte zum nächsten Schlitz (428-mal). Jetzt Schlitz für Schlitz.
+ring_heraus = {
+    name: sum(n.eilgang and not v.eilgang for v, n in zip(b.punkte, b.punkte[1:], strict=False))
+    for name, b in ring_bahnen.items()
+}
+print(ascii(f"Ring: {ring_heraus} mal heraus"))
+pruefe(ring_heraus["sektoren"] < 200, f"Ring: {ring_heraus['sektoren']}-mal heraus")
 FreeCAD.closeDocument(ring_doc.Name)
+
+# --- Zeilen, die sich verzweigen (_fahrten_verzweigt) -------------------------------------------
+# Gestellte Bereiche, 20 Zeilen, 1°: je Sektor eine Fahrt, auch wenn eine Zeile sie verbindet – ganz
+# herum oder fast (250°). Jede Zelle wird gefräst, und nie steht davor noch eine Zeile, in die der
+# Fräser schneiden könnte.
+zeilen_v = -4.0 * np.arange(20)
+nah_v = vb._nah(zeilen_v, 5.0, np.array([20.0]), 1.0)
+
+
+def zu_frueh(drin, fahrten, nah):
+    """Wie viele Zellen gefräst werden, während in Reichweite davor noch eine steht."""
+    n = drin.shape[1]
+    steht, anzahl = drin.copy(), 0
+    for fahrt in fahrten:
+        for art, m, js in fahrt:
+            for j in np.atleast_1d(js) % n if art == "zeile" else ():
+                pruefe(bool(drin[m, j]), f"Zeile {m}, {j}°: außerhalb des Bereichs")
+                if steht[m, j]:
+                    neben = (j + np.arange(-nah[1], nah[1] + 1)) % n
+                    anzahl += bool(steht[min(nah[0][m], max(m - 1, 0)) : m, neben].any())
+                    steht[m, j] = False
+    pruefe(not steht.any(), f"{int(steht.sum())} Zellen nicht gefräst")
+    return anzahl
+
+
+for name, sektoren, volle, grad, soll in (
+    ("ohne Ring", 3, (), 360, 3),
+    ("Ring vorn", 3, (0,), 360, 3),
+    ("fast ein Ring vorn", 3, (0,), 250, 3),
+    ("Ring hinten", 3, (19,), 360, 3),
+    ("Ring in der Mitte", 3, (10,), 360, 5),
+    ("eine Nut, Ring vorn", 1, (0,), 360, 1),
+):
+    drin_v = np.zeros((20, 360), dtype=bool)
+    for k in range(sektoren):
+        drin_v[:, 120 * k : 120 * k + 40] = True
+    for m in volle:
+        drin_v[m] = np.arange(360) < grad
+    zeilenweise = vb._fahrten(drin_v, 1)
+    fahrten_v = vb._fahrten(drin_v, 1, nah_v)
+    print(ascii(f"{name}: {len(zeilenweise)} -> {len(fahrten_v)} Fahrten"))
+    pruefe(len(fahrten_v) == soll, f"{name}: {len(fahrten_v)} Fahrten statt {soll}")
+    pruefe(zu_frueh(drin_v, fahrten_v, nah_v) == 0, f"{name}: eine Zeile vor ihrer Vorgängerin")
+# Liegen die Sektoren so nah beieinander, dass der Fräser vom einen in den anderen reicht, bleibt
+# es bei der Reihe der Zeilen – und nie kommen mehr Fahrten heraus.
+zufall = np.random.default_rng(1)
+for _ in range(60):
+    drin_v = np.zeros((14, 120), dtype=bool)
+    for _stueck in range(zufall.integers(2, 9)):
+        m, laenge, j = zufall.integers(0, 14), zufall.integers(1, 12), zufall.integers(0, 120)
+        breit = zufall.integers(1, 121 if zufall.random() < 0.2 else 40)
+        drin_v[np.ix_(range(m, min(14, m + laenge)), (j + np.arange(breit)) % 120)] = True
+    nah_z = (nah_v[0][:14], int(zufall.integers(0, 15)))
+    zeilenweise, fahrten_v = vb._fahrten(drin_v, 1), vb._fahrten(drin_v, 1, nah_z)
+    pruefe(len(fahrten_v) <= len(zeilenweise), "verzweigt: mehr Fahrten als Zeile für Zeile")
+    pruefe(
+        zu_frueh(drin_v, fahrten_v, nah_z) <= zu_frueh(drin_v, zeilenweise, nah_z),
+        "verzweigt: mehr Material vor dem Fräser als Zeile für Zeile",
+    )
 
 if fehler:
     raise AssertionError("\n".join(fehler))

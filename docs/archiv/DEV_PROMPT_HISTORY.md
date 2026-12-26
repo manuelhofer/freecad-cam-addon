@@ -12,6 +12,37 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-55 Rundum ohne Y: Sektor für Sektor fertig fräsen statt in jeder Zeile abheben und drehen (0.467.8)
+
+- Falsch war: Lief beim „Rundum schruppen“ ohne Querachse vor den Schlitzen eine Zeile ganz herum, hob der Fräser danach
+  in fast jeder Zeile ab und drehte zum nächsten Schlitz. Am Ring mit drei Schlitzen 452-mal.
+- Ursache: Der Ring verband alle Schlitze zu einem Stück, und ein Stück fuhr `_fahrten_eines` Zeile für Zeile reihum.
+  Eine Zeile, die nur fast herum läuft (250 bis 359°), wirkte genauso.
+- Geändert: Wo sich Zeilen verzweigen, fährt `_fahrten_verzweigt` jeden Zweig in einem Zug zu Ende und dann den nächsten,
+  ohne Abheben vom Ring in den ersten Schlitz. Nie eine Zeile, vor der in Reichweite des Fräsers noch eine andere steht;
+  liegen Schlitze dafür zu nah beieinander (oder kreuzt die Lage die Drehmitte), bleibt es dort bei Zeile für Zeile.
+  Beide Reihenfolgen werden gezählt, die neue gilt nur mit weniger Fahrten. Gilt für die Sektoren, für gewählte Flächen
+  und für das Schlichten in Zeilen. „Nur im Gleichlauf“, Linien längs und Plan indexiert bleiben, wie sie waren.
+- Gemessen am Beispielring im Wochen-Build (Eilgang 10 m/min, 1 m/s², Drehachse 100 U/min): 46,1 → 21,8 min, Rückzüge
+  452 → 120, Eintauchen 21,2 → 7,6 min, Rest 44,23 → 44,23 cm³. Größter Abtrag je Schritt in jeder Lage bis auf 0,03 mm³
+  gleich, beim Eintauchen gleich oder kleiner; 0 Eilgänge im Material, 0 im Fertigteil.
+- Gerechnet mit den echten Funktionen an gestellten Teilen, Schruppen: vier offene Nuten 13,8 → 7,2 min, Taschen vor und
+  hinter einem Einstich 22,6 → 14,2 min, gewählte Flächen mit Ring vorn, in der Mitte, hinten 8,2 → 6,6, 6,8 → 5,2 und
+  6,9 → 5,4 min, mit Ring über 300° 7,6 → 6,1 min; eine einzelne Nut unverändert. Schlichten in Zeilen: 6,0 → 3,7,
+  4,8 → 2,5, 4,7 → 2,6, 5,9 → 3,4 min, vier Nuten 5,2 → 4,2 min. Überall 0 im Teil, 0 Eilgänge im Material, Rest gleich
+  oder etwas kleiner. In einzelnen Lagen lag der Höchstwert je Schritt 2 bis 5 % höher (vier Nuten Lage 2, Ring hinten
+  Lage 1 und 2); bei den Nuten kehrt der Fräser dort an der anderen Seite um. Beim Eintauchen fiel er meist deutlich.
+- Über 3 mm Weg gemittelt steigt der Abtrag am gestellten Ring in zwei Lagen: 6,4 → 7,1 und 6,4 → 8,9 mm³ je mm (Spitze
+  auf r 6 und r 3). Die einzelnen Schritte sind gleich groß, die Zeilenwechsel folgen dort nur dichter aufeinander.
+- Am Ring bleiben die zwei Lagen um die Drehmitte bei je 35 Fahrten: Dort reicht der Fräser von einem Schlitz in den
+  anderen. Schlitz für Schlitz wären es am gestellten Ring 8 min weniger, aber 2 % mehr je Schritt und über 3 mm Weg
+  gemittelt mehr als doppelt so viel (4,5 → 10,2 mm³ je mm).
+- Geprüft im Wochen-Build: test_vierachs_bahn (mit neuen Prüfungen: Ring unter 200 Rückzügen, vorher 452; gestellte
+  Verzweigungen), test_vierachs_umfang, test_vierachs_frei, test_vierachs_eilgang, test_goldene_bahnen, test_pruefstand,
+  szenario_ring_sektoren.
+- Nicht geprüft: Schaft und Halter beim Umkehren im Schlitz, das Schlichten nach einem echten Schruppen, die Maschine; test_hilfe
+  nach dem halben Satz in der Hilfe nicht gelaufen.
+
 ## P-2026-12-26-54 Überspringen mit Y: auch Schaft- und Torusfräser nehmen Schruppreste im Schnittvorschub (0.467.7)
 
 - Gehört zu 7bceda2e. Falsch war: Beim Schlichten gewählter Flächen mit Y prüfte nur die Kugel, ob über den übrigen

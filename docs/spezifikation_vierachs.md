@@ -755,7 +755,12 @@ Bohrung, von vorn eingefahren; vor dem Teil, wo die Stirn rundum nichts trifft, 
 Zeile, wenn ihre Flanke bis zur Stangenstirn reicht. Der Rest nach der Lage wird mitgeführt
 (`_Rest`), die nächste Lage beginnt, wo diese endete. Am Ring (drei Segmente mit Schlitzen, T Ø 4,
 ap 3, ae 1): 100 → 11 km Weg, 68 → 10 % Luft, 70 → 11 min; gleicher Abtrag (±0,5 cm³), nichts
-ins Teil. Bild: `docs/bilder/vorschlaege/ring_sektoren.png`.
+ins Teil. Bild: `docs/bilder/vorschlaege/ring_sektoren.png`. Verzweigen sich die Zeilen – ein Ring
+vor dem Teil verbindet alle Schlitze, auch einer, der nicht ganz herum reicht –, fährt der Fräser
+Schlitz für Schlitz zu Ende, statt in jeder Zeile abzuheben und zum nächsten zu drehen
+(`_fahrten_verzweigt`): nie eine Zeile, vor der in Reichweite des Fräsers noch eine andere steht, und
+nur, wenn es weniger Fahrten sind. Dasselbe gilt für gewählte Flächen (V4), auch beim Schlichten in
+Zeilen.
 
 **V3j – Sektoren als Zeilen mit Y, C steht** (W-026; Manuel, 2026-10-17 zu Frage 1: „segmente,
 wo die y achse hinkommt, dann wegfährt und die c achse dreht … man [kann] die c achse sperren

@@ -2077,18 +2077,84 @@ def _einzeln(drin, steigend, absteigend=False):
     return fahrten
 
 
-def _fahrten(drin, ring=None):
+def _fahrten(drin, ring=None, nah=None):
     """Wie die Zeilen hin und her gefahren werden: [[Teil, …], …] – je Fahrt, was ohne Abheben
     am Stück geht. Ein Teil ist ("zeile", m, js): Zeile m über die Winkelschritte js
     (fortlaufend), oder ("schritt", m, j): von Zeile m zur nächsten beim Winkelschritt j. Die
     Richtung wechselt von Zeile zu Zeile. `drin`: (Zeilen, N) – wo gefräst wird. Getrennte
     Stücke des Bereichs (zwei Abflachungen) fährt es nacheinander ganz – so hebt der Fräser nur
     zwischen ihnen ab, nicht in jeder Zeile. `ring`: +1 or −1 – rows all the way round are all
-    driven with rising or falling angle (climb milling, the rotary axis never turns back)."""
+    driven with rising or falling angle (climb milling, the rotary axis never turns back).
+    `nah` (_nah): where a row splits up or joins again, each branch in one go (_fahrten_verzweigt)
+    if that takes fewer drives than row by row."""
     ergebnis = []
     for teil in _zusammenhaengend(drin):
-        ergebnis += _fahrten_eines(teil, ring)
+        fahrten = _fahrten_eines(teil, ring)
+        if nah is not None and len(fahrten) > 1:
+            fahrten = min(fahrten, _fahrten_verzweigt(teil, ring, nah), key=len)
+        ergebnis += fahrten
     return ergebnis
+
+
+def _nah(zeilen_a, fraeser_radius, hoehe, schritt_phi):
+    """How far apart two passes can still cut the same material, for _fahrten(): (per row the
+    first one before it within a cutter diameter, angle steps between them) – `hoehe`: the radii
+    of the tip on these rows, the lowest reaches the furthest."""
+    r = max(0.0, float(np.min(hoehe, initial=math.inf)))
+    von = np.searchsorted(-zeilen_a, -zeilen_a - 2.0 * fraeser_radius + GLEICH)
+    schritte = 2.0 * math.degrees(math.atan2(fraeser_radius, r)) / schritt_phi
+    return von, int(math.ceil(schritte - 1e-9))
+
+
+def _fahrten_verzweigt(drin, ring, nah):
+    """_fahrten() for one connected piece of the region that splits up: from a row all the way
+    round down one sector to its end, then the next sector – row by row the cutter would lift and
+    turn to the next sector in every row. No row before the ones in front of it that it could cut
+    into (`nah`, _nah): the cutter never meets more material than row by row."""
+    n = drin.shape[1]
+    zeilen = [[(m, *stueck) for stueck in _bereiche(drin[m])] for m in range(len(drin))]
+    von, weit = nah
+    davor = {  # per piece the ones that have to be milled first
+        (m, anfang, laenge): {
+            (m0, anfang0, laenge0)
+            for zeile in zeilen[min(von[m], max(m - 1, 0)) : m]
+            for m0, anfang0, laenge0 in zeile
+            if (anfang0 - anfang) % n < laenge + weit or (anfang - anfang0) % n < laenge0 + weit
+        }
+        for stuecke in zeilen
+        for m, anfang, laenge in stuecke
+    }
+    fahrten, fertig = [], set()
+    offen = list(davor)
+    while offen:
+        # Lift: down into the first piece from the front that may be milled now.
+        jetzt = next(stueck for stueck in offen if davor[stueck] <= fertig)
+        m, anfang, laenge = jetzt
+        richtung = 1
+        fahrt = [("zeile", m, _von_bis(anfang, anfang + laenge - 1))]
+        if laenge >= n:
+            richtung = ring if ring is not None else 1
+            fahrt = [("zeile", m, _von_bis(0, richtung * n))]
+        while jetzt is not None:
+            fertig.add(jetzt)
+            m, ende, jetzt = jetzt[0] + 1, int(fahrt[-1][2][-1]), None
+            # On into the next row without lifting, by the shortest way.
+            wege = []
+            for stueck in zeilen[m] if m < len(zeilen) else ():
+                if stueck in fertig or not davor[stueck] <= fertig:
+                    continue
+                rundum = ring is not None and stueck[2] >= n
+                for neu in (ring,) if rundum else (-richtung, richtung):
+                    teile = _anschluss(drin[m - 1], ende, *stueck[1:], neu, m, n)
+                    if teile is not None:
+                        weg = sum(len(js) for art, _m, js in teile if art == "zeile")
+                        wege.append((weg - stueck[2], len(wege), stueck, neu, teile))
+            if wege:
+                _weg, _nummer, jetzt, richtung, teile = min(wege)
+                fahrt.extend(teile)
+        fahrten.append(fahrt)
+        offen = [stueck for stueck in offen if stueck not in fertig]
+    return fahrten
 
 
 def _zwischen(v_zeilen, radius):
@@ -2438,7 +2504,8 @@ def _schruppen_zeilen(
         if w.nur_gleichlauf:
             fahrten = _einzeln(noetig, steigend == bool(w.gleichlauf))
         else:
-            fahrten = _fahrten(noetig, ring)
+            nah_beieinander = _nah(zeilen_a, w.fraeser_radius, hoehe[noetig], schritt_phi)
+            fahrten = _fahrten(noetig, ring, nah_beieinander)
 
         def schritt_hoehe(_m, j, stellen, ebene=ebene):
             return np.maximum(boden_bei(stellen, j % n), ebene)
@@ -2549,7 +2616,7 @@ def _schlichten_zeilen(
         nonlocal umdrehungen
         gefraest = np.zeros(ziel.shape, dtype=bool)
         fahrten, jetzt = [], punkte[-1].phi
-        for fahrt in _fahrten(wo, ring):
+        for fahrt in _fahrten(wo, ring, _nah(zeilen_a, radius, ziel[wo], schritt_phi)):
             a, r, j, m = _folge(
                 fahrt, zeilen_a, ziel, lambda mm, jj, st: schritt_hoehe(mm, jj, st, ebene)
             )
