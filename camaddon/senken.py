@@ -6,9 +6,10 @@ Senkungen, die das Modell hat.
 - Zentrieren: über jeder gewählten Bohrung so tief, dass der Kegel oben einen Kreis von
   Ø Bohrung + 2 · FASE schneidet – der Bohrer läuft geführt an, und die Kante bekommt gleich
   eine kleine Fase; oben höchstens HOECHSTENS × Ø des Anbohrers (sonst taucht er ganz ein).
-  Hat die Bohrung oben eine Senkung oder eine Ansenkung für eine Zylinderschraube, zählt das
-  Material, das dort beim Zentrieren wirklich noch steht (Materialstand), höchstens deren
-  Oberkante: Gefräst wird sie erst danach. Ist sie schon offen, zentriert er an ihrem Grund.
+  Hat die Bohrung oben eine Senkung, eine Fase, eine Verrundung oder eine Ansenkung für eine
+  Zylinderschraube, zählt das Material, das dort beim Zentrieren wirklich noch steht
+  (Materialstand), höchstens deren Oberkante: Gefräst wird sie erst danach. Ist sie schon offen,
+  zentriert er an ihrem Grund.
 - Senken: gewählt ist die Kegelfläche einer Senkung (senkungen(): ganz herum, nach oben
   offen, das Material außen, darunter die Bohrung); der Kegelsenker mit ihrem Winkel geht so
   tief, dass sein Kegel oben ihren Ø hat – oder, angeboten, wo keiner da ist, ein Fasenfräser
@@ -153,11 +154,11 @@ def zentrierstellen(form, namen, durchmesser, spitzenwinkel, stand=None, danach=
     liste = bb.bohrungen(form, list(namen) or None)
     if not liste:
         raise ValueError(tr("zt.fehler.keine"))
-    kegel = {s.bohrung: s.z_oben for s in senkungen(form)}
+    trichter = _trichter(form)
     alle = bb.bohrungen(form)
     ergebnis = []
     for b in _je_achse(liste):
-        kante = _kante(b, alle, kegel, stand, danach)
+        kante = _kante(b, alle, trichter, stand, danach)
         oben = min(2 * b.radius + 2 * FASE, HOECHSTENS * durchmesser)
         r = groesster_radius(
             form,
@@ -187,21 +188,64 @@ def _je_achse(liste):
     return [b for b in liste if b in ergebnis]
 
 
-def _kante(b, alle, kegel, stand, danach):
+def _trichter(form):
+    """[(x, y, z unten, r unten, z oben, r oben)] – die Flächen, die sich um eine senkrechte Achse
+    nach oben weiten, zwischen zwei Kreisen: Fase, Senkung, Verrundung, Kugelsitz – auch als
+    Stück davon, denn viele CAD-Systeme schreiben sie als zwei Halbschalen ins STEP."""
+    import Part
+
+    ergebnis = []
+    for flaeche in bb._flaechen_von(form):
+        if isinstance(flaeche.Surface, (Part.Plane, Part.Cylinder)):
+            continue
+        kreise = []
+        for kante in flaeche.Edges:
+            kurve = None if kante.Degenerated else kante.Curve
+            if isinstance(kurve, Part.Circle) and abs(abs(kurve.Axis.z) - 1.0) <= 1e-6:
+                m = kurve.Center
+                kreise.append((float(m.x), float(m.y), float(m.z), float(kurve.Radius)))
+        for x, y, z, r in kreise:
+            for x2, y2, z2, r2 in kreise:
+                gleich = math.hypot(x2 - x, y2 - y) <= ACHSE_GLEICH
+                if gleich and z2 > z + bb.GLEICH and r2 > r + bb.GLEICH:
+                    ergebnis.append((x, y, z, r, z2, r2))
+    return ergebnis
+
+
+def _oberkante(b, trichter, r_hoechstens):
+    """z der Oberkante der Bohrung `b` – mit den Fasen und Verrundungen (_trichter), die an ihr
+    beginnen und oben höchstens den Radius `r_hoechstens` haben, auch mehreren übereinander."""
+    z, r = b.z_oben, b.radius
+    weiter = True
+    while weiter:
+        weiter = False
+        for x, y, z_u, r_u, z_o, r_o in trichter:
+            am_rand = abs(z_u - z) <= ACHSE_GLEICH and abs(r_u - r) <= GLEICH_D
+            mittig = math.hypot(x - b.mitte[0], y - b.mitte[1]) <= ACHSE_GLEICH
+            if am_rand and mittig and z_o > z and r_o <= r_hoechstens:
+                z, r, weiter = z_o, r_o, True
+                break
+    return z
+
+
+def _kante(b, alle, trichter, stand, danach):
     """z, wo der Anbohrer über der Bohrung `b` auf Material trifft: höchstens die Oberkante der
-    Senkung oder der größeren Bohrungen darüber auf derselben Achse, und nicht höher, als dort laut
-    `stand` noch Material steht (eine schon geräumte Kreistasche: ihr Grund). Bis 0.464.2 zählte
-    unter einer Ansenkung für eine Zylinderschraube immer ihr Grund, auch wenn sie noch voll war:
-    M8, Ansenkung Ø 14 × 8,5 – der Anbohrer Ø 10 fuhr 14 mm ins Volle, einer mit Ø 16 stand 1 mm je
-    Seite in ihrer Wand."""
-    hoechstens = max(b.z_oben, kegel.get(b.name, b.z_oben))
+    Senkung, Fase oder Verrundung oder der größeren Bohrungen darüber auf derselben Achse, und
+    nicht höher, als dort laut `stand` noch Material steht (eine schon geräumte Kreistasche: ihr
+    Grund). Bis 0.464.2 zählte unter einer Ansenkung für eine Zylinderschraube immer ihr Grund,
+    auch wenn sie noch voll war: M8, Ansenkung Ø 14 × 8,5 – der Anbohrer Ø 10 fuhr 14 mm ins Volle,
+    einer mit Ø 16 stand 1 mm je Seite in ihrer Wand."""
+    # Ohne Stand ist ein weiter Trichter eher schon offen – was größer ist als jede Senkung, zählt
+    # dann nicht.
+    r_hoechstens = math.inf if stand is not None else SENKUNG_HOECHSTENS / 2 + GLEICH_D
+    hoechstens = _oberkante(b, trichter, r_hoechstens)
     for o in alle:
         darueber = o.name != b.name and _gleiche_achse(o, b) and o.radius >= b.radius - GLEICH_D
         if not darueber or o.z_unten < b.z_oben - ACHSE_GLEICH:
             continue
         if stand is None and not {o.name, *o.teile} & set(danach):
             continue
-        hoechstens = max(hoechstens, o.z_oben, kegel.get(o.name, o.z_oben))
+        hoechstens = max(hoechstens, _oberkante(o, trichter, r_hoechstens))
     if stand is None or hoechstens <= b.z_oben + bb.GLEICH:
         return hoechstens
     material = stand.hoechste_bei(*b.mitte, max(b.radius, stand.schritt))

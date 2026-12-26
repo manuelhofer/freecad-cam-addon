@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-69 Zentrieren: verrundete oder in zwei Hälften gefaste Bohrung wird nicht mehr abgelehnt (0.468.1)
+
+- Falsch war: Seit der Prüfung gegen die Wand lehnte „Zentrieren“ eine Bohrung mit verrundeter Kante ab
+  („stößt an die Wand darüber – höchstens Ø 8,8“), obwohl dort nur die Rundung ist. Eine solche Bohrung hielt
+  den ganzen Block an. Ebenso eine Fase aus zwei Halbschalen, wie sie aus STEP-Dateien kommt.
+- Ursache: Als Kante zählte nur die Oberkante einer Kegelfläche, die ganz herum geht. Bei allem anderen
+  begann die Bohrung erst unter der Rundung.
+- Geändert: Jede Fläche, die sich auf der Achse der Bohrung zwischen zwei Kreisen nach oben weitet, zählt mit:
+  Fase, Senkung, Verrundung, auch in Stücken und mehrere übereinander. Die Kante ist ihre Oberkante, höchstens
+  so hoch, wie dort laut Materialstand noch Material steht. Ohne Materialstand gilt das wie bisher nur bis Ø 31.
+- Gemessen an der angelegten Operation, Bohrung Ø 9 mit R 0,3, 0,5, 1, 2 und 4, Anbohrer Ø 10 und 16 mit 90°,
+  120° und 142°: vorher 1 von 30 angenommen (mit 0,75 mm³ im Fertigteil), nachher alle 30, höchstens 0,07 mm³
+  (die gewollte Fase bei R 0,3). R 1 aus einer STEP-Datei: vorher 0 von 6, nachher 6. Volle Fasen und die
+  Schräge ohne Rundung sind gleich geblieben. Steht 7 mm daneben eine höhere Wand, wird Ø 16 weiter abgelehnt,
+  jetzt mit der richtigen Grenze Ø 13,8 statt Ø 8,8.
+- Geprüft im Wochen-Build: test_senken (am alten Stand rot, mit genau diesen Sätzen), test_bohren,
+  test_kollision, test_sprache, szenario_senken (Prüffenster „nirgends ins Teil“).
+- Nicht geprüft: an der Maschine, in der stabilen FreeCAD-Version, eine verrundete Bohrung im Fenster.
+- Offen: Eine verrundete Bohrung in einer schrägen Fläche (15°, R 1) wird weiter abgelehnt. Ihre Rundung
+  endet oben nicht in einem Kreis. Es wird nichts beschädigt, aber der Satz nennt eine Wand, die es nicht gibt.
+
 ## P-2026-12-26-68 Gewindeformer: eigenes Kernloch, erkannt am Titel und von Hand wählbar (0.468.0)
 
 - Falsch war: Gewindeformer galten als Gewindebohrer. „Gewinde bohren“ nahm sie im Kernloch zum Schneiden an

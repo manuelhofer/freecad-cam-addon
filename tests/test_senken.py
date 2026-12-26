@@ -275,6 +275,84 @@ weg = {
 }
 pruefe(len(weg) == 4 and max(weg.values()) < 0.01, f"Operation Ø 16, mm³ vom Teil weg: {weg}")
 
+
+# --- Verrundete oder in zwei Hälften gefaste Kante ------------------------------------------------
+# Bohrung Ø 9 mit R 1, mit Fase 1 aus zwei Halbschalen (so steht sie in vielen STEP-Dateien) und mit
+# Fase 1 aus einem Stück. Beim Zentrieren ist alles noch voll: Es zählt die Oberkante. Bis dahin galt
+# die Rundung als Wand („höchstens Ø 8,8“), und der Satz hielt den ganzen Block an.
+def rand(profil, stuecke):
+    """Platte 40 × 40 × 20 mit Bohrung Ø 9, deren Kante `profil` (Edge von r 4,5 / z 19 bis
+    r 5,5 / z 20) hat, gedreht in `stuecke` Stücken."""
+    zu = Part.makePolygon([profil.lastVertex().Point, V(20, 20, 20), V(20, 20, 0), V(24.5, 20, 0),
+                           profil.firstVertex().Point])  # fmt: skip
+    flaeche = Part.Face(Part.Wire([profil, *zu.Edges]))
+    bogen = 360 / stuecke
+    kerne = [flaeche.revolve(V(20, 20, 0), V(0, 0, 1), bogen) for _ in range(stuecke)]
+    for i, kern_ in enumerate(kerne):
+        kern_.rotate(V(20, 20, 0), V(0, 0, 1), i * bogen)
+    form = Part.makeBox(40, 40, 20)
+    for kern_ in kerne:
+        form = form.cut(kern_)
+    return form
+
+
+gerade = Part.makeLine(V(24.5, 20, 19), V(25.5, 20, 20))
+s45 = math.sqrt(0.5)
+rund = Part.Arc(V(24.5, 20, 19), V(25.5 - s45, 20, 19 + s45), V(25.5, 20, 20)).toShape()
+RAENDER = {
+    "R 1": (rund, 1, 1), "R 1 in zwei Hälften": (rund, 2, 2),
+    "Fase 1 in zwei Hälften": (gerade, 2, 2), "Fase 1": (gerade, 1, 1),
+}  # fmt: skip
+for nummer, (was, (profil, stuecke, anzahl)) in enumerate(RAENDER.items()):
+    objekt3 = doc.addObject("Part::Feature", f"Rand{nummer}")
+    objekt3.Shape = rand(profil, stuecke)
+    doc.recompute()
+    job3 = PathJob.Create(f"JobRand{nummer}", [objekt3])
+    job3.Stock.ExtZpos = 1.0
+    doc.recompute()
+    form3 = job3.Model.Group[0].Shape
+    schraege = [f for f in form3.Faces if isinstance(f.Surface, (Part.Cone, Part.Toroid))]
+    pruefe(len(schraege) == anzahl, f"{was}: {len(schraege)} Flächen statt {anzahl}")
+    loch3 = [b.name for b in bb.bohrungen(form3)]
+    pruefe(len(loch3) == 1, f"{was}: Bohrungen {loch3}")
+    stand3 = mst.fuer(job3)
+    for stand in (stand3, None):
+        for d in (10.0, 16.0):
+            for winkel in (90.0, 120.0, 142.0):
+                try:
+                    b, kante, spitze_z = sk.zentrierstellen(form3, loch3, d, winkel, stand)[0]
+                except ValueError as satz:
+                    pruefe(False, f"{was}, Ø {d}, {winkel}°: {satz}")
+                    continue
+                pruefe(abs(kante - 20.0) < 1e-6, f"{was}, Ø {d}, {winkel}°: Kante {kante}")
+                weg = eingriff(form3, b.mitte, spitze_z, d, winkel)
+                pruefe(weg < 0.01, f"{was}, Ø {d}, {winkel}°: {weg:.2f} mm³ vom Fertigteil weg")
+    # Schon halb weggeräumt: ab dort, wo noch Material steht.
+    if profil is gerade:
+        x, y = bb.bohrungen(form3)[0].mitte
+        hin = [bn.Punkt(True, x, y, 30.0), bn.Punkt(False, x, y, 19.5, True)]
+        flach = mst.mit_bahn(stand3, "Räumen", [*hin, bn.Punkt(True, x, y, 30.0)], 10.0)
+        kante = sk.zentrierstellen(form3, loch3, 10.0, 90.0, flach)[0][1]
+        pruefe(abs(kante - 19.5) < 1e-6, f"{was}, bis 19,5 geräumt: Kante {kante}")
+# Ein Trichter Ø 9 bis Ø 60 ist keine Senkung: noch voll an seiner Oberkante, ohne Materialstand
+# (dann ist er eher schon gefräst) an der Bohrung.
+schale = Part.makeBox(80, 80, 40).cut(Part.makeCylinder(4.5, 40, V(40, 40, 0)))
+objekt4 = doc.addObject("Part::Feature", "Trichter")
+objekt4.Shape = schale.cut(Part.makeCone(4.5, 30, 25.5, V(40, 40, 14.5)))
+doc.recompute()
+job4 = PathJob.Create("JobTrichter", [objekt4])
+form4 = job4.Model.Group[0].Shape
+for stand, soll in ((mst.fuer(job4), 40.0), (None, 14.5)):
+    kante = sk.zentrierstellen(form4, [], 10.0, 90.0, stand)[0][1]
+    pruefe(abs(kante - soll) < 1e-6, f"Trichter: Kante {kante} statt {soll}")
+# Kugel- und Kegelspitzen (entartete Kanten) daneben stören nicht.
+spitzen = Part.makeBox(60, 40, 20).cut(Part.makeSphere(8, V(15, 20, 20)))
+spitzen = spitzen.cut(Part.makeCone(0, 5, 5, V(45, 20, 15))).cut(
+    Part.makeCylinder(3, 20, V(30, 8, 0))
+)
+kante = sk.zentrierstellen(spitzen, [], 10.0, 90.0)[0][1]
+pruefe(kante == 20.0, f"neben Spitzen: Kante {kante}")
+
 # --- Neben einer höheren Wand --------------------------------------------------------------------
 # Senkung Ø 12,4 über Ø 6,6, 8 mm daneben eine 10 mm höhere Wand: Senker Ø 20 schnitte 2 mm hinein.
 stufe = Part.makeBox(60, 40, 10).fuse(Part.makeBox(22, 40, 20, V(38, 0, 0)))
