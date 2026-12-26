@@ -5,7 +5,9 @@ Warnabstand und der Knopf „Kollision prüfen“: Er fährt die ganze Bahn ab
 (kollision.py) – mit Fortschritt, der Knopf heißt solange „Abbrechen“. Danach
 das Urteil – grün „Nichts berührt sich …“, rot, wenn etwas anstößt, gelb, wenn
 nur etwas näher kommt als der Warnabstand – und je Befund ein Satz, rot oder
-gelb. Ein Klick auf einen Satz stellt den Abspieler an die Stelle, eine rote
+gelb. Was nicht geprüft wurde, steht im Urteil selbst (reichweite.Luecke): Fehlt etwas,
+das hätte geprüft werden sollen, heißt es gelb „Frei, soweit geprüft. Nicht geprüft: …“.
+Ein Klick auf einen Satz stellt den Abspieler an die Stelle, eine rote
 Kugel zeigt sie in der 3D-Ansicht. Ändert sich Job, Nullpunkt oder
 Werkstückaufnahme, ist das Ergebnis veraltet und verschwindet.
 """
@@ -83,6 +85,47 @@ def hinweise_html(hinweise, mehr=None):
 LISTE_HOECHSTENS = 220  # Pixel: höher wird die Liste der Befunde nicht, dann rollt sie
 
 
+LUECKEN_HOECHSTENS = 3  # that many gaps the verdict names; the rest is in the tooltip
+
+
+def luecken_html(luecken):
+    """„Nicht geprüft: das Teil (…) – Job öffnen; …“ for a verdict, real gaps first – empty
+    without gaps (reichweite.Luecke). Each with its link, if there is one that helps."""
+    teile = []
+    reihe = sorted(luecken, key=lambda luecke: not luecke.gelb)
+    for luecke in reihe[:LUECKEN_HOECHSTENS]:
+        teil = html.escape(luecke.kurz, quote=False)
+        if luecke.ziel:
+            teil += " – " + _verweis(luecke.ziel, html.escape(luecke.knopf, quote=False))
+        teile.append(teil)
+    if len(reihe) > LUECKEN_HOECHSTENS:
+        teile.append(tr("lk.weitere", anzahl=len(reihe) - LUECKEN_HOECHSTENS))
+    return tr("lk.nicht_geprueft", was="; ".join(teile)) if teile else ""
+
+
+def urteil_mit_luecken(text, farbe, luecken, gelb):
+    """(HTML, Farbe) of a verdict that found nothing: with a real gap yellow and `gelb` („Frei,
+    soweit geprüft.“) instead of `text`; what is merely not known stands small and grey below."""
+    was = luecken_html(luecken)
+    if any(luecke.gelb for luecke in luecken):
+        kopf = html.escape(gelb, quote=False)
+        return f'{kopf} <span style="font-weight: normal;">{was}</span>', GELB
+    text = html.escape(text, quote=False)
+    if was:
+        text += "<br>" + _klein(was)
+    return text, farbe
+
+
+def _klein(text):
+    return f'<span style="color: {farben.GRAU}; font-weight: normal;">{text}</span>'
+
+
+def luecken_tooltip(label, luecken):
+    """All gaps under the mouse, where the verdict only names some."""
+    alle = [luecke.kurz for luecke in luecken] if len(luecken) > LUECKEN_HOECHSTENS else []
+    label.setToolTip("\n".join(alle))
+
+
 class _BefundListe(QtGui.QListWidget):
     """Die Liste der Befunde, so hoch wie ihre (umbrochenen) Einträge – bis LISTE_HOECHSTENS.
     Qt rechnet die Höhe ohne den Umbruch: Zwei Befunde standen in einem Fensterchen mit
@@ -108,15 +151,17 @@ class KollisionsBereich(QtGui.QWidget):
     Fensters, solange gerechnet wird; `gemeldet(text, farbe, fett)` bekommt das Urteil für
     oben im Fenster, sobald es sich ändert (kurzurteil); `ausspannen(Nummer, Länge, heraus)`
     setzt die Länge ab Spindelnase eines Werkzeugs, dessen Halter anstößt, und gibt den Satz
-    dazu zurück (P-2026-10-11-63) – ohne sie bietet der Bereich das nicht an."""
+    dazu zurück (P-2026-10-11-63) – ohne sie bietet der Bereich das nicht an; `beheben(ziel)`
+    folgt dem Verweis einer Lücke (reichweite.Luecke.ziel)."""
 
-    def __init__(self, daten, hin, sperren, gemeldet=None, ausspannen=None):
+    def __init__(self, daten, hin, sperren, gemeldet=None, ausspannen=None, beheben=None):
         super().__init__()
         self._daten = daten
         self._hin = hin
         self._sperren = sperren
         self._gemeldet = gemeldet or (lambda *_urteil: None)
         self._ausspannen = ausspannen
+        self._beheben = beheben or (lambda _ziel: None)
         self.ergebnis = None
         self.laeuft = False
         self._abbrechen = False
@@ -155,7 +200,12 @@ class KollisionsBereich(QtGui.QWidget):
         aufbau.addWidget(self.balken)
         self.urteil = QtGui.QLabel()
         self.urteil.setWordWrap(True)
+        self.urteil.setTextFormat(QtCore.Qt.RichText)
+        self.urteil.linkActivated.connect(lambda ziel: self._beheben(ziel))
         aufbau.addWidget(self.urteil)
+        self.nicht_geprueft = hinweis_label()  # the gaps, when there are findings above
+        self.nicht_geprueft.linkActivated.connect(lambda ziel: self._beheben(ziel))
+        self.nicht_geprueft.hide()
         self.liste = _BefundListe()
         self.liste.setWordWrap(True)
         self.liste.setAlternatingRowColors(True)
@@ -177,6 +227,7 @@ class KollisionsBereich(QtGui.QWidget):
         self.notiz.setStyleSheet(f"color: {farben.GRAU};")
         self.notiz.hide()
         aufbau.addWidget(self.notiz)
+        aufbau.addWidget(self.nicht_geprueft)
         self.hinweise = hinweis_label()
         aufbau.addWidget(self.hinweise)
 
@@ -209,6 +260,7 @@ class KollisionsBereich(QtGui.QWidget):
         self.balken.show()
         self.liste.hide()
         self.hinweise.hide()
+        self.nicht_geprueft.hide()
         self.ausspannen_zeile.hide()
         self.notiz.hide()
         self._urteil(tr("kb.laeuft"), farben.GRAU)
@@ -248,6 +300,7 @@ class KollisionsBereich(QtGui.QWidget):
         self.liste.clear()
         self.liste.hide()
         self.hinweise.hide()
+        self.nicht_geprueft.hide()
         self.ausspannen_zeile.hide()
         self._urteil(tr("kb.noch_nicht"), farben.GRAU, fett=False)
         self._melde()
@@ -269,11 +322,20 @@ class KollisionsBereich(QtGui.QWidget):
         elif ergebnis.befunde:
             self._urteil(tr("kb.nahe", abstand=abstand), GELB)
         else:
-            self._urteil(tr("kb.frei", abstand=abstand), GRUEN)
+            self._urteil(*self._frei(ergebnis))
+        luecken_tooltip(self.urteil, ergebnis.luecken)
+        frei = not ergebnis.befunde and not ergebnis.abgebrochen  # then the verdict names them
+        self.nicht_geprueft.setText("" if frei else luecken_html(ergebnis.luecken))
+        self.nicht_geprueft.setVisible(bool(self.nicht_geprueft.text()))
         hinweise_setzen(self.hinweise, ergebnis.hinweise)
         self.hinweise.setVisible(bool(ergebnis.hinweise))
         self._ausspannen_zeigen(ergebnis)
         self._melde()
+
+    def _frei(self, ergebnis):
+        """(HTML, Farbe) without a finding – green only if nothing is missing."""
+        text = tr("kb.frei", abstand=rw.weg_text(ergebnis.warnabstand))
+        return urteil_mit_luecken(text, GRUEN, ergebnis.luecken, tr("lk.frei"))
 
     def _ausspannen_zeigen(self, ergebnis):
         """Je Werkzeug der Werkzeugverwaltung, dessen Halter anstößt (Befund.mindestens): „T1 auf
@@ -345,7 +407,7 @@ class KollisionsBereich(QtGui.QWidget):
             return tr("kb.kurz.beruehrt") + wo, ROT, True
         if e.befunde:
             return tr("kb.kurz.nahe", abstand=abstand) + wo, GELB, True
-        return tr("kb.frei", abstand=abstand), GRUEN, True
+        return *self._frei(e), True
 
     def _urteil(self, text, farbe, fett=True):
         self.urteil.setText(text)

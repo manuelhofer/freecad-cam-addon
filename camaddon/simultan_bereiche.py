@@ -116,10 +116,11 @@ def _verbindung_pruefen(op, job, maschine, cmds, bibliothek):
     for s in fahrt.stationen:
         s.eilgang = True
     k = kb.kollision_parallel(fahrt, j, maschine.nullpunkt, bibliothek)
-    if k.abgebrochen or k.hinweise or k.befunde:
+    if k.unvollstaendig or k.hinweise or k.befunde:
+        fehlt = [str(h) for h in k.hinweise] + [luecke.kurz for luecke in k.luecken if luecke.gelb]
         grund = (
-            str(k.hinweise[0])
-            if k.hinweise
+            fehlt[0]
+            if fehlt
             else (k.befunde[0].text() if k.befunde else tr("sb.fehler.verbindung"))
         )
         raise ValueError(grund)

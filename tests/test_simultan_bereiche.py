@@ -136,9 +136,10 @@ def pruefen():
     assert messung.last_max <= einsatz.ae * einsatz.ap, vars(messung)
     assert sa.einschnitt(job.Model.Group[0].Shape, actual, 6) >= -1e-7
     collision = kb.kollision(f, job, App.Vector(), bib)
-    assert not (
-        collision.abgebrochen or collision.hinweise or collision.befunde
-    ), collision.hinweise
+    assert not (collision.unvollstaendig or collision.hinweise or collision.befunde), (
+        collision.hinweise,
+        collision.luecken,
+    )
     # Ein modaler Vorschubwechsel im ausgelassenen Zug gilt auch im nächsten Zug.
     modal = list(op.Path.Commands)
     modal[5] = Path.Command(

@@ -473,6 +473,98 @@ for bahn, soll in (
     e = kb.kollision(fahrt, job, nullpunkt, bibliothek)
     pruefe(not any(b.ins_rohteil for b in e.befunde), "ohne rohteil=True ein Rohteil-Befund")
 
+# --- Was nicht geprüft wurde, steht im Urteil (reichweite.Luecke) ---------------------------------
+# Bis 2026-12-26 hieß es grün „Nichts berührt sich“, auch ohne Modell im Job.
+from camaddon import restmaterial as rm  # noqa: E402
+
+op.Gcode = ["G0 X50 Y30 Z30", "G1 Z10 F10", "G0 Z30"]
+teil.recompute()
+ohne_spannmittel = ("Spannmittel (im Job keins eingetragen)", False)
+
+
+def luecken(ergebnis):
+    return {(luecke.kurz, luecke.gelb) for luecke in ergebnis.luecken}
+
+
+def geprueft(fahrt=None, der_job=job):
+    fahrt = fahrt or ab.abfahrt(p, job, nullpunkt, bibliothek)
+    return kb.kollision(fahrt, der_job, nullpunkt, bibliothek, rohteil=True)
+
+
+e = geprueft()
+pruefe(e.befunde == [] and luecken(e) == {ohne_spannmittel}, f"alles da: {luecken(e)}")
+pruefe(p.pruefe_job(job, nullpunkt, bibliothek).luecken == [], "Achsen: Lücke ohne Grund")
+# Kein Modell im Job; ein Paar, mit dem OpenCascade nicht rechnen kann.
+_teil_form = kb._teil_form
+kb._teil_form = lambda _job: None
+e = geprueft()
+pruefe(("das Teil (im Job ist kein Modell)", True) in luecken(e), f"kein Modell: {luecken(e)}")
+pruefe(e.unvollstaendig, "kein Modell: gilt als vollständig (die 5-Achs-Planung nähme es an)")
+kb._teil_form = _teil_form
+stellen_hoechstens, kb.HOECHSTENS = kb.HOECHSTENS, 3
+e = geprueft()
+pruefe(any(k.startswith("alles ab ") and g for k, g in luecken(e)), f"zu viele: {luecken(e)}")
+kb.HOECHSTENS = stellen_hoechstens
+welt = SimpleNamespace(_fehler=set(), ergebnis=kb.Ergebnis(1.0))
+kaputt = [SimpleNamespace(name=n, stl=None, form=None) for n in ("a", "b")]
+pruefe(kb._Welt._abstand(welt, *kaputt)[0] == math.inf, "kaputte Form")
+pruefe(luecken(welt.ergebnis) == {("a gegen b (Abstand nicht rechenbar)", True)}, "kaputtes Paar")
+# Eine Operation ohne Werkzeug: Abfahrt und Achsen lassen sie aus, beide sagen es.
+zweite = PathCustom.Create("Zweite")
+zweite.Gcode = ["G0 X50 Y30 Z30", "G0 X60 Y30 Z30"]
+teil.recompute()
+zweite.ToolController = None
+soll = ("„Zweite“ (kein Werkzeug)", True)
+e = geprueft()
+pruefe(e.befunde == [] and soll in luecken(e), f"ohne Werkzeug: {luecken(e)}")
+pruefe(luecken(p.pruefe_job(job, nullpunkt, bibliothek)) == {soll}, "ohne Werkzeug: Achsen")
+pruefe(
+    [luecke.ziel for luecke in e.luecken if luecke.gelb] == [f"controller:{zweite.Name}"],
+    f"Verweis: {e.luecken}",
+)
+teil.removeObject(zweite.Name)
+# Punkte, die keine Achse erreicht: Die Maschine bleibt stehen, geprüft ist dort nichts.
+fahrt = ab.abfahrt(p, job, nullpunkt, bibliothek)
+bahn = [i for i, s in enumerate(fahrt.stationen) if s.satz > 0]
+fahrt.stationen[bahn[1]].stellungen = None
+fehlt = [luecke for luecke in kb._fahrt_luecken(fahrt) if luecke.gelb]
+pruefe(
+    len(fehlt) == 1
+    and fehlt[0].kurz.startswith("„Eigene“ an 1 von ")
+    and fehlt[0].ziel == f"station:{bahn[1]}",
+    f"unerreichbar: {fehlt}",
+)
+# Eilgänge durch stehendes Rohteil: der Grund, wenn sie nicht gerechnet werden – grün, nicht gelb;
+# ein Rechenfehler dagegen ist eine echte Lücke.
+fahrt = ab.abfahrt(p, job, nullpunkt, bibliothek)
+
+
+def rohteil_grund(der_job=job):
+    ergebnis = kb.Ergebnis(1.0)
+    kb._eilgaenge_ins_rohteil(fahrt, der_job, ergebnis)
+    return luecken(ergebnis)
+
+
+pruefe(rohteil_grund() == set(), f"Kasten: {rohteil_grund()}")
+koerper_als_rohteil = SimpleNamespace(
+    Stock=SimpleNamespace(Shape=job.Stock.Shape), Model=job.Model, Operations=job.Operations
+)
+pruefe(
+    rohteil_grund(koerper_als_rohteil)
+    == {("Eilgänge durch stehendes Rohteil (das Rohteil ist kein Kasten)", False)},
+    f"Körper als Rohteil: {rohteil_grund(koerper_als_rohteil)}",
+)
+for station in fahrt.stationen:
+    station.rund = {"A": 90.0}
+pruefe(
+    rohteil_grund() == {("Eilgänge durch stehendes Rohteil (eine Rundachse dreht)", False)},
+    f"Rundachse: {rohteil_grund()}",
+)
+rm_fuer = rm.fuer
+rm.fuer = lambda *_a: 1 / 0
+pruefe([g for _k, g in rohteil_grund()] == [True], f"Rechenfehler: {rohteil_grund()}")
+rm.fuer = rm_fuer
+
 # --- Am Anschlag: Muss eine Achse über ihre Grenze, sagt der Befund es dazu ------------------------
 # (Kopf/Tisch am Schwenkteil: X1 müsste bis 526 statt 320 – die Kollision rechnet mit X1 an der
 # Grenze, die Berührung dort folgt aus ihr, nicht aus der Bahn.)

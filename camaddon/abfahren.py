@@ -214,6 +214,7 @@ class Abfahrt:
     stationen: list = field(default_factory=list)
     operationen: list = field(default_factory=list)
     hinweise: list = field(default_factory=list)
+    luecken: list = field(default_factory=list)  # [reichweite.Luecke] – operations left out
     werkzeugwechsel: int = 0  # so oft wechselt das Werkzeug (für die Wechselzeit)
     wechselzeit: float = 0.0  # s je Wechsel, in den Zeiten der Stationen enthalten
     wechsel_vor: set = field(default_factory=set, repr=False)  # Stationen nach einem Wechsel
@@ -486,9 +487,15 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
         tc = getattr(op, "ToolController", None)
         aufnahme = pruefung.werkzeugaufnahme(getattr(tc, "ToolNumber", 0)) if tc else None
         if aufnahme is None:
+            ergebnis.luecken += (
+                rw.luecke_ohne_platz(op, getattr(tc, "ToolNumber", 0))
+                if tc
+                else rw.luecke_ohne_werkzeug(op)
+            )
             continue
         linear, _drehachsen = pruefung.achsen_fuer(aufnahme)
         if len(linear) > 3:
+            ergebnis.luecken += rw.luecke_nicht_fahrbar(op)
             continue
         eingespannt = rw.einspannung(tc, bibliothek)
         versatz = None  # in geschwenkter Lage: vom Nullpunkt nach dem Schwenken (unten)
@@ -527,11 +534,13 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
                 ergebnis.hinweise.append(
                     f"{op.Label}: " + tr("pp.hinweis.simultan_ausgelassen", grund=grund)
                 )
+                ergebnis.luecken += rw.luecke_nicht_fahrbar(op)
                 continue
         except ValueError as fehler:
             ergebnis.hinweise.append(
                 f"{op.Label}: " + tr("pp.hinweis.simultan_ausgelassen", grund=str(fehler))
             )
+            ergebnis.luecken += rw.luecke_nicht_fahrbar(op)
             continue
         vorbereitet.append(
             (op, tc, aufnahme, eingespannt, linear, befehle, ebene, schritte, versatz)

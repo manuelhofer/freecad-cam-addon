@@ -273,6 +273,13 @@ Besprechung:
 - **Auf Knopfdruck**, nicht nach jeder Änderung – es dauert Sekunden; mit
   Fortschritt und Abbrechen.
 - Ein Werkzeug ohne Halter prüft es allein, ein Hinweis sagt es.
+- **Was nicht geprüft wurde, steht im Urteil** (`reichweite.Luecke`, 2026-12-26): Bis dahin hieß es
+  grün „Nichts berührt sich“, auch wenn der Job kein Modell hatte. Gelb „Frei, soweit geprüft.
+  Nicht geprüft: …“ nur bei echten Lücken – kein Modell, Paar nicht rechenbar, zu viele Stellen,
+  Operation ohne Werkzeug, ohne Platz oder für diese Maschine nicht fahrbar, Punkte, die keine
+  Achse erreicht, Rechenfehler beim Abtrag. Grün mit Zusatz: kein Spannmittel eingetragen;
+  Eilgänge durch stehendes Rohteil nicht gerechnet (`restmaterial.grund_ohne` nennt den Grund) –
+  sonst wäre das Fenster bei den meisten Jobs gelb.
 
 In zwei Schritten, nach der Halter-Verwaltung (spezifikation_halter.md,
 Abschnitt 8):

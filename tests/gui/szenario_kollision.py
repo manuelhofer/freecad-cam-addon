@@ -259,6 +259,60 @@ def schritte(h):
     h.pruefe(not any("ohne Halter" in s for s in hinweise), f"mit Halter: {hinweise}")
     h.bild("5_mit_halter", panel.form)
 
+    # --- Was nicht geprüft wurde, steht im Urteil: Eine Operation ohne Werkzeug fehlt – gelb, bei
+    # den Achsen und bei der Kollision, mit „Werkzeug wählen“; danach grün, und der Satz sagt, dass
+    # im Job kein Spannmittel steht, mit „eintragen“.
+    op.Gcode = ["G0 X50 Y30 Z70", "G1 Z60 F10", "G0 Z70"]
+    FreeCAD.setActiveDocument(teil.Name)
+    zweite = PathCustom.Create("Zweite")
+    zweite.Gcode = ["G0 X50 Y30 Z70", "G0 X60 Y30 Z70"]
+    teil.recompute()
+    werkzeug = zweite.ToolController
+    zweite.ToolController = None
+    gui_reichweite.zeige_dokument(panel.assembly.Document)
+    panel.pruefe()
+    yield 500
+    text = panel.urteil.text()
+    h.pruefe(
+        text.startswith("In den Grenzen, soweit geprüft.")
+        and "„Zweite“ (kein Werkzeug)" in text
+        and f'href="controller:{zweite.Name}"' in text,
+        f"Achsen mit Lücke: {text!r}",
+    )
+    k.knopf.click()
+    yield from h.warte_auf(lambda: not k.laeuft and k.ergebnis is not None, 30000)
+    yield 300
+    for wo, text in (("oben", panel.urteil_kollision.text()), ("unten", k.urteil.text())):
+        h.pruefe(
+            text.startswith("Frei, soweit geprüft.") and "„Zweite“ (kein Werkzeug)" in text,
+            f"Kollision mit Lücke, {wo}: {text!r}",
+        )
+    h.bild("6_nicht_geprueft_gelb", panel.form)
+    panel.controller_setzen(zweite, werkzeug)
+    yield 500
+    h.pruefe(panel.urteil.text() == "Alle Achsen bleiben in ihren Grenzen.", panel.urteil.text())
+    k.knopf.click()
+    yield from h.warte_auf(lambda: not k.laeuft and k.ergebnis is not None, 30000)
+    yield 300
+    text = panel.urteil_kollision.text()
+    h.pruefe(
+        text.startswith("Nichts berührt sich")
+        and "Spannmittel (im Job keins eingetragen)" in text
+        and 'href="spannmittel:"' in text,
+        f"ohne Spannmittel: {text!r}",
+    )
+    h.bild("7_ohne_spannmittel_gruen", panel.form)
+    from camaddon import gui_spannmittel
+
+    gezeigt = []
+    oeffne, gui_spannmittel.oeffne = gui_spannmittel.oeffne, lambda job: gezeigt.append(job) or (
+        gui_spannmittel_ersatz
+    )
+    gui_spannmittel_ersatz = QtGui.QDialog()
+    panel.urteil_kollision.linkActivated.emit("spannmittel:")
+    gui_spannmittel.oeffne = oeffne
+    h.pruefe(gezeigt == [job], f"„eintragen“ öffnet „Spannmittel …“ nicht: {gezeigt}")
+
     # --- Schließen: Kugel und Körper weg ------------------------------------------------------
     wurzel = panel.bild.wurzel
     panel.felder_nullpunkt["Z"].setText("")

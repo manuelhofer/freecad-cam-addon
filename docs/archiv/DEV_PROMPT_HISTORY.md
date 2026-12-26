@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-83 Auf der Maschine prüfen: Das Urteil sagt, was nicht geprüft wurde (0.470.3)
+
+- Was falsch war: „Nichts berührt sich“ stand grün da, auch wenn eine Operation ohne Werkzeug gar nicht mitgerechnet
+  wurde, kein Spannmittel eingetragen war oder die Eilgänge gegen stehendes Rohteil ausfielen. Übergangenes stand
+  höchstens als grauer Hinweis weiter unten.
+- Jetzt: Fehlt etwas, das zum Programm gehört (Operation ohne Werkzeug, ohne Platz am Revolver, nicht fahrbar, Punkte
+  außer Reichweite, zu viele Stellen, kein Teil im Job), ist das Urteil gelb: „Frei, soweit geprüft. Nicht geprüft: …“
+  mit einem Link, der es behebt (Werkzeug wählen, Bestückung öffnen, zeigen, Job öffnen). Die Karte ist nur ohne gelbe
+  Lücke grün.
+- Ohne Spannmittel bleibt es grün, der Satz darunter sagt es und führt mit „eintragen“ zum Spannmittel. Werden Eilgänge
+  gegen stehendes Rohteil nicht geprüft, steht der Grund dabei (kein Kasten, Rundachse dreht, …). Ein Messstopp zählt
+  nicht als Lücke, er fährt nur vom Teil weg.
+- Die Simultan-Planung nahm eine unvollständige Prüfung bisher an den Hinweisen zurück; sie fragt jetzt das Ergebnis
+  selbst (unvollstaendig), sonst hätte die Umstellung sie großzügiger gemacht.
+- Deutsch und Englisch, Hilfe und docs/spezifikation_simulation.md nachgezogen.
+- Geprüft im Wochen-Build: test_kollision (ohne die Änderung rot), test_reichweite, test_simultan_bereiche,
+  test_simultan_planung, test_sprache, test_hilfe, szenario_kollision mit gelbem und grünem Bild, szenario_reichweite.
+  In den ausgewerteten vorhandenen Szenarien kam keine gelbe Lücke dazu.
+- Nicht geprüft: die Links „Job öffnen“ und „Bestückung öffnen“ sind in FreeCAD nicht angeklickt worden.
+
 ## P-2026-12-26-82 „Nullpunkt eintragen …“: das Fenster ist zu sehen und gehört zum richtigen Teil (0.470.2)
 
 - War „Auf der Maschine prüfen“ schon offen und man stand wieder im Teil, verschwand mit dem Knopf das

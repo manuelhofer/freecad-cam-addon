@@ -569,7 +569,7 @@ def vergleichen(
                 fortschritt=fortschritt,
                 rohteil=True,
             )
-            if ergebnis.abgebrochen or ergebnis.hinweise:
+            if ergebnis.unvollstaendig or ergebnis.hinweise:
                 variante.grund = tr("s5p.fehler.unvollstaendig")
             elif ergebnis.befunde:
                 variante.befunde = ergebnis.befunde

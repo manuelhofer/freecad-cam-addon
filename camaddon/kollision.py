@@ -66,6 +66,7 @@ Stelle, bei Gleichstand die erste). Ohne Nebenrechner – oder bei wenigen Stati
 Läuft ohne Oberfläche.
 """
 
+import collections
 import math
 import os
 import time
@@ -719,11 +720,22 @@ class Ergebnis:
     befunde: list = field(default_factory=list)
     hinweise: list = field(default_factory=list)
     abgebrochen: bool = False
+    # [reichweite.Luecke] – what was not checked; the verdict names it (gui_kollision)
+    luecken: list = field(default_factory=list)
     stellen: int = 0  # wie oft es gerechnet hat
 
     @property
     def beruehrungen(self):
         return [b for b in self.befunde if b.beruehrung]
+
+    @property
+    def unvollstaendig(self):
+        """Is something missing that has to be checked – stopped, or a real gap?"""
+        return self.abgebrochen or any(luecke.gelb for luecke in self.luecken)
+
+    def luecke(self, luecke):
+        if luecke not in self.luecken:
+            self.luecken.append(luecke)
 
 
 # --- Die Daten (ohne FreeCAD-Objekte, für die Nebenrechner) ---------------------------------
@@ -847,7 +859,9 @@ def vorbereiten(abfahrt, job, bibliothek, ergebnis, nullpunkt=None):
 
     teil = _teil_form(job)
     if teil is None:
-        ergebnis.hinweise.append(tr("kb.kein_teil"))
+        ergebnis.luecke(rw.Luecke(tr("lk.kein_teil"), True, "job:", tr("lk.knopf.job")))
+    for luecke in _fahrt_luecken(abfahrt):
+        ergebnis.luecke(luecke)
     teil_stl = stl_teil.flaechennetz_fuer(teil) if teil is not None else None
     werkzeuge = []
     ohne_halter = set()
@@ -873,16 +887,49 @@ def vorbereiten(abfahrt, job, bibliothek, ergebnis, nullpunkt=None):
             else:
                 satz = tr("kb.halter_vorschlag", werkzeug=f"T{nummer}", halter=hl.text(halter))
             ergebnis.hinweise.append(rw.Hinweis(satz, nummer))
+    spannmittel = spannung.schraubstock(job)
+    if spannmittel is None and not _in_der_maschine_gespannt(job):
+        # Not yellow: most jobs have none entered, and the machine file may show them anyway.
+        ergebnis.luecke(
+            rw.Luecke(tr("lk.ohne_spannmittel"), False, "spannmittel:", tr("lk.knopf.eintragen"))
+        )
     return Daten(
         uuid.uuid4().hex,
         tuple(nullpunkt),
         teil,
-        spannung.schraubstock(job),
+        spannmittel,
         werkzeuge,
         _beladen_daten(abfahrt.pruefung, job, bibliothek),
         teil_stl,
         tr("kb.tischfutter") if spannung.tischfutter(job) is not None else "",
     )
+
+
+def _in_der_maschine_gespannt(job):
+    """Is the bar held by the chuck of the rotary axis (4 axes)? The chuck is part of the machine."""
+    from . import vierachs_rohteil as vr
+
+    return job is not None and vr.ist_stange(rw.grundjob_von(job))
+
+
+def _fahrt_luecken(abfahrt):
+    """[reichweite.Luecke] – operations the Abfahrt leaves out, and the points no axis reaches: the
+    machine stands still there, so nothing is checked."""
+    ergebnis = list(abfahrt.luecken)
+    fehlt, gesamt, erste = {}, collections.Counter(), {}
+    for i, station in enumerate(abfahrt.stationen):
+        gesamt[station.operation] += 1
+        if station.stellungen is None:
+            fehlt[station.operation] = fehlt.get(station.operation, 0) + 1
+            erste.setdefault(station.operation, i)
+    for nummer, anzahl in fehlt.items():
+        name = abfahrt.operationen[nummer].name
+        ergebnis.append(rw.luecke_unerreichbar(name, anzahl, gesamt[nummer], erste[nummer]))
+    return ergebnis
+
+
+def _luecke_zu_viele(abfahrt, index):
+    return rw.Luecke(tr("lk.zu_viele", anzahl=HOECHSTENS, **_bis_hier(abfahrt, index)))
 
 
 def fahrtdaten(abfahrt):
@@ -970,9 +1017,7 @@ def kollision(
         for i in range(len(abfahrt.stationen)):
             welt.station = i
             if not welt.abschnitt(i):
-                ergebnis.hinweise.append(
-                    tr("kb.zu_viele", anzahl=HOECHSTENS, **_bis_hier(abfahrt, i))
-                )
+                ergebnis.luecke(_luecke_zu_viele(abfahrt, i))
                 break
     except _Abbruch:
         ergebnis.abgebrochen = True
@@ -987,7 +1032,7 @@ def _abschliessen(ergebnis, befunde, abfahrt, job, rohteil, fortschritt, bibliot
     """Die Eilgänge ins Rohteil dazu, sortieren, den Fortschritt auf 1 – und wo der Halter am
     Teil ist, wie weit das Werkzeug dort herausstehen müsste (ausspannung)."""
     if rohteil and not ergebnis.abgebrochen:
-        befunde += _eilgaenge_ins_rohteil(abfahrt, job)
+        befunde += _eilgaenge_ins_rohteil(abfahrt, job, ergebnis)
     # Zwischendurch bedient der Fortschritt die Oberfläche (an Manuels Nasen-Testteil ~2 s).
     zwischendurch = (lambda: fortschritt(0.999)) if fortschritt is not None else None
     try:
@@ -1290,7 +1335,7 @@ def _verteilt(pool, abfahrt, job, nullpunkt, bibliothek, warnabstand, fortschrit
         # Das Fenster ist gesperrt, der Fortschritt arbeitet ohnehin Ereignisse ab: Der Abtrag
         # darf dabei atmen (an der Nocke stand es dafür 1,8 s; P-2026-10-11-68).
         with uhren.atmend():
-            rohteil_befunde = _eilgaenge_ins_rohteil(abfahrt, job) if rohteil else []
+            rohteil_befunde = _eilgaenge_ins_rohteil(abfahrt, job, ergebnis) if rohteil else []
         while laufend:
             for auftrag in pool.warten_bis_einer(list(laufend), zwischendurch):
                 stuecke[laufend.pop(auftrag)] = auftrag.ergebnis
@@ -1316,12 +1361,12 @@ def _verteilt(pool, abfahrt, job, nullpunkt, bibliothek, warnabstand, fortschrit
             hinweis = rw.Hinweis(text, nummer) if nummer is not None else text
             if hinweis not in ergebnis.hinweise:
                 ergebnis.hinweise.append(hinweis)
+        for luecke in stueck["luecken"]:
+            ergebnis.luecke(luecke)
         if stueck["zu_viele"] and zu_viele is None:
             zu_viele = stueck["bis"]
     if zu_viele is not None:
-        ergebnis.hinweise.append(
-            tr("kb.zu_viele", anzahl=HOECHSTENS, **_bis_hier(abfahrt, zu_viele))
-        )
+        ergebnis.luecke(_luecke_zu_viele(abfahrt, zu_viele))
     befunde = list(schlimmste.values())
     if rohteil:
         befunde += rohteil_befunde
@@ -1452,23 +1497,29 @@ def stueck(dokument, maschine, fahrt, daten, warnabstand, bereich, fortschritt=N
         },
         "stellen": ergebnis.stellen,
         "hinweise": [(str(h), getattr(h, "werkzeug", None)) for h in ergebnis.hinweise],
+        "luecken": list(ergebnis.luecken),
         "zu_viele": zu_viele is not None,
         "bis": zu_viele if zu_viele is not None else bereich[1] - 1,
     }
 
 
-def _eilgaenge_ins_rohteil(abfahrt, job):
+def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
     """[Befund] – je Operation der Eilgang, der am tiefsten durch Rohteil fährt, das dort noch
     steht. Die Abstände oben kennen nur das fertige Teil; was vom Rohteil noch steht, weiß der
     Abtrag (restmaterial.fuer: die Stange eines 4-Achs-Jobs, oder der Quader – ein Kasten als
-    Rohteil, Werkzeuge von oben, keine Rundachse) – sonst nichts."""
+    Rohteil, Werkzeuge von oben, keine Rundachse) – sonst nichts, und `ergebnis` nennt den Grund."""
     from . import restmaterial as rm
 
     try:
         abtrag = rm.fuer(abfahrt, job, abfahrt.am_werkstueck())
     except Exception as fehler:  # ohne Abtrag bleibt die Prüfung, wie sie war
-        FreeCAD.Console.PrintLog(f"CAM-Addon: Eilgänge ins Rohteil: {fehler}\n")
+        FreeCAD.Console.PrintWarning(f"CAM-Addon: Eilgänge ins Rohteil: {fehler}\n")
+        ergebnis.luecke(rw.Luecke(tr("lk.rohteil", grund=tr("lk.rohteil.fehler"))))
         return []
+    grund = rm.grund_ohne(abfahrt, job, abtrag)
+    if grund:
+        # Not yellow: 3+2 and a stock from a body would always be (the removal cannot do them yet).
+        ergebnis.luecke(rw.Luecke(tr("lk.rohteil", grund=grund), gelb=False))
     if abtrag is None:
         return []
     schlimmste = {}
@@ -2177,7 +2228,7 @@ class _Welt:
         except Exception:  # eine Form, mit der OpenCascade nicht rechnen kann, hält nichts an
             if (a.name, b.name) not in self._fehler:
                 self._fehler.add((a.name, b.name))
-                self.ergebnis.hinweise.append(tr("kb.fehler", a=a.name, b=b.name))
+                self.ergebnis.luecke(rw.Luecke(tr("lk.paar", a=a.name, b=b.name)))
             return math.inf, None
         stelle = (punkte[0][0] + punkte[0][1]) * 0.5 if punkte else None
         return abstand, stelle

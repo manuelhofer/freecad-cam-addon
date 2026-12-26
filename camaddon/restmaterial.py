@@ -852,6 +852,44 @@ def fuer(abfahrt, job, am_werkstueck):
     return abtrag
 
 
+def grund_ohne(abfahrt, job, abtrag):
+    """Why the rapids through standing stock are not (all) checked with `abtrag` (from fuer(), None:
+    not at all) – a few words for the verdict of „Auf der Maschine prüfen“; empty when they are.
+    The same conditions as fuer_quader and fuer_rundum, asked in the same order."""
+    from . import messstopp as ms
+    from .sprache import tr
+
+    if abtrag is not None:
+        # Operations with a path that remove nothing here: on a bar everything but „Rundum …“.
+        # The ring groove under the rim checks itself (ringnut_bahn.pruefen).
+        fahren = {s.operation for s in abfahrt.stationen if s.stellungen is not None}
+        # A stop to measure only drives away from the part.
+        stopps = {o.Label for o in operationen_von(job) if ms.ist_messstopp(o)}
+        ohne = [
+            abfahrt.operationen[k].name
+            for k in sorted(fahren - set(abtrag.fraeser))
+            if not _ist_ringnut(job, abfahrt.operationen[k].name)
+            and abfahrt.operationen[k].name not in stopps
+        ]
+        if not ohne:
+            return ""
+        return tr("lk.rohteil.operationen", operationen=", ".join(f"„{n}“" for n in ohne))
+    rohteil = getattr(job, "Stock", None)
+    form = getattr(rohteil, "Shape", None)
+    if form is None or form.isNull():
+        return tr("lk.rohteil.fehlt")
+    stange = hasattr(rohteil, "Radius") and hasattr(rohteil, "Height")
+    if not (stange or hasattr(rohteil, "ExtZpos") or hasattr(rohteil, "Length")):
+        return tr("lk.rohteil.kein_kasten")
+    if not any(
+        not o.Shape.isNull() for o in getattr(job.Model, "Group", []) if hasattr(o, "Shape")
+    ):
+        return tr("lk.rohteil.kein_modell")
+    if any(any(s.rund.values()) for s in abfahrt.stationen):
+        return tr("lk.rohteil.rundachse")
+    return tr("lk.rohteil.schraeg")
+
+
 def fuer_rundum(abfahrt, job, am_werkstueck):
     """Das Abtrag für diesen Job – oder None, wenn das Rohteil keine runde Stange ist oder
     keine Operation „Rundum schruppen“ oder „Rundum schlichten“ darin läuft. `am_werkstueck`:

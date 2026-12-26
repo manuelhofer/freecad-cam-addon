@@ -179,6 +179,50 @@ class Hinweis(str):
         return satz
 
 
+@dataclass(frozen=True)
+class Luecke:
+    """Something a check should have covered but did not. `kurz` goes into the verdict itself
+    („Nicht geprüft: …“) – green alone would claim it was checked. `gelb`: a real gap, the verdict
+    turns yellow; without it the verdict stays green and only names it (no clamping entered in the
+    job, no removal for this stock – else the window would be yellow for almost every job). `ziel`
+    and `knopf`: the link that fixes it („spannmittel“ – „eintragen“)."""
+
+    kurz: str
+    gelb: bool = True
+    ziel: str = ""
+    knopf: str = ""
+
+
+def luecke_uebergangen(op, grund, ziel="", knopf=""):
+    """[Luecke] for an operation a check skips – none if it has no path to check anyway."""
+    befehle = getattr(getattr(op, "Path", None), "Commands", None) or []
+    if not any(b in c.Parameters for c in befehle for b in "XYZABC"):
+        return []
+    return [Luecke(tr("lk.operation", operation=op.Label, grund=grund), True, ziel, knopf)]
+
+
+def luecke_ohne_werkzeug(op):
+    knopf = tr("lk.knopf.werkzeug")
+    return luecke_uebergangen(op, tr("lk.ohne_werkzeug"), f"controller:{op.Name}", knopf)
+
+
+def luecke_ohne_platz(op, nummer):
+    knopf = tr("lk.knopf.platz")
+    return luecke_uebergangen(op, tr("lk.ohne_platz", nummer=nummer), "bestueckung:", knopf)
+
+
+def luecke_nicht_fahrbar(op):
+    return luecke_uebergangen(op, tr("lk.nicht_fahrbar"))
+
+
+def luecke_unerreichbar(operation, anzahl, gesamt, station=None):
+    """The points of an operation no axis reaches; `station`: the first one in the Abfahrt – the
+    link takes the player there."""
+    ziel, knopf = ("", "") if station is None else (f"station:{station}", tr("lk.knopf.stelle"))
+    kurz = tr("lk.unerreichbar", operation=operation, anzahl=anzahl, gesamt=gesamt)
+    return Luecke(kurz, True, ziel, knopf)
+
+
 @dataclass
 class Ergebnis:
     """Was prüfe_job() gefunden hat."""
@@ -186,6 +230,7 @@ class Ergebnis:
     ueberschreitungen: list = field(default_factory=list)
     bereiche: list = field(default_factory=list)  # je Achse, in der Reihenfolge der Kette
     hinweise: list = field(default_factory=list)  # fertige Sätze
+    luecken: list = field(default_factory=list)  # [Luecke] – what was not checked
     punkte: int = 0  # so viele Punkte wurden geprüft
     laengen: dict = field(default_factory=dict)  # Werkzeugnummer -> womit gerechnet (LAENGE_…)
     gespannt: float = 0.0  # mm von unten im Schraubstock (spannung.py); 0: nicht geprüft
@@ -1407,6 +1452,7 @@ class Pruefung:
         tc = getattr(op, "ToolController", None)
         if tc is None:
             sammler.hinweis(tr("rw.ohne_controller", operation=op.Label))
+            sammler.luecken(luecke_ohne_werkzeug(op))
             return
         nummer = getattr(tc, "ToolNumber", 0)
         aufnahme = self.werkzeugaufnahme(nummer)
@@ -1419,6 +1465,7 @@ class Pruefung:
                     revolver=m.name_von(self.revolver[0]) if self.revolver else "",
                 )
             )
+            sammler.luecken(luecke_ohne_platz(op, nummer))
             return
         laenge, quelle = werkzeuglaenge(tc, bibliothek)
         sammler.laenge(tc, laenge, quelle, bibliothek)
@@ -1428,6 +1475,7 @@ class Pruefung:
         linear, drehachsen = self.achsen_fuer(aufnahme)
         if len(linear) > 3:
             sammler.zu_viele(linear)
+            sammler.luecken(luecke_nicht_fahrbar(op))
             return
         grundstellung = self._dreh_wege(aufnahme, drehachsen, {})
         radial = getattr(op, "Werkzeugrichtung", None) if _ist_rundum(op) else None
@@ -1501,6 +1549,7 @@ class Pruefung:
                 befehle = self.befehle(op, ebene, aufnahme, eingespannt, nullpunkt_des_jobs)
         except ValueError as grund:
             sammler.hinweis(f"{op.Label}: {grund}")
+            sammler.luecken(luecke_nicht_fahrbar(op))
             sammler.ende_operation()
             return
         # Je Schritt nur die Rundachsen, die die Maschine nicht hat (_bahn gibt A, B und C).
@@ -1541,6 +1590,8 @@ class Pruefung:
             yield
         for buchstabe in sorted(fremd):
             sammler.rundachse_fehlt(buchstabe, sorted(vorhanden))
+        if fremd:
+            sammler.luecken(luecke_nicht_fahrbar(op))
         sammler.ende_operation()
 
 
@@ -1618,6 +1669,10 @@ class _Sammler:
     def hinweis(self, satz):
         if satz not in self._hinweise:
             self._hinweise.append(satz)
+
+    def luecken(self, luecken):
+        """What the check leaves out (Luecke) – each once."""
+        self.ergebnis.luecken += [x for x in luecken if x not in self.ergebnis.luecken]
 
     def laenge(self, tc, laenge, quelle, bibliothek=None):
         """Sagt, womit gerechnet wurde, wenn es nicht die Länge ab Spindelnase ist."""
@@ -1825,6 +1880,9 @@ class _Sammler:
 
     def ende_operation(self):
         if self._unerreichbar:
+            self.luecken(
+                [luecke_unerreichbar(self.operation, self._unerreichbar, self._punkte_hier)]
+            )
             self.hinweis(
                 tr(
                     "rw.unerreichbar",

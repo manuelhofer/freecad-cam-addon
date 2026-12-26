@@ -63,6 +63,7 @@ from .gui_teile import (
 )
 from .gui_teile import verweis as _verweis
 from .gui_zahlen import Zahlenpruefer, groesse_fest, groesse_lesen, zahlenformat
+from .job_operationen import job_von
 from .sprache import tr
 
 VERZOEGERUNG = 300  # ms nach der letzten Eingabe, dann rechnet das Fenster neu
@@ -806,6 +807,8 @@ class PruefPanel:
         urteile.setVerticalSpacing(5)
         urteile.setColumnStretch(1, 1)
         self.urteil = QtGui.QLabel()
+        self.urteil.setTextFormat(QtCore.Qt.RichText)
+        self.urteil.linkActivated.connect(self.luecke_beheben)
         self.urteil_kollision = QtGui.QLabel()
         self.urteil_kollision.linkActivated.connect(self._kollision_verweis)
         self.urteil_laenge = QtGui.QLabel()
@@ -889,6 +892,7 @@ class PruefPanel:
             self._sperren,
             self._kollision_gemeldet,
             self._werkzeug_ausspannen,
+            self.luecke_beheben,
         )
         aufbau.addWidget(_in_karte("rwKollisionCard", self.kollision))
         self.bereiche = QtGui.QLabel()
@@ -1443,10 +1447,15 @@ class PruefPanel:
         self.liste.setVisible(bool(e.ueberschreitungen))
         if e.ueberschreitungen:
             self._urteil(tr("rw.nicht_in_grenzen"), ROT)
-        elif e.punkte:
-            self._urteil(tr("rw.in_grenzen"), GRUEN)
+        elif e.punkte or e.luecken:
+            self._urteil(
+                *gui_kollision.urteil_mit_luecken(
+                    tr("rw.in_grenzen"), GRUEN, e.luecken, tr("lk.in_grenzen")
+                )
+            )
         else:
             self._urteil(tr("rw.keine_punkte"), farben.GRAU)
+        gui_kollision.luecken_tooltip(self.urteil, e.luecken)
         zeilen = [b.text() for b in e.bereiche]
         if zeilen:
             zeilen.insert(0, tr("rw.bereiche", anzahl=e.punkte))
@@ -1532,7 +1541,8 @@ class PruefPanel:
 
     def _urteil_karte_faerben(self):
         """Färbt die Urteilskarte rot, sobald Achsen, Kollision ODER Spannung einen Fehler
-        melden – grün nur, wenn die Achsen passen und weder Kollision noch Spannung anschlagen."""
+        melden – grün nur, wenn die Achsen passen und weder Kollision noch Spannung anschlagen
+        (auch nicht gelb: „Frei, soweit geprüft“ in einer grünen Karte widerspräche sich)."""
         farben_ = (
             getattr(self, "_urteil_farbe", None),
             getattr(self, "_kollision_farbe", None),
@@ -1540,7 +1550,7 @@ class PruefPanel:
         )
         if ROT in farben_:
             ton = "rot"
-        elif getattr(self, "_urteil_farbe", None) == GRUEN:
+        elif getattr(self, "_urteil_farbe", None) == GRUEN and gui_kollision.GELB not in farben_:
             ton = "gruen"
         else:
             ton = "neutral"
@@ -1594,11 +1604,63 @@ class PruefPanel:
 
     def _kollision_verweis(self, ziel):
         """Die Verweise im Urteil „Kollision“: „kollision:pruefen“ prüft, „kollision:wo“ zeigt
-        den Bereich."""
+        den Bereich, alle anderen beheben eine Lücke."""
         if ziel == "kollision:pruefen":
             self.kollision.pruefen()
-        else:
+        elif ziel == "kollision:wo":
             blaettere_zu(self.kollision)
+        else:
+            self.luecke_beheben(ziel)
+
+    def luecke_beheben(self, ziel):
+        """The link behind something the check left out (reichweite.Luecke.ziel) – the next step:
+        enter the clamping, choose the missing tool, open the job or the turret layout, or show
+        the first point no axis reaches."""
+        art, wert = ziel.split(":", 1)
+        if art == "spannmittel":
+            self.spannmittel_zeigen()
+        elif art == "controller":
+            self._controller_waehlen(wert)
+        elif art == "station":
+            if self.abfahrt is not None and int(wert) < len(self.abfahrt.stationen):
+                self.abspieler.anhalten()
+                self.abspieler.setze_zeit(self.abfahrt.stationen[int(wert)].zeit)
+                zeige_dokument(self.assembly.Document)
+        elif art == "job":
+            job = self.job()
+            self._schliessen()
+            zeige_dokument(job.Document)
+            QtCore.QTimer.singleShot(0, lambda: job.ViewObject.Document.setEdit(job.ViewObject, 0))
+        elif art == "bestueckung":
+            job = self.job()
+            self._schliessen()
+            zeige_dokument(job.Document)
+            QtCore.QTimer.singleShot(0, lambda: FreeCADGui.runCommand("CamAddon_Bestueckung"))
+
+    def _controller_waehlen(self, name):
+        """A menu with the tools of the job for the operation `name`, which has none; the choice is
+        one undo step, then the window computes again."""
+        op = next((o for o, _e in rw.operationen_mit_ebene(self.job()) if o.Name == name), None)
+        if op is None:
+            return
+        job = job_von(op) or self.job()  # a tilted plane has its own tools
+        controller = list(getattr(getattr(job, "Tools", None), "Group", None) or [])
+        menue = QtGui.QMenu(self.form)
+        for tc in controller:
+            menue.addAction(tc.Label).setData(tc.Name)
+        if not controller:
+            menue.addAction(tr("lk.controller.keine")).setEnabled(False)
+        gewaehlt = menue.exec_(QtGui.QCursor.pos())
+        if gewaehlt is not None and gewaehlt.data():
+            self.controller_setzen(op, op.Document.getObject(gewaehlt.data()))
+
+    def controller_setzen(self, op, tc):
+        self._zurueckfahren()  # its open step is not part of this one
+        op.Document.openTransaction(tr("lk.controller.schritt"))
+        op.ToolController = tc
+        op.recompute()
+        op.Document.commitTransaction()
+        self.pruefe()
 
     # --- Die Maschine ---------------------------------------------------------------
 
