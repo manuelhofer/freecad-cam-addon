@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-36 Heidenhain: Tiefbohren taucht nach jedem Hub mit 0,5 mm Luft wieder ein (0.466.17)
+
+- Beim Tiefbohren (G83 mit Zustellung, im Assistenten ab 3 × D) stand im Zyklus 200 „Q200=+0“. Q200
+  ist dort aber auch der Abstand, den die TNC nach dem Entspanen im Eilgang über der letzten Tiefe
+  lässt (Zyklenhandbuch iTNC 530, Ablauf Schritt 3): Mit 0 fuhr der Bohrer im Eilgang bis genau auf
+  Grund und Späne. Die ausgeschriebene Fassung im selben Programmteil ließ schon immer 0,5 mm.
+- Jetzt bei mehreren Hüben Q200 = 0,5, Q203 = R − 0,5, Q201 und Q204 von dort gezählt. Der erste Eilgang
+  endet weiter auf R, Grund und Rückzugshöhe bleiben; die Zwischentiefen liegen 0,5 mm tiefer.
+- Nachgerechnet mit dem eigenen Klartext-Leser (drei Bohrungen, G98 und G99): Abstand Eilgang zur letzten
+  Tiefe vorher 0,0 mm, jetzt 0,5 mm; tiefster Punkt und Höhe am Ende gleich. 0,5 mm mehr Weg im Vorschub
+  je Hub.
+- Unverändert: G81, G82, G85, G73 (fährt zum Spanbrechen nicht heraus) und G83, das mit einem Hub
+  durchkommt.
+- Geprüft im Wochen-Build: vier Fälle und Spanbrechen in `test_postprozessor`; am Stand davor 2 Fehler.
+- Nicht geprüft: an einer Heidenhain-Steuerung; ob der alte Eilgang dort Bohrer gekostet hätte, ist
+  vermutet.
+
 ## P-2026-12-26-35 4-Achs: lesbare Kommentare in der Bahn, gleiche Reihenfolge nach dem Laden (0.466.16)
 
 - Kommentare: Aus „Der Bohrer Ø 5 passt nicht …“ wurde „Der Bohrer ?? 5“, aus „Plan indexiert“ in Anführungszeichen

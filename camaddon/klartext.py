@@ -615,8 +615,9 @@ class _Uebersetzer:
         G83 mit der Zustellung Q202 = Q, zurück auf den Sicherheitsabstand), 203 UNIVERSAL-BOHREN
         (G73: Spanbruch, um SPAN_BRECHEN zurück), 201 REIBEN (G85: heraus im Vorschub). Q200 0 (R
         hat den Abstand schon), Q203 = R, Q201 die Tiefe ab R, Q204 zurück auf die Höhe davor
-        (G98) oder R (G99) – neu definiert, wenn sich etwas ändert; dann über dem Loch „M99“
-        (schon darüber: CYCL CALL)."""
+        (G98) oder R (G99); mit mehreren Hüben (G83) ist Q200 PECK_LUFT und Q203 so viel tiefer als
+        R – neu definiert, wenn sich etwas ändert; dann über dem Loch „M99“ (schon darüber: CYCL
+        CALL)."""
         code, zyklus = self.zyklus
         werte = {**zyklus, **werte}
         z_vorher = self.pos["Z"]
@@ -629,9 +630,13 @@ class _Uebersetzer:
         rueck = r if self.rueckzug_r or z_vorher is None else max(z_vorher, r)
         t = tiefe - r
         q = werte.get("Q", 0.0)
+        # Q200 is also the clearance to the last depth when the TNC comes back in rapid after a
+        # peck: with 0 it stopped right on the chips at the bottom. The surface moves down by as
+        # much, so the first rapid still ends on R, and bottom and retract height stay.
+        luft = PECK_LUFT if code == 83 and 1e-9 < q < -t - 1e-9 and -t > PECK_LUFT else 0.0
         zustellung = q if code in (83, 73) and q > 1e-9 else abs(t)
-        oben = (("Q200", 0.0), ("Q201", t), ("Q206", f))
-        unten = (("Q203", r), ("Q204", rueck - r))
+        oben = (("Q200", luft), ("Q201", t + luft), ("Q206", f))
+        unten = (("Q203", r - luft), ("Q204", rueck - r + luft))
         if code == 85:
             nummer = 201
             q_werte = (*oben, ("Q211", 0.0), ("Q208", f), *unten)

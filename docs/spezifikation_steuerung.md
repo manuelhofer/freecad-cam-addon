@@ -690,6 +690,10 @@ Kapitel 3:
   zurück, Q208 heraus so schnell es geht), G85 → `201 REIBEN` (Q208 = Q206: heraus im Vorschub).
 - Wie beim Gewinde: Q200 0, Q203 = R, Q201 die Tiefe ab R, Q204 zurück auf die Höhe davor (G98)
   oder R (G99); neu definiert nur, wenn sich ein Wert ändert; je Loch `L X… Y… R0 FMAX M99`.
+  Nur G83 mit mehreren Hüben (2026-12-26): Q200 0,5, Q203 = R − 0,5, Q201 und Q204 von dort. Q200 ist
+  bei Zyklus 200 nämlich auch der Abstand, den der Bohrer nach dem Entspanen im Eilgang über der
+  letzten Tiefe lässt – mit 0 setzte er im Eilgang auf Grund und Spänen auf. Der erste Eilgang endet
+  weiter auf R, Grund und Rückzugshöhe bleiben; die Zwischentiefen liegen 0,5 mm tiefer.
 - Die Zahlen wie im Handbuch („Q201=-15“, „Q211=0.1“), die Fortsetzungszeilen mit „~“.
 - Aus: ausgeschrieben wie bisher. Gewindebohren bleibt Zyklus 207 (ausgeschrieben ginge es nicht).
 

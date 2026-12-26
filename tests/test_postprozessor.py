@@ -1047,6 +1047,40 @@ pruefe(
     "  Q202=+5 ;ZUSTELL-TIEFE ~" in saetze_hh and "L X+30.000 R0 FMAX M99" in saetze_hh,
     f"Zyklus 200 (G83): {saetze_hh}",
 )
+# Tieflochbohren: Q200 ist auch der Abstand, den die TNC nach dem Entspanen im Eilgang über der
+# letzten Tiefe lässt (Zyklenhandbuch, Zyklus 200, Ablauf) – mit 0 setzte der Bohrer im Eilgang auf
+# dem Grund auf. 0,5 mm Luft; R (2), Grund (−20) und Rückzug (5) bleiben. Nur mit mehreren Hüben.
+
+
+def tief_werte(q_, r=2.0, z=-20.0, davor=5.0, art="G83"):
+    """Die Q-Werte des Zyklus für ein Loch mit Zustellung `q_`, von der Höhe `davor`."""
+    loch = [C("G0", {"X": 0.0, "Y": 0.0, "Z": davor}), C("G98")]
+    loch += [C(art, {"X": 0.0, "Y": 0.0, "Z": z, "R": r, "Q": q_, "F": 2.0}), C("G80")]
+    z_ = pp.programm([dataclasses.replace(bohren, befehle=loch)], hh, wp, "T").zeilen
+    return {k_: float(w) for k_, w in re.findall(r"^  (Q\d+)=(\S+)", "\n".join(z_), re.MULTILINE)}
+
+
+for q_hub, r_t, tief_t, davor_t, luft_t in (
+    (5.0, 2.0, -20.0, 5.0, 0.5),
+    (5.0, 2.0, -20.0, 2.0, 0.5),  # zurück nur bis R
+    (22.0, 2.0, -20.0, 5.0, 0.0),  # ein Hub: nichts, worauf der Eilgang zurückkommt
+    (0.2, 2.0, 1.6, 5.0, 0.0),  # flacher als die Luft
+):
+    w = tief_werte(q_hub, r_t, tief_t, davor_t)
+    soll_t = (luft_t, r_t, tief_t, davor_t, q_hub)
+    ist_t = (
+        w["Q200"],
+        w["Q203"] + w["Q200"],
+        w["Q203"] + w["Q201"],
+        w["Q203"] + w["Q204"],
+        w["Q202"],
+    )
+    pruefe(
+        all(abs(a - b) < 1e-6 for a, b in zip(ist_t, soll_t, strict=True)),
+        f"Tiefbohren (Luft, R, Grund, Rückzug, Hub): {ist_t} statt {soll_t}",
+    )
+w = tief_werte(5.0, art="G73")  # Spanbrechen fährt nicht heraus: wie bisher
+pruefe(w["Q200"] == 0.0 and w["Q203"] == 2.0 and w["Q201"] == -22.0, f"Spanbrechen: {w}")
 ende, q = zyklus(201, "REIBEN")
 pruefe(
     q == ["Q200=+0", "Q201=-8", "Q206=+60", "Q211=+0", "Q208=+60",

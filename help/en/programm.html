@@ -522,7 +522,8 @@ says so.</li>
 <li>Drilling cycles as TNC cycles (tick “TNC drilling cycles”, on by default): drilling and
 peck drilling as <b>200 DRILLING</b>, chip breaking as <b>203 UNIVERSAL DRILLING</b>, reaming as
 <b>201 REAMING</b>, tapping as <b>207</b> – per hole “L X… Y… R0 FMAX M99”. Depth and feed can be
-changed in the cycle at the control. Tick off: written out as L blocks, dwell with cycle 9
+changed in the cycle at the control. For peck drilling Q200 is 0.5: that far above the last depth the
+rapid move ends after clearing the chips (Q203 lies 0.5 below the retract plane for it). Tick off: written out as L blocks, dwell with cycle 9
 (tapping stays cycle 207).</li>
 <li>The jump labels are <b>structure blocks</b> (“* - RAEUMEN_T1”): in the control's structure
 view you jump to an operation, with mid-program startup you start there.</li>

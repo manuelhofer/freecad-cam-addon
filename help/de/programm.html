@@ -540,7 +540,8 @@ Maschinenhersteller festgelegter Punkt) steht zur Wahl.</li>
 <li>Die Bohrzyklen als Zyklen der TNC (Haken „Bohrzyklen der TNC“, vorbelegt an): Bohren und
 Tiefbohren als <b>200 BOHREN</b>, Spanbrechen als <b>203 UNIVERSAL-BOHREN</b>, Reiben als
 <b>201 REIBEN</b>, Gewindebohren als <b>207</b> – je Loch „L X… Y… R0 FMAX M99“. Tiefe und Vorschub
-änderst du an der Steuerung im Zyklus. Haken aus: ausgeschrieben in L-Sätzen, Verweilen mit
+änderst du an der Steuerung im Zyklus. Beim Tiefbohren steht Q200 auf 0,5: So weit über der letzten
+Tiefe endet der Eilgang nach dem Entspanen (Q203 liegt dafür 0,5 unter der Rückzugsebene). Haken aus: ausgeschrieben in L-Sätzen, Verweilen mit
 Zyklus 9 (Gewinde bleibt Zyklus 207).</li>
 <li>Die Sprungmarken sind <b>Gliederungssätze</b> („* - RAEUMEN_T1“): In der Gliederung der
 Steuerung springst du zu einer Bearbeitung, mit Satzvorlauf startest du dort.</li>
