@@ -43,6 +43,7 @@ BOGEN_TEILE = 4  # je Umlauf so viele Bögen (G2/G3 mit Z: je ein Viertel)
 # wie die Schneide lang ist (Alltagsteil Prisma, 2026-11-27). So eine Bohrung gehört dem Bohrer
 # (zu_klein), mit dem Ø 6 also erst ab Ø 6 + 2 × 0,3 + 2 × 0,6 = Ø 7,8 (1,2 × D plus Aufmaß).
 HELIX_MIN = 0.2
+ANTEIL_MIN = 0.5  # of the feed: slower the finishing ring never runs (_anteil_schlichten)
 
 # Was unter dem Grund einer Bohrung liegt (durch, Spitze), je Form und Fläche (_unter_gemerkt):
 # Der Assistent fragt bei einem Klick dutzendfach nach denselben Bohrungen – am Deckel mit vier
@@ -499,7 +500,7 @@ def _bohrung_ueber_boden(form, flaeche, alle):
 # --- Bahn ---------------------------------------------------------------------------------
 
 
-def _bogen_punkte(punkte, mitte, radius, von_winkel, bis_winkel, z_von, z_bis, uhr):
+def _bogen_punkte(punkte, mitte, radius, von_winkel, bis_winkel, z_von, z_bis, uhr, anteil=1.0):
     """Bögen um `mitte` von `von_winkel` nach `bis_winkel` (rad, in Fahrtrichtung), z linear von
     z_von nach z_bis, in Stücken von höchstens einem Viertel. Gibt die Länge zurück."""
     weit = abs(bis_winkel - von_winkel)
@@ -514,6 +515,7 @@ def _bogen_punkte(punkte, mitte, radius, von_winkel, bis_winkel, z_von, z_bis, u
             mitte[1] + radius * math.sin(w),
             z_von + (z_bis - z_von) * t,
             bogen=(mitte[0], mitte[1], uhr),
+            anteil=anteil,
         )
         laenge += bn.weg(punkte[-1], punkt)
         punkte.append(punkt)
@@ -546,10 +548,10 @@ def _auf_kreis(mitte, radius, winkel):
     return (mitte[0] + radius * math.cos(winkel), mitte[1] + radius * math.sin(winkel))
 
 
-def _halbkreis(punkte, von, nach, z, uhr):
+def _halbkreis(punkte, von, nach, z, uhr, anteil=1.0):
     """Ein Halbkreis von `von` nach `nach` (der Durchmesser) auf z. Gibt die Länge zurück."""
     mx, my = (von[0] + nach[0]) / 2, (von[1] + nach[1]) / 2
-    punkt = bn.Punkt(False, nach[0], nach[1], z, bogen=(mx, my, uhr))
+    punkt = bn.Punkt(False, nach[0], nach[1], z, bogen=(mx, my, uhr), anteil=anteil)
     laenge = bn.weg(punkte[-1], punkt)
     punkte.append(punkt)
     return laenge
@@ -779,6 +781,14 @@ def _ring_hat_material(stand, mitte, radius, r, lage):
     return False
 
 
+def _anteil_schlichten(radius, r):
+    """Share of the feed on a finishing arc whose centre line has `radius`: the feed belongs to the
+    cutting edge, and that moves (radius + r) / radius times as fast as the centre – with a cutter of
+    8 mm in a hole of 11 mm 3.7 times. Not below ANTEIL_MIN: there the chip is as thick as along a
+    straight wall at about 0.56 – slower the cutter would only rub."""
+    return max(ANTEIL_MIN, radius / (radius + r))
+
+
 def _radius_schlichten(b, w, r):
     """Die Mitte des Fräsers beim Schlichtzug: an der Wand, um den Schlichtrest davor."""
     return b.radius - r - max(w.schlichtrest, 0.0)
@@ -848,9 +858,11 @@ def _schlichten(punkte, b, w, r, oben, z_grund, uhr, geschruppt=False):
             laenge += bn.weg(punkte[-1], punkt)
             punkte.append(punkt)
         rand = _auf_kreis(mitte, r_f, 0.0)
-        laenge += _halbkreis(punkte, mitte, rand, z, uhr)
-        laenge += _bogen_punkte(punkte, mitte, r_f, 0.0, richtung * 2 * math.pi, z, z, uhr)
-        laenge += _halbkreis(punkte, rand, mitte, z, uhr)
+        halb = _anteil_schlichten(r_f / 2, r)
+        ganz = _anteil_schlichten(r_f, r)
+        laenge += _halbkreis(punkte, mitte, rand, z, uhr, halb)
+        laenge += _bogen_punkte(punkte, mitte, r_f, 0.0, richtung * 2 * math.pi, z, z, uhr, ganz)
+        laenge += _halbkreis(punkte, rand, mitte, z, uhr, halb)
     return laenge
 
 

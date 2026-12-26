@@ -29,8 +29,8 @@
     "halte": 14,
     "luft": 0.036,
     "rampen": 2,
-    "wirkungsgrad": 0.843,
-    "zeit": 1.328
+    "wirkungsgrad": 0.772,
+    "zeit": 1.45
   },
   "bohrungen/kontur": {
     "eintauchen": 1,

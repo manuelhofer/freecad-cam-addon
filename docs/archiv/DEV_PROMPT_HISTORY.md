@@ -12,6 +12,20 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-75 Bohrung fräsen: Schlichtring mit kleinerem Vorschub, weil die Schneide schneller läuft als die Mitte (0.469.3)
+
+- War falsch: Der Schlichtring und seine Halbkreise fuhren mit vollem Vorschub der Fräsermitte. In der
+  Bohrung läuft die Schneide außen schneller: bei Ø 8 in Ø 11 rechnerisch 3,7-mal so schnell.
+- Änderung: Vorschubanteil r_bahn / (r_bahn + r), nicht unter 0,5. Schruppringe und Helix bleiben gleich.
+- Vorher überall 1,0; nachher Ø 8 in Ø 11 0,5, Ø 16 in Ø 50 0,68 und auf den Halbkreisen 0,52.
+  Zeit: 0,263 → 0,277 min bzw. 3,062 → 3,162 min.
+- Bestmarke „bohrungen/bohrung fraesen“ von 1,328 auf 1,45 min (9 % länger): Das ist der gewollte
+  langsamere Schlichtring, die Zahl der Halte, Rampen und der Luftanteil sind gleich. In bestmarken.json
+  (Adaptiv-Kern vor 26.3) steht derselbe Wert, dort nicht eigens gemessen.
+- Geprüft: test_bohrung (am Stand 0.464.6 rot: Anteil 1,0), test_goldene_bahnen, test_gangfolge,
+  szenario_bohrung; test_pruefstand meldete nur diese eine Bestmarke.
+- Nicht geprüft: test_pruefstand nach dem Eintragen der neuen Bestmarke; Oberfläche an der Maschine.
+
 ## P-2026-12-26-74 Unmögliche Längen aus Katalogen nicht mehr glauben und nichts zu Kurzes vorschlagen (0.469.2)
 
 - War falsch: 296 Größen aus acht Reihen von Harvey hatten die Schneidenlänge in 25,4-facher Größe

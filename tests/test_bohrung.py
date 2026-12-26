@@ -780,6 +780,27 @@ an_der_wand = [
 ]
 pruefe(not an_der_wand, f"Eilgang hinauf an der Wand: {an_der_wand[:3]}")
 
+# The finishing ring and its half circles run slower: the feed is that of the cutting edge, not of the
+# centre line, at least half of it. The helix and the roughing rings keep the full feed.
+for d_bohrung, d_fraeser, anteil_ring, anteil_halb in ((11, 8, 0.5, 0.5), (50, 16, 0.68, 17 / 33)):
+    rund = replace(sack, radius=d_bohrung / 2)
+    bahn_a = bb.planen(replace(werte_fuer(), fraeser_radius=d_fraeser / 2), [rund])
+    ring = (d_bohrung - d_fraeser) / 2
+    anteile = {"Ring": set(), "Halbkreis": set(), "sonst": set()}
+    for p in bahn_a.punkte:
+        if p.bogen is None:
+            continue
+        mitte = math.hypot(p.bogen[0] - rund.mitte[0], p.bogen[1] - rund.mitte[1])
+        radius = math.hypot(p.x - p.bogen[0], p.y - p.bogen[1])
+        if mitte < 1e-6:
+            anteile["Ring" if abs(radius - ring) < 1e-6 else "sonst"].add(round(p.anteil, 4))
+        elif abs(mitte - ring / 2) < 1e-6:
+            anteile["Halbkreis"].add(round(p.anteil, 4))
+        else:
+            anteile["sonst"].add(round(p.anteil, 4))
+    soll = {"Ring": {anteil_ring}, "Halbkreis": {round(anteil_halb, 4)}, "sonst": {1.0}}
+    pruefe(anteile == soll, f"Vorschubanteile Ø {d_fraeser} in Ø {d_bohrung}: {anteile}")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

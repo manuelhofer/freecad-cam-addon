@@ -1221,7 +1221,9 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   ist die Bohrung größer als zwei Fräser, in Lagen (ap) mit Ringen nach außen
   (ae, je ein Halbkreis hinüber); zuletzt die Wand bei Radius in einem Zug (je
   Zug höchstens die Schneidenlänge), mit Halbkreisen aus der Mitte hinein und
-  heraus; Gleichlauf in der Bohrung gegen den Uhrzeigersinn (G3). Durchgehende
+  heraus; der Vorschub gilt dabei an der Schneide, nicht in der Fräsermitte: Der Schlichtring und
+  seine Halbkreise fahren mit r_bahn ÷ (r_bahn + R) davon, mindestens mit der Hälfte
+  (Ø 16 in Ø 50: 0,68); Gleichlauf in der Bohrung gegen den Uhrzeigersinn (G3). Durchgehende
   0,5 mm tiefer; mehrere in der Reihenfolge des kürzesten Wegs. Operation
   `bohrung.BohrungFraesen` („Bohrung fräsen T1“), im Assistenten der Block
   „Bohrung fräsen“ und der zweite Wettbewerb: Bohrung fräsen gegen Kontur auf
