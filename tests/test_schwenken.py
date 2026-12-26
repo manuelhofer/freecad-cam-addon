@@ -736,6 +736,42 @@ for kennung in ("siemens", "heidenhain"):
     for marken_ in (True, False):
         wege = anfahrten(am_kopf, pp.steuerung(kennung, {"marken": marken_}), nur_oben)
         pruefe(wege == [["Z", "XY"]] * 2, f"Schwenkkopf {kennung}, Marken {marken_}: {wege}")
+# Aus der Ebene heraus mit demselben Werkzeug: PLANE RESET … MB MAX zieht längs des Werkzeugs zurück –
+# am Kopf bei B90 waagerecht, Z steht danach neben dem Teil. Heidenhain fährt dabei nicht zum
+# Wechselpunkt: am Kopf erst Z, am Tisch (Werkzeug längs Z) erst X/Y. Ebenso aus der Ebene des
+# Kopfs in eine, in der das Werkzeug wieder längs Z steht (gestellt, eine Maschine mit Kopf und
+# Tisch). Siemens steht am Wechselpunkt, sonst bleibt auch dort „erst Z“.
+
+
+def weiter_nach(davor, danach, s_, info_):
+    """Die Adressen der ersten zwei Fahrten in `danach`, mit demselben Werkzeug nach `davor`."""
+    zeilen_ = pp.programm([davor, danach], s_, info_, "Block").zeilen
+    ab_ = max(i for i, z_ in enumerate(zeilen_) if danach.name in z_)
+    if s_.dialekt != "klartext":  # hinter den Rundachsen – davor fährt Siemens ins Freie
+        ab_ = max([ab_, *(i for i, z_ in enumerate(zeilen_) if re.match(r"G0 [ABC]", z_))])
+    saetze_ = (re.sub(r"^\d+ ", "", z_) for z_ in zeilen_[ab_ + 1 :])
+    fahrten_ = [z_ for z_ in saetze_ if re.match(r"(G0|L) ", z_) and not re.search("SUPA|M91", z_)]
+    return ["".join(a for a in "XYZ" if re.search(rf" {a}[-+]?\d", z_)) for z_ in fahrten_[:2]]
+
+
+ohne_punkt = pp.Maschineninfo("5-Achs")
+laengs_z = dataclasses.replace(zwei[1], name="Senkrecht")
+for kennung in ("heidenhain", "heidenhain_tnc640"):
+    s_a = pp.steuerung(kennung, {"marken": False})
+    for info_a in (nur_oben, ohne_punkt):
+        for davor in am_kopf:
+            for danach in (weiter, laengs_z):
+                wege = weiter_nach(davor, danach, s_a, info_a)
+                pruefe(wege == ["Z", "XY"], f"{kennung}, {davor.name} → {danach.name}: {wege}")
+        for davor in zwei:
+            wege = weiter_nach(davor, weiter, s_a, info_a)
+            pruefe(wege == ["XY", "Z"], f"{kennung}, Tisch {davor.name} → Weiter: {wege}")
+s_a = pp.steuerung("siemens", {"marken": False})
+for davor in am_kopf:
+    wege = weiter_nach(davor, weiter, s_a, nur_oben)
+    pruefe(wege == ["XY", "Z"], f"siemens, {davor.name} → Weiter vom Wechselpunkt: {wege}")
+    wege = weiter_nach(davor, weiter, s_a, ohne_punkt)
+    pruefe(wege == ["Z", "XY"], f"siemens, {davor.name} → Weiter ohne Wechselpunkt: {wege}")
 # Am Kopf dreht sich das Werkzeug: Nicht der Nullpunkt, die Werkzeuglänge steckt in den Punkten.
 nummer_k = int(op.ToolController.ToolNumber)
 lage_k = el.lage(kopf_m, {a.buchstabe: 30.0 for a in kopf_m.rundachsen})

@@ -876,7 +876,10 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
   demselben Werkzeug, mit und ohne Sprungmarken – wenn Z oben steht (Wechselpunkt in Z an der
   Maschine, `CYCLE800` mit _FR 1, 2 oder 4, `PLANE … MB MAX`: `_faehrt_frei`) und das Werkzeug im
   Programm längs Z steht (`_laengs_z`). Am Schwenkkopf liegt X/Y der Ebene schräg im Raum: dort
-  bleibt „erst Z, dann X/Y“. Ohne Zyklus unverändert (Schwenkhöhe, über den Punkt, hinunter).
+  bleibt „erst Z, dann X/Y“. `MB MAX` und _FR 4 ziehen längs des Werkzeugs zurück, wie es gerade
+  steht: Aus einer Ebene am Schwenkkopf heraus (bei 90° waagerecht) steht Z danach nicht oben – mit
+  demselben Werkzeug weiter bleibt es dort bei „erst Z“ (`_faehrt_frei(…, laengs)`), außer es kommt
+  vom Wechselpunkt. Ohne Zyklus unverändert (Schwenkhöhe, über den Punkt, hinunter).
 
 - **Ohne Schwenkzyklus: wo der Nullpunkt liegen muss (`ebenen_lage.py`, 2026-12-26):** Die Punkte
   enthalten die Lage des Nullpunkts zu den Drehachsen des Tischs; 1 mm höher gespannt sitzt eine

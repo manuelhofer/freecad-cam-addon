@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-81 Heidenhain am Schwenkkopf: aus der Ebene heraus bleibt es bei „erst Z, dann X/Y“ (0.470.1)
+
+- Seit „nach dem Schwenken erst X/Y, dann Z“ fuhr Heidenhain am Schwenkkopf ohne Sprungmarken mit
+  demselben Werkzeug aus der Ebene heraus erst quer und dann in Z: „PLANE RESET TURN MB MAX / L X-40
+  Y-25 / L Z+6“ (Fund des Zweiflers). Bei 90° zieht MB MAX waagerecht zurück; Z steht danach neben dem
+  Teil, und die Querfahrt geht im Eilgang in Tisch oder Spannmittel.
+- Ursache: Gefragt war nur, ob der Befehl zurückzieht, nicht wohin. MB MAX und CYCLE800 mit _FR 4
+  ziehen längs des Werkzeugs zurück, wie es gerade steht.
+- Jetzt zählt das nur als „Z oben“, wenn das Werkzeug davor längs Z stand; sonst erst Z, dann X/Y.
+  Das gilt auch aus einer Ebene des Kopfs in eine, in der es wieder längs Z steht.
+- Verglichen mit dem Stand vor der Umstellung, 1152 Programme mit 3+2 und demselben Werkzeug (heraus;
+  zwei Ebenen nacheinander und heraus): Am Schwenkkopf sind alle 96 von Heidenhain wieder Zeichen für
+  Zeichen gleich, ebenso alle 768 ohne Schwenkzyklus. Anders sind dort nur 24 von Siemens ohne Marken,
+  die vom Wechselpunkt mit Z oben kommen und die Rundachsen schon auf 0 haben: erst X/Y ist da
+  richtig. Am Schwenktisch mit Zyklus ändern sich wie gewollt alle 192. Die 8256 Programme des großen
+  Vergleichs (7680 davon ohne 3+2) sind gleich geblieben.
+- Geprüft im Wochen-Build: `test_schwenken` (Kopf bei 30° und 90°, beide Heidenhain, mit und ohne
+  Wechselpunkt; dieselbe Folge am Tisch) – 16 Fälle am alten Stand rot; alle `test_postprozessor*`,
+  `test_programmkopf`, `test_schwenken_maschinen`, `test_vierachs_geschwenkt`, `test_ebenen_auslassen`,
+  `test_rundachsen_din`, `test_programm_pruefen`.
+- Nicht geprüft: an einer Maschine oder in der Simulation einer Steuerung. Dass MB MAX längs der
+  Werkzeugachse zurückzieht, ist im Handbuch nicht nachgeschlagen (die Suche gab die Stelle nicht her).
+
 ## P-2026-12-26-80 Ebenen ohne Schwenkzyklus: Programmkopf und Einrichtblatt nennen, wo der Nullpunkt liegen muss (0.470.0)
 
 - Ohne Schwenkzyklus (LinuxCNC, Mach, Haas, Mazak, Fanuc ohne Option) rechnet das Addon X, Y, Z der

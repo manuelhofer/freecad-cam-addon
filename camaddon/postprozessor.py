@@ -2865,6 +2865,8 @@ def programm(
                     zeilen.extend(_schwenken_aus(s, zurueck, False, oben, info))
                 if weg and s.laenge_wieder and werkzeug:
                     laenge_offen = _fuellen(s.laenge_wieder, t=int(werkzeug))
+            # MB MAX and _FR 4 retract along the tool as it stands now: up only if that is along Z.
+            laengs = geschwenkt is None or _laengs_z(geschwenkt)
             if geschwenkt is not None and abschnitt.schwenkung is None:
                 oben = _wechselpunkt_oben(s, info)
                 zeilen.extend(_schwenken_aus(s, geschwenkt, zyklus, oben, info))
@@ -2877,14 +2879,14 @@ def programm(
                 notiz(tr("pp.ebene", rundachsen=rund))
                 if zyklus:
                     zeilen.extend(_schwenken_ein(s, abschnitt.schwenkung, info, umgekehrt))
-                    z_oben = z_oben or _faehrt_frei(s.schwenken)
+                    z_oben = z_oben or _faehrt_frei(s.schwenken, laengs)
                     if (
                         s.kennung == "siemens_alt"
                         and tr("pp.hinweis.schwenken_alt") not in hinweise
                     ):
                         hinweise.append(tr("pp.hinweis.schwenken_alt"))
             elif zyklus and s.schwenken_aus_dreht:
-                z_oben = z_oben or _faehrt_frei(s.schwenken_aus)
+                z_oben = z_oben or _faehrt_frei(s.schwenken_aus, laengs)
             geschwenkt = abschnitt.schwenkung
             geschwenkt_neu = zyklus
         mit_rundachse = any(set(p) & set(ROTATION) for _n, p in befehle)
@@ -3954,11 +3956,16 @@ def _wechselpunkt_oben(s, info):
     return not info.wechsel_wks and "Z" in info.wechselpunkt
 
 
-def _faehrt_frei(befehl):
+def _faehrt_frei(befehl, laengs):
     """Does the swivel cycle retract Z to the top before it turns the axes? Siemens CYCLE800 with
-    _FR 1 (Z), 2 (Z, then X/Y) or 4 (along the tool, as far as it goes), Heidenhain PLANE … MB MAX.
-    Anything else (G53.1, a changed command): not known, so no."""
-    return bool(re.search(r"CYCLE800\(\s*[124]\s*,|\bPLANE\b.*\bMB\s*MAX\b", befehl or "", re.I))
+    _FR 1 (Z) or 2 (Z, then X/Y) always. _FR 4 and Heidenhain PLANE … MB MAX retract along the tool:
+    only if it stands along Z at that moment (`laengs`) – out of a plane at 90° of a swivel head
+    they move sideways and Z stays beside the part. Anything else (G53.1, a changed command): not
+    known, so no."""
+    muster = r"CYCLE800\(\s*[12]\s*,"
+    if laengs:
+        muster += r"|CYCLE800\(\s*4\s*,|\bPLANE\b.*\bMB\s*MAX\b"
+    return bool(re.search(muster, befehl or "", re.I))
 
 
 def _laengs_z(schwenkung):
