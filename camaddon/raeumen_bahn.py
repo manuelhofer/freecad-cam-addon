@@ -184,6 +184,7 @@ FREI_ZULAESSIG = 0.005
 LAST_FENSTER = 3.0  # mm
 LAST_SEHNE = 1.0  # mm
 LAST_SPIEL = 1.06
+NAEHE_STUECK = 256  # Stellen auf einmal (_Naehe): was schon nah ist, fragt die nächsten nicht mehr
 # Die Last auf den Nebenrechnern (_last_messen): Was ein Stück der Bahn abträgt, hängt nur vom
 # Material vor ihm ab – und das Minimum je Zelle nicht von der Reihenfolge, in der die Stücke davor
 # abgefahren werden. So trägt erst jeder Abschnitt einer Bahn für sich ab (auf einmal), dann misst
@@ -5893,15 +5894,56 @@ def _ringe_morph_tasche(
         _naechster_zuerst(ablauf, list(stufe), False, f"morph {nummer}")
 
 
-def _teilstuecke(ablauf, feld, w, D, material_links, schritt, toleranz, j):
+class _Naehe:
+    """Je Punkt: liegt eine der `stellen` (n, 2) höchstens `bereich` entfernt? Die Stellen liegen
+    nach Kacheln sortiert, ein wenig breiter als `bereich` – was so nah liegt, liegt in der Kachel
+    des Punkts oder in einer der acht darum. Dieselbe Rechnung je Paar wie jeder gegen jeden, also
+    dieselbe Antwort; nur ohne dessen Feld aus allen Punkten mal allen Stellen: An einer Platte
+    300 × 200 (Räumen, die Last engt die Ringe ein) kostete das 28 von 62 s und 600 MB."""
+
+    def __init__(self, stellen, bereich):
+        self.bereich = float(bereich)
+        self.breite = self.bereich * (1.0 + 1e-9) + 1e-9
+        self.kacheln = {}
+        orte = np.floor(stellen / self.breite)
+        for ort in np.unique(orte, axis=0):
+            hier = np.flatnonzero((orte == ort).all(axis=1))
+            self.kacheln[tuple(ort.tolist())] = stellen[hier]
+
+    def __call__(self, x, y):
+        nah = np.zeros(len(x), dtype=bool)
+        if not len(x):
+            return nah
+        orte = np.floor(np.column_stack((x, y)) / self.breite)
+        # Die Punkte einer Bahn liegen der Reihe nach: Stücke in derselben Kachel.
+        ab = np.flatnonzero(np.r_[True, (orte[1:] != orte[:-1]).any(axis=1)])
+        for von, bis in zip(ab.tolist(), [*ab[1:].tolist(), len(orte)], strict=True):
+            kx, ky = orte[von].tolist()
+            for i in (kx, kx - 1.0, kx + 1.0):
+                for j in (ky, ky - 1.0, ky + 1.0):
+                    dort = self.kacheln.get((i, j))
+                    if dort is None:
+                        continue
+                    for teil in range(0, len(dort), NAEHE_STUECK):
+                        offen = von + np.flatnonzero(~nah[von:bis])
+                        if not len(offen):
+                            break
+                        stueck = dort[teil : teil + NAEHE_STUECK]
+                        weg = np.hypot(
+                            x[offen, None] - stueck[None, :, 0], y[offen, None] - stueck[None, :, 1]
+                        )
+                        nah[offen] = (weg <= self.bereich).any(axis=1)
+        return nah
+
+
+def _teilstuecke(ablauf, feld, w, D, material_links, schritt, toleranz, j, nahe_stellen):
     """Vor dem Ring auf Höhe j · ae: zwischen ihm und dem davor (j + 1) die Linien bei
     (j + k ÷ teilung) · ae – nur die Stücke nahe den Stellen, an denen die Last den Rahmen sprengte
-    (w.verdichten, innerhalb zwei Radien und LAST_FENSTER), mit 3 mm Rand. Der Ring danach nimmt
-    dort nur noch, was zwischen dem letzten Teilstück und ihm steht (Manuel, 2026-10-04: „wenn es
-    nur ein kurzes Stück ist nur diesen einen Bereich neu aufteilen“)."""
+    (`nahe_stellen`, eine _Naehe zu w.verdichten: innerhalb zwei Radien und LAST_FENSTER), mit 3 mm
+    Rand. Der Ring danach nimmt dort nur noch, was zwischen dem letzten Teilstück und ihm steht
+    (Manuel, 2026-10-04: „wenn es nur ein kurzes Stück ist nur diesen einen Bereich neu
+    aufteilen“)."""
     ae = w.zeilenabstand
-    stellen = np.asarray(w.verdichten, dtype=float).reshape(-1, 2)
-    bereich = 2.0 * float(feld.r) + LAST_FENSTER
     breit = max(1, int(round(3.0 / schritt)))
     for k in range(w.teilung - 1, 0, -1):
         niveau = (j + k / w.teilung) * ae
@@ -5914,14 +5956,7 @@ def _teilstuecke(ablauf, feld, w, D, material_links, schritt, toleranz, j):
             )
             if ring is None:
                 continue
-            abstand = np.min(
-                np.hypot(
-                    ring.proben.x[:, None] - stellen[None, :, 0],
-                    ring.proben.y[:, None] - stellen[None, :, 1],
-                ),
-                axis=1,
-            )
-            nah = abstand <= bereich
+            nah = nahe_stellen(ring.proben.x, ring.proben.y)
             if not nah.any():
                 continue
             nur[id(ring)] = verbreitert(nah, breit, geschlossen)
@@ -5951,10 +5986,14 @@ def _ringe_um_inseln(ablauf, feld, w, D, material_links, schritt, toleranz, nur_
         if not drin.any():
             return
         hoechste = float(D[drin].max())
+    nahe_stellen = None
+    if w.verdichten and w.teilung > 1 and not nur_rest:
+        stellen = np.asarray(w.verdichten, dtype=float).reshape(-1, 2)
+        nahe_stellen = _Naehe(stellen, 2.0 * float(feld.r) + LAST_FENSTER)
     j = int(math.ceil(hoechste / ae))
     while j >= 0:
-        if w.verdichten and w.teilung > 1 and not nur_rest and j * ae < hoechste:
-            _teilstuecke(ablauf, feld, w, D, material_links, schritt, toleranz, j)
+        if nahe_stellen is not None and j * ae < hoechste:
+            _teilstuecke(ablauf, feld, w, D, material_links, schritt, toleranz, j, nahe_stellen)
         niveau = j * ae
         if j == 0 and feld.grenze is not None:
             # Die Ringe an der Wand: aus der genauen Grenze, schon nachgerechnet.

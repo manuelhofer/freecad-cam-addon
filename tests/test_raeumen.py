@@ -1699,6 +1699,26 @@ pruefe(
 )
 pruefe(rb._sehnen_geteilt([], [], []) == ([], []), "Stuecke der Last: leer gibt etwas")
 
+# Nahe den Stellen, an denen die Last zu gross war (_Naehe): dieselbe Antwort wie jeder Punkt gegen
+# jede Stelle - auf dem Raster (viele Abstaende genau gleich der Grenze) und daneben, auch leer.
+z_n = np.random.default_rng(7)
+for fall_n in range(120):
+    grenze_n = (0.5, 3.0, 15.0)[fall_n % 3]
+    stellen_n = z_n.uniform(-60, 60, (int(z_n.integers(1, 900)), 2))
+    weg_n = np.cumsum(z_n.normal(size=(int(z_n.integers(0, 400)), 2)), axis=0) * 2.0
+    if fall_n % 2:
+        stellen_n, weg_n = np.round(stellen_n * 2) / 2, np.round(weg_n * 2) / 2
+    alle_n = np.hypot(
+        weg_n[:, 0, None] - stellen_n[None, :, 0], weg_n[:, 1, None] - stellen_n[None, :, 1]
+    )
+    pruefe(
+        np.array_equal(
+            rb._Naehe(stellen_n, grenze_n)(weg_n[:, 0], weg_n[:, 1]),
+            (alle_n <= grenze_n).any(axis=1),
+        ),
+        f"_Naehe, Fall {fall_n}: andere Antwort als jeder gegen jeden",
+    )
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

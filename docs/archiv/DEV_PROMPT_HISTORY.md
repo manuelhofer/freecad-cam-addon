@@ -12,6 +12,18 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-114 Räumen: Suche nach nahen Überlaststellen schneller, Bahn unverändert (0.475.2)
+
+- Beim Zerlegen der Räumbahn in Teilstücke wurde jeder Punkt gegen jede Überlaststelle gemessen. Jetzt
+  liegen die Stellen in Kacheln, und nur die Nachbarkacheln werden gemessen (raeumen_bahn._Naehe). Die
+  Antwort ist auf das Bit dieselbe. Reines Python: Es wirkt sofort, ohne neuen Rechenkern.
+- Gemessen, Platte 300 × 200, ein Prozess, beiliegender Kern: Räumen 51,97 → 26,78 s, Spitze 1185 →
+  695 MB; die Vorschau dazu 28,20 → 19,10 s, 939 → 710 MB. Alle 21 verglichenen Bahnen (Testteil und
+  Platte) sind gleich. Gemessen am Endstand des Zweigs, also zusammen mit den Nachbar-Commits.
+- Geprüft im Wochen-Build mit neuem und mit beiliegendem Kern: test_raeumen (neu: Kacheln gegen jeder
+  gegen jeden), test_goldene_bahnen, test_pruefstand, test_testteil.
+- Nicht geprüft: Windows, das Release von FreeCAD, an der Maschine.
+
 ## P-2026-12-26-113 Rechenkern: Freie Wege in einem Zug statt Satz für Satz (Rechnung 40) (0.475.1)
 
 - Das Schnellfahren im Freien fragte den Kern je Satz zweimal: Ist der Weg frei, und was nimmt er weg?
