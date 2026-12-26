@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-25 Szenarien: Die Bildkontrolle stolpert nicht mehr über schon gelöschte Qt-Elemente
+
+- szenario_vierachs_neu brach beim letzten Bild mit „Internal C++ object (QDialogButtonBox) already deleted“ ab, obwohl das
+  Fenster richtig war: PySide gab für ein neues Element die tote Hülle eines gelöschten an derselben Adresse zurück.
+- Solche Elemente werden jetzt übergangen; alle anderen prüft die Bildkontrolle wie bisher.
+
 ## P-2026-12-26-24 4 Achsen: auch neben einem fremden Teil, in der Baugruppe und an der Stange kein zweiter Job ohne Klick (0.466.7)
 
 - Nachbesserung zu 413c675f. Ohne Klick entstand noch in drei Fällen ein zweiter Job (aus 1 Job wurden 2):

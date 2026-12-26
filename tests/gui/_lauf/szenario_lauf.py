@@ -24,6 +24,16 @@ START_NACH_MS = 3000
 PAUSE_AB = 0.3
 
 
+def _teilfenster(wurzel):
+    """Die Teilfenster unter `wurzel`, die es noch gibt. PySide merkt sich seine Hülle je Adresse:
+    Liegt ein neues Element dort, wo eben noch die Knopfleiste einer Meldung lag, gibt
+    findChildren() manchmal deren tote Hülle zurück, und jeder Zugriff darauf wirft (26.12.2026,
+    szenario_vierachs_neu)."""
+    import shiboken6
+
+    return [w for w in wurzel.findChildren(QtGui.QWidget) if shiboken6.isValid(w)]
+
+
 def _im_layout(layout, widget):
     """Hängt `widget` in `layout` oder einem seiner inneren Layouts?"""
     if layout is None:
@@ -44,7 +54,7 @@ def lesemenge(wurzel):
     import re
 
     anzahl, laengster = 0, 0
-    for element in wurzel.findChildren(QtGui.QWidget):
+    for element in _teilfenster(wurzel):
         if not isinstance(element, (QtGui.QLabel, QtGui.QCheckBox, QtGui.QRadioButton)):
             continue
         if not element.isVisible():
@@ -62,8 +72,10 @@ def lose_elemente(wurzel):
     eines hat, und dabei ein Geschwister überdecken – so lag in den Schritten die Frage „In welcher
     Reihenfolge?“ quer über der Flächenliste (gefunden 2026-11-11 am Bild, nicht von einer
     Prüfung). Gibt je Fund einen Satz zurück. Ohne die Innereien von Qt (Rollflächen, Karten)."""
+    import shiboken6
+
     funde = []
-    for eltern in [wurzel, *wurzel.findChildren(QtGui.QWidget)]:
+    for eltern in [wurzel, *_teilfenster(wurzel)]:
         layout = eltern.layout()
         if layout is None or not eltern.isVisible():
             continue
@@ -74,7 +86,10 @@ def lose_elemente(wurzel):
         kinder = [
             k
             for k in eltern.children()
-            if isinstance(k, QtGui.QWidget) and k.isVisible() and not k.isWindow()
+            if isinstance(k, QtGui.QWidget)
+            and shiboken6.isValid(k)
+            and k.isVisible()
+            and not k.isWindow()
         ]
         for kind in kinder:
             if _im_layout(layout, kind) or kind.width() < 8 or kind.height() < 8:
