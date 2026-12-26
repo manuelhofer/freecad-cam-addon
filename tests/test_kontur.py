@@ -19,6 +19,7 @@ ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ADDON)
 
 import FreeCAD
+import numpy as np
 import Part
 
 from camaddon import bahn as bn
@@ -696,6 +697,40 @@ for voll_ap, hoechstens in ((0.0, 6.0), (12.0, 6.0), (4.0, 4.0)):
     pruefe(
         lagen_t and max(stufen_t) <= hoechstens + 1e-6,
         f"T-Nut-Hals voll_ap {voll_ap}: tiefer als {hoechstens} je Lage ({lagen_t})",
+    )
+
+# Der Abstand zu den Wänden (_Strecken): auf das Bit wie jeder Punkt gegen jede Strecke – offene und
+# geschlossene Züge, mit und ohne Höhe, viele Punkte weit verstreut und wenige beisammen.
+z_s = np.random.default_rng(3)
+for fall_s in range(200):
+    zuege_s, erwartet_s = [], []
+    punkte_s = z_s.uniform(-100, 100, (int(z_s.integers(1, 200)), 2))
+    if fall_s % 2:
+        punkte_s = np.cumsum(z_s.normal(size=(14, 2)), axis=0)
+    ueber_s = float(z_s.integers(4)) - 0.5
+    for _ in range(int(z_s.integers(0, 8))):
+        ecken_s = np.cumsum(z_s.normal(size=(int(z_s.integers(2, 200)), 2)), axis=0) * 2.0
+        if fall_s % 3 == 0:
+            ecken_s = np.round(ecken_s)  # auch Strecken ohne Länge
+        zu_s, oben_s = bool(z_s.integers(2)), float(z_s.integers(4))
+        zuege_s.append((ecken_s[:, 0], ecken_s[:, 1], zu_s, oben_s))
+        if oben_s > ueber_s:
+            a_s, b_s = ecken_s, np.roll(ecken_s, -1, axis=0)
+            if not zu_s:
+                a_s, b_s = a_s[:-1], b_s[:-1]
+            dx_s, dy_s = (b_s - a_s).T
+            quadrat_s = dx_s * dx_s + dy_s * dy_s
+            x_s, y_s = punkte_s[:, 0, None], punkte_s[:, 1, None]
+            t_s = (x_s - a_s[:, 0]) * dx_s + (y_s - a_s[:, 1]) * dy_s
+            t_s = np.clip(t_s / np.where(quadrat_s > 0, quadrat_s, 1.0), 0.0, 1.0)
+            weg_s = np.hypot(x_s - (a_s[:, 0] + t_s * dx_s), y_s - (a_s[:, 1] + t_s * dy_s))
+            erwartet_s.append(weg_s.min(axis=1))
+    erwartet_s = np.min(erwartet_s, axis=0) if erwartet_s else np.full(len(punkte_s), np.inf)
+    pruefe(
+        np.array_equal(
+            kb._Strecken(zuege_s).abstand(punkte_s[:, 0], punkte_s[:, 1], ueber=ueber_s), erwartet_s
+        ),
+        f"_Strecken, Fall {fall_s}: anderer Abstand",
     )
 
 if fehler:

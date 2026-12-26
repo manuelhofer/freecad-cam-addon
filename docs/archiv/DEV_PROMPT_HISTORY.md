@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-115 Kontur: Abstand zu den Wänden schneller, Bahn unverändert (0.475.3)
+
+- Kontur-Restmaterial und Fase messen an vielen Stellen den Abstand zu den Strecken der Wand. Bisher
+  jede Stelle gegen jede Strecke. Jetzt erst das nächste Stück, dann nur die Strecken, die noch näher
+  liegen können (kontur_bahn._Strecken, auch in fase_bahn). Die Antwort ist auf das Bit dieselbe. Reines
+  Python: Es wirkt sofort, ohne neuen Rechenkern.
+- Gemessen, Platte 300 × 200, ein Prozess: Kontur-Restmaterial 9,15 → 6,46 s mit beiliegendem, 5,86 s
+  mit neuem Kern; Spitze 654 → 517 und 494 MB. Alle 21 verglichenen Bahnen sind gleich. Gemessen am
+  Endstand des Zweigs.
+- Geprüft im Wochen-Build mit neuem und mit beiliegendem Kern: test_kontur (neu: _Strecken gegen jede
+  Strecke), test_fase_bahn, test_rest, test_goldene_bahnen, test_testteil.
+- Nicht geprüft: Windows, das Release von FreeCAD, an der Maschine.
+
 ## P-2026-12-26-114 Räumen: Suche nach nahen Überlaststellen schneller, Bahn unverändert (0.475.2)
 
 - Beim Zerlegen der Räumbahn in Teilstücke wurde jeder Punkt gegen jede Überlaststelle gemessen. Jetzt

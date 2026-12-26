@@ -672,15 +672,13 @@ def _frei(huelle, schneidet, lage, ziel, abstand, kontur, fasenfraeser):
     näher kommt als die Bahn. Beim Fasenfräser liegt die Bahn fast auf der Kante, ihr Abstand sagt
     dort nichts."""
     mindest = abstand - kb.WAND_SPIEL
-    kx, ky = kb._kette(kontur, 0.01, 0.25)
+    wand = kb._Strecken([(*kb._kette(kontur, 0.01, 0.25), kontur.geschlossen, 0.0)])
 
     def frei(qx, qy):
         if not bool(huelle.erlaubt(qx, qy, lage, ziel).all()):
             return False
-        if not fasenfraeser:
-            weg = kb._abstand_polylinie(qx, qy, kx, ky, kontur.geschlossen)
-            if not bool((weg >= mindest).all()):
-                return False
+        if not fasenfraeser and not bool((wand.abstand(qx, qy) >= mindest).all()):
+            return False
         return not bool(schneidet(*eb.dicht(qx, qy), lage).any())
 
     return frei

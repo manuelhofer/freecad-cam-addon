@@ -61,6 +61,8 @@ HOECHSTENS_VERSAETZE = 200  # so viele Schruppbahnen je Kontur höchstens (vom R
 WAND_SPIEL = 0.05  # mm – so viel näher an eine Wand darf das Ein- und Ausfahren (Sehnen der Kette)
 GERADE_SPIEL = 0.005  # mm – an einer geraden Wand nur die Rechengenauigkeit
 KNICK = 1e-3  # rad – so weit muss ein Linienzug abknicken, damit der Punkt eine Ecke ist
+STRECKEN_JE_STUECK = 16  # so viele Strecken hintereinander haben einen Kasten (_Strecken)
+PUNKTE_JE_FRAGE = 64  # so viele Punkte hintereinander suchen dort gemeinsam
 ABSTAND_STUECK = 2_000_000  # so viele Paare (Stelle, Ecke) rechnet _Huelle.zu_nah auf einmal
 REST_SPIEL = 0.02  # mm – so weit muss der kleine Fräser aus dem großen ragen, damit er dort fährt
 GLEICH = vb.GLEICH
@@ -1101,6 +1103,7 @@ class _Huelle:
         self.schritt = schritt
         self.zugabe = zugabe
         self.waende = list(waende)  # [(x, y, geschlossen, z_oben)] der Unterkanten der Konturen
+        self._strecken = None  # ihre _Strecken, sobald jemand nach dem Abstand fragt
         self.x0 = x0 - schritt
         self.y0 = y0 - schritt
         self.nx = max(2, int(math.ceil((x1 - self.x0) / schritt)) + 2)
@@ -1185,11 +1188,9 @@ class _Huelle:
         die Lage hinaufreicht – unendlich, wo keine ist. Die Hüllfläche blendet diese Wände
         nahe der Bahn aus (der Fräser fährt im Abstand seines Radius an ihnen entlang); das
         Ein- und Ausfahren muss sie trotzdem meiden."""
-        ergebnis = np.full(len(x), np.inf)
-        for kx, ky, geschlossen, z_oben in self.waende:
-            if z_oben > lage + GLEICH and len(kx) > 1:
-                ergebnis = np.minimum(ergebnis, _abstand_polylinie(x, y, kx, ky, geschlossen))
-        return ergebnis
+        if self._strecken is None:
+            self._strecken = _Strecken([wand for wand in self.waende if len(wand[0]) > 1])
+        return self._strecken.abstand(x, y, ueber=lage + GLEICH)
 
 
 def nur_wo_der_grosse_nicht_hinkam(r_gross, r_klein, toleranz, schritt):
@@ -1206,11 +1207,13 @@ def nur_wo_der_grosse_nicht_hinkam(r_gross, r_klein, toleranz, schritt):
     def nur_wo(k, x, y):
         if id(k) not in bahnen:
             gross = _versatz(k, r_gross, toleranz, schritt)
-            bahnen[id(k)] = None if gross is None else (gross[1].x, gross[1].y)
+            if gross is not None:
+                gross = _Strecken([(gross[1].x, gross[1].y, k.geschlossen, 0.0)])
+            bahnen[id(k)] = gross
         bahn = bahnen[id(k)]
         if bahn is None:
             return np.ones(len(x), dtype=bool)
-        maske = _abstand_polylinie(x, y, bahn[0], bahn[1], k.geschlossen) > grenze
+        maske = bahn.abstand(x, y) > grenze
         breiter = maske.copy()
         for schieben in range(1, weiter + 1):
             if k.geschlossen:
@@ -1223,23 +1226,75 @@ def nur_wo_der_grosse_nicht_hinkam(r_gross, r_klein, toleranz, schritt):
     return nur_wo
 
 
-def _abstand_polylinie(qx, qy, kx, ky, geschlossen):
-    """Der Abstand jedes Punkts (qx, qy) zum Linienzug (kx, ky), geschlossen oder offen."""
-    ax, ay = np.asarray(kx, dtype=float), np.asarray(ky, dtype=float)
-    bx, by = np.roll(ax, -1), np.roll(ay, -1)
-    if not geschlossen:
-        ax, ay, bx, by = ax[:-1], ay[:-1], bx[:-1], by[:-1]
-    dx, dy = bx - ax, by - ay
-    laenge2 = dx * dx + dy * dy
-    qx = np.asarray(qx, dtype=float)[:, None]
-    qy = np.asarray(qy, dtype=float)[:, None]
-    t = ((qx - ax) * dx + (qy - ay) * dy) / np.where(laenge2 > 0, laenge2, 1.0)
-    t = np.clip(t, 0.0, 1.0)
-    return np.hypot(qx - (ax + t * dx), qy - (ay + t * dy)).min(axis=1)
+class _Strecken:
+    """Die Strecken von Linienzügen [(x, y, geschlossen, z_oben)] für die Frage nach dem Abstand.
+    Je STRECKEN_JE_STUECK hintereinander sind ein Stück mit seinem Kasten: Gerechnet wird erst mit
+    dem nächsten Stück, dann mit denen, deren Kasten nicht weiter weg ist – die Zahlen je Strecke
+    sind dieselben wie bei allen, also auch das Kleinste. Eine Frage kostet so nicht mehr Punkte
+    mal alle Ecken aller Wände (Kontur an einer Platte 300 × 200: 70 024 Fragen, 7 von 13 s)."""
+
+    def __init__(self, zuege):
+        stuecke, oben = [], []
+        for kx, ky, geschlossen, z_oben in zuege:
+            ax, ay = np.asarray(kx, dtype=float), np.asarray(ky, dtype=float)
+            bx, by = np.roll(ax, -1), np.roll(ay, -1)
+            if not geschlossen:
+                ax, ay, bx, by = ax[:-1], ay[:-1], bx[:-1], by[:-1]
+            if not len(ax):
+                continue
+            felder = np.stack([ax, ay, bx, by])
+            # Das letzte Stück mit seiner letzten Strecke füllen.
+            fehlt = -len(ax) % STRECKEN_JE_STUECK
+            felder = np.concatenate([felder, np.repeat(felder[:, -1:], fehlt, axis=1)], axis=1)
+            stuecke.append(felder.reshape(4, -1, STRECKEN_JE_STUECK))
+            oben.append(np.full(stuecke[-1].shape[1], float(z_oben)))
+        alle = np.concatenate(stuecke, axis=1) if stuecke else np.empty((4, 0, STRECKEN_JE_STUECK))
+        ax, ay, bx, by = alle
+        dx, dy = bx - ax, by - ay
+        laenge2 = dx * dx + dy * dy
+        self.strecken = np.stack([ax, ay, dx, dy, np.where(laenge2 > 0, laenge2, 1.0)])
+        self.unten_x, self.oben_x = np.minimum(ax, bx).min(axis=1), np.maximum(ax, bx).max(axis=1)
+        self.unten_y, self.oben_y = np.minimum(ay, by).min(axis=1), np.maximum(ay, by).max(axis=1)
+        self.z_oben = np.concatenate(oben) if oben else np.empty(0)
+
+    def _mit(self, qx, qy, stuecke):
+        """Je Punkt der kleinste Abstand zu den Strecken der `stuecke`."""
+        ax, ay, dx, dy, laenge2 = self.strecken[:, stuecke].reshape(5, -1)
+        qx, qy = qx[:, None], qy[:, None]
+        t = ((qx - ax) * dx + (qy - ay) * dy) / laenge2
+        t = np.minimum(np.maximum(t, 0.0), 1.0)
+        return np.hypot(qx - (ax + t * dx), qy - (ay + t * dy)).min(axis=1)
+
+    def abstand(self, qx, qy, ueber=None):
+        """Der Abstand jedes Punkts (qx, qy) zum nächsten Linienzug – mit `ueber` nur zu denen, die
+        höher hinaufreichen; unendlich, wo es keinen gibt."""
+        qx, qy = np.asarray(qx, dtype=float), np.asarray(qy, dtype=float)
+        ergebnis = np.full(len(qx), np.inf)
+        gelten = np.arange(len(self.z_oben))
+        if ueber is not None:
+            gelten = np.flatnonzero(self.z_oben > ueber)
+        if not len(gelten) or not len(qx):
+            return ergebnis
+        x0, x1 = self.unten_x[gelten], self.oben_x[gelten]
+        y0, y1 = self.unten_y[gelten], self.oben_y[gelten]
+        for von in range(0, len(qx), PUNKTE_JE_FRAGE):
+            x, y = qx[von : von + PUNKTE_JE_FRAGE], qy[von : von + PUNKTE_JE_FRAGE]
+            weg_x = np.maximum(np.maximum(x0 - x.max(), x.min() - x1), 0.0)
+            weg_y = np.maximum(np.maximum(y0 - y.max(), y.min() - y1), 0.0)
+            weg2 = weg_x * weg_x + weg_y * weg_y
+            erstes = int(np.argmin(weg2))
+            nah = self._mit(x, y, gelten[erstes : erstes + 1])
+            weit = float(nah.max()) * (1.0 + 1e-9) + 1e-9
+            offen = ~(weg2 > weit * weit)  # auch, wenn eine Stelle keine Zahl ist: alle
+            offen[erstes] = False
+            if offen.any():
+                nah = np.minimum(nah, self._mit(x, y, gelten[offen]))
+            ergebnis[von : von + PUNKTE_JE_FRAGE] = nah
+        return ergebnis
 
 
 def _abstand_ohne_enden(qx, qy, kx, ky, geschlossen, nur_gerade=False):
-    """Wie _abstand_polylinie, an einem offenen Linienzug aber ohne seine beiden Enden: nur quer
+    """Wie _Strecken.abstand, an einem offenen Linienzug aber ohne seine beiden Enden: nur quer
     zu einer Strecke (der Fußpunkt auf ihr) und zu den Ecken dazwischen, an denen er abknickt
     (KNICK – die Punkte, mit denen eine gerade Wand abgetastet ist, sind keine Ecken). Am Ende
     geht die Wand um eine Ecke weiter – eine andere Wand oder keine –, der Abstand zum Endpunkt
