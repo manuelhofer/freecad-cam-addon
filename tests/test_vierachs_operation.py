@@ -255,6 +255,7 @@ doc.recompute()
 pruefe(op.Lagen == 0 and len(op.Path.Commands) == 2, f"ohne Vorschub: {op.Path.Commands}")
 pruefe("Vorschub" in op.Path.Commands[1].Name, f"Kommentar: {op.Path.Commands[1].Name}")
 tc.HorizFeed = "1500 mm/min"
+import Path  # noqa: E402
 import Path.Main.Stock as PathStock
 
 alt = job.Stock
@@ -277,6 +278,15 @@ nut = Part.makeCylinder(20, 40, V(0, 0, -40)).cut(
     Part.makeCylinder(25, 8, V(0, 0, -24)).cut(Part.makeCylinder(15, 8, V(0, 0, -24)))
 )
 pruefe(vo.waende(nut, (0, 0, 1)) == ((-24.0, 1), (-16.0, -1)), f"Nut: {vo.waende(nut, (0, 0, 1))}")
+
+# Kommentare der Bahn: „Ø“, Anführungszeichen und feste Leerzeichen lesbar, kein „?“ (VR-14).
+text = vo._ascii("Der Bohrer Ø\u00a05 passt nicht zur Bohrung (8); „Plan indexiert“ – 45°")
+pruefe(
+    text == 'Der Bohrer D 5 passt nicht zur Bohrung [8], "Plan indexiert" - 45 Grad',
+    f"_ascii: {text}",
+)
+befehl = Path.Command(f"({text})")
+pruefe(befehl.Name == f"({text})", f"Kommentar im Path: {befehl.Name}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

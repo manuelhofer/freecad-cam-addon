@@ -641,6 +641,16 @@ w_mantel = vp.Planwerte(
 )
 mb = vp.planen(vp.netz_ohne(mantelwelle, []), LAENGS, RADIAL, w_mantel, [], mantelnuten_=mantel)
 pruefe(mb.mantelnuten == 2 and mb.flaechen == 2, f"Mantelnuten gefräst: {mb.mantelnuten}")
+# Zwei Nuten am selben Winkel, nach dem Laden um 1e-13° anders gerechnet: dieselbe Folge (VR-14).
+gleich_weit = [dataclasses.replace(n, phi_von=0.0, phi_bis=60.0) for n in mantel]
+folgen = []
+for rauschen in (1e-13, -1e-13):
+    paar = [gleich_weit[0], dataclasses.replace(gleich_weit[1], phi_von=rauschen)]
+    folge = vp.planen(
+        vp.netz_ohne(mantelwelle, []), LAENGS, RADIAL, w_mantel, [], mantelnuten_=paar
+    )
+    folgen.append([round(p_.a, 3) for p_ in folge.punkte])
+pruefe(folgen[0] == folgen[1], "Mantelnuten am selben Winkel: die Folge hängt am Rechenrest")
 pruefe(abs(mb.r_min - 11.0) < 1e-6, f"tiefste Spitze {mb.r_min}")
 abtrag_m = rm.Stange(16.0, -120.0, 1.0)
 abtrag_m.fahre_stuecke(

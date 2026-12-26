@@ -22,11 +22,11 @@ from PySide import QtCore, QtGui
 
 from . import abfahren as ab
 from . import bestueckung as bs
+from . import farben, uhren
 from . import kollision as kb
 from . import maschine as m
 from . import reichweite as rw
 from . import restmaterial as rm
-from . import farben, uhren
 from .abfahren import zeit_text
 from .gui_hilfe import kopfzeile
 from .gui_teile import ROT

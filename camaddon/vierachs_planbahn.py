@@ -1449,6 +1449,12 @@ def _nut_punkte(liste, ebene, w, oben, sicher):
     return _zurueck(bahn.punkte, ebene), bahn
 
 
+def _reihe(winkel):
+    """The sort key for an angle (deg): after saving and loading the job the same faces come out
+    a few 1e-14 degrees apart, and two at the same angle swapped places (VR-14)."""
+    return round(winkel, 6)
+
+
 def planen(
     netz,
     laengs,
@@ -1518,7 +1524,7 @@ def planen(
     for ebene, _b in bohrungen_:
         seiten[ebene.name] = seiten.get(ebene.name, 0) + 1
     huebe = seiten_gebohrt = 0
-    for ebene, bohrung in sorted(bohrungen_, key=lambda eb: eb[0].phi):
+    for ebene, bohrung in sorted(bohrungen_, key=lambda eb: _reihe(eb[0].phi)):
         oben = _material_ueber(w, ebene, radius)
         durch = seiten[ebene.name] > 1
         grund = bohrung.z_unten + (0.0 if w.bohrer is not None or durch else w.aufmass)
@@ -1549,7 +1555,7 @@ def planen(
         r_min = min(r_min, z_min)
     mantel_gefraest = 0
     mantelnuten_ = [n for n in mantelnuten_ if not _schon_als_nut(n, flaechen, nuten_, radius)]
-    for nut in sorted(mantelnuten_, key=lambda n: n.phi_von):
+    for nut in sorted(mantelnuten_, key=lambda n: _reihe(n.phi_von)):
         oben = _mantel_ueber(w, nut, radius)
         if oben <= nut.radius + w.aufmass + vb.GLEICH:
             continue  # steht nichts mehr drüber
@@ -1563,7 +1569,7 @@ def planen(
         lagen_gesamt += lagen
         zeilen_gesamt += fahrten
         r_min = min(r_min, nut.radius + (0.0 if getattr(nut, "durch", False) else w.aufmass))
-    for ebene in sorted(flaechen, key=lambda e: e.phi):
+    for ebene in sorted(flaechen, key=lambda e: _reihe(e.phi)):
         if w.stirnseite and form_teil is not None and abs(ebene.steigung) < GERADE:
             from . import vierachs_stirnkombi as vsk
 

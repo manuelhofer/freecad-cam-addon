@@ -867,10 +867,10 @@ def ist_schruppen(op):
 
 
 def _ascii(text):
-    """Für Kommentare im NC-Programm: ohne Umlaute – nicht jede Steuerung nimmt sie."""
-    for alt, neu in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe")):
-        text = text.replace(alt, neu)
-    text = text.replace("Ü", "Ue").replace("ß", "ss").replace("–", "-")
+    """Für Kommentare im NC-Programm: ohne Umlaute – nicht jede Steuerung nimmt sie. „Ø“ und die
+    Anführungszeichen wie im Programm (postprozessor.ascii_text), kein „?“ dafür (VR-14)."""
+    from .postprozessor import ascii_text
+
     # Ein „;“ beginnt für Path.Command einen Kommentar – der Satz zur Stirnseite kam zerhackt an.
-    text = text.encode("ascii", "replace").decode("ascii").replace(";", ",")
+    text = ascii_text(text).replace(";", ",")
     return text.replace("(", "[").replace(")", "]")

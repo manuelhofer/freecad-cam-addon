@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-35 4-Achs: lesbare Kommentare in der Bahn, gleiche Reihenfolge nach dem Laden (0.466.16)
+
+- Kommentare: Aus „Der Bohrer Ø 5 passt nicht …“ wurde „Der Bohrer ?? 5“, aus „Plan indexiert“ in Anführungszeichen
+  „?Plan indexiert?“. Die Bahn ersetzte nur Umlaute, das Programm selbst kannte Ø und Anführungszeichen schon. Jetzt gilt
+  eine Tabelle für beide: Ø wird D, Anführungszeichen werden gerade, ° wird „Grad“, das feste Leerzeichen (auch neu im
+  Programm) ein gewöhnliches.
+- Reihenfolge: „Plan indexiert“ sortiert Flächen, Nuten und Bohrungen nach ihrem Winkel. Nach dem Speichern und Laden
+  unterscheiden sich gleiche Winkel um rund 1e-14 Grad, zwei Nuten am selben Winkel tauschten dann den Platz. Sortiert wird
+  jetzt nach dem auf ein Millionstel Grad gerundeten Winkel; bei Gleichstand bleibt die gewählte Folge.
+- Gemessen an einer Welle mit zwei Mantelnuten (speichern, laden, neu rechnen): vorher ein anderer Ablauf („G0“ statt
+  „G1“ an derselben Stelle), jetzt in allen vier Fällen dieselben Sätze, Abstand höchstens 6e-14.
+- Geprüft im Wochen-Build: test_vierachs_operation und test_vierachs_plan (beide neu, am alten Stand rot),
+  test_vierachs_kurvennut, test_postprozessor, test_goldene_bahnen, test_pruefstand.
+- Nicht behoben: „Rundum entgraten“ und die Ringsektorfläche fassen nach dem Laden einzelne Punkte anders zusammen (Lage
+  höchstens Tausendstel anders). Das kommt nicht aus dem Sortieren.
+
 ## P-2026-12-26-34 Auf der Maschine prüfen: kein falscher Hinweis mehr zum Messstopp (0.466.15)
 
 - Falsch war: Unter lauter grünen Ergebnissen stand zum Messstopp „Die Bahn ist für ein Werkzeug längs Z gerechnet … so
