@@ -1294,8 +1294,9 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   tangential hinein und heraus, vor Absätzen angehalten – auch vor gewählten
   Wänden, die über die Kante hinausragen (`netze_je_kette`, 26.12.2026: Der
   Kegel fräste sonst am schmalen Absatz in die Stufe dahinter); nie unter die
-  Unterkante der Wand – ist sie niedriger als die Fase, bleibt die Kette aus
-  und die Zeile sagt es. Operation `entgraten.Entgraten` („Entgraten T3“),
+  höchste Unterkante der Wände der Kette – eine Wand, niedriger als die Fase,
+  kommt aus der Kette heraus (der Rest fährt als offener Zug), und die Zeile
+  sagt es. Operation `entgraten.Entgraten` („Entgraten T3“),
   Einsatz „Fasen“; im Assistenten der Block „Entgraten“ (nur Fasenfräser,
   nie vorgeschlagen – welche Kante eine Fase bekommt, sagt die Zeichnung).
   Das Prüffenster lässt die Fase durch (`restmaterial.QuaderAbtrag.fasen`,

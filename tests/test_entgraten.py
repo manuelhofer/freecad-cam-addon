@@ -233,6 +233,18 @@ else:
 # Bahn davor auf; mit Ø 6 kommt er vorbei.
 
 
+def stellen(punkte):
+    """Die Spitze im Vorschub, alle 0,1 mm: (x, y, z)."""
+    ergebnis = []
+    for p, q in zip(punkte, punkte[1:], strict=False):
+        if q.eilgang:
+            continue
+        for von, nach in mst.sehnen(p, q, 0.1):
+            for t in np.linspace(0.0, 1.0, int(math.dist(von, nach) / 0.1) + 2):
+                ergebnis.append(tuple(a + t * (b - a) for a, b in zip(von, nach, strict=True)))
+    return ergebnis
+
+
 def oberseiten(koerper):
     return [
         f"Face{i + 1}"
@@ -257,15 +269,50 @@ for name, x1, y0, y1, d_, soll in (
         ketten_,
     )
     pruefe((b_.ketten, b_.ausgelassen) == soll, f"{name}: {b_.ketten} / {b_.ausgelassen}")
-    tief = 0.0
-    for p, q in zip(b_.punkte, b_.punkte[1:], strict=False):
-        if q.eilgang or q.z > 9.9:
-            continue
-        for von, nach in mst.sehnen(p, q, 0.1):
-            for x, y in (von[:2], nach[:2]):
-                frei_ = abstand_rechteck(x, y, 3, x1, y0, y1)
-                tief = max(tief, min(15.0 - q.z, d_ / 2) - frei_)
+    tief = max(
+        (
+            min(15.0 - z, d_ / 2) - abstand_rechteck(x, y, 3, x1, y0, y1)
+            for x, y, z in stellen(b_.punkte)
+            if z < 9.9
+        ),
+        default=0.0,
+    )
     pruefe(tief < 0.01, f"{name}: der Kegel {tief:.2f} mm in der Wand des Zapfens")
+
+# --- Neben einer flachen Stufe ------------------------------------------------------------------
+# Block 60 × 40 × 20, ab x 45 eine offene Einfräsung: Die Spitze steht sonst 0,8 unter der Kante, an
+# drei Seiten geht die Wand 20 hinab. 0,5 tief: Sie fuhr 0,3 mm in den Boden der Einfräsung (bis
+# 0.464.6) – jetzt nie unter ihn. 0,2 tief, niedriger als die Fase: Die Kante dort bleibt aus und ist
+# gemeldet, die drei anderen fährt sie als offenen Zug, 0,8 tief.
+for tiefe_, soll in ((0.5, (1, 0)), (0.2, (1, 1))):
+    stufe = Part.makeBox(60, 40, 20).cut(Part.makeBox(20, 40, 5, V(45, 0, 20 - tiefe_)))
+    oben_ = [
+        f"Face{i + 1}"
+        for i, f in enumerate(stufe.Faces)
+        if f.BoundBox.ZMin > 20 - 1e-6 and f.BoundBox.XMax < 46
+    ]
+    werte_ = eb.Entgratwerte(form, 90.0, 0.0, 0.3, 0.5, sicher=30.0)
+    ketten_ = eb.ketten(stufe, oben_, werte_)
+    b_ = eb.planen(eb.netze_je_kette(stufe, oben_, ketten_), werte_, ketten_)
+    pruefe((b_.ketten, b_.ausgelassen) == soll, f"Stufe {tiefe_}: {b_.ketten}/{b_.ausgelassen}")
+    alle_ = stellen(b_.punkte)
+    boden_ = [(20 - tiefe_) - z for x, y, z in alle_ if x > 45 and 0 < y < 40]
+    pruefe(max(boden_, default=0) < 1e-6, f"Stufe {tiefe_}: {max(boden_, default=0):.2f} im Boden")
+    lang = {
+        seite: max((a for a in (y if seite == "links" else x for x, y, z in alle_ if wo(x, y))),
+                   default=math.nan)
+        for seite, wo in (
+            ("vorn", lambda x, y: -1 < y < 0 and x < 46),
+            ("hinten", lambda x, y: 40 < y < 41 and x < 46),
+            ("links", lambda x, y: -1 < x < 0),
+        )
+    }  # fmt: skip
+    pruefe(
+        lang["vorn"] > 44 and lang["hinten"] > 44 and lang["links"] > 39,
+        f"Stufe {tiefe_}: die anderen Kanten nicht bis ans Ende: {lang}",
+    )
+    if tiefe_ == 0.2:
+        pruefe(abs(b_.z_min - 19.2) < 1e-6, f"Stufe 0,2: Spitze {b_.z_min} statt 19,2")
 
 # --- Im Quader: der Kegel trägt an der Kante genau die Fase ab ----------------------------------
 quader = rm.Quader(0, 100, 0, 60, 0, 20, schritt=0.1)

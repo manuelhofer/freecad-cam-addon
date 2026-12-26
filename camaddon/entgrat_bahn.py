@@ -20,7 +20,8 @@ oben.
   ohne die Flächen an ihren waagerechten Kanten – hält die Bahn vor Absätzen und nicht
   gewählten Wänden an.
 - Nie unter die Unterkante der Wand: Ist die Wand niedriger als Fase plus `tiefer`, bleibt die
-  Spitze knapp über ihrem Boden; ist sie niedriger als die Fase, bleibt die Kette aus.
+  Spitze knapp über ihrem Boden – in der ganzen Kette über dem höchsten; ist sie niedriger als die
+  Fase, bleibt ihre Kante aus, und der Rest der Kette ist ein offener Zug.
 - **Gezeichnete Fasen** (fasen()): Hat das Modell die Fase schon – eine schräge Fläche (eben
   oder Kegel), unten an Wänden, oben an einer ebenen Fläche nach oben –, ist ihre Kette die
   Unterkante der Fase, auf die Höhe der Oberseite gehoben (dort läge die Kante ohne Fase);
@@ -87,10 +88,11 @@ class Kette:
 
     kontur: object  # kontur_bahn.Kontur: der Draht der Oberkanten, z_unten = z_oben = z_kante
     z_kante: float
-    z_boden: float  # die tiefste Unterkante der Wände der Kette
+    z_boden: float  # die höchste Unterkante der Wände der Kette – die Spitze bleibt darüber
     breite: float = 0.0  # gezeichnete Fase: so breit (mm); 0 – die Breite der Operation
     winkel: float = 0.0  # gezeichnete Fase: ihr Winkel zur Senkrechten (Grad); 0 – keine
     radius: float = 0.0  # gezeichnete Rundung: ihr Radius (mm); 0 – keine
+    niedrig: bool = False  # die Wände sind niedriger als die Fase: planen() lässt sie aus
 
 
 @dataclass(frozen=True)
@@ -210,9 +212,48 @@ def hat_oberkanten(form, name):
     return any(_oberkanten(form, w, index) for w in waende(form, [name]))
 
 
-def ketten(form, namen):
+def fasentiefe(werte, breite):
+    """How far (mm) the chamfer of this width reaches down the wall; the corner rounding mill: its
+    radius."""
+    if werte.profilradius > 0:
+        return werte.profilradius
+    return masse(breite, 0.0, werte.spitzenwinkel, werte.spitze, float(werte.form.radius))[0]
+
+
+def _zuege(paare, z, werte, toleranz, breite):
+    """[(edges, [Wand …], Wand of the longest edge, longest edge, low)]: the edges ((edge, wall) …)
+    at height `z`, joined to runs. With `werte`, edges on walls lower than the chamfer make runs of
+    their own (low): one shallow step next to a face must not keep the tip up, or away, all
+    around."""
+    import Part
+
+    je_kante = {}  # an edge with the wall whose lower edge is highest (kontur_bahn._stufen)
+    for kante, wand in paare:
+        s = kb._schluessel(kante)
+        if s not in je_kante or wand.z_unten > je_kante[s][1].z_unten:
+            je_kante[s] = (kante, wand)
+    grenze = -math.inf
+    if werte is not None:
+        grenze = fasentiefe(werte, breite) + 2 * (toleranz + vb.RAND) - 1e-6
+    ergebnis = []
+    for niedrig in (False, True):
+        kanten = [k for k, w in je_kante.values() if (z - w.z_unten < grenze) == niedrig]
+        for kette in Part.sortEdges(kanten) if kanten else []:
+            beteiligt = [
+                je_kante[s][1] for s in (kb._schluessel(k) for k in kette) if s in je_kante
+            ]
+            if beteiligt:
+                laengste = max(kette, key=lambda k: k.Length)
+                wand = je_kante.get(kb._schluessel(laengste), (None, beteiligt[0]))[1]
+                ergebnis.append((kette, beteiligt, wand, laengste, niedrig))
+    return ergebnis
+
+
+def ketten(form, namen, werte=None, toleranz=hf.TOLERANZ):
     """[Kette] – die Oberkanten mit Grat an den Wänden aus waende(), je Höhe zu Ketten verbunden
-    (Part.sortEdges), die höchsten zuerst. ValueError mit einem Satz, wenn es keine gibt."""
+    (Part.sortEdges), die höchsten zuerst. Mit `werte` (Entgratwerte; `toleranz` wie die der
+    Netze) sind die Kanten an Wänden, niedriger als die Fase, eigene Ketten (Kette.niedrig) – die
+    anderen fährt planen() dann als offene Züge. ValueError mit einem Satz, wenn es keine gibt."""
     import Part
 
     index = ft.nummern(form)
@@ -226,24 +267,18 @@ def ketten(form, namen):
                 gruppen.append(gruppe)
             gruppe[1].append((kante, wand))
     ergebnis = []
+    breite = werte.breite if werte is not None else 0.0
     for z, paare in gruppen:
-        wand_der_kante = {kb._schluessel(k): w for k, w in paare}
-        for kette in Part.sortEdges([k for k, _w in paare]):
-            beteiligt = [
-                wand_der_kante[s] for s in (kb._schluessel(k) for k in kette) if s in wand_der_kante
-            ]
-            if not beteiligt:
-                continue
-            laengste = max(kette, key=lambda k: k.Length)
-            wand = wand_der_kante.get(kb._schluessel(laengste), beteiligt[0])
+        for kette, beteiligt, wand, laengste, niedrig in _zuege(paare, z, werte, toleranz, breite):
             stelle, normale = kb._freie_seite(wand, laengste)
             draht = Part.Wire(kette)
             namen_der_waende = sorted({w.name for w in beteiligt}, key=lambda n: int(n[4:]))
             kontur = kb.Kontur(
                 draht, z, z, draht.isClosed(), stelle, normale, tuple(namen_der_waende)
             )
-            ergebnis.append(Kette(kontur, float(z), min(w.z_unten for w in beteiligt)))
-    ergebnis.extend(fasen(form, namen))
+            boden = max(w.z_unten for w in beteiligt)
+            ergebnis.append(Kette(kontur, float(z), boden, niedrig=niedrig))
+    ergebnis.extend(fasen(form, namen, werte, toleranz))
     if not ergebnis:
         raise ValueError(tr("eg.fehler.keine"))
     return sorted(ergebnis, key=lambda k: -k.z_kante)
@@ -371,10 +406,10 @@ def _gewaehlte_fasen(form, namen, index=None):
     return [f for f in fasen_ if f is not None]
 
 
-def fasen(form, namen):
+def fasen(form, namen, werte=None, toleranz=hf.TOLERANZ):
     """[Kette] – die gezeichneten Fasen (_gewaehlte_fasen): ihre Unterkanten je Höhe und Winkel zu
     Ketten verbunden, auf die Höhe der Oberseite gehoben – dort läge die Kante ohne Fase; Breite
-    und Winkel aus dem Modell."""
+    und Winkel aus dem Modell; `werte` und `toleranz` wie bei ketten()."""
     import FreeCAD
     import Part
 
@@ -388,20 +423,14 @@ def fasen(form, namen):
             round(fase.radius, 4),
         )
         for kante, unter in fase.unten:
-            wand = next(iter(kb.waende(form, [f"Face{unter[0] + 1}"])), None)
-            if wand is not None:
+            for wand in kb.waende(form, [f"Face{unter[0] + 1}"]):
                 gruppen.setdefault(schluessel, []).append((kante, wand))
     ergebnis = []
     for (z_unten, z_oben, winkel, radius), paare in gruppen.items():
-        wand_der_kante = {kb._schluessel(k): w for k, w in paare}
-        for kette in Part.sortEdges([k for k, _w in paare]):
-            beteiligt = [
-                wand_der_kante[s] for s in (kb._schluessel(k) for k in kette) if s in wand_der_kante
-            ]
-            if not beteiligt:
-                continue
-            laengste = max(kette, key=lambda k: k.Length)
-            wand = wand_der_kante.get(kb._schluessel(laengste), beteiligt[0])
+        breite = radius if radius > 0 else (z_oben - z_unten) * math.tan(math.radians(winkel))
+        for kette, beteiligt, wand, laengste, niedrig in _zuege(
+            paare, z_oben, werte, toleranz, breite
+        ):
             stelle, normale = kb._freie_seite(wand, laengste)
             draht = Part.Wire(kette)
             draht.translate(FreeCAD.Vector(0, 0, z_oben - z_unten))
@@ -409,15 +438,15 @@ def fasen(form, namen):
             kontur = kb.Kontur(
                 draht, z_oben, z_oben, draht.isClosed(), stelle, normale, tuple(namen_der_waende)
             )
-            breite = radius if radius > 0 else (z_oben - z_unten) * math.tan(math.radians(winkel))
             ergebnis.append(
                 Kette(
                     kontur,
                     float(z_oben),
-                    min(w.z_unten for w in beteiligt),
+                    max(w.z_unten for w in beteiligt),
                     float(breite),
                     float(winkel),
                     float(radius),
+                    niedrig,
                 )
             )
     return ergebnis
@@ -509,7 +538,7 @@ def planen(netz, werte, ketten_, schritt=SCHRITT, netz_fern=None):
         # Nie unter die Unterkante der Wand: Unter ihr liegt ein Boden, den die Hüllfläche nahe
         # der Kante nicht sieht.
         tiefe = min(fase + tiefer, k.z_kante - k.z_boden - 2 * zugabe)
-        if tiefe < fase - 1e-6:
+        if k.niedrig or tiefe < fase - 1e-6:
             st.ausgelassen += 1
             continue
         if rund:
@@ -704,8 +733,11 @@ def netze_je_kette(form, flaechen, ketten_, toleranz=hf.TOLERANZ):
     """[(netz_nah, netz_fern)] für planen(), je Kette eigene: Eine gewählte Wand, die über die
     Kante der Kette hinausragt, bleibt darin stehen. Sonst sah die Kette am Rand eines schmalen
     Absatzes die ebenfalls gewählte Stufe dahinter nicht, und der Kegel, oben breiter als an der
-    Spitze, fräste bis 3,3 mm in ihre Wand (2026-12-26)."""
+    Spitze, fräste bis 3,3 mm in ihre Wand (2026-12-26). Und an einer Wand, niedriger als die Fase
+    (Kette.niedrig), fehlt nur sie selbst: Der Boden davor hält die Bahn der anderen an."""
     waende_, fasen_ = waende(form, flaechen), _gewaehlte_fasen(form, flaechen)
+    gefahren = {n for k in ketten_ if not k.niedrig for n in k.kontur.waende}
+    niedrig = {n for k in ketten_ if k.niedrig for n in k.kontur.waende} - gefahren
     je_hoehe, namen_je = {}, []
     for k in ketten_:
         z = round(k.z_kante, 4)
@@ -716,18 +748,21 @@ def netze_je_kette(form, flaechen, ketten_, toleranz=hf.TOLERANZ):
                 form,
                 [w for w in waende_ if w.z_oben <= bis],
                 [f for f in fasen_ if f.z_oben <= bis],
+                niedrig,
             )
     netze_ = hf.netze_ohne(form, namen_je, toleranz)
     stellen = [je_hoehe[round(k.z_kante, 4)] for k in ketten_]
     return [(netze_[i], netze_[i + 1]) for i in stellen]
 
 
-def _ohne(form, waende_, fasen_):
-    """[near, far]: the names of the faces the near and the far mesh leave out."""
+def _ohne(form, waende_, fasen_, niedrig=()):
+    """[near, far]: the names of the faces the near and the far mesh leave out. The neighbours of
+    the walls `niedrig` stay in."""
     schraeg = {f"Face{f.nummer + 1}" for f in fasen_}
     oben = {f"Face{i + 1}" for f in fasen_ for i in f.oben}
-    nah = set(kb.ohne_flaechen(form, waende_)) | schraeg | oben
     fern = {w.name for w in waende_} | schraeg
+    nah = set(kb.ohne_flaechen(form, [w for w in waende_ if w.name not in niedrig]))
+    nah |= fern | oben
     return [_sortiert(nah), _sortiert(fern)]
 
 

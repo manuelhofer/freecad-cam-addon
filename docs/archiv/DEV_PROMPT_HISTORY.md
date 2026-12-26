@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-99 Entgraten neben flacher Stufe: nicht mehr in den Boden (0.472.5)
+
+- Was war falsch: Neben einer flachen Einfräsung (0,5 bzw. 0,2 tief) fuhr die Spitze unter deren
+  Boden: 0,30 mm bzw. 0,60 mm tief ins Fertigteil.
+- Ursache: Für eine Kante aus mehreren Wänden galt die tiefste Unterkante; an der flachen Wand
+  liegt der Boden aber höher.
+- Geändert: Es gilt die höchste Unterkante der Kante. Eine Wand, die für die Fase und die Spitze zu
+  niedrig ist, kommt aus der Kante heraus, bleibt stehen und wird als ausgelassen gemeldet; die
+  anderen Wände behalten ihre Tiefe und werden bis ans Ende entgratet.
+- Gemessen vorher/nachher: 0,30 / 0,60 → 0,00 mm im Boden; bei 0,2 Tiefe eine Kante ausgelassen,
+  die übrigen wie bestellt.
+- Geprüft im Wochen-Build: test_entgraten (neuer Fall, am alten Stand rot), test_vierachs_entgraten,
+  test_sprache, szenario_entgraten.
+- Nicht geprüft: an der Maschine. Offen: „Endtiefe“ in den Eigenschaften der Operation rechnet die
+  Begrenzung durch niedrige Wände nicht mit; die Bahn stimmt.
+
 ## P-2026-12-26-98 Entgraten am Absatz: eine nahe Wand bleibt eine Wand (0.472.4)
 
 - Was war falsch: Waren alle Wände gewählt, fuhr der Kegel neben der unteren Kante in die Wand des

@@ -177,7 +177,6 @@ def bahn_fuer(
     *_rohteil, z_oben = pf.rohteil_von_oben(job)
     if sicher is None:
         sicher = z_oben + sicherheit + 3.0
-    ketten = eb.ketten(form_teil, list(flaechen))
     werte = eb.Entgratwerte(
         form=form,
         spitzenwinkel=spitzenwinkel,
@@ -190,6 +189,7 @@ def bahn_fuer(
         profilradius=profilradius,
         gleichlauf=gleichlauf,
     )
+    ketten = eb.ketten(form_teil, list(flaechen), werte, toleranz)
     netze = eb.netze_je_kette(form_teil, list(flaechen), ketten, toleranz)
     return eb.planen(netze, werte, ketten, schritt)
 
