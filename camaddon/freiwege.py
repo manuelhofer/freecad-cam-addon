@@ -32,6 +32,8 @@ nach. Abtragen ist aber ein Minimum (Reihenfolge egal): Die Bahn geht in Stücke
 Nebenrechner, zuerst rechnet jedes nur seinen Abtrag (abtrag_stueck), daraus ergibt sich mit
 np.minimum der Stand vor jedem Stück; dann geht jedes Stück von seinem Stand aus Satz für Satz ab
 (abfahren_stueck) – alle gleichzeitig, je mit dem Ausschnitt des Materials, den es erreicht.
+Kennt der Rechenkern die Rechnung 40, geht es ohne Nebenrechner: Strecken von Sätzen ohne Eilgang
+prüft und trägt er in einer Frage ab (_strecke_im_kern) – dieselben Antworten.
 """
 
 import math
@@ -148,7 +150,10 @@ def schneller(punkte, form, quader, vorschub, freivorschub=FREIVORSCHUB):
     weite = float(form.radius) + RAND
     punkte = list(punkte)
     # 1. Abfahren (_abfahren) – auf den Nebenrechnern, wenn es sich lohnt.
-    verteilt = _abfahren_verteilt(punkte, form, quader, weite)
+    # Mit dem Rechenkern (Rechnung 40) hier: Er ist allein schneller als alle Nebenrechner.
+    verteilt = None
+    if not _strecken_im_kern(quader, punkte):
+        verteilt = _abfahren_verteilt(punkte, form, quader, weite)
     if verteilt is not None:
         punkte, saetze = verteilt
     else:
@@ -242,28 +247,28 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
     dieser Stelle; danach trägt der Satz ab. `punkte` und `quader` werden verändert. Mit
     `im_stueck` (in einem Nebenrechner) verteilt das Abtragen nicht weiter."""
     saetze = []
-    im_kern = _feld_im_kern(quader, len(punkte) - 1)
+    strecken = _strecken_im_kern(quader, punkte)
+    im_kern = _feld_im_kern(quader, _sehnenzahl(punkte) if strecken else len(punkte) - 1)
+    teil = _teil_im_kern(quader) if strecken and im_kern is not None else None
+    strecken = strecken and teil is not None
     i = 0
     while i < len(punkte) - 1:
         _unten_bleiben(punkte, i, quader, weite)
         _tiefer_im_eilgang(punkte, i, quader, float(form.radius))
         _eilgang_nicht_hinein(punkte, i, quader, form)
         _daneben_hinab(punkte, i, quader, form)
+        if strecken and im_kern is not None and not punkte[i + 1].eilgang:
+            fertig = _strecke_im_kern(punkte, i, quader, im_kern, teil, form, weite)
+            if fertig is None:
+                im_kern = None  # das Feld im Kern ist nicht mehr verlässlich
+            elif fertig:
+                saetze.extend(fertig)
+                i += len(fertig)
+                continue
         von, nach = punkte[i], punkte[i + 1]
         i += 1
         sehnen = _sehnen(von, nach)
-        # Auch eine Gerade, die steigt oder fällt (nicht ein Bogen): Geprüft wird gegen die tiefere
-        # ihrer Spitzen (_frei) – vorsichtiger als waagrecht. Bis 0.401.0 nur waagrecht: Am
-        # 3D-Schlichten der Leiste in Stufen liefen die äußeren Zeilen schräg ganz neben dem
-        # Rohteil im Arbeitsvorschub (bis 127 mm je Zeile, zusammen 1,2 m; Durchsicht 2026-11-28).
-        # Auch ein Eintauchen auf einer Geraden (senkrecht oder als Schräge): Im Freien geht es
-        # mit dem Freivorschub hinab bis VORLAUF vor dem Material, erst dort im Eintauchvorschub
-        # (Manuel: „im Freien mit Maschinen-Eilgang“; Durchsicht 2026-11-28: am Sechskant 3 ×
-        # 22–25 mm, am Winkel 4 × 22 mm neben dem Rohteil im Eintauchvorschub).
-        frage = not nach.eilgang and (abs(nach.z - von.z) <= GLEICH or nach.bogen is None)
-        # Schon schneller als der Vorschub (ein Rückweg durchs Freie, den die Strategie geprüft
-        # hat – raeumen_bahn, nut_bahn: RUECKWEG): frei.
-        schon = frage and float(nach.anteil) > 1.0 + 1e-9
+        frage, schon = _in_frage(von, nach)
         # Je Satz gegen das Material vor ihm geprüft (was er selbst wegnimmt, zählt noch – das
         # ist vorsichtiger), dann auf einmal abgetragen.
         # Die Länge im Raum: Senkrecht hinab zählt der Weg, nicht null (MINDEST, VORLAUF).
@@ -282,6 +287,100 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
                 im_kern = None
                 quader.fahre_stuecke(von_s, nach_s, _schmaler(form))
         saetze.append((frage, eintraege))
+    return saetze
+
+
+def _in_frage(von, nach):
+    """(Kommt der Satz für den Freivorschub in Frage?, steht ohne Prüfen fest, dass er frei ist?)
+
+    Auch eine Gerade, die steigt oder fällt (nicht ein Bogen): Geprüft wird gegen die tiefere
+    ihrer Spitzen (_frei) – vorsichtiger als waagrecht. Bis 0.401.0 nur waagrecht: Am
+    3D-Schlichten der Leiste in Stufen liefen die äußeren Zeilen schräg ganz neben dem
+    Rohteil im Arbeitsvorschub (bis 127 mm je Zeile, zusammen 1,2 m; Durchsicht 2026-11-28).
+    Auch ein Eintauchen auf einer Geraden (senkrecht oder als Schräge): Im Freien geht es
+    mit dem Freivorschub hinab bis VORLAUF vor dem Material, erst dort im Eintauchvorschub
+    (Manuel: „im Freien mit Maschinen-Eilgang“; Durchsicht 2026-11-28: am Sechskant 3 ×
+    22–25 mm, am Winkel 4 × 22 mm neben dem Rohteil im Eintauchvorschub).
+
+    Schon schneller als der Vorschub (ein Rückweg durchs Freie, den die Strategie geprüft hat –
+    raeumen_bahn, nut_bahn: RUECKWEG): frei."""
+    frage = not nach.eilgang and (abs(nach.z - von.z) <= GLEICH or nach.bogen is None)
+    return frage, frage and float(nach.anteil) > 1.0 + 1e-9
+
+
+# So viele Sätze gehen höchstens in einer Frage an den Kern (_strecke_im_kern): Dazwischen zeichnet
+# das Fenster neu.
+STRECKE_HOECHSTENS = 2000
+
+
+def _sehnenzahl(punkte):
+    """Etwa so viele Sehnen hat die Bahn."""
+    return sum(
+        max(1, int(math.dist((a.x, a.y), (b.x, b.y)) / SEHNE))
+        for a, b in zip(punkte, punkte[1:], strict=False)
+    )
+
+
+def _strecken_im_kern(quader, punkte):
+    """Lohnt es, die Bahn in Strecken am Feld im Rechenkern abzufahren (_strecke_im_kern) – und
+    kann er es?"""
+    from . import kern
+
+    if len(punkte) - 1 < KERN_AB_SAETZE or not kern.kennt_freie_wege():
+        return False
+    return _sehnenzahl(punkte) * KERN_ZELLEN_JE_SATZ >= quader.h.size
+
+
+def _teil_im_kern(quader):
+    """Legt das Fertigteil (quader.soll) neben das Feld im Kern: sein Schlüssel; 0 ohne
+    Fertigteil, None, wenn es nicht ging."""
+    from . import kern
+
+    soll = getattr(quader, "soll", None)
+    if soll is None:
+        return 0
+    return kern.feld_ablegen(quader.x, quader.y, quader._schritt, soll)
+
+
+def _strecke_im_kern(punkte, i, quader, schluessel, teil, form, weite):
+    """Die Sätze ab Punkt i, bis wieder einer der Helfer von _abfahren gefragt ist (nur Eilgänge
+    und Eintauchen – der erste Satz hat sie hinter sich), in einer Frage an den Kern: je Sehne
+    frei?, danach abgetragen. Ihre Einträge für _abfahren – leer, wenn der Kern schon den ersten
+    nicht entscheidet (kern.freie_wege); None, wenn es nicht ging."""
+    from . import kern
+    from . import restmaterial as rm
+
+    saetze, zeilen, enden = [], [], []
+    k = i
+    while k < len(punkte) - 1 and k - i < STRECKE_HOECHSTENS:
+        von, nach = punkte[k], punkte[k + 1]
+        if nach.eilgang or (nach.eintauchen and k > i):
+            break
+        k += 1
+        frage, schon = _in_frage(von, nach)
+        eintraege = []
+        for a, b in _sehnen(von, nach):
+            eintraege.append([a, b, math.dist(a, b), schon])
+            if frage and not schon:
+                za, zb, w = _gefragt(quader, a, b, form, weite)
+                zeilen.append((*a, *b, za, zb, w))
+            else:
+                zeilen.append((*a, *b, 0.0, 0.0, -1.0))
+        saetze.append((frage, eintraege))
+        enden.append(len(zeilen))
+    ergebnis = kern.freie_wege(
+        schluessel, teil, zeilen, enden, _schmaler(form), rm.TEILSCHRITT, GLEICH, RAND
+    )
+    if ergebnis is None:
+        return None
+    fertig, frei, i0, i1, j0, j1, hoehen = ergebnis
+    if i1 > i0 and j1 > j0:
+        quader.h[i0:i1, j0:j1] = hoehen
+    del saetze[fertig:]
+    antworten = iter(frei.tolist())
+    for _frage, eintraege in saetze:
+        for e in eintraege:
+            e[3] = next(antworten) or e[3]
     return saetze
 
 
@@ -389,11 +488,17 @@ def _frei_sehne(quader, a, b, form, weite):
     G1 F10000 Z22 auf den Boden derselben Lage) – vorher endete der Eilgang LINK_LUFT darüber.
     Jetzt endet das Schnelle hinab mindestens VORLAUF über dem Material (dazu bleiben davor die
     VORLAUF mm von schneller() langsam: etwa 4 mm im Eintauchvorschub, Sicherheit vor Zeit)."""
+    za, zb, w = _gefragt(quader, a, b, form, weite)
+    return _frei(quader, (a[0], a[1], za), (b[0], b[1], zb), w)
+
+
+def _gefragt(quader, a, b, form, weite):
+    """(z am Anfang, z am Ende, wie weit) – so fragt _frei_sehne nach der Sehne a → b. Hängt vom
+    Material nur daran, wo überhaupt eine Höhe steht (_rand) – das ändert kein Abtrag."""
     w = _weite(quader, a, b, form, weite)
     if b[2] < a[2] - GLEICH:
-        a = (a[0], a[1], a[2] - VORLAUF)
-        b = (b[0], b[1], b[2] - VORLAUF)
-    return _frei(quader, a, b, w)
+        return a[2] - VORLAUF, b[2] - VORLAUF, w
+    return a[2], b[2], w
 
 
 def _weite(quader, a, b, form, weite):
@@ -576,11 +681,7 @@ def _abfahren_verteilt(punkte, form, quader, weite):
 
     if len(punkte) < 4:
         return None
-    sehnen = sum(
-        max(1, int(math.dist((a.x, a.y), (b.x, b.y)) / SEHNE))
-        for a, b in zip(punkte, punkte[1:], strict=False)
-    )
-    if sehnen < VERTEILT_AB:
+    if _sehnenzahl(punkte) < VERTEILT_AB:
         return None
     pool = nr.pool()
     if not pool.verfuegbar() or pool.anzahl < 2:

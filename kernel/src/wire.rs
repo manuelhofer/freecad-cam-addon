@@ -623,6 +623,28 @@
 //! which the link crosses, seconds saved.
 //! An error for more than `spare_passes::MAX_ITEMS` stations or samples.
 //!
+//! **op 40 – which moves run through air, and cut them** (server mode, `src/free_moves.rs`). Works
+//! on a field stored with op 9, block after block. flags: 0.
+//! ```text
+//! key        u64      the stock
+//! part_key   u64      the finished part on the same grid, stored with op 9; 0 = none
+//! n_chords   u64
+//! n_blocks   u64
+//! n_pieces   u64
+//! level      f64      so much higher than the tip must a cell stand to count
+//! margin     f64      how far the asked width goes beyond the radius of the tool
+//! substep    f64
+//! chords     f64 × 9 × n_chords    from x, y, z, to x, y, z (what is cut); from z, to z of the
+//!                                  question; width around the chord that must be free, negative:
+//!                                  not asked
+//! ends       u64 × n_blocks        number of chords up to and including each block
+//! profile    f64 × 8 × n_pieces    the tool that cuts
+//! ```
+//! Reply: one column: blocks done, i0, i1, j0, j1 (rows and columns that may have changed), then
+//! per chord of these blocks 1 (free) or 0, then the heights of that window. Fewer blocks than
+//! asked: the next one hangs on the last bit of a distance, the caller judges it itself. An error
+//! for more than `free_moves::MAX_LOOKS` cells to look at or `stock::MAX_SUBSTEPS` positions.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -667,6 +689,7 @@ use crate::cross_chain::{self, CrossChainJob};
 use crate::distance::SurfaceDistanceJob;
 use crate::dropcutter::DropCutterJob;
 use crate::envelope::{self, EnvelopeJob};
+use crate::free_moves::{Limits, Question};
 use crate::geodesic::GeodesicJob;
 use crate::harmonic::HarmonicJob;
 use crate::height_mesh::HeightMeshJob;
@@ -728,6 +751,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_CROSS_CHAIN, "cross-axis-chain"),
     (OP_BAR_LOWEST, "bar-lowest-tip"),
     (OP_SPARE_PASSES, "spare-passes"),
+    (OP_FREE_MOVES, "free-moves-stored"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -768,6 +792,7 @@ const OP_BAR_REST: u32 = 36;
 const OP_CROSS_CHAIN: u32 = 37;
 const OP_BAR_LOWEST: u32 = 38;
 const OP_SPARE_PASSES: u32 = 39;
+const OP_FREE_MOVES: u32 = 40;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -1010,6 +1035,7 @@ impl Request {
             }
             OP_STORE_FIELD
             | OP_CUT_STORED
+            | OP_FREE_MOVES
             | OP_STORE_MESH
             | OP_POSES_STORED
             | OP_STORE_CAPSULE_MESH
@@ -1831,6 +1857,15 @@ pub enum StateRequest {
         profile: Profile,
         substep: f64,
     },
+    FreeMoves {
+        key: u64,
+        part: Option<u64>,
+        chords: Vec<Move>,
+        questions: Vec<Question>,
+        ends: Vec<usize>,
+        profile: Profile,
+        limits: Limits,
+    },
     StoreMesh {
         key: u64,
         points: Vec<[f64; 3]>,
@@ -1881,6 +1916,7 @@ impl StateRequest {
         let state = [
             OP_STORE_FIELD,
             OP_CUT_STORED,
+            OP_FREE_MOVES,
             OP_STORE_MESH,
             OP_POSES_STORED,
             OP_STORE_CAPSULE_MESH,
@@ -1899,6 +1935,7 @@ impl StateRequest {
         Some(match op {
             OP_STORE_FIELD => parse_store_field(&mut r),
             OP_CUT_STORED => parse_cut_stored(&mut r),
+            OP_FREE_MOVES => parse_free_moves(&mut r),
             OP_STORE_MESH => parse_store_mesh(&mut r),
             OP_POSES_STORED => parse_poses_stored(&mut r),
             OP_STORE_CAPSULE_MESH => parse_store_mesh(&mut r).map(|s| match s {
@@ -2107,6 +2144,52 @@ fn parse_cut_stored(r: &mut Reader) -> Result<StateRequest, String> {
         moves,
         profile,
         substep,
+    })
+}
+
+fn parse_free_moves(r: &mut Reader) -> Result<StateRequest, String> {
+    let key = r.u64()?;
+    let part = Some(r.u64()?).filter(|&k| k != 0);
+    let n_chords = r.count()?;
+    let n_blocks = r.count()?;
+    let n_pieces = r.count()?;
+    let limits = Limits {
+        level: r.f64()?,
+        margin: r.f64()?,
+        substep: r.f64()?,
+    };
+    let rows = r.f64_arrays::<9>(n_chords)?;
+    if rows.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("chords must be finite".into());
+    }
+    let ends = r
+        .u64_arrays::<1>(n_blocks)?
+        .iter()
+        .map(|e| usize::try_from(e[0]).map_err(|_| "request too large".to_string()))
+        .collect::<Result<_, _>>()?;
+    let profile = r.profile(n_pieces)?;
+    Ok(StateRequest::FreeMoves {
+        key,
+        part,
+        chords: rows
+            .iter()
+            .map(|c| Move {
+                from: [c[0], c[1], c[2]],
+                to: [c[3], c[4], c[5]],
+            })
+            .collect(),
+        questions: rows
+            .iter()
+            .map(|c| Question {
+                from: [c[0], c[1]],
+                to: [c[3], c[4]],
+                z: c[6].min(c[7]),
+                width: c[8],
+            })
+            .collect(),
+        ends,
+        profile,
+        limits,
     })
 }
 

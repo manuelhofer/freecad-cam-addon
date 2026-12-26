@@ -140,7 +140,7 @@ fn two_product(a: f64, b: f64) -> (f64, f64) {
 
 /// Is `len` exactly the length of `(dx, dy)` – squares, sum and root all without rounding?
 /// Then every `hypot` that is within one unit in the last place returns `len` itself.
-fn exact_length(dx: f64, dy: f64, len: f64) -> bool {
+pub(crate) fn exact_length(dx: f64, dy: f64, len: f64) -> bool {
     if !(len > 1e-100 && len < 1e100) {
         return false;
     }

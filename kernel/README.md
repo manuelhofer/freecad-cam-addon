@@ -46,6 +46,7 @@ the clearing yet):
 | 37 | points of a spiral with the cross axis that stay when it is written as few straight moves | `src/cross_chain.rs` | `vierachs_bahn._zusammen_quer` |
 | 38 | how deep a tip may go over that rest | `src/bar_rest.rs` (`lowest`) | `vierachs_bahn.tiefste_stueck` (finishing never cuts into the rest it was not made for) |
 | 39 | stretches of a ball path that other stretches make up for | `src/spare_passes.rs` | nothing: `schlichten3d_bahn._ohne_entbehrliches` leaves the path as it is without it (equidistant finishing, rings side by side on steep walls) |
+| 40 | which chords of a path run free, over whole runs of moves of a stored height field (server mode) | `src/free_moves.rs` | `freiwege._abfahren` (free-move check; without it ops 9 and 10, move by move) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -76,7 +77,7 @@ height-field mesh, bar stock cut, load window, stencil count, line envelope, pol
 simplification, adaptive clearing and stencil set (ops 1–7, 15, 16, 18–28, 33, 34). The
 measured and the probed stock cut (ops 8 and 35) are reached through the program and from
 Rust (`HeightField::cut_measured`, `cut_probed`). The server operations
-(9–14) keep state between calls; a C caller keeps its own
+(9–14, 29, 30, 40) keep state between calls; a C caller keeps its own
 mesh and calls the stateless function instead. `tests/ffi.rs` checks that the C functions
 give the same answers as the program, bit for bit (for ops 15, 16, 18–28, 33 and 34). Every function honours `threads`
 (0 = all cores) – until 2026-11-29 the C functions accepted it but did not apply it.
@@ -233,6 +234,24 @@ The answers to those requests are the same bits. In general they may differ in t
 digits (up to 1.4e-14 mm on random meshes): which elements are skipped because they cannot
 beat the best contact depends on the order in which they are looked at. With the tree that
 order is fixed, whatever the number of threads.
+
+## Free moves in one question (op 40)
+
+The addon speeds a path up where nothing is in the way. It has to judge every chord (1 mm at
+most) against the stock as it stands **before** that move, and cut the move afterwards. With
+ops 9 and 10 that was one question per move and the judging stayed in Python. Op 40 takes a run
+of up to 2000 moves: per move it judges all chords, then cuts, and it sends back one bit per
+chord and the window that changed.
+
+The answer hangs on "is this cell within reach": `hypot(…) <= width`. numpy's `hypot` and Rust's
+may differ in the last bit. Where the distance is so close to the limit that the last bit
+decides, and it is not exact (along an axis, 3-4-5), the kernel stops **before** that move and
+says so; Python judges this one and hands the next run over. 57 249 chords of random paths: same
+path, same answers, same field, bit for bit.
+
+Measured (one process, 2026-12-26): finishing of a free-form face, ball Ø 6, 50 000 moves
+3.96 → 0.46 s; clearing of a plate 300 × 200, 11 500 moves 1.76 → 0.19 s. The addon no longer
+sends this to its FreeCAD worker processes, each of which held its own field.
 
 ## Around the bar: rest, lowest tip, chain (ops 36–38)
 

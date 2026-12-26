@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-113 Rechenkern: Freie Wege in einem Zug statt Satz für Satz (Rechnung 40) (0.475.1)
+
+- Das Schnellfahren im Freien fragte den Kern je Satz zweimal: Ist der Weg frei, und was nimmt er weg?
+  Rechnung 40 (kernel/src/free_moves.rs) macht das für ganze Strecken von Sätzen auf einmal: je Satz
+  erst urteilen, dann abtragen, am abgelegten Höhenfeld. Hängt eine Antwort an der letzten
+  Nachkommastelle, hört der Kern vor dem Satz auf, und Python beurteilt ihn wie bisher.
+- Wirkt erst mit dem nächsten Kern-Bau. Der beiliegende Kern (camaddon/bin, nicht geändert) kennt die
+  Rechnung nicht; dann läuft alles wie bisher Satz für Satz, ohne Meldung.
+- Mit dem neuen Kern laufen dafür keine Nebenrechner mehr; jeder hielt vorher sein eigenes Feld.
+- Gemessen heute, Platte 300 × 200, Räumbahn: 11,38 → 1,35 s, Bahn gleich (vergl.py). Vom Vorgänger auf
+  dem Stand davor gemessen und nicht wiederholt: Schlichtbahn mit 50 000 Sätzen 3,96 → 0,46 s (mit
+  Nebenrechnern vorher 2,28 s), Räumbahn mit 11 500 Sätzen 1,76 → 0,19 s, Bahn und Feld auf das Bit gleich.
+- Geprüft im Wochen-Build mit neuem und mit beiliegendem Kern: test_kern (534 Fragen, 57 303 Wege wie
+  Python), test_freiwege, test_raeumen, test_goldene_bahnen, test_testteil (alle
+  außer test_raeumen auch mit einem musl-Bau wie bei der Auslieferung). Rust-Eigentests grün.
+- Nicht geprüft: Windows, der auf GitHub gebaute Kern, das Release von FreeCAD, an der Maschine.
+
 ## P-2026-12-26-112 3D-Schlichten: doppelte Wege der äquidistanten Ringe auslassen (0.475.0)
 
 - An fast senkrechten Wänden liegen die Ringe im gleichen Abstand oft nur Hundertstel nebeneinander

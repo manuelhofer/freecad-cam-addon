@@ -63,6 +63,7 @@ _OP_STANGENREST = 36
 _OP_QUER_KETTE = 37
 _OP_STANGENREST_TIEFSTE = 38
 _OP_ENTBEHRLICH = 39
+_OP_FREIE_WEGE = 40
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -919,6 +920,60 @@ def feld_abtragen(schluessel, von, nach, fraeser, teilschritt):
     if len(hoehen) != (i1 - i0) * (j1 - j0):
         return None
     return i0, i1, j0, j1, hoehen.reshape(i1 - i0, j1 - j0)
+
+
+def kennt_freie_wege():
+    """Kennt der Kern Rechnung 40 (freie_wege)? Ein älterer beiliegender nicht."""
+    return bereit() and _OP_FREIE_WEGE in _rechnungen(pfad())
+
+
+def freie_wege(schluessel, teil, sehnen, enden, fraeser, teilschritt, gleich, rand):
+    """Welche Sehnen einer Bahn laufen im Freien? Satz für Satz gegen das Material, das die Sätze
+    davor ließen, am abgelegten Feld `schluessel` (feld_ablegen) – danach trägt der Satz ab, wie
+    feld_abtragen(). `teil`: der Schlüssel des Fertigteils im selben Raster oder None. `sehnen`
+    (n, 9): von (x, y, z), nach (x, y, z), die beiden Höhen, gegen die gefragt wird, und wie weit
+    es um die Sehne frei sein muss (negativ: nicht gefragt). `enden`: je Satz, wie viele Sehnen
+    es mit ihm sind. `gleich`, `rand`: freiwege.GLEICH, RAND.
+
+    (Sätze erledigt, frei je Sehne dieser Sätze, i0, i1, j0, j1, Höhen im Fenster) – weniger Sätze,
+    wenn die Antwort beim nächsten an der letzten Stelle von numpys hypot hängt (den beurteilt
+    der Aufrufer selbst); None, wenn es nicht ging (dann ist das Feld im Kern nicht verlässlich)."""
+    dauer = _dauer_fuer(_OP_FREIE_WEGE)
+    if dauer is None:
+        return None
+    if hasattr(fraeser, "stuecke"):
+        profil = _profil(fraeser, huelle=False)
+        if profil is None:
+            return None
+    else:
+        profil = np.asarray([0.0, 0.0, float(fraeser), 0.0, 0.0, 0.0, 0.0, 0.0], dtype="<f8")
+    sehnen = np.ascontiguousarray(sehnen, dtype="<f8").reshape(-1, 9)
+    enden = np.ascontiguousarray(enden, dtype="<u8")
+    werte = _antwort_feld(
+        dauer.rufen_teile(
+            (
+                _MAGIC_HIN,
+                struct.pack("<4I", _OP_FREIE_WEGE, 0, 0, 0),
+                struct.pack(
+                    "<5Q3d",
+                    schluessel, teil or 0, len(sehnen), len(enden), len(profil) // 8,
+                    float(gleich), float(rand), float(teilschritt),
+                ),  # fmt: skip
+                sehnen,
+                enden,
+                profil,
+            )
+        )
+    )
+    if werte is None or len(werte) < 5:
+        return None
+    werte = werte[:, 0]
+    saetze, i0, i1, j0, j1 = (int(v) for v in werte[:5])
+    n = int(enden[saetze - 1]) if saetze else 0
+    hoehen = werte[5 + n :]
+    if len(hoehen) != (i1 - i0) * (j1 - j0):
+        return None
+    return saetze, werte[5 : 5 + n] > 0.5, i0, i1, j0, j1, hoehen.reshape(i1 - i0, j1 - j0)
 
 
 # Netze, die der Dauerläufer dieses Prozesses schon hat (Schlüssel), der zuletzt gebrauchte hinten.

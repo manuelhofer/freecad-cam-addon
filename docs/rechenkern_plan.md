@@ -76,6 +76,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 37 | `kernel/src/cross_chain.rs` | Welche Punkte einer Spirale mit der Querachse bleiben – `vierachs_bahn._zusammen_quer` (Brücke `kern.quer_kette`); dieselben Punkte wie Python |
 | Rechnung 38 | `kernel/src/bar_rest.rs`, `lowest` | Wie tief die Spitze über diesem Rest höchstens darf – `vierachs_bahn._tiefste` (Brücke `kern.tiefste`) |
 | Rechnung 39 | `kernel/src/spare_passes.rs` | Welche Stücke einer Kugelbahn wegfallen können, weil andere Stücke dieselbe Fläche ohnehin fertig machen – `schlichten3d_bahn._ohne_entbehrliches` (Brücke `kern.entbehrlich`); ohne sie bleibt die Bahn, wie sie ist (in Python dauerte es Minuten) |
+| Rechnung 40 | `kernel/src/free_moves.rs` | Freie Sehnen über ganze Strecken von Sätzen am abgelegten Höhenfeld: je Satz erst urteilen, dann abtragen – `freiwege._abfahren` über `_strecke_im_kern` (Brücke `kern.freie_wege`); hängt eine Antwort an der letzten Stelle von `hypot`, hört der Kern vor dem Satz auf, und Python beurteilt ihn. Ein älterer Kern: Rechnung 9/10, Satz für Satz |
 | Einhängung Adaptiv | `camaddon/raeumen_bahn.py`, `adaptiv_kern` → `_adaptiv_im_rechenkern` | immer, wenn der Kern Rechnung 33 kennt; sonst FreeCADs Kern (`_adaptiv_in_freecad`); `CAMADDON_ADAPTIV=freecad` erzwingt ihn (P-2026-12-19-03) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
@@ -214,6 +215,10 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-26: Rechnung 40 neu – nur im Quelltext.** Sie wirkt erst mit dem nächsten Kern-Bau; der beiliegende Kern rechnet wie bisher.
+- **Freie Wege (Rechnung 40)**: Schlichtbahn mit 50 000 Sätzen 3,96 → 0,46 s, Räumbahn mit 11 500 Sätzen
+  1,76 → 0,19 s, Bahn und Feld auf das Bit gleich. Mit diesem Kern laufen dafür keine Nebenrechner mehr.
 
 **Nachtrag 2026-12-26: Rechnung 39 neu – nur im Quelltext.** Der beiliegende Kern (`camaddon/bin`) kennt
 sie noch nicht: Der Haken „Doppelte Wege auslassen“ erscheint erst mit dem nächsten Kern-Bau.

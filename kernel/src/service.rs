@@ -20,8 +20,8 @@ use crate::stock::HeightField;
 use crate::surface_foot::{self, FootBase};
 use crate::{
     adaptive, arcfit, bar_rest, bar_stock, capsules, contour, coverage, cross_chain, distance,
-    dropcutter, envelope, geodesic, harmonic, height_mesh, load_window, poses, raster, section,
-    simplify, spare_passes, stencil, sweep, tilted_stock, voxelbar, wire,
+    dropcutter, envelope, free_moves, geodesic, harmonic, height_mesh, load_window, poses, raster,
+    section, simplify, spare_passes, stencil, sweep, tilted_stock, voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -320,7 +320,7 @@ pub struct Server {
     capsule_order: VecDeque<u64>,
     surface_sets: HashMap<u64, FootBase>,
     surface_order: VecDeque<u64>,
-    /// The key of the stored field that is being cut right now (op 10), if any.
+    /// The key of the stored field that is being cut right now (ops 10 and 40), if any.
     cutting: Option<u64>,
 }
 
@@ -330,7 +330,7 @@ impl Server {
     /// A panic in any operation becomes an error reply and the server lives on
     /// ([`guarded`]). The stored state stays whole: the operations that store something
     /// compute first and store afterwards, those that ask only read – and the one that
-    /// changes a stored thing in place (op 10, cutting a stored field) loses that field
+    /// changes a stored thing in place (ops 10 and 40, cutting a stored field) loses that field
     /// if it panics half way, so the next request for it gets "unknown field" instead of a
     /// field that is cut in part.
     pub fn answer(&mut self, input: &[u8]) -> Vec<u8> {
@@ -387,6 +387,49 @@ impl Server {
                     wire::reply_grid(values.len(), 1, &values)
                 }
             },
+            Some(Ok(wire::StateRequest::FreeMoves {
+                key,
+                part,
+                chords,
+                questions,
+                ends,
+                profile,
+                limits,
+            })) => {
+                // The stock leaves the map while it is cut (so the part can be read beside it)
+                // and comes back whole or not at all: see `answer`.
+                let Some(mut field) = self.fields.remove(&key) else {
+                    return wire::reply_error("unknown field");
+                };
+                self.cutting = Some(key);
+                let wall = part.map(|k| self.fields.get(&k));
+                let result = if matches!(wall, Some(None)) {
+                    Err("unknown field of the part".to_string())
+                } else {
+                    let wall = wall.flatten();
+                    free_moves::run(
+                        &mut field, wall, &chords, &questions, &ends, &profile, &limits,
+                    )
+                };
+                let reply = match &result {
+                    Err(message) => wire::reply_error(message),
+                    Ok(done) => {
+                        let (i0, i1, j0, j1) = done.window;
+                        let mut values: Vec<f64> =
+                            [done.blocks, i0, i1, j0, j1].map(|v| v as f64).to_vec();
+                        values.reserve_exact(done.free.len() + (i1 - i0) * (j1 - j0));
+                        values.extend(done.free.iter().map(|&f| f64::from(u8::from(f))));
+                        let n_y = field.y.len();
+                        for i in i0..i1 {
+                            values.extend_from_slice(&field.heights[i * n_y + j0..i * n_y + j1]);
+                        }
+                        wire::reply_grid(values.len(), 1, &values)
+                    }
+                };
+                self.fields.insert(key, field);
+                self.cutting = None;
+                reply
+            }
             Some(Ok(wire::StateRequest::StoreMesh {
                 key,
                 points,

@@ -3326,6 +3326,108 @@ if vom_kern(39, "entbehrliche Wege", stuecke_39):
         pruefe(antwort_39 is None, f"Wege, {name_39}: müsste None geben")
     print(f"Rechnung 39: {len(stuecke_39)} Stücke, {stuecke_39[:, 5].sum():.0f} s")
 
+
+# Rechnung 40 (freiwege._abfahren, _strecke_im_kern): ganze Strecken in einer Frage – dieselbe Bahn,
+# dieselben Antworten je Sehne, dasselbe Feld auf das Bit wie Satz für Satz: mit Rechnung 9/10 und in
+# Python (dort nur der Schaft – die Kugel trägt Python nach einer Tabelle ab, Rechnung 2). Zufallsbahnen auf dem Raster (viele Zellen genau an der
+# Grenze) und daneben, mit Eilgängen, Eintauchen, Bögen, mit und ohne Fertigteil.
+def freie_wege_40(saat, form, auf_raster, mit_teil):
+    """(Punkte, Sätze, Feld) je Weg: im Kern in Strecken, im Kern Satz für Satz, in Python."""
+    zufall_40 = np.random.default_rng(saat)
+    bahn_40 = [bn.Punkt(True, 5.0, 5.0, 25.0)]
+    ort = np.array([5.0, 5.0])
+    for _ in range(260):
+        ort = np.clip(ort + zufall_40.uniform(-14, 14, 2), -6, 86)
+        if auf_raster:
+            ort = np.round(ort * 2) / 2
+        x_40, y_40 = float(ort[0]), float(ort[1])
+        z_40 = float(zufall_40.choice([4.0, 8.0, 8.0, 8.0, 12.0]))
+        art = zufall_40.integers(12)
+        if art == 0:  # abheben, hinüber, eintauchen
+            davor = bahn_40[-1]
+            bahn_40 += [bn.Punkt(True, davor.x, davor.y, 25.0), bn.Punkt(True, x_40, y_40, 25.0)]
+            bahn_40.append(bn.Punkt(False, x_40, y_40, z_40, True))
+        elif art == 1:  # ein Bogen auf der Höhe davor
+            davor = bahn_40[-1]
+            mitte = ((davor.x + x_40) / 2, (davor.y + y_40) / 2, bool(zufall_40.integers(2)))
+            bahn_40.append(bn.Punkt(False, x_40, y_40, davor.z, bogen=mitte))
+        else:
+            anteil = float(zufall_40.choice([1.0, 1.0, 1.0, 1.5]))
+            bahn_40.append(bn.Punkt(False, x_40, y_40, z_40, anteil=anteil))
+    ergebnis = []
+    kennt_40 = kern.kennt_freie_wege
+    for weg in ("strecken", "satz", "python"):
+        q = rm.Quader(0, 80, 0, 80, 0, 20)
+        xx, yy = np.meshgrid(q.x, q.y, indexing="ij")
+        q.h = np.where(xx + yy < 40.0, 9.0, 14.0) - np.where(xx > 70.0, np.inf, 0.0)
+        if mit_teil:
+            q.soll = np.where((np.abs(xx - 40.0) < 8.0) & (yy > 30.0), 14.0, 2.0)
+        punkte_w = list(bahn_40)
+        kern.kennt_freie_wege = kennt_40 if weg == "strecken" else (lambda: False)
+        if weg == "python":
+            os.environ["CAMADDON_KERN"] = "aus"
+        try:
+            saetze_w = fw._abfahren(punkte_w, form, q, form.radius + fw.RAND, im_stueck=True)
+        finally:
+            kern.kennt_freie_wege = kennt_40
+            os.environ.pop("CAMADDON_KERN", None)
+            if KERN_VORHER is not None:
+                os.environ["CAMADDON_KERN"] = KERN_VORHER
+        ergebnis.append((punkte_w, saetze_w, q.h))
+    return ergebnis
+
+
+if kennt(40):
+    fragen_40, alt_40, sehnen_40, frei_40 = [], kern.freie_wege, 0, 0
+    kern.freie_wege = lambda *a: fragen_40.append(alt_40(*a)) or fragen_40[-1]
+    for saat_40 in range(16):
+        form_40 = (ff.scheibe(4.0), ff.kugel(3.0))[saat_40 % 2]
+        lauf_40 = freie_wege_40(saat_40, form_40, saat_40 % 4 < 2, saat_40 % 8 < 4)
+        p_s, s_s, h_s = lauf_40[0]
+        vergleich_40 = [(lauf_40[1], "Satz für Satz"), (lauf_40[2], "Python")][: 2 - saat_40 % 2]
+        for (p_a, s_a, h_a), name_40 in vergleich_40:
+            pruefe(p_s == p_a, f"freie Wege {saat_40}: andere Bahn als {name_40}")
+            pruefe(s_s == s_a, f"freie Wege {saat_40}: andere Antworten als {name_40}")
+            pruefe(np.array_equal(h_s, h_a), f"freie Wege {saat_40}: anderes Feld als {name_40}")
+        sehnen_40 += sum(len(e) for _f, e in lauf_40[0][1])
+        frei_40 += sum(bool(e[3]) for _f, eintraege in lauf_40[0][1] for e in eintraege)
+    kern.freie_wege = alt_40
+    pruefe(all(a is not None for a in fragen_40), "freie Wege: eine Frage scheiterte")
+    pruefe(sehnen_40 * 0.1 < frei_40 < sehnen_40 * 0.9, f"freie Wege einseitig: {frei_40}")
+    print(f"Rechnung 40: {sehnen_40} Sehnen, {frei_40} frei, {len(fragen_40)} Fragen")
+    # Eine Zelle steht 1 | 1 neben der Sehne, die Grenze ist Wurzel 2: Das hängt an der letzten Stelle
+    # von hypot – der Kern hört vor dem Satz auf, Python beurteilt ihn, danach geht es im Kern weiter.
+    offen_40 = []
+    kern.freie_wege = lambda *a: offen_40.append(alt_40(*a)) or offen_40[-1]
+    pfosten = rm.Quader(0, 20, 0, 20, 0, 10)
+    pfosten.h[:] = np.where(
+        np.isclose(pfosten.x[:, None], 10) & np.isclose(pfosten.y, 10), 10.0, 0.0
+    )
+    weg_40 = [bn.Punkt(False, x, 9.0, 1.0) for x in np.arange(0.0, 9.5, 1.0)]
+    weg_40 += [bn.Punkt(False, 9.0, y, 1.0) for y in np.arange(8.0, 1.0, -1.0)]
+    saetze_40 = fw._abfahren(weg_40, ff.scheibe(0.3), pfosten, math.sqrt(2.0), im_stueck=True)
+    kern.freie_wege = alt_40
+    pruefe(len(saetze_40) == len(weg_40) - 1, "freie Wege, letzte Stelle: Sätze fehlen")
+    pruefe([a[0] for a in offen_40][:2] == [8, 0], f"letzte Stelle: {[a[0] for a in offen_40]}")
+    feld_40 = rm.Quader(0, 20, 0, 20, 0, 10)
+    ort_40 = kern.feld_ablegen(feld_40.x, feld_40.y, feld_40._schritt, feld_40.h)
+    zeile_40 = [1.0, 1.0, 5.0, 9.0, 1.0, 5.0, 5.0, 5.0, 4.0]
+    for name_40, anders_40 in {
+        "nan": {"sehnen": [[np.nan, *zeile_40[1:]]]},
+        "Enden": {"enden": [2]},
+        "unbekanntes Teil": {"teil": 12345},
+        "zu fein": {"teilschritt": 1e-300},
+        "zu lang": {"sehnen": [[*zeile_40[:3], 1e300, *zeile_40[4:]]]},
+    }.items():
+        frage_40 = {
+            "schluessel": ort_40, "teil": None, "sehnen": [zeile_40], "enden": [1],
+            "fraeser": 3.0, "teilschritt": 0.5, "gleich": 0.05, "rand": 1.0,
+        }  # fmt: skip
+        pruefe(kern.freie_wege(**{**frage_40, **anders_40}) is None, f"freie Wege, {name_40}")
+    pruefe(kern.freie_wege(**frage_40) is not None, "freie Wege: nach Fehlern antwortet er nicht")
+else:
+    pruefe(not kern.kennt_freie_wege(), "Rechnung 40 ohne Kern")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende
