@@ -370,7 +370,9 @@ rundum zählen den Winkel fortlaufend (−90, −450 …) – an einer Siemens h
 16830</b> „falsche Position bei Achse/Spindel C4 programmiert“. Deshalb schreibt das Programm
 für eine solche Achse die Position im Bereich mit der Drehrichtung der Bahn: Siemens
 „C4=ACN(270.000)“ (negativ drehend) bzw. „ACP(…)“ (positiv). Leer: der Winkel fortlaufend – für
-eine Steuerung, an der die Achse keine Moduloachse ist.</li>
+eine Steuerung, an der die Achse keine Moduloachse ist. Dann zählt die nächste Rundum-Bearbeitung
+dort weiter, wo die Achse steht (um ganze Umdrehungen verschoben), statt erst hunderte Umdrehungen
+zurückzudrehen.</li>
 <li>Dreht ein Vorschubsatz eine ganze Umdrehung oder mehr, sagt ein Hinweis es – ACP/ACN fahren
 höchstens bis unter 360°. Die Bahnen des Addons drehen je Satz höchstens 90°.</li>
 </ul>

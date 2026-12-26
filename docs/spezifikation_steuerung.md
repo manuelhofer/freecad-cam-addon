@@ -1105,3 +1105,18 @@ Kühlart ein M-Befehl einstellbar sein und die Standard-M-Befehle, die es so gib
   lesen acht Ziffern, also F99999.999. Der Satz dauert damit unter 1 ms länger. Für die anderen
   Steuerungen ist keine Grenze belegt – dort steht F, wie die Bahn es braucht.
 - **Geprüft:** `test_postprozessor`, `test_postprozessor_nachfahren`.
+
+## 37. Rundachse zählt über die Operationen weiter (2026-12-23)
+
+- Jede Rundum-Bahn zählt ihren Winkel ab etwa 0. Endete die Operation davor bei C 44824, drehte
+  „G0 C0“ die Achse 124 Umdrehungen leer zurück. Jetzt verschiebt das Programm die nächste
+  Rundum-Operation um ganze Umdrehungen dorthin, wo die Achse steht (`_weiterzaehlen`): Der erste
+  Eilgang dreht höchstens eine halbe Umdrehung, das Werkstück steht in jedem Satz gleich.
+- **Nicht** an einer Moduloachse mit ACP/ACN (dort steht die Position, nichts dreht zurück), nicht,
+  solange die Achse höchstens eine Umdrehung gemacht hat (sie könnte Anschläge haben), nicht nach
+  einer geschwenkten Lage (danach steht die Achse auf 0).
+- **Grenze** (`Steuerung.zahl_max`, Fanuc und Mazak ±99999,999): Die Operation wird nur so weit
+  verschoben, dass alle ihre Winkel lesbar sind; dann dreht die Achse einmal so weit wie nötig
+  zurück. Die Bahn im Job bleibt, wie sie ist. Wer hinter einer Marke einsteigt, findet dort
+  denselben Winkel – die Achse dreht vom Stand der Maschine dorthin.
+- **Geprüft:** `test_postprozessor`, `test_postprozessor_nachfahren`.

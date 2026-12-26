@@ -360,7 +360,9 @@ control: it takes absolute positions only from 0 to below 360°. The rotary path
 on (−90, −450 …) – a Siemens stops with <b>alarm 16830</b> “wrong position programmed for
 axis/spindle C4”. So the program writes the position within the range with the direction of the
 path for such an axis: Siemens “C4=ACN(270.000)” (turning negative) or “ACP(…)” (positive).
-Empty: the angle counted on – for a control where the axis is not a modulo axis.</li>
+Empty: the angle counted on – for a control where the axis is not a modulo axis. The next all-round
+operation then goes on counting where the axis stands (shifted by whole turns) instead of first
+turning back hundreds of revolutions.</li>
 <li>If a feed block turns a full revolution or more, a note says so – ACP/ACN move less than
 360° at most. The add-on's paths turn at most 90° per block.</li>
 </ul>

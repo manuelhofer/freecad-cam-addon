@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-60 Programm: Die Rundachse dreht zwischen zwei Rundum-Operationen nicht mehr zurück (0.467.13)
+
+- Falsch war: Jede Rundum-Bahn zählt ihren Winkel ab 0. Endete die Operation davor weit oben, begann die nächste mit
+  „G0 C0“ – im Eilgang bis zu 220,8 Umdrehungen leer zurück, ohne Hinweis. Betroffen sind Rundachsen, die an der
+  Steuerung nicht als Moduloachse mit ACP/ACN geschrieben werden (Fanuc, Haas, LinuxCNC, Heidenhain, Siemens ohne Modulo …).
+- Jetzt verschiebt das Programm die nächste Operation um ganze Umdrehungen dorthin, wo die Achse steht
+  (`_weiterzaehlen`). Das Teil steht in jedem Satz gleich, nur die Zahl ist eine andere.
+- Nicht verschoben wird, solange die Achse höchstens eine Umdrehung gemacht hat (sie könnte Anschläge haben), und nach
+  einer geschwenkten Lage (danach steht sie auf 0). Fanuc und Mazak lesen höchstens ±99999,999: Dort geht es nur so weit,
+  dass alle Winkel der Operation lesbar bleiben.
+- Gemessen an 418 NC-Programmen vorher/nachher: Eilgang der Rundachse zwischen zwei Operationen 220,8 → 0,5, 54,0 → 0,2
+  und 52,5 → 0,5 Umdrehungen. Alle geänderten Sätze unterscheiden sich nur um ganze Umdrehungen, sonst um kein Zeichen.
+  Siemens mit Moduloachse (ACP/ACN): Zeichen für Zeichen unverändert.
+- Beispiel „Nase“ an Fanuc und Mazak: Der größte Winkel fällt von 127276 (Alarm) auf 99917, der Hinweis dazu entfällt. Dafür
+  dreht die Achse dort einmal 162 statt 86 Umdrehungen – sonst wäre die Zahl nicht lesbar.
+- Geprüft im Wochen-Build: test_postprozessor (neu, am alten Stand rot), test_postprozessor_nachfahren, _zufall,
+  test_programm_pruefen, test_programmkopf, test_rundachsen_din.
+- Nicht geprüft: an einer Maschine. Wer hinter einer Marke mitten im Programm einsteigt, lässt die Achse vom Stand der
+  Maschine zum fortlaufenden Winkel drehen.
+
 ## P-2026-12-26-59 Wege im Freien: ein neuer Weg streift das Fertigteil nicht mehr (0.467.12)
 
 - Hebt eine Bahn ab und taucht woanders wieder ein, fährt das Addon stattdessen unten hinüber, wenn

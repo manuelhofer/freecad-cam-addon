@@ -2289,6 +2289,29 @@ def _rund_umdrehen(abschnitt, info):
     return set()
 
 
+def _weiterzaehlen(befehle, buchstabe, davor, zahl_max=0.0):
+    """Lets the angles of an all-round operation go on from where the rotary axis stands (`davor`),
+    shifted by whole turns, in place: every path counts from about 0, but the operation before may
+    have ended at C 44824 – „G0 C0“ then turned 124 revolutions back in rapid (F6). Only once the
+    axis has gone more than one turn: an axis with stops (±360°) keeps its angles. Not for a modulo
+    axis – there the program says the position and the direction (_modulo_wort).
+
+    At most up to the largest number the control reads (`zahl_max`): then the axis turns back only
+    as far as this operation needs."""
+    winkel = [float(werte[buchstabe]) for _name, werte in befehle if buchstabe in werte]
+    if not winkel or davor is None or abs(davor) <= 360.0:
+        return
+    runden = round((davor - winkel[0]) / 360.0)
+    if zahl_max:
+        tiefste = math.ceil((-zahl_max - min(winkel)) / 360.0)
+        hoechste = math.floor((zahl_max - max(winkel)) / 360.0)
+        runden = min(max(runden, tiefste), hoechste) if tiefste <= hoechste else 0
+    if runden:
+        for _name, werte in befehle:
+            if buchstabe in werte:
+                werte[buchstabe] = float(werte[buchstabe]) + 360.0 * runden
+
+
 def _c_umdrehen(abschnitt, info):
     """Die Rundachse einer Rundum-Operation, deren Werte das Programm umdreht – sonst "".
 
@@ -2572,6 +2595,7 @@ def programm(
     laenge_offen = ""  # die Werkzeuglänge – kommt in den ersten Satz nach dem Wechsel mit Z
     nullpunkt_aktiv = None  # der Nullpunkt, den das Programm zuletzt angewählt hat
     fest_stand = None  # die Schwenkung in geschwenkter Lage, in der die Maschine gerade steht
+    gedreht = {}  # rotary axis → its angle after the last operation (_weiterzaehlen)
     for nummer_ab, abschnitt in enumerate(abschnitte):
         stellen = abschnitt.koordinatenstellen
         if fest_stand is not None and getattr(abschnitt.fest, "rund", None) != fest_stand.rund:
@@ -2713,6 +2737,9 @@ def programm(
             for _name, werte in befehle:
                 for buchstabe in umdrehen & set(werte):
                     werte[buchstabe] = -werte[buchstabe]
+        rundum = abschnitt.drehsinn[0] if abschnitt.drehsinn else ""
+        if rundum and not (rundum in info.modulo and s.rundachse_plus and s.rundachse_minus):
+            _weiterzaehlen(befehle, rundum, gedreht.get(rundum), s.zahl_max)
         # Der Nullpunkt des Jobs – am Anfang und in jedem Einstieg, vor dem Wechselpunkt (in WKS)
         # und dem Schwenken (Heidenhain: Zyklus 247 setzt Zyklus 7 zurück).
         nullpunkt = []
@@ -3420,6 +3447,13 @@ def programm(
             kuehlung_ist_aus = True
         if abschnitt.fest is not None:
             fest_stand = abschnitt.fest
+        gedreht.update(
+            {b: stand[b] for b in ROTATION if b in stand and any(b in w for _n, w in befehle)}
+        )
+        if abschnitt.schwenkung is not None:
+            gedreht = {}  # the tilting cycle turned the axes back
+        for buchstabe in getattr(abschnitt.fest, "rund", None) or ():
+            gedreht[buchstabe] = 0.0  # _schwenken_aus turns the fixed ones back to 0
     schon_aus = []  # die Zeilen „Spindel aus“ vom Ende der letzten Operation
     if spindel_an is not None:
         schon_aus = _spindel_aus(s, spindel_an)

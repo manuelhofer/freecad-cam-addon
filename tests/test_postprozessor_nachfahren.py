@@ -274,9 +274,12 @@ def in_folge(soll, ist):
     mehr stehen: Wechselpunkt, Anfahren nach dem Wechsel)."""
     k = 0
     for i, p in enumerate(soll):
-        while k < len(ist) and not all(
-            (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= GENAU)
-            for a, b in zip(p, ist[k], strict=True)
+        while k < len(ist) and not (
+            all(
+                a is not None and b is not None and abs(a - b) <= GENAU
+                for a, b in zip(p[:3], ist[k][:3], strict=True)
+            )
+            and winkel_gleich(p[3:], ist[k][3:])
         ):
             k += 1
         if k >= len(ist):
@@ -523,17 +526,33 @@ def an_der_drehmaschine(text):
     return "\n".join(aus)
 
 
+def winkel_gleich(soll, ist):
+    """Dieselbe Stellung der Rundachsen – bis auf ganze Umdrehungen: Eine Rundum-Operation zählt
+    dort weiter, wo die Achse steht (postprozessor._weiterzaehlen, F6)."""
+    return all(
+        (a is None and b is None)
+        or (a is not None and b is not None and abs((a - b + 180.0) % 360.0 - 180.0) <= GENAU)
+        for a, b in zip(soll, ist, strict=True)
+    )
+
+
 def vergleichen(job_saetze, prog_saetze, s=None):
     """None, wenn jeder Vorschubsatz stimmt – sonst der erste Unterschied als Satz. F höchstens die
-    größte Zahl, die die Steuerung `s` liest (VR-13)."""
+    größte Zahl, die die Steuerung `s` liest (VR-13). Um ganze Umdrehungen verschoben höchstens
+    einmal – am Anfang der zweiten Operation, nie mitten in einer Bahn (F6)."""
+    verschoben = []
     f_max = s.zahl_max if s is not None and s.zahl_max else math.inf
     if len(job_saetze) != len(prog_saetze):
         return f"{len(prog_saetze)} Vorschubsätze statt {len(job_saetze)}"
     for i, (soll, ist) in enumerate(zip(job_saetze, prog_saetze, strict=True)):
         gleich = soll[0] == ist[0] and all(
             (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= GENAU)
-            for a, b in zip((*soll[1:6], *soll[7:]), (*ist[1:6], *ist[7:]), strict=True)
+            for a, b in zip(soll[1:6], ist[1:6], strict=True)
         )
+        gleich = gleich and winkel_gleich(soll[7:], ist[7:])
+        runden = [round((b - a) / 360.0) for a, b in zip(soll[7:], ist[7:], strict=True) if a and b]
+        if any(runden) and runden not in verschoben:
+            verschoben.append(runden)
         f_gleich = (
             soll[6] is not None
             and ist[6] is not None
@@ -541,6 +560,8 @@ def vergleichen(job_saetze, prog_saetze, s=None):
         )
         if not (gleich and f_gleich):
             return f"Satz {i + 1} {ist} statt {soll}"
+        if len(verschoben) > 1:
+            return f"Satz {i + 1} {ist} mitten in der Bahn verschoben: {verschoben}"
     return None
 
 

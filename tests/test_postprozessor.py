@@ -390,6 +390,52 @@ pruefe(
     ),
     "Hinweis bei einem Eilgang (dort ist die Richtung gleich)",
 )
+# F6: Eine Rundum-Operation nach der anderen – die nächste zählt dort weiter, wo die Rundachse
+# steht (um ganze Umdrehungen verschoben), statt mit „G0 C0“ über hundert Umdrehungen zurück zu
+# drehen. Nicht nach höchstens einer Umdrehung (Achse mit Anschlag), nie über die größte Zahl der
+# Steuerung, nicht nach einer geschwenkten Lage (danach steht die Achse auf 0).
+
+
+def c_der_zweiten(ende, kennung, maschine=manuel, fest=None):
+    """Die Rundachse der zweiten von zwei Rundum-Operationen; die erste endet bei C `ende`."""
+    eine, zweite = (
+        dataclasses.replace(spirale, drehsinn=("C", -1), befehle=befehle, fest=lage)
+        for befehle, lage in (
+            ([C("G0", {"X": 42.0, "Z": 3.0, "C": 0.0}), C("G0", {"C": ende})], fest),
+            (
+                [
+                    C("G0", {"X": 42.0, "Z": 3.0, "C": 0.0}),
+                    C("G1", {"X": 38.0, "C": 90.0, "F": 5.0}),
+                    C("G1", {"Z": -1.0, "C": 540.0, "F": 5.0}),
+                ],
+                None,
+            ),
+        )
+    )
+    zeilen_2 = pp.programm([eine, zweite], pp.steuerung(kennung), maschine, "Welle").zeilen
+    return [w for z in zeilen_2 if z[:2] in ("G0", "G1") for w in z.split() if w[0] == "C"][2:]
+
+
+for kennung, ende, soll in (
+    ("linuxcnc", 44824.0, ["C45000.000", "C45090.000", "C45540.000"]),
+    ("siemens", 44824.0, ["C4=45000.000", "C4=45090.000", "C4=45540.000"]),
+    ("linuxcnc", -44824.0, ["C-45000.000", "C-44910.000", "C-44460.000"]),
+    ("linuxcnc", 360.0, ["C0.000", "C90.000", "C540.000"]),
+    ("fanuc", 99900.0, ["C99360.000", "C99450.000", "C99900.000"]),
+):
+    ist = c_der_zweiten(ende, kennung)
+    pruefe(ist == soll, f"{kennung} nach C {ende}: {ist} statt {soll}")
+ist = c_der_zweiten(44824.0, "siemens", modulo)
+pruefe(
+    ist == ["C4=ACN(0.000)", "C4=ACP(90.000)", "C4=ACP(180.000)"],
+    f"Moduloachse nach C 44824: {ist}",
+)
+lage = types.SimpleNamespace(rund={"C": 0.0}, hoehe=None)
+ist = c_der_zweiten(44824.0, "linuxcnc", fest=lage)
+pruefe(
+    ist == ["C0.000", "C0.000", "C90.000", "C540.000"],
+    f"nach geschwenkter Lage (Achse auf 0): {ist}",
+)
 # Das Rohteil für die Simulation (Manuel, 2026-10-05: „WORKPIECE muss doch mit rein!“): an der
 # Fräse ein Quader, an der Drehmaschine die Stange – aus dem Rohteil des Jobs; Haken aus oder eine
 # andere Steuerung: keins; an der Fräse mit Bahnen um eine Rundachse auch keins.
