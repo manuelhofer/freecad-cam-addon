@@ -1166,7 +1166,7 @@ def schruppen(netz, laengs, radial, werte, schritt_a=vh.SCHRITT_A, schritt_phi=v
         anfang_lage = len(punkte)
         gefahren = _schruppen_zeilen(
             punkte, zeilen_a, boden_zeilen, boden_bei, lage, replace(w, bereich=bereich),
-            schritt_phi, vorn, erste=lage, davor=davor,
+            schritt_phi, vorn, erste=lage, davor=davor, rest=rest,
         )  # fmt: skip
         _eilgang(punkte, a_anfang, sicher, punkte[-1].phi)
         if rest is not None and lage < lagen:  # die nächste Lage beginnt, wo diese endete
@@ -1611,6 +1611,20 @@ class _Rest:
             % st.r.shape[1]
         )
         return st.r[ia][:, j]
+
+    def neben(self, a_von, a_nach, psi, radius):
+        """So hoch längs der Werkzeugachse (unter ψ rad) steht der Rest noch, wo die Stirn auf dem
+        Schritt längs von a_von nach a_nach neu hinkommt – −∞, wo nichts mehr steht (0 im Rest
+        sagt nichts über Zeilen unter der Achse; ihr Rand genau auf einer Zelle nimmt nichts)."""
+        st = self.stange
+        von, bis = np.searchsorted(st.a, [a_nach - radius, a_nach + radius])
+        delta = st.phi - psi
+        r = st.r[von:bis]
+        quer = (r * np.sin(delta)) ** 2
+        laengs = st.a[von:bis, None]
+        neu = (r > FREI_REST) & ((laengs - a_nach) ** 2 + quer < (radius - GLEICH) ** 2)
+        neu &= (laengs - a_von) ** 2 + quer > radius**2
+        return float((r * np.cos(delta)).max(where=neu, initial=-math.inf))
 
     def leer(self, a, x, psi, q, radius):
         """Je Stellung (Spitze x längs der Werkzeugachse unter ψ Grad, quer um q, an der Stelle
@@ -2096,6 +2110,10 @@ def _fahrten(drin, ring=None, nah=None):
     return ergebnis
 
 
+# mm – so much higher than one layer a strip may stand before the step into it lifts instead.
+HOCH_AB = 0.2
+
+
 def _nah(zeilen_a, fraeser_radius, hoehe, schritt_phi):
     """How far apart two passes can still cut the same material, for _fahrten(): (per row the
     first one before it within a cutter diameter, angle steps between them) – `hoehe`: the radii
@@ -2110,51 +2128,74 @@ def _fahrten_verzweigt(drin, ring, nah):
     """_fahrten() for one connected piece of the region that splits up: from a row all the way
     round down one sector to its end, then the next sector – row by row the cutter would lift and
     turn to the next sector in every row. No row before the ones in front of it that it could cut
-    into (`nah`, _nah): the cutter never meets more material than row by row."""
+    into (`nah`, _nah): within reach no earlier row of this layer is left standing."""
     n = drin.shape[1]
-    zeilen = [[(m, *stueck) for stueck in _bereiche(drin[m])] for m in range(len(drin))]
+    zeilen = [_bereiche(zeile) for zeile in drin]
+    beginn = np.cumsum([0] + [len(zeile) for zeile in zeilen])  # per row its first piece
+    stuecke = [(m, *stueck) for m, zeile in enumerate(zeilen) for stueck in zeile]
+    _m, anfaenge, laengen = np.array(stuecke).T
     von, weit = nah
-    davor = {  # per piece the ones that have to be milled first
-        (m, anfang, laenge): {
-            (m0, anfang0, laenge0)
-            for zeile in zeilen[min(von[m], max(m - 1, 0)) : m]
-            for m0, anfang0, laenge0 in zeile
-            if (anfang0 - anfang) % n < laenge + weit or (anfang - anfang0) % n < laenge0 + weit
-        }
-        for stuecke in zeilen
-        for m, anfang, laenge in stuecke
-    }
-    fahrten, fertig = [], set()
-    offen = list(davor)
-    while offen:
-        # Lift: down into the first piece from the front that may be milled now.
-        jetzt = next(stueck for stueck in offen if davor[stueck] <= fertig)
-        m, anfang, laenge = jetzt
+    fertig = np.zeros(len(stuecke), dtype=bool)
+
+    def darf(nummer):
+        """Is every piece that has to be milled before this one done?"""
+        m, anfang, laenge = stuecke[nummer]
+        davor = slice(beginn[min(von[m], max(m - 1, 0))], beginn[m])
+        im_weg = (anfaenge[davor] - anfang) % n < laenge + weit
+        im_weg |= (anfang - anfaenge[davor]) % n < laengen[davor] + weit
+        return not (im_weg & ~fertig[davor]).any()
+
+    fahrten = []
+    while not fertig.all():
+        # Lift: down into the first open piece from the front – no earlier row is left before it.
+        jetzt = int(np.argmin(fertig))
+        m, anfang, laenge = stuecke[jetzt]
         richtung = 1
         fahrt = [("zeile", m, _von_bis(anfang, anfang + laenge - 1))]
         if laenge >= n:
             richtung = ring if ring is not None else 1
             fahrt = [("zeile", m, _von_bis(0, richtung * n))]
         while jetzt is not None:
-            fertig.add(jetzt)
-            m, ende, jetzt = jetzt[0] + 1, int(fahrt[-1][2][-1]), None
+            fertig[jetzt] = True
+            m, ende, jetzt = stuecke[jetzt][0] + 1, int(fahrt[-1][2][-1]), None
             # On into the next row without lifting, by the shortest way.
             wege = []
-            for stueck in zeilen[m] if m < len(zeilen) else ():
-                if stueck in fertig or not davor[stueck] <= fertig:
+            for nummer in range(beginn[m], beginn[m + 1]) if m < len(zeilen) else ():
+                if fertig[nummer] or not darf(nummer):
                     continue
-                rundum = ring is not None and stueck[2] >= n
+                _m, anfang, laenge = stuecke[nummer]
+                rundum = ring is not None and laenge >= n
                 for neu in (ring,) if rundum else (-richtung, richtung):
-                    teile = _anschluss(drin[m - 1], ende, *stueck[1:], neu, m, n)
+                    teile = _anschluss(drin[m - 1], ende, anfang, laenge, neu, m, n)
                     if teile is not None:
                         weg = sum(len(js) for art, _m, js in teile if art == "zeile")
-                        wege.append((weg - stueck[2], len(wege), stueck, neu, teile))
+                        wege.append((weg - laenge, len(wege), nummer, neu, teile))
             if wege:
                 _weg, _nummer, jetzt, richtung, teile = min(wege)
                 fahrt.extend(teile)
         fahrten.append(fahrt)
-        offen = [stueck for stueck in offen if stueck not in fertig]
     return fahrten
+
+
+def _vor_hohem_abheben(fahrten, zeilen_a, hoehe, schritt_phi, rest, w):
+    """The drives (_fahrten) cut where the step into the next row would run sideways into a strip
+    that still stands over several layers: the last row reaches further back than the spiral of the
+    layers before. There the cutter lifts and comes down from above. `rest` (_Rest): what stands
+    after the layers before."""
+    ergebnis = []
+    for fahrt in fahrten:
+        beginn = 0
+        for i, (art, m, j) in enumerate(fahrt):
+            if art != "schritt":
+                continue
+            j = int(j)
+            psi = math.radians(j * schritt_phi)
+            steht = rest.neben(*zeilen_a[[m, m + 1]], psi, w.fraeser_radius)
+            if steht > hoehe[m + 1, j % hoehe.shape[1]] + w.zustellung + HOCH_AB:
+                ergebnis.append(fahrt[beginn:i])
+                beginn = i + 1
+        ergebnis.append(fahrt[beginn:])
+    return ergebnis
 
 
 def _zwischen(v_zeilen, radius):
@@ -2462,8 +2503,9 @@ def _helix(punkte, mitte, rh, anfang, oben, steil, w):
 
 
 def _schruppen_zeilen(
-    punkte, zeilen_a, boden, boden_bei, lagen, w, schritt_phi, vorn=None, erste=1, davor=None
-):
+    punkte, zeilen_a, boden, boden_bei, lagen, w, schritt_phi, vorn=None, erste=1, davor=None,
+    rest=None,
+):  # fmt: skip
     """Die Lagen, wenn nur im Bereich gefräst wird (V4): Zeilen hin und her (_fahrten), jede Lage
     auf denselben Stellen – so steht über jeder höchstens die Tiefe der Lage davor. `boden`:
     (Zeilen, N) wie tief die Spitze darf, `boden_bei(stellen, j)` dasselbe dazwischen. Senkrecht
@@ -2472,7 +2514,8 @@ def _schruppen_zeilen(
     Stellen, (Stellen, N) wie tief die Spitze dort darf): in der Tiefe der Zeile längs bis zu
     ihr, an jeder Stelle des Wegs darf die Spitze so tief –, und nur wo nicht, über die Rampe.
     Ab Lage `erste` (die davor fuhr die Spirale, Sektoren) mit `davor` (Zeilen, N): so hoch
-    steht das Material dann noch. Gibt zurück, wie viele Lagen Punkte bekamen."""
+    steht das Material dann noch. `rest` (_Rest): was dann noch steht, für _vor_hohem_abheben.
+    Gibt zurück, wie viele Lagen Punkte bekamen."""
     if not len(zeilen_a):
         return 0
     gefahren = 0
@@ -2506,6 +2549,8 @@ def _schruppen_zeilen(
         else:
             nah_beieinander = _nah(zeilen_a, w.fraeser_radius, hoehe[noetig], schritt_phi)
             fahrten = _fahrten(noetig, ring, nah_beieinander)
+            if rest is not None:
+                fahrten = _vor_hohem_abheben(fahrten, zeilen_a, hoehe, schritt_phi, rest, w)
 
         def schritt_hoehe(_m, j, stellen, ebene=ebene):
             return np.maximum(boden_bei(stellen, j % n), ebene)
@@ -2515,6 +2560,9 @@ def _schruppen_zeilen(
             m0, j0 = fahrt[0][1], int(j[0]) % n
             offen = nah[m0] and gefraest[m0 - 1, j0]
             oben = davor[m0, j0]
+            if offen and rest is not None:  # rapid down only to the strip beside the row before
+                steht = rest.neben(*zeilen_a[[m0 - 1, m0]], phi_werte[j0], w.fraeser_radius)
+                oben = max(oben, steht)
             if not offen and vorn is not None and r[0] < oben - GLEICH:
                 a_vorn, stellen, weg = vorn
                 auf_weg = stellen >= a[0] - GLEICH

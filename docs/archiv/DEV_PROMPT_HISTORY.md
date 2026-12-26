@@ -12,6 +12,35 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-56 Rundum ohne Y: nicht seitlich in einen Span über mehrere Lagen fahren (0.467.9)
+
+- Falsch war: Seit Sektor für Sektor am Stück gefräst wird, fuhr der Fräser an manchen Teilen auf voller Tiefe seitlich in
+  einen schmalen Span an der Nutwand. An einem Teil mit zwei ungleichen Nuten (Fräser Ø 6, Zustellung 3) stand er 12,8 mm
+  über der Spitze; der Abtrag, über 1 mm Weg gemittelt, stieg von 14,5 auf 30 mm³ je mm.
+- Ursache: Die letzte Zeile hinten reicht etwas weiter als die Spirale der Lagen davor. Dort steht der Span noch über alle
+  Lagen. Vorher tauchte der Fräser meist von oben ein, bei einer einzelnen Nut fuhr er schon immer hinein (6,3 mm hoch).
+- Geändert: Vor jedem Schritt zur nächsten Zeile fragt `_vor_hohem_abheben` den mitgeführten Rest. Steht dort mehr als
+  Zustellung + 0,2 mm über der Spitze, hebt der Fräser ab und taucht von oben ein, im Eilgang nur bis über den Span. Nur wo
+  wirklich etwas steht, nicht vor jeder letzten Zeile. Gilt für die Sektoren; gewählte Flächen kennen keine Spirale davor.
+- Gemessen im Wochen-Build: zwei Nuten 12,8 → 3,9 mm über der Spitze, 48,06 → 48,11 min. Der Beispielring bleibt gleich:
+  21,75 min, 120 Rückzüge (Zeile für Zeile 46,1 min, 452), 0 Eilgänge im Material, 0 im Fertigteil, Rest 44,23 cm³.
+- Gerechnet mit den echten Funktionen an 65 Zufallsteilen mit 2 bis 5 Nuten (Fräser Ø 4 bis 12,7): Der höchste Abtrag der
+  ganzen Operation lag vorher bei 10 Teilen mindestens 10 % über Zeile für Zeile, jetzt bei keinem (höchstens 7 %). Summe
+  aller Teile: Zeile für Zeile 2546 min, bisher 1899, jetzt 1915. Je Teil höchstens 1,5 min mehr als bisher. Überall
+  0 Eilgänge im Material, 0 im Teil, Rest höchstens 3 mm³ mehr.
+- Berichtigt: „In einzelnen Lagen 2 bis 5 % höher“ im Commit davor stimmte nur für die Teile dort. An den Zufallsteilen
+  war es in einzelnen Lagen bis zum Doppelten. Ein Rest bleibt: in einzelnen Lagen noch bis zum 1,5-fachen (5,1 → 7,8 mm³
+  je mm, volle Fräserbreite wäre 12), bei 20 der 65 Teile über 10 %. An einem Zollteil 34 statt 30 mm³ je mm.
+- Vier offene Nuten 13,9 → 7,3 min, Taschen vor und hinter einem Einstich 22,7 → 14,3 min (je 0,1 min mehr als im Commit
+  davor, auch Zeile für Zeile). Gewählte Flächen und Schlichten unverändert.
+- Weniger Speicher beim Ordnen der Zeilen, gleiche Reihenfolge (8850 Vergleiche mit Zufallsmustern): 750 Zeilen mit
+  24 Sektoren 1023 → 122 MB. Kommentare zu Eingriff und Rückzügen (452 statt 428) berichtigt.
+- Geprüft im Wochen-Build: test_vierachs_bahn (neu: kein Schritt längs in einen Span höher als Zustellung + 1 mm, am Stand
+  davor rot mit 12,8 mm), test_vierachs_umfang, test_vierachs_frei, test_vierachs_eilgang, test_hilfe, test_goldene_bahnen,
+  test_pruefstand, szenario_ring_sektoren.
+- Nicht geprüft: Schaft und Halter am Span, die Maschine. Weiter gezählt wird die Zahl der Fahrten, nicht die Zeit: An
+  einzelnen gewählten Flächen kann die neue Reihenfolge deshalb länger dauern (9 von 300, höchstens 0,6 min).
+
 ## P-2026-12-26-55 Rundum ohne Y: Sektor für Sektor fertig fräsen statt in jeder Zeile abheben und drehen (0.467.8)
 
 - Falsch war: Lief beim „Rundum schruppen“ ohne Querachse vor den Schlitzen eine Zeile ganz herum, hob der Fräser danach

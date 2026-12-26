@@ -760,7 +760,9 @@ vor dem Teil verbindet alle Schlitze, auch einer, der nicht ganz herum reicht �
 Schlitz für Schlitz zu Ende, statt in jeder Zeile abzuheben und zum nächsten zu drehen
 (`_fahrten_verzweigt`): nie eine Zeile, vor der in Reichweite des Fräsers noch eine andere steht, und
 nur, wenn es weniger Fahrten sind. Dasselbe gilt für gewählte Flächen (V4), auch beim Schlichten in
-Zeilen.
+Zeilen. Stünde auf dem Schritt zur nächsten Zeile noch ein Span über mehrere Lagen (die letzte Zeile
+hinten reicht weiter als die Spirale der Lagen davor), hebt der Fräser ab und taucht von oben ein
+(`_vor_hohem_abheben`).
 
 **V3j – Sektoren als Zeilen mit Y, C steht** (W-026; Manuel, 2026-10-17 zu Frage 1: „segmente,
 wo die y achse hinkommt, dann wegfährt und die c achse dreht … man [kann] die c achse sperren

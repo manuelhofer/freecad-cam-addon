@@ -1032,7 +1032,7 @@ ring_mehr_mm3 = float(ring_mehr.sum()) * 0.5**3
 print(ascii(f"Ring: die Spirale nahm {ring_mehr_mm3:.0f} mm³ mehr"))
 pruefe(ring_mehr_mm3 < 600.0, f"Ring: Sektoren lassen {ring_mehr_mm3:.0f} mm³ mehr stehen")
 # Der volle Ring vor dem Teil verband die drei Schlitze zu einem Stück: Der Fräser hob in jeder Zeile
-# ab und drehte zum nächsten Schlitz (428-mal). Jetzt Schlitz für Schlitz.
+# ab und drehte zum nächsten Schlitz (452-mal). Jetzt Schlitz für Schlitz.
 ring_heraus = {
     name: sum(n.eilgang and not v.eilgang for v, n in zip(b.punkte, b.punkte[1:], strict=False))
     for name, b in ring_bahnen.items()
@@ -1099,6 +1099,57 @@ for _ in range(60):
         zu_frueh(drin_v, fahrten_v, nah_z) <= zu_frueh(drin_v, zeilenweise, nah_z),
         "verzweigt: mehr Material vor dem Fräser als Zeile für Zeile",
     )
+
+# --- Kein seitlicher Schritt in einen Span über mehrere Lagen (_vor_hohem_abheben) ----------------
+# Zwei ungleiche Nuten hinter einem Zapfen: Die letzte Zeile hinten reicht etwas weiter als die Spirale
+# der Lagen davor – an der Nutwand stand dort noch ein schmaler Span, 12,8 mm über der Spitze bei 3 mm
+# Zustellung, und der Fräser fuhr auf voller Tiefe seitlich hinein. Jetzt hebt er davor ab.
+nut_teil = Part.makeCylinder(30, 8, V(0, 0, -46))
+nut_teil = nut_teil.fuse(Part.makeCylinder(12.64, 34, V(0, 0, -38)))
+nut_teil = nut_teil.fuse(Part.makeCylinder(12.16, 4, V(0, 0, -4)))
+for von, bis in ((81.04, 93.96), (122.3, 268.15)):
+    steg = Part.makeCylinder(30, 34, V(0, 0, -38), V(0, 0, 1), bis - von)
+    nut_teil = nut_teil.fuse(steg.rotated(V(0, 0, 0), V(0, 0, 1), von))
+nut_werte = vb.Schruppwerte(
+    fraeser_radius=3.0, stange_radius=32.0, zustellung=3.0, steigung=1.2, aufmass=0.3,
+    a_stange_vorne=1.0, a_futter=-80.0, form=ff.scheibe(3.0), stetig=True, nur_noetig=True,
+)  # fmt: skip
+nut_bahn = vb.schruppen(vh.vernetze(nut_teil), ring_laengs, ring_radial, nut_werte)
+
+
+def hoechster_span(bahn, w, a_von, a_bis, h=0.5):
+    """So hoch über der Spitze (mm) steht das Material höchstens, das der Fräser auf einem Schritt
+    längs im Vorschub trifft – und wie viele Voxel er im Eilgang trifft."""
+    stange = vx.Voxelstange(w.stange_radius, a_von, a_bis, h=h)
+    hoch, im_eilgang = 0.0, 0
+    for p, q in zip(bahn.punkte, bahn.punkte[1:], strict=False):
+        dphi = math.radians(q.phi - p.phi)
+        laengs = not q.eilgang and not q.eintauchen and dphi == 0 and abs(q.r - p.r) < 0.6
+        vorher = stange.material.copy() if laengs else None
+        weg = math.hypot(q.a - p.a, q.r - p.r) + abs(dphi) * max(abs(p.r), abs(q.r))
+        n = max(1, math.ceil(weg))
+        treffer = 0
+        for t in np.arange(1, n + 1) / n:
+            stelle = p.a + t * (q.a - p.a), p.r + t * (q.r - p.r), math.radians(p.phi) + t * dphi
+            treffer += stange._stellung(*stelle, 0.0, w.fraeser_radius, False)
+        if q.eilgang:
+            im_eilgang += treffer
+        elif laengs and treffer:
+            _i, j, k = np.nonzero(vorher & ~stange.material)
+            psi = math.radians(q.phi)
+            ueber = stange.yc[j] * math.cos(psi) + stange.yc[k] * math.sin(psi) - min(p.r, q.r)
+            hoch = max(hoch, float(ueber.max()))
+    return hoch, im_eilgang
+
+
+span, nut_eilgang = hoechster_span(nut_bahn, nut_werte, -50.0, 1.0)
+nut_heraus = sum(
+    n.eilgang and not v.eilgang for v, n in zip(nut_bahn.punkte, nut_bahn.punkte[1:], strict=False)
+)
+print(ascii(f"Zwei Nuten: Span bis {span:.1f} mm ueber der Spitze, {nut_heraus}-mal heraus"))
+pruefe(span <= nut_werte.zustellung + 1.0, f"Zwei Nuten: seitlich in einen Span von {span:.1f} mm")
+pruefe(nut_eilgang == 0, f"Zwei Nuten: {nut_eilgang} Voxel im Eilgang")
+pruefe(nut_heraus < 40, f"Zwei Nuten: {nut_heraus}-mal heraus")
 
 if fehler:
     raise AssertionError("\n".join(fehler))
