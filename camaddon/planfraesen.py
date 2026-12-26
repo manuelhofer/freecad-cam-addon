@@ -34,6 +34,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 from .vierachs_plan import zeilenabstand_vorschlag  # noqa: F401 – auch für den Assistenten
 
@@ -43,7 +44,7 @@ AUFMASS = 0.0  # mm – Planfräsen macht die Fläche fertig
 AUSTRITT = 50  # % des Vorschubs beim Austritt aus dem Rohteil
 
 
-class PlanFraesen(PathOp.ObjectOp):
+class PlanFraesen(Operation):
     """Proxy der Operation „Planfräsen“."""
 
     def opFeatures(self, obj):

@@ -35,6 +35,7 @@ from . import vierachs_huelle as vh
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from . import werkzeuge as wz
+from .operation import Operation
 from .sprache import tr
 
 BREITE = ve.BREITE  # mm – die Fasenbreite, wenn nichts anderes gesagt ist
@@ -51,7 +52,7 @@ ARTEN = (
 )
 
 
-class RundumEntgraten(PathOp.ObjectOp):
+class RundumEntgraten(Operation):
     """Proxy der Operation „Rundum entgraten“."""
 
     updateDepths = vo.tiefen_der_stange  # ohne das Modell (am Geist 1,8 s je Tiefe)

@@ -34,6 +34,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_planbahn as vp
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 AUFMASS = 0.0  # mm – Plan indexiert macht die Fläche fertig
@@ -47,7 +48,7 @@ WEG_WERTE = {
 }
 
 
-class PlanIndexiert(PathOp.ObjectOp):
+class PlanIndexiert(Operation):
     """Proxy der Operation „Plan indexiert“."""
 
     updateDepths = vo.tiefen_der_stange  # ohne das Modell (am Geist 1,8 s je Tiefe)

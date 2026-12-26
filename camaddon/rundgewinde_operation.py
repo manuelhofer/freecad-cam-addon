@@ -32,13 +32,14 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_rohteil as vr
 from .job_operationen import operationen_von
+from .operation import Operation
 from .sprache import tr
 
 RUNDUNG, KANTEN = "Rundung", "Kanten"  # Werte der Eigenschaft „Schritt“ (bleiben in jeder Datei)
 WEG_WERTE = {"Radienfraeser": rg.RADIENFRAESER, "Kugel": rg.KUGEL}
 
 
-class Rundgewinde(PathOp.ObjectOp):
+class Rundgewinde(Operation):
     """Proxy der Operation „Rundgewinde“."""
 
     updateDepths = vo.tiefen_der_stange  # ohne das Modell

@@ -36,12 +36,13 @@ from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from . import werkzeuge as wz
 from . import werkzeugform as wf
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
 
 
-class Entgraten(PathOp.ObjectOp):
+class Entgraten(Operation):
     """Proxy der Operation „Entgraten“."""
 
     def opFeatures(self, obj):

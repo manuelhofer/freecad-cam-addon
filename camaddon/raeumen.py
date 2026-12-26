@@ -42,6 +42,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"  # die Gruppe der Eigenschaften
@@ -54,7 +55,7 @@ VORBOHREN_NAH = 1.0  # mm – Eintauchstellen näher beieinander: ein Loch
 VARIANTEN = ("automatisch", rb.RINGE) + rb.ALLE_VARIANTEN + (ADAPTIV_FREI,)
 
 
-class Raeumen(PathOp.ObjectOp):
+class Raeumen(Operation):
     """Proxy der Operation „Räumen“."""
 
     def opFeatures(self, obj):

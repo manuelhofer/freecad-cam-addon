@@ -12,6 +12,7 @@ import FreeCAD
 from PySide import QtCore, QtGui
 
 from . import farben, r_ebene
+from . import modellstand as mds
 from . import schruppen_fehlt as sf
 from .gui_teile import knopf
 from .job_operationen import operationen_von, verschiebe_neben
@@ -36,7 +37,7 @@ def messages(job):
         return []
     found = []
     for one in _jobs(job):
-        found += [*_planes_r(one), *_roughing(one)]
+        found += [*_lost_faces(one), *_planes_r(one), *_roughing(one)]
     return found
 
 
@@ -61,6 +62,21 @@ def change(document, name, action):
         document.abortTransaction()
         raise
     document.commitTransaction()
+
+
+def _lost_faces(job):
+    """Operations whose chosen faces are not in the changed part any more (modellstand)."""
+    return [
+        Message(mds.text(op), tr("mds.waehlen"), "", _edit(op), closes=True)
+        for op in operationen_von(job)
+        if mds.still_lost(op, job)
+    ]
+
+
+def _edit(op):
+    from . import gui_vierachs_operation as gvo
+
+    return lambda: gvo.bearbeiten(op, voll=True)
 
 
 def _planes_r(job):

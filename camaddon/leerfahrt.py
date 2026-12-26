@@ -28,6 +28,7 @@ import Path.Op.Base as PathOp
 from . import bahn as bn
 from . import namen
 from . import planfraesen as pf
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -107,7 +108,7 @@ def nur_schlichtzug(op):
     return _schlichtzug_modul(op) is not None
 
 
-class Leerfahrt(PathOp.ObjectOp):
+class Leerfahrt(Operation):
     """Proxy der Operation „Leerfahrt“."""
 
     def opFeatures(self, obj):

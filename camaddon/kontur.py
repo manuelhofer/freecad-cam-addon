@@ -33,6 +33,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"  # die Gruppe der Eigenschaften
@@ -41,7 +42,7 @@ AUFMASS = 0.3  # mm – bleibt beim Schruppen fürs Schlichten stehen
 AUSTRITT = 50  # % des Vorschubs beim Austritt aus dem Rohteil
 
 
-class Kontur(PathOp.ObjectOp):
+class Kontur(Operation):
     """Proxy der Operation „Kontur“."""
 
     def opFeatures(self, obj):

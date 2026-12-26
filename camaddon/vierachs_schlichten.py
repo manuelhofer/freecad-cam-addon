@@ -46,6 +46,7 @@ from . import vierachs_huelle as vh
 from . import vierachs_operation as vo
 from . import vierachs_rohteil as vr
 from .job_operationen import operationen_von
+from .operation import Operation
 from .sprache import tr
 
 AUFMASS = 0.0  # mm – Schlichten macht fertig
@@ -63,7 +64,7 @@ VORSCHAU_SCHRITT_PHI = 2.0  # Grad je Punkt
 REST_VIEL = 1.0  # mm
 
 
-class RundumSchlichten(PathOp.ObjectOp):
+class RundumSchlichten(Operation):
     """Proxy der Operation „Rundum schlichten“."""
 
     updateDepths = vo.tiefen_der_stange  # ohne das Modell (am Geist 1,8 s je Tiefe)

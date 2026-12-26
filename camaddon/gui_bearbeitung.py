@@ -71,6 +71,7 @@ from . import magazin as mg
 from . import maschinenspeicher as msp
 from . import materialstand as mst
 from . import messstopp as ms
+from . import modellstand as mds
 from . import nut as nu
 from . import nut_bahn as nb
 from . import planfraesen as pf
@@ -10341,7 +10342,7 @@ class BearbeitungPanel:
             self._fuellt = False
         for b in self.bloecke:
             b.zustand_zeigen()
-        namen = list(getattr(op, "Flaechen", ()) or ())
+        namen = mds.faces(op, self.job)
         self.gewaehlte = [n for n in namen if not n.startswith("Edge")]
         self.kanten = [n for n in namen if n.startswith("Edge")]
         self._bearbeitung_fuellen()

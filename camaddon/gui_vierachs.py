@@ -72,6 +72,7 @@ from . import job_schnittwerte as js
 from . import magazin as mg
 from . import maschine as m
 from . import messstopp as ms
+from . import modellstand as mds
 from . import reitstock as rs
 from . import uebergabe_werkzeuge as ue
 from . import vierachs_achsen as va
@@ -1189,7 +1190,7 @@ class VierachsPanel:
         Fräsers ist."""
         op = self.zu_aendern
         # The faces first: which ticks are free (cross axis, further layers …) depends on them.
-        self.gewaehlte = list(vo.flaechen(op))
+        self.gewaehlte = mds.faces(op, self.job)
         if self._art == SCHLICHTEN:
             paare = [
                 ("schrittweite", op.Schrittweite),

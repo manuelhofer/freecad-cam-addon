@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-106 Teil geändert: Die gewählten Flächen werden wiedergefunden oder gemeldet, nie verwechselt (0.472.12)
+
+- Was war falsch: Die Fräsoperationen kennen ihre Flächen nur als Nummer. Kommt am Teil eine Verrundung dazu, wandern die
+  Nummern: Am Prüfteil war „Face19“ danach nicht mehr der Taschenboden, sondern eine kleine Fläche in einer Bohrung, und
+  das Räumen rechnete ohne Meldung mit ihr (Bahn bis Z 32 statt 10).
+- Jetzt: Jede Operation merkt sich zu ihren Flächen einen Steckbrief (Art, Lage, Maße, Nachbarn). Vor dem Rechnen
+  wird nachgesehen, ob das Teil geändert ist; wenn ja, werden die Flächen gesucht: dieselbe Fläche, dieselbe Ebene oder Achse
+  mit anderem Umfang, oder verschoben mit denselben Nachbarn. Passt nichts oder passt mehreres, gibt es keine Bahn, und
+  „Programm schreiben“ sagt es mit dem Knopf „Flächen neu wählen …“. Geraten wird nie.
+- Beim Ändern einer Bearbeitung sind die wiedergefundenen Flächen schon gewählt.
+- Gemerkt wird in der verborgenen Eigenschaft „Modellstand“. Die Grundklasse „Operation“ macht das für alle Fräsoperationen
+  des Addons, dort ändert sich nur die Klassenzeile.
+- Ausgenommen: Körper aus STL und Operationen aus älteren Dateien – sie rechnen wie bisher. Die simultane 5-Achs-Bearbeitung hat
+  eine eigene Klasse und merkt sich noch nichts.
+- Rechenzeit an einem Teil mit 906 Flächen: Steckbrief 0,08 s, Suchen 0,06 s, Prüfsumme 0,14 s.
+- Geprüft im Wochen-Build: test_flaechen_steckbrief (neu), test_raeumen, test_sprache, szenario_programm; am Stand aller sechs
+  Commits test_goldene_bahnen und test_pruefstand (Referenzen unverändert), test_kontur, _nut, _bohrung, _planfraesen,
+  _fase_op, _flanke, _vierachs_operation, _vierachs_schlichten_op, _vierachs_entgraten, _vierachs_plan, _entgraten3d,
+  _gewindefraesen, _ringnut, _rundgewinde, _schraege_bohrung, _schruppen3d, _tauchfraesen, szenario_vierachs_aendern.
+- Nicht geprüft: FreeCAD 1.1 und 26.3; Eintauchstellen der Nut (Koordinaten) werden nicht nachgeführt.
+
 ## P-2026-12-26-105 Rohteil als Körper: Prüfsumme der Form statt nur Volumen und Maße (0.472.11)
 
 - Was war falsch: Ein Rohteil als Körper wurde nur an Volumen und Außenmaßen wiedererkannt. Eine Tasche im Rohteil, die nur

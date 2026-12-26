@@ -31,6 +31,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_planbahn as vp
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -38,7 +39,7 @@ ZUSTELLUNG = 2.0  # mm – Vorschlag, solange nichts anderes gesagt ist
 AUFMASS = 0.3  # mm – bleibt an der Wand fürs Schlichten
 
 
-class BohrungFraesen(PathOp.ObjectOp):
+class BohrungFraesen(Operation):
     """Proxy der Operation „Bohrung fräsen“."""
 
     def opFeatures(self, obj):

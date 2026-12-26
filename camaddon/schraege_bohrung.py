@@ -34,6 +34,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -41,7 +42,7 @@ SCHRITT_VORARBEITEN = "vorarbeiten"
 SCHRITT_FERTIG = "fertig"
 
 
-class SchraegeBohrungOp(PathOp.ObjectOp):
+class SchraegeBohrungOp(Operation):
     """Proxy der Operation „Schräge Bohrung vorarbeiten“ / „… fertig“."""
 
     def opFeatures(self, obj):

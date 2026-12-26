@@ -37,6 +37,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -66,7 +67,7 @@ OHNE_WIRKUNG = {
 }
 
 
-class Schruppen3D(PathOp.ObjectOp):
+class Schruppen3D(Operation):
     """Proxy der Operation „3D-Schruppen“."""
 
     def opFeatures(self, obj):

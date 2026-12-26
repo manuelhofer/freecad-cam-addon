@@ -30,12 +30,13 @@ from . import schruppen_fehlt as sf
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
 
 
-class Bleistift(PathOp.ObjectOp):
+class Bleistift(Operation):
     """Proxy der Operation „Bleistift“."""
 
     def opFeatures(self, obj):

@@ -38,6 +38,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_flaechen as vf
 from . import vierachs_huelle as vh
 from . import vierachs_rohteil as vr
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "4-Achs"
@@ -69,7 +70,7 @@ def tiefen_der_stange(self, obj, ignoreErrors=False):  # noqa: N803 – wie CAMs
     return None
 
 
-class RundumSchruppen(PathOp.ObjectOp):
+class RundumSchruppen(Operation):
     """Proxy der Operation „Rundum schruppen“."""
 
     updateDepths = tiefen_der_stange

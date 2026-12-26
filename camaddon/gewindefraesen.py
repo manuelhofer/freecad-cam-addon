@@ -30,12 +30,13 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
 
 
-class GewindeFraesen(PathOp.ObjectOp):
+class GewindeFraesen(Operation):
     """Proxy der Operation „Gewinde fräsen“."""
 
     def opFeatures(self, obj):

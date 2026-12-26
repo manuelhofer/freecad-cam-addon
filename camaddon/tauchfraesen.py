@@ -321,13 +321,15 @@ try:  # die Operation braucht FreeCADs CAM; die Rechnung oben nicht
     import FreeCAD
     import Path
     import Path.Op.Base as PathOp
+
+    from .operation import Operation
 except ImportError:  # pragma: no cover – nur ohne FreeCAD
     PathOp = None
 
 
 if PathOp is not None:
 
-    class Tauchfraesen(PathOp.ObjectOp):
+    class Tauchfraesen(Operation):
         """Proxy der Operation „Tauchfräsen“."""
 
         def opFeatures(self, obj):

@@ -35,12 +35,13 @@ from . import vierachs_planbahn as vp
 from . import vierachs_schlichten as vs
 from . import werkzeuge as wz
 from . import werkzeugform as wf
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
 
 
-class Fase(PathOp.ObjectOp):
+class Fase(Operation):
     """Proxy der Operation „Fase“."""
 
     def opFeatures(self, obj):

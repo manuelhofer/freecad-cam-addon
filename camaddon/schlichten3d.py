@@ -41,6 +41,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from . import wegkippen as wk
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -58,7 +59,7 @@ VORSCHLICHTEN_AUFMASS = 0.1  # mm
 VORSCHLICHTEN_GRATHOEHE = 0.03  # mm
 
 
-class Schlichten3D(PathOp.ObjectOp):
+class Schlichten3D(Operation):
     """Proxy der Operation „3D-Schlichten“."""
 
     def opFeatures(self, obj):

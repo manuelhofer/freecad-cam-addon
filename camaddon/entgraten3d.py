@@ -33,6 +33,7 @@ from . import spindel as sp
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from . import werkzeuge as wz
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -42,7 +43,7 @@ BREITE = 0.5  # mm – die Fase, vorgeschlagen
 FLACH = (wz.SCHAFTFRAESER, wz.TORUSFRAESER, wz.PLANFRAESER, wz.NUTENFRAESER)
 
 
-class Entgraten3D(PathOp.ObjectOp):
+class Entgraten3D(Operation):
     """Proxy der Operation „Entgraten 3D“."""
 
     def opFeatures(self, obj):

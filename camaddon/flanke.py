@@ -31,6 +31,7 @@ from . import simultan as si
 from . import spindel as sp
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -40,7 +41,7 @@ BOEGEN = ("G2", "G02", "G3", "G03")
 MATERIAL_DAVOR = "MaterialDavor"  # woraus die schnellen Wege gerechnet sind (material_kennung)
 
 
-class Flanke(PathOp.ObjectOp):
+class Flanke(Operation):
     """Proxy der Operation „Flanke“."""
 
     def opFeatures(self, obj):

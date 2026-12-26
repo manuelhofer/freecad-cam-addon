@@ -40,6 +40,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from .job_operationen import operationen_von
+from .operation import Operation
 from .sprache import tr
 
 GRUPPE = "Hobeln"
@@ -72,7 +73,7 @@ VORGEFRAEST = 0.95  # so viel der Mittellinie muss eine Operation davor bis auf 
 STECHTIEFE_SICHER = 0.5
 
 
-class DichtnutHobeln(PathOp.ObjectOp):
+class DichtnutHobeln(Operation):
     """Proxy der Operation „Dichtnut hobeln“."""
 
     def opFeatures(self, obj):
