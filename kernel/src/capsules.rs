@@ -351,11 +351,15 @@ fn cylinder_triangle(start: V, axis: V, length: f64, radius: f64, tri: [V; 3], e
             .min_by(|p, q| dot(*p, n).total_cmp(&dot(*q, n)))
             .unwrap_or(rel[0]);
         let along = dot(n, axis);
+        // Where n runs almost along the axis, what this leaves is mostly rounding and need not be
+        // square to the axis; stretched to the radius it would end up off the end face, and the
+        // bound above the distance. Taking the part along the axis off once more makes it square.
         let across = sub(n, scale(axis, along));
+        let across = sub(across, scale(axis, dot(across, axis)));
         let size = norm(across);
         let end = if along > 0.0 { length } else { 0.0 };
         let mut body = scale(axis, end);
-        if size > 1e-12 {
+        if size > 1e-15 * norm(n) {
             body = add(body, scale(across, radius / size));
         }
         sub(corner, body)
@@ -400,7 +404,8 @@ fn cylinder_triangle(start: V, axis: V, length: f64, radius: f64, tri: [V; 3], e
         if !best.0.is_finite() {
             break; // a face without area gave no answer: what is known so far holds
         }
-        if count == 4 && encloses_origin(&points) {
+        // (Four points almost in a plane can seem to; a distance once proven stands.)
+        if count == 4 && low <= 1e-9 && encloses_origin(&points) {
             return 0.0;
         }
         let old = points;
@@ -713,17 +718,70 @@ mod tests {
         }
     }
 
-    /// The distance of a cylinder and a triangle, against a dull search: the function "distance
-    /// of a point to the cylinder" over a grid on the triangle, drawn tighter around the best.
-    #[test]
-    fn the_sharp_distance_is_the_distance() {
-        let mut state = 11u64;
-        let mut random = |scale: f64| {
+    /// Numbers from −scale to scale, the same ones at every run.
+    fn numbers(mut state: u64) -> impl FnMut(f64) -> f64 {
+        move |scale| {
             state = state
                 .wrapping_mul(6364136223846793005)
                 .wrapping_add(1442695040888963407);
             ((state >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0) * scale
+        }
+    }
+
+    /// The distance of a cylinder and a triangle by a dull search: the function "distance of a
+    /// point to the cylinder" is convex, so thirds of the triangle fall away until a point is
+    /// left, first along one side, for each place there along the other. What it finds is taken
+    /// at a point of the triangle, so it is never below the true distance.
+    fn searched(segment: &[f64; 8], tri: [V; 3]) -> f64 {
+        let body = Body::new(segment);
+        let to_cylinder = |x: V| {
+            let r = sub(x, body.p0);
+            let t = dot(r, body.unit);
+            let rho = norm(sub(r, scale(body.unit, t)));
+            let (beside, beyond) = (rho - body.radius, (-t).max(t - body.length));
+            (beside.max(0.0).powi(2) + beyond.max(0.0).powi(2)).sqrt()
         };
+        let (one, two) = (sub(tri[1], tri[0]), sub(tri[2], tri[0]));
+        lowest(1.0, &|u| {
+            let from = add(tri[0], scale(one, u));
+            lowest(1.0 - u, &|v| to_cylinder(add(from, scale(two, v))))
+        })
+    }
+
+    /// The smallest value of a convex function from 0 to `high`.
+    fn lowest(mut high: f64, f: &dyn Fn(f64) -> f64) -> f64 {
+        let mut low = 0.0;
+        let mut best = f(low).min(f(high));
+        for _ in 0..70 {
+            let third = (high - low) / 3.0;
+            let (a, b) = (f(low + third), f(high - third));
+            best = best.min(a).min(b);
+            if a < b {
+                high -= third;
+            } else {
+                low += third;
+            }
+        }
+        best
+    }
+
+    /// `cylinder_triangle` for a segment as the requests give it.
+    fn sharp_distance(segment: &[f64; 8], tri: [V; 3]) -> f64 {
+        let body = Body::new(segment);
+        cylinder_triangle(
+            body.p0,
+            body.unit,
+            body.length,
+            body.radius,
+            tri,
+            f64::INFINITY,
+        )
+    }
+
+    /// Against the dull search, in every position.
+    #[test]
+    fn the_sharp_distance_is_the_distance() {
+        let mut random = numbers(11);
         let (mut apart, mut raised, mut touching, mut loose) = (0, 0, 0, 0);
         for case in 0..4000 {
             let at = [random(12.0), random(12.0), random(12.0)];
@@ -737,53 +795,12 @@ mod tests {
             };
             let radius = 0.2 + random(6.0).abs();
             let segment = [p[0], p[1], p[2], q[0], q[1], q[2], radius, 1.0];
-            let body = Body::new(&segment);
-            let to_cylinder = |x: V| {
-                let r = sub(x, p);
-                let t = dot(r, body.unit);
-                let rho = norm(sub(r, scale(body.unit, t)));
-                let (beside, beyond) = (rho - radius, (-t).max(t - body.length));
-                (beside.max(0.0).powi(2) + beyond.max(0.0).powi(2)).sqrt()
-            };
-            let place = |u: f64, v: f64| {
-                let (u, v) = (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
-                let (u, v) = if u + v > 1.0 {
-                    (u / (u + v), v / (u + v))
-                } else {
-                    (u, v)
-                };
-                (
-                    u,
-                    v,
-                    add(
-                        tri[0],
-                        add(scale(sub(tri[1], tri[0]), u), scale(sub(tri[2], tri[0]), v)),
-                    ),
-                )
-            };
-            let (mut best, mut centre, mut width) = (f64::INFINITY, (0.33, 0.33), 1.0);
-            for _ in 0..140 {
-                let from = centre;
-                for i in -8..=8 {
-                    for j in -8..=8 {
-                        let (u, v, x) = place(
-                            from.0 + width * i as f64 / 8.0,
-                            from.1 + width * j as f64 / 8.0,
-                        );
-                        let d = to_cylinder(x);
-                        if d < best {
-                            best = d;
-                            centre = (u, v);
-                        }
-                    }
-                }
-                width *= 0.85;
-            }
-            let got = cylinder_triangle(p, body.unit, body.length, radius, tri, f64::INFINITY);
+            let best = searched(&segment, tri);
+            let got = sharp_distance(&segment, tri);
             assert!(got <= best + 1e-9, "case {case}: {got} above {best}");
             if best > 1e-5 {
                 apart += 1;
-                assert!(got > best - 1e-3, "case {case}: {got} far below {best}");
+                assert!(got > best - 1e-5, "case {case}: {got} far below {best}");
                 // The search can stall on a needle of a simplex: rare, and on the safe side.
                 loose += usize::from(got < best - 1e-6);
             } else {
@@ -800,6 +817,60 @@ mod tests {
             apart > 1500 && touching > 200 && raised > 100 && loose < 8,
             "{apart} {touching} {raised} {loose}"
         );
+    }
+
+    /// The end of a tilted cylinder straight opposite a triangle, the everyday position of a tool
+    /// over a face: the search then looks almost exactly along the axis, and what is left of that
+    /// direction across the axis is rounding. The distance must not come out too great there.
+    #[test]
+    fn the_sharp_distance_opposite_the_end() {
+        // Found by a comparison with OpenCascade: 21.18240, once 21.18783.
+        let segment = [
+            -0.10736289852235359,
+            -1.129393988776799,
+            1.426180637785551,
+            -44.21116287252108,
+            35.108093013991784,
+            9.024126493143374,
+            6.008488663188493,
+            1.0,
+        ];
+        let tri = [
+            [-61.04284300675262, 49.39123668108457, 10.078153842315183],
+            [-60.31642484221037, 48.972499298717736, 9.955134343706026],
+            [-60.561614514673735, 49.47026946804649, 9.93818262254989],
+        ];
+        let got = sharp_distance(&segment, tri);
+        assert!((got - 21.18240).abs() < 1e-5, "{got}");
+
+        let mut random = numbers(5);
+        let (mut above, mut below) = (0.0f64, 0.0f64);
+        for case in 0..3000 {
+            let axis = [0; 3].map(|_| random(1.0));
+            let axis = scale(axis, 1.0 / norm(axis));
+            let side = cross(axis, [0; 3].map(|_| random(1.0)));
+            let side = scale(side, 1.0 / norm(side));
+            let other = cross(axis, side);
+            let length = [1.0, 20.0, 60.0][case % 3];
+            let radius = [0.5, 3.0, 31.5, 200.0][case % 4];
+            // Square to the axis, but for a slope from nothing to a little.
+            let slope = [0.0, 1e-13, 1e-10, 1e-6, 1e-2][case % 5];
+            let gap = [0.01, 1.0, 30.0, 400.0][case % 7 % 4];
+            let wide = radius * [0.1, 1.0, 8.0][case / 3 % 3];
+            let p = [0; 3].map(|_| random(80.0));
+            let far = add(p, scale(axis, length));
+            let tri = [0; 3].map(|_| {
+                let (x, y) = (random(wide), random(wide));
+                let out = add(scale(side, x), scale(other, y));
+                add(add(far, out), scale(axis, gap + slope * (x + wide)))
+            });
+            let segment = [p[0], p[1], p[2], far[0], far[1], far[2], radius, 1.0];
+            let off = sharp_distance(&segment, tri) - searched(&segment, tri);
+            above = above.max(off);
+            below = below.min(off);
+        }
+        assert!(above < 1e-9, "{above} mm too much");
+        assert!(below > -1e-5, "{below} mm too little");
     }
 
     /// Many triangles at once: the tree gives the smallest of the single answers.

@@ -12,6 +12,30 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-118 Rechenkern: Abstand des Fräsers gegenüber einer Fläche nie mehr zu groß (Rechnung 41) (0.475.6)
+
+- Steht die Stirn eines Fräsers oder Halters genau gegenüber einer Fläche, sagte Rechnung 41 manchmal mehr
+  als den wahren Abstand. Bei einer Kollisionsprüfung ist das die falsche Richtung. Der Rest der
+  Suchrichtung quer zur Achse war dort nur Rundung und nicht mehr rechtwinklig zur Achse; auf den Radius
+  gestreckt lag der Punkt neben der Stirnfläche. Er wird jetzt ein zweites Mal rechtwinklig gemacht.
+- Die Grenze, ab der dieser Rest zählt, geht jetzt mit der Länge der Suchrichtung mit. Mit der festen
+  Grenze blieben bei einem Halter R 200 dicht über der Fläche 1e-8 mm zu viel.
+- Ein schon bewiesener Abstand wird nicht mehr zu "berührt" (2 von 100.000 Lagen mit Halter R 200; harmlos,
+  weil dann die alte Schranke galt).
+- Kleinstes Beispiel 21,18783 -> 21,18240 mm (wahr 21,18240). 3.000 Lagen Stirn gegenüber Dreieck: vorher
+  bis 12,5 mm zu viel, jetzt nie. 320.000 Zufallslagen: nie zu viel, höchstens 0,000023 mm zu wenig.
+- Der Vergleich im Eigentest blieb an schmalen Dreiecken selbst hängen; er sucht jetzt verlässlich und
+  verlangt 0,00001 statt 0,001 mm.
+- Neue Prüfungen, mit dem Kern davor rot: the_sharp_distance_opposite_the_end (Rust) und in test_kern
+  241 Lagen gegen OpenCascade (vorher bis 1,1 mm zu viel, jetzt höchstens 4e-14).
+- Befunde und Zeit unverändert: 3D-Schruppen auf der Freiform, 27.665 Stationen, 23,9 -> 24,8 s, ohne
+  Befund; acht Stücke der Bahn mit bis 12 mm zu tief gelegtem Werkzeug: dieselben Befunde.
+- Geprüft im Wochen-Build mit neuem Kern: test_kern, test_kollision, test_kollision_verteilt,
+  test_netzabstand, szenario_kollision; mit dem musl-Bau test_kern und test_kollision; mit dem
+  beiliegenden Kern test_kern. Rust-Eigentests, clippy und fmt sauber.
+- Wirkt erst mit dem nächsten Kern-Bau. Der beiliegende Kern kennt Rechnung 41 nicht und hat den Fehler nicht.
+- Nicht geprüft: Windows, der auf GitHub gebaute Kern, das Release von FreeCAD, an der Maschine.
+
 ## P-2026-12-26-117 Rechenkern: Schlichten entlang der Fläche rechnet 3- bis 5-mal so schnell (Rechnung 42) (0.475.5)
 
 - Das 3D-Schlichten entlang der Fläche fragte OpenCascade je Stelle nach Punkt und Normale. Rechnung 42

@@ -228,6 +228,10 @@ Kern-Bau; mit dem beiliegenden Kern rechnet das Addon wie bisher. Gemessen in ei
   dem beiliegenden Kern (16 % in 70 s). Acht Stücke der Bahn, bis 12 mm tiefer gelegt: dieselben Befunde.
   Nebenbei: Ein Paar, das sich berührt, ist fertig, auch wenn OpenCascade 6e-14 statt 0 sagt
   (`NICHT_SCHLIMMER`) – vorher rechnete es danach manchmal jede Stelle genau (22 statt 2 s).
+  **Falle:** Stirn genau gegenüber einer Fläche sagte die Rechnung anfangs manchmal zu viel (Halter R 200 bis
+  12 mm). Der Anteil der Suchrichtung quer zur Achse war dort nur Rundungsrest, auf den Radius gestreckt lag
+  der Punkt neben der Stirnfläche. Er wird jetzt ein zweites Mal rechtwinklig zur Achse gemacht. Wer hier
+  etwas ändert: `the_sharp_distance_opposite_the_end` und `test_kern` prüfen genau diese Lage.
 - **Achtung beim Vergleichen**: Ein mit glibc gebauter Kern gibt beim 3D-Schruppen an einzelnen Stellen
   eine andere von gleich guten Anfahrseiten als der ausgelieferte (musl) – auch ohne jede Änderung im
   Quelltext. Bahnen alt gegen neu nur mit einem musl-Bau vergleichen; damit waren sie auf das Bit gleich.

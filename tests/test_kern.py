@@ -3468,6 +3468,53 @@ if kennt(41) and vom_kern(41, "Zylinder", weit_41):
         "Kapseln: scharf ändert die Antwort",
     )
     print(f"Rechnung 41: höchstens {fehlt_41.max():.4f} mm unter OpenCascade")
+    # Stirn genau gegenüber einer schrägen Fläche – der Alltag eines Fräsers über einer Fläche. Dort
+    # kam bis 2026-12-26 manchmal mehr als der wahre Abstand heraus (Halter Ø 400: über 10 mm).
+    # Erst das kleinste gefundene Beispiel, dann Dreiecke vor beliebig gedrehten Körpern.
+    lagen_41 = [
+        (
+            (-0.10736289852235359, -1.129393988776799, 1.426180637785551),
+            (-44.21116287252108, 35.108093013991784, 9.024126493143374),
+            6.008488663188493,
+            (
+                (-61.04284300675262, 49.39123668108457, 10.078153842315183),
+                (-60.31642484221037, 48.972499298717736, 9.955134343706026),
+                (-60.561614514673735, 49.47026946804649, 9.93818262254989),
+            ),
+        )
+    ]
+    for nummer_41 in range(240):
+        achse_41 = zufall_41.normal(size=3)
+        achse_41 /= np.linalg.norm(achse_41)
+        quer_41 = np.cross(achse_41, zufall_41.normal(size=3))
+        quer_41 /= np.linalg.norm(quer_41)
+        hoch_41 = np.cross(achse_41, quer_41)
+        r_41 = (3.0, 6.0, 31.5, 60.0, 200.0)[nummer_41 % 5]
+        von_41 = zufall_41.uniform(-50, 50, size=3)
+        nach_41 = von_41 + achse_41 * (1.0 if r_41 == 200.0 else 60.0)
+        mitte_41 = nach_41 + achse_41 * (1.0, 20.0, 50.0)[nummer_41 % 3]
+        weg_41 = zufall_41.uniform(-3 * r_41, 3 * r_41, size=(3, 2))
+        lagen_41.append((von_41, nach_41, r_41, mitte_41 + weg_41 @ np.array([quer_41, hoch_41])))
+    zu_viel_41, zu_wenig_41 = 0.0, 0.0
+    for nummer_41, (von_41, nach_41, r_41, ecken_41) in enumerate(lagen_41):
+        von_41, nach_41 = V_41(*von_41), V_41(*nach_41)
+        stange_41 = Part.makeCylinder(
+            r_41, von_41.distanceToPoint(nach_41), von_41, nach_41 - von_41
+        )
+        punkte_41 = [V_41(*ecke) for ecke in ecken_41]
+        dreieck_41 = Part.Face(Part.makePolygon([*punkte_41, punkte_41[0]]))
+        gesagt_41 = kern.kapsel_strecken_abgelegt(
+            4_100_000 + nummer_41,
+            np.array([ecken_41], dtype=float),
+            np.array([[*von_41, *nach_41, r_41, 1.0]]),
+            1000.0,
+            scharf=True,
+        )[0]
+        mehr_41 = gesagt_41 - dreieck_41.distToShape(stange_41)[0]
+        zu_viel_41, zu_wenig_41 = max(zu_viel_41, mehr_41), min(zu_wenig_41, mehr_41)
+    pruefe(zu_viel_41 < 1e-6, f"Stirn gegenüber der Fläche: {zu_viel_41:.6f} mm zu viel")
+    pruefe(zu_wenig_41 > -1e-4, f"Stirn gegenüber der Fläche: {-zu_wenig_41:.6f} mm zu wenig")
+    print(f"Rechnung 41, Stirn gegenüber: {zu_wenig_41:.1e} bis {zu_viel_41:.1e} mm daneben")
 os.environ["CAMADDON_KERN"] = "aus"
 try:
     pruefe(netz_41.kapseln_weit(fragen_41, 80.0) is None, "Zylinder ohne Kern: nicht None")

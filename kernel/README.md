@@ -261,8 +261,12 @@ one direction per triangle. Beside a slope that bound can be 0 where the cutter 
 The collision check then asked OpenCascade, 0.07 to 0.15 s each time. Op 41 measures the
 distance of the two convex bodies, cylinder and triangle (Gilbert, Johnson, Keerthi). Whatever the
 search does, the answer is a lower bound: it is the position of a plane that has the whole
-other body behind it. Against a dull grid search on 4000 random pairs it is never above and,
-with three exceptions of up to 0.7 µm, within a nanometre-scale tolerance below.
+other body behind it. That holds only while the point farthest in a direction is found exactly.
+Straight opposite an end face, a tool's everyday position over a face, the direction runs along
+the axis and what is left of it across the axis is rounding; it is therefore made square to the
+axis twice (without that the answer was too great by up to 12 mm at R 200). Against a dull
+search on 320 000 random pairs, 200 000 of them opposite the end face, it is never above and at
+most 0.03 µm below (the unit tests take 7000 of them).
 
 Measured on the collision check of a 3D roughing path (free-form face 160 × 110, end mill Ø 12,
 27 665 stations, one process, 2026-12-26): before, 70 s for 2.5 % of the path (458 questions to
