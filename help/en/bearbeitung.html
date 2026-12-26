@@ -85,10 +85,10 @@ the measuring stop measures the Ø (with a probe, the bore cycle), the second cu
 pass run only the finishing pass – no helix, no rings cutting air. With <i>Finish the wall</i> off,
 the helix mills to size: no second cut, the measuring stop comes after it and measures the Ø. The
 wizard roughs a <b>slot</b> leaving 0.3 on the walls; “Continue machining” → <i>Finishing</i>
-(“Finish afterwards”) makes it to size: with two cuts first the walls to 0.15, spring pass,
+(“Finish floor and walls”) makes it to size: with two cuts first the walls to 0.15, spring pass,
 measuring stop – it measures the width across the slot (16 → 15.7; a straight slot in the middle of
 its length, a ring groove radially at +X; with a probe Siemens CYCLE977 “slot”, Heidenhain 425,
-Renishaw 9812) –, then to size, spring pass. The own measuring stop of “Finish afterwards” before
+Renishaw 9812) –, then to size, spring pass. The own measuring stop of “Finish floor and walls” before
 the first cut is left out then (you can tick it by hand). No cycle measures an angled slot or one
 narrower than 8 mm (the probe ball would not fit): there the machine stops for measuring by hand. On
 a slot the cycle only measures – “corrects the finishing cutter” is not offered, because its walls
@@ -125,7 +125,7 @@ part to the operations has three steps; at the top it says which one you are in 
 machining with its time), the <b>settings</b> of the ticked ones; in the last step
 <b>Create</b> stands at the bottom instead of “Next →”. “Create” (also “OK” of the task)
 works from every step – with what is suggested. The machinings: <b>Face milling</b> and
-<b>Clearing</b> (with <b>Clear the rest</b> and <b>Finish afterwards</b>) for flat faces facing
+<b>Clearing</b> (with <b>Clear the rest</b> and <b>Finish floor and walls</b>) for flat faces facing
 up; <b>Contour</b> and <b>Rest material</b> for walls; <b>Slot</b> for elongated holes;
 <b>Drilling</b>, <b>Hole milling</b>, <b>Reaming</b>, <b>Spot drilling</b> and
 <b>Countersinking</b> at holes; <b>Tapping</b> and <b>Thread milling</b> in core holes;
@@ -260,9 +260,9 @@ and forth along it, in several passes – each pass at most as deep as it may cu
 ap of its “full slot” use in the tool management, otherwise half the cutter width: 6 mm with the
 Ø 12, so 14 mm in 3 passes); the slot comes out as wide as the cutter. <b>Smaller cutter,
 with allowance</b> (the default when there is one and <b>Fit – pre-mill first</b> is ticked
-under “Finish afterwards”; otherwise the matching cutter is the default): the smaller
+under “Finish floor and walls”; otherwise the matching cutter is the default): the smaller
 cutter clears the slot in
-arcs, the allowance stays on the walls; then “Finish afterwards” – the <b>spring pass</b> at full
+arcs, the allowance stays on the walls; then “Finish floor and walls” – the <b>spring pass</b> at full
 flute depth exactly along the allowance, the measuring stop (it names the width to measure), then
 the walls to size. If a smaller cutter is missing, it says so, with the button “Create cutter
 Ø …”. A slot without a floor of its own – the neck of a T-slot that opens into the wider head
@@ -466,7 +466,7 @@ again –, a layer with nothing above it is left out. Grey: “93.7 cm³ left �
 removed 12.5 cm³”; if nothing is left, red “Nothing left to do here …”. A casting as stock that
 already has nearly the shape: only the rest, for instance a ring around the boss instead of the
 whole floor. If you change an operation before it, clearing recomputes by itself.</li>
-<li><b>Finish afterwards</b> – a block of its own right below clearing, available as soon as
+<li><b>Finish floor and walls</b> – a block of its own right below clearing, available as soon as
 clearing is ticked; it is only ticked by hand. It has its own cutter and application –
 preselected the clearing cutter with “Finishing” – and three ticks: <b>Floor</b> (if clearing
 leaves a floor allowance, a clearing without floor allowance finishes it in one layer;
@@ -521,17 +521,17 @@ computes the slot – on its floor against clearing, at its walls against the co
 selected ones among them bound an area completely – on the C-ring the outer face, the bore and the
 slot –, clearing <b>through</b> competes with the contour. It clears there down to the bottom of
 the part, as deep as the contour, from outside through the slot into the bore, without plunging.
-Because the contour finishes as it goes, the time of “Finish afterwards” on these walls is added
+Because the contour finishes as it goes, the time of “Finish floor and walls” on these walls is added
 to clearing (computed as soon as the block has it; until then an estimated pass per wall).
-If clearing wins, “Finish afterwards” is ticked and finishes the walls. On the C-ring with Ø 12:
+If clearing wins, “Finish floor and walls” is ticked and finishes the walls. On the C-ring with Ø 12:
 clearing 2 min, the contour 31 % slower. A single round hole stays with “Hole milling”.</p>
 <p><b>Before time comes the part.</b> Roughing may approximate – raster, polygons, rings – but
 only behind the allowance; the last path on every selected face follows the drawing: walls and
-bosses the contour or “Finish afterwards” with the arcs of the model, floors without allowance,
+bosses the contour or “Finish floor and walls” with the arcs of the model, floors without allowance,
 holes in the drawn diameter. If a selected face would end without such a path – clearing
 leaves 0.5 mm on the floor and nothing finishes it, the contour is unticked –, it is shown in
 red below the steps: “Not finished: Face3 – no ticked strategy runs along them exactly at the
-end … Tick for it: “Finish afterwards”.” With the tick the line disappears.</p>
+end … Tick for it: “Finish floor and walls”.” With the tick the line disappears.</p>
 
 <h3>The target</h3>
 <p>Above the strategies, in grey, it says how much has to go and how long the cutter of
@@ -957,7 +957,7 @@ and outside – a wall or a chamfer widening upwards; holes in the floor do not 
 says “ring groove all round, 8.4 wide, Ø 15 to Ø 31.8, bottom −0.8”. In every layer the cutter
 plunges at the same spot (+X) with the helix and runs the arcs (or waves) once round up to its
 circle; if the ring is hardly wider than the cutter, it goes down full width in a spiral along
-the centre line – no zigzag. “Finish afterwards” finishes both edges with a finish-only slot,
+the centre line – no zigzag. “Finish floor and walls” finishes both edges with a finish-only slot,
 the chamfer outside too (at its foot – the contour only runs vertical walls). A rim of a few
 tenths counts as a wall: the face is not open all round, face milling does not compete there.</li>
 <li><b>Time decides</b>: at the walls the slot competes with the contour (in the slot
@@ -1224,7 +1224,7 @@ corners need a fillet.</p>
 <ul>
 <li><b>Click:</b> the bottom or a wall of the groove. The block is offered but not ticked by
 itself – whether to plane is your decision (the button that creates a shaping tool ticks it). When
-ticked, clearing, “Finish afterwards” and contour no longer mill in the groove.</li>
+ticked, clearing, “Finish floor and walls” and contour no longer mill in the groove.</li>
 <li><b>A shaping tool</b> (type “shaping tool”) with edge width, blade length behind the edge and
 reach. If there is none, a button at the bottom creates one: the edge as wide as fits into the
 groove, the blade short enough for the tightest curve – allowing for the spindle never pointing
@@ -1246,7 +1246,7 @@ the outer wall, the innermost along the inner wall, the others evenly in between
 widens they move apart; the spindle follows the track, so the blade always moves lengthwise. Into an
 outer corner tighter than the blade can follow, the outermost track rounds off with the radius the
 blade can manage; the small gusset behind it is not planed.</li>
-<li><b>Mill first, plane the remainder</b> (tick box, off): clearing and “Finish afterwards” mill the
+<li><b>Mill first, plane the remainder</b> (tick box, off): clearing and “Finish floor and walls” mill the
 groove down to the <b>stock</b> (0.2 mm) above the bottom, only that is planed – between finished
 walls; afterwards the wall cutter runs along the walls once more inside the stock.</li>
 <li>The fields: <b>infeed per pass</b> (from the tool, cutting data “Planing”; guide value 0.08 mm

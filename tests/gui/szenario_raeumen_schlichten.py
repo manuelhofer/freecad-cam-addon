@@ -82,7 +82,7 @@ def schritte(h):
     yield 300
     rot = panel.unfertig.text()
     h.pruefe(
-        not panel.unfertig.isHidden() and flaeche in rot and "„Schlichten danach“" in rot,
+        not panel.unfertig.isHidden() and flaeche in rot and "„Boden und Wände schlichten“" in rot,
         f"Boden im Aufmaß ohne Zeile: {rot!r}",
     )
     h.bild("0_unfertig", panel.form)

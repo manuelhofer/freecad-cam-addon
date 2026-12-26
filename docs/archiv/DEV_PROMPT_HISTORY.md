@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-22 Bearbeitung: die Übersicht nennt jede Bearbeitung wie danach der Job (0.466.5)
+
+- Falsch war: Die Übersicht vor „Anlegen“ zeigte „Rest räumen“ und „Schlichten danach“, im Job und
+  im Fenster „Angelegt“ hießen dieselben Bearbeitungen „Räumen T3“ und „Wände schlichten T1“.
+- Geändert: Übersicht und die Zeile „Anlegen legt an: …“ nennen den Namen aus dem Job („Räumen“ mit
+  T3 daneben, „Wände schlichten“, „Boden schlichten“, „Nut schlichten“; macht der Block beides,
+  „Boden und Wände schlichten“). So heißt jetzt auch der Block im Schritt; sein Text sagt, wie die
+  Operationen im Job heißen, ebenso bei „Rest räumen“.
+- Namen im Job, im NC-Programm und in gespeicherten Dateien bleiben, wie sie sind.
+- Hilfe deutsch und englisch nachgezogen.
+- Geprüft im Wochen-Build: szenario_schritte_alles vergleicht Übersicht und Job Zeile für Zeile (am
+  alten Stand rot), _raeumen_schlichten, _schritte_testteil, test_sprache, test_hilfe; Bilder deutsch
+  hell und englisch dunkel angesehen, nicht breiter. Längste Pause 1,06 s, alter Stand 1,08 s.
+- Nicht geprüft: die Übersicht mit einer Nut („Nut schlichten“); docs nennen weiter „Schlichten
+  danach“.
+
 ## P-2026-12-26-21 4 Achsen: kürzere Sätze, ein Hinweis zum Halter mit Knopf, „ändern …“ bei n und vf (0.466.4)
 
 - Beim Ändern stand jedes Mal ein Absatz von fünf Zeilen im Fenster, dazu bis zu dreimal „Haken

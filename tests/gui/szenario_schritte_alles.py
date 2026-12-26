@@ -4,6 +4,7 @@
 # und Zeit, die Summe. „Anlegen“ legt alles an; das Fenster „Angelegt“ bietet „Programm schreiben …“.
 # ZEITLIMIT: 900
 import os
+import re
 
 import FreeCAD
 import FreeCADGui as Gui
@@ -77,6 +78,13 @@ def schritte(h):
     print("ALLES", namen, flush=True)
     for name in ("Räumen T1", "Kontur T1", "3D-Schruppen T1", "3D-Schlichten T5"):
         h.pruefe(name in namen, f"„{name}“ fehlt: {namen}")
+    # Die Übersicht nannte sie „Rest räumen“ und „Schlichten danach“, der Job „Räumen T3“ und
+    # „Wände schlichten T1“ – jetzt stehen dort dieselben Worte.
+    zeilen = re.findall(r"<b>([^<]+)</b></a>.*?<td>(T\d+)", text)
+    h.pruefe(
+        [f"{name} {nummer}" for name, nummer in zeilen] == namen,
+        f"Übersicht {zeilen} gegen Job {namen}",
+    )
     yield from h.warte_auf(lambda: beta.FertigFenster.offen is not None, 15000)
     fertig = beta.FertigFenster.offen
     h.pruefe(fertig is not None, "kein Fenster „Angelegt“")

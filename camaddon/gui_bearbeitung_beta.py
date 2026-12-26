@@ -1378,7 +1378,9 @@ class BetaPanel(BearbeitungPanel):
                     teile.append(tr("beta.anlegen.minuten", min=_zehntel(block.zeit)))
                     zeit += block.zeit
                 jetzt.append(
-                    f"{block.s.titel()} ({', '.join(teile)})" if teile else block.s.titel()
+                    f"{self._name_im_job(block)} ({', '.join(teile)})"
+                    if teile
+                    else self._name_im_job(block)
                 )
             elif abschnitt(block) > a:
                 spaeter.append(block.s.titel())
@@ -1538,6 +1540,25 @@ class BetaPanel(BearbeitungPanel):
             self.vorschau_starten()
         self._beta_knoepfe()
 
+    def _name_im_job(self, block):
+        """What the operation of `block` will be called in the job, without its tool: the overview,
+        the window after “Create” and the tree then show the same words."""
+        if block is self.restraeumen:
+            return tr("ra.name", werkzeug="").strip()
+        bahn = block.vorschau
+        if block is not self.schlichten_danach or bahn is None:
+            return block.s.titel()
+        namen = set()
+        if getattr(bahn, "boden", None) is not None:
+            namen.add(tr("ba.schlichten_danach.boden_name", werkzeug=""))
+        if getattr(bahn, "kontur_waende", None) and self.raeumen.aktiv():
+            namen.add(tr("ba.raeumen.schlichten_name", werkzeug=""))
+        elif getattr(bahn, "kontur_waende", None):
+            namen.add(tr("ba.nut.schlichten_name", werkzeug=""))
+        if getattr(bahn, "ring", None) is not None or getattr(bahn, "eng", None) is not None:
+            namen.add(tr("ba.nut.schlichten_name", werkzeug=""))
+        return namen.pop().strip() if len(namen) == 1 else block.s.titel()
+
     def _uebersicht_zeigen(self):
         """Die Übersicht: je Bearbeitung, die „Anlegen“ anlegt, eine Zeile in der Farbe ihrer Wege
         im Teil, mit Werkzeug und Zeit, und die Summe. Ein Klick auf eine Zeile zeigt nur ihre
@@ -1575,7 +1596,7 @@ class BetaPanel(BearbeitungPanel):
             zeilen.append(
                 f"<tr><td><a {ziel}{BLASS if blass else farbe};'>■</a>&nbsp;</td>"
                 f"<td><a {ziel}{farben.GRAU if blass else schrift};'>"
-                f"<b>{html.escape(block.s.titel())}</b></a>&nbsp;&nbsp;</td>"
+                f"<b>{html.escape(self._name_im_job(block))}</b></a>&nbsp;&nbsp;</td>"
                 f"<td>{html.escape(werkzeug)}&nbsp;&nbsp;</td>"
                 f"<td><span style='color: {BLASS if blass else farbe};'>"
                 f"{{balken{len(dauern) - 1}}}</span>&nbsp;</td>"
