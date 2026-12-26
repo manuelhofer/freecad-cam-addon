@@ -12,6 +12,32 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-26 Rundgewinde stuft nach „Rundum schruppen“ ab dem Mantel, den es stehen lässt (0.466.8)
+
+- Stange dicker als das Gewinde und „Rundum schruppen“ davor: Die Rundung stufte trotzdem ab der
+  rohen Stange und fuhr den schon abgenommenen Mantel noch einmal in der Luft ab. Am Gewinde Ø 110
+  aus Ø 115 nahmen 56 von 87 Bahnen nichts weg.
+- Ursache: Der Anfang der Tiefenstufen war immer der Radius der rohen Stange, in der Vorschau und in
+  der Operation; keine sah nach, ob davor geschruppt wurde.
+- Der Anfang wird jetzt an einer Stelle bestimmt (rundgewinde.stufen_ab), für Vorschau und Operation:
+  Gewinde + Aufmaß des Schruppens + was seine Bahn an Netz, Raster und Rillen zugibt (bei Aufmaß 0,3
+  zusammen 0,355 mm). Das gilt nur, wenn das Schruppen aktiv ist, davor läuft, keine Flächenauswahl
+  hat und hinten mindestens bis zum Rand der Kugel reicht, auch nach der Begrenzung am Futter; sonst
+  und mit Reitstock wie bisher ab der rohen Stange. Der Eilgang bleibt über der rohen Stange.
+- Wird das Schruppen später im Job abgeschaltet, gelöscht, verschoben oder geändert, rechnen Rundung
+  und Kanten von selbst neu – sonst führe die erste Stufe zu tief in die rohe Stange. Die Vorschau im
+  Assistenten rechnet neu, sobald sich am Schruppen etwas ändert, das den Anfang verschiebt.
+- Gemessen (Gewinde Ø 110 × 100 aus Ø 115, Kugel Ø 4, ap 0,5, ae 0,4, 477 mm/min): 87 -> 25 Bahnen,
+  1374 -> 385 min. Schruppen endet zu kurz (Überlauf 1,5) und Schruppen abgeschaltet: 87 Bahnen, Punkt
+  für Punkt wie vorher. In 3D nachgefahren (Ø 110, 20 mm lang): Abtrag in Eilgang und Freivorschub 0,
+  keine Bahn mehr ohne Abtrag. Sieben Arten zu schruppen (Ø 10, Querachse, Sektoren mit Y, der Wendel
+  nach, Ø 8 mit Steigung 8, Aufmaß 0, Kugel Ø 16): Es steht nirgends mehr als der gerechnete Anfang.
+- Geprüft im Wochen-Build: test_rundgewinde (neue Fälle, am alten Stand rot: „Stufen ab 22.0“),
+  test_materialstand, test_sprache, test_pruefstand, test_goldene_bahnen, szenario_rundgewinde (Bahnen
+  an der Stange Ø 40 Byte für Byte wie vorher) und neu szenario_rundgewinde_dicke_stange.
+- Nicht geprüft: FreeCAD 1.1.3, an der Maschine. Die Minuten für 100 mm Länge sind mit dem Profil
+  eines 20 mm langen Nachbaus gerechnet, nicht an Manuels Datei.
+
 ## P-2026-12-26-25 Szenarien: Die Bildkontrolle stolpert nicht mehr über schon gelöschte Qt-Elemente
 
 - szenario_vierachs_neu brach beim letzten Bild mit „Internal C++ object (QDialogButtonBox) already deleted“ ab, obwohl das

@@ -4361,6 +4361,7 @@
     "rg.eigenschaft.profil": "Profile of one turn (across, radial)",
     "rg.eigenschaft.kennung": "Identifier of the model the thread belongs to",
     "rg.eigenschaft.bahnen": "This many helical passes",
+    "rg.eigenschaft.stufen_ab": "Radius at which the depth steps of the rounding begin (the bar, or what the roughing before it leaves)",
     "rg.gui.haken": "Mill round thread",
     "rg.gui.haken.tooltip": "First the rounding with the ball in depth steps, then the rounded top edges. Every pass is a helix with the lead from the model; at the back it runs past the part into the bar (for parting off).",
     "rg.gui.grund": "Round thread: lead {steigung} {e_laenge}, {richtung}, {tiefe} {e_laenge} deep, edges R {kante} {e_laenge}",

@@ -38,6 +38,7 @@ Läuft ohne Oberfläche.
 import contextlib
 import math
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -1057,6 +1058,51 @@ class Enden:
     sicherheit: float = SICHERHEIT
     abstand_futter: float = 5.0
     halter: float = 0.0  # so weit reicht der Halter seitlich über die Werkzeugachse (zum Futter)
+    r_oben: float = None  # ab hier stuft die Rundung (stufen_ab); None: ab der rohen Stange
+
+
+@dataclass(frozen=True)
+class Geschruppt:
+    """Was stufen_ab() von einem „Rundum schruppen“ (ohne gewählte Flächen) vor der Rundung
+    braucht – aus der Operation im Job oder aus den Feldern des Assistenten."""
+
+    form: object  # fraeserform.Form
+    steigung: float  # Vorschub je Umdrehung
+    aufmass: float
+    ueberlauf: float
+    abstand_futter: float
+    halter: float
+
+
+def stufen_ab(g, form, enden, geschruppt=()):
+    """Der Radius, ab dem die Tiefenstufen der Rundung mit der Kugel `form` beginnen: die rohe
+    Stange, nach einem Schruppen aus `geschruppt` ([Geschruppt]) das, was es stehen lässt – sonst
+    führe die Kugel den schon abgenommenen Mantel noch einmal in der Luft ab (Stange Ø 115 am
+    Gewinde Ø 110: 87 statt 25 Bahnen, 16 Stunden zu viel).
+
+    Ein Schruppen zählt nur, wenn es hinten mindestens so weit reicht wie der Rand der Kugel, auch
+    nach der Begrenzung am Futter: Das Gewinde läuft weiter über das Teil hinaus als das Schruppen,
+    und dort führe die Kugel sonst seitlich in die rohe Stange. (Vorn beginnt es immer vor der
+    Stange.) Der Eilgang bleibt über der rohen Stange: bahn() nimmt Enden.stange_radius."""
+    from . import vierachs_bahn as vb
+    from . import vierachs_huelle as vh
+
+    oben = max(enden.stange_radius, g.r_aussen)
+    rand = g.teil_hinten - enden.ueberlauf - 2 * form.radius  # wie bahn_enden()
+    for s in geschruppt:
+        radius, stirn = s.form.radius, s.form.stuecke[0]
+        flach = stirn.rho_bis if stirn.art == "eben" else 0.0  # so breit schneidet er ganz unten
+        futter = SimpleNamespace(
+            a_futter=enden.a_futter, abstand_futter=s.abstand_futter, halter=s.halter
+        )
+        if vb._ende(g.teil_hinten, s.ueberlauf, radius, futter) - flach > rand + 1e-6:
+            continue
+        # Über dem Aufmaß bleibt, was die Schruppbahn an Netz und Raster zugibt, dazu die Rillen
+        # zwischen ihren Umdrehungen – sonst wäre die erste Stufe um das tiefer als ap.
+        zugabe = vh.TOLERANZ + vb.RAND + max(vb.BAHN_TOLERANZ, vb.schrupp_spiel(s.aufmass))
+        rille = float(np.max(s.form.hoehe(np.linspace(0.0, min(s.steigung / 2, radius), 200))))
+        oben = min(oben, g.r_aussen + s.aufmass + zugabe + rille)
+    return oben
 
 
 def breite_bis(form, h):
@@ -1181,8 +1227,8 @@ def vorschau(
     """Schritt 1 mit der Kugel `kugel`, Schritt 2 mit `kanten_form` auf dem Weg `weg` (None: ohne
     Kanten) – Bahnen, Rest und Eindringen gegen das Profil. Auch für einen Nebenrechner (nur Daten
     hinein und heraus)."""
-    plan_r = rundung(g, kugel, zustellung, kammhoehe, r_oben=enden_kugel.stange_radius,
-                     seitlich=seitlich)  # fmt: skip
+    r_oben = enden_kugel.stange_radius if enden_kugel.r_oben is None else enden_kugel.r_oben
+    plan_r = rundung(g, kugel, zustellung, kammhoehe, r_oben=r_oben, seitlich=seitlich)
     if plan_r.satz:
         return Vorschau(satz=plan_r.satz)
     b = plan_r.bereiche

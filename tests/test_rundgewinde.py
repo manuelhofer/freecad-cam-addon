@@ -15,6 +15,8 @@
 #   Umdrehung fährt Z genau 5,000 mm, jede Bahn liegt genau auf ihrer Wendel (auch über die
 #   360°-Grenze und von Bahn zu Bahn), C dreht nie zurück; vorn beginnt jede Bahn in der Luft im
 #   Freivorschub, hinten endet sie 3 mm + Radius hinter dem Teil; die Stange zu kurz: ein Satz.
+# - Die Stange dicker als das Gewinde: Die Rundung stuft ab der rohen Stange, nach „Rundum
+#   schruppen“ ab dem, was es stehen lässt – nur, wenn es hinten bis zum Rand der Kugel reicht.
 import math
 import os
 import pathlib
@@ -35,6 +37,8 @@ from Path.Tool.camassets import user_asset_store  # noqa: E402
 
 from camaddon import beispielmaschine as bm  # noqa: E402
 from camaddon import fraeserform as ff  # noqa: E402
+from camaddon import gui_materialstand as gms  # noqa: E402
+from camaddon import job_operationen as jo  # noqa: E402
 from camaddon import job_schnittwerte as js  # noqa: E402
 from camaddon import postprozessor as pp  # noqa: E402
 from camaddon import rundgewinde as rg  # noqa: E402
@@ -45,6 +49,7 @@ from camaddon import vierachs_achsen as va  # noqa: E402
 from camaddon import vierachs_huelle as vh  # noqa: E402
 from camaddon import vierachs_operation as vo  # noqa: E402
 from camaddon import vierachs_rohteil as vr  # noqa: E402
+from camaddon import voxelstange as vx  # noqa: E402
 from camaddon import werkzeuge as wz  # noqa: E402
 
 fehler = []
@@ -168,7 +173,9 @@ t_kugel.schnittwerte[wz.ALLE] = [wz.Einsatz(art=wz.SCHLICHTEN, ae=0.4, ap=0.5, v
 t_radien = wz.Werkzeug(nummer=2, art=wz.RADIENFRAESER, durchmesser=3, schneiden=2)
 t_radien.profilradius, t_radien.spitzen_d = 0.5, 2.0
 t_radien.schnittwerte[wz.ALLE] = [wz.Einsatz(art=wz.VERRUNDEN, ae=0.5, ap=0.5, vc=80, fz=0.03)]
-ue.uebergeben(wz.Bibliothek([t_kugel, t_radien]))
+t_schaft = wz.Werkzeug(nummer=3, art=wz.SCHAFTFRAESER, durchmesser=10, schneiden=4)
+t_schaft.schnittwerte[wz.ALLE] = [wz.Einsatz(art=wz.SCHRUPPEN, ae=4, ap=2, vc=100, fz=0.05)]
+ue.uebergeben(wz.Bibliothek([t_kugel, t_radien, t_schaft]))
 asm, ma = bm.drehmaschine()
 achse = va.von_maschine(asm, ma)[0]
 lage = vr.berechne(teil.Shape, teil.Shape.getElement(rt.stirn_von(teil)), achse, durchmesser=40)
@@ -181,6 +188,7 @@ pruefe(g_job is not None and abs(abs(g_job.steigung) - 5.0) < 0.001, f"im Job: {
 kennung = ro.modellkennung(form_job)
 tc1 = js.controller_ohne_transaktion(doc, job, t_kugel, t_kugel.schnittwerte[wz.ALLE][0])
 tc2 = js.controller_ohne_transaktion(doc, job, t_radien, t_radien.schnittwerte[wz.ALLE][0])
+tc3 = js.controller_ohne_transaktion(doc, job, t_schaft, t_schaft.schnittwerte[wz.ALLE][0])
 op1 = ro.lege_an(job, tc1, achse, ro.RUNDUNG, g_job, kennung, zustellung=0.5)
 op2 = ro.lege_an(job, tc2, achse, ro.KANTEN, g_job, kennung, weg=rg.RADIENFRAESER)
 doc.recompute()
@@ -270,6 +278,87 @@ lagen44 = ro.plan_der_operation(op1, g_op, kugel4, job=job).lagen
 print(f"Stange Ø 44: Vorschau {len(v44.lagen_rundung)} Lagen, Operation {len(lagen44)}")
 pruefe(not v44.satz and np.allclose(v44.lagen_rundung, lagen44), "Stange Ø 44: Lagen verschieden")
 pruefe(abs(max(r for _u, r in lagen44) - 21.5) < 1e-6, f"Stange Ø 44: oben {lagen44}")
+# Läuft davor „Rundum schruppen“ (Schaftfräser Ø 10, Aufmaß 0,3), stuft die Rundung ab dem, was es
+# stehen lässt – früher auch dann ab der rohen Stange, den schon abgenommenen Mantel in der Luft.
+schrupp = vo.lege_an(
+    job, tc3, achse, 2.0, 4.0, 0.3, abstaende=(3.5, 5.0, 2.0), nur_noetig=True, stetig=True
+)
+jo.verschiebe_neben(job, schrupp, op1, False)
+op1.touch()
+doc.recompute()
+
+
+def oben_jetzt():
+    """Der Radius, ab dem die Rundung im Job stuft (ihre oberste Stufe plus ap)."""
+    return max(r for _u, r in ro.plan_der_operation(op1, g_op, kugel4, job=job).lagen) + 0.5
+
+
+oben = oben_jetzt()
+print(f"Stange Ø 44 nach dem Schruppen: Stufen ab {oben:.3f}, {op1.Bahnen} Bahnen")
+pruefe(20.3 <= oben < 20.4, f"nach dem Schruppen Stufen ab {oben}")
+pruefe(
+    10 < op1.Bahnen < len(lagen44) and abs(op1.StufenAb - oben) < 1e-6,
+    f"nach dem Schruppen {op1.Bahnen} von {len(lagen44)} Bahnen, Stufen ab {op1.StufenAb}",
+)
+# In 3D nachgefahren: Über dem Anfang der Stufen steht nach dem Schruppen nichts mehr, bis zum Rand
+# der Kugel hinten; Eilgang und Freivorschub der Rundung nehmen nichts weg.
+_r, a_hinten44, a_vorne44 = vo.stange(job, FreeCAD.Vector(achse_l))
+stange44 = vx.Voxelstange(22.0, a_hinten44, a_vorne44, h=0.25)
+stange44.fahre(vo.rechne(schrupp, job, modell, 5.0).punkte, 5.0, False)
+hinten44 = g_op.teil_hinten - 3.0 - 4.0
+rand44 = np.hypot(stange44.yc[:, None], stange44.yc[None, :])
+steht = stange44.material[stange44.ac > hinten44 + 0.25].any(axis=0)
+pruefe(rand44[steht].max() <= oben + 0.01, f"nach dem Schruppen steht {rand44[steht].max():.3f}")
+bahn44 = ro.rechne(op1, job, modell)
+weg44 = stange44.fahre(bahn44.punkte, 2.0, True)
+im_freien = np.array([p.eilgang or p.frei for p in bahn44.punkte])
+pruefe(weg44.sum() > 0, "die Rundung nimmt nach dem Schruppen nichts weg")
+pruefe(not weg44[im_freien].any(), f"Eilgang/Freivorschub nimmt {weg44[im_freien].sum()} Voxel weg")
+hoch = max(p.r for p in bahn44.punkte if p.eilgang)
+pruefe(hoch >= 22.0 + 2.0 - 1e-6, f"Eilgang bei r {hoch}, nicht über der rohen Stange")
+
+
+# Sonst wie ohne Schruppen, ab der rohen Stange: Es endet zu kurz (die Kugel führe hinten seitlich
+# in die rohe Stange) – mit kleinem Überlauf oder weil das Futter es begrenzt –, es nimmt nur
+# gewählte Flächen, ist abgeschaltet, läuft danach oder hält Abstand zur Spitze des Reitstocks.
+def pruefe_roh(fall):
+    ab = oben_jetzt()
+    pruefe(abs(ab - 22.0) < 1e-6, f"Schruppen {fall}: Stufen ab {ab} statt 22")
+
+
+for name, wert_, fall in (
+    ("Ueberlauf", 1.9, "endet zu kurz"),
+    ("AbstandFutter", 60.0, "am Futter begrenzt"),
+    ("Flaechen", ["Face1"], "nur an gewählten Flächen"),
+    ("Active", False, "abgeschaltet"),
+):
+    vorher_ = getattr(schrupp, name)
+    setattr(schrupp, name, wert_)
+    pruefe_roh(fall)
+    setattr(schrupp, name, vorher_)
+schrupp.Ueberlauf = 2.0  # genau bis zum Rand der Kugel: 2 + 5 = 3 + 4
+pruefe(abs(oben_jetzt() - oben) < 1e-6, f"Schruppen genau bis zum Rand: {oben_jetzt()}")
+schrupp.Ueberlauf = 3.5
+jo.verschiebe_neben(job, schrupp, op1, True)
+pruefe_roh("nach der Rundung")
+jo.verschiebe_neben(job, schrupp, op1, False)
+vr._merke_reitstock(job, True)
+pruefe_roh("mit Reitstock")
+vr._merke_reitstock(job, False)
+pruefe(abs(oben_jetzt() - oben) < 1e-6, f"Schruppen wieder wie zuvor: {oben_jetzt()}")
+# Schaltet man das Schruppen danach ab, rechnet das Addon Rundung und Kanten von selbst neu
+# (gui_materialstand) – sonst führe die erste Stufe 2 mm tief in die rohe Stange.
+doc.recompute()
+gms.nachrechnen(doc)
+pruefe(not ro.veraltete(job), "nach dem Neuberechnen veraltet")
+bahnen_mit = op1.Bahnen
+schrupp.Active = False
+doc.recompute()
+pruefe(ro.veraltete(job) == [op1, op2], f"abgeschaltet: veraltet {ro.veraltete(job)}")
+neu44 = gms.nachrechnen(doc)
+pruefe(neu44 == [op1, op2] and op1.Bahnen == len(lagen44) > bahnen_mit, f"abgeschaltet: {neu44}")
+pruefe(not gms.nachrechnen(doc), "abgeschaltet: zweimal nachgerechnet")
+doc.removeObject(schrupp.Name)
 job.Stock.Radius = 20.0
 # Die Kennung hängt nicht am Vernetzen für die Anzeige (der Hüllquader wird dabei eng): sonst
 # passt die Kennung aus dem Nebenrechner nie, und „Anlegen“ erkennt im Hauptfaden noch einmal.

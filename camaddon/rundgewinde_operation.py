@@ -88,6 +88,7 @@ class Rundgewinde(PathOp.ObjectOp):
                 ("App::PropertyString", "Modellkennung", tr("rg.eigenschaft.kennung")),
                 ("App::PropertyInteger", "Bahnen", tr("rg.eigenschaft.bahnen")),
                 ("App::PropertyFloat", "Umdrehungen", tr("vs.eigenschaft.umdrehungen")),
+                ("App::PropertyFloat", "StufenAb", tr("rg.eigenschaft.stufen_ab")),
             ),
         )
 
@@ -95,8 +96,8 @@ class Rundgewinde(PathOp.ObjectOp):
     def _editormodi(obj):
         for name in ("Steigung", "Anfang", "Gaenge", "AussenRadius", "Bahnen", "Umdrehungen"):
             obj.setEditorMode(name, 1)  # nur lesen
-        for name in ("TeilVorne", "TeilHinten", "Profil", "Modellkennung"):
-            obj.setEditorMode(name, 2)  # versteckt: das gemerkte Gewinde
+        for name in ("TeilVorne", "TeilHinten", "Profil", "Modellkennung", "StufenAb"):
+            obj.setEditorMode(name, 2)  # versteckt: das gemerkte Gewinde, womit gerechnet wurde
         if "Workplane" in obj.PropertiesList:
             obj.setEditorMode("Workplane", 2)
 
@@ -220,14 +221,80 @@ def enden_im_job(obj, job):
     )
 
 
+def geschruppt_davor(obj, job):
+    """[rundgewinde.Geschruppt] der „Rundum schruppen“, die im Job vor `obj` laufen (ohne `obj`:
+    aller): aktiv, ohne gewählte Flächen. Leer, wenn `obj` nicht selbst im Job steht – dann ist
+    offen, was davor kommt."""
+    ergebnis = []
+    for op in operationen_von(job):
+        if op is obj:
+            return ergebnis
+        if not vo.ist_schruppen(op) or not getattr(op, "Active", True) or vo.flaechen(op):
+            continue
+        if not op.Lagen and "Touched" not in op.State:
+            continue  # gerechnet, und es nimmt nichts weg (oder ging nicht)
+        form = vo.form_des_controllers(op.ToolController)
+        if form is None:
+            continue
+        ueberlauf, abstand_futter, _sicherheit = vo.abstaende(op)
+        ergebnis.append(
+            rg.Geschruppt(
+                form,
+                float(op.VorschubJeUmdrehung),
+                float(op.Aufmass),
+                ueberlauf,
+                abstand_futter,
+                vo.halter_zum_futter(op),
+            )
+        )
+    return ergebnis if obj is None else []
+
+
+def stufen_ab(job, g, form, enden, geschruppt):
+    """rundgewinde.stufen_ab im Job – für die Vorschau des Assistenten und die Operation. Mit
+    Reitstock ab der rohen Stange: Vor seiner Spitze lässt das Schruppen mehr stehen."""
+    return rg.stufen_ab(g, form, enden, () if vr.mit_reitstock(job) else geschruppt)
+
+
+def _stufen_ab_im_job(obj, job, g, form):
+    return stufen_ab(job, g, form, enden_im_job(obj, job), geschruppt_davor(obj, job))
+
+
+def veraltete(job):
+    """Die „Rundgewinde“ im Job, deren Rundung mit einem anderen Anfang gerechnet ist, als er jetzt
+    wäre (das Schruppen davor abgeschaltet, gelöscht, verschoben, geändert) – dazu die Kanten
+    danach, die mit ihr rechnen. Sonst führe die Kugel in ihrer ersten Stufe so tief in die rohe
+    Stange, wie das Schruppen sie hätte abnehmen sollen. Eine Operation von früher (ohne
+    „StufenAb“) stuft ab der rohen Stange: Sie bleibt, bis sie jemand neu rechnet."""
+    ergebnis = []
+    for op in operationen_von(job):
+        if not ist_rundgewinde(op) or not getattr(op, "Active", True):
+            continue
+        if op.Schritt == KANTEN:
+            if ergebnis:
+                ergebnis.append(op)
+            continue
+        g, form = gewinde_der_operation(op), vo.form_des_controllers(op.ToolController)
+        if g is None or form is None or not op.StufenAb:
+            continue
+        try:
+            jetzt = _stufen_ab_im_job(op, job, g, form)
+        except ValueError:
+            continue
+        if abs(jetzt - op.StufenAb) > 1e-6:
+            ergebnis.append(op)
+    return ergebnis
+
+
 def plan_der_operation(obj, g, form, vorher=(), job=None):
     """rundgewinde.Plan der Operation – ValueError mit dem Satz, wenn es nicht geht. Die
-    Tiefenstufen der Rundung beginnen an der Stange des `job` (ohne: am Außenradius) – wie die
+    Tiefenstufen der Rundung beginnen an der Stange des `job` (ohne: am Außenradius), nach einem
+    „Rundum schruppen“ davor an dem, was es stehen lässt (stufen_ab) – wie die
     Vorschau im Assistenten. Früher hier immer am Außenradius: Stange Ø 44 am Teil Ø 40 zeigte die
     Vorschau 10 Stufen, angelegt wurden 6, die erste Bahn 2,5 mm tief statt ap 0,5."""
     kamm = float(obj.Kammhoehe) or rg.KAMMHOEHE
     if obj.Schritt == RUNDUNG:
-        r_oben = enden_im_job(obj, job).stange_radius if job is not None else None
+        r_oben = _stufen_ab_im_job(obj, job, g, form) if job is not None else None
         plan = rg.rundung(
             g, form, float(obj.Zustellung), kamm, r_oben=r_oben, seitlich=float(obj.Seitlich)
         )
@@ -263,6 +330,8 @@ def rechne(obj, job, modell):
         raise ValueError(tr("vs.fehler.form"))
     g = gewinde_fuer(obj, modell)
     vorher = rundungen_davor(obj, job, g) if obj.Schritt == KANTEN else ()
+    if obj.Schritt == RUNDUNG:
+        obj.StufenAb = _stufen_ab_im_job(obj, job, g, form)  # für veraltete()
     plan = plan_der_operation(obj, g, form, vorher, job)
     enden = enden_im_job(obj, job)
     enden.stange_radius = max(enden.stange_radius, g.r_aussen)

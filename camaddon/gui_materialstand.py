@@ -19,6 +19,7 @@ from PySide import QtCore
 from . import flanke as fl
 from . import job_schnittwerte as js
 from . import materialstand as mst
+from . import rundgewinde_operation as ro
 from . import uhren
 
 
@@ -41,6 +42,12 @@ def nachrechnen(dokument):
     """Rechnet im Dokument jede Operation mit Materialstand neu, deren Materialstand nicht mehr
     stimmt – je Job der Reihe nach. Gibt die neu gerechneten zurück."""
     neu = []
+    # Zuerst die Rundgewinde: Sie stufen ab dem, was „Rundum schruppen“ davor stehen lässt.
+    for job in js.jobs(dokument):
+        for op in ro.veraltete(job):
+            op.touch()
+            op.recompute()
+            neu.append(op)
     for job in js.jobs(dokument):
         try:
             # Nur das Rohteil – kennung_vor(job, None) rechnete dafür alle Operationen mit.

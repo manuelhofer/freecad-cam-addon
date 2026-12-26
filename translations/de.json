@@ -4361,6 +4361,7 @@
     "rg.eigenschaft.profil": "Profil eines Gangs (quer, radial)",
     "rg.eigenschaft.kennung": "Kennung des Modells, zu dem das Gewinde gehört",
     "rg.eigenschaft.bahnen": "So viele Wendelbahnen",
+    "rg.eigenschaft.stufen_ab": "Radius, ab dem die Tiefenstufen der Rundung beginnen (die Stange oder was das Schruppen davor stehen lässt)",
     "rg.gui.haken": "Rundgewinde fräsen",
     "rg.gui.haken.tooltip": "Erst die Rundung mit der Kugel in Tiefenstufen, dann die gerundeten Oberkanten. Jede Bahn ist eine Wendel mit der Steigung aus dem Modell; hinten läuft sie über das Teil hinaus in die Stange (zum Abstechen).",
     "rg.gui.grund": "Rundgewinde: Steigung {steigung} {e_laenge}, {richtung}, {tiefe} {e_laenge} tief, Kanten R {kante} {e_laenge}",

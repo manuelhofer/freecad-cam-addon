@@ -67,6 +67,7 @@ class Block:
         self._auftrag = None
         self._vorschau_auftrag = None
         self._vorschau_nummer = 0
+        self._stufen_ab = None  # damit rechnete die letzte Vorschau (_stufen_ab_jetzt)
         self.ergebnis = None  # rundgewinde.Vorschau
         self.minuten = 0.0  # its feed time, for the total in the panel
         self._von_hand = False
@@ -428,6 +429,41 @@ class Block:
             self._uhr.start()
         self.panel._knoepfe_beschriften()
 
+    def _stufen_ab_jetzt(self, enden):
+        """Ab welchem Radius die Rundung stuft – wie die Operation es nach „Anlegen“ rechnet
+        (rundgewinde_operation.stufen_ab): Vor ihr laufen das angehakte „Rundum schruppen“ und,
+        was schon im Job steht."""
+        panel = self.panel
+        geschruppt = ro.geschruppt_davor(None, panel.job)
+        fraeser = panel.fraeser()
+        form = ff.von_werkzeug(fraeser) if fraeser is not None else None
+        if panel._gewaehlt()[0] and form is not None and not panel.flaechen():
+            _sicherheit, ueberlauf, abstand = panel._abstaende()
+            geschruppt.append(
+                rg.Geschruppt(
+                    form,
+                    panel._wert("steigung"),
+                    panel._wert("aufmass"),
+                    ueberlauf,
+                    abstand,
+                    panel._halter_fuer(fraeser),
+                )
+            )
+        kugel = ff.von_werkzeug(self.kugel())
+        return ro.stufen_ab(panel.job, self.gewinde, kugel, enden, geschruppt)
+
+    def schruppen_geaendert(self):
+        """Im Fenster änderte sich etwas am Schruppen: Die Vorschau rechnet neu, wenn die Rundung
+        dadurch woanders beginnt."""
+        if self._fuellt or not self.an() or self.kugel() is None or self._stufen_ab is None:
+            return
+        try:
+            jetzt = self._stufen_ab_jetzt(self._enden(self.kugel()))
+        except ValueError:
+            return  # den Satz dazu zeigt das Schruppen
+        if abs(jetzt - self._stufen_ab) > 1e-6:
+            self.vorschau_starten()
+
     def _enden(self, werkzeug):
         panel = self.panel
         laengs = FreeCAD.Vector(panel.achse().laengs)
@@ -480,6 +516,8 @@ class Block:
             panel._anwenden()  # die Stange ragt so weit heraus, wie die Fräser hinten brauchen
             panel._ausspannen_zeigen()
         try:
+            enden_kugel = self._enden(kugel)
+            enden_kugel.r_oben = self._stufen_ab = self._stufen_ab_jetzt(enden_kugel)
             argumente = (
                 self.gewinde,
                 ff.von_werkzeug(kugel),
@@ -488,7 +526,7 @@ class Block:
                 self.zustellung(),
                 float(getattr(self.einsatz_kugel(), "ae", 0.0) or 0.0),
                 self.kammhoehe(),
-                self._enden(kugel),
+                enden_kugel,
                 self._enden(kanten if kanten is not None else kugel),
             )
         except ValueError as fehler:

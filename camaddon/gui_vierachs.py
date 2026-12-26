@@ -5570,6 +5570,7 @@ class VierachsPanel:
         self.abstandsfelder.setEnabled(bearbeitung or self.rundgewinde.an())
         self.hinweis_bearbeitung.setText("")
         self._lage_zeigen()
+        self.rundgewinde.schruppen_geaendert()
         if bearbeitung:
             self._vorschau_starten()
         elif self.vermessung is not None:  # ohne Fräser reicht die Abstechbreite hinten
@@ -5599,6 +5600,7 @@ class VierachsPanel:
         self._summe_zeigen()
         self._vorschau_abbrechen()  # was noch zur Eingabe davor rechnet, ist veraltet
         self._vorschau_uhr.start()  # erst nach einer kurzen Pause rechnen
+        self.rundgewinde.schruppen_geaendert()
         self._knoepfe_beschriften()
 
     def _vorschau_rechnen(self):
