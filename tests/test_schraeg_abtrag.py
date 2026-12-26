@@ -26,6 +26,7 @@ from camaddon import abfahren as ab
 from camaddon import beispielmaschine, simultan_restbild, sprache
 from camaddon import flanke as flop
 from camaddon import flanke_bahn as fb
+from camaddon import fraeserform as ff
 from camaddon import halter as hl
 from camaddon import job_schnittwerte as js
 from camaddon import nebenrechner as nr
@@ -71,6 +72,70 @@ for kugel in (False, True):
                 f"tiefste kugel={kugel} bei ({xs[i, j]:.1f}, {ys[i, j]:.1f}): {zz} statt {soll}",
             )
             break
+
+# --- Eilgänge durch stehendes Rohteil, das Werkzeug schräg ---------------------------------------
+# Kasten 60 × 60 × 20, Schaftfräser Ø 10 unter 45°. Geerbt war die Prüfung für senkrechte
+# Werkzeuge: Mit der Spitze 2 mm über dem Kasten war für sie alles frei, der schräge Fräser reicht
+# dort aber 1,5 mm hinein („Spitze darüber“).
+SCHRAEG = (math.sin(math.radians(45)), 0.0, math.cos(math.radians(45)))
+
+
+def eilgaenge(bahn, kugel=False):
+    """`bahn`: [(Eilgang?, Spitze, Achse)] → [(Station, Tiefe)] und wie viele ausgelassen."""
+    q = rm.Quader(0.0, 60.0, 0.0, 60.0, 0.0, 20.0)
+    form = ff.kugel(5.0) if kugel else ff.scheibe(5.0)
+    n = len(bahn)
+    abtrag = sa.SchraegAbtrag(
+        q, [p for _e, p, _a in bahn], [a for _e, _p, a in bahn], np.zeros(n, dtype=int),
+        np.ones(n, dtype=bool), {0: form}, {0: (5.0, 25.0, kugel)}, 0.0, [],
+    )  # fmt: skip
+    funde = abtrag.eilgaenge_ins_material([e for e, _p, _a in bahn])
+    pruefe(float(q.h.min()) == 20.0, "Eilgänge: das Bild im Abspieler ist nicht mehr frisch")
+    return funde, getattr(abtrag, "ausgelassen", 0)
+
+
+OBEN = (0.0, 0.0, 1.0)
+gedreht = [
+    (True, (30.0, 30.0, 40.0), (math.sin(math.radians(w)), 0.0, math.cos(math.radians(w))))
+    for w in range(46)
+]
+for name, kugel, bahn, soll in (
+    ("durch die Kante", False,
+     [(True, (70, -20, 15), SCHRAEG), (True, (30, -20, 15), SCHRAEG),
+      (True, (30, 80, 15), SCHRAEG)], [2]),
+    ("Spitze darüber", False, [(True, (30, -20, 22), SCHRAEG), (True, (30, 80, 22), SCHRAEG)], [1]),
+    ("darüber", False, [(True, (30, -20, 24), SCHRAEG), (True, (30, 80, 24), SCHRAEG)], []),
+    ("gefräst und zurück", False,
+     [(True, (30, -20, 15), SCHRAEG), (False, (30, 80, 15), SCHRAEG),
+      (True, (30, -20.2, 15), SCHRAEG)], []),
+    ("gefräst und zurück, Kugel", True,
+     [(True, (30, -20, 15), SCHRAEG), (False, (30, 80, 15), SCHRAEG),
+      (True, (30, -20.2, 15), SCHRAEG)], []),
+    ("gefräst, tiefer zurück", False,
+     [(True, (30, -20, 15), SCHRAEG), (False, (30, 80, 15), SCHRAEG),
+      (True, (30, 80, 13), SCHRAEG), (True, (30, -20, 13), SCHRAEG)], [3]),
+    ("aus dem Loch längs der Achse", False,
+     [(True, (40, 30, 30), SCHRAEG), (False, (20, 30, 10), SCHRAEG),
+      (True, (40, 30, 30), SCHRAEG)], []),
+    ("aus einer Nut, tiefer als die Schneide lang ist", False,
+     [(False, (-20, 30, -9), SCHRAEG), (False, (30, 30, -9), SCHRAEG),
+      (True, (60, 30, 21), SCHRAEG)], []),
+    ("senkrecht hinein", False,
+     [(True, (30, 30, 30), OBEN), (True, (30, 30, 12), OBEN)], [1]),
+    ("schwenken über dem Teil", False, gedreht, []),
+    ("schwenken, dann schräg hinein", False,
+     [*gedreht, (True, (30, 30, 12), SCHRAEG)], [46]),
+):  # fmt: skip
+    funde, ausgelassen = eilgaenge(bahn, kugel)
+    pruefe(
+        [k for k, _t in funde] == soll and ausgelassen == 0,
+        f"Eilgang {name}: {funde}, {ausgelassen}",
+    )
+tief = eilgaenge([(True, (30, -20, 15), SCHRAEG), (True, (30, 80, 15), SCHRAEG)])[0][0][1]
+pruefe(4.0 < tief < 9.0, f"Eilgang durch die Kante: {tief:.2f} mm tief")
+FLACH = (math.cos(math.radians(5)), 0.0, math.sin(math.radians(5)))
+funde, ausgelassen = eilgaenge([(True, (30, -20, 10), FLACH), (True, (30, 80, 10), FLACH)])
+pruefe(funde == [] and ausgelassen == 1, f"fast waagrecht: {funde}, {ausgelassen}")
 
 # --- Der Kegel mit „Flanke“ auf der 5-Achs-Maschine ---------------------------------------------
 platte = Part.makeBox(80, 80, 10)

@@ -1846,6 +1846,8 @@
     "lk.rohteil.kein_kasten": "das Rohteil ist kein Kasten",
     "lk.rohteil.kein_modell": "kein Modell im Job",
     "lk.rohteil.rundachse": "eine Rundachse dreht",
+    "lk.rohteil.ebene": "nur diese Ebene geprüft, was davor weg ist, fehlt",
+    "lk.rohteil.seite": "wo das Werkzeug von der Seite kommt",
     "lk.rohteil.schraeg": "das Werkzeug kommt nicht von oben",
     "lk.rohteil.operationen": "in {operationen}",
     "lk.frei": "Frei, soweit geprüft.",

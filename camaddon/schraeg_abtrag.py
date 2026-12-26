@@ -32,6 +32,10 @@ SENKRECHT = 1e-9  # so wenig darf die Achse von +z abweichen, um senkrecht zu z�
 SCHNEIDE_ERSATZ = 3.0  # ohne Schneidenlänge am Werkzeug: so viele Durchmesser
 VERTEILT_AB_STATIONEN = 300  # schräge Stationen sind teuer: ab so vielen die Nebenrechner
 STATIONEN_JE_SCHRITT = 500  # Stationen zwischen zwei yield in bis_station_schritte()
+# A rapid counts with a body this much slimmer: the grid (0.5 mm) knows the edge of a groove only
+# that well, and a slanted tool going back along it would otherwise „hit“ the wall at full height.
+EILGANG_SPIEL = 0.5  # mm on the radius
+DREHUNG_JE_STUECK = 2.0  # degrees: rapids that swivel come in steps of 1° (reichweite.DREH_SCHRITT)
 
 
 def tiefste(xs, ys, spitze, achse, radius, laenge, kugel=False):
@@ -85,10 +89,91 @@ class SchraegAbtrag(rm.QuaderAbtrag):
         self.achsen = np.asarray(achsen, dtype=float).reshape(-1, 3)
         self.koerper = koerper
 
+        self.ausgelassen = 0  # rapids eilgaenge_ins_material() cannot judge
+
     def bis_station(self, index):
         """Trägt ab bis einschließlich Station `index`; zurück rechnet es von vorn."""
         for _ in self.bis_station_schritte(index):
             pass
+
+    def eilgaenge_ins_material(self, eilgang, schwelle=rm.EILGANG_SCHWELLE):
+        """[(station, depth in mm)] – the rapids that would take away stock still standing there,
+        each along its own slanted axis (the inherited one takes every tool as upright: a rapid
+        under 45° through 5 mm of stock was free for it). In order over all planes, from the full
+        box. Feeds only ever take stock away, so a rapid that is clear of an older state is clear:
+        the feeds in between are driven only when one is not."""
+        q = rm.Quader(*self.quader.gitter())
+        eilgang = np.asarray(eilgang, dtype=bool)
+        faehrt = self.gueltig[1:] & self.gueltig[:-1]
+        faehrt &= self.operation[1:] == self.operation[:-1]
+        self.ausgelassen = 0
+        # Feeds take away along the whole tool, as upright ones do: what the shank stands in is not
+        # what this asks, and backing off along its own axis the flutes would „hit“ just that.
+        box = q.x[-1] - q.x[0], q.y[-1] - q.y[0], q.z_bis - q.z_von
+        lang = float(np.linalg.norm(box))
+        koerper = {n: (r, laenge + lang, kugel) for n, (r, laenge, kugel) in self.koerper.items()}
+        offen, ergebnis = 1, []  # the feeds from station `offen` on are not driven yet
+
+        def abtragen(bis):
+            k = np.arange(offen, bis)
+            k = k[~eilgang[k]]
+            if len(k):
+                _abtragen(q, self.punkte, self.achsen, self.operation, self.gueltig, self.fraeser,
+                          koerper, k)  # fmt: skip
+
+        for k in np.flatnonzero(faehrt & eilgang[1:]) + 1:
+            tiefe = self._eilgang_tiefe(q, k)
+            if tiefe is None:
+                self.ausgelassen += 1
+                continue
+            if tiefe <= schwelle:
+                continue
+            abtragen(k)
+            offen = k
+            tiefe = self._eilgang_tiefe(q, k)
+            if tiefe > schwelle:
+                ergebnis.append((int(k), tiefe))
+                _abtragen(q, self.punkte, self.achsen, self.operation, self.gueltig, self.fraeser,
+                          koerper, np.array([k]))  # fmt: skip
+        return ergebnis
+
+    def _eilgang_tiefe(self, q, k):
+        """How deep the rapid to station `k` goes into the stock `q` (mm) – None if it cannot
+        tell: the tool too flat for a height field, or a swivel in one large step."""
+        nummer = int(self.operation[k])
+        radius, laenge, kugel = self.koerper[nummer]
+        da, db = self.achsen[k - 1], self.achsen[k]
+        a, b = self.punkte[k - 1], self.punkte[k]
+        enden = np.array([a, b, a + laenge * da, b + laenge * db])
+        unten, oben = enden.min(axis=0) - radius, enden.max(axis=0) + radius
+        ix = slice(np.searchsorted(q.x, unten[0]), np.searchsorted(q.x, oben[0], "right"))
+        iy = slice(np.searchsorted(q.y, unten[1]), np.searchsorted(q.y, oben[1], "right"))
+        if ix.start >= ix.stop or iy.start >= iy.stop or q.h[ix, iy].max() <= unten[2]:
+            return 0.0  # beside or above the stock
+        if min(da[2], db[2]) >= 1.0 - SENKRECHT:  # upright: with the shape of its tip
+            probe = rm.Quader(*q.gitter())
+            probe.h[...] = q.h
+            probe.fahre_stuecke(a[None], b[None], self.fraeser[nummer])
+            return float((q.h[ix, iy] - probe.h[ix, iy]).max())
+        winkel = math.degrees(math.acos(float(np.clip(np.dot(da, db), -1.0, 1.0))))
+        if min(da[2], db[2]) < FLACHSTE_ACHSE or winkel > DREHUNG_JE_STUECK:
+            return None
+        weg = max(np.linalg.norm(b - a), laenge * math.radians(winkel))
+        schritte = max(1, math.ceil(weg / rm.TEILSCHRITT))
+        schlank = max(radius - EILGANG_SPIEL, radius / 2)
+        xs, ys = np.meshgrid(q.x[ix], q.y[iy], indexing="ij")
+        h = q.h[ix, iy]
+        tiefste_ = np.full(h.shape, np.inf)
+        # Slimmer around the same axis: a ball end keeps its centre, its tip moves up.
+        fuss = radius - schlank if kugel else 0.0
+        for t in np.arange(1, schritte + 1) / schritte:
+            achse = da + t * (db - da)
+            achse = achse / np.linalg.norm(achse)
+            spitze = a + t * (b - a) + fuss * achse
+            np.minimum(
+                tiefste_, tiefste(xs, ys, spitze, achse, schlank, laenge, kugel), out=tiefste_
+            )
+        return float(np.maximum(h - np.maximum(tiefste_, q.z_von), 0.0).max())
 
     def bis_station_schritte(self, index, je=STATIONEN_JE_SCHRITT):
         """bis_station() als Generator (der Abspieler rechnet im Takt): nach je `je` Stationen

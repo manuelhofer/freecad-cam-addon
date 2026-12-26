@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-94 Auf der Maschine prüfen: Eilgänge schräger Werkzeuge durch stehendes Rohteil (3+2) (0.472.0)
+
+- Was fehlte: Bei angestelltem Werkzeug wurden Eilgänge nicht gegen das stehende Rohteil geprüft. Die Rechnung für
+  senkrechte Werkzeuge hülfe nicht: Mit der Spitze 2 mm über dem Kasten meldet sie frei, ein Fräser Ø 10 unter 45° reicht
+  dort aber hinein.
+- Jetzt: eigene Rechnung entlang der schrägen Werkzeugachse, 0,5 mm Spiel; was vorher weggefräst wurde, zählt als weg.
+  Kommt das Werkzeug von der Seite, sagt das Urteil, dass es dort nicht geprüft ist.
+- Eine einzeln geprüfte Ebene bekommt keine Rechnung, weil fehlt, was davor weg ist; das steht als Grund da. Die
+  Simultan-Planung rechnet wie bisher.
+- Rechenzeit der ganzen Kollisionsprüfung, je zwei Läufe: Schwenkteil 5,27 und 4,95 s gegen vorher 4,90 und 5,12 s
+  (Anteil der neuen Rechnung 0,11 s), Ring mit Y 9,20 und 8,84 s gegen 9,09 und 8,87 s.
+- Geprüft im Wochen-Build: test_schraeg_abtrag (ohne die Änderung rot), test_simultan_planung, test_simultan_folge,
+  test_restmaterial, szenario_schwenkteil mit 0 Befunden.
+- Nicht geprüft: Material unter Überhängen kennt das Höhenfeld nicht. Übergänge zwischen zwei Operationen sind nicht
+  enthalten.
+
 ## P-2026-12-26-93 Messzyklus mit Korrektur: gemessen wird der Schnitt, den er nachstellt (0.471.6)
 
 - Was war falsch: „In zwei gleichen Schnitten“ mit Taster und „Messzyklus korrigiert den

@@ -567,7 +567,8 @@ def vergleichen(
                 nullpunkt,
                 bibliothek,
                 fortschritt=fortschritt,
-                rohteil=True,
+                # Slanted tools: `material` above has measured the stock, finer than a height field.
+                rohteil=not any(any(s.rund.values()) for s in variante.fahrt.stationen),
             )
             if ergebnis.unvollstaendig or ergebnis.hinweise:
                 variante.grund = tr("s5p.fehler.unvollstaendig")

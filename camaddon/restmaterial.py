@@ -872,7 +872,7 @@ def grund_ohne(abfahrt, job, abtrag):
             and abfahrt.operationen[k].name not in stopps
         ]
         if not ohne:
-            return ""
+            return tr("lk.rohteil.seite") if getattr(abtrag, "ausgelassen", 0) else ""
         return tr("lk.rohteil.operationen", operationen=", ".join(f"„{n}“" for n in ohne))
     rohteil = getattr(job, "Stock", None)
     form = getattr(rohteil, "Shape", None)
@@ -885,6 +885,10 @@ def grund_ohne(abfahrt, job, abtrag):
         not o.Shape.isNull() for o in getattr(job.Model, "Group", []) if hasattr(o, "Shape")
     ):
         return tr("lk.rohteil.kein_modell")
+    from . import schwenken as sw
+
+    if sw.ist_ebene(job):
+        return tr("lk.rohteil.ebene")
     if any(any(s.rund.values()) for s in abfahrt.stationen):
         return tr("lk.rohteil.rundachse")
     return tr("lk.rohteil.schraeg")

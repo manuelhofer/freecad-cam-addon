@@ -1547,24 +1547,37 @@ def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
     """[Befund] – je Operation der Eilgang, der am tiefsten durch Rohteil fährt, das dort noch
     steht. Die Abstände oben kennen nur das fertige Teil; was vom Rohteil noch steht, weiß der
     Abtrag (restmaterial.fuer: die Stange eines 4-Achs-Jobs, oder der Quader – ein Kasten als
-    Rohteil, Werkzeuge von oben, keine Rundachse) – sonst nichts, und `ergebnis` nennt den Grund."""
+    Rohteil, Werkzeuge von oben, keine Rundachse; schraeg_abtrag.fuer: schräge Werkzeuge am
+    Kasten) – sonst nichts, und `ergebnis` nennt den Grund."""
     from . import restmaterial as rm
+    from . import schraeg_abtrag
+    from . import schwenken as sw
 
     try:
-        abtrag = rm.fuer(abfahrt, job, abfahrt.am_werkstueck())
+        punkte = abfahrt.am_werkstueck()
+        abtrag = rm.fuer(abfahrt, job, punkte)
+        if abtrag is None and not sw.ist_ebene(job):
+            # Slanted tools (3+2, 5 axes) on a box. Not for a plane checked alone: What the planes
+            # before it took away is unknown then, and a rapid through their pockets would be red.
+            abtrag = schraeg_abtrag.fuer(abfahrt, job, punkte)
+        tiefen = (
+            abtrag.eilgaenge_ins_material([s.eilgang for s in abfahrt.stationen])
+            if abtrag is not None
+            else []
+        )
     except Exception as fehler:  # ohne Abtrag bleibt die Prüfung, wie sie war
         FreeCAD.Console.PrintWarning(f"CAM-Addon: Eilgänge ins Rohteil: {fehler}\n")
         ergebnis.luecke(rw.Luecke(tr("lk.rohteil", grund=tr("lk.rohteil.fehler"))))
         return []
     grund = rm.grund_ohne(abfahrt, job, abtrag)
     if grund:
-        # Not yellow: 3+2 and a stock from a body would always be (the removal cannot do them yet).
+        # Not yellow: a stock from a body would always be (the removal cannot do it yet).
         ergebnis.luecke(rw.Luecke(tr("lk.rohteil", grund=grund), gelb=False))
-    if abtrag is None:
-        return []
     schlimmste = {}
-    for k, tiefe in abtrag.eilgaenge_ins_material([s.eilgang for s in abfahrt.stationen]):
+    for k, tiefe in tiefen:
         nummer = abfahrt.stationen[k].operation
+        if rm._ist_ringnut(job, abfahrt.operationen[nummer].name):
+            continue  # under the rim no height field knows; its own path checks it
         if nummer not in schlimmste or tiefe > schlimmste[nummer][1]:
             schlimmste[nummer] = (k, tiefe)
     befunde = []

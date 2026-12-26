@@ -629,19 +629,26 @@ def rohteil_grund(der_job=job):
 
 pruefe(rohteil_grund() == set(), f"Kasten: {rohteil_grund()}")
 koerper_als_rohteil = SimpleNamespace(
-    Stock=SimpleNamespace(Shape=job.Stock.Shape), Model=job.Model, Operations=job.Operations
+    Stock=SimpleNamespace(Shape=job.Stock.Shape.cut(Part.makeBox(30, 30, 30))),
+    Model=job.Model,
+    Operations=job.Operations,
 )
 pruefe(
     rohteil_grund(koerper_als_rohteil)
     == {("Eilgänge durch stehendes Rohteil (das Rohteil ist kein Kasten)", False)},
     f"Körper als Rohteil: {rohteil_grund(koerper_als_rohteil)}",
 )
+# Ohne Abtrag für schräge Werkzeuge (schraeg_abtrag: von der Seite) heißt es, dass sich etwas dreht.
+from camaddon import schraeg_abtrag  # noqa: E402
+
 for station in fahrt.stationen:
     station.rund = {"A": 90.0}
+schraeg_fuer, schraeg_abtrag.fuer = schraeg_abtrag.fuer, lambda *_a: None
 pruefe(
     rohteil_grund() == {("Eilgänge durch stehendes Rohteil (eine Rundachse dreht)", False)},
     f"Rundachse: {rohteil_grund()}",
 )
+schraeg_abtrag.fuer = schraeg_fuer
 rm_fuer = rm.fuer
 rm.fuer = lambda *_a: 1 / 0
 pruefe([g for _k, g in rohteil_grund()] == [True], f"Rechenfehler: {rohteil_grund()}")

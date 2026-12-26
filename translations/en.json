@@ -1846,6 +1846,8 @@
     "lk.rohteil.kein_kasten": "the stock is not a box",
     "lk.rohteil.kein_modell": "no model in the job",
     "lk.rohteil.rundachse": "a rotary axis turns",
+    "lk.rohteil.ebene": "only this plane checked, what is gone before it is unknown",
+    "lk.rohteil.seite": "where the tool comes from the side",
     "lk.rohteil.schraeg": "the tool does not come from above",
     "lk.rohteil.operationen": "in {operationen}",
     "lk.frei": "Clear as far as checked.",
