@@ -4,7 +4,10 @@
 # einer Sackbohrung Ø 10 × 5 bei (85, 30). Die Senkung wird erkannt (Ø, Winkel, Bohrung darunter),
 # die Tiefen ((D − d) / 2 / tan(α/2)), beim Zentrieren zählt die Oberkante der Senkung; ein
 # Senker mit anderem Winkel oder zu klein mit einem Satz; dann FreeCADs Operationen im Job: je
-# Tiefe eine, G81 an den richtigen Stellen und Tiefen, „Zentrieren T5“, „Senken T6“.
+# Tiefe eine, G81 an den richtigen Stellen und Tiefen, „Zentrieren T5“, „Senken T6“. Dazu
+# Ansenkungen für Zylinderschrauben M4 bis M8 (noch voll, schon offen), eine geräumte Kreistasche
+# und eine höhere Wand neben Bohrung und Senkung: nirgends ins Fertigteil, nie in der Luft.
+import math
 import os
 import pathlib
 import sys
@@ -17,9 +20,11 @@ import FreeCAD
 import Part
 from Path.Tool.camassets import user_asset_store
 
+from camaddon import bahn as bn
 from camaddon import bohren as bh
 from camaddon import bohrung_bahn as bb
 from camaddon import job_schnittwerte as js
+from camaddon import materialstand as mst
 from camaddon import senken as sk
 from camaddon import sprache
 from camaddon import uebergabe_werkzeuge as ue
@@ -166,6 +171,134 @@ zyklen = [
 pruefe(op.Label == "Senken T6" and zyklen == [(25.0, 30.0, 5.8)], f"Senken: {op.Label} {zyklen}")
 pruefe(js.operationsart(op) == "Drilling", f"Art: {js.operationsart(op)}")
 print(ascii(f"Senken: {zyklen}"))
+
+
+# --- Unter einer Ansenkung für eine Zylinderschraube ---------------------------------------------
+# M4 bis M8 (Ansenkung Ø × Tiefe über der Durchgangsbohrung) und eine Kreistasche Ø 40 × 6 über
+# Ø 8,5. Bis 0.464.2 zählte immer der Grund der Ansenkung, auch wenn sie noch voll war: Der
+# Anbohrer Ø 16 stand 1 mm je Seite in der Wand der Ansenkung Ø 14, 14 mm tief im Vollen.
+def eingriff(form, mitte, z_spitze, d, winkel=90.0, spitze=0.0):
+    """mm³, die das Werkzeug mit Kegel und vollem Ø vom Teil wegnimmt."""
+    hoch = (d - spitze) / 2 / math.tan(math.radians(winkel / 2))
+    koerper = Part.makeCone(spitze / 2, d / 2, hoch, V(*mitte, z_spitze))
+    koerper = koerper.fuse(Part.makeCylinder(d / 2, 60, V(*mitte, z_spitze + hoch)))
+    return form.common(koerper).Volume
+
+
+def grund(aufruf, *teile):
+    """Der Satz der ValueError von `aufruf()` – mit allen `teile` darin."""
+    try:
+        ergebnis = aufruf()
+    except ValueError as satz:
+        pruefe(all(t in str(satz).replace(",", ".") for t in teile), f"Satz: {satz}")
+    else:
+        pruefe(False, f"kein Satz mit {teile}: {ergebnis}")
+
+
+SCHRAUBEN = {"M4": (20, 4.5, 8, 4.4), "M5": (45, 5.5, 10, 5.4), "M6": (70, 6.6, 11, 6.4),
+             "M8": (95, 9, 14, 8.5)}  # fmt: skip
+platte = Part.makeBox(170, 50, 20)
+for x, d, d_ansenkung, tiefe in SCHRAUBEN.values():
+    platte = platte.cut(Part.makeCylinder(d / 2, 20, V(x, 25, 0)))
+    platte = platte.cut(Part.makeCylinder(d_ansenkung / 2, tiefe, V(x, 25, 20 - tiefe)))
+platte = platte.cut(Part.makeCylinder(4.25, 20, V(140, 25, 0)))
+platte = platte.cut(Part.makeCylinder(20, 6, V(140, 25, 14))).removeSplitter()
+objekt2 = doc.addObject("Part::Feature", "Platte")
+objekt2.Shape = platte
+doc.recompute()
+job2 = PathJob.Create("Job2", [objekt2])
+job2.Stock.ExtZpos = 1.0
+doc.recompute()
+form2 = job2.Model.Group[0].Shape
+je_ort = {
+    (round(b.mitte[0]), round(2 * b.radius, 2)): b
+    for b in bb.bohrungen(form2)
+}  # fmt: skip
+durch = {m: je_ort[(x, d)] for m, (x, d, _da, _t) in SCHRAUBEN.items()}
+ansenkung = {m: je_ort[(x, da)] for m, (x, _d, da, _t) in SCHRAUBEN.items()}
+tasche, in_tasche = je_ort[(140, 40.0)], je_ort[(140, 8.5)]
+voll = mst.fuer(job2)
+# Alles noch zu: an der Oberkante (20), nur die kleine Fase, nirgends in der Wand.
+for m, b in durch.items():
+    for d in (10.0, 12.0, 16.0):
+        _b, kante, spitze_z = sk.zentrierstellen(form2, [b.name], d, 90.0, voll)[0]
+        oben = min(2 * b.radius + 0.4, 0.9 * d)
+        pruefe(kante == 20.0 and abs(spitze_z - (20 - oben / 2)) < 1e-9, f"{m} Ø {d}: {kante}")
+        weg = eingriff(form2, b.mitte, spitze_z, d)
+        pruefe(weg < 0.01, f"{m} mit Ø {d}: {weg:.2f} mm³ vom Fertigteil weg")
+# Bohrung und Ansenkung zusammen gewählt: einmal zentriert, nach der engen Bohrung.
+beide = sk.zentrierstellen(form2, [durch["M8"].name, ansenkung["M8"].name], 10.0, 90.0, voll)
+pruefe([b.name for b, _k, _z in beide] == [durch["M8"].name], f"je Achse einmal: {beide}")
+# Ohne Materialstand: Nur was „Bohrung fräsen“ danach öffnet, ist noch zu.
+k = sk.zentrierstellen(form2, [durch["M8"].name], 10.0, 90.0, None, [ansenkung["M8"].name])[0][1]
+pruefe(k == 20.0, f"ohne Stand, danach gefräst: {k}")
+k = sk.zentrierstellen(form2, [durch["M8"].name], 10.0, 90.0)[0][1]
+pruefe(abs(k - 11.5) < 1e-6, f"ohne Stand, schon offen: {k}")
+
+
+# Schon offen: am Grund – und nur, was hineinpasst.
+def offen(stand, b):
+    """Der Stand, nachdem ein Fräser die Bohrung `b` bis auf ihren Grund geräumt hat."""
+    x, y = b.mitte
+    hin = [bn.Punkt(True, x, y, 30.0), bn.Punkt(False, x, y, b.z_unten, True)]
+    return mst.mit_bahn(stand, "Räumen", [*hin, bn.Punkt(True, x, y, 30.0)], b.radius)
+
+
+stand8 = offen(voll, ansenkung["M8"])
+_b, kante, spitze_z = sk.zentrierstellen(form2, [durch["M8"].name], 10.0, 90.0, stand8)[0]
+pruefe(abs(kante - 11.5) < 1e-6 and abs(spitze_z - 7.0) < 1e-6, f"offen: {kante}, {spitze_z}")
+grund(
+    lambda: sk.zentrierstellen(form2, [durch["M8"].name], 16.0, 90.0, stand8), "Ø 16", "Ø 13.8"
+)  # fmt: skip
+sk.zentrierstellen(form2, [durch["M8"].name], 13.8, 90.0, stand8)
+grund(
+    lambda: sk.zentrierstellen(form2, [durch["M4"].name], 10.0, 90.0, offen(voll, ansenkung["M4"])),
+    "Ø 10", "Ø 7.8",
+)  # fmt: skip
+# Die große Kreistasche: voll an ihrer Oberkante, geräumt an ihrem Grund, nicht in der Luft.
+for stand, soll in ((voll, 20.0), (offen(voll, tasche), 14.0)):
+    k = sk.zentrierstellen(form2, [in_tasche.name], 16.0, 90.0, stand)[0][1]
+    pruefe(abs(k - soll) < 1e-6, f"Kreistasche: Kante {k} statt {soll}")
+# Die Operation im Job rechnet mit dem, was dort noch steht – hier dem vollen Rohteil.
+anbohrer16 = wz.Werkzeug.aus_dict(dict(anbohrer.als_dict(), nummer=7, name="NC 16", durchmesser=16))
+ue.uebergeben(wz.Bibliothek([fraeser, anbohrer, senker, anbohrer16]))
+tc16 = js.controller_ohne_transaktion(doc, job2, anbohrer16, anbohrer16.schnittwerte[wz.ALLE][0])
+sk.zentrieren_anlegen(job2, tc16, [b.name for b in durch.values()])
+doc.recompute()
+weg = {
+    round(c.Parameters["X"]): eingriff(
+        form2, (c.Parameters["X"], c.Parameters["Y"]), c.Parameters["Z"], 16.0
+    )
+    for o in job2.Operations.Group
+    for c in o.Path.Commands
+    if c.Name == "G81"
+}
+pruefe(len(weg) == 4 and max(weg.values()) < 0.01, f"Operation Ø 16, mm³ vom Teil weg: {weg}")
+
+# --- Neben einer höheren Wand --------------------------------------------------------------------
+# Senkung Ø 12,4 über Ø 6,6, 8 mm daneben eine 10 mm höhere Wand: Senker Ø 20 schnitte 2 mm hinein.
+stufe = Part.makeBox(60, 40, 10).fuse(Part.makeBox(22, 40, 20, V(38, 0, 0)))
+stufe = stufe.cut(Part.makeCylinder(3.3, 10, V(30, 20, 0)))
+stufe = stufe.cut(Part.makeCone(3.3, 6.2, 2.9, V(30, 20, 7.1))).removeSplitter()
+an_wand = sk.senkungen(stufe)
+pruefe(len(an_wand) == 1, f"Senkung an der Stufe: {an_wand}")
+namen_s = [s.name for s in an_wand]
+grund(lambda: sk.passende_senkungen(stufe, namen_s, 20.0, 90.0, 4.0), "Ø 20", "Ø 16 ")
+pruefe(len(sk.passende_senkungen(stufe, namen_s, 16.0, 90.0, 4.0)) == 1, "Senker Ø 16 daneben")
+pruefe(len(sk.passende_senkungen(stufe, namen_s, 12.4, 90.0, 4.0)) == 1, "Senker Ø 12,4 daneben")
+# Auf einer Schräge (30°) zentriert er wie bisher; ein Sackloch von unten erreicht er nicht.
+keil = Part.makeBox(60, 40, 40).cut(
+    Part.makeBox(100, 60, 60, V(0, -10, 0), V(0, 0, 1)).rotated(V(0, 0, 0), V(0, 1, 0), -30)
+    .translated(V(0, 0, 5))
+)  # fmt: skip
+keil = keil.cut(Part.makeCylinder(3, 60, V(25, 20, 0))).removeSplitter()
+schraeg = [b.name for b in bb.bohrungen(keil)]
+pruefe(len(schraeg) == 1, f"Bohrung in der Schräge: {schraeg}")
+pruefe(len(sk.zentrierstellen(keil, schraeg, 10.0, 90.0)) == 1, "auf der Schräge")
+von_unten = Part.makeBox(40, 40, 20).cut(Part.makeCylinder(3, 12, V(20, 20, 0)))
+unten = [b.name for b in bb.bohrungen(von_unten)]
+if unten:
+    grund(lambda: sk.zentrierstellen(von_unten, unten, 10.0, 90.0), "von oben")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

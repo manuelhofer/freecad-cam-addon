@@ -830,8 +830,10 @@ die Kollision und „Programm schreiben“ die Rundachsen je Punkt.</li>
 <li><b>Zentrieren</b>: für Bohrungen, mit einem <b>NC-Anbohrer</b> aus der
 Werkzeugverwaltung – bevor der Bohrer kommt. Er geht so tief, dass oben ein Kreis von
 Ø Bohrung + 0,4 mm entsteht: Der Bohrer läuft geführt an, und die Kante hat gleich eine
-kleine Fase (höchstens 0,9 × Ø des Anbohrers). Hat die Bohrung oben eine Senkung, zählt
-deren Oberkante – beim Zentrieren ist sie noch zu. Den Haken setzt du selbst.</li>
+kleine Fase (höchstens 0,9 × Ø des Anbohrers). Hat die Bohrung oben eine Senkung
+oder eine Ansenkung für eine Zylinderschraube, zählt das Material, das dort beim Zentrieren
+noch steht: Ist sie noch zu, zentriert er an ihrer Oberkante, ist sie schon geräumt, an ihrem
+Grund. Den Haken setzt du selbst.</li>
 <li><b>Senken</b>: für die <b>Senkungen</b>, die das Modell hat – die kegelige Fläche über
 einer Bohrung anklicken, in der Liste steht „Senkung Ø 12,4, 90°“. Ein <b>Kegelsenker</b>
 mit ihrem Winkel und mindestens ihrem Ø geht so tief, dass sein Kegel oben ihren Ø hat
@@ -839,6 +841,9 @@ mit ihrem Winkel und mindestens ihrem Ø geht so tief, dass sein Kegel oben ihre
 vorgeschlagen. Steht kein Kegelsenker mit ihrem Winkel in der Werkzeugverwaltung, aber ein
 <b>Fasenfräser</b>, dessen Spitze in die Bohrung passt und dessen Kegel groß genug ist, steht
 unter „Nicht fertig“ das Angebot mit dem Knopf „T7 nehmen“ – er senkt dann genauso.</li>
+<li>Steht neben der Bohrung oder Senkung eine <b>höhere Wand</b>, muss das Werkzeug mit seinem
+ganzen Ø daneben Platz haben. Reicht es nicht, steht rot da, bis zu welchem Ø es geht –
+Beispiel: Ansenkung Ø 14, schon offen, Anbohrer Ø 16 → „höchstens Ø 13,8“.</li>
 <li>Beide legen <b>FreeCADs Bohren</b> an (G81), je Tiefe eine Operation; Zentrieren vor
 dem Bohren, Senken danach. Grau darunter: „→ 1 Stelle, 4,2 mm tief, etwa 1 min“.</li>
 <li>„Auf der Maschine prüfen“ rechnet Bohrer, Anbohrer und Senker mit ihrer Spitze, nicht

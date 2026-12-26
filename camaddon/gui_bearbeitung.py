@@ -4380,13 +4380,20 @@ class _Zentrieren(_Strategie):
         return tr("ba.zentrieren.nicht")
 
     def vorschau(self, job, werkzeug, werte, flaechen):
-        return sk.vorschau_zentrieren(job, werkzeug, flaechen, werte.get("vorschub", 0.0))
+        return sk.vorschau_zentrieren(
+            job,
+            werkzeug,
+            flaechen,
+            werte.get("vorschub", 0.0),
+            stand=werte.get("materialstand"),
+            danach=werte.get("danach", ()),
+        )
 
     def ergebnis_text(self, bahn, zeit):
         return _kegel_ergebnis(bahn, zeit)
 
     def lege_an(self, job, tc, werte, flaechen):
-        return sk.zentrieren_anlegen(job, tc, flaechen)
+        return sk.zentrieren_anlegen(job, tc, flaechen, danach=werte.get("danach", ()))
 
     def ist(self, op):
         return False  # FreeCADs eigene Operation – sie ändert FreeCADs Fenster
@@ -13594,7 +13601,7 @@ class BearbeitungPanel:
         ):  # fmt: skip
             stand = yield from self._materialstand_schritte(block, form)
             zusatz = dict(zusatz or {}, materialstand=stand)
-        elif block in (self.restraeumen, self.schlichten_danach):
+        elif block in (self.restraeumen, self.schlichten_danach, self.zentrieren):
             # Nach dem Räumen derselben Flächen – sie treten nicht gegen es an.
             stand = yield from self._materialstand_schritte(block, form, flaechen=())
             zusatz = dict(zusatz or {}, materialstand=stand)
@@ -14417,6 +14424,10 @@ class BearbeitungPanel:
         3D-Schlichtens (_vorschlichten_zusatz) – ohne: ihre Vorschau."""
         if block is self.gewindefraesen:
             return {"werkzeug": block.fraeser()}  # Steigung und Zähne kennt CAM nicht
+        if block is self.zentrieren:
+            # Was „Bohrung fräsen“ erst danach öffnet: Ohne Materialstand gilt nur das als zu.
+            danach = self._flaechen(self.bohrung, form) if self.bohrung.aktiv() else ()
+            return {"danach": tuple(danach)}
         if block is self.plan and self.hobeln.s.skizze:
             # Fläche hobeln: Fräst das Planfräsen die Fläche unter der Skizze, lässt es den Rest
             # darauf stehen (Manuel, 2026-12-01: „auf der Fläche sind jetzt natürlich da erstmal
@@ -16170,13 +16181,14 @@ class BearbeitungPanel:
                 self.entgraten.wahl_fraeser.setCurrentIndex(i)
                 return
 
-    def _senker_passt(self, werkzeug, liste):
+    def _senker_passt(self, werkzeug, liste, form):
         winkel = float(werkzeug.spitzenwinkel or sk.SPITZENWINKEL)
         spitze = float(werkzeug.spitzen_d or 0.0)
         return all(
             abs(s.winkel - winkel) <= sk.GLEICH_WINKEL
             and s.durchmesser <= werkzeug.durchmesser + sk.GLEICH_D
             and (s.unten <= 0 or spitze <= s.unten + sk.GLEICH_D)
+            and sk.platz_ueber(form, s, float(werkzeug.durchmesser), winkel) is None
             for s in liste
         )
 
@@ -16196,7 +16208,7 @@ class BearbeitungPanel:
             w
             for w in mg.sortiert(self.bibliothek.werkzeuge, self.magazin(), self.bibliothek)
             if w.art in wz.FASEND
-            and self._senker_passt(w, liste)
+            and self._senker_passt(w, liste, form)
             and block._passende_einsaetze(w, werkstoff)
         ]
         if not passende:
@@ -16210,7 +16222,14 @@ class BearbeitungPanel:
                 winkel=f"{winkel:g}",
                 spitze=groesse_zeigen(unten, einheiten.LAENGE),
             )
-            senker = self._senker_fuer(liste, unten)
+            groesster = [
+                sk.platz_ueber(form, x, 2 * sk.SENKUNG_HOECHSTENS, x.winkel) for x in liste
+            ]
+            groesster = min((2 * r for r in groesster if r is not None), default=None)
+            if groesster is not None:
+                platz = groesse_zeigen(math.floor(groesster * 10 + 1e-6) / 10, einheiten.LAENGE)
+                satz = f"{satz} {tr('ba.senken.platz', hoechstens=platz)}"
+            senker = self._senker_fuer(liste, unten, groesster)
             if senker is None:
                 return dezimal(satz), tr("va.werkzeugverwaltung"), self.werkzeugverwaltung
             knopf_text = tr(
@@ -16228,15 +16247,18 @@ class BearbeitungPanel:
         knopf_text = tr("ba.fase.angebot.knopf", nummer=wz.nummer_text(werkzeug))
         return dezimal(satz), knopf_text, lambda: self._senken_mit_fasenfraeser(werkzeug)
 
-    def _senker_fuer(self, liste, unten):
+    def _senker_fuer(self, liste, unten, groesster=None):
         """(Ø, Ø der Spitze, Schaft-Ø) des kleinsten Kegelsenkers aus KEGELSENKER_REIHE, der alle
-        Senkungen der `liste` abdeckt und dessen Spitze in die engste Bohrung (`unten`, 0: keine)
-        passt – None, wenn keiner der Reihe das kann."""
+        Senkungen der `liste` abdeckt, dessen Spitze in die engste Bohrung (`unten`, 0: keine)
+        passt und der neben die Wand darüber passt (`groesster` Ø; None: keine Wand) – None, wenn
+        keiner der Reihe das kann."""
         groesste = max(x.durchmesser for x in liste)
         for d, spitze, schaft in KEGELSENKER_REIHE:
             if d + sk.GLEICH_D < groesste:
                 continue
             if unten > 0 and spitze > unten + sk.GLEICH_D:
+                continue
+            if groesster is not None and d > groesster + sk.GLEICH_D:
                 continue
             return d, spitze, schaft
         return None
@@ -16285,7 +16307,7 @@ class BearbeitungPanel:
         """Hat die Werkzeugverwaltung einen Kegelsenker für alle gewählten Senkungen – ihr
         Winkel, mindestens ihr Ø?"""
         liste = sk.senkungen(form, [n for n in self.gewaehlte if sk.ist_senkung(form, n)] or [""])
-        return bool(liste) and any(self._senker_passt(w, liste) for w in self.senken._fraeser)
+        return bool(liste) and any(self._senker_passt(w, liste, form) for w in self.senken._fraeser)
 
     def _senker_waehlen(self, form):
         """Wählt im Block Senken den Kegelsenker, der zu den gewählten Senkungen passt – den
@@ -16294,12 +16316,12 @@ class BearbeitungPanel:
         if not liste:
             return
         jetzt = self.senken.fraeser()
-        if jetzt is not None and self._senker_passt(jetzt, liste):
+        if jetzt is not None and self._senker_passt(jetzt, liste, form):
             return
         passend = [
             (w.durchmesser, i)
             for i, w in enumerate(self.senken._fraeser)
-            if self._senker_passt(w, liste)
+            if self._senker_passt(w, liste, form)
         ]
         if passend:
             self.senken.wahl_fraeser.setCurrentIndex(min(passend)[1])

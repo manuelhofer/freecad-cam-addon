@@ -1300,7 +1300,12 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   Bohr-Operation mit einem Kegel (`senken.py`, über `bohren.bohrzyklus`).
   Zentrieren mit dem NC-Anbohrer vor dem Bohren: oben ein Kreis von Ø Bohrung
   + 0,4 mm (eine kleine Fase, höchstens 0,9 × Ø des Anbohrers), unter einer
-  Senkung ab deren Oberkante; den Haken setzt man selbst. Senken mit dem
+  Senkung oder einer Ansenkung ab dem Material, das dort laut Materialstand noch
+  steht, höchstens ab deren Oberkante (ohne Stand: ab der Oberkante der
+  Ansenkungen, die „Bohrung fräsen“ im selben Gang danach fräst); je Achse einmal;
+  den Haken setzt man selbst. Zentrieren und Senken gehen nur, wo das Werkzeug auf
+  jeder Höhe über der Kante neben das Teil passt (`groesster_radius`), sonst nennt
+  der Satz den größten Ø. Senken mit dem
   Kegelsenker in die Senkungen des Modells (`senkungen`: Kegelflächen ganz
   herum, nach oben offen, Material außen, darunter eine Bohrung – in der
   Liste „Senkung Ø 12,4, 90°“): sein Winkel wie ihrer, sein Ø mindestens

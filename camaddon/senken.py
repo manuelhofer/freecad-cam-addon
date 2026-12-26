@@ -6,7 +6,9 @@ Senkungen, die das Modell hat.
 - Zentrieren: über jeder gewählten Bohrung so tief, dass der Kegel oben einen Kreis von
   Ø Bohrung + 2 · FASE schneidet – der Bohrer läuft geführt an, und die Kante bekommt gleich
   eine kleine Fase; oben höchstens HOECHSTENS × Ø des Anbohrers (sonst taucht er ganz ein).
-  Hat die Bohrung oben eine Senkung, zählt deren Oberkante: Beim Zentrieren ist sie noch zu.
+  Hat die Bohrung oben eine Senkung oder eine Ansenkung für eine Zylinderschraube, zählt das
+  Material, das dort beim Zentrieren wirklich noch steht (Materialstand), höchstens deren
+  Oberkante: Gefräst wird sie erst danach. Ist sie schon offen, zentriert er an ihrem Grund.
 - Senken: gewählt ist die Kegelfläche einer Senkung (senkungen(): ganz herum, nach oben
   offen, das Material außen, darunter die Bohrung); der Kegelsenker mit ihrem Winkel geht so
   tief, dass sein Kegel oben ihren Ø hat – oder, angeboten, wo keiner da ist, ein Fasenfräser
@@ -14,6 +16,8 @@ Senkungen, die das Modell hat.
 - Die Spitze steht (D − d) / 2 / tan(α/2) unter der Kante – D der Kreis oben, d die Spitze des
   Werkzeugs, α sein Spitzenwinkel. Je Tiefe eine Operation (FreeCAD fährt alle Löcher einer
   Operation bis zu ihrer einen Endtiefe); Basis sind die Bohrungen, R 3 mm über dem Rohteil.
+- Beide gehen nur, wo das Werkzeug mit seinem vollen Ø neben dem Fertigteil Platz hat, auf jeder
+  Höhe über der Kante (groesster_radius) – sonst ein Satz mit dem größten Ø, der geht.
 
 Hier die Senkungen im Teil, die Tiefen, die Bewegungen zum Schätzen der Zeit und das Anlegen.
 Läuft ohne Oberfläche.
@@ -39,6 +43,11 @@ SPITZENWINKEL = 90.0  # Grad, wenn das Werkzeug keinen hat
 # größte Kegelsenker nach DIN 335 hat Ø 31 (Manuels Auflage: 0,5 mm an Ø 33 und Ø 60 – kein
 # Senker sinkt das von der Mitte aus; als Fase bietet „Fasen dazu“ sie an).
 SENKUNG_HOECHSTENS = 31.0
+ACHSE_GLEICH = 0.01  # mm – so genau liegen zwei Bohrungen auf derselben Achse
+LUFT = 0.1  # mm je Seite – so viel Platz bleibt dem Anbohrer neben einer fertigen Wand
+SPIEL_SENKEN = 0.05  # mm – so weit darf der Senker über der Kante ins Teil (Rechengenauigkeit)
+KLEINSTER = 1.0  # mm – kleinere Anbohrer und Senker schlägt kein Satz vor
+HAAR = 0.005  # mm – um so viel kleiner gerechnet: was nur anliegt, ist kein Schnitt
 
 
 @dataclass(frozen=True)
@@ -134,25 +143,131 @@ def ist_senkung(form, name):
 # --- Zentrieren -------------------------------------------------------------------------------
 
 
-def zentrierstellen(form, namen, durchmesser, spitzenwinkel):
-    """[(Bohrung, z der Kante, z der Spitze)] – je gewählte Bohrung, wo der Anbohrer hinab geht.
-    ValueError mit einem Satz, wenn keine Bohrung gewählt ist."""
+def zentrierstellen(form, namen, durchmesser, spitzenwinkel, stand=None, danach=()):
+    """[(Bohrung, z der Kante, z der Spitze)] – je gewählte Bohrung, wo der Anbohrer hinab geht;
+    je Achse einmal, nach der engsten Bohrung (dort läuft der Bohrer an). `stand`: der
+    Materialstand vor dem Zentrieren; ohne ihn zählt eine Ansenkung darüber nur als noch zu, wenn
+    sie unter `danach` ist (die Bohrungen, die „Bohrung fräsen“ im selben Gang danach fräst).
+    ValueError mit einem Satz, wenn keine Bohrung gewählt ist oder der Anbohrer nicht neben die
+    Wand darüber passt."""
     liste = bb.bohrungen(form, list(namen) or None)
     if not liste:
         raise ValueError(tr("zt.fehler.keine"))
-    ueber = {s.bohrung: s.z_oben for s in senkungen(form)}
+    kegel = {s.bohrung: s.z_oben for s in senkungen(form)}
+    alle = bb.bohrungen(form)
     ergebnis = []
-    for b in liste:
-        kante = max(b.z_oben, ueber.get(b.name, b.z_oben))
+    for b in _je_achse(liste):
+        kante = _kante(b, alle, kegel, stand, danach)
         oben = min(2 * b.radius + 2 * FASE, HOECHSTENS * durchmesser)
+        r = groesster_radius(
+            form,
+            b.mitte,
+            kante + tiefe_fuer(2 * FASE, spitzenwinkel),  # die Fase darf er schneiden
+            oben / 2,
+            durchmesser / 2 + LUFT,
+            spitzenwinkel,
+        )
+        if r is not None:
+            werte = _wandwerte(durchmesser, 2 * b.radius, r - LUFT)
+            raise ValueError(tr("zt.fehler.wand", **werte))
         ergebnis.append((b, kante, kante - tiefe_fuer(oben, spitzenwinkel)))
     return ergebnis
+
+
+def _gleiche_achse(a, b):
+    return math.hypot(a.mitte[0] - b.mitte[0], a.mitte[1] - b.mitte[1]) <= ACHSE_GLEICH
+
+
+def _je_achse(liste):
+    """Von Bohrungen auf derselben Achse nur die engste (bei gleichem Ø die unterste)."""
+    ergebnis = []
+    for b in sorted(liste, key=lambda b: (round(b.radius, 4), b.z_oben)):
+        if not any(_gleiche_achse(b, e) for e in ergebnis):
+            ergebnis.append(b)
+    return [b for b in liste if b in ergebnis]
+
+
+def _kante(b, alle, kegel, stand, danach):
+    """z, wo der Anbohrer über der Bohrung `b` auf Material trifft: höchstens die Oberkante der
+    Senkung oder der größeren Bohrungen darüber auf derselben Achse, und nicht höher, als dort laut
+    `stand` noch Material steht (eine schon geräumte Kreistasche: ihr Grund). Bis 0.464.2 zählte
+    unter einer Ansenkung für eine Zylinderschraube immer ihr Grund, auch wenn sie noch voll war:
+    M8, Ansenkung Ø 14 × 8,5 – der Anbohrer Ø 10 fuhr 14 mm ins Volle, einer mit Ø 16 stand 1 mm je
+    Seite in ihrer Wand."""
+    hoechstens = max(b.z_oben, kegel.get(b.name, b.z_oben))
+    for o in alle:
+        darueber = o.name != b.name and _gleiche_achse(o, b) and o.radius >= b.radius - GLEICH_D
+        if not darueber or o.z_unten < b.z_oben - ACHSE_GLEICH:
+            continue
+        if stand is None and not {o.name, *o.teile} & set(danach):
+            continue
+        hoechstens = max(hoechstens, o.z_oben, kegel.get(o.name, o.z_oben))
+    if stand is None or hoechstens <= b.z_oben + bb.GLEICH:
+        return hoechstens
+    material = stand.hoechste_bei(*b.mitte, max(b.radius, stand.schritt))
+    return max(b.z_oben, min(hoechstens, material))
+
+
+def groesster_radius(form, mitte, z, r_kante, radius, spitzenwinkel):
+    """None, wenn ein Werkzeug mit `radius` neben dem Teil Platz hat, dessen Kegel in der Höhe `z`
+    den Radius `r_kante` hat – sonst der Abstand der Achse zum nächsten Fertigteil, in das es
+    schnitte: So groß darf sein Radius höchstens sein. Geprüft über `z`, auf jeder Höhe mit dem
+    Radius, den Kegel und Schaft dort haben (darunter ist es die Senkung oder die Fase selbst)."""
+    import FreeCAD
+    import Part
+
+    oben = form.BoundBox.ZMax
+    if oben <= z + HAAR:
+        return None  # nichts steht höher
+    x, y = mitte
+    nah = []
+    for flaeche in bb._flaechen_von(form):
+        k = flaeche.BoundBox
+        weg = math.hypot(max(k.XMin - x, x - k.XMax, 0.0), max(k.YMin - y, y - k.YMax, 0.0))
+        if k.ZMax > z + HAAR and weg < radius:
+            nah.append(flaeche)
+    if not nah:
+        return None
+    winkel = spitzenwinkel if 0 < spitzenwinkel < 180 else SPITZENWINKEL
+    unten = max(min(r_kante, radius) - HAAR, HAAR)
+    voll = max(radius - HAAR, unten)
+    hoehe = (voll - unten) / math.tan(math.radians(winkel / 2))
+    koerper = []
+    if hoehe > HAAR:
+        koerper.append(Part.makeCone(unten, voll, hoehe, FreeCAD.Vector(x, y, z)))
+    if z + hoehe < oben + 1.0:
+        rest = oben + 1.0 - z - hoehe
+        koerper.append(Part.makeCylinder(voll, rest, FreeCAD.Vector(x, y, z + hoehe)))
+    achse = Part.makeLine(FreeCAD.Vector(x, y, z), FreeCAD.Vector(x, y, oben + 1.0))
+    abstaende = []
+    for flaeche in nah:
+        for k in koerper:
+            schnitt = flaeche.common(k)
+            if schnitt.Faces:
+                abstaende.append(float(schnitt.distToShape(achse)[0]))
+    return min(abstaende, default=None)
+
+
+def _wandwerte(durchmesser, bohrung, radius):
+    """Die Werte für den Satz, dass das Werkzeug an der Wand daneben ansteht: höchstens Ø
+    2 · `radius`, abgerundet auf 0,1 mm. ValueError, wenn gleich über der Bohrung Teil steht."""
+    hoechstens = math.floor(20 * radius + 1e-6) / 10
+    if hoechstens < KLEINSTER:
+        raise ValueError(
+            tr("zt.fehler.verdeckt", durchmesser=einheiten.text(bohrung, einheiten.LAENGE))
+        )
+    return {
+        "werkzeug": einheiten.text(durchmesser, einheiten.LAENGE),
+        "durchmesser": einheiten.text(bohrung, einheiten.LAENGE),
+        "hoechstens": einheiten.text(hoechstens, einheiten.LAENGE),
+    }
 
 
 def passende_senkungen(form, namen, durchmesser, spitzenwinkel, spitze=0.0):
     """[Senkung] – die gewählten Senkungen, die ein Kegelsenker (oder Fasenfräser) mit
     `durchmesser`, `spitzenwinkel` und der Spitze Ø `spitze` kann – die Spitze muss in die
-    Bohrung passen. ValueError mit einem Satz, wenn eine nicht passt."""
+    Bohrung passen, der volle Ø neben eine höhere Wand. ValueError mit einem Satz, wenn eine nicht
+    passt."""
     liste = senkungen(form, list(namen) or None)
     if not liste:
         raise ValueError(tr("sk.fehler.keine"))
@@ -181,7 +296,24 @@ def passende_senkungen(form, namen, durchmesser, spitzenwinkel, spitze=0.0):
                     bohrung=einheiten.text(s.unten, einheiten.LAENGE),
                 )
             )
+        r = platz_ueber(form, s, durchmesser, spitzenwinkel)
+        if r is not None:
+            werte = _wandwerte(durchmesser, s.durchmesser, r)
+            raise ValueError(tr("sk.fehler.wand", **werte))
     return liste
+
+
+def platz_ueber(form, senkung, durchmesser, spitzenwinkel):
+    """None, wenn ein Senker mit `durchmesser` über der `senkung` neben dem Teil Platz hat – sonst
+    der größte Radius, der geht (groesster_radius)."""
+    return groesster_radius(
+        form,
+        senkung.mitte,
+        senkung.z_oben + SPIEL_SENKEN,
+        senkung.durchmesser / 2,
+        durchmesser / 2,
+        spitzenwinkel,
+    )
 
 
 # --- Bewegungen, Zeit, Anlegen ----------------------------------------------------------------
@@ -219,14 +351,15 @@ def _oben_sicher(job):
     return oben, oben + 5.0
 
 
-def vorschau_zentrieren(job, werkzeug, flaechen, vorschub):
+def vorschau_zentrieren(job, werkzeug, flaechen, vorschub, stand=None, danach=()):
     """Die Bewegungen für den Assistenten: Zentrieren der Bohrungen `flaechen` mit dem
-    Anbohrer `werkzeug` (werkzeuge.Werkzeug). ValueError mit einem Satz, wenn es nicht geht."""
+    Anbohrer `werkzeug` (werkzeuge.Werkzeug); `stand` und `danach` wie bei zentrierstellen().
+    ValueError mit einem Satz, wenn es nicht geht."""
     from . import vierachs_schlichten as vs
 
     winkel = float(werkzeug.spitzenwinkel or SPITZENWINKEL)
     stellen = zentrierstellen(
-        vs._teil(job.Model.Group), flaechen, float(werkzeug.durchmesser), winkel
+        vs._teil(job.Model.Group), flaechen, float(werkzeug.durchmesser), winkel, stand, danach
     )
     oben, sicher = _oben_sicher(job)
     return planen([(b.mitte[0], b.mitte[1], k, z) for b, k, z in stellen], oben, sicher, vorschub)
@@ -259,13 +392,17 @@ def _werkzeug(tc):
     return float(tc.Tool.Diameter), winkel, spitze
 
 
-def zentrieren_anlegen(job, tc, flaechen, name=None):
+def zentrieren_anlegen(job, tc, flaechen, name=None, danach=()):
     """Legt FreeCADs Bohren als „Zentrieren“ an – je Tiefe eine Operation; ohne eigene
-    Transaktion. Gibt die erste zurück."""
+    Transaktion. Es rechnet mit dem Material, das die Operationen im Job übrig lassen (`danach`
+    wie bei zentrierstellen()). Gibt die erste zurück."""
+    from . import materialstand as mst
     from . import vierachs_schlichten as vs
 
     durchmesser, winkel, _spitze = _werkzeug(tc)
-    stellen = zentrierstellen(vs._teil(job.Model.Group), flaechen, durchmesser, winkel)
+    stellen = zentrierstellen(
+        vs._teil(job.Model.Group), flaechen, durchmesser, winkel, mst.fuer(job), danach
+    )
     spitze_von = {b.name: z for b, _k, z in stellen}
     gruppen = gw.je_tiefe([b for b, _k, _z in stellen], lambda b: spitze_von[b.name])
     titel = name or tr("zt.name", werkzeug=f"T{tc.ToolNumber}")

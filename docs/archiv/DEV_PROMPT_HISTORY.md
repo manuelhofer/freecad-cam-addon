@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-67 Zentrieren unter einer Ansenkung: Kante aus dem Materialstand, nie in die Wand (0.467.20)
+
+- Falsch war: Unter der Ansenkung für eine Zylinderschraube zentrierte das Addon immer an ihrem Grund, auch wenn
+  sie noch voll war. An M4 bis M8 fuhr der Anbohrer Ø 16 bis z 6,8 statt 15,3 und nahm bis zu 326 mm³ vom
+  fertigen Teil weg, Ø 12 bis 112 mm³, Ø 10 an M4 noch 66 mm³ – ohne Meldung.
+- Ursache: Eine kegelige Senkung über der Bohrung zählte als noch zu, eine zylindrische nicht; ob das Werkzeug
+  mit seinem vollen Ø hineinpasst, prüfte niemand.
+- Geändert: Die Kante kommt aus dem Material, das dort beim Zentrieren wirklich noch steht, höchstens die
+  Oberkante der größeren Bohrung auf derselben Achse. Eine schon geräumte Kreistasche zentriert an ihrem Grund,
+  nicht in der Luft. Bohrung und Ansenkung zusammen gewählt werden nur einmal zentriert.
+- Neu geprüft wird bei Anbohrer und Kegelsenker auf jeder Höhe, ob der volle Ø neben das Teil passt. Passt er
+  nicht, steht da, bis zu welchem Ø es geht (Ansenkung Ø 14 schon offen, Anbohrer Ø 16: höchstens Ø 13,8);
+  Vorwahl und Angebot nehmen gleich einen, der passt.
+- Gemessen an der angelegten Operation, M4, M5, M6 und M8 mit Ø 10, 12 und 16: vorher bis 326 mm³ im
+  Fertigteil, nachher überall 0.
+- Geprüft im Wochen-Build: test_senken (am alten Stand rot), test_bohren, test_sprache, szenario_senken (im
+  Prüffenster 0 Zellen im Teil, Bilder angesehen); mit den beiden Änderungen danach auch test_kollision.
+- Nicht geprüft: an der Maschine, in der stabilen FreeCAD-Version, die neuen Sätze im Fenster.
+
 ## P-2026-12-26-66 Plan indexiert: gerundete STEP-Maße lassen keine Lage mehr aus, stehende Flächen werden genannt (0.467.19)
 
 Gefunden bei der Gegenprüfung: Seit die mitgewählten Nachbarflächen als Wand gelten, genügten auf 3 bis 8
