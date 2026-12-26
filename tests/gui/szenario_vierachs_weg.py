@@ -1,7 +1,8 @@
 # The whole way from the part to the program on the lathe with C and driven tools: a shaft
 # Ø 30 × 80 with a flat, a slot on its mantle and a cross hole, sample lathe, radial holders.
 # Step 2 names the time of every ticked strategy and their total; "Create" opens the window
-# "Created" with the next steps, also from "4 axes"; its times match the preview.
+# "Created" with the next steps, also from "4 axes"; its times match the preview. Changing an
+# operation with chosen faces offers and says the same as creating it.
 # CAMADDON_WEG_SPRACHE=en: the same in English (the texts are compared through tr()).
 # ZEITLIMIT: 600
 import os
@@ -25,6 +26,17 @@ def welle(doc):
     teil.Shape = form.removeSplitter()
     doc.recompute()
     return teil
+
+
+def zustand(p):
+    """What depends on the chosen faces: free ticks, their reason, the two suggestions."""
+    return (
+        ("Querachse", p.schruppen_querachse.isEnabled(), p.querachse_grund_schruppen.text()),
+        ("Folgelagen", p.schruppen_noetig.isEnabled()),
+        ("Sektoren", p.schruppen_sektoren_y.isEnabled()),
+        ("Kanten", p.entgrat_grund.text()),
+        ("Plan", p.plan_grund.text()),
+    )
 
 
 def schritte(h):
@@ -132,6 +144,10 @@ def schritte(h):
     yield from fertig(p)
     yield 300
     geschaetzt = getattr(p, "_minuten", {}).get(gui_vierachs.SCHRUPPEN, 0.0)
+    h.pruefe(
+        not p.schruppen_querachse.isEnabled(), "Querachse frei, obwohl eine Fläche gewählt ist"
+    )
+    beim_anlegen = zustand(p)
     job = p.job
     h.pruefe(p.accept() is True, "nicht angelegt")
     yield from h.warte_auf(lambda: beta.FertigFenster.offen is not None, 15000)
@@ -159,6 +175,17 @@ def schritte(h):
     yield from fertig(p)
     yield 500
     h.bild("3_aendern", p.form)
+    # The same faces: the same ticks are free, and the sentences speak of the same edges and faces.
+    h.pruefe(p.gewaehlte == [flach], f"Flächen beim Ändern: {p.gewaehlte}")
+    for vorher, jetzt in zip(beim_anlegen, zustand(p), strict=True):
+        h.pruefe(vorher == jetzt, f"beim Ändern anders als beim Anlegen: {jetzt} statt {vorher}")
+    p.flaechen_leeren()
+    h.pruefe(
+        p.schruppen_querachse.isEnabled() and p.schruppen_noetig.isEnabled(),
+        "nach „Auswahl leeren“ sind Querachse und „Folgelagen nur, wo nötig“ nicht frei",
+    )
+    p.flaeche_umschalten(flach)
+    yield from fertig(p)
     h.pruefe(p.accept() is True, "nicht übernommen")
     yield 3500
     h.pruefe(beta.FertigFenster.offen is None, "„Angelegt“, obwohl nichts dazukam")

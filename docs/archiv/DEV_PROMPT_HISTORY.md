@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-16 4 Achsen ändern: gewählte Flächen zählen von Anfang an (0.465.1)
+
+- Beim Ändern einer Operation mit gewählten Flächen rechnete Schritt 2, als wären keine gewählt: „Mit der Querachse (Y)“ und „Folgelagen nur, wo nötig“ waren frei, obwohl das Schruppen dann Zeilen ohne Y fährt; „Rundum entgraten“ nannte 10 statt 2 Außenkanten, „Plan indexiert“ schlug Face3, Face5, Face8 vor statt der einen gewählten Fläche.
+- Ursache: Die Flächen der Operation kamen erst ins Fenster, nachdem die Haken und Sätze schon gebildet waren. Jetzt zuerst; die Sätze zu Plan und Kanten werden danach für diese Flächen gebildet. Nach „Auswahl leeren“ sind die Haken wieder frei.
+- Geprüft im Wochen-Build: szenario_vierachs_weg vergleicht jetzt Haken und Sätze beim Ändern mit denen beim Anlegen (am alten Stand rot in vier Punkten), szenario_vierachs_aendern, _flaechen, _eingeklappt, _schlichten. In _flaechen und _eingeklappt vergleicht die Prüfung der Lagen jetzt ohne die neue Zeit dahinter. Längste Pausen 0,75–0,80 s, vorher bis 1,00 s.
+- Nicht geprüft: Operationen aus älteren Versionen, die Querachse und Flächen zugleich gespeichert haben; beim Übernehmen geht der Haken dort aus, wie beim Anlegen.
+
 ## P-2026-12-26-15 test_hilfe sucht Verweise wieder dort, wo sie stehen
 
 - test_hilfe war rot („benutzt, aber keine Hilfe: ['ziel']“), auch am unveränderten Stand 9a3a7ba7. Ursache: Sie suchte `href="thema"` im Code; Verweise baut das Addon inzwischen mit `_verweis("thema", …)`, und der einzige Treffer war ein Beispiel in einer Erklärung.

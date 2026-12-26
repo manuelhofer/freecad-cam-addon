@@ -1105,6 +1105,8 @@ class VierachsPanel:
         folgen sie ihm wie beim Anlegen. Der Überlauf ist leer, wenn er Radius + 0,5 mm ihres
         Fräsers ist."""
         op = self.zu_aendern
+        # The faces first: which ticks are free (cross axis, further layers …) depends on them.
+        self.gewaehlte = list(vo.flaechen(op))
         if self._art == SCHLICHTEN:
             paare = [
                 ("schrittweite", op.Schrittweite),
@@ -1195,8 +1197,10 @@ class VierachsPanel:
             if mm > 0:
                 feld = "aufloesung_plan" if self._art == PLAN else "aufloesung_entgraten"
                 self._feld(feld).setText(groesse_zeigen(mm, einheiten.LAENGE))
-        self.gewaehlte = list(vo.flaechen(op))
         self._flaechen_zeigen()
+        if self._art == SCHRUPPEN and self.gewaehlte:  # what goes with it, for these faces
+            self._plan_vorschlagen()
+            self._entgraten_vorschlagen()
         for feld, wert in paare:
             wert = float(wert)
             if abs(wert - self._vorschlag(feld)) > 1e-6:

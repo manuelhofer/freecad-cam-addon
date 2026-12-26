@@ -130,7 +130,9 @@ def schritte(h):
     )
     h.pruefe(not panel.hinweis_bearbeitung.text(), f"rot: {panel.hinweis_bearbeitung.text()!r}")
     # Die Abflachung ist ohnehin die tiefste Stelle: gleich viele Lagen wie rundum.
-    h.pruefe(panel.ergebnis.text() == lagen_rundum, f"Lagen: {panel.ergebnis.text()!r}")
+    # Without the time behind it – with one face it is shorter.
+    lagen = [t.split("), ")[0] for t in (panel.ergebnis.text(), lagen_rundum)]
+    h.pruefe(lagen[0] == lagen[1], f"Lagen: {lagen}")
     # Das Muster: die Abflachung geht nicht rundum – Linien längs, mit dem Grund.
     h.pruefe(panel.muster() == vb.LINIEN, f"Muster mit Abflachung: {panel.muster()}")
     h.pruefe(
