@@ -12,6 +12,34 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-31 Rundum entgraten: Der Fräser steht neben der Kante, nicht auf ihr (0.466.12)
+
+- Was war falsch (VR-05): Der Fasenfräser stand mit der Spitze genau über der Kante. Mit ebener
+  Spitze Ø 1 und Breite 0,4 wurde die Fase am Absatz 0,88 mm breit auf dem Mantel statt 0,40; an
+  der Querbohrung ohne Y 0,77 bis 0,88 mm.
+- Was war falsch (VR-04): Die Kugel sank auf der Kante nur um die Tiefe des Kantenbruchs und
+  streifte sie. Am Absatz (Ø 6, Breite 0,3) nahm sie nichts ab, das Programm fuhr 98 % Luft und
+  meldete trotzdem „1 Kante“; an der schrägen Querbohrung ebenso.
+- Ursache: Die Lage des Fräsers kannte nur den Punkt der Kante, nicht die beiden Flächen daran.
+- Änderung: Neues Modul vierachs_entgratlage. Der Fräser steht neben der Kante auf der freien Seite:
+  Beim Fasenfräser schneidet die Flanke, nie die Spitze; die Kugelmitte steht zwischen den Normalen
+  beider Flächen. Neben Kanten rundum heißt längs, neben Kanten längs dreht die Rundachse weiter
+  (Kugel) oder versetzt die Querachse (Fasenfräser an Abflachung und Sechskant). Ohne Y sagt dort
+  ein Satz, was fehlt – bisher fuhr er eine Kerbe.
+- Die Nachbarflächen bleiben heil: Je Punkt prüft die Hüllfläche des ganzen Teils, dass der Fräser
+  zuerst die Kante trifft und über und unter der Fase nichts berührt. Sonst fällt der Punkt weg, und
+  die Operation sagt, wie viele Millimeter fehlen und warum eine Kante ganz ausbleibt.
+- Die Fasenbreite gilt jetzt für die breitere der beiden Seiten.
+- Gemessen (eigene Nachrechnung an der Oberfläche, vorher -> nachher): Absatz Fasenfräser 0,88 x 0,39
+  -> 0,40 x 0,40, Kugel 0,04 x 0,00 -> 0,30 x 0,30, Querbohrung ohne Y 0,77 bis 0,88 -> 0,32 bis
+  0,40, schräge Querbohrung mit Lollipop Einschnitt 0 -> 0,26. Zeit 0,41 -> 0,34 min (Kugel 0,31 ->
+  0,32), 670 -> 32 Sätze.
+- Geprüft im Wochen-Build: test_vierachs_entgraten (am alten Stand rot: Mantel 0,77 statt 0,3, Kugel
+  0,00, flacher Absatz 0,2 mm verletzt), test_vierachs_eilgang, test_vierachs_operation,
+  test_vierachs_pruefen, test_restmaterial, test_goldene_bahnen, test_pruefstand, test_sprache;
+  szenario_vierachs_entgraten.
+- Nicht geprüft: an der Maschine; Kanten an frei geformten Flächen.
+
 ## P-2026-12-26-30 Plan indexiert: das Aufmaß gilt auch in Nuten und Querbohrungen (0.466.11)
 
 - Falsch war: Bei Schlüsselflächen zwischen zwei Wänden, Passfedernuten und Querbohrungen blieb das

@@ -602,9 +602,9 @@ trägt die Stange versetzt ab.</li>
 gewählte Fläche mit einer anderen nach außen knickt, auch zum Rest des Teils:
 die lange Kante einer Abflachung zum Zylinder, der Bogen oben an ihrer Wand,
 der Absatz einer Stufe. Ein <b>Fasenfräser</b> fährt sie entlang, die Rundachse
-dreht mit: Jeder Punkt der Kante kommt unter den Fräser, der sinkt auf dem
-Strahl von der Achse, bis er die Kante berührt, und um die Fasenbreite tiefer.
-Ein <b>Kugelfräser</b> bricht die Kante rund. Jede Kante fährt er <b>im Gleichlauf</b>:
+dreht mit. Er steht dabei <b>neben der Kante</b> auf der freien Seite: Seine Flanke
+fast, die Spitze nie. An einer stumpfen Kante längs (Abflachung, Sechskant) braucht er
+dafür die Y-Achse. Ein <b>Kugelfräser</b> bricht die Kante rund, auch ohne Y. Jede Kante fährt er <b>im Gleichlauf</b>:
 Wo das Material liegt, sagen die beiden Flächen an der Kante; die Richtung folgt
 daraus (mit M4 andersherum).</p>
 <ul>
@@ -614,9 +614,9 @@ grau darunter. Mit nur einem Kugelfräser bleibt der Haken aus, der Satz sagt,
 dass er die Kanten rund bricht, wenn du ihn setzt.</li>
 <li><b>Fräser</b> – Fasen- oder Kugelfräser; <b>Einsatz</b> – vorgewählt
 „Fasen“, er gibt Drehzahl und Vorschub.</li>
-<li><b>Fasenbreite</b> – so breit wird die Fase an einer rechtwinkligen Kante mit dem
-90°-Fasenfräser (mit ebener Spitze auf der flachen Seite um deren Radius
-breiter), beziehungsweise der Kantenbruch mit der Kugel; leer 0,3 mm.</li>
+<li><b>Fasenbreite</b> – so breit wird die Fase, beziehungsweise der Kantenbruch mit der Kugel, auf der
+breiteren ihrer beiden Seiten; an einer rechtwinkligen Kante mit dem 90°-Fasenfräser sind
+beide gleich breit; leer 0,3 mm.</li>
 <li><b>Auflösung</b> – so dicht liegen die Punkte auf der Kante (Vorschlag 0,25 mm). Halb so
 grob heißt doppelt so viele Punkte und etwa doppelt so lange Rechnung; an einem Bogen R 10
 liegt die Bahn schon mit 0,5 mm Schritt auf drei Tausendstel am Bogen – feiner bringt nur an
@@ -624,11 +624,13 @@ sehr kleinen Rundungen etwas, gröber ist eine schnelle Probe. Der Wert steht an
 als <b>Raster</b>.</li>
 <li>Was keinen Grat hat, bleibt: Innenkanten, Rundungen, die tangential
 übergehen. Die Stirnen vorne und hinten gibt es im Job noch nicht (das Planen
-und das Abstechen kommen später) – ihre Kanten zählen nicht. Wo der Fräser eine
-Kante nicht erreicht (im Schatten eines Absatzes, in einer engen Nut, zu nah am
-Futter), lässt er sie aus; die Operation zählt sie unter „Ausgelassen“.</li>
+und das Abstechen kommen später) – ihre Kanten zählen nicht. Wo neben
+einer Kante kein Platz ist (ein sehr flacher Absatz, eine enge Nut, zu nah am Futter), lässt
+er sie aus, statt eine andere Fläche zu verletzen; die Operation zählt sie unter
+„Ausgelassen“, und ein Satz sagt den Grund. Fehlt nur ein Stück einer Kante – etwa vor einer
+Wand –, steht in der Ausgabeansicht, wie viel.</li>
 <li>Von Kante zu Kante im Eilgang; wo eine beginnt, wo die vorige endet, geht
-es ohne Abheben weiter – um eine Abflachung mit ihren Wänden einmal herum. Ein
+es ohne Abheben weiter. Ein
 Ring rundum (der Absatz einer Stufe) ist eine Umdrehung der Rundachse.</li>
 <li>Grau darunter: „→ 4 Kanten, etwa 1 min“. „Auf der Maschine prüfen“ meldet
 die Fase nicht als Schnitt ins Teil – so tief ist an den Kanten nicht blau –, und die

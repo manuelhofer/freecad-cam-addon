@@ -4,8 +4,8 @@
 # ist vorgeschlagen (Außenkanten der Abflachung und der Fasenfräser sind da), grau der Grund,
 # die Vorschau sagt „→ 2 Kanten, etwa …“. „Anlegen“ (ohne „Plan indexiert“, das T1 auch
 # könnte): zwei Operationen, „Rundum entgraten T3“ mit 2 Kanten, die Sätze mit fester Rundachse
-# je Kante und der Spitze 9,72 von der Achse. Doppelklick darauf öffnet den Assistenten mit der
-# Fasenbreite; „Übernehmen“ mit 0,5 mm rechnet sie neu – tiefer.
+# je Kante und der Spitze neben der Kante (Y versetzt). Doppelklick darauf öffnet den Assistenten
+# mit der Fasenbreite; „Übernehmen“ mit 0,5 mm rechnet sie neu.
 import FreeCAD
 import FreeCADGui as Gui
 import Part
@@ -142,7 +142,8 @@ def schritte(h):
         f"{rund} steht nicht je Kante",
     )
     r_werte = [b.Parameters[radial] for b in schnitte]
-    h.pruefe(all(9.69 <= r <= 9.73 for r in r_werte), f"{radial} {min(r_werte)} … {max(r_werte)}")
+    h.pruefe(7.0 <= min(r_werte) <= 9.0, f"{radial} ab {min(r_werte)}")
+    vorher = min(r_werte)
     for op in ops:
         if op is not entgraten:
             op.ViewObject.Visibility = False
@@ -172,6 +173,6 @@ def schritte(h):
     h.pruefe(panel.accept() is True, "„Übernehmen“ ging nicht")
     yield 1500
     r_werte = [b.Parameters[radial] for b in entgraten.Path.Commands if b.Name == "G1"]
-    h.pruefe(all(9.49 <= r <= 9.53 for r in r_werte), f"nach dem Ändern: {radial} {min(r_werte)}")
+    h.pruefe(abs(min(r_werte) - vorher) > 0.05, f"nach dem Ändern: {radial} {min(r_werte)}")
     FreeCAD.closeDocument(doc.Name)
     yield 300

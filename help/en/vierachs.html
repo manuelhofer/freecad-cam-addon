@@ -586,9 +586,9 @@ with the offset.</li>
 selected face bends outwards into another face, also into the rest of the
 part: the long edge of a flat to the cylinder, the arc on top of its wall, the
 shoulder of a step. A <b>chamfer mill</b> runs along it, the rotary axis turns
-with it: every point of the edge comes under the cutter, which sinks on the ray
-from the axis until it touches the edge, and the chamfer width deeper. A
-<b>ball mill</b> rounds the edge instead. It runs every edge <b>climb milling</b>: the two faces at the edge tell where the
+with it. It stands <b>beside the edge</b> on the free side: its flank cuts the
+chamfer, never the tip. At a blunt edge along the bar (a flat, a hexagon) it needs the Y axis
+for that. A <b>ball mill</b> rounds the edge instead, without Y as well. It runs every edge <b>climb milling</b>: the two faces at the edge tell where the
 material lies, the direction follows from that (the other way with M4).</p>
 <ul>
 <li>It is suggested ticked as soon as there are outer edges and a chamfer mill
@@ -597,20 +597,22 @@ With only a ball mill the tick stays off, and the sentence says it rounds the
 edges if you set it.</li>
 <li><b>Cutter</b> – chamfer or ball mill; <b>Application</b> – “Chamfering”
 preselected, it gives speed and feed.</li>
-<li><b>Chamfer width</b> – how wide the chamfer gets at a right-angled edge with
-a 90° chamfer mill (with a flat tip, wider by its radius on the flat side), or
-the edge break with the ball; empty 0.3 mm.</li>
+<li><b>Chamfer width</b> – how wide the chamfer, or the edge break with the ball,
+gets on the wider of its two sides; at a right-angled edge with a 90° chamfer mill both are
+equally wide; empty 0.3 mm.</li>
 <li><b>Resolution</b> – how close the points on the edge are (proposal 0.25 mm). Half as
 coarse means twice the points and about twice the computation; on an arc R 10 the path
 already sits within three thousandths of the arc at 0.5 mm – finer only helps on very small
 fillets, coarser is a quick trial. The value is stored on the operation as <b>Raster</b>.</li>
 <li>What has no burr stays: inner edges, fillets that blend tangentially. The
 end faces front and rear do not exist in the job yet (facing and parting come
-later) – their edges do not count. Where the cutter cannot reach an edge (in
-the shadow of a step, in a narrow slot, too close to the chuck) it skips it;
-the operation counts them under “Ausgelassen”.</li>
+later) – their edges do not count. Where there is no room beside an
+edge (a very shallow step, a narrow slot, too close to the chuck) it skips it instead of
+damaging another face; the operation counts them under “Ausgelassen”, and a sentence gives the
+reason. If only a piece of an edge is missing – in front of a wall, say –, the report view says
+how much.</li>
 <li>From edge to edge in rapid; where one begins where the previous one ended,
-it continues without lifting – once around a flat with its walls. A ring all
+it continues without lifting. A ring all
 round (the shoulder of a step) is one turn of the rotary axis.</li>
 <li>In grey below: “→ 4 edges, about 1 min”. “Check on machine” does not
 report the chamfer as a cut into the part – that deep at the edges is not blue –, and the

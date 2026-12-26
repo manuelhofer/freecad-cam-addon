@@ -1101,6 +1101,15 @@ bauen“):*
     an der Abflachung) keine gleichschenklige Fase, sondern eine Kerbe von etwa der
     Breite – zum Entgraten genug; für eine maßhaltige Fase bräuchte es die Werkzeugachse
     auf der Winkelhalbierenden (5 Achsen, 4.4).
+  - *Stand 2026-12-23:* Der Fräser steht nicht mehr auf der Kante, sondern neben ihr auf der
+    freien Seite (`vierachs_entgratlage`): Der Fasenfräser fast mit der Flanke, die Fasenebene
+    zwischen beiden Flächen; die Kugelmitte steht zwischen ihren Normalen. Neben einer Kante
+    rundum heißt längs, neben einer Kante längs dreht die Rundachse etwas weiter (Kugel) oder
+    versetzt die Querachse (Fasenfräser an stumpfen Kanten – ohne Y ein Satz statt der Kerbe).
+    Vorher am Absatz mit Spitze Ø 1, Breite 0,4: 0,88 mm auf dem Mantel, jetzt 0,40 × 0,40; die
+    Kugel Ø 6 nahm dort nichts ab, jetzt 0,30 × 0,30. Je Punkt prüft die Hüllfläche des ganzen
+    Teils, dass der Fräser über und unter der Fase nichts berührt; sonst fällt der Punkt weg
+    (`Entgratbahn.fehlt`, `rand_aus` mit dem Grund). Die breitere Seite ist die Fasenbreite.
 - **V4e – Prüfen** (Farben gebaut, P-2026-09-30-32 – haben alle Rundum-Operationen
   gewählte Flächen, vergleicht der Abtrag nur auf ihnen, Blau gilt überall; Szenario
   `szenario_flaechen_pruefen`)**:** Farben nur auf den gewählten Flächen; was nicht gewählt ist,

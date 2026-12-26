@@ -92,62 +92,113 @@ pruefe(
 )
 k_alle = ve.kanten(flach_welle, LAENGS, RADIAL, [])
 pruefe(len(k_alle) == 6, f"alle Flächen: {len(k_alle)} Kanten – die Stirnkreise zählen nicht")
-pruefe(ve.eindringtiefe(ff.kegel(0.5, 4.0, 3.5), 0.3) == 0.3, "Eindringtiefe des Kegels")
-pruefe(
-    abs(ve.eindringtiefe(ff.kugel(3.0), 0.3) - (3.0 - math.sqrt(9.0 - 0.09))) < 1e-9,
-    "Eindringtiefe der Kugel",
-)
-pruefe(ve.eindringtiefe(ff.kugel(1.0), 2.0) == 1.0, "Eindringtiefe: höchstens der Kugelradius")
+
+
+def abtrag(bahn, form, stellen):
+    """Unabhängig von der Rechnung der Bahn: je Stelle (n, 3) der Oberfläche des Teils (längs, u,
+    v), wie tief der Fräser längs seiner Achse unter sie kommt (mm; 0: gar nicht). Die Stellen
+    liegen fein auf den Flächen, die Bahn wird zwischen ihren Punkten unterteilt."""
+    tief = np.zeros(len(stellen))
+    for von, bis in zip(bahn.punkte, bahn.punkte[1:], strict=False):
+        if bis.eilgang or not (
+            min(von.a, bis.a) - form.radius < stellen[:, 0].max()
+            and max(von.a, bis.a) + form.radius > stellen[:, 0].min()
+        ):
+            continue
+        n = max(2, int(abs(bis.phi - von.phi)), int(abs(bis.a - von.a) / 0.2))
+        for t in np.linspace(0.0, 1.0, n + 1):
+            a, q, r = (
+                getattr(von, x) + t * (getattr(bis, x) - getattr(von, x)) for x in ("a", "q", "r")
+            )
+            w = math.radians(von.phi + t * (bis.phi - von.phi))
+            hoch = stellen[:, 1] * math.cos(w) + stellen[:, 2] * math.sin(w)
+            quer = stellen[:, 2] * math.cos(w) - stellen[:, 1] * math.sin(w)
+            unten = r + form.hoehe(np.hypot(stellen[:, 0] - a, quer - q))
+            tief = np.maximum(tief, np.where(hoch > 0, hoch - unten, 0.0))
+    return tief
+
+
+def breit(tief, abstand):
+    """So weit von der Kante weg (mm) nimmt der Fräser etwas ab."""
+    return float(abstand[tief > 2e-3].max()) if (tief > 2e-3).any() else 0.0
+
 
 # --- Die Bahn: Fase 0,3 unter der Kante, die Rundachse steht auf ihr ----------------------
 netz = vh.vernetze(flach_welle, ve.TOLERANZ)
 fase = ff.kegel(0.5, 4.0, 3.5)  # Fasenfräser Ø 8, 90°, Spitze Ø 1
 werte = ve.Entgratwerte(
-    form=fase, stange_radius=12.0, breite=0.3, a_stange_vorne=1.0, a_futter=-60.0
+    form=fase,
+    stange_radius=12.0,
+    breite=0.3,
+    a_stange_vorne=1.0,
+    a_futter=-60.0,
+    querachse=True,
 )
 bahn = ve.entgraten(netz, LAENGS, RADIAL, werte, k_ab)
 pruefe((bahn.kanten, bahn.ausgelassen) == (2, 0), f"{bahn.kanten} Kanten, {bahn.ausgelassen}")
-pruefe(abs(bahn.laenge - 40.0) < 0.01, f"Länge {bahn.laenge}")
+# Vor den Wänden bleibt der Radius der Spitze stehen (je Kante zweimal 0,5) – und es wird gesagt.
+pruefe(36.5 < bahn.laenge < 38.5, f"Länge {bahn.laenge}")
+pruefe(1.0 < bahn.fehlt < 3.5, f"vor den Wänden fehlen {bahn.fehlt}")
 vorschub = [p for p in bahn.punkte if not p.eilgang]
-pruefe(
-    all(9.69 <= p.r <= 9.73 for p in vorschub), f"Fase: {sorted({round(p.r, 3) for p in vorschub})}"
+pruefe(all(-29.6 <= p.a <= -10.4 for p in vorschub), "in die Wände")
+# Die Fase: auf der breiteren Seite 0,3, auf der anderen höchstens so breit, dazwischen nichts
+# von der Spitze – in der Mitte der Kante auf feinen Stellen beider Flächen nachgemessen.
+weit = np.arange(0.0, 3.0, 0.01)
+eben_nah = np.stack([np.full(len(weit), -20.0), np.full(len(weit), 8.0), 6.0 - weit], axis=1)
+um = math.radians(KANTENWINKEL) + weit / 10.0
+mantel_nah = np.stack([np.full(len(weit), -20.0), 10 * np.cos(um), 10 * np.sin(um)], axis=1)
+
+
+def fasenbreiten(bahn, form):
+    """(auf der Abflachung, auf dem Mantel) – an der Kante bei (8, 6) in der Mitte."""
+    return tuple(breit(abtrag(bahn, form, stellen), weit) for stellen in (eben_nah, mantel_nah))
+
+
+breiten = fasenbreiten(bahn, fase)
+pruefe(abs(max(breiten) - 0.3) < 0.03 and min(breiten) > 0.12, f"Fase an der Abflachung: {breiten}")
+boden = np.stack(
+    [x.ravel() for x in np.meshgrid(np.arange(-30, -9.9, 0.5), [8.0], np.arange(-5.6, 5.7, 0.2))],
+    axis=1,
 )
-pruefe(all(-30.0 - 1e-6 <= p.a <= -10.0 + 1e-6 for p in vorschub), "über die Wände hinaus")
-pruefe(
-    all(abs(abs(p.phi) - KANTENWINKEL) < 0.05 for p in vorschub),
-    f"die Rundachse steht nicht auf der Kante: {sorted({round(p.phi, 1) for p in vorschub})}",
-)
+pruefe(abtrag(bahn, fase, boden).max() < 1e-3, "die Abflachung neben der Fase ist verletzt")
+# Ohne Querachse steht die Flanke an dieser stumpfen Kante nie richtig: ein Satz statt einer Kerbe.
+try:
+    ve.entgraten(netz, LAENGS, RADIAL, replace(werte, querachse=False), k_ab)
+    pruefe(False, "stumpfe Kante ohne Querachse: keine Fehlermeldung")
+except ValueError as grund:
+    pruefe("Querachse" in str(grund) and "Kugelfr" in str(grund), f"ohne Querachse: {grund}")
 start = bahn.punkte[0]
 pruefe(start.eilgang and start.a == 1.0 + 4.0 + 2.0 and start.r == 14.0, f"Start: {start}")
-pruefe(sum(1 for p in vorschub if p.eintauchen) == 2, "zweimal hinein mit dem Eintauchvorschub")
-# Im Eilgang hinab bis den Sicherheitsabstand über die Berührung, die Fasenbreite darüber (nach
-# 0.379.2, eilgang4: vorher 2 mm über der Spitze IN der Kante – 1,7 mm über dem Teil).
-for vorher, punkt in zip(bahn.punkte, bahn.punkte[1:], strict=False):
-    if punkt.eintauchen:
-        pruefe(
-            vorher.eilgang and abs(vorher.r - (punkt.r + 0.3 + 2.0)) < 1e-9,
-            f"nicht den Sicherheitsabstand über der Kante: {vorher.r} über {punkt.r}",
-        )
+
+
+def hinein(bahn):
+    """So oft fährt er mit dem Eintauchvorschub an eine Kante."""
+    paare = zip(bahn.punkte, bahn.punkte[1:], strict=False)
+    return sum(1 for vorher, punkt in paare if vorher.eilgang and punkt.eintauchen)
+
+
+pruefe(hinein(bahn) == 2, "zweimal hinein mit dem Eintauchvorschub")
+# Im Eilgang hinab, dann mit dem Eintauchvorschub: nie näher als den Sicherheitsabstand (B-038).
+tiefst, oben = vb.eilgang_tiefst(netz, LAENGS, RADIAL, fase, 2.0)
+pruefe(vb.eilgaenge_sichern(bahn.punkte, tiefst, (), oben)[1] == 0, "ein Eilgang zu nah am Teil")
 ende = bahn.punkte[-1]
 pruefe(ende.eilgang and ende.a == 7.0 and ende.r == 14.0, f"Ende: {ende}")
-pruefe(abs(vb.dauer(bahn, 400.0) - 0.1) < 0.02, f"Dauer {vb.dauer(bahn, 400.0)}")
+pruefe(vb.dauer(bahn, 400.0) < 0.13, f"Dauer {vb.dauer(bahn, 400.0)}")
 
-# Mit den Wänden: die Bögen oben – alles verkettet zu einer Fahrt um den Rand der Abflachung
-# (jedes Stück beginnt, wo das vorige endet; die Naht des Zylinders teilt die Bögen).
+# Mit den Wänden: die Bögen oben – der Fräser steht über der Abflachung, in der Mitte 1 mm vor der
+# Wand, und fast beide Seiten 0,3 breit; zu den Enden hin wird die Abflachung zu flach für seine
+# Spitze: dort bleibt der Grat stehen.
 bahn_w = ve.entgraten(netz, LAENGS, RADIAL, werte, k_w)
 pruefe((bahn_w.kanten, bahn_w.ausgelassen) == (6, 0), f"mit Wänden: {bahn_w.kanten} Kanten")
-bogen = [p for p in bahn_w.punkte if not p.eilgang and abs(p.a + 30.0) < 1e-6]
-pruefe(
-    len(bogen) > 10
-    and max(p.phi for p in bogen) - min(p.phi for p in bogen) > 2 * KANTENWINKEL - 0.1
-    and all(9.69 <= p.r <= 9.73 for p in bogen),
-    f"Bogen bei −30: {len(bogen)} Punkte, φ {min(p.phi for p in bogen):.1f} … "
-    f"{max(p.phi for p in bogen):.1f}",
-)
-pruefe(sum(1 for p in bahn_w.punkte if p.eintauchen) == 1, "die Stücke nicht verkettet")
-r_fase = 10.0 + ve.TOLERANZ - 0.3  # die Spitze an der Kante: Länge auf diesem Radius
-bogenlaenge = 2 * r_fase * math.radians(KANTENWINKEL)
-pruefe(abs(bahn_w.laenge - (40.0 + 2 * bogenlaenge)) < 0.1, f"Länge mit Wänden {bahn_w.laenge}")
+weit_w = np.arange(0.0, 1.5, 0.01)
+nichts = np.zeros(len(weit_w))
+for a_wand, seite in ((-30.0, -1.0), (-10.0, 1.0)):
+    mantel_w = np.stack([a_wand + seite * weit_w, nichts + 10.0, nichts], axis=1)
+    flanke_w = np.stack([nichts + a_wand, 10.0 - weit_w, nichts], axis=1)
+    breiten = [breit(abtrag(bahn_w, fase, x), weit_w) for x in (mantel_w, flanke_w)]
+    pruefe(all(abs(b - 0.3) < 0.02 for b in breiten), f"Fase am Bogen {a_wand}: {breiten}")
+pruefe(abtrag(bahn_w, fase, boden).max() < 1e-3, "die Abflachung ist verletzt")
+pruefe(bahn_w.fehlt > bahn.fehlt, f"mit Wänden fehlen {bahn_w.fehlt}")
 pruefe(
     all(
         abs(p.phi - q.phi) <= vb.HOECHSTENS_GRAD + 1e-6
@@ -161,14 +212,15 @@ kugel = ve.Entgratwerte(
     form=ff.kugel(3.0), stange_radius=12.0, breite=0.3, a_stange_vorne=1.0, a_futter=-60.0
 )
 bahn_k = ve.entgraten(netz, LAENGS, RADIAL, kugel, k_ab)
-tief = ve.eindringtiefe(ff.kugel(3.0), 0.3)
+breiten = fasenbreiten(bahn_k, ff.kugel(3.0))
 pruefe(
-    all(abs(p.r - (10.0 + ve.TOLERANZ - tief)) < 0.01 for p in bahn_k.punkte if not p.eilgang),
-    f"Kugel: {sorted({round(p.r, 3) for p in bahn_k.punkte if not p.eilgang})}",
+    abs(max(breiten) - 0.3) < 0.03 and min(breiten) > 0.25, f"Kugel an der Abflachung: {breiten}"
 )
+pruefe(abtrag(bahn_k, ff.kugel(3.0), boden).max() < 1e-3, "Kugel: die Abflachung ist verletzt")
+pruefe(all(p.q == 0.0 for p in bahn_k.punkte), "die Kugel braucht keine Querachse")
 
 # Nah am Futter: die Bögen bei −30 fallen weg, die langen Kanten enden bei −26.
-nah = ve.Entgratwerte(form=fase, stange_radius=12.0, breite=0.3, a_stange_vorne=1.0, a_futter=-35.0)
+nah = replace(werte, a_futter=-35.0)
 bahn_n = ve.entgraten(netz, LAENGS, RADIAL, nah, k_w)
 pruefe((bahn_n.kanten, bahn_n.ausgelassen) == (4, 2), f"nah: {bahn_n.kanten}, {bahn_n.ausgelassen}")
 pruefe(
@@ -179,9 +231,9 @@ pruefe(
 
 # Fehler mit einem Satz: Breite 0, keine Kanten, zu nah am Futter für alles.
 for werte_falsch, kanten_falsch, text in (
-    (ve.Entgratwerte(fase, 12.0, 0.0, 1.0, -60.0), k_ab, "Breite 0"),
+    (replace(werte, breite=0.0), k_ab, "Breite 0"),
     (werte, [], "keine Kanten"),
-    (ve.Entgratwerte(fase, 12.0, 0.3, 1.0, -15.0), k_w, "alles zu nah am Futter"),
+    (replace(werte, a_futter=-15.0), k_w, "alles zu nah am Futter"),
 ):
     try:
         ve.entgraten(netz, LAENGS, RADIAL, werte_falsch, kanten_falsch)
@@ -190,12 +242,12 @@ for werte_falsch, kanten_falsch, text in (
     else:
         pruefe(False, f"{text}: keine Fehlermeldung")
 
-# Die Befehle: G1 ohne Y, C steht auf jeder langen Kante, dreht über den Bogen.
+# Die Befehle: C steht neben jeder langen Kante (Y versetzt), dreht über den Bogen (Y 0).
 befehle = vb.befehle(bahn_w, LAENGS, RADIAL, "C", 1, 400.0)
 schnitte = [b for b in befehle if b.Name == "G1"]
-pruefe(len(schnitte) > 20 and all("Y" not in b.Parameters for b in schnitte), "G1 mit Y")
+pruefe(any(abs(b.Parameters.get("Y", 0.0)) > 1.0 for b in schnitte), "lange Kanten ohne Y")
 c_werte = sorted({round(b.Parameters.get("C", 0.0), 1) for b in schnitte})
-pruefe(len(c_werte) > 20 and min(c_werte) <= -36.8 and max(c_werte) >= 36.8, f"C: {c_werte[:5]}")
+pruefe(len(c_werte) > 4 and min(c_werte) < -40.0 and max(c_werte) > 40.0, f"C: {c_werte[:5]}")
 print(ascii(f"Abflachung entgratet: {len(bahn.punkte)} und {len(bahn_w.punkte)} Punkte"))
 
 # --- Stufenwelle: am Absatz ein Ring rundum – eine Umdrehung, endet, wo er begann ---------
@@ -212,12 +264,70 @@ pruefe(
 bahn_s = ve.entgraten(vh.vernetze(stufe, ve.TOLERANZ), LAENGS, RADIAL, werte, k_s)
 ring = [p for p in bahn_s.punkte if not p.eilgang]
 pruefe(
-    all(abs(p.a + 10.0) < 1e-6 and 9.69 <= p.r <= 9.73 for p in ring)
-    and abs(abs(ring[-1].phi - ring[0].phi) - 360.0) < 1e-6
-    and abs(bahn_s.laenge - 2 * math.pi * 9.72) < 0.5,
+    abs(abs(ring[-1].phi - ring[0].phi) - 360.0) < 1e-6
+    and max(p.a for p in ring) - min(p.a for p in ring) < 1e-6,
     f"Ring: a {ring[0].a}, φ {ring[0].phi} … {ring[-1].phi}, Länge {bahn_s.laenge}",
 )
-pruefe(sum(1 for p in bahn_s.punkte if p.eintauchen) == 1, "Ring: einmal hinein")
+
+
+def am_absatz(bahn, form):
+    """(Breite auf dem Mantel, an der Wand, tiefster Schnitt in den Zapfen Ø 16) bei φ = 20°."""
+    c, s = math.cos(math.radians(20)), math.sin(math.radians(20))
+    null = np.zeros(len(weit_w))
+    mantel = np.stack([-10.0 - weit_w, null + 10 * c, null + 10 * s], axis=1)
+    wand = np.stack([null - 10.0, (10 - weit_w) * c, (10 - weit_w) * s], axis=1)
+    zapfen = np.stack([-10.0 + 5 * weit_w, null + 8 * c, null + 8 * s], axis=1)
+    return (
+        breit(abtrag(bahn, form, mantel), weit_w),
+        breit(abtrag(bahn, form, wand), weit_w),
+        float(abtrag(bahn, form, zapfen).max()),
+    )
+
+
+# VR-05: Die ebene Spitze Ø 1 schnitt den Mantel um ihren Radius zu breit (0,8 statt 0,3) – jetzt
+# schneidet nur die Flanke, auf beiden Seiten 0,3. VR-04: Die Kugel nahm hier nichts ab.
+spitzer = ff.kegel(
+    0.5, 4.0, 3.5 * math.sqrt(3)
+)  # 60°: an der Wand 0,3, auf dem Mantel 0,3 · tan 30°
+for name, form_s, soll in (
+    ("Fasenfräser", fase, 0.3),
+    ("Fasenfräser 60°", spitzer, 0.3 / math.sqrt(3)),
+    ("Kugel", ff.kugel(3.0), 0.3),
+):
+    b_mantel, b_wand, b_zapfen = am_absatz(
+        ve.entgraten(
+            vh.vernetze(stufe, ve.TOLERANZ), LAENGS, RADIAL, replace(werte, form=form_s), k_s
+        ),
+        form_s,
+    )
+    pruefe(
+        abs(b_mantel - soll) < 0.02 and abs(b_wand - 0.3) < 0.02 and b_zapfen < 1e-3,
+        f"{name} am Absatz: Mantel {b_mantel:.2f}, Wand {b_wand:.2f}, Zapfen {b_zapfen:.3f}",
+    )
+# Ein flacher Absatz (0,7 und 0,2 mm): Für die Spitze ist wenig oder kein Platz – der Zapfen daneben
+# bleibt heil, und wo es nicht geht, sagt es ein Satz.
+for hoch, geht in ((0.7, True), (0.2, False)):
+    flach = (
+        Part.makeCylinder(10, 30, V(0, 0, -40))
+        .fuse(Part.makeCylinder(10 - hoch, 10, V(0, 0, -10)))
+        .removeSplitter()
+    )
+    k_f = ve.kanten(flach, LAENGS, RADIAL, [])
+    netz_f = vh.vernetze(flach, ve.TOLERANZ)
+    neben_f = np.stack(
+        [np.arange(-9.99, -4.0, 0.05), np.full(120, 10.0 - hoch), np.zeros(120)], axis=1
+    )
+    for name, form_f in (("Fasenfräser", fase), ("Kugel", ff.kugel(3.0))):
+        try:
+            bahn_f = ve.entgraten(netz_f, LAENGS, RADIAL, replace(werte, form=form_f), k_f)
+        except ValueError as grund:
+            pruefe(not geht and "Platz" in str(grund), f"Absatz {hoch}, {name}: {grund}")
+            continue
+        pruefe(geht, f"Absatz {hoch}, {name}: fährt, obwohl kein Platz ist")
+        pruefe(
+            abtrag(bahn_f, form_f, neben_f).max() < 1e-3, f"Absatz {hoch}, {name}: Zapfen verletzt"
+        )
+pruefe(hinein(bahn_s) == 1, "Ring: einmal hinein")
 # Im Gleichlauf (P-2026-10-02-25): Am Absatz liegt das Material längs hinten (die dicke Seite);
 # mit M3 von der Spindel aus rechts der Fahrt – φ steigt; andersherum (M4) fällt es.
 gegen_s = ve.entgraten(
@@ -228,35 +338,26 @@ pruefe(
     ring[-1].phi > ring[0].phi and ring_g[-1].phi < ring_g[0].phi,
     f"Ring: M3 φ {ring[0].phi} → {ring[-1].phi}, M4 {ring_g[0].phi} → {ring_g[-1].phi}",
 )
-# Um die Abflachung herum: die lange Kante oben (φ > 0) längs nach vorn, die untere nach hinten
-# – und alles weiter in einer Fahrt verkettet.
-oben_lang = [
-    (p, q)
-    for p, q in zip(bahn_w.punkte, bahn_w.punkte[1:], strict=False)
-    if not q.eilgang and not p.eilgang and abs(q.a - p.a) > 1.0 and q.phi > 1.0
-]
-unten_lang = [
-    (p, q)
-    for p, q in zip(bahn_w.punkte, bahn_w.punkte[1:], strict=False)
-    if not q.eilgang and not p.eilgang and abs(q.a - p.a) > 1.0 and q.phi < -1.0
-]
-pruefe(
-    oben_lang
-    and unten_lang
-    and all(q.a > p.a for p, q in oben_lang)
-    and all(q.a < p.a for p, q in unten_lang),
-    "Abflachung nicht im Gleichlauf",
-)
+# An den langen Kanten steht das Werkzeug außen neben ihnen: oben (φ > 0) liegt das Material auf
+# der einen, unten auf der anderen Seite – die eine fährt nach vorn, die andere nach hinten.
+lang = {
+    math.copysign(1, q.phi): q.a - p.a
+    for p, q in zip(bahn.punkte, bahn.punkte[1:], strict=False)
+    if not q.eilgang and not p.eilgang and abs(q.a - p.a) > 1.0
+}
+pruefe(lang.get(-1.0, 0) < 0 < lang.get(1.0, 0), f"Abflachung nicht im Gleichlauf: {lang}")
 
 # --- Der Abtrag lässt die Fase durch: ohne sie wäre die Kante blau -----------------------
-a_st, r_st, phi_st, op_st, gut_st = [], [], [], [], []
-for punkt in bahn_w.punkte:
+a_st, r_st, phi_st, q_st, op_st, gut_st = [], [], [], [], [], []
+bahn_a = ve.entgraten(netz, LAENGS, RADIAL, replace(werte, breite=0.8), k_w)
+for punkt in bahn_a.punkte:
     a_st.append(punkt.a)
     r_st.append(punkt.r)
     phi_st.append(punkt.phi)
+    q_st.append(punkt.q)
     op_st.append(0)
     gut_st.append(True)
-stationen = (np.array(a_st), np.array(r_st), np.array(phi_st), np.array(op_st), np.array(gut_st))
+stationen = tuple(np.array(x) for x in (a_st, r_st, phi_st, q_st, op_st, gut_st))
 # Die Stange vorher wie das Teil: nur die Fase nimmt noch etwas weg.
 stange = rm.Stange(12.0, -60.0, 1.0)
 teil = rm.teilradien(vh.vernetze(flach_welle), LAENGS, RADIAL, stange)
@@ -265,7 +366,7 @@ ohne = rm.Abtrag(stange, LAENGS, RADIAL, stationen, {0: fase}, 0.0, [flach_welle
 ohne.bis_station(len(a_st) - 1)
 blau_ohne = int((ohne.vergleich().farbe == rm.BLAU).sum())
 stange.r = np.where(np.isfinite(teil) & (teil > 0), np.maximum(teil, 0.0), 12.0)
-mit = rm.Abtrag(stange, LAENGS, RADIAL, stationen, {0: fase}, 0.0, [flach_welle], fasen={0: 0.3})
+mit = rm.Abtrag(stange, LAENGS, RADIAL, stationen, {0: fase}, 0.0, [flach_welle], fasen={0: 0.8})
 mit.bis_station(len(a_st) - 1)
 vergleich = mit.vergleich()
 blau_mit = int((vergleich.farbe == rm.BLAU).sum())
@@ -323,7 +424,7 @@ stirn_im_job = next(
     if vr.ist_eben(f) and abs(vr.aussennormale(f).dot(V(0, 0, 1)) - 1.0) < 1e-6
 )
 
-op = vent.lege_an(job, tc3, achse, breite=0.3, flaechen=[flach_im_job])
+op = vent.lege_an(job, tc3, achse, breite=0.3, flaechen=[flach_im_job], querachse=True)
 doc.recompute()
 # Die Auflösung (T-009, aufloesung.py): Eigenschaft `Raster` da (0 = Vorschlag); gesetzt rechnet
 # die Operation damit eine andere Bahn, 0 wieder genau die bisherige.
@@ -350,23 +451,19 @@ befehle = op.Path.Commands
 namen = [b.Name for b in befehle]
 pruefe(namen[2:5] == ["G0", "G0", "G93"] and namen[-1] == "G94", f"Befehle: {namen[:6]}")
 schnitte = [b for b in befehle if b.Name == "G1"]
-pruefe(all("Y" not in b.Parameters for b in schnitte), "G1 mit Y in der Operation")
+pruefe(any(abs(b.Parameters.get("Y", 0.0)) > 1.0 for b in schnitte), "G1 ohne Y")
 x_werte = [b.Parameters["X"] for b in schnitte]
-pruefe(all(9.69 <= x <= 9.73 for x in x_werte), f"X {min(x_werte)} … {max(x_werte)}")
-# Die Rundachse steht je Kante – die zwei Kanten liegen 2 × 36,87° auseinander (wo die
-# Abflachung im Job liegt, sagt die Einrichtung).
+# Die Rundachse steht je Kante, spiegelbildlich zu beiden Seiten der Abflachung (wo die im Job
+# liegt, sagt die Einrichtung); zwischen den beiden Kanten dreht sie mehr als die 2 × 36,87°.
 c_werte = sorted({round(b.Parameters.get("C", 0.0), 2) for b in schnitte})
-pruefe(
-    len(c_werte) == 2 and abs(c_werte[1] - c_werte[0] - 2 * KANTENWINKEL) < 0.05,
-    f"C: {c_werte}",
-)
+pruefe(len(c_werte) == 2 and c_werte[1] - c_werte[0] > 2 * KANTENWINKEL + 20, f"C: {c_werte}")
 pruefe(op.getEditorMode("Kanten") == ["ReadOnly"], "Kanten änderbar")
 
 # Ändern: breiter – tiefer; die Stirn allein: keine Außenkante (die Stirn zählt nicht).
 vent.aendere(op, tc3, breite=0.5)
 doc.recompute()
-x_werte = [b.Parameters["X"] for b in op.Path.Commands if b.Name == "G1"]
-pruefe(all(9.49 <= x <= 9.53 for x in x_werte), f"breiter: X {min(x_werte)} … {max(x_werte)}")
+x_breit = [b.Parameters["X"] for b in op.Path.Commands if b.Name == "G1"]
+pruefe(abs(min(x_breit) - min(x_werte)) > 0.05, f"breiter ändert die Bahn nicht: {min(x_breit)}")
 vent.aendere(op, tc3, breite=0.3, flaechen=[stirn_im_job])
 doc.recompute()
 pruefe("Aussenkante" in op.Path.Commands[1].Name, f"nur die Stirn: {op.Path.Commands[1].Name}")
@@ -375,11 +472,15 @@ pruefe((op.Kanten, op.Ausgelassen) == (0, 0), "nach dem Fehler nicht 0")
 vent.aendere(op, tc2, breite=0.3, flaechen=[flach_im_job])
 doc.recompute()
 pruefe(op.Label == "Rundum entgraten T2", f"Name folgt dem Werkzeug: {op.Label}")
-x_werte = [b.Parameters["X"] for b in op.Path.Commands if b.Name == "G1"]
 pruefe(
-    all(abs(x - (10.0 + ve.TOLERANZ - tief)) < 0.01 for x in x_werte),
-    f"Kugel: X {min(x_werte)} … {max(x_werte)}",
+    op.Kanten == 2 and all("Y" not in b.Parameters for b in op.Path.Commands if b.Name == "G1"),
+    f"Kugel: {op.Kanten} Kanten",
 )
+# Der Fasenfräser ohne Querachse: ein Satz in der Operation statt einer falschen Bahn.
+vent.aendere(op, tc3, breite=0.3, querachse=False)
+doc.recompute()
+pruefe("Querachse" in op.Path.Commands[1].Name, f"ohne Y: {op.Path.Commands[1].Name}")
+vent.aendere(op, tc3, breite=0.3, querachse=True)
 vent.aendere(op, tc3, breite=0.3, flaechen=[flach_im_job])
 doc.recompute()
 pruefe(op.Kanten == 2, "zurück: Kanten")
@@ -387,6 +488,7 @@ pruefe(op.Kanten == 2, "zurück: Kanten")
 # Speichern und Laden: dieselben Kanten, die Fase gleich tief (das Netz des geladenen Teils
 # ist ein anderes – Punkte, die die Bahn zusammenfasst, können sich um Tausendstel verschieben).
 anzahl = len(op.Path.Commands)
+x_vorher = min(b.Parameters["X"] for b in op.Path.Commands if b.Name == "G1")
 pfad = os.path.join(tempfile.mkdtemp(), "entgraten.FCStd")
 doc.saveAs(pfad)
 FreeCAD.closeDocument(doc.Name)
@@ -397,7 +499,7 @@ doc.recompute()
 pruefe((op.Kanten, op.Ausgelassen) == (2, 0), f"nach dem Laden {op.Kanten}, {op.Ausgelassen}")
 x_werte = [b.Parameters["X"] for b in op.Path.Commands if b.Name == "G1"]
 pruefe(
-    len(op.Path.Commands) >= 17 and all(9.69 <= x <= 9.73 for x in x_werte),
+    len(op.Path.Commands) >= 17 and abs(min(x_werte) - x_vorher) < 0.01,
     f"nach dem Laden {len(op.Path.Commands)} Befehle (vorher {anzahl}), X {min(x_werte)}",
 )
 pruefe(op.getEditorMode("Ausgelassen") == ["ReadOnly"], "Ausgelassen nach dem Laden")

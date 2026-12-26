@@ -883,7 +883,6 @@ def fuer_rundum(abfahrt, job, am_werkstueck):
     )
     # Verglichen wird mit dem Aufmaß der letzten Operation, die eins hat („Rundum entgraten“
     # hat keins: es schneidet in die Kanten – so tief darf es dort gehen, Abtrag.fasen).
-    from . import vierachs_entgratbahn as ve
     from .vierachs_entgraten import ist_entgraten
 
     aufmass = next(
@@ -898,9 +897,7 @@ def fuer_rundum(abfahrt, job, am_werkstueck):
     for k in rundum:
         op = ops[abfahrt.operationen[k].name]
         if ist_entgraten(op):
-            breite = float(op.Breite)
-            form = fraeser[k]
-            fasen[k] = breite if isinstance(form, float) else ve.eindringtiefe(form, breite)
+            fasen[k] = float(op.Breite)
     # Haben alle Rundum-Operationen gewählte Flächen, zählt der Vergleich nur auf ihnen (V4).
     from . import vierachs_flaechen as vf
     from .vierachs_operation import flaechen as flaechen_von

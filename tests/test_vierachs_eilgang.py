@@ -280,7 +280,7 @@ for name, masse, d_stange, mit in FAELLE:
         vplan.lege_an(job, tcs[3], achse, 2.0, 4.0, aufmass=0.0, flaechen=[bohr]),
         vplan.lege_an(job, tcs[4], achse, 2.0, 4.0, aufmass=0.0, flaechen=[bohr]),
         vs.lege_an(job, tcs[1], achse, schrittweite=0.3),
-        vent.lege_an(job, tcs[2], achse, breite=0.3, flaechen=[flach]),
+        vent.lege_an(job, tcs[2], achse, breite=0.3, flaechen=[flach], querachse=True),
     ]
     for op in ops:
         op.recompute()

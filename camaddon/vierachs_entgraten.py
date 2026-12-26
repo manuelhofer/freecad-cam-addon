@@ -6,8 +6,8 @@ Kühlmittel, ohne Höhen und Tiefen in Z. Beim Neuberechnen rechnet sie ihre Bah
 Stange des Jobs (vierachs_entgratbahn.entgraten): An den Außenkanten der gewählten Flächen –
 wo sie mit einer anderen Fläche nach außen knicken, auch zum Rest des Teils – fährt der
 Fasenfräser aus dem ToolBit des Controllers entlang (oder ein Kugelfräser als Kantenbruch),
-die Rundachse dreht mit; die Spitze sinkt an jedem Punkt bis an die Kante und um die
-Fasenbreite tiefer.
+die Rundachse dreht mit; er steht neben der Kante auf der freien Seite, seine Flanke bricht sie
+(vierachs_entgratlage).
 
 Modul- und Klassenname stehen in jeder gespeicherten Datei – sie bleiben. Der Modulname ist
 zugleich ihre Art für „Schnittwerte in den Job“ (job_schnittwerte.operationsart): Einsatz
@@ -115,6 +115,13 @@ class RundumEntgraten(PathOp.ObjectOp):
         obj.Kanten, obj.Ausgelassen = bahn.kanten, bahn.ausgelassen
         if bahn.ausgelassen:
             hinweis = tr("ve.ausgelassen", anzahl=bahn.ausgelassen)
+            for grund in dict.fromkeys(satz for _kanten, satz in bahn.rand_aus):
+                hinweis += " " + grund
+            FreeCAD.Console.PrintWarning(f"{obj.Label}: {hinweis}\n")
+        if bahn.fehlt > ve.FEHLT_AB:
+            from .reichweite import weg_text
+
+            hinweis = tr("ve.fehlt", laenge=weg_text(bahn.fehlt))
             FreeCAD.Console.PrintWarning(f"{obj.Label}: {hinweis}\n")
         if bahn.hinten_frei > 0:
             from .reichweite import weg_text
@@ -253,6 +260,7 @@ def bahn_fuer(
     ueberlauf, abstand_futter, sicherheit = abstaende
     werte = ve.Entgratwerte(
         raender=tuple(raender),
+        querachse=querachse,
         hals=hals,
         hals_laenge=hals_laenge,
         radius=kantenradius,

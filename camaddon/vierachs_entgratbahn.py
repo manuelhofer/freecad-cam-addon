@@ -8,13 +8,14 @@ als Kantenbruch –, die Rundachse dreht mit (Manuel: „Und Entgraten nicht ver
   Fräser käme nicht hin), keine Rundung, die tangential übergeht, keine Nahtkante eines
   Zylinders, und keine Kante an den Enden des Teils: Die Stirn vorne nimmt später das Planen,
   hinten das Abstechen – diese Kanten gibt es im Job noch nicht.
-- Je Punkt der Kante steht die Rundachse so, dass er zum Werkzeug schaut; der Fräser sinkt auf
-  dem Strahl von der Achse, bis er das Teil berührt (die Hüllfläche, vierachs_huelle.je_winkel
-  mit seiner Form, gegen das ganze Teil) – an einer Außenkante ist das die Kante selbst –, und
-  um die Eindringtiefe tiefer (eindringtiefe()): die Fasenbreite beim Fasenfräser, beim
-  Kugelfräser so viel, dass der Kantenbruch so breit wird. Berührt er vorher etwas anderes (die
-  Kante liegt im Schatten: hinter einem Absatz, in einer Nut, die enger ist als der Fräser),
-  lässt er den Punkt aus – eine Kante ganz ohne Punkte zählt als ausgelassen.
+- Je Punkt der Kante steht der Fräser neben ihr auf der freien Seite (vierachs_entgratlage):
+  der Fasenfräser so, dass seine Flanke schneidet und nie die Spitze, die Kugel mit ihrer Mitte
+  zwischen den Normalen beider Flächen. Neben einer Kante rundum heißt längs, neben einer Kante
+  längs dreht die Rundachse etwas weiter; an einer stumpfen Kante (Abflachung, Sechskant) braucht
+  der Fasenfräser dafür die Querachse. Die breitere Seite der Fase ist `breite` breit. Kommt er dabei an
+  etwas anderes als die Kante (hinter einem Absatz, in einer engen Nut, der Grund eines flachen
+  Absatzes), lässt er den Punkt aus – eine Kante ganz ohne Punkte zählt als ausgelassen, und ein
+  Satz sagt, was fehlt (Entgratbahn.rand_aus).
 - Im Gleichlauf (P-2026-10-02-25): Je Kante liegt das Material dort, wohin die beiden Flächen
   von ihr weg zeigen (kanten(): `material`, im Rahmen an der Kante – radial, quer, längs);
   spindel.ist_gleichlauf sagt, ob die Fahrt in der Reihe ihrer Punkte für M3 Gleichlauf ist –
@@ -32,7 +33,7 @@ als Kantenbruch –, die Rundachse dreht mit (Manuel: „Und Entgraten nicht ver
 - Längs reicht die Bahn so weit wie die anderen Rundum-Bahnen: nicht näher ans Futter, als
   Fräser oder Halter mit Abstand erlauben (vierachs_bahn._ende).
 
-Gerechnet in (a, r, φ) wie vierachs_bahn.Punkt, ohne Versatz quer. Läuft ohne Oberfläche.
+Gerechnet in (a, q, r, φ) wie vierachs_bahn.Punkt. Läuft ohne Oberfläche.
 """
 
 import math
@@ -43,6 +44,7 @@ import numpy as np
 
 from . import spindel as sp
 from . import vierachs_bahn as vb
+from . import vierachs_entgratlage as vl
 from . import vierachs_huelle as vh
 from .sprache import tr
 
@@ -52,10 +54,12 @@ VORSCHAU_SCHRITT = 1.0  # mm – für die Vorschau im Assistenten
 TOLERANZ = vh.TOLERANZ  # mm – so fein wird das Teil vernetzt
 VORSCHAU_TOLERANZ = 0.05  # mm – für die Vorschau im Assistenten
 MINDEST_KNICK = 10.0  # Grad – flacher gilt der Übergang als Rundung ohne Grat
-SCHATTEN = 0.05  # mm – so viel höher als die Kante darf die Berührung liegen (Vernetzung)
+FEHLT_AB = 1.0  # mm – so viel darf an den gefahrenen Kanten fehlen, ohne dass es ein Hinweis ist
 ENDE_RAND = 1e-3  # mm – so nah an einem Ende des Teils liegt eine Kante auf seiner Stirn
 _PROBE = 0.05  # mm – so weit neben der Kante prüft kanten(), ob der Knick nach außen geht
 _GLEICH = 1e-6  # mm
+SEITE_AB = 0.05  # mm – so weit neben der Kante sagt der Versatz, wo das Material liegt
+A, Q, R, PHI, BERUEHRT = range(5)  # die Zeilen eines Stücks (_stuecke)
 
 
 @dataclass
@@ -72,6 +76,8 @@ class Kante:
     # Punkte läuft und wo das Material liegt – für den Gleichlauf; None: unbekannt.
     fahrt: tuple = None
     material: tuple = None
+    # (n, 2, 3): je Punkt die Normalen beider Flächen (in die Luft), wie `flaechen` gereiht.
+    normalen: np.ndarray = None
 
 
 _KANTEN = OrderedDict()  # (Form, Achsen, Namen, …) -> [Kante]
@@ -185,6 +191,10 @@ def kanten_rechnen(form, laengs, radial, namen, schritt=SCHRITT, mindest_knick=M
             rahmen = (e_r, e_q, l_)
             fahrt = tuple(float(np.dot([e.x, e.y, e.z], achse)) for achse in rahmen)
             material = tuple(float(np.dot([summe.x, summe.y, summe.z], achse)) for achse in rahmen)
+        je_flaeche = {
+            nummer: _normalen(flaechen[nummer], normale, ort, punkte)
+            for nummer, normale in zip(nummern, normalen, strict=True)
+        }
         ergebnis.append(
             Kante(
                 f"Edge{i + 1}",
@@ -195,8 +205,41 @@ def kanten_rechnen(form, laengs, radial, namen, schritt=SCHRITT, mindest_knick=M
                 punkte,
                 fahrt,
                 material,
+                np.stack([je_flaeche[eigene], je_flaeche[andere]], axis=1),
             )
         )
+    return ergebnis
+
+
+def _normalen(flaeche, normale, ort, punkte):
+    """(n, 3): die Normale der Fläche (in die Luft) an jedem der `punkte`; `normale` ist die an
+    der Stelle `ort`. Eben und Zylinder in einem Zug, sonst Punkt für Punkt; nan, wo sie fehlt."""
+    import FreeCAD
+
+    mitte = np.array([normale.x, normale.y, normale.z], dtype=float)
+    art = type(flaeche.Surface).__name__
+    if art == "Plane":
+        return np.tile(mitte, (len(punkte), 1))
+    if art == "Cylinder":
+        achse, zentrum = flaeche.Surface.Axis, flaeche.Surface.Center
+        h = np.array([achse.x, achse.y, achse.z], dtype=float)
+        c = np.array([zentrum.x, zentrum.y, zentrum.z], dtype=float)
+
+        def radial(p):
+            weg = p - c
+            weg = weg - np.outer(weg @ h, h)
+            return weg / np.linalg.norm(weg, axis=1)[:, None]
+
+        return radial(punkte) * math.copysign(1.0, float(radial(ort[None, :])[0] @ mitte))
+    ergebnis = np.full((len(punkte), 3), np.nan)
+    for i, p in enumerate(punkte.tolist()):
+        try:
+            n = flaeche.normalAt(*flaeche.Surface.parameter(FreeCAD.Vector(*p)))
+        except Exception:  # noqa: BLE001 – eine Spitze der Fläche: dort ohne Fase
+            continue
+        if n.Length > _GLEICH:
+            n.normalize()
+            ergebnis[i] = n.x, n.y, n.z
     return ergebnis
 
 
@@ -218,6 +261,9 @@ class Entgratwerte:
     # Die Ränder von Querbohrungen, die der Kugelfräser bei stehender Rundachse mit der Querachse
     # umfährt ([Bohrungsrand], bohrungsraender()) – außen von oben, innen durch die Bohrung.
     raender: tuple = ()
+    # Hat die Maschine eine Querachse (Y)? Nur wo der Fasenfräser ohne sie nicht schräg genug an
+    # eine Kante kommt, versetzt sie ihn (vierachs_entgratlage).
+    querachse: bool = False
     # Hals über der Kugel (mm Radius; None: so dick wie die Kugel – kein Lollipop) und seine Länge
     # (0: unbekannt): Am inneren Rand steht der Hals in der Bohrung.
     hals: float = None
@@ -241,8 +287,9 @@ class Entgratbahn:
     laenge: float  # mm im Vorschub an den Kanten
     hinten_frei: float = 0.0  # wie bei vierachs_bahn.Bahn
     raender: int = 0  # so viele Ränder von Querbohrungen fährt sie (bohrungsraender)
-    # Warum ein Rand ausblieb: [(Kanten, Satz)] – der Satz sagt, was fehlt (rand_punkte).
+    # Warum eine Kante oder ein Rand ausblieb: [(Kanten, Satz)] – der Satz sagt, was fehlt.
     rand_aus: tuple = ()
+    fehlt: float = 0.0  # mm – so viel fehlt an den Kanten, die sie nur zum Teil fährt
 
 
 # --- Ränder von Querbohrungen: mit dem Kugelfräser rundum, die Rundachse steht -----------------
@@ -612,18 +659,6 @@ def _rand_fahren(punkte, rand, w, sicher):
     return laenge
 
 
-def eindringtiefe(form, breite):
-    """So weit sinkt die Spitze unter die Berührung (mm): die Fasenbreite – beim Kugelfräser so
-    viel, dass der Kantenbruch an einer rechten Kante `breite` breit wird (höchstens der
-    Kugelradius)."""
-    kugel = form.kugel
-    if kugel > 0:
-        if breite >= kugel:
-            return kugel
-        return kugel - math.sqrt(kugel * kugel - breite * breite)
-    return breite
-
-
 def entgraten(netz, laengs, radial, werte, kanten_):
     """Die Bahn „Rundum entgraten“ (Entgratbahn) an den Kanten `kanten_` ([Kante]) mit den
     Werten `werte`; `netz` ist das ganze Teil (vierachs_huelle.vernetze), `laengs` und `radial`
@@ -635,8 +670,7 @@ def entgraten(netz, laengs, radial, werte, kanten_):
         raise ValueError(tr("ve.fehler.breite"))
     if not kanten_ and not w.raender:
         raise ValueError(tr("ve.fehler.keine_kanten"))
-    l_, u_, v_ = vh.rahmen(laengs, radial)
-    a_teil = netz.punkte @ l_
+    a_teil = netz.punkte @ vh.rahmen(laengs, radial)[0]
     teil_vorne, teil_hinten = float(a_teil.max()), float(a_teil.min())
     ueberlauf = vb.ueberlauf_vorschlag(radius) if w.ueberlauf is None else w.ueberlauf
     a_anfang = w.a_stange_vorne + radius + w.sicherheit
@@ -646,48 +680,33 @@ def entgraten(netz, laengs, radial, werte, kanten_):
     hinten_frei = max(0.0, a_ende - radius - teil_hinten)
     if kanten_ and (rand_art(form) == "radien" or (w.rueck and rand_art(form) != "fase")):
         raise ValueError(tr("ve.rand.radien_nur_bohrung"))
-    tiefe = eindringtiefe(form, w.breite)
-    geformt = form.mit_aufmass(netz.toleranz)
+    if kanten_ and form.kugel <= 0 and vl.cone_of(form) is None:
+        raise ValueError(tr("ve.fehler.form"))
     sicher = vb.sicher_radius(w)
-    # Alle Punkte aller Kanten auf einmal: wo berührt der Fräser dort das Teil?
-    alle = np.concatenate([k.punkte for k in kanten_]) if kanten_ else np.zeros((0, 3))
-    a = alle @ l_
-    x = alle @ u_
-    y = alle @ v_
-    r_kante = np.hypot(x, y)
-    phi = np.arctan2(y, x)
-    beruehrt = vh.je_winkel(netz, laengs, radial, geformt, a, 1.0, 1, phi)[0] + netz.toleranz
-    with np.errstate(invalid="ignore"):
-        gut = (
-            (a >= a_ende - vb.GLEICH)
-            & (a <= a_anfang + vb.GLEICH)
-            & np.isfinite(beruehrt)
-            & (beruehrt <= r_kante + SCHATTEN)
-            & (beruehrt - tiefe > vb.GLEICH)
-        )
     punkte = [vb.Punkt(True, a_anfang, sicher, 0.0)]
-    stuecke = []  # (a, r, φ in Grad) je Stück, das der Fräser fährt
+    stuecke = []  # (Zeilen a, q, r, φ in Grad, Berührung; Richtung fest) je Stück, das er fährt
     gefahren = ausgelassen = 0
-    anfang = 0
-    for kante in kanten_:
-        ende = anfang + len(kante.punkte)
-        eigene = _stuecke(
-            gut[anfang:ende], a[anfang:ende], beruehrt[anfang:ende] - tiefe, phi[anfang:ende], kante
-        )
-        richtung = _richtung(kante, w.gleichlauf)
-        if richtung is not None:  # fest: in der Reihe der Punkte (True) oder andersherum
-            eigene = [
-                (sa, sr, sg, True) if richtung else (sa[::-1], sr[::-1], sg[::-1], True)
-                for sa, sr, sg, _fest in eigene
-            ]
-        anfang = ende
-        if eigene:
-            gefahren += 1
-            stuecke += eigene
-        else:
+    rand_aus = []
+    fehlt = 0.0
+    lage, nummer, innen = _lagen(netz, laengs, radial, w, kanten_, a_ende, a_anfang)
+    for i, kante in enumerate(kanten_):
+        k = np.flatnonzero(nummer == i)
+        gut = lage.good[k]
+        spalten = (lage.a[k], lage.q[k], lage.r[k], lage.phi[k], lage.contact[k])
+        eigene = _stuecke(gut, np.stack(spalten), kante)
+        if not eigene:
             ausgelassen += 1
+            rand_aus.append(((kante.name,), _grund(lage, k, w, innen[k])))
+            continue
+        gefahren += 1
+        fehlt += kante.laenge * float(1.0 - gut.mean())
+        richtung = _richtung(kante, w.gleichlauf, lage.side[k][len(k) // 2])
+        if richtung is not None:  # fest: in der Reihe der Punkte (True) oder andersherum
+            eigene = [(s if richtung else s[:, ::-1], True) for s, _fest in eigene]
+        stuecke += eigene
     # Die Ränder der Querbohrungen (bohrungsraender): je Rand, ob die Kugel ihn fahren kann.
-    rand_gut, rand_aus = [], []
+    rand_gut = []
+    kanten_aus = len(rand_aus)
     for rand in w.raender:
         try:
             rand_laeufe(rand, w)
@@ -701,10 +720,10 @@ def entgraten(netz, laengs, radial, werte, kanten_):
     if gefahren == 0 and not rand_gut:
         raise ValueError(rand_aus[0][1] if rand_aus else tr("ve.fehler.nichts"))
     # Im Eilgang hinab bis den Sicherheitsabstand über die Berührung – bis 0.379 über die Spitze
-    # in der Kante (um die Fasenbreite tiefer); die allgemeine Prüfung danach auch seitlich: An
+    # in der Kante; die allgemeine Prüfung danach auch seitlich: An
     # der Abflachung auf der Welle Ø 36 kam die Flanke des Fasenfräsers dem Teil 0,24 mm zu nah,
     # wo eine Mantelnut die Abflachung kreuzt, 0,92 mm (eigene Messung, eilgang4).
-    laenge = _fahrten(punkte, stuecke, sicher, w.sicherheit + tiefe) if stuecke else 0.0
+    laenge = _fahrten(punkte, stuecke, sicher, w.sicherheit) if stuecke else 0.0
     punkte, _geaendert = vb.eilgaenge_am_teil(punkte, netz, laengs, radial, form, w.sicherheit)
     # Danach die Ränder, der nächste zuerst – ihre Wege in und über der Bohrung sind hier
     # gerechnet (rand_punkte: Kugel und Hals passen), die Eilgänge enden über dem Teil.
@@ -723,42 +742,84 @@ def entgraten(netz, laengs, radial, werte, kanten_):
     return Entgratbahn(
         punkte,
         gefahren + len(rand_gut),
-        ausgelassen + len(rand_aus),
+        ausgelassen + len(rand_aus) - kanten_aus,
         laenge,
         hinten_frei,
         raender=len(rand_gut),
         rand_aus=tuple(rand_aus),
+        fehlt=fehlt,
     )
 
 
-def _richtung(kante, gleichlauf):
+def _lagen(netz, laengs, radial, w, kanten_, a_ende, a_anfang):
+    """(vierachs_entgratlage.Placed, Nummer der Kante je Punkt, zeigt sie dort zur Achse) – wo der
+    Fräser an allen Punkten aller Kanten steht."""
+    rahmen = np.stack(vh.rahmen(laengs, radial))
+    if kanten_:
+        punkte = np.concatenate([k.punkte for k in kanten_]) @ rahmen.T
+        normalen = np.concatenate([k.normalen for k in kanten_]) @ rahmen.T
+    else:
+        punkte, normalen = np.zeros((0, 3)), np.zeros((0, 2, 3))
+    nummer = np.repeat(np.arange(len(kanten_)), [len(k.punkte) for k in kanten_]).astype(int)
+    phi, r = np.arctan2(punkte[:, 2], punkte[:, 1]), np.hypot(punkte[:, 1], punkte[:, 2])
+    alle = vl.Edges(punkte, normalen[:, 0], normalen[:, 1], phi, r)
+    return (
+        vl.place(
+            netz, laengs, radial, w.form, w.breite, w.querachse, alle, nummer, a_ende, a_anfang
+        ),
+        nummer,
+        (normalen.sum(axis=1)[:, 1:] * punkte[:, 1:]).sum(axis=1) < 0,
+    )
+
+
+def _grund(lage, k, w, innen):
+    """Der Satz, warum eine Kante (ihre Punkte `k`) ganz ausbleibt; `innen` je Punkt: zeigt sie
+    dort zur Achse?"""
+    if innen.mean() > 0.5:
+        return tr("ve.kante.innen")
+    if not lage.shape[k].any():
+        if w.form.kugel > 0:
+            return tr("ve.kante.kugel")
+        return tr("ve.kante.flanke") if w.querachse else tr("ve.kante.querachse")
+    if not lage.reach[k].any():
+        return tr("ve.kante.futter")
+    return tr("ve.kante.platz")
+
+
+def _richtung(kante, gleichlauf, seite):
     """Fährt der Fräser die Kante in der Reihe ihrer Punkte im Gleichlauf (True), andersherum
-    (False) – oder ist es unbekannt (None)? Das Werkzeug zeigt radial zur Achse."""
+    (False) – oder ist es unbekannt (None)? Das Werkzeug zeigt radial zur Achse; `seite`: von
+    seiner Achse zur Kante (quer, längs) – dort liegt das Material."""
     if kante.fahrt is None or kante.material is None:
         return None
-    return sp.ist_gleichlauf((-1.0, 0.0, 0.0), kante.fahrt, kante.material) == bool(gleichlauf)
+    material = kante.material
+    if float(np.hypot(*seite)) > SEITE_AB:
+        material = (0.0, float(seite[0]), float(seite[1]))
+    return sp.ist_gleichlauf((-1.0, 0.0, 0.0), kante.fahrt, material) == bool(gleichlauf)
 
 
-def _stuecke(gut, a, r, phi, kante):
-    """[(a, r, φ in Grad, fortlaufend, fest)] – die Stücke der Kante, die der Fräser fährt: die
-    zusammenhängenden guten Punkte, mindestens zwei. Ein Ring, der ganz geht, ist ein Stück und
-    endet, wo er begann; mit Lücke beginnt er hinter einer."""
-    n = len(gut)
-    if kante.geschlossen and n > 2:
+def _stuecke(gut, werte, kante):
+    """[(Zeilen a, q, r, φ in Grad, Berührung; Richtung fest)] – die Stücke der Kante, die der
+    Fräser fährt: die zusammenhängenden guten Punkte, mindestens zwei. Ein Ring, der ganz geht,
+    ist ein Stück und endet, wo er begann; mit Lücke beginnt er hinter einer."""
+
+    def in_grad(teil):
+        teil = teil.copy()
+        teil[PHI] = np.degrees(np.unwrap(teil[PHI]))
+        return teil
+
+    if kante.geschlossen and len(gut) > 2:
         if gut.all():
-            return [(a, r, np.degrees(np.unwrap(phi)), False)]
+            return [(in_grad(werte), False)]
         # Ohne den doppelten Endpunkt, und so gedreht, dass es hinter einer Lücke beginnt.
-        gut, a, r, phi = gut[:-1], a[:-1], r[:-1], phi[:-1]
-        erste_luecke = int(np.flatnonzero(~gut)[0])
+        gut, werte = gut[:-1], werte[:, :-1]
+        luecken = np.flatnonzero(~gut)
+        erste_luecke = int(luecken[0]) if len(luecken) else 0
         reihe = (np.arange(len(gut)) + erste_luecke + 1) % len(gut)
-        gut, a, r, phi = gut[reihe], a[reihe], r[reihe], phi[reihe]
-    ergebnis = []
-    for von, bis in _laeufe(gut):
-        if bis - von < 2:
-            continue  # ein Punkt allein
-        k = slice(von, bis)
-        ergebnis.append((a[k], r[k], np.degrees(np.unwrap(phi[k])), False))
-    return ergebnis
+        gut, werte = gut[reihe], werte[:, reihe]
+    return [  # ein Punkt allein ist kein Stück
+        (in_grad(werte[:, von:bis]), False) for von, bis in _laeufe(gut) if bis - von >= 2
+    ]
 
 
 def _laeufe(gut):
@@ -773,7 +834,7 @@ def _laeufe(gut):
 
 def _fahrten(punkte, stuecke, sicher, sicherheit):
     """Die Stücke an die Bahn, immer das nächste zuerst: im Eilgang über das nähere Ende,
-    `sicherheit` über die Spitze in der Kante, mit dem Eintauchvorschub hinein, an der Kante
+    `sicherheit` über die Berührung der Kante, mit dem Eintauchvorschub hinein, an der Kante
     entlang – ohne Abheben weiter, wo ein Stück beginnt, wo das vorige endet –, am Ende radial
     hinaus. Gibt die Länge im Vorschub an den Kanten zurück (mm)."""
     offen = list(stuecke)
@@ -783,62 +844,91 @@ def _fahrten(punkte, stuecke, sicher, sicherheit):
         vorher = punkte[-1]
         # Das Stück, das am nächsten liegt – und von welchem Ende (beim Ring: welchem Punkt).
         beste = None
-        for i, (a, r, grad, fest) in enumerate(offen):
-            abstaende = _abstand(vorher, a, r, grad)
-            ring = _ist_ring(a, r, grad)
+        for i, (s, fest) in enumerate(offen):
+            abstaende = _abstand(vorher, s)
+            ring = _ist_ring(s)
             enden = abstaende[[0]] if fest else abstaende[[0, -1]]  # fest: nur vom Anfang
             k = int(np.argmin(abstaende[:-1] if ring else enden))
             weit = float((abstaende[:-1] if ring else enden)[k])
             if beste is None or weit < beste[0]:
                 beste = (weit, i, k, ring)
         weit, i, k, ring = beste
-        a, r, grad, _fest = offen.pop(i)
+        s, _fest = offen.pop(i)
         if ring:
-            a, r, grad = a[:-1], r[:-1], grad[:-1]
-            reihe = (np.arange(len(a)) + k) % len(a)
-            a, r, grad = a[reihe], r[reihe], np.degrees(np.unwrap(np.radians(grad[reihe])))
-            schluss = grad[0] + math.copysign(360.0, (grad[-1] - grad[0]) or 1.0)
-            a, r, grad = np.append(a, a[0]), np.append(r, r[0]), np.append(grad, schluss)
+            reihe = (np.arange(s.shape[1] - 1) + k) % (s.shape[1] - 1)
+            s = s[:, reihe]
+            s[PHI] = np.degrees(np.unwrap(np.radians(s[PHI])))
+            schluss = s[:, :1].copy()
+            schluss[PHI] += math.copysign(360.0, (s[PHI, -1] - s[PHI, 0]) or 1.0)
+            s = np.hstack([s, schluss])
         elif k == 1:
-            a, r, grad = a[::-1], r[::-1], grad[::-1]
+            s = s[:, ::-1].copy()
         # Der Winkel fortlaufend: so nah an dem, wo die Bahn steht, wie es geht.
-        grad = grad + 360.0 * round((vorher.phi - grad[0]) / 360.0)
+        s[PHI] += 360.0 * round((vorher.phi - s[PHI, 0]) / 360.0)
         # Zusammenfassen, wo es gerade weitergeht – höchstens HOECHSTENS_GRAD Drehung je Satz.
-        schritt = float(np.abs(np.diff(grad)).max()) if len(grad) > 1 else 0.0
-        hoechstens = max(1, int(vb.HOECHSTENS_GRAD / schritt)) if schritt > 1e-9 else len(a)
-        bleibt = vb._zusammengefasst(r, vb.BAHN_TOLERANZ, hoechstens)
-        a0, r0, phi0 = float(a[0]), float(r[0]), float(grad[0])
+        schritt = float(np.abs(np.diff(s[PHI])).max())
+        hoechstens = max(1, int(vb.HOECHSTENS_GRAD / schritt)) if schritt > 1e-9 else s.shape[1]
+        bleibt = _gerade_weiter(s, hoechstens)
+        a0, q0, r0, phi0, beruehrt = (float(x) for x in s[:, 0])
         anschluss = unten and weit < SCHRITT and abs(r0 - vorher.r) < vb.BAHN_TOLERANZ
         if not anschluss:
             if unten:
-                punkte.append(vb.Punkt(True, vorher.a, sicher, vorher.phi))
+                punkte.append(vb.Punkt(True, vorher.a, sicher, vorher.phi, q=vorher.q))
             vb._eilgang(punkte, a0, sicher, phi0)
-            knapp = min(sicher, r0 + sicherheit)
+            if q0:
+                punkte.append(vb.Punkt(True, a0, sicher, phi0, q=q0))
+            knapp = min(sicher, max(beruehrt, r0) + sicherheit)
             if knapp < sicher:
-                punkte.append(vb.Punkt(True, a0, knapp, phi0))
-            punkte.append(vb.Punkt(False, a0, r0, phi0, True))
+                punkte.append(vb.Punkt(True, a0, knapp, phi0, q=q0))
+            punkte.append(vb.Punkt(False, a0, r0, phi0, True, q=q0))
         for i in bleibt[1:]:
-            punkt = vb.Punkt(False, float(a[i]), float(r[i]), float(grad[i]))
+            punkt = vb.Punkt(
+                False, float(s[A, i]), float(s[R, i]), float(s[PHI, i]), q=float(s[Q, i])
+            )
             laenge += vb._weg(punkte[-1], punkt)
             punkte.append(punkt)
         unten = True
     letzter = punkte[-1]
-    punkte.append(vb.Punkt(True, letzter.a, sicher, letzter.phi))
+    punkte.append(vb.Punkt(True, letzter.a, sicher, letzter.phi, q=letzter.q))
     return laenge
 
 
-def _ist_ring(a, r, grad):
+def _gerade_weiter(s, hoechstens):
+    """Die Punkte des Stücks, die bleiben: dazwischen laufen a, q, r und der Bogen auf dem Radius
+    gerade – auf BAHN_TOLERANZ genau, die Höhe nie unter einem ausgelassenen Punkt. Höchstens
+    `hoechstens` Punkte weit."""
+    weite = np.maximum(np.abs(s[R]).max(), 1.0)
+    werte = np.stack([s[A], s[Q], s[R], np.radians(s[PHI]) * weite])
+    ab = np.array([vb.BAHN_TOLERANZ, vb.BAHN_TOLERANZ, 0.0, vb.BAHN_TOLERANZ]) + 1e-9
+    auf = np.full(4, vb.BAHN_TOLERANZ)
+    bleibt = [0]
+    unten, oben = np.full(4, -np.inf), np.full(4, np.inf)  # erlaubte Steigung ab dem Anfang
+    for i in range(1, werte.shape[1]):
+        anfang = bleibt[-1]
+        steigung = (werte[:, i] - werte[:, anfang]) / (i - anfang)
+        if i - anfang > hoechstens or (steigung < unten).any() or (steigung > oben).any():
+            anfang = i - 1
+            bleibt.append(anfang)
+            unten, oben = np.full(4, -np.inf), np.full(4, np.inf)
+        weg = werte[:, i] - werte[:, anfang]
+        unten = np.maximum(unten, (weg - ab) / (i - anfang))
+        oben = np.minimum(oben, (weg + auf) / (i - anfang))
+    if bleibt[-1] != werte.shape[1] - 1:
+        bleibt.append(werte.shape[1] - 1)
+    return bleibt
+
+
+def _ist_ring(s):
     """Endet das Stück, wo es begann, eine Umdrehung weiter?"""
     return (
-        len(a) > 2
-        and abs(a[0] - a[-1]) < _GLEICH
-        and abs(r[0] - r[-1]) < _GLEICH
-        and abs(abs(grad[-1] - grad[0]) - 360.0) < 1e-6
+        s.shape[1] > 2
+        and np.abs(s[:PHI, 0] - s[:PHI, -1]).max() < _GLEICH
+        and abs(abs(s[PHI, -1] - s[PHI, 0]) - 360.0) < 1e-6
     )
 
 
-def _abstand(punkt, a, r, grad):
-    """Wie weit (mm, grob) die Stellen (a, r, φ) von `punkt` (vierachs_bahn.Punkt) liegen: längs
-    plus der Bogen auf dem Radius – um ganze Umdrehungen bereinigt."""
-    dphi = np.radians((grad - punkt.phi + 180.0) % 360.0 - 180.0)
-    return np.abs(a - punkt.a) + np.abs(dphi) * np.maximum(r, 1.0)
+def _abstand(punkt, s):
+    """Wie weit (mm, grob) die Stellen des Stücks von `punkt` (vierachs_bahn.Punkt) liegen: längs
+    und quer plus der Bogen auf dem Radius – um ganze Umdrehungen bereinigt."""
+    dphi = np.radians((s[PHI] - punkt.phi + 180.0) % 360.0 - 180.0)
+    return np.abs(s[A] - punkt.a) + np.abs(s[Q] - punkt.q) + np.abs(dphi) * np.maximum(s[R], 1.0)
