@@ -34,10 +34,10 @@ for code in ("de", "en"):
 
 # Themen, die die Oberfläche aufruft, müssen in THEMEN stehen: die Knöpfe (?)
 # in den Überschriften – kopfzeile(tr("…"), "thema") – und Verweise wie
-# href="beschleunigung". Findet eines der Muster nichts, ist es veraltet.
+# _verweis("beschleunigung", …). Findet eines der Muster nichts, ist es veraltet.
 code = "".join(p.read_text("utf-8") for p in sorted(Path(ADDON, "camaddon").glob("gui_*.py")))
 knoepfe = set(re.findall(r'\bkopfzeile\(tr\("[^"]*"\),\s*"([a-z_]+)"\)', code))
-verweise = set(re.findall(r'href="([a-z_]+)"', code))
+verweise = set(re.findall(r'\b_verweis\("([a-z_]+)",', code))
 if not knoepfe or not verweise:
     fehler.append(f"Suchmuster veraltet? Knöpfe {knoepfe}, Verweise {verweise}")
 benutzt = knoepfe | verweise

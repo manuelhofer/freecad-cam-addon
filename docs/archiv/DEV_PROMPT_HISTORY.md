@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-15 test_hilfe sucht Verweise wieder dort, wo sie stehen
+
+- test_hilfe war rot („benutzt, aber keine Hilfe: ['ziel']“), auch am unveränderten Stand 9a3a7ba7. Ursache: Sie suchte `href="thema"` im Code; Verweise baut das Addon inzwischen mit `_verweis("thema", …)`, und der einzige Treffer war ein Beispiel in einer Erklärung.
+- Das Suchmuster sucht jetzt `_verweis("…", …)` und findet „beschleunigung“ und „magazine“. Am Programm ändert sich nichts.
+- Geprüft im Wochen-Build: test_hilfe (vorher rot, jetzt grün).
+
 ## P-2026-12-26-14 4 Achsen: Zeit je Bearbeitung, Summe und das Fenster „Angelegt“ (0.465.0)
 
 - Nach „Anlegen“ bei 4 Achsen war das Fenster einfach weg; „Programm schreiben …“ musste man suchen. Jetzt kommt wie bei „Bearbeitung“ das Fenster „Angelegt“ mit Zeit je Operation und den Knöpfen „Auf der Maschine prüfen …“, „Programm schreiben …“, „Einrichtblatt …“ – beim Ändern nur, wenn wirklich eine Operation dazukam. Der Haken „Dieses Fenster nach dem Anlegen zeigen“ gilt auch hier.
