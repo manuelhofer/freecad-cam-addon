@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-24 4 Achsen: auch neben einem fremden Teil, in der Baugruppe und an der Stange kein zweiter Job ohne Klick (0.466.7)
+
+- Nachbesserung zu 413c675f. Ohne Klick entstand noch in drei Fällen ein zweiter Job (aus 1 Job wurden 2):
+  nichts gewählt und ein freies Teil neben dem mit Job; ein Körper mit Job in einer Baugruppe (Körper,
+  Formelement oder Baugruppe gewählt); das Rohteil des Jobs gewählt. Ursache: Das übrige Teil galt als das
+  einzige, und verglichen wurde nur auf genau dasselbe Objekt. Jetzt schlägt der Assistent ohne Auswahl nur
+  in einem Dokument ohne Job etwas vor und bei einer Auswahl nur, was zu keinem Job gehört.
+- „Weiter bearbeiten“ ging am gewählten Job an der Stange vorbei, wenn daneben ein Job aus „Bearbeitung“ lag:
+  Es fragte „Mit welchem Job?“ und bot nur den anderen an. Jetzt gilt der gewählte Job. Ist ein gewöhnlicher
+  Job gewählt, spricht die Meldung nicht mehr von der Stange daneben.
+- Die Meldung versprach „jede weitere Bearbeitung im selben Job“ auch ohne „Rundum schruppen“ im Job; das
+  Fenster bietet dann aber nur das Ändern an. Dafür gibt es jetzt einen eigenen Text mit dem Namen der
+  Bearbeitung; bei mehreren Jobs an der Stange kommt zuerst die Frage, dann der passende Text. Der Text für
+  einen Job ohne solche Bearbeitung stimmt jetzt auch, wenn nur ein Rundgewinde darin steht.
+- Hilfe deutsch und englisch angepasst.
+- Geprüft im Wochen-Build: szenario_vierachs_neu deutsch und englisch mit allen Fällen (am Stand 413c675f
+  rot in 16 Punkten), szenario_vierachs_aendern, szenario_bearbeitung_drehmaschine, test_sprache, test_hilfe;
+  Bilder der neuen Meldungen angesehen.
+- Nicht geprüft: FreeCAD 1.1.3; ein Job, in dem nur ein Rundgewinde steht (nur gelesen).
+
 ## P-2026-12-26-23 4 Achsen: „Weiter bearbeiten“ führt in den vorhandenen Job, kein zweiter ohne Klick (0.466.6)
 
 - „Weiter bearbeiten“ an der Stange versprach „im selben Job“, der Knopf „4-Achs-Bearbeitung“ öffnete aber

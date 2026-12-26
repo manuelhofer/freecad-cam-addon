@@ -27,7 +27,6 @@ from .gui_halter import HalterDialog
 from .gui_hilfe import einleitung, kopfzeile
 from .gui_schnittwerte import SchnittwertBereich
 from .gui_teile import (
-    GRAU,
     fenster_merken,
     hinweiszeile,
     karte_stil,

@@ -115,8 +115,7 @@ def schritte(h):
     h.pruefe(not panel.mit_schlichten.isChecked(), "„Rundum schlichten“ neben Plan indexiert an")
     text = panel.erklaerung_schlichten.text()
     h.pruefe(
-        text
-        == "Vorschlag: aus – „Plan indexiert“ macht alle gewählten Flächen fertig; "
+        text == "Vorschlag: aus – „Plan indexiert“ macht alle gewählten Flächen fertig; "
         "„Rundum schlichten“ führe sie nur noch einmal.",
         f"Satz unter „Rundum schlichten“: {text!r}",
     )

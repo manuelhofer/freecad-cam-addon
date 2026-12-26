@@ -311,13 +311,19 @@ def schritte(h):
     yield 400
     h.pruefe(not op2.Active, "Pausieren wirkt nicht")
     h.pruefe(
-        dock.op_tabelle.item(1, 0).font().italic() and not dock.op_tabelle.item(1, 0).icon().isNull(),
+        dock.op_tabelle.item(1, 0).font().italic()
+        and not dock.op_tabelle.item(1, 0).icon().isNull(),
         "pausierte Zeile ohne Kursivschrift oder Statussymbol",
     )
     dock.op_tabelle.selectRow(1)
     yield 150
-    h.pruefe(dock.knopf_op_aktiv.text() == "▶", f"Aktiv-Knopf pausiert: {dock.knopf_op_aktiv.text()!r}")
-    h.pruefe(dock.knopf_op_hoch.isEnabled() and not dock.knopf_op_runter.isEnabled(), "Hoch/Runter-Knöpfe")
+    h.pruefe(
+        dock.knopf_op_aktiv.text() == "▶", f"Aktiv-Knopf pausiert: {dock.knopf_op_aktiv.text()!r}"
+    )
+    h.pruefe(
+        dock.knopf_op_hoch.isEnabled() and not dock.knopf_op_runter.isEnabled(),
+        "Hoch/Runter-Knöpfe",
+    )
     doc.undo()
     doc.recompute()
     yield 400

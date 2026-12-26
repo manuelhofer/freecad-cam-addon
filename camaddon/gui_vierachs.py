@@ -263,6 +263,16 @@ def einziges_teil(dokument):
     return kandidaten[0] if len(kandidaten) == 1 else None
 
 
+def _gehoert_zum_job(teil, job):
+    """Is `teil` in `job` already – as its model, as an assembly around the model, as a body inside
+    it, or as the job's own stock?"""
+    teil = vr.original(teil)
+    if teil in job.OutListRecursive:
+        return True
+    darin = teil.OutListRecursive
+    return any(vr.original(klon) in darin for klon in getattr(job.Model, "Group", None) or [])
+
+
 def _entlang(dokument, objekt, unterelement):
     """Folgt dem Weg „Körper.Block.Face3“ bis zum ersten Objekt mit einer Form."""
     teile = unterelement.split(".") if unterelement else []
@@ -973,7 +983,10 @@ class VierachsPanel:
             self.anleitung.setText(tr("va.anleitung.stl", bericht=teil_aus_netz.bericht))
             self.teilachsen.show()
         else:
-            self._teil_vorschlagen(wahl[0] if wahl is not None else einziges_teil(dokument))
+            if wahl is not None:
+                self._teil_vorschlagen(wahl[0])
+            elif not js.jobs(dokument):  # with a job, the part left over need not be the one meant
+                self._teil_vorschlagen(einziges_teil(dokument))
         self._auffrischen()
 
     def _teil_vorschlagen(self, teil):
@@ -981,10 +994,8 @@ class VierachsPanel:
         bar right away (vierachs_rohteil.stirn_vorschlag) – "Turn around" or a click changes it."""
         if teil is None or stl_teil.aus_stl(teil):
             return
-        for job in js.jobs(teil.Document):  # a second job only when the user clicks a face
-            klone = getattr(job.Model, "Group", None) or []
-            if any(vr.original(klon) is vr.original(teil) for klon in klone):
-                return
+        if any(_gehoert_zum_job(teil, job) for job in js.jobs(teil.Document)):
+            return  # a second job only when the user clicks a face
         try:
             flaeche = vr.stirn_vorschlag(vr.original(teil).Shape)
         except Exception as fehler:  # noqa: BLE001 – then the user clicks the face, as before

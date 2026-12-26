@@ -45,8 +45,8 @@ def stirn(form):
     return (name, form.getElement(name).CenterOfMass) if name else (None, None)
 
 
-def zylinder(r, laenge, ab=V(), entlang=V(1, 0, 0)):
-    return Part.makeCylinder(r, laenge, ab, entlang)
+def zylinder(r, laenge, ab=None, entlang=None):
+    return Part.makeCylinder(r, laenge, ab or V(), entlang or V(1, 0, 0))
 
 
 for name, form, soll in (
