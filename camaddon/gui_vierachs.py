@@ -110,6 +110,7 @@ from .gui_zahlen import (
     zahl_lesen,
     zahl_zeigen,
 )
+from .job_operationen import operationen_von
 from .sprache import tr
 
 GRUEN = farben.GRUEN  # „passt“ – hell oder dunkel nach dem Theme (farben.py)
@@ -859,6 +860,8 @@ class VierachsPanel:
         # eigener Schritt ab, auch wenn das Schruppen danach nicht geht (Abbrechen: zurück).
         self._undo_vorher = len(dokument.UndoNames)
         self._rohteil_fest = False
+        self._minuten = {}  # preview → minutes of feed (_dauer_text)
+        self.summe = QtGui.QLabel()  # the time of all ticked strategies (_summe_zeigen)
         self._vorschau_uhr = QtCore.QTimer()
         self._vorschau_uhr.setSingleShot(True)
         self._vorschau_uhr.setInterval(VORSCHAU_MS)
@@ -1270,6 +1273,7 @@ class VierachsPanel:
         schruppen, schlichten = self._gewaehlt()
         bearbeitung = schruppen or schlichten or self.plan_an() or self.entgraten_an()
         bearbeitung = bearbeitung or self.rundgewinde.an()
+        vorher = {o.Name for o in operationen_von(self.job)}
         if bearbeitung and not self._bearbeitung_pruefen():
             return False  # der Grund steht rot im Fenster
         # Job und Stange: ein Schritt Rückgängig. Die Bearbeitungen kommen in einem eigenen
@@ -1288,7 +1292,15 @@ class VierachsPanel:
         dialog_schliessen(self.doc)
         with uhren.still():  # Qt baut das Fenster noch ab
             self.doc.recompute()
+        self._fertig_zeigen(vorher)
         return True
+
+    def _fertig_zeigen(self, vorher):
+        """The window "Created" with the next steps, as after "Machining" – once operations were
+        added to the job (`vorher`: the names before)."""
+        from . import gui_bearbeitung_beta
+
+        gui_bearbeitung_beta.fertig_melden(self.job, vorher)
 
     def _weiter(self):
         """„Weiter“ in Schritt 1: Schritt 2 – rechnen Nebenrechner noch vorab, was er braucht
@@ -1324,6 +1336,7 @@ class VierachsPanel:
             self.doc.commitTransaction()
             self._transaktion_offen = False
             self._rohteil_fest = True
+        vorher = {o.Name for o in operationen_von(self.job)}
         if not self._aendern():
             return False
         self._vor_dem_schliessen()
@@ -1333,6 +1346,7 @@ class VierachsPanel:
         dialog_schliessen(self.doc)
         with uhren.still():  # Qt baut das Fenster noch ab
             self.doc.recompute()
+        self._fertig_zeigen(vorher)
         return True
 
     def reject(self):
@@ -2238,6 +2252,9 @@ class VierachsPanel:
         )
         self.hinweis_bearbeitung.linkActivated.connect(self._werkzeug_oeffnen)
         aufbau.addWidget(self.hinweis_bearbeitung)
+        self.summe.setToolTip(tr("va.summe.tooltip"))
+        self.summe.hide()
+        aufbau.addWidget(self.summe)
         self.knopf_zurueck = knopf(
             tr("va.zurueck"), tr("va.zurueck.tooltip"), lambda: self.zeige_seite(1)
         )
@@ -3873,26 +3890,36 @@ class VierachsPanel:
             "stetig": self.stetig(),
         }
 
+    def _dauer_text(self, name, bahn, werkzeug, einsatz):
+        """The feed time of a preview as text ("?" without a feed) – kept under `name` for the
+        total of all ticked strategies (_summe_zeigen)."""
+        _n, vorschub, _senkrecht = js.werte_im_job(werkzeug, einsatz, self.job)
+        if vorschub <= 0:
+            self._minuten.pop(name, None)
+            return "?"
+        self._minuten[name] = vb.dauer(
+            bahn,
+            vorschub,
+            freivorschub=self._freivorschub(),
+            fraeser_radius=_radius(werkzeug),
+        )
+        return _zeit_text(self._minuten[name])
+
+    def _summe_zeigen(self):
+        """Above the buttons "Together about 12 min", as soon as two strategies are ticked and
+        their previews are there – not while the semi-finishing pass is still being computed."""
+        minuten = list(self._minuten.values())
+        if self.rundgewinde.an() and self.rundgewinde.minuten > 0:
+            minuten.append(self.rundgewinde.minuten)
+        self.summe.setVisible(len(minuten) > 1 and self._vor_auftrag is None)
+        self.summe.setText(tr("va.summe", zeit=_zeit_text(sum(minuten))) if minuten else "")
+
     def _schlicht_text(self, bahn):
         """„→ 290 Umdrehungen, etwa 56 min“ (bei Linien längs „→ 126 Linien längs, …“) – und
         was hinten nicht erreicht wird."""
         from .reichweite import weg_text
 
-        _n, vorschub, _senkrecht = js.werte_im_job(
-            self.schlichtfraeser(), self.schlichteinsatz(), self.job
-        )
-        zeit = (
-            _zeit_text(
-                vb.dauer(
-                    bahn,
-                    vorschub,
-                    freivorschub=self._freivorschub(),
-                    fraeser_radius=_radius(self.schlichtfraeser()),
-                )
-            )
-            if vorschub > 0
-            else "?"
-        )
+        zeit = self._dauer_text(SCHLICHTEN, bahn, self.schlichtfraeser(), self.schlichteinsatz())
         text = _schlicht_menge(bahn, zeit)
         if bahn.hinten_frei > 0:
             text += " " + tr("vb.hinten_frei", laenge=weg_text(bahn.hinten_frei))
@@ -4609,19 +4636,7 @@ class VierachsPanel:
         hinten nicht erreicht wird."""
         from .reichweite import weg_text
 
-        _n, vorschub, _senkrecht = js.werte_im_job(self.planfraeser(), self.planeinsatz(), self.job)
-        zeit = (
-            _zeit_text(
-                vb.dauer(
-                    bahn,
-                    vorschub,
-                    freivorschub=self._freivorschub(),
-                    fraeser_radius=_radius(self.planfraeser()),
-                )
-            )
-            if vorschub > 0
-            else "?"
-        )
+        zeit = self._dauer_text(PLAN, bahn, self.planfraeser(), self.planeinsatz())
         if getattr(bahn, "seiten", 0):
             n = bahn.bohrungen
             text = tr(
@@ -4674,7 +4689,6 @@ class VierachsPanel:
         dazu = self.vorschau_planbohren
         bohrer = self.bohrer_dazu()
         if dazu is not None and bohrer is not None:
-            _n, f_bohren, _s = js.werte_im_job(bohrer, self._bohreinsatz(bohrer), self.job)
             n = dazu.bohrungen
             text += " " + tr(
                 "va.plan.dazu_bohren",
@@ -4684,7 +4698,7 @@ class VierachsPanel:
                     tr("va.plan.seite") if dazu.seiten == 1 else tr("va.plan.seiten", n=dazu.seiten)
                 ),
                 huebe=tr("va.plan.hub") if dazu.huebe == 1 else tr("va.plan.huebe", n=dazu.huebe),
-                zeit=_zeit_text(vb.dauer(dazu, f_bohren)) if f_bohren > 0 else "?",
+                zeit=self._dauer_text("planbohren", dazu, bohrer, self._bohreinsatz(bohrer)),
             )
         if bahn.hinten_frei > 0:
             text += " " + tr("vb.hinten_frei", laenge=weg_text(bahn.hinten_frei))
@@ -4923,21 +4937,7 @@ class VierachsPanel:
         hinten nicht erreicht wird."""
         from .reichweite import weg_text
 
-        _n, vorschub, _senkrecht = js.werte_im_job(
-            self.entgratfraeser(), self.entgrateinsatz(), self.job
-        )
-        zeit = (
-            _zeit_text(
-                vb.dauer(
-                    bahn,
-                    vorschub,
-                    freivorschub=self._freivorschub(),
-                    fraeser_radius=_radius(self.entgratfraeser()),
-                )
-            )
-            if vorschub > 0
-            else "?"
-        )
+        zeit = self._dauer_text(ENTGRATEN, bahn, self.entgratfraeser(), self.entgrateinsatz())
         eine = bahn.kanten == 1
         if bahn.ausgelassen and eine:
             text = tr(
@@ -5108,6 +5108,7 @@ class VierachsPanel:
             self._vorschlichten_von_hand = True
         self._vorschlichten_zurueck()
         self._vorschlichten_zeigen()
+        self._summe_zeigen()
         if an:
             self._vorschlichten_starten()
         self._knoepfe_beschriften()
@@ -5151,6 +5152,7 @@ class VierachsPanel:
                 if not auftrag.erledigt:
                     auftrag.abbrechen()
         self.vorschau_vorschlichten = None
+        self._minuten.pop("vor", None)
         self.ergebnis_vorschlichten.setText("")
         self.ergebnis_vorschlichten.hide()
 
@@ -5197,6 +5199,7 @@ class VierachsPanel:
             self._vorschlicht_satz(self._vorschlicht_text(None))
             return
         self._vor_auftrag = laufend
+        self._summe_zeigen()
         self._vor_teile = ({}, {}, [])
         for name, auftrag in laufend.items():
             auftrag.bei_fertig = lambda a, name=name: self._vorschlichten_angekommen(
@@ -5234,19 +5237,7 @@ class VierachsPanel:
         )
         if bahn is None:
             return text
-        _n, vorschub, _senkrecht = js.werte_im_job(werkzeug, self._vorschlicht_einsatz(), self.job)
-        zeit = (
-            _zeit_text(
-                vb.dauer(
-                    bahn,
-                    vorschub,
-                    freivorschub=self._freivorschub(),
-                    fraeser_radius=_radius(werkzeug),
-                )
-            )
-            if vorschub > 0
-            else "?"
-        )
+        zeit = self._dauer_text("vor", bahn, werkzeug, self._vorschlicht_einsatz())
         menge = _schlicht_menge(bahn, zeit)
         return f"{text} {menge.removeprefix('→ ')}."
 
@@ -5283,6 +5274,7 @@ class VierachsPanel:
             self._vorschlicht_satz(self._vorschlicht_text(None))
             return
         self._vorschlicht_satz(self._vorschlicht_text(self.vorschau_vorschlichten))
+        self._summe_zeigen()
         self._vor_rest_starten()
 
     def _vor_rest_starten(self):
@@ -5391,6 +5383,8 @@ class VierachsPanel:
         self.vorschau_plan = None
         self.vorschau_planbohren = None
         self.vorschau_entgraten = None
+        self._minuten = {}
+        self._summe_zeigen()
         self._vorschau_abbrechen()  # was noch zur Eingabe davor rechnet, ist veraltet
         self._vorschau_uhr.start()  # erst nach einer kurzen Pause rechnen
         self._knoepfe_beschriften()
@@ -5682,6 +5676,7 @@ class VierachsPanel:
         ):
             etikett.setText(text(e[name]) if e.get(name) is not None else "")
         self._rundum_umsonst_zeigen()
+        self._summe_zeigen()
         self._rest_starten()
         self._halter_starten()
         hinweis = " ".join(
@@ -6553,6 +6548,11 @@ class VierachsPanel:
                 tr("va.lagen.wendel.eins")
                 if bahn.wendel_bahnen == 1
                 else tr("va.lagen.wendel", bahnen=bahn.wendel_bahnen)
+            )
+        if bahn.lagen:
+            text += tr(
+                "va.lagen.zeit",
+                zeit=self._dauer_text(SCHRUPPEN, bahn, self.fraeser(), self.einsatz()),
             )
         if bahn.hinten_frei > 0:
             text += " " + tr("vb.hinten_frei", laenge=weg_text(bahn.hinten_frei))

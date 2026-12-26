@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-14 4 Achsen: Zeit je Bearbeitung, Summe und das Fenster „Angelegt“ (0.465.0)
+
+- Nach „Anlegen“ bei 4 Achsen war das Fenster einfach weg; „Programm schreiben …“ musste man suchen. Jetzt kommt wie bei „Bearbeitung“ das Fenster „Angelegt“ mit Zeit je Operation und den Knöpfen „Auf der Maschine prüfen …“, „Programm schreiben …“, „Einrichtblatt …“ – beim Ändern nur, wenn wirklich eine Operation dazukam. Der Haken „Dieses Fenster nach dem Anlegen zeigen“ gilt auch hier.
+- „Rundum schruppen“ nannte als einzige Bearbeitung keine Zeit. Jetzt „→ 2 Lagen (Ø 32,0 mm → Ø 24,7 mm), etwa 5 min“, und sobald zwei Bearbeitungen angehakt sind, steht über den Knöpfen „Zusammen etwa 35 min“ (samt Vorschlichten, Rundgewinde und Bohrer daneben).
+- Die Zeit im Einrichtblatt, im CAM-Begleiter und in „Angelegt“ war zu lang, sobald eine Rundachse im Eilgang dreht: Der Satz wurde in Schritte von 1° zerlegt und jeder Schritt mit Anfahren und Bremsen gerechnet. Eilgang über 90° an C: 5,69 s statt 0,71 s. An einer Welle mit einer gewählten Fläche 1,14 min statt 0,94 min – daher kam der Unterschied von 20 % zur Vorschau (0,89 min). „Auf der Maschine prüfen“ rechnete schon richtig.
+- Die vier gleichen Zeitrechnungen im Fenster sind jetzt eine.
+- Geprüft im Wochen-Build: neues szenario_vierachs_weg (Teil → „Angelegt“, deutsch hell und englisch dunkel; am alten Stand rot: keine Zeit, keine Summe, kein Fenster), test_einrichtblatt (am alten Stand rot: 5,69 statt 0,71 s), test_fahrzeit, test_sprache, szenario_vierachs_aendern, _vorschlichten, _schruppen. Längste Pausen 0,54–0,79 s, vorher 0,64–1,00 s.
+- Nicht geprüft: die Zeit gegen eine echte Maschine; die Vorschau zählt weiter keine Eilgänge.
+
 ## P-2026-12-26-13 Umfang schlichten: über dem Teil mit dem Eintauchvorschub hinab (0.464.11)
 
 - Gehört zu f773b5a1 (Spirale über gewählten Flächen). Was war falsch: Beginnt die Spirale über dem Teil statt davor in der

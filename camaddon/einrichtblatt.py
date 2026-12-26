@@ -473,7 +473,15 @@ def _minuten(befehle, vorgabe, dynamik):
         schritte = list(rw._bahn(befehle, unbekannt.append))
     except Exception:  # noqa: BLE001
         return 0.0
-    for s in schritte:
+    for s, danach in zip(schritte, [*schritte[1:], None], strict=False):
+        if (
+            s.eilgang
+            and s.anteil < 1.0
+            and letzter is not None
+            and danach is not None
+            and danach.satz == s.satz
+        ):
+            continue  # a rapid with rotation comes in 1° steps – the machine does not stop there
         dreht = tuple(w - (letzte_rund or s.rund).get(b, 0.0) for b, w in sorted(s.rund.items()))
         drehung = tuple(abs(w) for w in dreht)
         if s.art == "bogen":

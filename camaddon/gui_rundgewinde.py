@@ -68,6 +68,7 @@ class Block:
         self._vorschau_auftrag = None
         self._vorschau_nummer = 0
         self.ergebnis = None  # rundgewinde.Vorschau
+        self.minuten = 0.0  # its feed time, for the total in the panel
         self._von_hand = False
         self._setzt = False
         self._fuellt = False
@@ -416,6 +417,8 @@ class Block:
         if self._fuellt:
             return
         self.ergebnis = None
+        self.minuten = 0.0
+        self.panel._summe_zeigen()
         self._vorschau_nummer += 1
         if self._vorschau_auftrag is not None and not self._vorschau_auftrag.erledigt:
             self._vorschau_auftrag.abbrechen()
@@ -545,7 +548,9 @@ class Block:
             minuten += self._minuten(ergebnis.kanten, self.kantenwerkzeug(), self.einsatz_kanten())
             text += " " + tr("rg.gui.ergebnis_kanten", bahnen=f"{ergebnis.kanten.wendel_bahnen}")
         text += " " + tr("rg.gui.ergebnis_zeit", zeit=_zeit_text(minuten))
+        self.minuten = minuten
         self.ergebnis_text.setText(text)
+        self.panel._summe_zeigen()
         if ergebnis.satz_kanten:
             self._fehlt(ergebnis.satz_kanten)
         self._anzeige_zeigen(ergebnis)

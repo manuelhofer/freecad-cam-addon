@@ -2725,11 +2725,8 @@ class BetaPanel(BearbeitungPanel):
             self._am_job_merken(job, bis)
         if ergebnis is not False and _UMSPANNEN:
             QtCore.QTimer.singleShot(500, _umspannen_wenn_frei)
-        elif ergebnis is not False and job is not None and fertig_zeigen_an():
-            neu = {o.Name for o in operationen_von(job)} - vorher
-            if neu:
-                _FERTIG.append((job, neu))
-                QtCore.QTimer.singleShot(300, _fertig_wenn_frei)
+        elif ergebnis is not False:
+            fertig_melden(job, vorher)
         return ergebnis
 
     def reject(self):
@@ -3513,6 +3510,17 @@ def fertig_zeigen_an():
 
 _FERTIG = []  # (Job, neue Operationen) – das Fenster „Angelegt“, sobald die Kette durch ist
 RUHIG_TAKTE = 3  # so oft hintereinander frei (je 500 ms), dann kommt das Fenster „Angelegt“
+
+
+def fertig_melden(job, vorher):
+    """After "Create": the window "Created" for what was added to the job (`vorher`: the names of
+    its operations before) – not when it is switched off or nothing was added."""
+    if job is None or not fertig_zeigen_an():
+        return
+    neu = {o.Name for o in operationen_von(job)} - vorher
+    if neu:
+        _FERTIG.append((job, neu))
+        QtCore.QTimer.singleShot(300, _fertig_wenn_frei)
 
 
 def _fertig_wenn_frei(ruhig=0):

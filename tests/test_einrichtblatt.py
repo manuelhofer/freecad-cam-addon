@@ -347,6 +347,17 @@ pruefe(
     f"N-Kant Nullpunkt: {eb.nullpunkt_text(sechskant, tr)}",
 )
 
+# --- Rapids that turn a rotary axis: one start, one stop – not one per degree --------------------
+import Path  # noqa: E402
+
+from camaddon import fahrzeit as fz  # noqa: E402
+
+dreht = eb._minuten(
+    [Path.Command("G0 X0 Y0 Z10 C0"), Path.Command("G0 X0 Y0 Z10 C90")], 0.0, (0.0, 0.0)
+)
+soll = fz.eilgangzeit((90.0,), (fz.EILGANG / 60.0,), (fz.BESCHLEUNIGUNG,)) / 60.0
+pruefe(abs(dreht - soll) < 1e-9, f"Eilgang über 90°: {dreht * 60:.2f} statt {soll * 60:.2f} s")
+
 # --- Die Beispiele ------------------------------------------------------------------------------
 for datei in (
     "c_ring_nut_3achs.FCStd",
