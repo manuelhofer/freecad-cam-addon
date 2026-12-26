@@ -2,7 +2,8 @@
 # nur der Taschenboden in der 30°-Schräge gewählt (Face27). „Bearbeitung“: Schritt 2 sagt,
 # „Anlegen“ legt die Ebene an; „Anlegen“ – die Ebene („… (A−60 B0)“, wie die Steuerung) entsteht, der
 # Assistent dort räumt die Tasche; „Anlegen“. „Auf der Maschine prüfen“ am Grundjob: Achsen in
-# ihren Grenzen, „Kollision prüfen“ – nichts berührt sich; Bilder der Maschine mitten in der
+# ihren Grenzen, „Kollision prüfen“ – nur der Halter streift 0,4 mm tief die rohe Kante, 1 mm weiter
+# heraus wäre er frei; Bilder der Maschine mitten in der
 # Tasche und das Prüffenster, ohne „so gefahren, passt sie nicht zum Teil“ (Manuel: „was dann die
 # grob draus macht ist auch wild .. keine kollsion erkannt ???“). „Programm schreiben …“: ohne
 # Hinweis, der Tisch schwenkt vor der Tasche und am Ende zurück (programm.txt im Ausgabeordner).
@@ -195,7 +196,17 @@ def schritte(h):
             ):
                 d.write(b.text() + "\n")
         h.bild("6_g550_kollision", pruefung.form)
-        h.pruefe(urteil.startswith("Nichts berührt sich"), f"Kollision: {urteil}")
+        # Echt, seit 2026-12-26 gemeldet: Schräg über der Kante liegt die Unterkante des Halters 0,42 mm
+        # unter der Oberseite des Rohteils (Aufmaß 1 mm, dort noch nicht gefräst) – sonst nichts.
+        texte = [b.text() for b in bereich.ergebnis.befunde] if bereich.ergebnis else []
+        h.pruefe(
+            urteil.startswith("Es stößt etwas an")
+            and len(texte) == 1
+            and "fährt der Halter von T1" in texte[0]
+            and "in Rohteil, das dort noch steht – 0,37 mm tief" in texte[0]
+            and "hier bräuchte es mindestens 32,00 mm" in texte[0],
+            f"Kollision: {urteil} {texte}",
+        )
     # Das Programm des Grundjobs mit seiner Ebene: Es schwenkt den Tisch für die Tasche.
     dialog = pruefung.programm_schreiben()
     yield 2000

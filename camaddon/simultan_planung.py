@@ -568,6 +568,7 @@ def vergleichen(
                 bibliothek,
                 fortschritt=fortschritt,
                 # Slanted tools: `material` above has measured the stock, finer than a height field.
+                # Upright ones: also the holder or shank in standing stock rejects the variant.
                 rohteil=not any(any(s.rund.values()) for s in variante.fahrt.stationen),
             )
             if ergebnis.unvollstaendig or ergebnis.hinweise:

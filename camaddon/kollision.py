@@ -25,9 +25,10 @@ Zwei Maschinenteile (oder das Teil und ein Maschinenteil, das nicht mit dem
 Werkzeug fährt), die sich schon in der Grundstellung berühren, prüft es nicht –
 so liegen Führungen und Spannflächen aufeinander; hängen sie nicht an einem
 gemeinsamen Gelenk, sagt es ein Hinweis. Teil und Spannmittel gegen Spindel,
-Kopf, Schlitten und Revolver prüft es immer. Das Rohteil zählt bei den Abständen nicht (Entscheidung 4c-7: kein Fehlalarm in
-einer gefrästen Tasche) – nur ein Eilgang durch Rohteil, das dort noch steht, ist ein Befund
-(`rohteil`, _eilgaenge_ins_rohteil: mit dem Abtrag im Quader, restmaterial.fuer_quader).
+Kopf, Schlitten und Revolver prüft es immer. Bei den Abständen zählt das Rohteil nicht: Was davon
+noch steht, weiß erst der Abtrag (`rohteil`, _ins_rohteil). Mit ihm sind Befunde: die Schneide im
+Eilgang durch stehendes Rohteil, und seit 2026-12-26 Halter, Schaft und Hals darin, im Vorschub wie
+im Eilgang (halter_rohteil; Entscheidung 4c-7, geändert).
 
 Entlang der Bahn geht es in Schritten, in denen sich kein Paar um mehr als
 seinen Abstand minus Warnabstand näherkommt, mindestens MIN_SCHRITT – so
@@ -263,7 +264,7 @@ def _kern_oben(masse):
     return EINDRINGEN if getattr(masse, "scheibe", False) else 0.0
 
 
-def werkzeugkapseln(masse, laenge, halter):
+def werkzeugkapseln(masse, laenge, halter, kegel_fehler=KEGEL_FEHLER):
     """{Art: ((p0, p1, r, flach), …)} – je Werkzeugteil Strecken (p0, p1: Punkte im LCS der
     Aufnahme) mit Radius, die den Körper aus werkzeugkoerper() enthalten, für die Netzschranke
     (netzabstand): `flach` – der Körper liegt ganz zwischen den Ebenen quer durch p0 und p1
@@ -273,7 +274,8 @@ def werkzeugkapseln(masse, laenge, halter):
     Halter liegen alle auf der Z-Achse; beim gewinkelten sind Werkzeug und Abschnitte gekippt
     wie in werkzeugkoerper() (halter.lage), der Kopf liegt längs der Aufnahmeachse
     (P-2026-10-10-59: an Manuels CLX mit „VDI40 angetrieben radial“ rechnete die Kollision
-    sonst jeden Abstand genau – 5300 s auf 24 Kernen)."""
+    sonst jeden Abstand genau – 5300 s auf 24 Kernen). `kegel_fehler`: So viel (mm) darf eine Stufe
+    dicker sein als der Kegel des Halters."""
     spitze = -laenge
     if halter is not None and hl.form(halter) is not None:
         ende = -halter.laenge
@@ -312,7 +314,7 @@ def werkzeugkapseln(masse, laenge, halter):
             if abschnitt.laenge <= 0:
                 continue
             r_oben, r_unten = abschnitt.d_oben / 2, abschnitt.d_unten / 2
-            n = max(1, math.ceil(abs(r_oben - r_unten) / KEGEL_FEHLER - 1e-9))
+            n = max(1, math.ceil(abs(r_oben - r_unten) / kegel_fehler - 1e-9))
             for i in range(n):  # von unten (zum Werkzeug) nach oben (zur Spindel)
                 a, b = i / n, (i + 1) / n
                 r = max(r_unten + a * (r_oben - r_unten), r_unten + b * (r_oben - r_unten))
@@ -702,11 +704,17 @@ class Befund:
     wechsel: str = ""
     # Ein Eilgang durch Rohteil, das dort noch steht (_eilgaenge_ins_rohteil): so tief (mm).
     ins_rohteil: float = 0.0
+    # Halter, Schaft oder Hals (`a`) im Rohteil, das dort noch steht (_werkzeug_im_rohteil): so tief
+    # (mm längs der Werkzeugachse); steckt in der Operation auch ein anderes der drei darin, sein Name.
+    im_rohteil: float = 0.0
+    auch_im_rohteil: str = ""
+    nicht_weiter: bool = False  # weiter ausspannen allein hilft nicht: Dann stößt der Schaft an
     # Achsen, die dort am Anschlag stehen („X1, Z1“): Die Maschine erreicht die Stelle nicht – die
     # Kollision rechnet mit der Achse an der Grenze, der Befund folgt aus ihr, nicht aus der Bahn.
     anschlag: str = ""
     # Der Halter des Werkzeugs der Operation (Nummer in der Abfahrt) am Teil (ausspannung): wie
-    # weit das Werkzeug heraussteht und wie weit es hier müsste (mm; 0: nicht gerechnet).
+    # weit das Werkzeug heraussteht und wie weit es hier müsste (mm; 0: nicht gerechnet). Ebenso am
+    # stehenden Rohteil, wenn weiter ausspannen dort hilft.
     halter_am_teil: int = -1
     werkzeug: str = ""
     heraus: float = 0.0
@@ -722,6 +730,16 @@ class Befund:
         }
         if self.ins_rohteil > 0:
             text = tr("kb.ins_rohteil", tiefe=rw.weg_text(self.ins_rohteil), **werte)
+        elif self.im_rohteil > 0:
+            werte["tiefe"] = rw.weg_text(self.im_rohteil)
+            if self.eilgang:
+                text = tr("kb.im_rohteil.eilgang", **werte)
+            else:
+                text = tr("kb.im_rohteil", **werte)
+            if self.auch_im_rohteil:
+                text += " " + tr("kb.im_rohteil.auch", koerper=self.auch_im_rohteil)
+            if self.nicht_weiter:
+                text += " " + tr("kb.im_rohteil.nicht_weiter")
         elif self.ins_volle:
             text = tr("kb.ins_volle", **werte)
         elif self.ins_teil and self.eilgang:
@@ -1040,7 +1058,7 @@ def kollision(
     MELDEN_ALLE Sekunden); gibt es False zurück, hört die Prüfung auf
     (Ergebnis.abgebrochen). `rohteil`: auch die Eilgänge durch Rohteil, das dort noch steht
     (_eilgaenge_ins_rohteil) – das Fenster prüft es, die Prüfungen mit erfundenen Bahnen in einem
-    ungeräumten Rohteil nicht.
+    ungeräumten Rohteil nicht. Dazu Halter, Schaft und Hals darin, im Vorschub wie im Eilgang.
     """
     ergebnis = Ergebnis(warnabstand)
     pruefung = abfahrt.pruefung
@@ -1064,10 +1082,10 @@ def kollision(
 
 
 def _abschliessen(ergebnis, befunde, abfahrt, job, rohteil, fortschritt, bibliothek=None):
-    """Die Eilgänge ins Rohteil dazu, sortieren, den Fortschritt auf 1 – und wo der Halter am
+    """Was ins stehende Rohteil fährt dazu, sortieren, den Fortschritt auf 1 – und wo der Halter am
     Teil ist, wie weit das Werkzeug dort herausstehen müsste (ausspannung)."""
     if rohteil and not ergebnis.abgebrochen:
-        befunde += _eilgaenge_ins_rohteil(abfahrt, job, ergebnis)
+        befunde += _ins_rohteil(abfahrt, job, ergebnis, bibliothek)
     # Zwischendurch bedient der Fortschritt die Oberfläche (an Manuels Nasen-Testteil ~2 s).
     zwischendurch = (lambda: fortschritt(0.999)) if fortschritt is not None else None
     try:
@@ -1076,6 +1094,7 @@ def _abschliessen(ergebnis, befunde, abfahrt, job, rohteil, fortschritt, bibliot
     except Exception as fehler:  # noqa: BLE001 – ohne den Satz bleibt der Befund, wie er ist
         FreeCAD.Console.PrintLog(f"CAM-Addon: Ausspannung nicht gerechnet: {fehler}\n")
     befunde = _ohne_doppelte(befunde)
+    befunde = _ohne_dieselbe_beruehrung(befunde, abfahrt, job, bibliothek)
     # Berührungen zuerst, dann was nur näher kommt – je nach der Zeit.
     ergebnis.befunde = sorted(befunde, key=lambda b: (not b.beruehrung, b.zeit, b.a, b.b))
     if fortschritt is not None and not ergebnis.abgebrochen:
@@ -1094,6 +1113,72 @@ def _ohne_doppelte(befunde):
         for b in befunde
         if not (b.ins_teil and b.eilgang and (b.operation, b.a, b.b, b.satz) in schneide)
     ]
+
+
+def _ohne_dieselbe_beruehrung(befunde, abfahrt, job, bibliothek):
+    """Steckt der Halter (oder Schaft, Hals) schon im fertigen Teil, ist dieselbe Berührung mit dem
+    Rohteil darum herum kein zweiter Befund – außer das Rohteil verlangt mehr Ausspannung. Ohne diese
+    Zahl (der Schaft) entscheidet die Stelle: Berührt er dort auch das Teil, ist es dieselbe."""
+    am_teil = {
+        (b.operation, b.a if b.b == tr("kb.teil") else b.b): b
+        for b in befunde
+        if b.beruehrung and not b.im_rohteil and tr("kb.teil") in (b.a, b.b)
+    }
+    netz = None
+    bleiben = []
+    for b in befunde:
+        davor = am_teil.get((b.operation, b.a)) if b.im_rohteil > 0 else None
+        if davor is None:
+            bleiben.append(b)
+            continue
+        if davor.mindestens > davor.heraus:
+            braucht = max(b.mindestens, round(b.heraus + b.im_rohteil, 3))
+            if math.ceil(braucht) > math.ceil(davor.mindestens):
+                bleiben.append(b)
+            continue
+        try:
+            netz = netz or na.Netz(_teil_form(job), AUSSPANNUNG_NETZ)
+            if not _beruehrt_das_teil(b, abfahrt, bibliothek, netz):
+                bleiben.append(b)
+        except Exception as fehler:  # noqa: BLE001 – lieber zweimal gesagt als gar nicht
+            FreeCAD.Console.PrintLog(f"CAM-Addon: Rohteil und Teil nicht verglichen: {fehler}\n")
+            bleiben.append(b)
+    return bleiben
+
+
+def _beruehrt_das_teil(befund, abfahrt, bibliothek, netz):
+    """Berührt der Körper `a` dieses Befunds an seiner Stelle auch das fertige Teil (`netz`)?"""
+    nummer = abfahrt.stationen[befund.station].operation
+    op = abfahrt.operationen[nummer]
+    halter = rw.werkzeughalter(op.tc, bibliothek)
+    masse = rw.werkzeugmasse(op.tc, bibliothek, op.laenge)
+    nr = getattr(op.tc, "ToolNumber", 0)
+    kapseln = [
+        kapsel
+        for art, teile in werkzeugkapseln(masse, op.laenge, halter).items()
+        if art in (HALS, SCHAFT, HALTER) and _werkzeug_name(art, nr, halter) == befund.a
+        for kapsel in teile
+    ]
+    pruefung = abfahrt.pruefung
+    lage = _halter_im_teil(
+        pruefung, op, pruefung._glied(pruefung.werkstueckaufnahme),
+        _am_nullpunkt(abfahrt), abfahrt.stellungen_bei(befund.zeit),
+    )  # fmt: skip
+    von, nach = (
+        np.array([tuple(lage.multVec(FreeCAD.Vector(*k[i]))) for k in kapseln]) for i in (0, 1)
+    )
+    radien = np.array([k[2] for k in kapseln])
+    flach = np.array([bool(k[3]) for k in kapseln])
+    abstand = netz.kapseln(von, nach, float(radien.max()) + 1.0, radien, flach)
+    return bool((np.asarray(abstand) < 0.0).any())
+
+
+def _am_nullpunkt(abfahrt):
+    """Die Lage des Teils am Nullpunkt, in Koordinaten der Assembly in ihrer Grundstellung."""
+    pruefung = abfahrt.pruefung
+    return pruefung._lage(pruefung.werkstueckaufnahme).multiply(
+        FreeCAD.Placement(FreeCAD.Vector(*abfahrt.nullpunkt), FreeCAD.Rotation())
+    )
 
 
 AUSSPANNUNG_HOECHSTENS = 300.0  # mm – weiter heraus sucht ausspannung() nicht
@@ -1121,7 +1206,7 @@ def ausspannung(befunde, abfahrt, job, bibliothek=None, zwischendurch=None):
     auch mit gewinkeltem Halter (Revolver): Die Achse ist die des Werkzeugs. Mit OpenCascade Stelle
     für Stelle waren es an Manuels Nasen-Testteil 39 s. `zwischendurch()` wird zwischen den Abfragen
     gerufen (die Oberfläche bleibt bedienbar)."""
-    befunde = [b for b in befunde if b.beruehrung and b.halter_am_teil >= 0]
+    befunde = [b for b in befunde if b.beruehrung and b.halter_am_teil >= 0 and not b.im_rohteil]
     if not befunde:
         return
     pruefung = abfahrt.pruefung
@@ -1130,9 +1215,7 @@ def ausspannung(befunde, abfahrt, job, bibliothek=None, zwischendurch=None):
         return
     netz = na.Netz(teil, AUSSPANNUNG_NETZ)
     werkstueck_glied = pruefung._glied(pruefung.werkstueckaufnahme)
-    am_nullpunkt = pruefung._lage(pruefung.werkstueckaufnahme).multiply(
-        FreeCAD.Placement(FreeCAD.Vector(*abfahrt.nullpunkt), FreeCAD.Rotation())
-    )
+    am_nullpunkt = _am_nullpunkt(abfahrt)
     for befund in befunde:
         op = abfahrt.operationen[befund.halter_am_teil]
         halter = rw.werkzeughalter(op.tc, bibliothek)
@@ -1381,11 +1464,11 @@ def _verteilt(pool, abfahrt, job, nullpunkt, bibliothek, warnabstand, fortschrit
 
     try:
         vergeben()
-        # Die Eilgänge ins Rohteil rechnet dieser Prozess, während die Stücke laufen.
+        # Was ins stehende Rohteil fährt, rechnet dieser Prozess, während die Stücke laufen.
         # Das Fenster ist gesperrt, der Fortschritt arbeitet ohnehin Ereignisse ab: Der Abtrag
         # darf dabei atmen (an der Nocke stand es dafür 1,8 s; P-2026-10-11-68).
         with uhren.atmend():
-            rohteil_befunde = _eilgaenge_ins_rohteil(abfahrt, job, ergebnis) if rohteil else []
+            rohteil_befunde = _ins_rohteil(abfahrt, job, ergebnis, bibliothek) if rohteil else []
         while laufend:
             for auftrag in pool.warten_bis_einer(list(laufend), zwischendurch):
                 stuecke[laufend.pop(auftrag)] = auftrag.ergebnis
@@ -1553,12 +1636,13 @@ def stueck(dokument, maschine, fahrt, daten, warnabstand, bereich, fortschritt=N
     }
 
 
-def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
-    """[Befund] – je Operation der Eilgang, der am tiefsten durch Rohteil fährt, das dort noch
-    steht. Die Abstände oben kennen nur das fertige Teil; was vom Rohteil noch steht, weiß der
-    Abtrag (restmaterial.fuer: die Stange eines 4-Achs-Jobs, oder der Quader – ein Kasten als
-    Rohteil, Werkzeuge von oben, keine Rundachse; schraeg_abtrag.fuer: schräge Werkzeuge am
-    Kasten) – sonst nichts, und `ergebnis` nennt den Grund."""
+def _ins_rohteil(abfahrt, job, ergebnis, bibliothek=None):
+    """[Befund] – was in Rohteil fährt, das dort noch steht: die Schneide im Eilgang
+    (_eilgaenge_ins_rohteil), Halter, Schaft und Hals im Vorschub wie im Eilgang
+    (_werkzeug_im_rohteil). Die Abstände oben kennen nur das fertige Teil; was vom Rohteil noch
+    steht, weiß der Abtrag (restmaterial.fuer: die Stange eines 4-Achs-Jobs, oder der Quader – ein
+    Kasten als Rohteil, Werkzeuge von oben, keine Rundachse; schraeg_abtrag.fuer: schräge Werkzeuge
+    am Kasten) – sonst nichts, und `ergebnis` nennt den Grund."""
     from . import restmaterial as rm
     from . import schraeg_abtrag
     from . import schwenken as sw
@@ -1574,11 +1658,7 @@ def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
             if abtrag is not None and sw.ist_umspannen(job) and abtrag.quader.anfang is None:
                 abtrag = None  # what the setups before took away is unknown: the same
                 davor_fehlt = tr("lk.rohteil.aufspannung")
-        tiefen = (
-            abtrag.eilgaenge_ins_material([s.eilgang for s in abfahrt.stationen])
-            if abtrag is not None
-            else []
-        )
+        befunde = _eilgaenge_ins_rohteil(abfahrt, job, abtrag) if abtrag is not None else []
     except Exception as fehler:  # ohne Abtrag bleibt die Prüfung, wie sie war
         FreeCAD.Console.PrintWarning(f"CAM-Addon: Eilgänge ins Rohteil: {fehler}\n")
         ergebnis.luecke(rw.Luecke(tr("lk.rohteil", grund=tr("lk.rohteil.fehler"))))
@@ -1587,8 +1667,30 @@ def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
     if grund:
         # Not yellow: a stock from a body would always be (the removal cannot do it yet).
         ergebnis.luecke(rw.Luecke(tr("lk.rohteil", grund=grund), gelb=False))
+    if abtrag is None:
+        return []
+    try:
+        befunde += _werkzeug_im_rohteil(abfahrt, job, ergebnis, abtrag, bibliothek)
+    except Exception as fehler:
+        FreeCAD.Console.PrintWarning(f"CAM-Addon: Halter im Rohteil: {fehler}\n")
+        namen = _namen([op.name for op in abfahrt.operationen])
+        ergebnis.luecke(
+            rw.Luecke(tr("lk.rohteil.halter", operationen=namen, grund=tr("lk.rohteil.fehler")))
+        )
+    return befunde
+
+
+def _namen(namen):
+    return ", ".join(f"„{n}“" for n in namen)
+
+
+def _eilgaenge_ins_rohteil(abfahrt, job, abtrag):
+    """[Befund] – je Operation der Eilgang, der mit der Schneide am tiefsten durch Rohteil fährt, das
+    dort noch steht."""
+    from . import restmaterial as rm
+
     schlimmste = {}
-    for k, tiefe in tiefen:
+    for k, tiefe in abtrag.eilgaenge_ins_material([s.eilgang for s in abfahrt.stationen]):
         nummer = abfahrt.stationen[k].operation
         if rm._ist_ringnut(job, abfahrt.operationen[nummer].name):
             continue  # under the rim no height field knows; its own path checks it
@@ -1616,6 +1718,140 @@ def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
             )
         )
     return befunde
+
+
+def _werkzeug_im_rohteil(abfahrt, job, ergebnis, abtrag, bibliothek):
+    """[Befund] – je Operation die Stelle, an der Halter, Schaft oder Hals am tiefsten in Rohteil
+    stecken, das dort noch steht (halter_rohteil); Manuel, 2026-12-26: „ja kollisions prüfung ist schon
+    sehr wichtig !! also muss dabei sein ja“. Was es nicht prüfen kann, nennt `ergebnis`."""
+    from . import halter_rohteil as hr
+    from . import restmaterial as rm
+
+    pruefung = abfahrt.pruefung
+    werkzeuge = {}
+    for nummer in abtrag.fraeser:
+        op = abfahrt.operationen[nummer]
+        werkzeuge[nummer] = (
+            rw.werkzeugmasse(op.tc, bibliothek, op.laenge),
+            op.laenge,
+            rw.werkzeughalter(op.tc, bibliothek),
+        )
+    # Unter dem Rand fräst eine Ringnut: Das zeigt kein Höhenfeld, ihre Bahn prüft Scheibe, Hals,
+    # Schaft und Halter selbst (ringnut_bahn.pruefen).
+    auslassen = {k for k in abtrag.fraeser if rm._ist_ringnut(job, abfahrt.operationen[k].name)}
+    # Was der Abtrag nicht mitfährt (an der Stange alles außer „Rundum …“), hat danach etwas
+    # weggenommen, das er noch zeigt: Von da an ist über Halter und Schaft nichts zu sagen.
+    ohne = rm.ohne_abtrag(abfahrt, job, abtrag)
+    danach = {k for k in abtrag.fraeser if ohne and k > min(ohne)}
+    funde, ungeprueft = hr.pruefen(
+        abtrag,
+        werkzeuge,
+        lambda k: _aufnahme_im_teil(abfahrt, k, abtrag, werkzeuge[k][2]),
+        auslassen | danach,
+    )
+    gruende = {k: tr("lk.rohteil.aufspannung") for k in sorted(danach - auslassen)}
+    for k, grund in ungeprueft.items():
+        if grund == hr.ZU_VIEL:
+            gruende[k] = tr("lk.rohteil.zu_viel")
+        elif grund == hr.GEWINKELT:
+            gruende[k] = tr("lk.rohteil.gewinkelt")
+        elif not getattr(abtrag, "ausgelassen", 0):  # sonst steht es schon da
+            gruende[k] = tr("lk.rohteil.seite")
+    for grund in dict.fromkeys(gruende.values()):
+        namen = _namen([abfahrt.operationen[k].name for k in gruende if gruende[k] == grund])
+        ergebnis.luecke(
+            rw.Luecke(tr("lk.rohteil.halter", operationen=namen, grund=grund), gelb=False)
+        )
+    werkstueck_glied = pruefung._glied(pruefung.werkstueckaufnahme)
+    am_nullpunkt = _am_nullpunkt(abfahrt)
+    befunde = []
+    for nummer, fund in funde.items():
+        op = abfahrt.operationen[nummer]
+        masse, laenge, halter = werkzeuge[nummer]
+        ziel = abfahrt.stationen[fund.station]
+        davor = abfahrt.stationen[max(fund.station - 1, 0)] if fund.t < 1.0 else ziel
+        zeit = davor.zeit + fund.t * (ziel.zeit - davor.zeit)
+        punkt = tuple(p + fund.t * (q - p) for p, q in zip(davor.punkt, ziel.punkt, strict=True))
+        # Die Stelle in Koordinaten der Assembly, wo das Teil dann steht (die rote Kugel).
+        wege = {
+            achse: pruefung.verfahren.weg_bei(achse, w)
+            for achse, w in abfahrt.stellungen_bei(zeit).items()
+        }
+        teil = pruefung._glied_lage(werkstueck_glied, wege).multiply(am_nullpunkt)
+        nr = getattr(op.tc, "ToolNumber", 0)
+        befund = Befund(
+            beruehrung=True,
+            eilgang=ziel.eilgang,
+            operation=op.name,
+            a=_werkzeug_name(fund.art, nr, halter),
+            b=tr("kb.rohteil"),
+            abstand=0.0,
+            zeit=zeit,
+            station=fund.station,
+            satz=ziel.satz,
+            punkt=rw._programmpunkt(punkt, ziel.rund),
+            stelle=teil.multVec(FreeCAD.Vector(*fund.stelle)),
+            x_durchmesser=pruefung.x_durchmesser,
+            umgekehrt=pruefung.umgekehrt,
+            im_rohteil=fund.tiefe,
+            auch_im_rohteil=_werkzeug_name(fund.auch, nr, halter) if fund.auch else "",
+        )
+        if fund.art == HALTER:
+            befund.werkzeug = f"T{nr}"
+            befund.heraus = max(
+                float(laenge - halter.laenge if halter.laenge else masse.gesamt), 0.0
+            )
+            befund.nicht_weiter = fund.mehr_hilft is False
+            if fund.mehr_hilft:
+                befund.halter_am_teil = nummer
+                befund.mindestens = round(befund.heraus + fund.mehr, 3)
+        befunde.append(befund)
+    return befunde
+
+
+def _aufnahme_im_teil(abfahrt, nummer, abtrag, halter):
+    """Für einen gewinkelten Halter (halter_rohteil.pruefen): die Funktion Stationen → Drehung der
+    Aufnahme in Koordinaten des Teils (n, 3, 3). An der Stange dreht nur das Teil, um ihre Achse –
+    eine Stellung genügt, in der das Werkzeug wirklich so zeigt, wie der Abtrag es fährt (die erste
+    trägt oft noch den Winkel der Operation davor); sonst je Stellung der Rundachsen eine. None,
+    wenn es keine solche gibt oder zu viele."""
+    from . import halter as hl
+    from . import halter_rohteil as hr
+
+    pruefung, op = abfahrt.pruefung, abfahrt.operationen[nummer]
+    werkstueck_glied = pruefung._glied(pruefung.werkstueckaufnahme)
+    am_nullpunkt = _am_nullpunkt(abfahrt)
+    stationen = [
+        i for i, s in enumerate(abfahrt.stationen) if s.operation == nummer and abtrag.gueltig[i]
+    ]
+
+    def drehung(i):
+        lage = _halter_im_teil(
+            pruefung, op, werkstueck_glied, am_nullpunkt, abfahrt.stellungen_an(i)
+        )
+        return np.array(lage.toMatrix().A).reshape(4, 4)[:3, :3]
+
+    if hasattr(abtrag, "stange"):
+        werkzeug = np.array(hl.lage(halter).Rotation.multVec(FreeCAD.Vector(0, 0, 1)))
+        richtungen = hr.stand_von(abtrag).lage(np.asarray(abtrag._punkte)[stationen])[1]
+        for i, soll in zip(stationen[:20], richtungen, strict=False):
+            dreht = drehung(i)
+            if np.abs(dreht @ werkzeug - soll).max() < 1e-4:
+                return hr.um_die_stange(abtrag, i, dreht)
+        return None
+    lagen, welche = {}, np.zeros(len(abfahrt.stationen), dtype=int)
+    for i in stationen:
+        # Nicht die Winkel im Programm: Nach einem Wechsel stehen dort noch die der Operation davor.
+        rund = tuple(
+            round(w, 6) for achse, w in abfahrt.stellungen_an(i).items() if achse.art != LINEAR
+        )
+        if rund not in lagen:
+            if len(lagen) >= hr.LAGEN_HOECHSTENS:
+                return None
+            lagen[rund] = (len(lagen), drehung(i))
+        welche[i] = lagen[rund][0]
+    matrizen = np.array([m for _k, m in lagen.values()])
+    return lambda k: matrizen[welche[k]]
 
 
 class _Abbruch(Exception):

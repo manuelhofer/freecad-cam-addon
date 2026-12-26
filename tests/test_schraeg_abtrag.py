@@ -364,12 +364,14 @@ def im_teil(job, op, null, a):
     )
 
 
-def eilgaenge_am(job, null):
-    """(Befunde, Gründe der Lücken) der Eilgänge durch stehendes Rohteil."""
+def eilgaenge_am(job, null, bibliothek=None):
+    """(Befunde, Gründe der Lücken) der Eilgänge durch stehendes Rohteil – mit `bibliothek`: Halter
+    und Schaft darin."""
     ergebnis = kb.Ergebnis(1.0)
-    fahrt = ab.abfahrt(pruefung, job, null, None)
+    fahrt = ab.abfahrt(pruefung, job, null, bibliothek)
     pruefe(all(s.stellungen is not None for s in fahrt.stationen), "nicht erreichbar")
-    befunde = kb._eilgaenge_ins_rohteil(fahrt, job, ergebnis)
+    befunde = kb._ins_rohteil(fahrt, job, ergebnis, bibliothek)
+    befunde = [b for b in befunde if (b.im_rohteil > 0) == (bibliothek is not None)]
     return befunde, [(luecke.kurz, luecke.gelb) for luecke in ergebnis.luecken]
 
 
@@ -403,7 +405,13 @@ for a in (90.0, -90.0, 100.0):
     befunde, luecken = eilgaenge_am(job, null)
     pruefe(befunde == [], f"Stufe unter A{a:g}: {[b.text() for b in befunde]}")
     pruefe(
-        luecken == [("Eilgänge durch stehendes Rohteil (ein Werkzeug kommt von der Seite)", False)],
+        luecken
+        == [
+            (
+                "Eilgänge, Halter und Schaft durch stehendes Rohteil (ein Werkzeug kommt von der Seite)",
+                False,
+            )
+        ],
         f"Stufe unter A{a:g}, nicht geprüft: {luecken}",
     )
 # Unter A45 fährt derselbe Weg durch stehendes Rohteil: weiter ein Crash, nichts ausgelassen.
@@ -473,7 +481,9 @@ for name, bahn in wege.items():
     pruefe(
         befunde == []
         and [k for k, _g in luecken]
-        == ["Eilgänge durch stehendes Rohteil (was davor weg ist, ist nicht bekannt)"],
+        == [
+            "Eilgänge, Halter und Schaft durch stehendes Rohteil (was davor weg ist, ist nicht bekannt)"
+        ],
         f"umgespannt {name}, Stand unbekannt: {befunde} {luecken}",
     )
 # Durch das, was wirklich noch steht (über dem Teil 1 mm bis zur Oberkante), weiter ein Crash.
@@ -481,7 +491,79 @@ op.Gcode = [f"G0 X{x} Y{y} Z{z + 60}", f"G0 X{x - 30} Z{z + 60}", f"G0 Z{teil_bo
 doc.recompute()
 befunde, luecken = eilgaenge_am(zweite, null)
 pruefe(len(befunde) == 1 and befunde[0].ins_rohteil > 4.0, f"umgespannt ins Teil: {befunde}")
+
+
+# Der Halter dort (Ø 40): Die Spitze steht 16 mm unter der Oberkante des Teils, wo der Überstand
+# schon weg ist. 20 mm heraus ist seine Unterkante 4 mm darüber: frei. 12 mm heraus steht sie 4 mm
+# darunter; über dem Teil stehen noch die 0,3 mm Aufmaß der ersten Aufspannung, 0,5 mm weniger
+# zählt sie (ANFANG_VORBEHALT): 3,8 mm tief. Kennt man den Stand davor nicht, sagt er nichts.
+def mit_halter(heraus):
+    gerade = hl.Halter(kennung="gerade", abschnitte=[hl.Abschnitt(60.0, 40.0, 40.0)])
+    werkzeug = wz.Werkzeug(
+        nummer=op.ToolController.ToolNumber, durchmesser=5.0, schneidenlaenge=10.0, schaft=5.0,
+        gesamtlaenge=90.0, laenge_spindelnase=60.0 + heraus, halter="gerade",
+    )  # fmt: skip
+    bibliothek = wz.Bibliothek([werkzeug])
+    bibliothek.halter.append(gerade)
+    return bibliothek
+
+
+op.Gcode = wege["senkrecht"]
+doc.recompute()
+for heraus, tief in ((20.0, 0.0), (12.0, 3.8)):
+    befunde, luecken = eilgaenge_am(zweite, null, mit_halter(heraus))
+    ist = [round(b.im_rohteil, 1) for b in befunde]
+    pruefe(ist == ([tief] if tief else []), f"umgespannt, {heraus:g} heraus: {ist}")
+    pruefe(luecken == [], f"umgespannt mit Halter, nicht geprüft: {luecken}")
+rm._anfang_umgespannt = lambda *_a: None
+befunde, luecken = eilgaenge_am(zweite, null, mit_halter(12.0))
+rm._anfang_umgespannt = davor
+pruefe(befunde == [] and len(luecken) == 1, f"Halter, Stand unbekannt: {befunde} {luecken}")
 FreeCAD.closeDocument(doc.Name)
+
+# --- Der Halter im Rohteil, das Werkzeug schräg ---------------------------------------------------
+# Kasten 120 × 80 × 60, Fräser Ø 10 unter 30°, eine Nut 45 mm tief längs der Achse, quer durch. Halter
+# Ø 40: Die Mitte seiner Unterkante steht `heraus` − 45 mm über der Oberseite, der Rand reicht 10 mm
+# tiefer – frei ist er ab 45 + 20 · tan 30° = 56,5 mm.
+from camaddon import halter_rohteil as hr  # noqa: E402
+
+GRAD30 = np.array((0.5, 0.0, math.sqrt(0.75)))
+bahn = [np.array((60.0, -30.0, 60.0)) + 40 * GRAD30]
+for t in range(5, 46, 5):
+    ende = np.array((60.0, 0.0, 60.0)) - t * GRAD30
+    bahn += [ende + (0, y, 0) for y in ((-30, 110) if t % 2 else (110, -30))]
+halter40 = hl.Halter(abschnitte=[hl.Abschnitt(60.0, 40.0, 40.0)])
+masse10 = rw.Werkzeugmasse(10.0, 22.0, 0.0, 0.0, 10.0, 120.0)
+
+
+def halter_schraeg(bahn, achsen, heraus):
+    n = len(bahn)
+    abtrag = sa.SchraegAbtrag(
+        rm.Quader(0.0, 120.0, 0.0, 80.0, 0.0, 60.0), bahn, achsen, np.zeros(n, dtype=int),
+        np.ones(n, dtype=bool), {0: ff.scheibe(5.0)}, {0: (5.0, 22.0, False)}, 0.0, [],
+    )  # fmt: skip
+    return hr.pruefen(abtrag, {0: (masse10, heraus + 60.0, halter40)})
+
+
+frei_ab = 45.0 + 20.0 * math.tan(math.radians(30))
+for heraus in (40.0, 50.0, 58.0):
+    funde, nicht = halter_schraeg(bahn, [GRAD30] * len(bahn), heraus)
+    soll = max(frei_ab - heraus, 0.0)
+    if soll:
+        ist, mehr = (funde[0].tiefe, funde[0].mehr) if funde else (0.0, 0.0)
+        pruefe(soll - 0.4 < ist <= soll, f"30°, {heraus:g} heraus: {ist:.2f} statt {soll:.2f}")
+        pruefe(soll <= mehr < soll + 0.5, f"30°, {heraus:g} heraus: {mehr:.2f} mehr, {soll:.2f}")
+    pruefe(bool(funde) == (soll > 0) and nicht == {}, f"30°, {heraus:g} heraus: {funde} {nicht}")
+# Waagrecht im Rohteil: Was da schon weg ist, zeigt kein Höhenfeld – nicht geprüft statt rot.
+funde, nicht = halter_schraeg([(60.0, 40.0, 30.0)], [(1.0, 0.0, 0.0)], 20.0)
+pruefe(funde == {} and nicht == {0: hr.SEITE}, f"waagrecht: {funde} {nicht}")
+# Über dem Rohteil schwenken: nichts.
+funde, nicht = halter_schraeg(
+    [(60.0, 40.0, 61.0)] * 91,
+    [(math.sin(math.radians(w)), 0.0, math.cos(math.radians(w))) for w in range(-45, 46)],
+    40.0,
+)
+pruefe(funde == {} and nicht == {}, f"schwenken: {funde} {nicht}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

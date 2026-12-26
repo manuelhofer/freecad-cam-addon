@@ -6,7 +6,8 @@
 # (auch nicht beim Rückzug nach der Lage und vor dem Futter – die Stange ragt so weit
 # heraus, dass der Kopf des Halters Platz hat); mit 50 mm reichte der Halter (Nase 55 mm)
 # über die Spitze hinaus – er stößt ans Teil; kein Eilgang durch die Stange (die Gegenprobe
-# mit Schnitten als Eilgang findet sie). T2 ohne Halter steht gerade (axial)
+# mit Schnitten als Eilgang findet sie); 1 mm heraus steckt die Nase des Halters in der Stange, die
+# noch steht. T2 ohne Halter steht gerade (axial)
 # auf P2: Ein Hinweis sagt, dass die Bahn ein radiales Werkzeug aus +X braucht. Was laut
 # Magazin sonst im Revolver steckt (H4), dreht mit: ein Werkzeug Ø 300 auf P2 stößt an die
 # Spindel, eins Ø 16 nicht.
@@ -19,6 +20,7 @@ ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ADDON)
 
 import FreeCAD
+import numpy as np
 import Part
 
 from camaddon import abfahren as ab
@@ -205,6 +207,58 @@ for durchmesser, stoesst in ((300.0, True), (16.0, False)):
         bool(im_revolver) == stoesst and (stoesst or not texte),
         f"Ø {durchmesser} auf P2: {texte[:2]}",
     )
+
+# --- Der gewinkelte Halter im Rohteil, das noch steht (Manuel, 2026-12-26) -----------------------
+# Die Prüfung dreht seine Lage mit der Stange mit (halter_rohteil.um_die_stange) – sie muss an jeder
+# Station die der Maschine sein, und das Werkzeug zeigt längs der Richtung, in der der Abtrag es
+# fährt. Mit 125 mm nichts (oben geprüft, mit_rohteil). 1 mm heraus steht die Nase (Ø 55) in der
+# letzten Lage 21,3 mm über der Drehmitte; neben der Bahn ist die Stange noch 25 mm dick.
+from camaddon import halter_rohteil as hr  # noqa: E402
+
+je_station = kb._aufnahme_im_teil(fahrt, 0, abtrag, halter)
+werkstueck_glied, am_nullpunkt = p._glied(p.werkstueckaufnahme), kb._am_nullpunkt(fahrt)
+stand = hr.stand_von(abtrag)
+spitzen, richtungen = stand.lage(stand.bahn)
+stellen = [i for i in range(0, len(fahrt.stationen), 97) if abtrag.gueltig[i]]
+schief = daneben = 0.0
+for i in stellen:
+    lage = kb._halter_im_teil(
+        p, fahrt.operationen[0], werkstueck_glied, am_nullpunkt, fahrt.stellungen_an(i)
+    )
+    soll = np.array(lage.toMatrix().A).reshape(4, 4)
+    schief = max(schief, float(np.abs(je_station(np.array([i]))[0] - soll[:3, :3]).max()))
+    im_halter = hl.lage(halter)
+    achse_da = lage.Rotation.multVec(im_halter.Rotation.multVec(V(0, 0, 1)))
+    spitze = lage.multVec(im_halter.multVec(V(0, 0, -fahrt.operationen[0].laenge)))
+    daneben = max(daneben, float(np.abs(np.array(spitze) - spitzen[i]).max()))
+    schief = max(schief, float(np.abs(np.array(achse_da) - richtungen[i]).max()))
+pruefe(len(stellen) > 5 and schief < 1e-6, f"Lage des Halters: {schief}, {len(stellen)} Stellen")
+pruefe(daneben < 1e-6, f"Spitze: {daneben} mm daneben")
+# Nach einem Werkzeugwechsel trägt die erste Station noch den Winkel der Operation davor, die
+# Rundachse steht schon woanders: Weder die Drehung des Halters noch die Bahn dürfen daran hängen.
+letzte = np.array([stellen[-1]])
+richtig = je_station(letzte)
+abtrag.phi[0] += 180.0
+abtrag._punkte[0, 1:3] = -abtrag._punkte[0, 1], abtrag.phi[0]
+versetzt = kb._aufnahme_im_teil(fahrt, 0, abtrag, halter)(letzte)
+schief = float(np.abs(versetzt - richtig).max())
+pruefe(schief < 1e-6, f"Drehung nach dem Wechsel: {schief}")
+block = hr._bahn(hr.stand_von(abtrag), np.flatnonzero(abtrag.gueltig))
+pruefe(block.station[0] == np.flatnonzero(abtrag.gueltig)[1], "die Station vom Wechsel zählt noch")
+t1.laenge_spindelnase = halter.laenge + 1.0
+ergebnis = kb.Ergebnis(1.0)
+knapp = ab.abfahrt(p, job, nullpunkt, bib)
+im_rohteil = [b for b in kb._ins_rohteil(knapp, job, ergebnis, bib) if b.im_rohteil]
+pruefe(
+    len(im_rohteil) == 1 and im_rohteil[0].a.startswith("der Halter von T1"),
+    f"gewinkelter Halter, 1 mm heraus: {[b.text() for b in im_rohteil]}",
+)
+if im_rohteil:
+    print(ascii(im_rohteil[0].text()))
+    pruefe(abs(im_rohteil[0].im_rohteil - 3.7) < 0.05, f"{im_rohteil[0].im_rohteil} statt 3,7")
+    pruefe(im_rohteil[0].mindestens < 6.0, f"mindestens {im_rohteil[0].mindestens}")
+pruefe(ergebnis.luecken == [], f"gewinkelt nicht geprüft: {ergebnis.luecken}")
+t1.laenge_spindelnase = 125.0
 
 # --- Mit 50 mm ab Bezugspunkt: Der Halter (Nase 55 mm) stößt ans Teil ----------------------
 t1.laenge_spindelnase = 50.0

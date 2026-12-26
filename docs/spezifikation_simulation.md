@@ -217,8 +217,7 @@ Besprechung:
     andere.
   - Die **Maschinenteile, die mit dem Werkzeug fahren** (Spindelkopf,
     Schlitten, Revolver), gegen die Werkstückseite und das Teil.
-  - Nicht geprüft: das Rohteil (das Addon trägt kein Material ab – dafür
-    gibt es den CAM-Simulator); Teile, die zusammen fahren; Paare, die sich
+  - Nicht geprüft: Teile, die zusammen fahren; Paare, die sich
     schon in der Grundstellung berühren (Führungen) – ein Hinweis nennt sie. Teil und
     Spannmittel gegen das, was mit dem Werkzeug fährt, prüft es seit 2026-12-26 immer: Ein hohes
     Teil steckt gebaut zufällig in der Spindel, das Paar fiel für den ganzen Lauf weg.
@@ -226,8 +225,8 @@ Besprechung:
     Abtrag im Quader gibt (W-006 S3d), fährt „Kollision prüfen“ ihn der Reihe nach mit
     (`restmaterial.QuaderAbtrag.eilgaenge_ins_material`): Nimmt ein Eilgang mit der Form seines
     Fräsers mehr als 0,1 mm Rohteil weg, das dort noch steht, ist das eine Berührung („… fährt
-    die Schneide von T1 im Eilgang durch Rohteil, das dort noch steht – bis … tief“). Der
-    Vorschub zählt nicht – kein Fehlalarm in einer gefrästen Tasche (Entscheidung 7). Für Jobs,
+    die Schneide von T1 im Eilgang durch Rohteil, das dort noch steht – bis … tief“). Im
+    Vorschub schneidet die Schneide, das zählt nicht. Für Jobs,
     deren Abtrag geht: der Kasten (Werkzeuge von oben, keine Rundachse) und seit P-2026-10-04-18
     die Stange eines 4-Achs-Jobs (`Abtrag.eilgaenge_ins_material`). Seit
     2026-12-26 auch schräge Werkzeuge am Kasten, 3+2 und 5 Achsen
@@ -240,6 +239,32 @@ Besprechung:
     Eilgänge zählen mit der Form des Werkzeugs (Senker, Torus, Scheibe: `stufen`). Am Testteil,
     am Schwenkteil und an der Welle (Rundum schruppen): keiner; ein eingeschleuster Eilgang quer
     durchs Rohteil, Schnitte in der Stange als Eilgang: gefunden.
+  - **Halter, Schaft und Hals im Rohteil, das noch steht (2026-12-26, Entscheidung 7):** Mit
+    demselben Abtrag, im Vorschub wie im Eilgang (`halter_rohteil`). Je Operation ein Befund, die
+    tiefste Stelle, rot: „In „Tasche“ fährt der Halter von T1 („…“) in Rohteil, das dort noch steht –
+    5,00 mm tief (Satz 34, bei …). – T1 steht 40 mm heraus, hier bräuchte es mindestens 45 mm.“ Die
+    Zahl reicht für die ganze Operation; hilft weiter ausspannen nicht, weil dann der Schaft im
+    Rohteil stünde, sagt der Satz das. Beispiel ([Bild](bilder/halter_im_rohteil.png)): Nut
+    45 mm tief, Halter Ø 40; 40 mm heraus steckt er 5 mm im Rohteil, 50 mm heraus und in einer
+    breiten Tasche ist er frei.
+    - *Kein Fehlalarm:* Gemessen wird gegen den Stand, nachdem der Fräser an der Stelle war – seine
+      eigene Nut ist weg, auch über ihm. Was nicht dicker ist als die Schneide, steckt deshalb nie im
+      Rohteil (Bohrer, Reibahle, Scheibenfräser, Wendeln); ein Hals dicker als die Nut dagegen
+      wirklich. Toleranz: 0,25 mm am Radius – eine halbe Rasterzelle, so ungenau ist der Rand der
+      eigenen Nut – und 0,1 mm in der Tiefe wie bei den Eilgängen. Für die nötige Ausspannung zählt
+      der Halter umgekehrt 0,5 mm dicker, damit die Zahl reicht.
+    - *Kasten, Stange, schräge Werkzeuge, nach dem Umspannen:* wie die Eilgänge. Wo der Abtrag
+      fehlt, schließt der graue Satz „Nicht geprüft“ Halter und Schaft ein. Dazu nicht geprüft und
+      so genannt: an der Stange die Operationen nach einer, die der Abtrag dort nicht kennt (was
+      davor weg ist, fehlt); Stellen, an denen das Werkzeug fast waagrecht im Rohteil steht; eine
+      Operation, für die die Rechnung zu groß würde.
+    - *Gewinkelte Halter* rechnet es mit ihrer Lage an der Maschine, auch den Kopf.
+    - *Übersehen kann es* Rohteil unter einem Überhang (über einer Scheibe oder Kugel): Das
+      Höhenfeld nimmt über dem Fräser alles weg.
+    - *Nicht zweimal:* Steckt der Halter in derselben Operation schon im fertigen Teil, bleibt es bei
+      dem einen Befund, außer das Rohteil verlangt mehr Ausspannung.
+    - *Schnell:* Was über der höchsten Stelle des Rohteils bleibt, fällt sofort weg. Der Rest fragt
+      ein grobes Raster, und nur wo es knapp ist, rechnet es genau.
   - **Am Anschlag (P-2026-10-04-19):** Müsste an der Stelle eines Befunds eine Achse über ihre
     Grenze, rechnet die Kollision mit ihr an der Grenze – der Befund folgt dann aus der Grenze,
     nicht aus der Bahn. Er sagt es dazu: „Am Anschlag dort: X1, Z1 – die Maschine erreicht die
@@ -294,7 +319,8 @@ Besprechung:
   Nicht geprüft: …“ nur bei echten Lücken – kein Modell, Paar nicht rechenbar, zu viele Stellen,
   Operation ohne Werkzeug, ohne Platz oder für diese Maschine nicht fahrbar, Punkte, die keine
   Achse erreicht, Rechenfehler beim Abtrag. Grün mit Zusatz: kein Spannmittel eingetragen;
-  Eilgänge durch stehendes Rohteil nicht gerechnet (`restmaterial.grund_ohne` nennt den Grund) –
+  Eilgänge, Halter und Schaft durch stehendes Rohteil nicht gerechnet (`restmaterial.grund_ohne`
+  nennt den Grund) –
   sonst wäre das Fenster bei den meisten Jobs gelb.
 
 In zwei Schritten, nach der Halter-Verwaltung (spezifikation_halter.md,
@@ -453,13 +479,14 @@ Bereiche dazu.
 5. **Mindestabstand** – *Entschieden:* Berührung rot und ein Warnabstand
    (vorbelegt 1 mm, einstellbar) gelb.
 6. **Reihenfolge** – *Entschieden:* 4a zuerst.
-7. **Wogegen prüft 4c?** Das Addon trägt kein Material ab. – *Entschieden
-   (Manuel, 2026-09-26):* gegen das fertige Teil, die Spannmittel und die
-   Maschine – kein Fehlalarm, wenn der Schaft in eine gefräste Tasche taucht;
-   Material, das noch nicht abgetragen ist, sieht die Prüfung nicht. *Ergänzt (Claude,
-   2026-10-04 nachts, zur Bestätigung):* Eilgänge durch Rohteil, das noch steht, meldet sie –
-   mit dem Abtrag, also ohne Fehlalarm in gefrästen Taschen (Abschnitt 4c oben); der Vorschub
-   bleibt, wie entschieden. Abschalten: `rohteil=True` in `gui_kollision`.
+7. **Wogegen prüft 4c?** – *Entschieden (Manuel, 2026-12-26):* gegen das fertige Teil, die
+   Spannmittel, die Maschine **und das Rohteil, das noch steht** – für Halter, Schaft und Hals im
+   Vorschub wie im Eilgang („ja kollisions prüfung ist schon sehr wichtig !! also muss dabei sein
+   ja“). Das ändert seine Entscheidung vom 2026-09-26 (nur Teil, Spannmittel, Maschine – kein
+   Fehlalarm, wenn der Schaft in eine gefräste Tasche taucht): Sie galt, weil das Addon damals kein
+   Material abtrug. Heute kennt es den Abtrag, schon Weggefrästes zählt als weg (Abschnitt 4c
+   oben). *Ergänzt (Claude, 2026-10-04 nachts):* ebenso die Schneide im Eilgang; im Vorschub
+   schneidet sie. Abschalten: `rohteil=True` in `gui_kollision`.
 8. **Nach 4b** – *Entschieden:* 4c, mit der Halter-Verwaltung davor.
 
 ## 10. Akzeptanzkriterien 4a

@@ -12,6 +12,41 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-129 „Auf der Maschine prüfen“ meldet Halter, Schaft und Hals im Rohteil, das noch steht (0.477.0)
+
+Manuel, 2026-12-26: „ja kollisions prüfung ist schon sehr wichtig !! also muss dabei sein ja“. Bisher
+zählten nur fertiges Teil, Spannmittel und Maschine (Entscheidung vom 2026-09-26, aus der Zeit, als das
+Addon kein Material abtrug).
+
+Was es bewirkt: Je Operation ein roter Befund an der tiefsten Stelle, im Vorschub wie im Eilgang,
+anklickbar wie jede andere Kollision – mit dem Körper, der Tiefe und beim Halter, wie weit das Werkzeug
+heraussteht und für die ganze Operation mindestens heraus müsste. Stünde dann der Schaft im Rohteil,
+sagt der Satz das. Der Abtrag, den es schon gibt, fährt auf einer eigenen Kopie mit
+(camaddon/halter_rohteil.py): am Kasten, an der Stange mit und ohne Y, mit schrägen Werkzeugen, nach dem
+Umspannen, auch mit gewinkelten Haltern. Was er nicht kann, nennt der graue Satz „Nicht geprüft“.
+
+Vorher/nachher:
+- Nut 45 mm tief, Halter Ø 40, 40 mm heraus: vorher „Nichts berührt sich“, jetzt rot, 5,00 mm tief,
+  mindestens 45 mm. 50 mm heraus und breite Tasche mit 40 mm: frei.
+- Zwei neue Befunde in den vorhandenen Szenarien, beide nachgerechnet und echt:
+  szenario_pruefen_ausspannen (Rundum schruppen neben dem Bund Ø 140, 30 mm heraus): Der Halter fährt
+  im Eilgang 20,0 mm tief ins Rohteil – es steht dort noch auf Radius 40,3, seine Unterkante liegt auf 20,3.
+  szenario_schraeg_g550 (A −60): 0,37 mm an der rohen Kante, Unterkante auf Z 50,58 unter Z 51; die
+  Erwartung im Szenario ist angepasst.
+- Dauer der ganzen Prüfung, je zweimal alt/neu: Nocke mit 138.369 Stationen 26,0/26,3 s zu 27,0/26,0 s,
+  Schwenkteil 4,4/4,4 zu 4,2/4,4 s, Drehmaschine 5,6/5,7 zu 5,8/5,6 s. Der neue Teil selbst: 0,1–0,4 s.
+
+Kein Fehlalarm: Gezählt wird gegen den Stand nach dem Schnitt; 0,25 mm Spiel am Radius (halbe
+Rasterzelle) und 0,1 mm in der Tiefe wie bei den Eilgängen.
+
+Geprüft: test_kollision, _kollision_verteilt, _schraeg_abtrag, _restmaterial, _abfahren,
+_simultan_planung, _simultan_bereiche, _vierachs_pruefen, _sprache, _hilfe; szenario_kollision_rohteil
+(neu, am alten Stand rot), _kollision, _schwenkteil, _vierachs_radialbohren, _ring_sektoren_y,
+_pruefen_ausspannen, _flanke; mit einem Zwischenstand auch die übrigen szenario_vierachs_* der Prüfung,
+_rundum_drehmaschine, _angestellt und _bearbeitung_n_eck. szenario_schraeg_g550 bleibt rot wie vorher:
+ein Hinweis beim Programm schreiben, nicht die Kollision.
+Nicht geprüft: Windows, FreeCAD 1.1.3, große eigene Teile. Rohteil unter einem Überhang sieht es nicht.
+
 ## P-2026-12-26-128 Kontur sagt, wenn der Fräser zu breit für die Tasche ist (0.476.8)
 
 - Bisher stand dort „Hier ist nichts zu tun – vor keiner der Wände steht Rohteil“, obwohl die Tasche

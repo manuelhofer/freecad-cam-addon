@@ -10,6 +10,8 @@
 # - Eilgang durchs Rohteil, das über der Tasche noch steht (mit rohteil=True wie im Fenster):
 #   ein Befund mit der Tiefe; im Vorschub hinab nicht; steht eine Achse am Anschlag, sagt der
 #   Befund es dazu;
+# - Halter, Schaft oder Hals im Rohteil, das noch steht (Nut 45 tief, Halter Ø 40): 40 mm heraus 5 mm
+#   darin, 50 mm und in einer breiten Tasche frei; ein Hals dicker als die Nut; an der Stange;
 # - Halter ER16 (Mutter Ø 28) bei 80 mm Länge ab Spindelnase, 1 mm zu tief neben
 #   der Tasche: Der Halter berührt das Teil;
 # - kurzes Werkzeug (25 mm) neben dem rechten Spanneisen (die Schraube 60 mm hoch, oben bei
@@ -33,6 +35,7 @@ ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ADDON)
 
 import FreeCAD
+import numpy as np
 import Part
 
 from camaddon import abfahren as ab
@@ -623,7 +626,7 @@ fahrt = ab.abfahrt(p, job, nullpunkt, bibliothek)
 
 def rohteil_grund(der_job=job):
     ergebnis = kb.Ergebnis(1.0)
-    kb._eilgaenge_ins_rohteil(fahrt, der_job, ergebnis)
+    kb._ins_rohteil(fahrt, der_job, ergebnis)
     return luecken(ergebnis)
 
 
@@ -635,7 +638,9 @@ koerper_als_rohteil = SimpleNamespace(
 )
 pruefe(
     rohteil_grund(koerper_als_rohteil)
-    == {("Eilgänge durch stehendes Rohteil (das Rohteil ist kein Kasten)", False)},
+    == {
+        ("Eilgänge, Halter und Schaft durch stehendes Rohteil (das Rohteil ist kein Kasten)", False)
+    },
     f"Körper als Rohteil: {rohteil_grund(koerper_als_rohteil)}",
 )
 # Ohne Abtrag für schräge Werkzeuge (schraeg_abtrag) kommt eines von der Seite.
@@ -646,7 +651,12 @@ for station in fahrt.stationen:
 schraeg_fuer, schraeg_abtrag.fuer = schraeg_abtrag.fuer, lambda *_a: None
 pruefe(
     rohteil_grund()
-    == {("Eilgänge durch stehendes Rohteil (ein Werkzeug kommt von der Seite)", False)},
+    == {
+        (
+            "Eilgänge, Halter und Schaft durch stehendes Rohteil (ein Werkzeug kommt von der Seite)",
+            False,
+        )
+    },
     f"Rundachse: {rohteil_grund()}",
 )
 schraeg_abtrag.fuer = schraeg_fuer
@@ -740,6 +750,345 @@ for hoehe in (150.0, 100.0):
     gefunden = [b.text() for b in e.befunde if b.a == "„Spindel“"]
     pruefe(gefunden == [], f"{hoehe:g} hoch, noch ohne Stellung: {gefunden}")
     FreeCAD.closeDocument(hoch.Name)
+
+# --- Halter, Schaft und Hals im Rohteil, das noch steht (Manuel, 2026-12-26) ------------------------
+# „ja kollisions prüfung ist schon sehr wichtig !! also muss dabei sein ja“. Das Teil ist eine Platte
+# 120 × 80 × 10, das Rohteil steht bis Z 60. Nut 45 mm tief in 5-mm-Lagen, Fräser Ø 10 (Schneide
+# 22 mm), Halter Ø 40: 40 mm heraus steckt er in der letzten Lage (Z 15) 5 mm im stehenden Rohteil –
+# bis 0.476.8 ohne Meldung. 50 mm heraus ist er frei; ebenso 40 mm heraus in der Mitte einer breiten
+# Tasche. Ohne `rohteil` wie bisher nichts.
+block = FreeCAD.newDocument("Block")
+platte = block.addObject("Part::Feature", "Platte")
+platte.Shape = Part.makeBox(120, 80, 10)
+block.recompute()
+block_job = PathJob.Create("Job", [platte])
+for seite in ("ExtXneg", "ExtXpos", "ExtYneg", "ExtYpos", "ExtZneg"):
+    setattr(block_job.Stock, seite, 0.0)
+block_job.Stock.ExtZpos = 50.0
+op = PathCustom.Create("Nut")
+op.ToolController.Tool.Diameter = 10.0
+block.recompute()
+block_null = rw.vorschlag_nullpunkt(block_job)
+LAGEN = range(55, 14, -5)
+IM_ROHTEIL = "Rohteil, das dort noch steht"
+
+
+def linie(punkte, wort="G1", ende=" F500"):
+    return [f"{wort} X{x:.4f} Y{y:.4f} Z{z:.4f}{ende}" for x, y, z in punkte]
+
+
+def nut(lagen=LAGEN, y=40.0):
+    bahn = []
+    for z in lagen:
+        bahn += [f"G0 X30 Y{y} Z80", f"G1 Z{z} F500", "G1 X90 F500", "G0 Z80"]
+    return bahn
+
+
+def zeilen(lagen, x, y0, y1):
+    """Räumen in Zeilen, x[0] … x[1], von y0 bis y1."""
+    bahn = []
+    for z in lagen:
+        bahn += [f"G0 X{x[0]} Y{y0} Z80", f"G1 Z{z} F500"]
+        for i in range(int((y1 - y0) / 8) + 1):
+            bahn += linie([(x[i % 2], y0 + 8 * i, z), (x[(i + 1) % 2], y0 + 8 * i, z)])
+        bahn += ["G0 Z80"]
+    return bahn
+
+
+def im_rohteil(bahn, heraus, halter_d=40.0, form=None, rohteil=True, **masse):
+    """(Befunde an Halter, Schaft und Hals im Rohteil, das Ergebnis) – T1 Ø 10 im geraden Halter."""
+    op.Gcode = bahn
+    block.recompute()
+    halter = form or hl.Halter(
+        kennung="gerade", abschnitte=[hl.Abschnitt(50.0, halter_d, halter_d)]
+    )
+    werte = {"durchmesser": 10.0, "schneidenlaenge": 22.0, "gesamtlaenge": 100.0, "schaft": 10.0}
+    werte |= {"laenge_spindelnase": halter.laenge + heraus, "halter": halter.kennung} | masse
+    bibliothek = wz.Bibliothek([t1(**werte)])
+    bibliothek.halter.append(halter)
+    fahrt = ab.abfahrt(p, block_job, block_null, bibliothek)
+    pruefe(all(s.stellungen is not None for s in fahrt.stationen), "Rohteil: nicht erreichbar")
+    e = kb.kollision(fahrt, block_job, block_null, bibliothek, rohteil=rohteil)
+    return [b for b in e.befunde if IM_ROHTEIL in b.text() and b.a != "die Schneide von T1"], e
+
+
+befunde, e = im_rohteil(nut(), 40.0)
+saetze = [b.text() for b in e.befunde]
+pruefe(len(befunde) == 1, f"Nut, 40 mm heraus: {saetze}")
+if befunde:
+    b = befunde[0]
+    pruefe(
+        b.beruehrung
+        and not b.eilgang
+        and abs(b.im_rohteil - 5.0) < 0.01
+        and b.a.startswith("der Halter von T1")
+        and abs(b.punkt["Z"] - 15.0) < 0.3
+        and b.satz > 0
+        and b.stelle is not None,
+        f"Nut, 40 mm heraus: {b}",
+    )
+    pruefe("– 5.00 mm tief (Satz" in b.text(), f"Tiefe: {b.text()}")
+    # Der Satz endet mit der Ausspannung: genau 45, nicht aufgerundet auf 46.
+    ende = kb.tr("kb.ausspannung", werkzeug="T1", heraus="40.00 mm", mindestens="45.00 mm")
+    pruefe(b.text().endswith(ende), f"Ausspannung: {b.text()}")
+    pruefe(b.halter_am_teil == 0, "kein Verweis „ausspannen“")
+for name, bahn, heraus, halter_d in (
+    ("Nut, 50 mm heraus", nut(), 50.0, 40.0),
+    ("Nut, genau 45 mm heraus", nut(), 45.0, 40.0),
+    # Bis Z 25 über die ganze Breite (bis an den Rand geräumt), darunter 24 mm in der Mitte.
+    ("breite Tasche, 40 mm heraus",
+     zeilen((55, 50, 45, 40, 35, 30, 25), (0, 120), 0, 80) + zeilen((20, 15), (40, 80), 28, 52),
+     40.0, 40.0),
+    # Der Schaft so dick wie die Schneide, und der Halter kaum dicker: in der eigenen Nut.
+    ("Schaft wie Schneide", nut(), 50.0, 10.4),
+    ("Halter dünner als der Fräser", nut(), 25.0, 9.0),
+    # Neben dem Rohteil steht nichts, auch wenn der Halter tief unter der Oberkante ist.
+    ("neben dem Rohteil", ["G0 X-22 Y-10 Z80", "G0 Z20", "G1 Y90 F500", "G0 Z80"], 25.0, 40.0),
+    # Wendel und Rampe: Der Schaft folgt der Schneide.
+    ("Wendel",
+     ["G0 X65 Y40 Z65"]
+     + linie((60 + 5 * math.cos(w / 6), 40 + 5 * math.sin(w / 6), 60 - w / 12) for w in range(541)),
+     50.0, 40.0),
+    ("Rampe",
+     ["G0 X40 Y40 Z61"] + linie((40 if i % 2 else 80, 40, 60 - i) for i in range(1, 46)),
+     50.0, 40.0),
+    ("Bohren", ["G0 X60 Y40 Z65", "G1 Z15 F100", "G0 Z65"], 50.0, 40.0),
+):  # fmt: skip
+    befunde, e = im_rohteil(bahn, heraus, halter_d)
+    pruefe(befunde == [], f"{name}: {[b.text() for b in e.befunde]}")
+befunde, e = im_rohteil(nut(), 40.0, rohteil=False)
+pruefe(befunde == [], "ohne rohteil=True ein Befund am Halter")
+
+# Ein Hals oder Schaft dicker als die Nut ist ein echter Befund – weiter ausspannen hilft nicht, und
+# der Satz sagt dann nichts von der Ausspannung.
+for name, masse, art, tief in (
+    ("Schaft Ø 12", {"schneidenlaenge": 20.0, "schaft": 12.0}, "der Schaft von T1", 25.0),
+    ("Hals Ø 11", {"schneidenlaenge": 20.0, "hals_d": 11.0, "hals_laenge": 20.0},
+     "der Hals von T1", 25.0),
+):  # fmt: skip
+    befunde, e = im_rohteil(nut(), 50.0, **masse)
+    pruefe(
+        len(befunde) == 1
+        and befunde[0].a == art
+        and abs(befunde[0].im_rohteil - tief) < 0.01
+        and "bräuchte es mindestens" not in befunde[0].text(),
+        f"{name}: {[b.text() for b in e.befunde]}",
+    )
+# Halter und Schaft im Rohteil: ein Befund, er nennt beide.
+befunde, e = im_rohteil(nut(), 40.0, schneidenlaenge=20.0, schaft=12.0)
+pruefe(
+    len(befunde) == 1 and "steckt auch der Halter von T1" in befunde[0].text(),
+    f"Halter und Schaft: {[b.text() for b in e.befunde]}",
+)
+# Schneide 30, der Schaft dicker: Der Halter steckt darin, weiter ausgespannt der Schaft.
+befunde, e = im_rohteil(nut(), 40.0, schneidenlaenge=40.0, schaft=12.0)
+pruefe(
+    len(befunde) == 1
+    and befunde[0].a.startswith("der Halter")
+    and "Weiter ausspannen allein hilft hier nicht" in befunde[0].text()
+    and befunde[0].halter_am_teil == -1,
+    f"weiter hilft nicht: {[b.text() for b in e.befunde]}",
+)
+# Im Eilgang ebenso, und der Satz sagt es: Die Nut steht schon, der Halter fährt im Eilgang hinein.
+befunde, e = im_rohteil(
+    nut(LAGEN[:-2]) + ["G0 X30 Y40 Z20.5", "G0 X60", "G0 Z80"], 30.0, schneidenlaenge=30.0
+)
+pruefe(
+    len(befunde) == 1 and befunde[0].eilgang and "fährt im Eilgang der Halter" in befunde[0].text(),
+    f"im Eilgang: {[b.text() for b in e.befunde]}",
+)
+# Die Zahl gilt für die ganze Operation: vorn 2 mm, hinten in der tiefsten Lage 5 mm.
+befunde, e = im_rohteil(nut(range(55, 17, -5)) + ["G0 X30 Y20 Z80"] + nut((18,)) + nut(), 40.0)
+pruefe(
+    len(befunde) == 1 and math.ceil(befunde[0].mindestens) == 45,
+    f"tiefste Stelle: {[b.text() for b in e.befunde]}",
+)
+# Ein Kegel, unten schmal: Die Zahl, die der Satz nennt, reicht dann auch wirklich.
+kegel = hl.Halter(kennung="kegel", abschnitte=[hl.Abschnitt(60.0, 40.0, 16.0)])
+befunde, e = im_rohteil(nut(), 30.0, form=kegel)
+pruefe(len(befunde) == 1, f"Kegel: {[b.text() for b in e.befunde]}")
+if befunde:
+    genug = math.ceil(befunde[0].mindestens)
+    befunde, e = im_rohteil(nut(), genug, form=kegel)
+    pruefe(genug == 45 and befunde == [], f"Kegel {genug} mm: {[b.text() for b in e.befunde]}")
+# Ein gewinkelter Halter, das Werkzeug wieder senkrecht: Die Operation kennt die Lage aus der
+# Maschine. Der Kopf (Ø 60) liegt quer über dem Werkzeug.
+from camaddon import halter_rohteil as hr  # noqa: E402
+
+aufnahme = np.array(
+    ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+)  # Z der Aufnahme liegt in −X
+winkel = hl.Halter(kennung="winkel", richtung=hl.GEWINKELT, winkel=90.0, versatz=70.0, kopf_d=60.0,
+                   abschnitte=[hl.Abschnitt(40.0, 40.0, 40.0)])  # fmt: skip
+lage = hl.lage(winkel).toMatrix()
+achse = np.array([lage.A13, lage.A23, lage.A33])  # die Werkzeugachse in der Aufnahme
+quer = np.array((0.0, 1.0, 0.0))
+drehung = np.column_stack([np.cross(quer, achse), quer, achse]).T  # sie wird Z im Job
+bahn = [(x, 40.0, z) for z in (80.0, *LAGEN) for x in (30.0, 60.0, 90.0)]
+masse = rw.masse_des_werkzeugs(t1(durchmesser=10.0, schneidenlaenge=22.0, schaft=10.0))
+for heraus, tief in ((40.0, 5.0), (46.0, 0.0), (20.0, 25.0)):
+    abtrag = rm.QuaderAbtrag(
+        rm.Quader(0, 120, 0, 80, 0, 60), bahn, np.zeros(len(bahn), dtype=int),
+        np.ones(len(bahn), dtype=bool), {0: 5.0}, 0.0, [],
+    )  # fmt: skip
+    funde, nicht = hr.pruefen(
+        abtrag, {0: (masse, heraus + 40.0, winkel)},
+        lambda _n: lambda k: np.repeat(drehung[None], len(k), axis=0),
+    )  # fmt: skip
+    ist = funde[0].tiefe if funde else 0.0
+    pruefe(abs(ist - tief) < 0.02 and not nicht, f"gewinkelt, {heraus:g} heraus: {funde} {nicht}")
+    funde, nicht = hr.pruefen(abtrag, {0: (masse, heraus + 40.0, winkel)}, lambda _n: None)
+    pruefe(funde == {} and nicht == {0: hr.GEWINKELT}, f"gewinkelt, zu viele Lagen: {nicht}")
+
+# Die Vorauswahl für schräge Zylinder (enger_schraeg) darf nichts wegwerfen: Nie weniger tief als
+# die genaue Rechnung, an zufälligen Stellen über einem Rohteil mit einer Tasche.
+
+zufall = np.random.default_rng(7)
+klotz = rm.Quader(0, 60, 0, 50, 0, 30)
+klotz.h[(np.abs(klotz.x - 25) < 12)[:, None] & (np.abs(klotz.y - 20) < 9)[None, :]] = 8.0
+neigung, dreh = np.radians(zufall.uniform(2, 75, 300)), zufall.uniform(0, 2 * math.pi, 300)
+achsen = np.stack(
+    [np.sin(neigung) * np.cos(dreh), np.sin(neigung) * np.sin(dreh), np.cos(neigung)], axis=1
+)
+spitzen = zufall.uniform((-10, -10, 0), (70, 60, 30), (300, 3))
+klotz.anfang = klotz.h.copy()
+schraeg = SimpleNamespace(quader=klotz, operation=np.zeros(300, dtype=int), punkte=spitzen,
+                          achsen=achsen, koerper={})  # fmt: skip
+stand = hr._Kasten(schraeg)
+walze = hr.Zylinder(hr.HALTER, hr.HALTER, 12.0, True, 9.0, 80.0)
+anfang, ende = spitzen + walze.von * achsen, spitzen + walze.bis * achsen
+i0, i1, j0, j1, tiefster = stand.kasten(anfang, ende, walze.radius, achsen)
+hoechstens = np.minimum(
+    *(stand.enger_schraeg(anfang, achsen, walze.radius, grob) for grob in (hr.GROB, 1))
+)
+genau = np.zeros(300)
+for k in range(300):
+    strahlen = stand.strahlen(int(i0[k]), int(i1[k]), int(j0[k]), int(j1[k]), float(tiefster[k]))
+    treffer = hr._tiefe(walze, strahlen, spitzen[k], achsen[k], anfang[k], ende[k], 0.0)
+    genau[k] = treffer[0] if treffer else 0.0
+pruefe(int((genau > 0).sum()) > 50, f"schräge Vorauswahl: nur {int((genau > 0).sum())} Treffer")
+pruefe(bool((genau <= np.maximum(hoechstens, 0.0) + 1e-6).all()), "schräge Vorauswahl verwirft")
+
+# Am Abtrag selbst: Werkzeuge, deren Maße nicht zum weggenommenen Kreis passen, und zwei Operationen.
+senkrecht = [(60.0, 40.0, 80.0), (60.0, 40.0, 20.0), (60.0, 40.0, 80.0)]
+
+
+def funde_von(bahnen, werkzeuge, fraeser, auslassen=(), koerper=None):
+    punkte = [q for bahn in bahnen for q in bahn]
+    nummern = np.repeat(np.arange(len(bahnen)), [len(bahn) for bahn in bahnen])
+    abtrag = rm.QuaderAbtrag(
+        koerper or rm.Quader(0, 120, 0, 80, 0, 60), punkte, nummern,
+        np.ones(len(punkte), dtype=bool), fraeser, 0.0, [],
+    )  # fmt: skip
+    funde, nicht = hr.pruefen(abtrag, werkzeuge, None, auslassen)
+    pruefe(nicht == {}, f"nicht geprüft: {nicht}")
+    pruefe(float(abtrag.quader.h.min()) == abtrag.quader.z_bis, "der Abspieler ist nicht frisch")
+    return {k: (f.art, round(f.tiefe, 2)) for k, f in funde.items()}
+
+
+def masse_von(d, schneide, schaft, hals_d=0.0, hals=0.0):
+    return rw.Werkzeugmasse(d, schneide, hals_d, hals, schaft, 120.0)
+
+
+gerade = hl.Halter(abschnitte=[hl.Abschnitt(50.0, 40.0, 40.0)])
+for name, werkzeug, form, soll in (
+    # Ein Gewindebohrer M10 trägt nur sein Kernloch (Ø 8,5) ab, sein Schaft hat Ø 10.
+    ("Gewindebohrer M10", masse_von(10, 20, 10), 4.25, {}),
+    ("Reibahle, dünner Schaft", masse_von(12, 25, 10), 6.0, {}),
+    ("Kegelsenker", masse_von(25, 12, 10), ff.scheibe(12.5), {}),
+    ("Scheibenfräser", masse_von(40, 4, 16, 12, 30), 20.0, {}),
+    ("Fräser mit dickerem Schaft", masse_von(6, 13, 10), 3.0, {0: ("schaft", 27.0)}),
+):
+    ist = funde_von([senkrecht], {0: (werkzeug, 95.0, gerade)}, {0: form})
+    pruefe(ist == soll, f"{name}: {ist}")
+# Was die Operation davor weggenommen hat, ist weg; ohne sie steckt der Halter 10 mm darin. Eine
+# Operation, die nur abtragen darf (Ringnut unter dem Rand), meldet selbst nichts.
+kreise = [
+    (60 + r * math.cos(w), 40 + r * math.sin(w), 45.0)
+    for r in (0.0, 8.0, 16.0)
+    for w in np.linspace(0, 2 * math.pi, 73)
+]
+kurz_t1 = (masse_von(10, 22, 10), 80.0, gerade)
+gross_t2 = (masse_von(10, 22, 10), 120.0, gerade)
+ist = funde_von([kreise, senkrecht], {0: gross_t2, 1: kurz_t1}, {0: 5.0, 1: 5.0})
+pruefe(ist == {}, f"zweite Operation in der Tasche der ersten: {ist}")
+ist = funde_von([senkrecht], {0: kurz_t1}, {0: 5.0})
+pruefe(ist == {0: ("halter", 10.0)}, f"ohne die Tasche: {ist}")
+ist = funde_von([senkrecht], {0: kurz_t1}, {0: 5.0}, auslassen={0})
+pruefe(ist == {}, f"nur abtragen: {ist}")
+# Wo nichts mehr steht (bis auf den Boden weg), ist auch der Boden nichts: Der Halter darf darunter.
+leer = rm.Quader(0, 120, 0, 80, 0, 60)
+leer.anfang = np.full(leer.h.shape, 0.0)
+leer.zuruecksetzen()
+abtrag = rm.QuaderAbtrag(
+    leer,
+    [(60.0, 40.0, 80.0), (60.0, 40.0, -60.0)],
+    np.zeros(2, dtype=int),
+    np.ones(2, dtype=bool),
+    {0: 5.0},
+    0.0,
+    [],
+)
+pruefe(hr.pruefen(abtrag, {0: kurz_t1}) == ({}, {}), "Halter unter dem leeren Boden")
+# Zu viel zu rechnen: Dann ist die Operation nicht geprüft statt halb.
+hoechstens, hr.KNOTEN_HOECHSTENS = hr.KNOTEN_HOECHSTENS, 0
+befunde, e = im_rohteil(nut(), 40.0)
+hr.KNOTEN_HOECHSTENS = hoechstens
+pruefe(
+    befunde == []
+    and (
+        "Halter und Schaft gegen stehendes Rohteil in „Nut“ (die Rechnung wäre zu groß)", False
+    ) in luecken(e),
+    f"zu viel: {luecken(e)}",
+)  # fmt: skip
+
+# Dieselbe Berührung nicht zweimal: Das Teil füllt das Rohteil jetzt aus (120 × 80 × 60 mit der Nut),
+# der Halter steckt im Teil – ein Befund. Steht über dem Teil noch 3 mm Rohteil, das keiner räumt,
+# braucht der Halter dafür mehr Ausspannung: Dann steht beides da.
+genutet = Part.makeBox(120, 80, 60).cut(Part.makeBox(60, 10, 45, FreeCAD.Vector(30, 35, 15)))
+for x in (30, 90):
+    genutet = genutet.cut(Part.makeCylinder(5, 45, FreeCAD.Vector(x, 40, 15)))
+platte.Shape = genutet
+for ueber, anzahl in ((0.0, 0), (3.0, 1)):
+    block_job.Stock.ExtZpos = ueber
+    block.recompute()
+    befunde, e = im_rohteil(nut(), 40.0)
+    am_teil = [b for b in e.befunde if b.halter_am_teil == 0 and not b.im_rohteil]
+    pruefe(
+        len(am_teil) == 1
+        and len(befunde) == anzahl
+        and all(math.ceil(b.mindestens) == 48 for b in befunde),
+        f"im Teil und im Rohteil, {ueber:g} mm darüber: {[b.text() for b in e.befunde]}",
+    )
+# Ebenso der Schaft, der keine solche Zahl hat.
+block_job.Stock.ExtZpos = 0.0
+block.recompute()
+befunde, e = im_rohteil(nut(), 50.0, schneidenlaenge=20.0, schaft=12.0)
+pruefe(
+    befunde == [] and any(b.a == "der Schaft von T1" and b.beruehrung for b in e.befunde),
+    f"Schaft im Teil und im Rohteil: {[b.text() for b in e.befunde]}",
+)
+FreeCAD.closeDocument(block.Name)
+
+# An der Stange (4. Achse), radial und mit Versatz quer (Y): Ø 80, ein Loch 30 tief (die Spitze 10 mm
+# über der Drehmitte), Halter Ø 40, 25 mm heraus – seine Unterkante 35 mm über der Mitte steckt 5 mm
+# in der Stange. 30 mm heraus ist er frei; der Schaft wie die Schneide steckt nie darin.
+for q in (0.0, 8.0):
+    for phi in (0.0, 137.0):
+        for heraus, soll in ((25.0, {0: ("halter", 5.0)}), (30.0, {})):
+            n = 3
+            stange = rm.Stange(40.0, -100.0, 0.0)
+            abtrag = rm.Abtrag(
+                stange, FreeCAD.Vector(0, 0, 1), FreeCAD.Vector(1, 0, 0),
+                (np.full(n, -50.0), np.array([60.0, 10.0, 60.0]), np.full(n, phi), np.full(n, q),
+                 np.zeros(n, dtype=int), np.ones(n, dtype=bool)),
+                {0: 5.0}, 0.0, [],
+            )  # fmt: skip
+            funde, nicht = hr.pruefen(abtrag, {0: (masse_von(10, 22, 10), 50.0 + heraus, gerade)})
+            ist = {k: (f.art, round(f.tiefe, 1)) for k, f in funde.items()}
+            pruefe(
+                ist == soll and not nicht, f"Stange, Y {q:g}, A {phi:g}, {heraus:g} heraus: {ist}"
+            )
 
 FreeCAD.closeDocument(teil.Name)
 FreeCAD.closeDocument(asm.Document.Name)

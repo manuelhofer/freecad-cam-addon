@@ -856,21 +856,10 @@ def grund_ohne(abfahrt, job, abtrag):
     """Why the rapids through standing stock are not (all) checked with `abtrag` (from fuer(), None:
     not at all) – a few words for the verdict of „Auf der Maschine prüfen“; empty when they are.
     The same conditions as fuer_quader and fuer_rundum, asked in the same order."""
-    from . import messstopp as ms
     from .sprache import tr
 
     if abtrag is not None:
-        # Operations with a path that remove nothing here: on a bar everything but „Rundum …“.
-        # The ring groove under the rim checks itself (ringnut_bahn.pruefen).
-        fahren = {s.operation for s in abfahrt.stationen if s.stellungen is not None}
-        # A stop to measure only drives away from the part.
-        stopps = {o.Label for o in operationen_von(job) if ms.ist_messstopp(o)}
-        ohne = [
-            abfahrt.operationen[k].name
-            for k in sorted(fahren - set(abtrag.fraeser))
-            if not _ist_ringnut(job, abfahrt.operationen[k].name)
-            and abfahrt.operationen[k].name not in stopps
-        ]
+        ohne = [abfahrt.operationen[k].name for k in ohne_abtrag(abfahrt, job, abtrag)]
         if not ohne:
             return tr("lk.rohteil.seite") if getattr(abtrag, "ausgelassen", 0) else ""
         return tr("lk.rohteil.operationen", operationen=", ".join(f"„{n}“" for n in ohne))
@@ -895,6 +884,22 @@ def grund_ohne(abfahrt, job, abtrag):
         # On a box a tool may lean (schraeg_abtrag) – as long as it does not come from the side.
         return tr("lk.rohteil.rundachse") if stange else tr("lk.rohteil.von_der_seite")
     return tr("lk.rohteil.schraeg")
+
+
+def ohne_abtrag(abfahrt, job, abtrag):
+    """[Nummern] of the operations with a path that remove nothing with `abtrag`: on a bar everything
+    but „Rundum …“. Not the ring groove under the rim, which checks itself (ringnut_bahn.pruefen),
+    and not a stop to measure, which only drives away from the part."""
+    from . import messstopp as ms
+
+    fahren = {s.operation for s in abfahrt.stationen if s.stellungen is not None}
+    stopps = {o.Label for o in operationen_von(job) if ms.ist_messstopp(o)}
+    return [
+        k
+        for k in sorted(fahren - set(abtrag.fraeser))
+        if not _ist_ringnut(job, abfahrt.operationen[k].name)
+        and abfahrt.operationen[k].name not in stopps
+    ]
 
 
 def fuer_rundum(abfahrt, job, am_werkstueck):
