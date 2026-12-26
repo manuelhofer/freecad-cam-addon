@@ -2909,12 +2909,39 @@ def _job_or_ask(titel, text, passt):
     fenster = FreeCADGui.getMainWindow()
     if jobs:
         return job_waehlen(titel, tr("beta.job.welcher"), jobs, fenster)
-    stange = any(vr.ist_stange(job) for job in alle)  # its next step is the 4-axis assistant
+    stangen = [job for job in alle if vr.ist_stange(job)]  # next step: the 4-axis assistant
+    if gewaehlt in stangen:
+        stangen = [gewaehlt]
+    if not stangen:
+        weiter(
+            titel,
+            text,
+            tr("weiter.bearbeitung"),
+            lambda: FreeCADGui.runCommand("CamAddon_Bearbeitung"),
+            fenster,
+        )
+        return None
+    from .gui_vierachs import rundum_operation
+
+    # Only a job with an operation around the bar can be continued; without one a new job starts.
+    offen = [job for job in stangen if rundum_operation(job) is not None]
+
+    def zum_vierachs():
+        if offen:
+            job = offen[0]
+            if len(offen) > 1:
+                job = job_waehlen(titel, tr("beta.job.welcher"), offen, fenster)
+            if job is None:
+                return
+            FreeCADGui.Selection.clearSelection()
+            FreeCADGui.Selection.addSelection(job)  # the command changes the selected job
+        FreeCADGui.runCommand("CamAddon_Vierachs")
+
     weiter(
         titel,
-        tr("beta.job.stange") if stange else text,
-        tr("befehl.vierachs.titel") if stange else tr("weiter.bearbeitung"),
-        lambda: FreeCADGui.runCommand("CamAddon_Vierachs" if stange else "CamAddon_Bearbeitung"),
+        tr("beta.job.stange") if offen else tr("beta.job.stange.leer"),
+        tr("befehl.vierachs.titel"),
+        zum_vierachs,
         fenster,
     )
     return None

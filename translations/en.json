@@ -3854,6 +3854,7 @@
     "beta.weiter.kein_job": "There is no job here yet that was created step by step with “Machining” – the assistant creates one.",
     "beta.job.welcher": "Which job?",
     "beta.job.stange": "On the bar, the 4-axis assistant adds every further operation – in the same job.",
+    "beta.job.stange.leer": "The job on the bar has no operation around the bar yet. In the 4-axis assistant, click the face at the front of the bar – it creates a new job for it.",
     "einstellungen.beta.haken": "Show beta functions",
     "einstellungen.beta.hinweis": "New ways to try out, in a toolbar of their own “CAM-Addon Beta” and in the menu under “Beta” – at the moment: the “CAM Guide” (a side panel that leads from the part to the program in four steps), the “Workshop” (tools, holders, magazines, workholding, machines and materials in one window) and a compact window with just the numbers when you double-click an operation. The familiar windows stay as they are.",
     "beta.werte": "Change values",

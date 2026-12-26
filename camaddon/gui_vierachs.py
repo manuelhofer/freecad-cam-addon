@@ -357,16 +357,21 @@ def gewaehlte_operation(dokument):
             (j for j in jobs if objekt is j or objekt is getattr(j, "Operations", None)), None
         )
         if job is not None:
-            operationen = js.operationen(job)
-            gefunden = [o for o in operationen if vo.ist_schruppen(o)]
-            gefunden += [
-                o
-                for o in operationen
-                if vo.ist_rundum(o) and type(o.Proxy).__name__ != "Rundgewinde"
-            ]
-            if gefunden:
-                return gefunden[0]
+            gefunden = rundum_operation(job)
+            if gefunden is not None:
+                return gefunden
     return None
+
+
+def rundum_operation(job):
+    """The operation the assistant opens for `job`: its roughing around the bar, else its first
+    operation around the bar – None if it has none."""
+    operationen = js.operationen(job)
+    gefunden = [o for o in operationen if vo.ist_schruppen(o)]
+    gefunden += [
+        o for o in operationen if vo.ist_rundum(o) and type(o.Proxy).__name__ != "Rundgewinde"
+    ]
+    return gefunden[0] if gefunden else None
 
 
 def bearbeiten(operation):
@@ -976,6 +981,10 @@ class VierachsPanel:
         bar right away (vierachs_rohteil.stirn_vorschlag) – "Turn around" or a click changes it."""
         if teil is None or stl_teil.aus_stl(teil):
             return
+        for job in js.jobs(teil.Document):  # a second job only when the user clicks a face
+            klone = getattr(job.Model, "Group", None) or []
+            if any(vr.original(klon) is vr.original(teil) for klon in klone):
+                return
         try:
             flaeche = vr.stirn_vorschlag(vr.original(teil).Shape)
         except Exception as fehler:  # noqa: BLE001 – then the user clicks the face, as before

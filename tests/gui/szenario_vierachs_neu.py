@@ -28,6 +28,7 @@ def schritte(h):
     yield 500
     from camaddon import beispielmaschine, gui_bearbeitung, gui_vierachs
     from camaddon import gui_bearbeitung_beta as beta
+    from camaddon import job_schnittwerte as js
     from camaddon import vierachs_rohteil as vr
     from camaddon import werkzeuge as wz
     from camaddon.sprache import tr
@@ -157,8 +158,34 @@ def schritte(h):
     if meldung is not None:
         h.pruefe(meldung.text() == tr("beta.job.stange"), f"Meldung: {meldung.text()!r}")
         h.bild("5_weiter_bearbeiten", meldung)
-        meldung.reject()
-    yield 500
+        knopf = [k for k in meldung.buttons() if k.text() == tr("befehl.vierachs.titel")][0]
+        QtCore.QTimer.singleShot(0, knopf.click)
+        yield from h.warte_auf(lambda: gui_vierachs.VierachsPanel.offen is not None, 15000)
+        yield 1500
+        p = gui_vierachs.VierachsPanel.offen
+        h.pruefe(p is not None, "der Knopf öffnet den 4-Achs-Assistenten nicht")
+        if p is not None:
+            h.pruefe(p.zu_aendern is not None, "der Knopf führt nicht in den vorhandenen Job")
+            h.pruefe(p.job is job, f"falscher Job: {p.job and p.job.Label!r}")
+            h.pruefe(len(js.jobs(doc)) == 1, "der Knopf legt einen zweiten Job an")
+            h.bild("5b_weiter_im_job", p.form)
+            p.reject()
+            yield 800
+    # The part selected although it has a job: nothing is created without a click.
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(teil)
+    yield 300
+    Gui.runCommand("CamAddon_Vierachs")
+    yield from h.warte_auf(lambda: gui_vierachs.VierachsPanel.offen is not None, 15000)
+    yield 1500
+    p = gui_vierachs.VierachsPanel.offen
+    h.pruefe(p is not None and p.job is None, "gewähltes Teil mit Job: zweiter Job ohne Klick")
+    h.pruefe(len(js.jobs(doc)) == 1, "gewähltes Teil mit Job: es bleibt nicht bei einem Job")
+    if p is not None:
+        p.reject()
+        yield 800
+    Gui.Selection.clearSelection()
+    yield 300
     QtCore.QTimer.singleShot(0, beta.BefehlNeueAufspannung().Activated)
     yield from h.warte_auf(lambda: gui_bearbeitung.BearbeitungPanel.offen is not None, 20000)
     b = gui_bearbeitung.BearbeitungPanel.offen
@@ -170,5 +197,52 @@ def schritte(h):
     h.pruefe(vr.original(vr.modell(b.job)) is teil, "die neue Aufspannung hat ein anderes Teil")
     b.reject()
     yield 800
+
+    # --- The job on the bar has lost its operations: the message says that a new job comes ----------
+    for operation in js.operationen(job):
+        doc.removeObject(operation.Name)
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    yield 300
+    QtCore.QTimer.singleShot(0, beta.BefehlWeiterBearbeiten().Activated)
+    yield from h.warte_auf(lambda: isinstance(h.modal(), QtGui.QMessageBox), 5000)
+    meldung = h.modal()
+    h.pruefe(meldung is not None, "leerer Job an der Stange: keine Meldung")
+    if meldung is not None:
+        h.pruefe(meldung.text() == tr("beta.job.stange.leer"), f"Meldung: {meldung.text()!r}")
+        h.bild("6_job_ohne_bearbeitung", meldung)
+        knopf = [k for k in meldung.buttons() if k.text() == tr("befehl.vierachs.titel")][0]
+        QtCore.QTimer.singleShot(0, knopf.click)
+        yield from h.warte_auf(lambda: fenster() is not None, 15000)
+        yield 1000
+        p = fenster()
+        h.pruefe(p is not None and p.job is None, "leerer Job: neuer Job ohne Klick")
+        if p is not None:
+            p.reject()
+            yield 800
+    FreeCAD.closeDocument(doc.Name)
+    yield 500
+
+    # --- The part has a job of another kind (milled in the vise): also no second one by itself ------
+    import Path.Main.Job as PathJob
+
+    doc = FreeCAD.newDocument("Schraubstock")
+    teil = doc.addObject("Part::Feature", "Welle")
+    teil.Shape = Part.makeCylinder(15, 50, V(), V(1, 0, 0))
+    doc.recompute()
+    PathJob.Create("Job", [teil])
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(teil)
+    yield 300
+    Gui.runCommand("CamAddon_Vierachs")
+    yield from h.warte_auf(lambda: fenster() is not None, 15000)
+    yield 1500
+    p = fenster()
+    h.pruefe(p is not None and p.job is None, "Teil mit gewöhnlichem Job: zweiter Job ohne Klick")
+    h.pruefe(len(js.jobs(doc)) == 1, "Teil mit gewöhnlichem Job: es bleibt nicht bei einem Job")
+    if p is not None:
+        p.reject()
+        yield 800
     FreeCAD.closeDocument(doc.Name)
     yield 300

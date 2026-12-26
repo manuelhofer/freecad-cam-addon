@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-23 4 Achsen: „Weiter bearbeiten“ führt in den vorhandenen Job, kein zweiter ohne Klick (0.466.6)
+
+- „Weiter bearbeiten“ an der Stange versprach „im selben Job“, der Knopf „4-Achs-Bearbeitung“ öffnete aber
+  Schritt 1 leer; ein Klick auf eine Fläche hätte dann einen zweiten Job angelegt. Ursache: Der Befehl
+  startete ohne Auswahl und fand den Job nicht. Jetzt wählt der Knopf den Job vorher aus (bei mehreren
+  fragt er „Mit welchem Job?“), und das Fenster öffnet sich in Schritt 2 dieses Jobs.
+- Steht im Job an der Stange keine Rundum-Bearbeitung mehr, sagt die Meldung das jetzt und dass der
+  Assistent nach dem Klick auf eine Fläche einen neuen Job anlegt (neuer Text, deutsch und englisch).
+- War ein Teil gewählt, das schon einen Job hat, legte „4-Achs-Bearbeitung“ beim Öffnen von selbst einen
+  zweiten an – auch neben einem gewöhnlichen Fräsjob. Jetzt schlägt der Assistent für so ein Teil nichts
+  vor und wartet auf den Klick. Ohne Job liegt das einzige Teil weiter von selbst in der Stange.
+- Hilfe deutsch und englisch ergänzt.
+- Geprüft im Wochen-Build: szenario_vierachs_neu deutsch und englisch (drückt den Knopf jetzt wirklich,
+  neu: gewähltes Teil mit Stangen-Job, mit gewöhnlichem Job, Job ohne Bearbeitung; am alten Stand rot in
+  sieben Punkten), test_sprache, test_hilfe; Bilder der Meldungen und des Fensters angesehen.
+- Nicht geprüft: die Frage „Mit welchem Job?“ bei mehreren Jobs an der Stange nur gelesen.
+
 ## P-2026-12-26-22 Bearbeitung: die Übersicht nennt jede Bearbeitung wie danach der Job (0.466.5)
 
 - Falsch war: Die Übersicht vor „Anlegen“ zeigte „Rest räumen“ und „Schlichten danach“, im Job und
