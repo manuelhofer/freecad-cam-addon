@@ -123,7 +123,7 @@ class Kontur(Operation):
             self.commandlist.append(Path.Command(f"({vo._ascii(str(fehler))})"))
             return
         obj.Konturen, obj.Lagen, obj.Bahnen = ergebnis.konturen, ergebnis.lagen, ergebnis.bahnen
-        satz = nicht_ueberall(ergebnis, float(getattr(obj, "RadiusDavor", 0.0) or 0.0))
+        satz = nicht_ueberall(ergebnis)
         if satz:
             FreeCAD.Console.PrintWarning(f"{obj.Label}: {satz}\n")
         # Im Freien mit dem Freivorschub, kurz vor dem Material langsam (freiwege, Manuel
@@ -255,10 +255,10 @@ def bahn_fuer(
         oben = z_oben
     if sicher is None:
         sicher = oben + sicherheit + 3.0
-    konturen = kb.konturen(form_teil, list(flaechen))
+    alle = kb.konturen(form_teil, list(flaechen))
     # Nur die Konturen, an die der Fräser irgendwo herankommt (kb.zugaenglich) – sonst fräste er
     # neben einer Gravur ins Fertigteil.
-    konturen = [k for k in konturen if kb.zugaenglich(form_teil, k, float(form.radius), toleranz)]
+    konturen = [k for k in alle if kb.zugaenglich(form_teil, k, float(form.radius), toleranz)]
     if not konturen:
         raise ValueError(tr("ko.fehler.nichts"))
     nur_wo = None
@@ -315,19 +315,20 @@ def bahn_fuer(
     netz_nah, netz_fern = hf.netze_ohne(
         form_teil, [kb.ohne_flaechen(form_teil, waende), [w.name for w in waende]], toleranz
     )
-    bahn = kb.planen(netz_nah, werte, konturen, schritt, netz_fern, stand, stand_davor)
+    unerreicht = [k for k in alle if not any(k is da for da in konturen)]
+    bahn = kb.planen(netz_nah, werte, konturen, schritt, netz_fern, stand, stand_davor, unerreicht)
     if nur_wo is not None and bahn.bahnen == 0:
         raise _ohne_lauf(bahn, radius_davor)
     return bahn
 
 
-def nicht_ueberall(bahn, radius_davor):
-    """Fährt das Restmaterial, lässt aber Stellen stehen: der Satz dazu – sonst ""."""
-    if radius_davor <= 0:
-        return ""
+def nicht_ueberall(bahn):
+    """Fährt die Kontur oder das Restmaterial, lässt aber Stellen stehen: der Satz dazu – sonst ""."""
     if bahn.nicht_da:
-        return tr("rm.nicht_da", d=einheiten.text(2.0 * radius_davor, einheiten.LAENGE))
-    return tr("rm.zu_eng") if bahn.ausgelassen else ""
+        return tr("rm.nicht_da")
+    if bahn.ausgelassen:
+        return tr("rm.zu_eng")
+    return tr("ko.kommt_nicht_hin") if bahn.kommt_nicht_hin else ""
 
 
 def _ohne_lauf(bahn, radius_davor):

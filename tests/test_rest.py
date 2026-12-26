@@ -203,7 +203,20 @@ objekt.Shape = teil
 doc.recompute()
 
 # --- Die Operation im Job -----------------------------------------------------------------------
+# Erst die Kontur mit dem großen: Der Materialstand zeigt dann, dass neben den Ecken frei ist. Ohne
+# sie steht in der Tasche noch alles voll – das Restmaterial fährt nicht und sagt, warum.
 tc = js.controller_ohne_transaktion(doc, job, klein, klein.schnittwerte[wz.ALLE][0])
+doc.recompute()
+allein = ko.lege_an(job, tc, 5.0, 2.0, 0.0, False, 0.01, flaechen=waende, radius_davor=6.0)
+doc.recompute()
+pruefe(allein.Bahnen == 0, f"ohne die Kontur davor: {allein.Bahnen} Läufe ins Volle")
+try:
+    ko.rechne(allein, job, job.Model.Group)
+except ValueError as grund:
+    pruefe("alles voll" in str(grund), f"ohne die Kontur davor: {grund}")
+doc.removeObject(allein.Name)
+tc_gross = js.controller_ohne_transaktion(doc, job, gross, schruppen)
+ko.lege_an(job, tc_gross, schruppen.ap, schruppen.ae, 0.0, True, 0.0, flaechen=waende)
 doc.recompute()
 op = ko.lege_an(job, tc, 5.0, 2.0, 0.0, False, 0.01, flaechen=waende, radius_davor=6.0)
 doc.recompute()

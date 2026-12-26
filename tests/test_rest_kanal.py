@@ -3,7 +3,8 @@
 # everywhere: in a closed pocket 60 x 10 after a 12 mm cutter the 6 mm one rapided and plunged into
 # solid material. And the other way round it said "the cutter before reached everywhere" in an open
 # slot 10 wide, in a channel beside an island and next to a wall that is not selected. Now such
-# places are reported instead – unless the material state says they have been cleared.
+# places are reported instead – unless the material state says they have been cleared. Where there is a
+# material state it decides, also where the large cutter would fit in but has not run yet.
 import math
 import os
 import sys
@@ -34,7 +35,6 @@ def pruefe(bedingung, text):
 
 V = FreeCAD.Vector
 sprache.setze_sprache("de")
-KLEIN = ff.scheibe(3.0)
 OBEN, BODEN = 20.0, 13.0
 tief = OBEN - BODEN
 
@@ -67,11 +67,11 @@ def waende(x0, x1, y0, y1):
     return ergebnis
 
 
-def rest(namen, **weiter):
+def rest(namen, radius=3.0, **weiter):
     """(path, sentence, data of the error)"""
     try:
         bahn = ko.bahn_fuer(
-            job, job.Model.Group, KLEIN, 7.0, 3.0, 0.0, False, namen, breite=0.01,
+            job, job.Model.Group, ff.scheibe(radius), 7.0, radius, 0.0, False, namen, breite=0.01,
             radius_davor=6.0, **weiter,
         )  # fmt: skip
     except ValueError as e:
@@ -79,7 +79,7 @@ def rest(namen, **weiter):
     return bahn, "", None
 
 
-def ins_volle(bahn, stand):
+def ins_volle(bahn, stand, radius=3.0):
     """How deep (mm) the path goes down vertically or in rapid into what is still standing under
     the inner half of the cutter."""
     stand = kb._eigener_stand(stand)
@@ -89,8 +89,10 @@ def ins_volle(bahn, stand):
         if b.eilgang or senkrecht:
             for t in (0.0, 0.5, 1.0):
                 x, y = a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t
-                tiefste = max(tiefste, stand.hoechste_bei(x, y, 1.5) - (a.z + (b.z - a.z) * t))
-        kb._abtragen(stand, [a, b], KLEIN)
+                tiefste = max(
+                    tiefste, stand.hoechste_bei(x, y, radius / 2) - (a.z + (b.z - a.z) * t)
+                )
+        kb._abtragen(stand, [a, b], ff.scheibe(radius))
     return tiefste
 
 
@@ -104,7 +106,10 @@ bahn, satz, daten = rest(tasche)
 if bahn is not None:
     pruefe(False, f"closed pocket: goes {ins_volle(bahn, rohteil):.1f} mm into solid material")
 else:
-    pruefe("Ø 12 nicht hinein" in satz and daten == {"raeumen": True}, f"closed: {satz} {daten}")
+    pruefe(
+        "steht noch alles voll" in satz and "Ø 12" in satz and daten == {"raeumen": True},
+        f"closed: {satz} {daten}",
+    )
 
 # --- Slot 10 x 60, open at one end: only its long walls, then with the wall at the end --------------
 schlitz = waende(99, 111, -2, 61)
@@ -167,6 +172,38 @@ if bahn is not None:
     pruefe(x.min() < 13.1 and x.max() > 66.9, f"after clearing: x {x.min():.1f} ... {x.max():.1f}")
 bahn, satz, _daten = rest(tasche, stand_davor=rohteil)
 pruefe(bahn is None and "zuerst räumen" in satz, f"with the full stock: {satz}")
+
+# --- Cleared with an 8 mm cutter, allowance 0.3, the cutter named before still 12 mm: the rounding it
+# leaves in the corners is what the rest material is for. It used to drop the whole path there.
+runde = [bn.Punkt(True, 14.3, 14.3, 30), bn.Punkt(False, 14.3, 14.3, BODEN, True)]
+runde += [
+    bn.Punkt(False, x, y, BODEN)
+    for x, y in ((65.7, 14.3), (65.7, 15.7), (14.3, 15.7), (14.3, 14.3))
+]
+geraeumt = mst.mit_bahn(rohteil, "Räumen", runde, ff.scheibe(4.0))
+for radius in (2.0, 1.5):
+    bahn, satz, _daten = rest(tasche, radius, stand_davor=geraeumt)
+    pruefe(bahn is not None and bahn.nicht_da == 0, f"cleared with 8, then {2 * radius}: {satz}")
+    if bahn is not None:
+        tief = ins_volle(bahn, geraeumt, radius)
+        pruefe(tief < 0.5, f"cleared with 8, then {2 * radius}: {tief:.1f} mm into solid material")
+        nachher = mst.mit_bahn(geraeumt, "Rest", bahn.punkte, ff.scheibe(radius))
+        for x, y in ((11, 11), (69, 11), (69, 19), (11, 19)):
+            z = float(nachher.hoechste_bei(x, y, 0.3))
+            pruefe(z < BODEN + 0.1, f"cleared with 8, then {2 * radius}: corner {x}, {y} up to {z}")
+
+# --- Two pockets, the 12 mm cutter only ran in one: in the other one all is still solid. It fits in
+# there, so the geometry alone says "free" – the material state knows better.
+gross = ko.bahn_fuer(
+    job, job.Model.Group, ff.scheibe(6.0), 6.0, 6.0, 0.0, True, weit, schneidenlaenge=26.0
+)
+nur_eine = mst.mit_bahn(rohteil, "Kontur", gross.punkte, ff.scheibe(6.0))
+bahn, satz, _daten = rest(weit + mit_insel, stand_davor=nur_eine)
+pruefe(bahn is not None and bahn.nicht_da > 0, f"two pockets: {satz or 'nothing reported'}")
+if bahn is not None:
+    pruefe(ins_volle(bahn, nur_eine) < 0.5, f"two pockets: {ins_volle(bahn, nur_eine):.1f} mm deep")
+    y = [b.y for b in bahn.punkte if not b.eilgang]
+    pruefe(min(y) > 99 and bahn.bahnen == 4, f"two pockets: {bahn.bahnen} runs from y {min(y):.0f}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

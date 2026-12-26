@@ -12,6 +12,42 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-125 Kontur und Restmaterial sehen vor jedem Eintauchen nach, ob dort noch etwas steht (0.476.5)
+
+- Vor jedem senkrechten Eintauchen fragt die Kontur jetzt den Materialstand, abzüglich dessen, was sie
+  selbst schon gefahren hat. Steht unter dem Fräser etwas: Helix, Rampe oder Wendel, sonst fällt der
+  Lauf weg und sie sagt es. Bisher galt das ganze Band der äußeren Bahnen als geräumt, auch wo sie
+  neben einer Insel gar nicht gefahren waren.
+- Kontur neben Inseln, 90 Zufallsteile (Ø 12): senkrecht ins Volle vorher an 8 Teilen (bis 14 mm),
+  jetzt an keinem; Eilgang ins Material an keinem.
+- Mit „Material neben der Wand“ (nach dem Räumen) glaubte sie bisher der Angabe, dass daneben frei
+  ist. 90 Zufallsteile, Räumen oder Kontur davor unvollständig: an 60 ging es im Eilgang (bis 12 mm)
+  oder senkrecht ins Volle, jetzt an keinem. Wo davor alles geräumt war, ist die Bahn dieselbe.
+- Restmaterial nach dem Räumen fährt wieder: Tasche 60 × 10 mit Ø 8 geräumt, danach Ø 4 oder Ø 3 –
+  vorher 0 Bahnen und „zuerst räumen“, jetzt alle vier Ecken. Nur ein wirklich voller Kanal bleibt
+  aus, nicht der ganze Lauf; notfalls beginnt er an einer anderen, freien Stelle.
+- Restmaterial an zwei Taschen, die Kontur davor nur in einer: vorher ging es in der anderen bis
+  14 mm ins Volle, jetzt fährt es dort nicht und sagt es. 90 Zufallsteile: kein Eintauchen ins Volle.
+- Der Satz heißt jetzt „Hier steht noch alles voll – zuerst räumen“: Er stimmt auch, wenn der große
+  Fräser hineinpasst, aber noch nicht gefahren ist.
+- Neu: Kommt der Fräser an einer Wand nicht hin (neben einer Insel, in einem schmalen Arm der Tasche)
+  oder ist es zu eng zum Eintauchen, sagt die Kontur das hinter dem Ergebnis, in der Übersicht und in
+  der Ausgabe. Scharfe Ecken meldet sie nicht, die sind Sache des Restmaterials.
+- Goldene Bahnen und Bestmarken unverändert, ebenso das Programm „Restmaterial T3“ im Szenario.
+- Geprüft im Wochen-Build: test_kontur, _korrektur, _inselecke, _wendel, _eintauchen (neu), test_rest,
+  test_rest_kanal (die letzten beiden und _eintauchen, _inselecke am Stand davor rot),
+  test_eintauchwinkel, test_gangfolge, test_fase, test_fase_bahn, test_entgraten,
+  test_teil_geaendert, test_goldene_bahnen, test_pruefstand, test_testteil, test_materialstand,
+  test_hobeln, test_umspannen_rest, test_schruppen_davor, test_messen, test_sprache, test_hilfe,
+  szenario_rest, _rest_kanal, _bearbeitung, _kontur, _kontur_materialstand, _raeumen_schlichten,
+  _wand_passung, _testteil.
+- Nicht geprüft: stabile FreeCAD-Version, die Übersicht („Achtung“) im Bild und an der Maschine.
+- Gefunden, nicht behoben: Fällt ein Lauf weg, weil beim Eintauchen kein Platz ist, holt ihn die Kontur
+  nicht nach, wenn die Bahnen um die Insel dort später frei gemacht haben. Und an einer Tasche mit
+  Schlitz durch beide Seiten und eingewachsener Insel lässt sie die Wände ganz aus (schon vorher so,
+  jetzt sagt sie es). Restmaterial schneidet in einem höchstens gut 3 mm breiten Streifen, den die
+  Kontur davor stehen ließ, auf einigen mm Länge in voller Breite.
+
 ## P-2026-12-26-124 Kontur fährt neben einer Insel nicht mehr in deren Ecke (0.476.4)
 
 - Tasche 60 × 40 × 7 mit einer Insel 16 × 12, daneben ein Kanal von 8 mm, alle Wände gewählt: Die

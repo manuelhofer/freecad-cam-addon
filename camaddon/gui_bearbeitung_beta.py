@@ -1618,8 +1618,8 @@ class BetaPanel(BearbeitungPanel):
                         )
                     )
                 )
-            if bahn is not None and block is self.rest:
-                satz = ko.nicht_ueberall(bahn, float(self._davor_durchmesser() or 0.0) / 2)
+            if bahn is not None and block in (self.kontur, self.rest):
+                satz = ko.nicht_ueberall(bahn)
                 if satz:
                     achtung.append(f"<b>{html.escape(block.s.titel())}:</b> {html.escape(satz)}")
             hinweis = _ohne_marken(block.hinweis.text())

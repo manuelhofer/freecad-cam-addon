@@ -191,13 +191,28 @@ class Materialstand:
         with np.errstate(invalid="ignore"):
             ueber = q.h > lage + MATERIAL
         weit = _aufweiten(ueber, radius, schritt_x, schritt_y)
+        return self._je_punkt(weit, x, y)
+
+    def _je_punkt(self, maske, x, y):
+        """Die Maske an den Punkten (x, y), je an der nächsten Zelle – falsch neben dem Raster."""
+        q = self.quader
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-        i = np.rint((x - q.x[0]) / schritt_x).astype(int)
-        j = np.rint((y - q.y[0]) / schritt_y).astype(int)
+        i = np.rint((x - q.x[0]) / (q.x[1] - q.x[0])).astype(int)
+        j = np.rint((y - q.y[0]) / (q.y[1] - q.y[0])).astype(int)
         gueltig = (i >= 0) & (i < len(q.x)) & (j >= 0) & (j < len(q.y))
         ergebnis = np.zeros(x.shape, dtype=bool)
-        ergebnis[gueltig] = weit[i[gueltig], j[gueltig]]
+        ergebnis[gueltig] = maske[i[gueltig], j[gueltig]]
         return ergebnis
+
+    def ganz_voll(self, lage, boden, radius, x, y):
+        """Je Punkt (x, y): Steht unter der ganzen Scheibe mit `radius` um ihn Material über `lage`
+        und über dem Teil (`boden`: seine Höhe je Zelle)? Am Rand des Rohteils nie."""
+        q = self.quader
+        with np.errstate(invalid="ignore"):
+            voll = q.h > np.maximum(boden, lage) + MATERIAL
+        leer = np.pad(~voll, 1, constant_values=True)
+        leer = _aufweiten(leer, radius, q.x[1] - q.x[0], q.y[1] - q.y[0])[1:-1, 1:-1]
+        return self._je_punkt(~leer, x, y)
 
 
 _SCHEIBEN = OrderedDict()  # (Form, Schritte, Radius) → die Scheibe im Frequenzraum

@@ -7045,8 +7045,8 @@ class _Block:
             ),
             self.vorschau,
         )
-        if self.s.kennung == "rest":
-            satz = ko.nicht_ueberall(self.vorschau, float(werte.get("davor", 0.0) or 0.0) / 2)
+        if self.s.kennung in ("kontur", "rest"):
+            satz = ko.nicht_ueberall(self.vorschau)
             if satz:  # Er fährt, was er sicher kann – und sagt, was stehen bleibt.
                 verweis = self._davor_raeumen_verweis() if self.vorschau.nicht_da else ""
                 self.ergebnis_basis = (

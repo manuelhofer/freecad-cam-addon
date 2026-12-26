@@ -75,7 +75,7 @@ def schritte(h):
             yield from h.warte_auf(lambda r=rest: r.vorschau is not None, 60000)
             yield 1500
             text = rest.ergebnis.text()
-            h.pruefe("bleibt das Material stehen" in text, f"{was}: {text!r}")
+            h.pruefe("Wo noch alles voll steht" in text, f"{was}: {text!r}")
             h.pruefe("anhaken" in text, f"{was}: kein Verweis: {text!r}")
             h.pruefe(not rest.hinweis.text(), f"{was}: rot {rest.hinweis.text()!r}")
         else:
@@ -83,7 +83,7 @@ def schritte(h):
             yield from h.warte_auf(lambda r=rest: bool(r.hinweis.text()), 60000)
             yield 1500
             text = rest.hinweis.text()
-            h.pruefe("Ø 12 nicht hinein" in text and "mit T3" in text, f"{was}: {text!r}")
+            h.pruefe("steht noch alles voll" in text and "mit T3" in text, f"{was}: {text!r}")
         print(ascii(f"{was}: {text}"))
         h.bild(f"{2 * nummer + 1}_{was.lower()}", panel.form)
         if "anhaken" in text:
@@ -103,7 +103,7 @@ def schritte(h):
             ]
             print(ascii(f"{was}, danach: {nachher}"))
             alles = rest.ergebnis.text() + rest.hinweis.text()
-            h.pruefe("nicht hinein" not in alles, f"{was}, danach: {alles!r}")
+            h.pruefe("alles voll" not in alles, f"{was}, danach: {alles!r}")
             h.pruefe(rest.vorschau is not None, f"{was}, danach fährt es nicht: {alles!r}")
             h.bild(f"{2 * nummer + 2}_{was.lower()}_danach", panel.form)
         panel.reject()

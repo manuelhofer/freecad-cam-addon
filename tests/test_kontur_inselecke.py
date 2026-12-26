@@ -69,6 +69,9 @@ for kanal in (8.0, 12.1, 16.0):
     for x, y in ((x1 + 2, 30.0), (x0 + 8, y0 - 2), (x0 + 8, y1 + 2)) if kanal > 2 * r else ():
         z = float(stand.hoechste_bei(x, y, 0.6))
         pruefe(abs(z - 13.0) < 0.1, f"channel {kanal}: material up to {z:.1f} at {x:.0f}, {y:.0f}")
+    # What stays in the channel is said – and nothing where the cutter fits.
+    satz = ko.nicht_ueberall(bahn)
+    pruefe(bool(satz) == (kanal < 2 * r), f"channel {kanal}: says {satz!r}")
     print("channel", kanal, "nearest", round(nah, 2), "cut", round(k.einschnitt, 2), "rest",
           round(k.rest, 2), "passes", bahn.bahnen, "layers", bahn.lagen)  # fmt: skip
 
