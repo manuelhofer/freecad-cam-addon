@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-101 Fase: Ein- und Ausfahren nie in die fertige Oberseite (0.472.7)
+
+- Was war falsch: Der Fasenfräser tauchte beim Ein- und Ausfahren mit der vollen Fasentiefe in die
+  fertige Oberseite: Nut 40 lang, 3 und 5 breit, blind mit scharfen Ecken; Tasche mit gleich hoher
+  Insel, Spalt 3 bis 12; Ringnut 3, mit Ø 12 oder Schaftfräser Ø 3 auch 5 und 8 breit – bis 0,5
+  bzw. 1,0 mm bei Fase 0,5 bzw. 1,0. Der Satz in
+  9522c2a3 „Einschnitt neben der Fase bis 4,99 → 0,00 mm“ stimmt damit nur für die dort geprüften
+  Nuten mit runden Enden.
+- Ursache: Erstens prüfte das Einfahren nur die eigene Fase, nicht die gegenüber oder um die Ecke;
+  die Hüllfläche lässt die Oberseite neben den Fasen aus. Zweitens zerfiel die Fase an scharfen
+  Innenecken in vier offene Stücke, weil die Schnitte dort bis 0,00005 mm auseinander liegen –
+  jedes Stück bekam ein eigenes Einfahren hinter der Querwand.
+- Geändert: Bahn, Ein-, Ausfahren und Überlauf werden dicht abgetastet und mit der Form des Fräsers
+  gegen das ganze fertige Teil geprüft (fase_bahn._schneidet). Wo der Platz fehlt, fährt er kürzer
+  oder senkrecht ein. Die Schnitte an Ecken werden mit 0,0005 mm Spiel verbunden (_draht); in
+  FreeCAD 26.3 reicht das Spiel allein nicht, dort werden die Ecken neu zusammengesetzt.
+- Gemessen vorher/nachher (229 Fälle: Nuten, Taschen mit Insel, Ringnuten, Kreuznut, Flansch, Fase
+  0,5/1,0, Fasenfräser Ø 6 bis 12, Schaftfräser Ø 2 und 3): zu tief 90 → 0 Fälle. 94 Bahnen sind
+  gleich geblieben. Die übrigen ändern sich, weil sie zu tief waren, beide Ringe jetzt gefahren
+  werden (voriger Commit) oder in offenen Nuten wieder runder eingefahren wird.
+- Geprüft im Wochen-Build: test_fase_bahn (vier neue Formen × 6, am Stand davor alle rot),
+  test_fase, test_fase_op, test_goldene_bahnen (unverändert), test_pruefstand, test_kontur,
+  szenario_fase; test_fase_bahn auch in FreeCAD 26.3.
+- Nicht geprüft: an der Maschine.
+
 ## P-2026-12-26-100 Fase: ineinander liegende Fasen gleicher Höhe werden alle gefahren (0.472.6)
 
 - Was war falsch: Am Flansch Ø 60 mit Bohrung Ø 20, beide Oberkanten gefast, fuhr eine Fase

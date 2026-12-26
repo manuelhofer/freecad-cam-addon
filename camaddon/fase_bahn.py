@@ -27,6 +27,8 @@ in der werkzeugverwaltung ein fasenfräser ist .. sollte man fragen .. hey wills
   an ihrer Oberkante, die die Stirn genau streift (eine ebene Fläche nach oben, eine Wand, die von
   dort hinab geht), weiter weg nur ohne die Fasen – sie hält die Bahn vor allem anderen an. Unten
   darf die Stirn auf den Grund (die Unterkante der Fase ist das Ziel).
+- Was die Hüllfläche nahe der Fase auslässt, prüft _schneidet() am ganzen fertigen Teil: Weder die
+  Bahn noch das Ein- und Ausfahren schneidet in eine Fase gegenüber oder in die fertige Oberseite.
 
 Gerechnet in x, y, z des Jobs (bahn.Punkt). Läuft ohne Oberfläche.
 """
@@ -38,6 +40,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import bahn as bn
+from . import bleistift_bahn as bl
 from . import entgrat_bahn as eb
 from . import formteile as ft
 from . import hoehenfeld as hf
@@ -58,11 +61,17 @@ MATERIAL = 0.05  # mm – so viel muss über einer Lage stehen, damit es als Mat
 # OpenCascade die Kanten des Modells zurück, an Manuels Messspitzenhalter in zwei Bögen an der Naht
 # geteilt – daran scheiterte der Versatz, die oberste Lage fehlte.
 SCHNITT_INNEN = 1e-4
+# mm – so weit dürfen die Schnitte zweier Fasen an ihrer Ecke auseinanderliegen: Jede Fläche einzeln
+# geschnitten endet dort bis 0,00005 mm neben der anderen. Ohne das Spiel zerfiel die Fase rund um
+# eine scharfeckige Nut in vier offene Ketten, und das Einfahren begann hinter der Querwand.
+ECKE_NAH = 5e-4
 # mm – so viel gibt der Überlauf über die Enden einer großen Schräge der Hüllfläche nach (_ueber_
 # das_ende): die Rundung des Rasters an der Kante, an der der Kegel genau anliegt – am Absatz
 # 0,28 mm (Hüllfläche 20,28 über der Lage 20 an der Stirn). Ob er wirklich nichts trifft, sagt
 # das Prüfen auf der Maschine („nirgends ins Teil“).
 UEBERLAUF_SPIEL = 0.3
+# mm – so viel näher als am Netz genau darf der Fräser dem fertigen Teil kommen (_schneidet)
+SPIEL_FERTIG = 0.005
 GLEICH = kb.GLEICH
 
 
@@ -241,6 +250,47 @@ def _gruppen(fasen_):
     return [gruppen[s] for s in sorted(gruppen, key=lambda s: (-s[1], s[0], s[2]))]
 
 
+def _draht(kette):
+    """The edges of one chain (lines and arcs, sorted) as a wire. Where two of them miss each other at
+    a corner by up to ECKE_NAH, both end in the middle: left as it is, the wire stays open there in
+    FreeCAD 26.3, and its offset loses a side or fails."""
+    import Part
+
+    if len(kette) < 2:
+        return Part.Wire(kette)
+    enden = [(k.valueAt(k.FirstParameter), k.valueAt(k.LastParameter)) for k in kette]
+
+    def nah(p, paar):
+        return min(p.distanceToPoint(q) for q in paar)
+
+    if nah(enden[0][0], enden[1]) < nah(enden[0][1], enden[1]):
+        enden[0] = enden[0][::-1]
+    for i in range(1, len(enden)):
+        a, b = enden[i]
+        if b.distanceToPoint(enden[i - 1][1]) < a.distanceToPoint(enden[i - 1][1]):
+            enden[i] = (b, a)
+    # From the end of each edge to the beginning of the next, the last one to the first.
+    luecken = [(enden[i][1], enden[(i + 1) % len(enden)][0]) for i in range(len(enden))]
+    if luecken[-1][0].distanceToPoint(luecken[-1][1]) > ECKE_NAH:
+        luecken.pop()  # an open chain
+    if max((p.distanceToPoint(q) for p, q in luecken), default=0.0) <= 1e-7:
+        return Part.Wire(kette)
+    if not all(isinstance(k.Curve, (Part.Line, Part.LineSegment, Part.Circle)) for k in kette):
+        return Part.Wire(kette)
+    for i, (p, q) in enumerate(luecken):
+        ecke, n = (p + q) * 0.5, (i + 1) % len(enden)
+        enden[i] = (enden[i][0], ecke)
+        enden[n] = (ecke, enden[n][1])
+    kanten = []
+    for k, (p, q) in zip(kette, enden, strict=True):
+        if isinstance(k.Curve, Part.Circle):
+            mitte = k.valueAt((k.FirstParameter + k.LastParameter) / 2)
+            kanten.append(Part.Arc(p, mitte, q).toShape())
+        elif p.distanceToPoint(q) > 1e-7:
+            kanten.append(Part.makeLine(p, q))
+    return Part.Wire(kanten)
+
+
 def _schnitte(form, gruppe, z):
     """[kontur_bahn.Kontur] – die Fasen der Gruppe auf der Höhe z geschnitten, zu Ketten
     verbunden; die freie Seite aus der Normalen der Fase an der Mitte der längsten Kante."""
@@ -259,7 +309,7 @@ def _schnitte(form, gruppe, z):
                 kanten.append(kante)
                 flaeche_der_kante[kb._schluessel(kante)] = (flaeche, f"Face{f.nummer + 1}")
     ergebnis = []
-    for kette in Part.sortEdges(kanten) if kanten else []:
+    for kette in Part.sortEdges(kanten, ECKE_NAH) if kanten else []:
         laengste = max(kette, key=lambda k: k.Length)
         flaeche, _name = flaeche_der_kante[kb._schluessel(laengste)]
         mitte = laengste.valueAt((laengste.FirstParameter + laengste.LastParameter) / 2)
@@ -270,7 +320,7 @@ def _schnitte(form, gruppe, z):
             u0, u1, v0, v1 = flaeche.ParameterRange
             n = flaeche.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
         laenge = math.hypot(n.x, n.y) or 1.0
-        draht = Part.Wire(kette)
+        draht = _draht(kette)
         beteiligt = (flaeche_der_kante.get(kb._schluessel(k)) for k in kette)
         ergebnis.append(
             kb.Kontur(
@@ -407,6 +457,7 @@ def planen(form, netz_nah, netz_fern, werte, fasen_, schritt=SCHRITT, stand=None
     toleranz = netz_nah.toleranz
     zugabe = toleranz + vb.RAND
     geformt = w.form.mit_aufmass(toleranz)
+    fertig = hf.netze_ohne(form, [()], toleranz)[0]
     st = _Stand()
     for gruppe in _gruppen(fasen_):
         f0 = gruppe[0]
@@ -448,7 +499,8 @@ def planen(form, netz_nah, netz_fern, werte, fasen_, schritt=SCHRITT, stand=None
             huelle = _huelle(
                 netz_nah, netz_fern, geformt, zugabe, zuege, abstand, r_ein, schritt, f0
             )
-            gefahren = _kette(st, zuege, huelle, abstand, r_ein, f0, z_material, w)
+            schneidet = _schneidet(fertig, w, f0)
+            gefahren = _kette(st, zuege, huelle, schneidet, abstand, r_ein, f0, z_material, w)
             if gefahren:
                 st.fasen += 1
                 st.winkel.add(round(f0.winkel, 1))
@@ -528,7 +580,26 @@ def _huelle(netz_nah, netz_fern, geformt, zugabe, zuege, abstand, r_ein, schritt
     )
 
 
-def _kette(st, zuege, huelle, abstand, r_ein, fase, z_material, w):
+def _schneidet(fertig, w, fase):
+    """f(x, y, lage) → bool per spot: would the mill, its tip there at `lage`, cut into the finished
+    part (`fertig`: the mesh with all its faces)? The envelopes leave out the chamfers and the faces
+    at their upper edges, so on their own they let the way in and out plunge into the finished top
+    beyond a narrow slot, behind a cross wall or in an island (2026-12-26). The clearance is the
+    deviation of the mesh, and what the cone may differ from the angle of the chamfer."""
+    tan = math.tan(math.radians(fase.winkel))
+    spiel = (2 * fertig.toleranz + SPIEL_FERTIG) / tan
+    if w.spitzenwinkel > 0:
+        kegel = math.tan(math.radians(w.spitzenwinkel / 2))
+        spiel += (fase.z_oben - fase.z_unten) * abs(1.0 - tan / kegel)
+    netz = bl._kern_netz_fuer(fertig)
+
+    def schneidet(x, y, lage):
+        return bl.huelle_an(fertig, w.form, x, y, netz) > lage + spiel
+
+    return schneidet
+
+
+def _kette(st, zuege, huelle, schneidet, abstand, r_ein, fase, z_material, w):
     """Die Züge einer Kette von oben nach unten. Geschlossen und überall frei: in einem Zug, von
     Lage zu Lage ein kleiner Schritt hinab; sonst je Lage in Läufen. Gibt zurück, ob gefahren."""
     ziel = fase.z_unten
@@ -537,6 +608,7 @@ def _kette(st, zuege, huelle, abstand, r_ein, fase, z_material, w):
     ganz = True
     for lage, kontur, (segmente, proben) in zuege:
         drin = huelle.erlaubt(proben.x, proben.y, lage, ziel)
+        drin &= ~schneidet(proben.x, proben.y, lage)
         if not drin.any():
             continue
         n = len(proben.x)
@@ -556,7 +628,7 @@ def _kette(st, zuege, huelle, abstand, r_ein, fase, z_material, w):
     if not any(laeufe):
         return False
     if ganz:
-        _in_einem_zug(st, [z[0] for z in laeufe], huelle, abstand, r_ein, knapp, ziel, w)
+        _in_einem_zug(st, [z[0] for z in laeufe], huelle, schneidet, abstand, r_ein, knapp, ziel, w)
     else:
         for je_lage in laeufe:
             for stellen, lage, segmente, proben, kontur in je_lage:
@@ -570,6 +642,7 @@ def _kette(st, zuege, huelle, abstand, r_ein, fase, z_material, w):
                     stellen,
                     lage,
                     huelle,
+                    schneidet,
                     abstand,
                     r_ein,
                     knapp,
@@ -581,26 +654,22 @@ def _kette(st, zuege, huelle, abstand, r_ein, fase, z_material, w):
     return True
 
 
-def _frei(huelle, lage, ziel, abstand, kontur, fasenfraeser):
-    """Für kontur_bahn._anfahrt: frei, wo die Hüllfläche es erlaubt und die Fase (ihr Schnitt auf
-    der Lage) nicht näher kommt als die Bahn. Beim Fasenfräser liegt die Bahn fast auf der Kante:
-    Da zählt, dass der Weg auf ihrer freien Seite bleibt – in einer Nut, schmaler als der Fräser,
-    tauchte er sonst jenseits der Fase gegenüber in die fertige Oberseite (2026-12-26)."""
-    if fasenfraeser:
-        richtige_seite = eb.auf_der_freien_seite(kontur, abstand)
-
-        def frei_daneben(qx, qy):
-            qx, qy = eb.dicht(qx, qy)
-            return richtige_seite(qx, qy) and bool(huelle.erlaubt(qx, qy, lage, ziel).all())
-
-        return frei_daneben
+def _frei(huelle, schneidet, lage, ziel, abstand, kontur, fasenfraeser):
+    """Für kontur_bahn._anfahrt: frei, wo die Hüllfläche es erlaubt, der Fräser nirgends ins fertige
+    Teil schneidet (_schneidet) und – beim Schaftfräser – die Fase (ihr Schnitt auf der Lage) nicht
+    näher kommt als die Bahn. Beim Fasenfräser liegt die Bahn fast auf der Kante, ihr Abstand sagt
+    dort nichts."""
     mindest = abstand - kb.WAND_SPIEL
     kx, ky = kb._kette(kontur, 0.01, 0.25)
 
     def frei(qx, qy):
         if not bool(huelle.erlaubt(qx, qy, lage, ziel).all()):
             return False
-        return bool((kb._abstand_polylinie(qx, qy, kx, ky, kontur.geschlossen) >= mindest).all())
+        if not fasenfraeser:
+            weg = kb._abstand_polylinie(qx, qy, kx, ky, kontur.geschlossen)
+            if not bool((weg >= mindest).all()):
+                return False
+        return not bool(schneidet(*eb.dicht(qx, qy), lage).any())
 
     return frei
 
@@ -615,7 +684,7 @@ def _hinab(st, start, knapp, lage, w):
     st.laenge += abs(knapp - lage)
 
 
-def _in_einem_zug(st, zuege, huelle, abstand, r_ein, knapp, ziel, w):
+def _in_einem_zug(st, zuege, huelle, schneidet, abstand, r_ein, knapp, ziel, w):
     """Geschlossene Ketten: tangential hinein auf der obersten Lage, rundum, zur nächsten Lage an
     der nächsten Stelle ein kleiner Schritt hinab, wieder rundum – am Ende tangential heraus."""
     punkte = st.punkte
@@ -631,7 +700,7 @@ def _in_einem_zug(st, zuege, huelle, abstand, r_ein, knapp, ziel, w):
         p0 = (float(proben.x[start]), float(proben.y[start]))
         if erster:
             t0 = kb._einheit(proben.x[(start + 1) % n] - p0[0], proben.y[(start + 1) % n] - p0[1])
-            frei = _frei(huelle, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
+            frei = _frei(huelle, schneidet, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
             ein = kb._anfahrt(p0, t0, r_ein, r_ein, frei, hinein=True, frei_rechts=not w.gleichlauf)
             _hinab(st, ein.aussen if ein is not None else p0, knapp, lage, w)
             if ein is not None:
@@ -654,7 +723,7 @@ def _in_einem_zug(st, zuege, huelle, abstand, r_ein, knapp, ziel, w):
         i = int(np.argmin(np.hypot(proben.x - letzter.x, proben.y - letzter.y)))
         n = len(proben.x)
         t1 = kb._einheit(proben.x[i] - proben.x[(i - 1) % n], proben.y[i] - proben.y[(i - 1) % n])
-        frei = _frei(huelle, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
+        frei = _frei(huelle, schneidet, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
         aus = kb._anfahrt(
             (letzter.x, letzter.y),
             t1,
@@ -671,7 +740,7 @@ def _in_einem_zug(st, zuege, huelle, abstand, r_ein, knapp, ziel, w):
     st.bahnen += 1
 
 
-def _ueber_das_ende(huelle, p, t, laenge, lage, ziel):
+def _ueber_das_ende(huelle, schneidet, p, t, laenge, lage, ziel):
     """Der Punkt `laenge` (mm, negativ: rückwärts) längs `t` von `p` – wenn die Spitze auf der Lage
     überall auf dem Weg dorthin darf (die Hüllfläche, um ÜBERLAUF_SPIEL nachgiebig); sonst None.
     Das Spiel: Am Ende der Schräge liegt der Kegel genau auf ihrer Kante in der Stirnfläche – die
@@ -683,10 +752,14 @@ def _ueber_das_ende(huelle, p, t, laenge, lage, ziel):
     spiel = huelle.zugabe + UEBERLAUF_SPIEL
     if not bool(huelle.erlaubt(qx, qy, lage + spiel, ziel).all()):
         return None
+    if bool(schneidet(qx, qy, lage).any()):
+        return None
     return (float(qx[-1]), float(qy[-1]))
 
 
-def _lauf(st, segmente, proben, stellen, lage, huelle, abstand, r_ein, knapp, ziel, w, kontur):
+def _lauf(
+    st, segmente, proben, stellen, lage, huelle, schneidet, abstand, r_ein, knapp, ziel, w, kontur
+):
     """Ein Lauf auf einer Lage: Eilgang über den Anfang, hinab neben der Fase, tangential hinein,
     entlang, tangential heraus, hinauf."""
     x, y = proben.x[stellen], proben.y[stellen]
@@ -694,13 +767,15 @@ def _lauf(st, segmente, proben, stellen, lage, huelle, abstand, r_ein, knapp, zi
     p1 = (float(x[-1]), float(y[-1]))
     t0 = kb._einheit(x[1] - x[0], y[1] - y[0])
     t1 = kb._einheit(x[-1] - x[-2], y[-1] - y[-2])
-    frei = _frei(huelle, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
+    frei = _frei(huelle, schneidet, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
     ein = kb._anfahrt(p0, t0, r_ein, r_ein, frei, hinein=True, frei_rechts=not w.gleichlauf)
     aus = kb._anfahrt(p1, t1, r_ein, r_ein, frei, hinein=False, frei_rechts=not w.gleichlauf)
     vor = nach = None
     if w.ueberlauf > 0 and not kontur.geschlossen:
-        vor = None if ein is not None else _ueber_das_ende(huelle, p0, t0, -w.ueberlauf, lage, ziel)
-        nach = None if aus is not None else _ueber_das_ende(huelle, p1, t1, w.ueberlauf, lage, ziel)
+        if ein is None:
+            vor = _ueber_das_ende(huelle, schneidet, p0, t0, -w.ueberlauf, lage, ziel)
+        if aus is None:
+            nach = _ueber_das_ende(huelle, schneidet, p1, t1, w.ueberlauf, lage, ziel)
     _hinab(st, ein.aussen if ein is not None else (vor or p0), knapp, lage, w)
     punkte = st.punkte
     if ein is not None:

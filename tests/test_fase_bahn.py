@@ -325,5 +325,100 @@ pruefe(len(schraeg) == 2 and b_.fasen == 2, f"Flansch: {schraeg}, {b_.fasen} gef
 pruefe(any(abs(r - 30.25) < 0.01 for r in radien), "Flansch: die Fase außen fehlt")
 pruefe(any(abs(r - 9.75) < 0.01 for r in radien), "Flansch: die Fase an der Bohrung fehlt")
 
+# --- Beide Seiten einer schmalen Nut gefast ------------------------------------------------------
+# Das Ein- und Ausfahren sah nur seine eigene Fase: Jenseits der gegenüber, hinter der Querwand einer
+# Nut mit scharfen Ecken (sie zerfiel in vier offene Ketten) und in der Insel tauchte der Fasenfräser
+# mit der vollen Fasentiefe in die fertige Oberseite. Jeder Fall an einem frisch gebauten Teil: Der
+# erste Schnitt durch eine Form rechnet anders als die folgenden.
+
+
+def kasten(x0, x1, y0, y1, z0=-5.0, z1=1.0):
+    return Part.makeBox(x1 - x0, y1 - y0, z1 - z0, V(x0, y0, z0))
+
+
+def in_kasten(x0, x1, y0, y1):
+    """So weit im Rechteck, außerhalb negativ."""
+    return lambda x, y: min(x - x0, x1 - x, y - y0, y1 - y)
+
+
+def neben_kasten(x0, x1, y0, y1):
+    """So weit neben dem Rechteck, darin negativ."""
+
+    def weit(x, y):
+        a, b = max(x0 - x, x - x1), max(y0 - y, y - y1)
+        return math.hypot(max(a, 0.0), max(b, 0.0)) + min(max(a, b), 0.0)
+
+    return weit
+
+
+def gefast(loch, b):
+    """Platte mit dem Loch, die Oberkanten am Loch b × 45° gefast – (Teil, [Name der Fase …])."""
+    koerper = kasten(-10, 70, -10, 50, -20, 0).cut(loch)
+    kanten = [
+        k
+        for k in koerper.Edges
+        if abs(k.BoundBox.ZMin) < 1e-6
+        and abs(k.BoundBox.ZMax) < 1e-6
+        and -9 < k.BoundBox.XMin < 69
+        and -9 < k.BoundBox.YMin < 49
+        and k.BoundBox.XMax < 69
+        and k.BoundBox.YMax < 49
+    ]
+    koerper = koerper.makeChamfer(b, kanten)
+    namen_ = [f"Face{i + 1}" for i in range(len(koerper.Faces))]
+    return koerper, [n for n in namen_ if fb.ist_fase(koerper, n)]
+
+
+def dicht_gefahren(stellen):
+    """Die Stellen (Anfang und Ende je Sehne) alle 0,1 mm: [(x, y, mm dazu)]."""
+    ergebnis = []
+    for (x0, y0), (x1, y1) in zip(stellen[::2], stellen[1::2], strict=True):
+        n = max(1, math.ceil(math.hypot(x1 - x0, y1 - y0) / 0.1))
+        je = math.hypot(x1 - x0, y1 - y0) / n
+        ergebnis += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, je) for i in range(n + 1)]
+    return ergebnis
+
+
+rechteck, insel = in_kasten(0, 60, 0, 40), neben_kasten(3, 57, 3, 37)
+insel_links = neben_kasten(3, 30, 3, 34)
+faelle = (
+    ("Nut 40 × 5, scharfe Ecken", lambda: kasten(10, 50, 17.5, 22.5), ((in_kasten(10, 50, 17.5, 22.5), 90),)),
+    (
+        "Tasche mit Insel, Spalt 3",
+        lambda: kasten(0, 60, 0, 40).cut(kasten(3, 57, 3, 37, -6, 2)),
+        ((rechteck, 200), (insel, 176)),
+    ),
+    (
+        "Tasche mit Insel außermittig, Spalt 3",
+        lambda: kasten(0, 60, 0, 40).cut(kasten(3, 30, 3, 34, -6, 2)),
+        ((rechteck, 200), (insel_links, 116)),
+    ),
+    (
+        "Ringnut 3 breit",
+        lambda: Part.makeCylinder(15, 6, V(20, 20, -5)).cut(Part.makeCylinder(12, 8, V(20, 20, -6))),
+        (
+            (lambda x, y: 15 - math.hypot(x - 20, y - 20), 30 * math.pi),
+            (lambda x, y: math.hypot(x - 20, y - 20) - 12, 24 * math.pi),
+        ),
+    ),
+)  # fmt: skip
+for name_, loch, raender in faelle:
+    for b in (0.5, 1.0):
+        for d_, spitze_ in ((10.0, 0.0), (6.0, 0.5), (12.0, 1.0)):
+            b_, stellen = achsen(*gefast(loch(), b), b, d_, spitze_)
+            fall = f"{name_}, Fase {b}, Ø {d_:g} Spitze Ø {spitze_:g}"
+            soll = max(spitze_ / 2, fb.MINDEST_ABSTAND)
+            # Näher als die halbe Spitze an der Unterkante einer Fase: im fertigen Teil.
+            weg_ = dicht_gefahren(stellen)
+            zu_nah = soll - min(rand(x, y) for x, y, _mm in weg_ for rand, _umfang in raender)
+            pruefe(zu_nah < 0.02, f"{fall}: beim Ein- oder Ausfahren {zu_nah:.2f} zu nah")
+            for i, (rand, umfang) in enumerate(raender):
+                auf = sum(mm for x, y, mm in weg_ if abs(rand(x, y) - soll) < 0.002)
+                pruefe(auf > 0.9 * umfang, f"{fall}: Rand {i} nur {auf:.0f} von {umfang:.0f} mm")
+            pruefe(
+                (b_.fasen, b_.ausgelassen) == (len(raender), 0),
+                f"{fall}: {b_.fasen} gefahren, {b_.ausgelassen} aus",
+            )
+
 assert not fehler, "\n".join(fehler)
 print("OK", os.path.basename(__file__))
