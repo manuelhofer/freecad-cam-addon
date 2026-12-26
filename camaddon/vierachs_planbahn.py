@@ -1522,6 +1522,7 @@ def planen(
     geformt = form.mit_aufmass(netz.toleranz)
     sicher = vb.sicher_radius(w)
     wand_bezug = (netz, laengs, radial, geformt, a_ende)
+    andere_netze = _andere_gewaehlte(form_teil, flaechen, netz.toleranz)
     # So weit um das Feld führt _Stand das Material: wie der Fräser mit dem Sicherheitsabstand
     # reicht.
     weit_e = radius + w.sicherheit + 1.0
@@ -1649,7 +1650,7 @@ def planen(
                 punkte.append(vb.Punkt(True, letzter.a, sicher, ebene.phi, q=letzter.q))
                 mehr, rest = _an_der_wand(
                     punkte, ab, w, ebene, wand_bezug, ziel, sicher, teil_tiefst, stand_e,
-                    _flaeche_im_teil(form_teil, laengs, radial, ebene),
+                    _flaeche_im_teil(form_teil, laengs, radial, ebene), andere_netze(ebene),
                 )  # fmt: skip
                 gesichert_material += mehr
                 ecken_rest = max(ecken_rest, rest)
@@ -1921,7 +1922,8 @@ def planen(
                 stand = np.where(geraeumt, np.minimum(stand, lage_a[None, :]), stand)
         mehr, rest = _an_der_wand(
             punkte, zeilen_ab, w, ebene, wand_bezug, ziel, sicher, teil_tiefst, stand_e,
-            _flaeche_im_teil(form_teil, laengs, radial, ebene), w.nur_gleichlauf,
+            _flaeche_im_teil(form_teil, laengs, radial, ebene), andere_netze(ebene),
+            w.nur_gleichlauf,
         )  # fmt: skip
         gesichert_material += mehr
         ecken_rest = max(ecken_rest, rest)
@@ -1947,9 +1949,36 @@ def planen(
     )
 
 
+def _andere_gewaehlte(form_teil, flaechen, toleranz):
+    """ebene → [vierachs_huelle.Netz]: the chosen faces that do not lie in the plane of `ebene`
+    (none: []). The mesh the rows are checked against lacks every chosen face, but at an inner
+    corner the neighbour is a wall of the finished part, chosen or not (_an_der_wand)."""
+    from . import vierachs_flaechen as vf
+
+    if form_teil is None or len(flaechen) < 2:
+        return lambda ebene: []
+    alle = vf.vernetze(form_teil, toleranz)
+
+    def netze(ebene):
+        andere = [
+            e.name
+            for e in flaechen
+            if abs((e.phi - ebene.phi + 180.0) % 360.0 - 180.0) > GERADE
+            or abs(e.tiefe - ebene.tiefe) > GERADE
+            or abs(e.steigung - ebene.steigung) > GERADE
+        ]
+        ihre = np.isin(alle.flaeche, np.asarray(vf.nummern(andere), dtype=np.int64))
+        if not ihre.any():
+            return []
+        return [vh.Netz(alle.netz.punkte, alle.netz.dreiecke[ihre], toleranz)]
+
+    return netze
+
+
 def _an_der_wand(
-    punkte, ab, w, ebene, bezug, ziel, sicher, teil_tiefst, stand_e, flaeche, nur_gleichlauf=False
-):
+    punkte, ab, w, ebene, bezug, ziel, sicher, teil_tiefst, stand_e, flaeche, andere,
+    nur_gleichlauf=False,
+):  # fmt: skip
     """What the face still needs where it ends at a wall (VR-08): the rows (or strokes) run up to
     the wall one beside the other, so the round cutter leaves a wedge in both corners and a ridge
     between two rows. One pass along the wall over both edges of the face takes them away, level by
@@ -1959,8 +1988,10 @@ def _an_der_wand(
     `punkte` from `ab` on: the path over the face, down to `ziel`; `bezug`: (mesh, laengs, radial,
     form with the tolerance of the mesh, how far back the cutter may go in front of the chuck);
     `stand_e` (_Stand): the material that is left; `flaeche`: (Part.Face, the inverse of _rahmen)
-    or None; `nur_gleichlauf`: no pass, only the rest. Appends to `punkte`; returns (rapids changed
-    by the check, how far the material still stands out of a corner (mm; 0: all clear))."""
+    or None – then no pass: nothing says where the chosen faces beside this one are; `andere`:
+    their meshes (_andere_gewaehlte); `nur_gleichlauf`: no pass, only the rest. Appends to
+    `punkte`; returns (rapids changed by the check, how far the material still stands out of a
+    corner (mm; 0: all clear))."""
     netz, laengs, radial, geformt, a_ende = bezug
     radius = float(w.form.radius)
     rad = math.radians(ebene.phi)
@@ -1969,14 +2000,17 @@ def _an_der_wand(
         for p in punkte[ab:]
         if not p.eilgang and p.r <= ziel + vb.GLEICH and ebene.q_von <= p.q <= ebene.q_bis
     ]
-    if not unten or abs(ebene.steigung) > GERADE:
+    if not unten or abs(ebene.steigung) > GERADE or flaeche is None:
         return 0, 0.0
     gesichert, rest = 0, 0.0
 
     def frei_bei(a_von, anzahl, q_werte, schritt=vh.SCHRITT_A):
         """Where the cutter may stand on the face without touching the part: (places, offsets)."""
-        hoch = vh.je_versatz(netz, laengs, radial, geformt, rad, a_von, schritt, anzahl, q_werte)
-        return hoch <= ziel + vb.GLEICH
+        frei = np.ones((anzahl, len(q_werte)), dtype=bool)
+        for n in (netz, *andere):
+            hoch = vh.je_versatz(n, laengs, radial, geformt, rad, a_von, schritt, anzahl, q_werte)
+            frei &= hoch <= ziel + vb.GLEICH
+        return frei
 
     hinten, vorne = min(a for a, _q in unten), max(a for a, _q in unten)
     for a, hinaus, a_wand in ((hinten, 1.0, ebene.a_von), (vorne, -1.0, ebene.a_bis)):
@@ -2075,10 +2109,8 @@ def _an_der_wand(
 
 def _ecken_rest(ebene, flaeche, a, a_wand, q_werte, radius):
     """How far the material stands out of the corners of the face at the wall `a_wand` (mm), when
-    the round cutter stood at `a` at the offsets `q_werte`; 0 without the shape or where the face
-    has no such corner (rounded like the cutter)."""
-    if flaeche is None:
-        return 0.0
+    the round cutter stood at `a` at the offsets `q_werte`; 0 where the face has no such corner
+    (rounded like the cutter)."""
     import FreeCAD
 
     form, zurueck = flaeche

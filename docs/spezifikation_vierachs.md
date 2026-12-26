@@ -1081,7 +1081,9 @@ bauen“):*
     Stiche) in beiden Ecken einen Zwickel stehen, so hoch wie die Stange darüber. Jetzt fährt der
     Fräser danach je Lage einmal quer an der Wand entlang über beide Ränder der Fläche
     (`vierachs_planbahn._an_der_wand`), nur so weit, wie die Hüllfläche es erlaubt und in der Lage
-    noch Material steht; hinab geht es in einer schon geräumten Zeile. Ohne Aufmaß rückt er dabei
+    noch Material steht; hinab geht es in einer schon geräumten Zeile. Nachbarflächen in anderer
+    Lage gelten dabei als Wand, auch wenn sie mitgewählt sind (`_andere_gewaehlte`); ohne die Form
+    des Teils (`form_teil`) entfällt die Fahrt. Ohne Aufmaß rückt er dabei
     bis auf 0,01 mm an die Wand. Nachgefahren mit Ø 8 (Rest vorher → nachher, Zeit): Abflachung
     1,76 → 0,02 mm, 3,16 → 4,01 min; Absatz 1,79 → 0,02 mm, 2,37 → 2,81 min; Sechskant
     1,76 → 0,02 mm, 1,81 → 2,42 min (mit „Stirnseite“ 8,9 min). Nach Stichen bleiben bis 0,55 mm am

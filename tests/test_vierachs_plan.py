@@ -322,6 +322,81 @@ else:
     fehler.append("kein Hinweis auf den Rest in den Ecken")
 print(ascii(f"Ecken: Rest {ecken_rest:.2f}, Gleichlauf {gl_rest:.2f}, eckig {eckig_rest:.2f}"))
 
+# An einer inneren Ecke, deren Nachbarfläche auch gewählt ist: Dem Netz der Zeilen fehlen alle
+# gewählten Flächen – die Fahrt an der Wand hielt die Nachbarfläche darum für Luft und fuhr mit der
+# Fräsermitte bis auf sie, fast einen Fräserradius ins Fertigteil.
+
+
+def tiefster_einschnitt(b, teil, namen, radius):
+    """So tief (mm) fährt der Schaftfräser zwischen zwei Sätzen von `b` in die Flächen `namen`: an
+    Punkten auf ihnen das Kleinere aus „innerhalb des Umfangs“ und „über der Stirn“."""
+    punkte = []
+    for name in namen:
+        ecken, dreiecke = teil.Faces[int(name[4:]) - 1].copy().tessellate(0.01)
+        ecken = np.array([[p.x, p.y, p.z] for p in ecken])
+        for i, j, k in dreiecke:
+            von, u, v = ecken[i], ecken[j] - ecken[i], ecken[k] - ecken[i]
+            n = 1 + int(max(np.linalg.norm(u), np.linalg.norm(v), np.linalg.norm(u - v)) / 0.5)
+            s, t = np.meshgrid(np.arange(n + 1) / n, np.arange(n + 1) / n)
+            innen = s + t <= 1 + 1e-9
+            punkte.append(von + s[innen][:, None] * u + t[innen][:, None] * v)
+    punkte = np.concatenate(punkte)
+    tief = 0.0
+    for p, n in zip(b.punkte, b.punkte[1:], strict=False):
+        if abs(p.phi - n.phi) > 1e-6:
+            continue
+        c, s = math.cos(math.radians(n.phi)), math.sin(math.radians(n.phi))
+        hoch = punkte[:, 0] * c + punkte[:, 1] * s
+        da, dq = n.a - p.a, n.q - p.q
+        weit_a, weit_q = punkte[:, 2] - p.a, punkte[:, 1] * c - punkte[:, 0] * s - p.q
+        t = np.clip((weit_a * da + weit_q * dq) / max(da * da + dq * dq, 1e-12), 0.0, 1.0)
+        neben = radius - np.hypot(weit_a - t * da, weit_q - t * dq)
+        stirn = p.r + t * (n.r - p.r) if da or dq else min(p.r, n.r)
+        tief = max(tief, float(np.minimum(neben, hoch - stirn).max()))
+    return tief
+
+
+bund = Part.makeCylinder(15, 60, V(0, 0, -60))
+kreuzprofil = Part.makeCylinder(15, 30, V(0, 0, -60))
+kreuzprofil = kreuzprofil.fuse(
+    Part.makeBox(26, 8, 30, V(-13, -4, -30)).fuse(Part.makeBox(8, 26, 30, V(-4, -13, -30)))
+)
+stufe = bund.cut(Part.makeBox(20, 40, 30, V(11, -20, -30))).cut(
+    Part.makeBox(20, 30, 30, V(5, 3, -30))
+)
+for name, teil, radius, zahl in (("Kreuzprofil", kreuzprofil, 3.0, 12), ("Stufe", stufe, 4.0, 3)):
+    teil = teil.removeSplitter()
+    ihre = vp.ebenen(teil, LAENGS, RADIAL, [f"Face{i + 1}" for i in range(len(teil.Faces))])
+    pruefe(len(ihre) == zahl, f"{name}: {len(ihre)} ebene Flächen statt {zahl}")
+    namen = [e.name for e in ihre]
+    ohne = vp.netz_ohne(teil, namen)
+    for weg in (vp.WEG_ZEILEN, vp.WEG_STICHE_GLEICHLAUF):
+        w_innen = dataclasses.replace(
+            werte,
+            form=ff.scheibe(radius),
+            stange_radius=17.0,
+            zeilenabstand=1.2 * radius,
+            a_stange_vorne=1.0,
+            a_futter=-100.0,
+            weg=weg,
+        )
+        innen_bahn = vp.planen(ohne, LAENGS, RADIAL, w_innen, ihre, form_teil=teil)
+        tief = tiefster_einschnitt(innen_bahn, teil, namen, radius)
+        pruefe(tief < 0.01, f"{name}, {weg}, alle Flächen gewählt: {tief:.3f} mm ins Teil")
+        print(ascii(f"{name}, {weg}: {tief:.3f} mm ins Teil"))
+        if weg == vp.WEG_ZEILEN:
+            # Die Fahrt an der Wand gibt es weiter: dichter davor, als die Zeilen enden.
+            quer = [
+                abs(n.q - p.q)
+                for p, n in zip(innen_bahn.punkte, innen_bahn.punkte[1:], strict=False)
+                if not n.eilgang and p.a == n.a < -30.0 + radius + 0.05
+            ]
+            pruefe(max(quer, default=0.0) > 1.0, f"{name}: keine Fahrt an der Wand")
+            # Ohne die Form des Teils kennt sie die Nachbarn nicht: keine Fahrt an der Wand.
+            blind = vp.planen(ohne, LAENGS, RADIAL, w_innen, ihre)
+            tief = tiefster_einschnitt(blind, teil, namen, radius)
+            pruefe(tief < 0.01, f"{name} ohne Form des Teils: {tief:.3f} mm ins Teil")
+
 # Mit den Nuten gerechnet bleibt es dieselbe Bahn: Zwischen den Wänden wäre die Abflachung eine
 # offene Nut, 20 breit – zu breit für die Bahn „Nut“ mit Ø 6, also Zeilen.
 mit_nuten = vp.planen(

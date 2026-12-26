@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-64 Plan indexiert: Die Fahrt an der Wand hält Abstand zu mitgewählten Nachbarflächen (0.467.17)
+
+- Nachbesserung zu 3c604b04 (keine Zwickel mehr in den Ecken an der Wand).
+- Falsch war: War an einer inneren Ecke auch die Nachbarfläche gewählt, fuhr die neue Fahrt quer an der Wand fast einen
+  Fräserradius ins Fertigteil: Kreuzprofil mit allen 12 Flächen, Ø 6: 2,85 mm (Stiche 2,82); Stufe aus Boden, Wand und Oberseite,
+  Ø 8: 3,92 mm (Stiche 3,97).
+- Ursache: Dem Netz, gegen das sie prüft, fehlen alle gewählten Flächen; die Nachbarfläche galt als Luft.
+- Jetzt prüft die Fahrt samt Enden und Hinabfahren zusätzlich gegen die anderen gewählten Flächen (`_andere_gewaehlte`); nur was in
+  derselben Ebene liegt, ist kein Hindernis. Ohne die Form des Teils kennt sie die Nachbarn nicht und entfällt.
+- Gemessen im selben Wochen-Build: alle vier Fälle 0,000 mm, die Fahrt an der Wand bleibt. Fräszeit Kreuzprofil 10,18 min, Stufe
+  2,03 min. Abflachung, Sechskant, Zahnprofil, zwei Wände: 0,000 mm. In einer inneren Ecke bleibt, was der runde Fräser nicht
+  erreicht (Kreuzprofil 1,26 mm, Stufe 1,67 mm); der Hinweis nennt es.
+- Geprüft im Wochen-Build vom 23.12.: test_vierachs_plan (neu: Kreuzprofil und Stufe, Zeilen und Stiche, am alten Stand rot),
+  test_vierachs_operation, _eilgang, _geschwenkt, _vierte_achse, _kurvennut, test_pruefstand, test_goldene_bahnen.
+- Nicht geprüft: an der Maschine, Szenarien in der Oberfläche.
+
 ## P-2026-12-26-63 Plan indexiert: keine Zwickel mehr in den Ecken an der Wand (0.467.16)
 
 - Falsch war: Endet eine ebene Fläche an einer Wand (Abflachung, Absatz, Sechskant), blieb in beiden Ecken Material bis
