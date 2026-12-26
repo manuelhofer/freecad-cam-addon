@@ -99,6 +99,8 @@ Regel gilt für jede Strategie. Luft wird ohne Rückfrage beseitigt.
 - **Kein Arbeitsvorschub durch die Luft.** Freie Stücke ab 5 mm fahren mit dem Freivorschub der
   Maschine (G1, kein G0, weil ein G0 auf vielen Steuerungen keine Gerade fährt). Die letzten 2 mm
   vor dem Material bleiben langsam (`freiwege`).
+- **Niedrig quer im Eilgang nur im freien Rechteck.** Viele Steuerungen fahren G0 nicht gerade;
+  liegt neben der Geraden etwas Höheres, fährt die Bahn dort gerade im Freivorschub (G1).
 - **Hinab im Eilgang bis knapp über das Material**, nicht im Vorschub von der Sicherheitshöhe:
   - 3 Achsen: bis 2 mm über das höchste Material unter der Stirn (`freiwege`) – auch am Rand und
     neben dem Rohteil. Stünden dort Spannmittel, hülfe langsames Fahren nicht (Manuel,

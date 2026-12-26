@@ -989,6 +989,17 @@ def _aussen_herum(q, von, nach, weite, hoechstens):
     return sauber or None
 
 
+def _ueber_dem_weg(quader, a, b, link, weite):
+    """Up to `link` and across to b, LINK_LUFT above everything along the straight way (_hoechstes).
+    Many controls do not run a rapid straight: the shorter axis arrives first, the way has a kink.
+    Across in a rapid therefore only if the whole rectangle between a and b is clear by LINK_LUFT;
+    else in feed (G1), which is straight on every control and gets the free feed. Beside the way a
+    boss of the finished part up to 18 mm above the link stood in the kink (2 of 47 random links).
+    """
+    eilgang = link >= _hoechstes_im_rechteck(quader, (a.x, a.y), (b.x, b.y), weite) + LINK_LUFT
+    return [bn.Punkt(True, a.x, a.y, link), bn.Punkt(eilgang, b.x, b.y, link)]
+
+
 def _hoeher_weiter(punkte, i, quader, weite):
     """Wie _unten_bleiben, wenn die Bahn nach dem Abheben höher weitergeht (die Zwischenlagen des
     3D-Schruppens von unten nach oben): nur bis auf die neue Höhe hinauf und dort hinüber –
@@ -1031,7 +1042,7 @@ def _hoeher_weiter(punkte, i, quader, weite):
             link = max(_hoechstes(quader, von, nach, weite) + LINK_LUFT, hoehe)
             if link >= oben - GLEICH:
                 return
-            ersatz = [bn.Punkt(True, a.x, a.y, link), bn.Punkt(True, b.x, b.y, link)]
+            ersatz = _ueber_dem_weg(quader, a, b, link, weite)
             if b.z < link - GLEICH:
                 ersatz.append(b)
             punkte[i + 1 : j + 1] = ersatz
@@ -1083,7 +1094,7 @@ def _unten_bleiben(punkte, i, quader, weite):
     link = max(_hoechstes(quader, von, nach, weite), a.z) + LINK_LUFT
     if link >= oben - GLEICH:
         return
-    ersatz = [bn.Punkt(True, a.x, a.y, link), bn.Punkt(True, b.x, b.y, link)]
+    ersatz = _ueber_dem_weg(quader, a, b, link, weite)
     if b.z < link - GLEICH:
         ersatz.append(b)
     punkte[i + 1 : j + 1] = ersatz

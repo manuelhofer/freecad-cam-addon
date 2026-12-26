@@ -12,6 +12,18 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-86 Freiwege: niedrig schräg im Eilgang nur, wenn das ganze Rechteck frei ist (0.470.6)
+
+- Was falsch war: Bei G0 fährt jede Achse für sich, die Maschine kann also von der geraden Linie abweichen (Knick).
+  Geprüft war nur die gerade Linie. In der Taschen-Nachrechnung mit Zapfen ginge der Knick 18 mm tief durch den Zapfen.
+- Jetzt: Ein niedriger schräger Weg bleibt G0, wenn im ganzen Rechteck zwischen Anfang und Ende nichts bis zur Fahrhöhe
+  steht. Sonst fährt er dieselbe Linie als G1 im Freivorschub.
+- Gemessen an 105 Verbindungen: 37 niedrige schräge Eilgänge, bei allen 37 ist das Rechteck frei. Vorher gingen 2 von 47
+  mit Knick durch Material.
+- Geprüft im Wochen-Build: test_freiwege (ohne die Änderung rot), test_goldene_bahnen und test_pruefstand grün; keine
+  Referenz musste geändert werden. docs/regelwerk_bahnen.md nachgezogen.
+- Nicht geprüft: wie weit eine bestimmte Steuerung bei G0 wirklich von der Linie abweicht.
+
 ## P-2026-12-26-85 Auf der Maschine prüfen: Teil und Spannmittel immer gegen Spindel, Kopf, Schlitten und Revolver (0.470.5)
 
 - Was falsch war: Ob Teil oder Spannmittel gegen die Werkzeugseite geprüft werden, hing daran, ob sie sich in der

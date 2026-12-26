@@ -118,6 +118,44 @@ pruefe(
     and not any(p.z == 20 and p.x == 25 for p in oben),
     f"über die Rippe: Eilgänge auf {hoehen}",
 )
+
+
+# Niedrig quer im Eilgang nur, wenn das ganze Rechteck zwischen Anfang und Ende frei ist: Viele
+# Steuerungen fahren G0 nicht gerade, die kürzere Achse kommt zuerst an. Tasche 120 × 70 bis z 5,
+# darin eine Rippe (oben z 10) im Weg und ein Zapfen (oben z 30) daneben: Im Knick steckte der
+# Fräser bis 2026-12-26 18 mm tief im Zapfen. Jetzt gerade im Freivorschub; ohne Zapfen Eilgang.
+def grosse_tasche(zapfen):
+    q = rm.Quader(-20.0, 140.0, -20.0, 90.0, 0.0, 30.0, mst.SCHRITT)
+    gx, gy = q.x[:, None], q.y[None, :]
+    q.h[(gx > 0) & (gx < 120) & (gy > 0) & (gy < 70)] = 5.0
+    q.h[(gx > 65) & (gx < 70) & (gy > 0) & (gy < 70)] = 10.0
+    if zapfen:
+        q.h[(gx > 45) & (gx < 60) & (gy > 48) & (gy < 63)] = 30.0
+    return q
+
+
+schraeg_quer = [
+    P(True, 10, 15, 35),
+    P(True, 10, 15, 5),
+    P(False, 15, 15, 5),
+    P(True, 15, 15, 35),
+    P(True, 105, 55, 35),
+    P(True, 105, 55, 8),
+    P(False, 105, 55, 5, True),
+    P(False, 110, 55, 5),
+    P(True, 110, 55, 35),
+]
+for zapfen in (True, False):
+    quer, _w = fw.schneller(schraeg_quer, form, grosse_tasche(zapfen), VF)
+    drueben = [p for p in quer if abs(p.x - 105) < 1e-6 and abs(p.y - 55) < 1e-6]
+    ueber = drueben[0] if drueben else P(True, 0, 0, 0)
+    pruefe(
+        ueber.eilgang == (not zapfen)
+        and abs(ueber.z - 10.0 - fw.LINK_LUFT) < 1e-6
+        and (ueber.eilgang or ueber.anteil > 1.01),
+        f"schräg quer, Zapfen {zapfen}: {[(p.eilgang, p.x, p.y, round(p.z, 2)) for p in quer]}",
+    )
+
 # Tiefer im Eilgang: Über der geräumten Tasche (z 5) geht der Eilgang weiter hinab bis 2 mm über
 # ihr, nicht nur bis z 12 – getaucht wird nur noch von z 7 auf z 4.
 eintauchen = [
