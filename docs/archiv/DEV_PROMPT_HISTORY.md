@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-72 Vorschub im Job auf den Höchstvorschub der Maschine begrenzen und das sagen (0.469.0)
+
+- Beim Übernehmen in den Job galt bisher nur die Höchstdrehzahl der Maschine, ihr Höchstvorschub
+  nicht: Ein Vorschub über dem, was die Achsen schaffen, stand so im Programm, und die Zeiten waren zu
+  kurz gerechnet.
+- Jetzt bekommt der Werkzeug-Controller im Job höchstens den Vorschub der langsamsten Linearachse, der
+  bei der Maschine eingetragen ist. Die Drehzahl bleibt, der Span wird dünner; der Eintauchvorschub
+  sinkt im selben Maß. Beim Gewindebohrer sinkt die Drehzahl mit, sonst stimmte die Steigung nicht.
+- Gesagt wird es dort, wo die Werte stehen: in den Assistenten hinter n und vf, in „Schnittwerte in den
+  Job“ in der Zeile und in der Meldung danach, dazu im Ausgabefenster. Beide Zahlen stehen dabei.
+- Die Werkzeugtabelle bleibt unangetastet. Kennt der Job keine Maschine oder ist kein Wert
+  eingetragen, bleibt alles wie bisher. Neue Maschinen haben 10 000 mm/min als Vorgabe eingetragen, die
+  zählt als eingetragen.
+- Gemessen an einer Maschine mit 500 mm/min: Fräser Ø 12 mit vc 120 und fz 0,15 vorher 1432, jetzt
+  500 mm/min bei gleicher Drehzahl 3183; Gewindebohrer M6 vorher n 796 / 796 mm/min, jetzt 500 / 500.
+- Geprüft im Wochen-Build: `test_job_schnittwerte` (am alten Stand rot), `test_werkzeugwahl`,
+  `szenario_schnittwerte_job` mit neuem Bild „1b_vorschub_begrenzt“ (angesehen).
+- Nicht geprüft: der Satz in den Assistenten im Bild; Controller, die schon im Job stehen, ändern sich
+  erst beim nächsten Übernehmen.
+
 ## P-2026-12-26-71 Unmögliche Schnittwerte aus Katalogen verwerfen, dafür Richtwert mit Vermerk (0.468.3)
 
 - In den mitgelieferten Katalogen standen Schnittwerte, die nicht stimmen können, und das Addon hat

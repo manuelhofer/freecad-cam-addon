@@ -3113,6 +3113,9 @@ class VierachsPanel:
             return ""
         n, vf, _senkrecht = js.werte_im_job(werkzeug, einsatz, self.job)
         text = tr("va.schnittwerte", n=f"{n:.0f}", vf=groesse_fest(vf, einheiten.VORSCHUB, 0))
+        begrenzt = js.vorschub_begrenzt(werkzeug, einsatz, self.job)
+        if begrenzt:
+            text = f"{text} · {begrenzt}"
         if werkzeug.nummer <= 0:  # the link finds a tool by its number
             return text
         verweis = _verweis(f"werkzeug:{werkzeug.nummer}", tr("va.schnittwerte.aendern"))

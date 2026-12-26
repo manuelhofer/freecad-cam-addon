@@ -6864,9 +6864,9 @@ class _Block:
             self.schnittwerte.setText("")
         else:
             n, vf, _senkrecht = js.werte_im_job(werkzeug, einsatz, self.panel.job)
-            self.schnittwerte.setText(
-                tr("va.schnittwerte", n=f"{n:.0f}", vf=groesse_fest(vf, einheiten.VORSCHUB, 0))
-            )
+            text = tr("va.schnittwerte", n=f"{n:.0f}", vf=groesse_fest(vf, einheiten.VORSCHUB, 0))
+            begrenzt = js.vorschub_begrenzt(werkzeug, einsatz, self.panel.job)
+            self.schnittwerte.setText(f"{text} · {begrenzt}" if begrenzt else text)
         for feld, eingabe in self.felder.items():
             eingabe.setPlaceholderText(self.s.platzhalter(feld, werkzeug, einsatz))
         self.panel.vorschau_starten()

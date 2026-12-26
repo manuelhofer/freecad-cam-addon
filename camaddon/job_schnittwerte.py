@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 
 import FreeCAD
 
+from . import einheiten
 from . import schnittdaten as sd
 from . import werkstoffe as ws
 from . import werkzeuge as wz
@@ -518,28 +519,68 @@ def werte_im_job(werkzeug, einsatz, job):
     Steuerung nur S, und der Span je Zahn wüchse um das Verhältnis (ein Fräser Ø 2 mit vc 350
     käme auf 55 700 U/min – an einer Spindel mit 8000 das Siebenfache an fz). Gerundet wie im
     Controller (_setze_werte): So rechnet die Vorschau im Assistenten mit denselben Werten wie die
-    Operation danach, und „Anlegen“ übernimmt ihre Bahn (flanke_bahn, hinterschnitt_bahn)."""
+    Operation danach, und „Anlegen“ übernimmt ihre Bahn (flanke_bahn, hinterschnitt_bahn).
+
+    The feed is limited too, to what the slowest linear axis can do (vorschub_grenze): the control
+    would do that anyway, so the program and the times now show it. The speed stays, the chip gets
+    thinner – except for a tap, whose feed and speed belong together. The tool table keeps its
+    values."""
     n, vf, senkrecht = werte(werkzeug, einsatz)
-    grenze = drehzahl_grenze(job) if job is not None else 0.0
+    if job is None:
+        return float(round(n)), float(round(vf)), float(round(senkrecht))
+    grenze = drehzahl_grenze(job)
     if grenze > 0 and n > grenze:
         faktor = grenze / n
         n, vf, senkrecht = grenze, vf * faktor, senkrecht * faktor
+    grenze = vorschub_grenze(job)
+    if grenze > 0 and vf > grenze:
+        faktor = grenze / vf
+        n = n * faktor if wz.gewindebohrer(werkzeug.art) else n
+        vf, senkrecht = grenze, senkrecht * faktor
     return float(round(n)), float(round(vf)), float(round(senkrecht))
+
+
+def vorschub_begrenzt(werkzeug, einsatz, job):
+    """The sentence that the feed in the job is only the maximum feed of the machine – "" if the
+    machine can do what the tool table says, or nobody entered what it can do."""
+    grenze = vorschub_grenze(job) if job is not None else 0.0
+    if grenze <= 0:
+        return ""
+    n, vf, _senkrecht = werte(werkzeug, einsatz)
+    hoechste = drehzahl_grenze(job)
+    if hoechste > 0 and n > hoechste:
+        vf *= hoechste / n
+    if vf <= grenze:
+        return ""
+    return tr(
+        "sj.vorschub_begrenzt",
+        grenze=einheiten.text(grenze, einheiten.VORSCHUB, 0),
+        vf=einheiten.text(vf, einheiten.VORSCHUB, 0),
+    )
 
 
 def drehzahl_grenze(job):
     """Die Höchstdrehzahl (U/min) der Spindel, die das Werkzeug antreibt, an der Maschine, die
     sich der Job gemerkt hat (maschinenspeicher kennt sie, ohne die Datei zu öffnen) – 0:
     unbekannt."""
+    return float(getattr(_maschine_des_jobs(job), "werkzeugdrehzahl", 0.0) or 0.0)
+
+
+def vorschub_grenze(job):
+    """The maximum feed (mm/min) of the slowest linear axis of that machine – 0: not entered."""
+    return float(getattr(_maschine_des_jobs(job), "vorschub", 0.0) or 0.0)
+
+
+def _maschine_des_jobs(job):
+    """The entry of the machine the job remembers (maschinenspeicher.Eintrag) – or None."""
     from . import maschinenspeicher as msp
     from . import reichweite as rw
 
     try:
         pfad = rw.gemerkte_maschine(job)
-        eintrag = msp.finde(msp.laden(), pfad) if pfad else None
+        return msp.finde(msp.laden(), pfad) if pfad else None
     except Exception:
-        return 0.0
-    return float(getattr(eintrag, "werkzeugdrehzahl", 0.0) or 0.0)
+        return None
 
 
 def _job_von(tc):
@@ -755,7 +796,8 @@ def _setze_drehrichtung(tc, werkzeug):
 def _setze_werte(tc, werkzeug, einsatz, werkstoff):
     """Drehzahl und Vorschübe eines TC aus dem Einsatz – höchstens mit der Höchstdrehzahl der
     Maschine seines Jobs (werte_im_job); False, wenn vc oder fz fehlen."""
-    n, vf, senkrecht = werte_im_job(werkzeug, einsatz, _job_von(tc))
+    job = _job_von(tc)
+    n, vf, senkrecht = werte_im_job(werkzeug, einsatz, job)
     steht = werkzeug.art == wz.STOSSWERKZEUG  # Dichtnut hobeln: 0 U/min, vf ist der Hub
     if (n <= 0 and not steht) or vf <= 0:
         return False  # ohne vc und fz lieber nichts als 0 U/min
@@ -763,6 +805,9 @@ def _setze_werte(tc, werkzeug, einsatz, werkstoff):
     tc.HorizFeed = FreeCAD.Units.Quantity(f"{round(vf)} mm/min")
     tc.VertFeed = FreeCAD.Units.Quantity(f"{round(senkrecht)} mm/min")
     _merke_einsatz(tc, einsatz, werkstoff)
+    begrenzt = vorschub_begrenzt(werkzeug, einsatz, job)
+    if begrenzt:
+        FreeCAD.Console.PrintWarning(f"CAM-Addon: {tc.Label}: {begrenzt}\n")
     return True
 
 

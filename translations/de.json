@@ -903,6 +903,8 @@
     "sj.hinweis": "Übernommen werden Drehzahl, Vorschub und Eintauchvorschub (ein Drittel des Vorschubs, beim Bohren der volle). Einsätze ohne vc und fz schlägt der Dialog nicht vor.",
     "sj.uebernehmen": "Übernehmen",
     "sj.gesetzt": "Gesetzt: {anzahl} Werkzeug-Controller. Strg+Z nimmt es in einem Schritt zurück.",
+    "sj.vorschub_begrenzt": "Vorschub auf {grenze} {e_vorschub} begrenzt – mehr schafft die Maschine nicht (Werkzeugtabelle: {vf})",
+    "sj.vf_begrenzt": "{vf}\n(Maschine)",
     "sp.knopf": "Schruppwerte planen …",
     "sp.knopf.tooltip": "Rechnet aus, wie viel Span dieser Fräser mit der ganzen Schneide und schmalem ae schafft – begrenzt durch Werkzeug und Maschine – und legt das Ergebnis als Einsatz an.",
     "sp.knopf.nicht_moeglich": "Nur für Schaft- und Torusfräser mit Durchmesser und Schneidenzahl.",

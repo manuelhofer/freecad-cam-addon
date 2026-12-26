@@ -251,6 +251,9 @@ resulting n and vf, and what is set now. If no row fits, the first one
 applies.</li>
 <li>Plunging and ramping get a third of the feed rate, drilling the full
 one.</li>
+<li>If the job knows its machine, the feed stays below the machine's maximum feed (the smallest one
+entered for its linear axes) and the speed below its maximum speed; the row and the message say so.
+The values in the tool manager stay as they are.</li>
 <li><b>Add tool controller</b> (below the table) → tool → use case adds a new
 controller to the job: named after the use case (“T3 Dynamic roughing”, with a
 name “T3 Endmill carbide 12 – Dynamic roughing”), with

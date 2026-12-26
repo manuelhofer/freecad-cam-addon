@@ -439,13 +439,16 @@ class SchnittwerteJobDialog(QtGui.QDialog):
     def _zeile_rechnen(self, zeile):
         werkzeug, einsatz = self._gewaehlt(zeile)
         if einsatz is None:
-            n = vf = ""
+            n = vf = begrenzt = ""
         else:
             werte_n, werte_vf, _senkrecht = js.werte_im_job(werkzeug, einsatz, self.job)
             n = _zahl(werte_n) if werte_n else ""
             vf = groesse_fest(werte_vf, einheiten.VORSCHUB, 0) if werte_vf else ""
+            begrenzt = js.vorschub_begrenzt(werkzeug, einsatz, self.job)
         self.tabelle.setItem(zeile, N, QtGui.QTableWidgetItem(n))
-        self.tabelle.setItem(zeile, VF, QtGui.QTableWidgetItem(vf))
+        zelle_vf = QtGui.QTableWidgetItem(tr("sj.vf_begrenzt", vf=vf) if begrenzt else vf)
+        zelle_vf.setToolTip(begrenzt)
+        self.tabelle.setItem(zeile, VF, zelle_vf)
         self.tabelle.setItem(zeile, ZUSTELLUNG, self._zustellung_zelle(zeile, werkzeug, einsatz))
         self._ebenen_hinweis_zeigen()
 
@@ -614,6 +617,10 @@ class SchnittwerteJobDialog(QtGui.QDialog):
             )
         else:
             text = tr("sj.gesetzt", anzahl=gesetzt.controller)
+        for tc, werkzeug, einsatz in zuordnung:
+            begrenzt = js.vorschub_begrenzt(werkzeug, einsatz, self.job)
+            if begrenzt:
+                text += f"\n\n{tc.Label}: {begrenzt}"
         QtCore.QTimer.singleShot(
             0,
             lambda: QtGui.QMessageBox.information(FreeCADGui.getMainWindow(), tr("sj.titel"), text),

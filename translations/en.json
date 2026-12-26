@@ -903,6 +903,8 @@
     "sj.hinweis": "Spindle speed, horizontal feed and vertical feed are set (vertical a third of the horizontal, the full one for drilling). Use cases without vc and fz are not suggested.",
     "sj.uebernehmen": "Apply",
     "sj.gesetzt": "Tool controllers set: {anzahl}. Ctrl+Z undoes it in one step.",
+    "sj.vorschub_begrenzt": "feed limited to {grenze} {e_vorschub} – the machine cannot do more (tool table: {vf})",
+    "sj.vf_begrenzt": "{vf}\n(machine)",
     "sp.knopf": "Plan roughing values …",
     "sp.knopf.tooltip": "Works out how much material this cutter removes using the full flute length and a narrow ae – limited by tool and machine – and adds the result as a use case.",
     "sp.knopf.nicht_moeglich": "Only for flat and bull nose end mills with diameter and number of flutes.",

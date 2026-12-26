@@ -438,6 +438,37 @@ pruefe(
     == tuple(float(round(w)) for w in js.werte(fraeser, einsaetze[1])),
     "ohne Job: werte(), gerundet",
 )
+# The maximum feed of the machine's slowest linear axis limits the controller, not the tool table: the
+# speed stays, plunging shrinks alike; a tap keeps its pitch. Not entered (0): nothing changes.
+from camaddon import maschinenspeicher as msp  # noqa: E402
+from camaddon import reichweite as rw  # noqa: E402
+
+maschine = msp.Eintrag("Probe", "/probe.FCStd", vorschub=500.0)
+gewindebohrer = wz.Werkzeug(nummer=8, art=wz.GEWINDEBOHRER_RECHTS, durchmesser=6, steigung=1.0)
+schneiden = wz.Einsatz(art=wz.GEWINDEBOHREN, vc=15)
+echt = msp.laden, rw.gemerkte_maschine
+msp.laden, rw.gemerkte_maschine = (lambda pfad=None: [maschine]), (lambda _job: "/probe.FCStd")
+try:
+    n, vf, senkrecht = js.werte(fraeser, einsaetze[1])
+    pruefe(vf > 1000, f"zu klein zum Prüfen: {vf}")
+    js.controller_fuer(dok, job, fraeser, einsaetze[1], "1.4301", kontur)
+    ist = tc.SpindleSpeed, mm_min(tc.HorizFeed), mm_min(tc.VertFeed)
+    soll = round(n), 500.0, round(senkrecht * 500.0 / vf)
+    pruefe(
+        all(abs(a - b) <= 1 for a, b in zip(ist, soll, strict=True)),
+        f"Vorschub begrenzt: {ist} / {soll}",
+    )
+    satz = js.vorschub_begrenzt(fraeser, einsaetze[1], job)
+    pruefe("500" in satz and str(round(vf)) in satz, f"Satz zur Grenze: „{satz}“")
+    pruefe(js.werte(fraeser, einsaetze[1])[1] == vf, "die Werkzeugtabelle wurde begrenzt")
+    n_gb, vf_gb, _s = js.werte_im_job(gewindebohrer, schneiden, job)
+    pruefe(vf_gb == n_gb == 500, f"Gewindebohrer M6 x 1: n {n_gb}, vf {vf_gb}")
+    maschine.vorschub = 0.0
+    js.controller_fuer(dok, job, fraeser, einsaetze[1], "1.4301", kontur)
+    pruefe(round(mm_min(tc.HorizFeed)) == round(vf), f"ohne Eintrag begrenzt: {tc.HorizFeed}")
+    pruefe(js.vorschub_begrenzt(fraeser, einsaetze[1], job) == "", "Satz ohne Grenze")
+finally:
+    msp.laden, rw.gemerkte_maschine = echt
 js.controller_fuer(dok, job, fraeser, einsaetze[1], "1.4301", kontur)  # wieder ohne Grenze
 # Benutzt auch die Tasche den TC, bekommt die Kontur einen neuen; der alte bleibt, wie er war.
 tasche.ToolController = tc

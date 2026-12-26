@@ -33,6 +33,7 @@ def schritte(h):
     from Path.Tool.camassets import cam_assets
 
     from camaddon import gui_job_schnittwerte as gj
+    from camaddon import job_schnittwerte as js
     from camaddon import uebergabe_werkzeuge as ue
     from camaddon import werkstoffe as ws
     from camaddon import werkzeuge as wz
@@ -146,6 +147,20 @@ def schritte(h):
     h.pruefe(not d.tabelle.cellWidget(z2, gj.EINSATZ).isEnabled(), "fremdes Werkzeug wählbar")
     h.pruefe("nicht in der Werkzeugverwaltung" in d.tabelle.item(z2, gj.WERKZEUG).text(), "fremd")
     h.bild("1_dialog", d)
+
+    # A machine that can only do 1000 mm/min: the row says so, the hint has the value of the tool table.
+    echte_grenze, js.vorschub_grenze = js.vorschub_grenze, lambda _job: 1000.0
+    d.waehle_einsatz(z1, 0)
+    d.waehle_einsatz(z1, 1)
+    yield 100
+    zelle = d.tabelle.item(z1, gj.VF)
+    h.pruefe(
+        zelle.text().startswith("1000") and "Maschine" in zelle.text(),
+        f"begrenzt: {zelle.text()!r}",
+    )
+    h.pruefe("1432" in zelle.toolTip(), f"begrenzt, Hinweis: {zelle.toolTip()!r}")
+    h.bild("1b_vorschub_begrenzt", d)
+    js.vorschub_grenze = echte_grenze
 
     # Vollnut gewählt: für 1.4301 mit vc 80.
     d.waehle_einsatz(z1, 0)
