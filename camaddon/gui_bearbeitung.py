@@ -679,15 +679,11 @@ def _durch_gebiete(form, waende, nur_offen=False):
     kann (raeumen.durch_gebiete – ein Gebiet nur von gewählten Wänden begrenzt). Nicht ein Gebiet
     nur aus Bohrungen: Ein Loch fräst „Bohrung fräsen“ (Frage 5), dort tritt das Räumen nicht
     an; am C-Ring gehört die Bohrung über den Schlitz zum Gebiet draußen und kommt mit. Je Form
-    gemerkt (Prüfsumme und Kasten, wie kontur_bahn._wand); das Rohteil zählt nicht – sein Rand
-    begrenzt nie."""
+    gemerkt; das Rohteil zählt nicht – sein Rand begrenzt nie."""
     box = form.BoundBox
     try:
-        kasten = tuple(
-            round(v, 6) for v in (box.XMin, box.XMax, box.YMin, box.YMax, box.ZMin, box.ZMax)
-        )
-        schluessel = (form.hashCode(), kasten, waende, nur_offen)
-    except Exception:  # noqa: BLE001 – eine Form ohne Prüfsumme: rechnen
+        schluessel = (shape_caches.number(form), waende, nur_offen)
+    except Exception:  # noqa: BLE001 – keine Form, die sich merken lässt: rechnen
         schluessel = None
     if schluessel is not None and schluessel in _DURCH_MERK:
         return list(_DURCH_MERK[schluessel])
@@ -1011,10 +1007,12 @@ _volumen = ft.volumen  # gemerkt, am Geist aus dem Netz (0,8 s → 2 ms je Aufru
 
 
 def _lage_von(form):
-    """Die Lage einer Form als Tupel (fürs Merken): ihre Placement-Matrix."""
+    """Woran ein Merker des Fensters die Form in ihrer Lage wiedererkennt: ihre Nummer. Verschoben,
+    gedreht oder neu berechnet ist sie eine andere – ihre Lage allein bliebe gleich, wenn sich das
+    Teil ändert, während das Fenster offen ist."""
     try:
-        return tuple(round(x, 9) for x in form.Placement.toMatrix().A)
-    except Exception:  # noqa: BLE001 – ohne Lage: nichts merken, was nicht stimmt
+        return shape_caches.number(form)
+    except Exception:  # noqa: BLE001 – keine Form, die sich merken lässt
         return None
 
 
@@ -7941,7 +7939,12 @@ def _merk_schluessel(kennung, job, werkzeug, einsatz, werte, flaechen):
             bb = form.BoundBox
             huelle = (bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax)
             teile.append(
-                (repr(objekt.Placement), huelle, round(_volumen(form), 6), form.hashCode())
+                (
+                    repr(objekt.Placement),
+                    huelle,
+                    round(_volumen(form), 6),
+                    shape_caches.number(form),
+                )
             )
         text = repr(
             (
@@ -10550,6 +10553,7 @@ class BearbeitungPanel:
         andere – dann nicht (Fertigteil nie beschädigen)."""
         offen = self._schraege_offen(form)
         schluessel = (
+            _lage_von(form),
             tuple(offen),
             tuple(w.kennung for w in getattr(self.bibliothek, "werkzeuge", ()) or ()),
             getattr(self.magazin(), "Name", None),
@@ -15853,7 +15857,7 @@ class BearbeitungPanel:
         werte = self.bohrung.werte()
         aufmass = float(werte.get("aufmass", 0.0) or 0.0) if werte.get("schlichten") else 0.0
         schluessel = (
-            id(form),
+            shape_caches.number(form),
             tuple(self.gewaehlte),
             haupt.kennung,
             getattr(fraeser, "kennung", None),

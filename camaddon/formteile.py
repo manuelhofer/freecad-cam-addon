@@ -175,9 +175,9 @@ KENNUNGEN_GEMERKT = 8
 
 def kennung(form):
     """Ein Schlüssel für eine Form (Part.Shape), unter dem Ergebnisse zu ihr gemerkt werden
-    dürfen: ihr hashCode – dieselbe Form in OpenCascade –, dazu, falls ein freigegebener
-    Speicher wiederverwendet wurde, die Zahl ihrer Flächen und Kanten und ihr Hüllquader.
-    Für dieselbe Form (`isSame`) gemerkt."""
+    dürfen: ihre Nummer (shape_caches.number – nicht der hashCode: den kann nach ihr eine andere
+    bekommen, und eine geänderte Tasche ändert Zahlen und Hüllquader nicht), dazu die Zahl ihrer
+    Flächen und Kanten und ihr Hüllquader. Für dieselbe Form (`isSame`) gemerkt."""
     code = form.hashCode()
     eintrag = _KENNUNGEN.get(code)
     if eintrag is not None and eintrag[0].isSame(form):
@@ -193,7 +193,7 @@ def kennung(form):
 def _kennung(form):
     kasten = form.BoundBox
     return (
-        form.hashCode(),
+        shape_caches.number(form),
         anzahl(form),
         form.countElement("Edge"),  # nicht len(form.Edges): am Geist 1,2 s im Fenster
         tuple(

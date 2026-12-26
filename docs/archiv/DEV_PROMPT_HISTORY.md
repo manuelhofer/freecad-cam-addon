@@ -12,6 +12,33 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-53 Kein gemerkter Wert wechselt mehr von einem Teil zu einem anderen (0.467.6)
+
+- Gehört zu 6e1c2443. Dort stand, die übrigen Speicher hielten ihre Form fest „wie die anderen
+  auch“; das stimmte nicht. Der Einwand der Gegenprüfung ist richtig.
+- Was falsch war: Viele Speicher merkten ihre Ergebnisse unter dem hashCode einer Form, ohne die Form
+  festzuhalten. Ist sie weg, kann eine andere dieselbe Zahl bekommen und erbt die Antworten: „ist
+  eine Fase“, „lässt sich entgraten“, die Wand einer Kontur. Bei einem Teil der Speicher standen
+  Hüllquader oder Flächenzahl als Gegenprobe dabei; eine Tasche mit anderer Tiefe ändert die nicht.
+- Geändert: Der Schlüssel ist die laufende Nummer der Form (shape_caches.number, seit 19de2ec6), die
+  kein zweites Mal vergeben wird. Betrifft Fasen, Entgraten (2D und 3D), Flanke, Kontur, ebene
+  Flächen, Nuten, formteile.kennung (daran hängen Freiwege, Hinterschnitt, 4-Achs-Planen und
+  -Entgraten) und die Merker im Fenster „Bearbeitung“ samt Beta. vierachs_flaechen und
+  simultan_abtrag halten die Form jetzt im Eintrag fest.
+- Beim Suchen dazu gefunden: Fünf Merker im Fenster „Bearbeitung“ kannten nur die Lage des Teils,
+  nicht das Teil. Ein Modell, das sich bei offenem Fenster ändert, hätte alte Antworten behalten.
+- Gemessen mit nachgestelltem gleichem hashCode: Am Stand 6e1c2443 gaben fase_bahn.ist_fase,
+  entgrat_bahn._fase, entgraten3d.passt und kontur_bahn._wand die Werte des früheren Teils, und
+  formteile.kennung war für zwei Teile gleich; jetzt keiner mehr.
+- Geprüft im Wochen-Build: test_shape_caches (vorher rot, jetzt grün), test_vorschau_merk,
+  test_entgraten, test_entgraten3d, test_fase, test_fase_bahn, test_flanke, test_kontur,
+  test_nut_offen, test_hinterschnitt_bahn, test_freiwege, test_simultan_abtrag,
+  test_vierachs_flaechen, test_vierachs_entgraten, test_vierachs_plan, test_pruefstand,
+  test_goldene_bahnen, szenario_closed_windows, szenario_beta_tasche, szenario_bearbeitung_stl.
+- Nicht geprüft: Für Flanke, Nuten, ebene Flächen, simultan_abtrag, entgrat3d_bahn, fraeser_passt und
+  die Merker im Fenster gibt es keinen eigenen Beleg, dass sie vorher falsch antworteten; sie sind
+  nach demselben Muster geändert. Kein Modell bei offenem Fenster geändert.
+
 ## P-2026-12-26-52 Ein geändertes STL bekommt nie mehr das Netz seiner früheren Fassung (0.467.5)
 
 - Gehört zu 6e1c2443 (Leeren der Zwischenspeicher): Die Gegenprüfung fand zwei Speicher, die dort

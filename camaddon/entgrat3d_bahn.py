@@ -316,7 +316,7 @@ def _scharfe_kanten(form, namen):
     gesehen = set()
     alle = None
     try:
-        form_schluessel = form.hashCode()
+        form_schluessel = shape_caches.number(form)
     except Exception:  # noqa: BLE001 – ohne Schlüssel: nichts merken
         form_schluessel = None
     for kante in gesucht:

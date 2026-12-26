@@ -200,7 +200,7 @@ def ist_fase(form, name):
     from . import vierachs_flaechen as vf
 
     try:
-        schluessel = (form.hashCode(), name)
+        schluessel = (shape_caches.number(form), name)
     except Exception:  # noqa: BLE001 – keine Form von FreeCAD: ohne Merken
         schluessel = None
     if schluessel is not None and schluessel in _IST_FASE:
@@ -301,7 +301,11 @@ def fraeser_passt(form, fasen_, radius):
     import Part
 
     try:
-        schluessel = (form.hashCode(), tuple(f.nummer for f in fasen_), round(float(radius), 4))
+        schluessel = (
+            shape_caches.number(form),
+            tuple(f.nummer for f in fasen_),
+            round(float(radius), 4),
+        )
     except Exception:  # noqa: BLE001 – keine Form von FreeCAD: ohne Merken
         schluessel = None
     if schluessel is not None and schluessel in _PASST:

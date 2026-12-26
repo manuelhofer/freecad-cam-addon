@@ -274,7 +274,7 @@ def _fase(form, nummer, index):
     als gezeichnete Rundung (Zylinder, Torus); unten an Wänden, oben an einer ebenen Fläche nach
     oben. None, wenn sie keins von beiden ist. Je Form und Fläche gemerkt."""
     try:
-        schluessel = (form.hashCode(), int(nummer))
+        schluessel = (shape_caches.number(form), int(nummer))
     except Exception:  # noqa: BLE001 – keine Form von FreeCAD: ohne Merken
         return _fase_rechnen(form, nummer, index)
     if schluessel not in _FASEN:

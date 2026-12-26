@@ -997,13 +997,6 @@ shape_caches.register(_GEMERKT)
 _GEMERKT_HOECHSTENS = 1024
 
 
-def _schluessel(form):
-    """Was eine Form wiedererkennt: ihr Kern (hashCode), die Zahl der Flächen, ihre Box."""
-    bb = form.BoundBox
-    box = tuple(round(v, 6) for v in (bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax))
-    return (form.hashCode(), ft.anzahl(form), *box)
-
-
 def _nut_der_flaeche(form, name, schluessel, index):
     """Die Nut, zu der die Fläche `name` gehört – oder None; gemerkt je Form und Fläche."""
     from . import raeumen_bahn as rb
@@ -1063,7 +1056,7 @@ def _nut_der_flaeche(form, name, schluessel, index):
 
 def nuten(form, namen):
     """[Nut] – die Langlöcher, zu denen die Flächen `namen` gehören (eine Wand, der Grund)."""
-    schluessel = _schluessel(form)
+    schluessel = shape_caches.number(form)
     index = {}
     ergebnis = []
     for name in namen:

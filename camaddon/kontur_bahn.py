@@ -246,7 +246,7 @@ def _stufen(wand):
     )
 
 
-_WAND = {}  # (Prüfsumme der Form, Nummer, Kasten der Fläche) → Wand oder None
+_WAND = {}  # (Nummer der Form, Nummer der Fläche) → Wand oder None
 shape_caches.register(_WAND)
 _WAND_HOECHSTENS = 20000
 
@@ -256,14 +256,8 @@ def _wand(form, nummer):
     flaeche = ft.flaeche(form, nummer)
     bb = flaeche.BoundBox
     try:
-        # Die Prüfsumme hängt am Speicher – mit dem Kasten der Fläche dazu verwechselt eine neue
-        # Form an derselben Stelle ihre Flächen nicht mit den alten (wie hoehenfeld._ebene).
-        schluessel = (
-            form.hashCode(),
-            nummer,
-            tuple(round(v, 6) for v in (bb.XMin, bb.XMax, bb.YMin, bb.YMax, bb.ZMin, bb.ZMax)),
-        )
-    except Exception:  # eine Form ohne Prüfsumme: rechnen
+        schluessel = (shape_caches.number(form), nummer)
+    except Exception:  # keine Form, die sich merken lässt: rechnen
         schluessel = None
     if schluessel is not None and schluessel in _WAND:
         return _WAND[schluessel]

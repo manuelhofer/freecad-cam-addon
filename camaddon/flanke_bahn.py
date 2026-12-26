@@ -243,16 +243,18 @@ def _zum_teil(form, flaeche):
     from . import uhren
 
     uhren.atmen()
-    schluessel = (id(form), form.hashCode(), flaeche.hashCode())
-    if schluessel in _ZUM_TEIL:
-        return _ZUM_TEIL[schluessel]
+    schluessel = (shape_caches.number(form), flaeche.hashCode())
+    gemerkt = _ZUM_TEIL.get(schluessel)
+    if gemerkt is not None and gemerkt[0].isSame(flaeche):
+        return gemerkt[1]
     if len(_ZUM_TEIL) > 512:
         _ZUM_TEIL.clear()
-    _ZUM_TEIL[schluessel] = ergebnis = _zum_teil_rechnen(form, flaeche)
+    ergebnis = _zum_teil_rechnen(form, flaeche)
+    _ZUM_TEIL[schluessel] = (flaeche, ergebnis)
     return ergebnis
 
 
-_ZUM_TEIL = {}  # (id der Form, Fläche) → _zum_teil
+_ZUM_TEIL = {}  # (Nummer der Form, hashCode der Fläche) → (Fläche, _zum_teil)
 shape_caches.register(_ZUM_TEIL)
 
 

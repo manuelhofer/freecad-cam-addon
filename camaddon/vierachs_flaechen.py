@@ -61,14 +61,17 @@ class FlaechenNetz:
 
 
 VERNETZT_MERKEN = 3  # so viele Netze bleiben im Hauptprozess (je Form und Toleranz eins)
-_gemerkt = {}  # (kennung, toleranz) -> FlaechenNetz, in der Reihenfolge des Vernetzens
+# (kennung, toleranz) -> (Form, FlaechenNetz), in der Reihenfolge des Vernetzens. Mit der Form: Solange
+# der Eintrag da ist, bekommt keine andere ihre Kennung – und so ihr Netz.
+_gemerkt = {}
 shape_caches.register(_gemerkt)
 
 
 def kennung(form):
     """Was eine Form ausmacht, ohne sie zu lesen: die Kennzahlen ihrer Körper (FreeCADs
     `hashCode` – mit der Lage; nach einem Neuberechnen oder Verschieben eine andere) und die
-    Zahl ihrer Flächen. Dieselbe Kennung: dasselbe Netz."""
+    Zahl ihrer Flächen. Dieselbe Kennung: dasselbe Netz – solange es die Form gibt. Wer etwas unter
+    ihr merkt, hält die Form mit fest: Danach kann eine andere ihre Kennung bekommen."""
     teile = form.Solids or form.Shells or form.Faces or [form]
     return (tuple(sorted(t.hashCode() for t in teile)), ft.anzahl(form))
 
@@ -82,10 +85,10 @@ def vernetze(form, toleranz=vh.TOLERANZ):
     if os.environ.get("CAMADDON_ARBEITER") == "1":
         return _vernetze(form, toleranz)
     schluessel = (kennung(form), float(toleranz))
-    netz = _gemerkt.get(schluessel)
+    _form, netz = _gemerkt.get(schluessel, (None, None))
     if netz is None:
         netz = _vernetze(form, toleranz)
-        _gemerkt[schluessel] = netz
+        _gemerkt[schluessel] = (form, netz)
         while len(_gemerkt) > VERNETZT_MERKEN:
             del _gemerkt[next(iter(_gemerkt))]
     return netz

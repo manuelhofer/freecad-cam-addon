@@ -31,7 +31,7 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, einheiten, farben, symbol
+from . import PARAMETER_PFAD, einheiten, farben, shape_caches, symbol
 from . import reichweite as rw
 from . import spannmittel as sm
 from . import taschen_wahl as tw
@@ -2362,7 +2362,7 @@ class BetaPanel(BearbeitungPanel):
             return
         try:
             form = vr.modell(self.job).Shape
-            kennung = form.hashCode()
+            kennung = shape_caches.number(form)
             if self._beta_nachbarn is None or self._beta_nachbarn[0] != kennung:
                 self._beta_nachbarn = (kennung, tw.nachbarn(form))
             self._beta_fehlende = tw.fehlende(form, self.gewaehlte, self._beta_nachbarn[1])
@@ -2456,7 +2456,7 @@ class BetaPanel(BearbeitungPanel):
         if self.job is not None and self.gewaehlte and not self._ist_stl():
             try:
                 form = vr.modell(self.job).Shape
-                kennung = form.hashCode()
+                kennung = shape_caches.number(form)
                 if self._beta_nachbarn is None or self._beta_nachbarn[0] != kennung:
                     self._beta_nachbarn = (kennung, tw.nachbarn(form))
                 tasche = tw.vertiefung(form, self.gewaehlte, self._beta_nachbarn[1])

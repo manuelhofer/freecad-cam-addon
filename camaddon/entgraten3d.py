@@ -25,7 +25,6 @@ import Path.Op.Base as PathOp
 
 from . import aufloesung as au
 from . import entgrat3d_bahn as e3
-from . import formteile as ft
 from . import fraeserform as ff
 from . import namen, shape_caches, uhren
 from . import planfraesen as pf
@@ -309,15 +308,7 @@ def passt(form, name):
     Assistent „Bearbeitung“ fragt es je gewählter Fläche bei jeder Vorschau – am 3-Achs-Testteil
     19-mal je Lauf, 1,8 s im Fenster (P-2026-10-11-15)."""
     try:
-        flaeche = form.getElement(name)
-        schluessel = (
-            form.hashCode(),
-            round(ft.volumen(form), 6),  # (Volume und Area kosten am Geist je 0,8 s)
-            ft.anzahl(form),
-            name,
-            flaeche.hashCode(),
-            round(flaeche.Area, 6),
-        )
+        schluessel = (shape_caches.number(form), name)
     except Exception:
         schluessel = None
     if schluessel is not None and schluessel in _PASST:

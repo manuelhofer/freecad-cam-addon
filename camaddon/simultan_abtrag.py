@@ -36,8 +36,10 @@ from .sprache import tr
 RASTER = 0.1  # mm, zusätzlich im Test mit halbem Raster geprüft
 NETZ = 0.001  # mm, unabhängig von der Vernetzung der Bahn
 HOEHEN_MERKEN = 3  # so viele Soll-Höhenfelder bleiben gemerkt (Teil, Flächen, Raster)
-_netz_gemerkt = {}  # (Kennung des Teils, Flächen) -> (Toleranz, Netz, Auswahl, Dreiecke) – eins
-_hoehen_gemerkt = {}
+# Beide mit der Form in jedem Eintrag: Solange er da ist, gehört ihre Kennung keiner anderen.
+# (Kennung des Teils, Flächen) -> (Form, Toleranz, Netz, Auswahl, Dreiecke) – eins
+_netz_gemerkt = {}
+_hoehen_gemerkt = {}  # (Kennung des Teils, Toleranz, Flächen, Raster) -> (Form, (Soll, Maske))
 shape_caches.register(_netz_gemerkt, _hoehen_gemerkt)
 SEHNENFEHLER = 0.001  # mm, nur für konservative Zusammenfassung der Prüfkapseln
 # Ab so vielen Zellen rechnet deckung() im Rechenkern. Bis 0.447.0 ab 500 (aus der Zeit des
@@ -367,7 +369,7 @@ class Pruefstand:
         wahl = (vf.kennung(form), tuple(sorted(vf.nummern(list(operation.Flaechen)))))
         gemerkt = _netz_gemerkt.get(wahl)
         if gemerkt is not None:
-            toleranz, fnetz, gewaehlt, self.dreiecke = gemerkt
+            _form, toleranz, fnetz, gewaehlt, self.dreiecke = gemerkt
         else:
             for toleranz in (NETZ, NETZ / 2, NETZ / 4):
                 fnetz = vf.vernetze(form, toleranz)
@@ -382,7 +384,7 @@ class Pruefstand:
             else:
                 raise ValueError(tr("s5p.fehler.abtragform"))
             _netz_gemerkt.clear()  # eins: das feine Netz ist groß
-            _netz_gemerkt[wahl] = (toleranz, fnetz, gewaehlt, self.dreiecke)
+            _netz_gemerkt[wahl] = (form, toleranz, fnetz, gewaehlt, self.dreiecke)
         self.unsicherheit = toleranz
         # Soll und Maske sind teuer (am Freiformbeispiel je 2–5 s) und hängen nur an Netz, Flächen
         # und Raster – gemerkt für den nächsten Vergleich desselben Teils.
@@ -397,14 +399,14 @@ class Pruefstand:
             self.quader.y[-1],
             len(self.quader.y),
         )
-        gemerkt = _hoehen_gemerkt.get(schluessel)
+        gemerkt = _hoehen_gemerkt.get(schluessel, (None, None))[1]
         if gemerkt is None:
             from . import vierachs_huelle as vh
 
             soll = hf.hoehen(fnetz.netz, self.quader.x, self.quader.y)
             nur = vh.Netz(fnetz.netz.punkte, fnetz.netz.dreiecke[gewaehlt], toleranz)
             gemerkt = (soll, hf.hoehen(nur, self.quader.x, self.quader.y) > hf.KEIN_TREFFER / 2)
-            _hoehen_gemerkt[schluessel] = gemerkt
+            _hoehen_gemerkt[schluessel] = (form, gemerkt)
             while len(_hoehen_gemerkt) > HOEHEN_MERKEN:
                 del _hoehen_gemerkt[next(iter(_hoehen_gemerkt))]
         self.soll, self.nur = gemerkt

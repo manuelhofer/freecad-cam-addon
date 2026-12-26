@@ -93,7 +93,7 @@ def _ebenen_oben_stl(daten, nummern=None):
     ]
 
 
-_EBENE = {}  # (Prüfsumme der Form, Nummer, Toleranz) → Ebene oder None
+_EBENE = {}  # (Nummer der Form, der Fläche, Toleranz) → Ebene oder None
 # So viel ihres äußeren Rands muss eine Wand über der Fläche stehen, damit sie als Boden einer
 # Tasche oder Nut gilt (eingeschlossen): Die Ringnut am C-Ring hat Wände an 93 % ihres Rands, ein
 # Absatz mit einer Wand an rund 40 %.
@@ -286,17 +286,8 @@ def _ebene(form, nummer, toleranz, flaeche=None):
     if flaeche is None:
         flaeche = ft.flaeche(form, nummer)
     try:
-        # Die Prüfsumme hängt am Speicher – mit dem Kasten der Fläche dazu verwechselt eine neue
-        # Form an derselben Stelle ihre Flächen nicht mit den alten.
-        kasten = flaeche.BoundBox
-        schluessel = (
-            form.hashCode(),
-            nummer,
-            tuple(round(v, 6) for v in (kasten.XMin, kasten.XMax, kasten.YMin, kasten.YMax,
-                                        kasten.ZMin, kasten.ZMax)),
-            round(float(toleranz), 6),
-        )  # fmt: skip
-    except Exception:  # eine Form ohne Prüfsumme: rechnen
+        schluessel = (shape_caches.number(form), nummer, round(float(toleranz), 6))
+    except Exception:  # keine Form, die sich merken lässt: rechnen
         schluessel = None
     if schluessel is not None and schluessel in _EBENE:
         return _EBENE[schluessel]
