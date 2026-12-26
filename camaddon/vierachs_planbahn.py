@@ -427,6 +427,9 @@ class Planbahn:
     eilgaenge_gesichert: int = 0
     # mm – so weit steht in der Ecke einer Fläche an einer Wand noch Material (VR-08); 0: nichts
     ecken_rest: float = 0.0
+    # The names of the faces on which most of the material is left: the cutter does not fit there.
+    # They are not counted in `flaechen`.
+    stehen: tuple = ()
 
 
 def ebener_radius(form):
@@ -1533,6 +1536,7 @@ def planen(
     # Prüfung wie bei den Rundum-Bahnen (vierachs_bahn.eilgang_tiefst).
     teil_tiefst, teil_oben = vb.eilgang_tiefst(netz, laengs, radial, form, w.sicherheit)
 
+    zu_breit = []  # names of the faces the cutter could not take down (_steht_noch)
     ecken_rest = 0.0  # so weit steht in einer Ecke an der Wand noch Material (_an_der_wand)
     ungeprueft = []  # (von, bis) der Punkte, die vb.eilgaenge_sichern auslässt
     gesichert_material = 0  # so viele Eilgänge kamen dem Material zu nah (je Fahrt geprüft)
@@ -1616,6 +1620,7 @@ def planen(
         # einer schrägen Fläche trägt die Stirn bergauf am Rand, die Spitze bleibt so viel höher.
         aufmass = w.aufmass * math.sqrt(1.0 + ebene.steigung**2) + _anheben(form, ebene.steigung)
         ziel = min(float(ebene.hoehe(ebene.a_von)), float(ebene.hoehe(ebene.a_bis))) + aufmass
+        echte_flaeche = _flaeche_im_teil(form_teil, laengs, radial, ebene)
         oben = _material_ueber(w, ebene, radius)
         if oben <= ziel + vb.GLEICH:
             continue  # steht nichts mehr drüber
@@ -1650,10 +1655,13 @@ def planen(
                 punkte.append(vb.Punkt(True, letzter.a, sicher, ebene.phi, q=letzter.q))
                 mehr, rest = _an_der_wand(
                     punkte, ab, w, ebene, wand_bezug, ziel, sicher, teil_tiefst, stand_e,
-                    _flaeche_im_teil(form_teil, laengs, radial, ebene), andere_netze(ebene),
+                    echte_flaeche, andere_netze(ebene),
                 )  # fmt: skip
                 gesichert_material += mehr
-                ecken_rest = max(ecken_rest, rest)
+                if _steht_noch(stand_e, ebene, echte_flaeche, aufmass, a_ende):
+                    zu_breit.append(ebene.name)
+                else:
+                    ecken_rest = max(ecken_rest, rest)
                 flaechen_gefraest += 1
                 lagen_gesamt += raeumbahn.lagen
                 zeilen_gesamt += raeumbahn.ringe
@@ -1685,7 +1693,7 @@ def planen(
                 netze, laengs, radial, geformt, math.radians(ebene.phi), a_bis, schritt_v,
                 anzahl_v, q_zeilen,
             )  # fmt: skip
-            vorn_zeilen = np.all(roh_v + zugabe <= ebene.tiefe + aufmass + vb.GLEICH, axis=1)
+            vorn_zeilen = np.all(roh_v + zugabe <= ebene.tiefe + aufmass + FLAECHE_GLEICH, axis=1)
             if vorn_zeilen.any():
                 a_bis = a_anfang
             else:
@@ -1755,7 +1763,9 @@ def planen(
             # Oberkante der Nachbarfläche genau auf ihrer Höhe; mit der Toleranz galt sie als höher,
             # und der letzten Lage fehlte dort ein Stück jeder Zeile – am Drehteil blieb vorn
             # Rohteil stehen, durch das der Eilgang danach fuhr (B-026).
-            steht = (hoehe <= lage_a[None, :] + vb.GLEICH) | (roh <= ziel_a[None, :] + vb.GLEICH)
+            steht = (hoehe <= lage_a[None, :] + vb.GLEICH) | (
+                roh <= ziel_a[None, :] + FLAECHE_GLEICH
+            )
             # Zeilen, deren ebene Stirn in dieser Lage noch die Stange trifft.
             w_lage = math.sqrt(max(w.stange_radius**2 - lage * lage, 0.0))
             zeilen_da = np.abs(q_zeilen) - r_eben < w_lage - vb.GLEICH
@@ -1776,7 +1786,7 @@ def planen(
                 continue
             mit_luecke = np.zeros((len(q_zeilen), anzahl + 2), dtype=bool)
             mit_luecke[:, 1:-1] = drin
-            auf_flaeche_zw = roh_zw <= ziel_a[None, :] + vb.GLEICH
+            auf_flaeche_zw = roh_zw <= ziel_a[None, :] + FLAECHE_GLEICH
             erlaubt_zw = ((roh_zw + zugabe <= lage_a[None, :] + vb.GLEICH) | auf_flaeche_zw) & (
                 ~ragt[None, :] | auf_flaeche_zw
             )
@@ -1925,19 +1935,24 @@ def planen(
                 stand = np.where(geraeumt, np.minimum(stand, lage_a[None, :]), stand)
         mehr, rest = _an_der_wand(
             punkte, zeilen_ab, w, ebene, wand_bezug, ziel, sicher, teil_tiefst, stand_e,
-            _flaeche_im_teil(form_teil, laengs, radial, ebene), andere_netze(ebene),
+            echte_flaeche, andere_netze(ebene),
             w.nur_gleichlauf,
         )  # fmt: skip
         gesichert_material += mehr
-        ecken_rest = max(ecken_rest, rest)
+        if _steht_noch(stand_e, ebene, echte_flaeche, aufmass, a_ende):
+            zu_breit.append(ebene.name)
+        else:
+            ecken_rest = max(ecken_rest, rest)
     if flaechen_gefraest == 0:
         raise ValueError(tr("vp.fehler.nichts"))
+    if zu_breit and all(p.eilgang for p in punkte):
+        raise ValueError(tr("vp.fehler.passt_nicht"))
     letzter = punkte[-1]
     _eilgang(punkte, a_anfang, sicher, letzter.phi, 0.0)
     punkte, gesichert = vb.eilgaenge_sichern(punkte, teil_tiefst, ungeprueft, teil_oben)
     return Planbahn(
         punkte,
-        flaechen_gefraest,
+        flaechen_gefraest - len(zu_breit),
         lagen_gesamt,
         zeilen_gesamt,
         r_min if math.isfinite(r_min) else 0.0,
@@ -1949,6 +1964,7 @@ def planen(
         mantel_gefraest,
         gesichert + gesichert_material,
         ecken_rest,
+        tuple(zu_breit),
     )
 
 
@@ -2012,7 +2028,7 @@ def _an_der_wand(
         frei = np.ones((anzahl, len(q_werte)), dtype=bool)
         for n in (netz, *andere):
             hoch = vh.je_versatz(n, laengs, radial, geformt, rad, a_von, schritt, anzahl, q_werte)
-            frei &= hoch <= ziel + vb.GLEICH
+            frei &= hoch <= ziel + FLAECHE_GLEICH
         return frei
 
     hinten, vorne = min(a for a, _q in unten), max(a for a, _q in unten)
@@ -2108,6 +2124,33 @@ def _an_der_wand(
         punkte[beginn:] = stueck
         gesichert += mehr
     return gesichert, rest
+
+
+def _steht_noch(stand_e, ebene, flaeche, aufmass, a_ende):
+    """Whether on more than half of the face the material still stands above it after its path
+    (stand_e, _Stand) – the cutter is too wide to get down there. Behind `a_ende` the chuck is in
+    the way, which is said elsewhere (hinten_frei). `flaeche`: _flaeche_im_teil(); None: False."""
+    import FreeCAD
+
+    if flaeche is None:
+        return False
+    form, zurueck = flaeche
+    a_von = max(ebene.a_von, a_ende)
+    if ebene.a_bis - a_von <= 2 * STAND_RASTER:
+        return False
+    mitten = (np.arange(FLAECHE_PROBEN) + 0.5) / FLAECHE_PROBEN
+    da = darueber = 0
+    for a in (a_von + (ebene.a_bis - a_von) * mitten).tolist():
+        hoehe = float(ebene.hoehe(a))
+        i = int(np.argmin(np.abs(stand_e.a - a)))
+        for q in (ebene.q_von + (ebene.q_bis - ebene.q_von) * mitten).tolist():
+            if not form.isInside(zurueck.multVec(FreeCAD.Vector(a, -q, hoehe)), 0.01, True):
+                continue
+            j = int(np.argmin(np.abs(stand_e.q - q)))
+            grenze = float(ebene.hoehe(float(stand_e.a[i]))) + aufmass + REST_WAND
+            da += 1
+            darueber += bool(stand_e.h[i, j] > grenze + abs(ebene.steigung) * STAND_RASTER)
+    return 2 * darueber > da
 
 
 def _ecken_rest(ebene, flaeche, a, a_wand, q_werte, radius):
@@ -2258,7 +2301,7 @@ def _zeilen_rechnen(bezug, q_zeilen):
         roh_zw = _hoechste(netze, laengs, radial, geformt, rad, a_von, schritt, anzahl, zw_q)
     else:
         roh_zw = np.zeros((0, anzahl))
-    frei = ~ragt[None, :] | (roh <= ziel_a[None, :] + vb.GLEICH)
+    frei = ~ragt[None, :] | (roh <= ziel_a[None, :] + FLAECHE_GLEICH)
     return roh, roh_zw, zw_von, frei
 
 
@@ -2393,6 +2436,11 @@ def _eilgang(punkte, a, r, phi, q):
 
 # mm – so fein führt _Stand das Material über einer Fläche (wie die Zeilen längs, SCHRITT_A)
 STAND_RASTER = vh.SCHRITT_A
+# mm – so little higher than the face still counts as "not higher" (0.005, like freiwege): in a STEP
+# file with rounded numbers the edge to the next face lies up to some 1e-3 above the face, and the
+# next face counted as a wall – with a cutter wider than the face its last level was missing.
+FLAECHE_GLEICH = 0.005
+FLAECHE_PROBEN = 12  # so many places along and across ask whether a face is left standing
 REST_WAND = 0.05  # mm – so wenig an der Wand lohnt keine Fahrt (_an_der_wand)
 ECKE_INNEN = 0.05  # mm – so weit innen in der Ecke fragt _ecken_rest, ob die Fläche dort ist
 

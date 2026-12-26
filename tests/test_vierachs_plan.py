@@ -11,6 +11,7 @@
 import dataclasses
 import math
 import os
+import re
 import sys
 import tempfile
 import types
@@ -440,6 +441,98 @@ for name, teil, radius in (("Schräge", bund.cut(schraege), 4.0), ("Zapfen", zap
     pruefe(tief < 0.01, f"{name} neben der Fläche, beide gewählt: {tief:.3f} mm ins Teil")
     pruefe(neben_bahn.flaechen == 2, f"{name}: {neben_bahn.flaechen} statt 2 Flächen gefräst")
     print(ascii(f"{name} neben der Fläche: {tief:.3f} mm ins Teil"))
+
+# A hexagon whose STEP file has its numbers rounded, all six flats chosen, cutter wider than a flat:
+# the common edges lie some 1e-7 to 1e-3 mm above the flats, the neighbours counted as walls and the
+# last level was missing – 3 mm left on every flat, without a word (review, 26.12.2026).
+
+
+def gerundet(form, stellen):
+    """`form` through a STEP file whose lengths are rounded to `stellen` decimals."""
+    pfad = os.path.join(tempfile.mkdtemp(), "teil.step")
+    form.exportStep(pfad)
+    with open(pfad, encoding="utf-8") as datei:
+        text = datei.read()
+    text = re.sub(
+        r"(?<![\w.#])-?\d+\.\d*(?:E[+-]?\d+)?",
+        lambda m: f"{float(m[0]):.{stellen}f}" if abs(float(m[0])) > 1e-4 else m[0],
+        text,
+    )
+    with open(pfad, "w", encoding="utf-8") as datei:
+        datei.write(text)
+    ergebnis = Part.Shape()
+    ergebnis.read(pfad)
+    return ergebnis
+
+
+def breit_geplant(teil, radius, nur=None):
+    """(Planbahn with a cutter of `radius`, the names of its flats): all flats, or the one `nur`."""
+    ihre = vp.ebenen(teil, LAENGS, RADIAL, [f"Face{i + 1}" for i in range(len(teil.Faces))])
+    ihre = [e for e in ihre if nur is None or nur(e)]
+    w_breit = dataclasses.replace(
+        werte,
+        form=ff.scheibe(radius),
+        stange_radius=17.0,
+        zustellung=3.0,
+        zeilenabstand=1.2 * radius,
+        a_stange_vorne=1.0,
+        a_futter=-100.0,
+    )
+    namen = [e.name for e in ihre]
+    ohne = vp.netz_ohne(teil, namen)
+    return vp.planen(ohne, LAENGS, RADIAL, w_breit, ihre, form_teil=teil), namen
+
+
+ecken_6 = [
+    V(11 / math.cos(math.pi / 6) * math.cos(w), 11 / math.cos(math.pi / 6) * math.sin(w), -30)
+    for w in (math.radians(17.3 + 30 + 60 * i) for i in range(7))
+]
+sechskant = Part.makeCylinder(15, 30, V(0, 0, -60)).fuse(
+    Part.Face(Part.makePolygon(ecken_6)).extrude(V(0, 0, 30))
+)
+for stellen in (3, 6):
+    teil = gerundet(sechskant.removeSplitter(), stellen)
+    kant_bahn, namen = breit_geplant(teil, 8.0)
+    pruefe(len(namen) == 6, f"Sechskant auf {stellen} Stellen: {len(namen)} Flächen")
+    fertig = {
+        round(p.phi % 360.0)
+        for p, n in zip(kant_bahn.punkte, kant_bahn.punkte[1:], strict=False)
+        if not n.eilgang and max(p.r, n.r) < 11.01 and max(p.a, n.a) - min(p.a, n.a) > 10.0
+    }
+    tief = tiefster_einschnitt(kant_bahn, teil, namen, 8.0)
+    pruefe(
+        len(fertig) == 6, f"Sechskant auf {stellen} Stellen: letzte Lage auf {len(fertig)} von 6"
+    )
+    pruefe(
+        (kant_bahn.flaechen, kant_bahn.stehen) == (6, ()),
+        f"Sechskant auf {stellen} Stellen: {kant_bahn.flaechen}, {kant_bahn.stehen}",
+    )
+    pruefe(tief < 0.01, f"Sechskant auf {stellen} Stellen: {tief:.3f} mm ins Teil")
+    print(ascii(f"Sechskant auf {stellen} Stellen: {len(fertig)} fertig, {tief:.3f} mm ins Teil"))
+# A flat between two slopes that is shorter than the cutter: nothing of it can be cut. It is named
+# and not counted; chosen alone there is no path but a sentence.
+mulde = Part.Face(
+    Part.makePolygon(
+        [
+            V(x, -20, z)
+            for x, z in ((15, -2), (10, -14), (10, -26), (15, -40), (25, -40), (25, -2), (15, -2))
+        ]
+    )
+).extrude(V(0, 40, 0))
+mulde = bund.cut(mulde).removeSplitter()
+mulde_bahn, namen = breit_geplant(mulde, 8.0)
+_eine, grund = breit_geplant(mulde, 3.0, lambda e: abs(e.steigung) < 1e-6)
+pruefe(
+    mulde_bahn.stehen == tuple(grund) and mulde_bahn.flaechen == len(namen) - 1,
+    f"Mulde, Fräser zu breit: {mulde_bahn.stehen} statt {grund}, {mulde_bahn.flaechen} gefräst",
+)
+pruefe(_eine.stehen == () and _eine.flaechen == 1, f"Mulde, Ø 6: {_eine.stehen} gemeldet")
+pruefe(grund[0] in vplan.ecken_text(mulde_bahn), f"Hinweis: {vplan.ecken_text(mulde_bahn)}")
+try:
+    breit_geplant(mulde, 8.0, lambda e: abs(e.steigung) < 1e-6)
+    fehler.append("Mulde allein, Fräser zu breit: eine Bahn ohne einen Schnitt")
+except ValueError as grund_:
+    pruefe(str(grund_) == sprache.tr("vp.fehler.passt_nicht"), f"Mulde allein: {grund_}")
 
 # Mit den Nuten gerechnet bleibt es dieselbe Bahn: Zwischen den Wänden wäre die Abflachung eine
 # offene Nut, 20 breit – zu breit für die Bahn „Nut“ mit Ø 6, also Zeilen.

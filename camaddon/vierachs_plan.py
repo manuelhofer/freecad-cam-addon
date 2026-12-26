@@ -153,16 +153,22 @@ class PlanIndexiert(PathOp.ObjectOp):
 
 
 def ecken_text(bahn, nur_gleichlauf=False):
-    """What is left in the corners of a face at a wall, as a sentence with the number
-    (vierachs_planbahn._an_der_wand, VR-08) – "" when nothing is."""
+    """What is left standing, as sentences: the faces the cutter does not fit on, by name
+    (vierachs_planbahn._steht_noch), and in the corners of a face at a wall with the number
+    (_an_der_wand, VR-08) – "" when nothing is."""
     from .reichweite import weg_text
 
+    saetze = []
+    stehen = getattr(bahn, "stehen", ())
+    if stehen:
+        saetze.append(tr("vp.stehen", flaechen=", ".join(stehen)))
     rest = getattr(bahn, "ecken_rest", 0.0)
-    if rest <= 0:
-        return ""
-    if nur_gleichlauf:
-        return tr("vp.ecken_gleichlauf", rest=weg_text(rest))
-    return tr("vp.ecken", rest=weg_text(rest))
+    if rest > 0:
+        hoch = weg_text(rest)
+        saetze.append(
+            tr("vp.ecken_gleichlauf", rest=hoch) if nur_gleichlauf else tr("vp.ecken", rest=hoch)
+        )
+    return " ".join(saetze)
 
 
 def rechne(obj, job, modell):

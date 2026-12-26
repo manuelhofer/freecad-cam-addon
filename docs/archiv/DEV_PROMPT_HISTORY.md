@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-66 Plan indexiert: gerundete STEP-Maße lassen keine Lage mehr aus, stehende Flächen werden genannt (0.467.19)
+
+Gefunden bei der Gegenprüfung: Seit die mitgewählten Nachbarflächen als Wand gelten, genügten auf 3 bis 8
+Stellen gerundete Maße im STEP. Die gemeinsame Kante liegt dann um 1e-8 bis 1e-3 mm höher als die Fläche,
+der Nachbar galt als höher, und mit einem Fräser breiter als die Fläche fehlte die letzte Lage: am Sechskant
+SW 22 mit Ø 16 blieben auf allen sechs Flächen rund 3 mm stehen, ohne Hinweis. Mit nur einer gewählten Fläche
+war das schon vorher so.
+
+- „Nicht höher als die Fläche“ heißt jetzt höchstens 0,005 mm höher (vorher 1e-9), wie bei den Wegen im Freien.
+- Bleibt auf mehr als der Hälfte einer Fläche Material stehen, weil der Fräser an eine Nachbarfläche stieße,
+  steht sie mit Namen im Hinweis und zählt nicht mehr als gefräst. Vorher hieß es „6 von 6“ oder nur „in den
+  Ecken“. Fährt der Fräser nirgends, kommt ein Satz statt einer leeren Bahn.
+
+Nachgemessen mit den Teilen des Zweiflers (43 Fälle): tiefster Einschnitt 0,003 mm (wie vor allen Änderungen),
+alle Sechs- und Achtkante auf 3 bis 8 Stellen fertig, jede ganz stehende Fläche genannt.
+
 ## P-2026-12-26-65 Plan indexiert: mitgewählte Nachbarflächen gelten als Wand (0.467.18)
 
 - Was war: Waren eine ebene Fläche und die Schräge daneben zusammen gewählt, fuhr der Fräser bis 2,46 mm in die Schräge, auch im Eilgang (mit Torus 3,1 mm tief). An einem Zapfen auf der Fläche tauchte ein Fräser, der dünner ist als er, 0,99 mm hinein.

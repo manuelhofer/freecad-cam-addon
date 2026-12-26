@@ -2226,6 +2226,8 @@
     "vp.fehler.nichts": "Über den gewählten Flächen steht nichts mehr – es gibt nichts zu fräsen.",
     "vp.ecken": "In den Ecken an der Wand bleibt bis zu {rest} Material stehen: Der Fräser ist rund, und weiter hinaus steht das Teil im Weg. Ein kleinerer Fräser lässt weniger stehen.",
     "vp.ecken_gleichlauf": "In den Ecken an der Wand bleibt bis zu {rest} Material stehen: Die Fahrt quer an der Wand, die es wegnimmt, liefe zur Hälfte im Gegenlauf. Mit Zeilen hin und her fährt der Fräser sie.",
+    "vp.stehen": "Der Fräser ist zu breit: Auf {flaechen} bleibt Material stehen, weil er dort an eine Nachbarfläche stieße. Meist hilft ein kleinerer Fräser.",
+    "vp.fehler.passt_nicht": "Der Fräser ist zu breit für die gewählten Flächen: Überall stieße er an eine Nachbarfläche. Einen kleineren wählen.",
     "ve.name": "Rundum entgraten {werkzeug}",
     "ve.eigenschaft.kantenradius": "Radius am Rand von Querbohrungen, den der Kugelfräser abzeilt (0: Kantenbruch mit der Fasenbreite).",
     "ve.eigenschaft.querachse": "Mit der Querachse (Y): Die Ränder von Querbohrungen fährt der Kugelfräser bei stehender Rundachse rundum – außen von oben, innen mit einem Lollipop durch die Bohrung. Der Fasenfräser kommt mit ihr auch an Kanten, für die er seitlich versetzt stehen muss.",
