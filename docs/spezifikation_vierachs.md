@@ -1077,6 +1077,10 @@ bauen“):*
     arbeiten weiter auf allen gewählten Flächen – auch der ebenen; wer die Ebene nur planen
     will, wählt sie allein. Nicht dabei: der Rest nach „Plan indexiert“ fürs Schlichten (es
     nimmt nur die Schruppbahnen).
+  - *Mehrere Flächen gewählt (2026-12-26):* Während eine Fläche gefräst wird, gelten die anderen
+    gewählten als Wand (`_andere_gewaehlte`, `_hoechste`) – vorher fehlten sie im Netz: Neben der
+    ebenen Fläche fuhr der Fräser 2,46 mm in die Schräge, und ein Fräser dünner als ein Zapfen
+    tauchte 0,99 mm in ihn ein. Nachgemessen an sieben Teilen: überall 0,000 mm.
   - *Ecken an der Wand (2026-12-26):* Endet eine Fläche an einer Wand, ließen die Zeilen (und
     Stiche) in beiden Ecken einen Zwickel stehen, so hoch wie die Stange darüber. Jetzt fährt der
     Fräser danach je Lage einmal quer an der Wand entlang über beide Ränder der Fläche

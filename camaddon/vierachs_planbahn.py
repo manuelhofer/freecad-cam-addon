@@ -1659,6 +1659,9 @@ def planen(
                 zeilen_gesamt += raeumbahn.ringe
                 r_min = min(r_min, raeumbahn.z_min)
                 continue
+        # The other chosen faces are walls for this one: without them the rows ran on into the slope
+        # beside a flat (2.5 mm deep) and a small cutter into the pin whose top was chosen too.
+        netze = (netz, *andere_netze(ebene))
         q_zeilen = _zeilen_quer(ebene, r_eben + zugabe + LUFT, w.zeilenabstand)
         a_von = max(a_ende, ebene.a_von - radius - UEBERLAUF_LAENGS)
         a_bis = min(a_anfang, ebene.a_bis + radius + UEBERLAUF_LAENGS)
@@ -1678,10 +1681,10 @@ def planen(
             # einfahren“ statt der Zickzack-Pakete hinten).
             anzahl_v = max(2, int(math.ceil((a_anfang - a_bis) / schritt_a - 1e-9)) + 1)
             schritt_v = (a_anfang - a_bis) / (anzahl_v - 1)
-            roh_v = vh.je_versatz(
-                netz, laengs, radial, geformt, math.radians(ebene.phi), a_bis, schritt_v,
+            roh_v = _hoechste(
+                netze, laengs, radial, geformt, math.radians(ebene.phi), a_bis, schritt_v,
                 anzahl_v, q_zeilen,
-            ).T  # fmt: skip
+            )  # fmt: skip
             vorn_zeilen = np.all(roh_v + zugabe <= ebene.tiefe + aufmass + vb.GLEICH, axis=1)
             if vorn_zeilen.any():
                 a_bis = a_anfang
@@ -1702,7 +1705,7 @@ def planen(
             a_stellen > ebene.a_bis - radius - vb.GLEICH
         )
 
-        bezug = (netz, laengs, radial, geformt, rad, a_von, schritt, anzahl, radius, ragt, ziel_a)
+        bezug = (netze, laengs, radial, geformt, rad, a_von, schritt, anzahl, radius, ragt, ziel_a)
         grob = _zeilen_rechnen(bezug, q_zeilen)
         oben_grob = _oben_je_zeile(w, ebene, q_zeilen, a_stellen, radius)
         # Die Lagen von dem aus, was wirklich über den Zeilen steht (nach dem Schruppen der
@@ -2232,18 +2235,27 @@ def _stiche_punkte(form_teil, laengs, radial, ebene, w, aufmass, sicher, a_ende,
     return _zurueck(bahn.punkte, ebene), bahn
 
 
+def _hoechste(netze, *lage):
+    """How high the cutter must stand so that it touches none of `netze`: (rows, places); `lage`:
+    the other arguments of vierachs_huelle.je_versatz()."""
+    hoch = vh.je_versatz(netze[0], *lage).T
+    for netz in netze[1:]:
+        hoch = np.maximum(hoch, vh.je_versatz(netz, *lage).T)
+    return hoch
+
+
 def _zeilen_rechnen(bezug, q_zeilen):
     """(Hüllfläche, Hüllfläche dazwischen, von welcher Zeile, frei) für diese Zeilen einer Fläche:
     die Hüllfläche je Zeile und Stelle (−inf, wo er nichts trifft), zwischen weit
     auseinanderliegenden Zeilen auch dazwischen – der Schritt quer am Ende einer Zeile prüfte
     sonst nur die beiden Zeilen (P-2026-10-02-30) –, und wo die Stirn über das Ende der Fläche
-    ragen darf. `bezug`: (netz, laengs, radial, Form, Winkel rad, a_von, Schritt, Anzahl,
+    ragen darf. `bezug`: (Netze, laengs, radial, Form, Winkel rad, a_von, Schritt, Anzahl,
     Radius, ragt, Fläche je Stelle) aus planen()."""
-    netz, laengs, radial, geformt, rad, a_von, schritt, anzahl, radius, ragt, ziel_a = bezug
-    roh = vh.je_versatz(netz, laengs, radial, geformt, rad, a_von, schritt, anzahl, q_zeilen).T
+    netze, laengs, radial, geformt, rad, a_von, schritt, anzahl, radius, ragt, ziel_a = bezug
+    roh = _hoechste(netze, laengs, radial, geformt, rad, a_von, schritt, anzahl, q_zeilen)
     zw_q, zw_von = vb._zwischen(q_zeilen, radius)
     if len(zw_q):
-        roh_zw = vh.je_versatz(netz, laengs, radial, geformt, rad, a_von, schritt, anzahl, zw_q).T
+        roh_zw = _hoechste(netze, laengs, radial, geformt, rad, a_von, schritt, anzahl, zw_q)
     else:
         roh_zw = np.zeros((0, anzahl))
     frei = ~ragt[None, :] | (roh <= ziel_a[None, :] + vb.GLEICH)

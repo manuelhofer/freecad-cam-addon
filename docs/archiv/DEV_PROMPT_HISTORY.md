@@ -12,6 +12,14 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-65 Plan indexiert: mitgewählte Nachbarflächen gelten als Wand (0.467.18)
+
+- Was war: Waren eine ebene Fläche und die Schräge daneben zusammen gewählt, fuhr der Fräser bis 2,46 mm in die Schräge, auch im Eilgang (mit Torus 3,1 mm tief). An einem Zapfen auf der Fläche tauchte ein Fräser, der dünner ist als er, 0,99 mm hinein.
+- Ursache: Beim Fräsen einer Fläche fehlten alle gewählten Flächen im Netz der Hindernisse, nicht nur die eigene.
+- Geändert: Die anderen gewählten Flächen gelten als Wand; gefräst werden sie trotzdem, jede für sich.
+- Gemessen an sieben Teilen, 18 Fälle: Einschnitt überall 0,000 mm.
+- Nicht geprüft: an einer Maschine, stabile Version 1.1.3, Windows.
+
 ## P-2026-12-26-64 Plan indexiert: Die Fahrt an der Wand hält Abstand zu mitgewählten Nachbarflächen (0.467.17)
 
 - Nachbesserung zu 3c604b04 (keine Zwickel mehr in den Ecken an der Wand).

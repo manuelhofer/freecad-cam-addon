@@ -335,9 +335,14 @@ def tiefster_einschnitt(b, teil, namen, radius):
         ecken, dreiecke = teil.Faces[int(name[4:]) - 1].copy().tessellate(0.01)
         ecken = np.array([[p.x, p.y, p.z] for p in ecken])
         for i, j, k in dreiecke:
+            # From the end of the shortest edge: a sliver along the bar needs one row, not 150.
+            i, j, k = min(
+                ((i, j, k), (j, k, i), (k, i, j)),
+                key=lambda e: np.linalg.norm(ecken[e[1]] - ecken[e[0]]),
+            )
             von, u, v = ecken[i], ecken[j] - ecken[i], ecken[k] - ecken[i]
-            n = 1 + int(max(np.linalg.norm(u), np.linalg.norm(v), np.linalg.norm(u - v)) / 0.5)
-            s, t = np.meshgrid(np.arange(n + 1) / n, np.arange(n + 1) / n)
+            n_u, n_v = (1 + int(np.linalg.norm(x) / 0.4) for x in (u, v))
+            s, t = np.meshgrid(np.arange(n_u + 1) / n_u, np.arange(n_v + 1) / n_v)
             innen = s + t <= 1 + 1e-9
             punkte.append(von + s[innen][:, None] * u + t[innen][:, None] * v)
     punkte = np.concatenate(punkte)
@@ -396,6 +401,45 @@ for name, teil, radius, zahl in (("Kreuzprofil", kreuzprofil, 3.0, 12), ("Stufe"
             blind = vp.planen(ohne, LAENGS, RADIAL, w_innen, ihre)
             tief = tiefster_einschnitt(blind, teil, namen, radius)
             pruefe(tief < 0.01, f"{name} ohne Form des Teils: {tief:.3f} mm ins Teil")
+
+# The rows themselves: beside the flat a slope (12° up, towards the collar), and on a flat a pin
+# whose top is plane too. Everything chosen, the slope and the top were air while the flat was cut:
+# 2.46 mm into the slope, and a cutter thinner than the pin went 1 mm down into it (26.12.2026).
+schraege = Part.Face(
+    Part.makePolygon(
+        [
+            V(10, -30, 1),
+            V(10, -30, -30),
+            V(14.9, -30, -42),
+            V(30, -30, -42),
+            V(30, -30, 1),
+            V(10, -30, 1),
+        ]
+    )
+).extrude(V(0, 60, 0))
+zapfen = bund.cut(Part.makeBox(20, 60, 30, V(9, -30, -30))).fuse(
+    Part.makeCylinder(1.5, 4, V(8.5, 9.0, -25.5), V(1, 0, 0))
+)
+for name, teil, radius in (("Schräge", bund.cut(schraege), 4.0), ("Zapfen", zapfen, 1.0)):
+    teil = teil.removeSplitter()
+    alle = [f"Face{i + 1}" for i in range(len(teil.Faces))]
+    ihre = vp.ebenen(teil, LAENGS, RADIAL, alle)
+    pruefe(len(ihre) == 2, f"{name}: {len(ihre)} ebene Flächen statt 2")
+    w_neben = dataclasses.replace(
+        werte,
+        form=ff.scheibe(radius),
+        stange_radius=17.0,
+        zeilenabstand=1.2 * radius,
+        a_stange_vorne=1.0,
+        a_futter=-100.0,
+    )
+    neben_bahn = vp.planen(
+        vp.netz_ohne(teil, [e.name for e in ihre]), LAENGS, RADIAL, w_neben, ihre, form_teil=teil
+    )
+    tief = tiefster_einschnitt(neben_bahn, teil, alle, radius)
+    pruefe(tief < 0.01, f"{name} neben der Fläche, beide gewählt: {tief:.3f} mm ins Teil")
+    pruefe(neben_bahn.flaechen == 2, f"{name}: {neben_bahn.flaechen} statt 2 Flächen gefräst")
+    print(ascii(f"{name} neben der Fläche: {tief:.3f} mm ins Teil"))
 
 # Mit den Nuten gerechnet bleibt es dieselbe Bahn: Zwischen den Wänden wäre die Abflachung eine
 # offene Nut, 20 breit – zu breit für die Bahn „Nut“ mit Ø 6, also Zeilen.
