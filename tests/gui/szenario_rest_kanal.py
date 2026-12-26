@@ -84,6 +84,9 @@ def schritte(h):
             yield 1500
             text = rest.hinweis.text()
             h.pruefe("steht noch alles voll" in text and "mit T3" in text, f"{was}: {text!r}")
+            # Der große Fräser passt nicht in die Tasche – nicht: „vor keiner Wand steht Rohteil“
+            satz = kontur.hinweis.text()
+            h.pruefe("Ø 12 passt hier nicht hinein" in satz, f"{was}: Kontur sagt {satz!r}")
         print(ascii(f"{was}: {text}"))
         h.bild(f"{2 * nummer + 1}_{was.lower()}", panel.form)
         if "anhaken" in text:

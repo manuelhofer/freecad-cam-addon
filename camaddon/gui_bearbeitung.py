@@ -13786,6 +13786,8 @@ class BearbeitungPanel:
             block.leeren()
             if set(self._eigene(block, form)) & set(self._durch_waende(form)):
                 block.hinweis.setText(tr("ba.kontur.beim_raeumen"))
+            elif eng := self._kontur_zu_breit(form):
+                block.hinweis.setText(tr("ba.kontur.zu_breit", d=eng))
             else:
                 block.hinweis.setText(tr("ba.kontur.kein_rohteil"))
             block.schon_weg = block.gerechnet = True
@@ -15932,6 +15934,17 @@ class BearbeitungPanel:
         if not waende or not set(waende) <= set(s3op.hb.ueberdeckte(form, waende)):
             return []
         return waende
+
+    def _kontur_zu_breit(self, form):
+        """Der Durchmesser des Konturfräsers als Text, wenn er an Wände, vor denen noch Rohteil
+        steht, nirgends herankommt (die Tasche ist schmaler als er) – sonst ""."""
+        werkzeug = self.kontur.fraeser()
+        rest = [f for f in self._eigene(self.kontur, form) if not self._ohne_rohteil(form, f)]
+        if werkzeug is None or not rest:
+            return ""
+        if not kb.unzugaengliche_waende(form, rest, float(werkzeug.durchmesser) / 2):
+            return ""
+        return einheiten.text(float(werkzeug.durchmesser), einheiten.LAENGE)
 
     def _ohne_rohteil(self, form, name):
         """wand_ohne_rohteil mit dem Rohteil des Jobs – je Rohteil, Teil und Fläche gemerkt."""

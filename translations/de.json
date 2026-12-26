@@ -2147,6 +2147,7 @@
     "ba.kontur.beim_raeumen": "Hier ist nichts zu tun – die Wände räumt „Räumen“ bis durch, „Boden und Wände schlichten“ macht sie fertig.",
     "ba.raeumen.bei_nut": "Hier ist nichts zu tun – die Gründe fräst die „Nut“.",
     "ba.raeumen.umsonst": "Hier ist nichts zu tun – vor diesen Wänden steht kein Rohteil, die Gründe fräst die „Nut“.",
+    "ba.kontur.zu_breit": "Der Fräser Ø {d} passt hier nicht hinein – einen kleineren wählen.",
     "ba.kontur.kein_rohteil": "Hier ist nichts zu tun – vor keiner der Wände steht Rohteil.",
     "va.planfraeser.keiner": "Die Werkzeugverwaltung hat keinen Fräser mit ebener Stirn und Schnittwerten für diesen Werkstoff – leg dort einen an („Werkzeugverwaltung …“).",
     "va.zustellung_plan": "Zustellung je Lage",

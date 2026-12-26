@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-128 Kontur sagt, wenn der Fräser zu breit für die Tasche ist (0.476.8)
+
+- Bisher stand dort „Hier ist nichts zu tun – vor keiner der Wände steht Rohteil“, obwohl die Tasche
+  noch ganz voll war (Tasche 10 breit, Fräser Ø 12). Jetzt: „Der Fräser Ø 12 passt hier nicht hinein –
+  einen kleineren wählen.“ Nur der Satz ist anders, Bahnen und Haken bleiben.
+- Geprüft im Wochen-Build: szenario_rest_kanal (prüft den Satz), szenario_kontur, test_sprache.
+
 ## P-2026-12-26-127 Kontur taucht auch in runden und quadratischen Taschen nicht mehr senkrecht ins Volle (0.476.7)
 
 - Innerster Ring: In einer runden oder quadratischen Tasche ist er oft fast nur ein Punkt. Die
