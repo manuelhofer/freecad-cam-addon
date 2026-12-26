@@ -22,11 +22,11 @@ import Path.Op.Base as PathOp
 
 from . import aufloesung as au
 from . import bahn as bn
+from . import einheiten, namen, uhren
 from . import freiwege as fw
 from . import hoehenfeld as hf
 from . import kontur_bahn as kb
 from . import materialstand as mst
-from . import namen, uhren
 from . import nut_bahn as nb
 from . import planfraesen as pf
 from . import spindel as sp
@@ -123,6 +123,9 @@ class Kontur(Operation):
             self.commandlist.append(Path.Command(f"({vo._ascii(str(fehler))})"))
             return
         obj.Konturen, obj.Lagen, obj.Bahnen = ergebnis.konturen, ergebnis.lagen, ergebnis.bahnen
+        satz = nicht_ueberall(ergebnis, float(getattr(obj, "RadiusDavor", 0.0) or 0.0))
+        if satz:
+            FreeCAD.Console.PrintWarning(f"{obj.Label}: {satz}\n")
         # Im Freien mit dem Freivorschub, kurz vor dem Material langsam (freiwege, Manuel
         # 2026-10-04: „gib Gas bis kurz davor … bei allen Strategien“).
         punkte, _schnell = fw.fuer_operation(self.job, obj, ergebnis.punkte, self.horizFeed * 60.0)
@@ -152,10 +155,10 @@ def rechne(obj, job, modell):
     if form is None:
         raise ValueError(tr("ko.fehler.form"))
     # Was die Operationen davor schon weggenommen haben (W-012) – und woraus das gerechnet ist:
-    # Ändert sich davor etwas, rechnet gui_materialstand die Kontur neu. Das Restmaterial nicht:
-    # Seine Ecken sind oft kleiner als das Raster des Materialstands.
+    # Ändert sich davor etwas, rechnet gui_materialstand die Kontur neu. Das Restmaterial fragt ihn
+    # nur, wo der große Fräser nicht hineinkam: Seine Ecken sind oft kleiner als das Raster.
     radius_davor = float(getattr(obj, "RadiusDavor", 0.0) or 0.0)
-    stand = mst.fuer(job, vor=obj) if radius_davor <= 0 else None
+    stand = mst.fuer(job, vor=obj)
     if "Materialstand" in obj.PropertiesList:
         obj.Materialstand = mst.kennung_vor(job, obj)
     einfahrradius = float(obj.Einfahrradius)
@@ -179,7 +182,8 @@ def rechne(obj, job, modell):
         austritt=float(obj.VorschubAustritt) / 100.0,
         radius_davor=radius_davor,
         gleichlauf=sp.fuer_m3(True, obj.ToolController),
-        stand=stand,
+        stand=stand if radius_davor <= 0 else None,
+        stand_davor=stand if radius_davor > 0 else None,
         schritt=au.wert(obj, kb.SCHRITT),
         korrektur=bool(getattr(obj, "Radiuskorrektur", False)),
         rest=float(getattr(obj, "Schlichtrest", 0.0) or 0.0),
@@ -232,6 +236,7 @@ def bahn_fuer(
     rest=0.0,
     waende_rest=(),
     voll_ap=0.0,
+    stand_davor=None,
 ):
     """Die Bahn „Kontur“ für Modell und Rohteil des Jobs an den Wänden `flaechen` („Face6“ …).
     `oben`: z, wo die Lagen beginnen (None: die Oberkante des Rohteils); `sicher`: z für den
@@ -242,7 +247,8 @@ def bahn_fuer(
     so viel bleibt nach dem Schlichtzug stehen (Konturwerte.rest). `waende_rest`: ((Wand, mm) …)
     – dort endet die Kontur so viel über der Unterkante (Konturwerte.waende_rest). `voll_ap`: so
     tief darf der Fräser in voller Breite schneiden (nut_bahn.voll_ap; 0: VOLLNUT_AP · D).
-    ValueError mit einem Satz, wenn es nicht geht."""
+    `stand_davor`: der Materialstand fürs Restmaterial (kontur_bahn._Grosser). ValueError mit
+    einem Satz, wenn es nicht geht."""
     form_teil = vs._teil(modell)
     x_von, x_bis, y_von, y_bis, z_oben = pf.rohteil_von_oben(job)
     if oben is None:
@@ -303,15 +309,41 @@ def bahn_fuer(
         waende_rest=tuple((str(n), float(r)) for n, r in waende_rest or ()),
         voll_ap=voll_ap,
         wendel_ap=wendel_ap,
+        radius_davor=radius_davor,
     )
     waende = kb.waende(form_teil, list(flaechen))
     netz_nah, netz_fern = hf.netze_ohne(
         form_teil, [kb.ohne_flaechen(form_teil, waende), [w.name for w in waende]], toleranz
     )
-    bahn = kb.planen(netz_nah, werte, konturen, schritt, netz_fern, stand)
+    bahn = kb.planen(netz_nah, werte, konturen, schritt, netz_fern, stand, stand_davor)
     if nur_wo is not None and bahn.bahnen == 0:
-        raise ValueError(tr("rm.fehler.nichts"))
+        raise _ohne_lauf(bahn, radius_davor)
     return bahn
+
+
+def nicht_ueberall(bahn, radius_davor):
+    """Fährt das Restmaterial, lässt aber Stellen stehen: der Satz dazu – sonst ""."""
+    if radius_davor <= 0:
+        return ""
+    if bahn.nicht_da:
+        return tr("rm.nicht_da", d=einheiten.text(2.0 * radius_davor, einheiten.LAENGE))
+    return tr("rm.zu_eng") if bahn.ausgelassen else ""
+
+
+def _ohne_lauf(bahn, radius_davor):
+    """Warum das Restmaterial nirgends fährt, als ValueError – „kein Rest“ nur, wenn keiner steht.
+    Muss davor geräumt werden, sagt es `daten` ({"raeumen": True}) dem Assistenten für den Knopf."""
+    d = einheiten.text(2.0 * radius_davor, einheiten.LAENGE)
+    if bahn.nicht_da:
+        fehler = ValueError(tr("rm.fehler.nicht_da", d=d))
+    elif bahn.ausgelassen:
+        return ValueError(tr("rm.fehler.zu_eng"))
+    elif bahn.daneben:
+        fehler = ValueError(tr("rm.fehler.daneben", d=d))
+    else:
+        return ValueError(tr("rm.fehler.nichts"))
+    fehler.daten = {"raeumen": True}
+    return fehler
 
 
 def vorschau(
@@ -331,6 +363,7 @@ def vorschau(
     waende_rest=(),
     voll_ap=0.0,
     eintauchwinkel=vb.EINTAUCHWINKEL,
+    stand_davor=None,
 ):
     """Die Bahn grob – für Lagen, Bahnen, Zeit und ob es geht, im Assistenten: gröber vernetzt,
     weiter abgetastet. ValueError wie bahn_fuer()."""
@@ -353,6 +386,7 @@ def vorschau(
         waende_rest=waende_rest,
         voll_ap=voll_ap,
         eintauchwinkel=eintauchwinkel,
+        stand_davor=stand_davor,
     )
 
 

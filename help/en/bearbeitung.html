@@ -681,8 +681,9 @@ it would be the same pass again. Then finishing. When
 clearing has already cleared the floor around the boss, only the pass at the allowance and
 finishing remain even without an entry at “material beside the wall”: “→ 2 layers, 2 passes” and
 grey “… left – “Clearing T1” already removed …”. A casting as stock with only a 1 mm rim at the
-boss: 0.9 instead of 38 min. Rest material still computes
-without the material state – its corners are often smaller than its grid of 0.5 mm.</li>
+boss: 0.9 instead of 38 min. Rest material asks the
+material state only where the large cutter did not fit in – its corners are often smaller than the
+grid of 0.5 mm.</li>
 <li>In the operation's properties also <b>Deeper</b> (this much deeper than
 the bottom edge – to cut free) and the <b>lead-in radius</b>.</li>
 <li>The operation is called “Contour T1”; start depth, safe height and
@@ -860,8 +861,14 @@ it stays off.</li>
 large one's way, and longer by its radius so it joins cleanly; in layers from the top of the
 wall down, climb milling, tangentially in and out, straight down in the open area the large
 one already cleared.</li>
+<li>Where the large one <b>did not fit in at all</b> – a slot or a channel narrower than it – it does
+not run: it would go straight down into solid material. It says “The cutter Ø 12 did not fit in
+here – clear first”, followed by the next step to click: “Slot”, “Clear the rest” or “Clearing”
+with the cutter of the rest material. Once it is free there, it runs there too. If it fits in some places only, it runs those and says
+that material stays at the others.</li>
 <li>Grey below: “→ 4 spots, 2 layers, about 1 min”. Red says why it does not work (the
-cutter before is not larger, it reached everywhere).</li>
+cutter before is not larger, it did not fit in, it reached everywhere, this one cannot plunge
+there).</li>
 <li>The operation is called “Rest material T3” – a contour with the property
 “RadiusDavor”; a double-click opens its block.</li>
 </ul>

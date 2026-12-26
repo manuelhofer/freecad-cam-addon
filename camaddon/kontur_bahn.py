@@ -43,6 +43,7 @@ import numpy as np
 
 from . import bahn as bn
 from . import formteile as ft
+from . import fraeserform as ff
 from . import hoehenfeld as hf
 from . import shape_caches
 from . import vierachs_bahn as vb
@@ -65,6 +66,11 @@ STRECKEN_JE_STUECK = 16  # so viele Strecken hintereinander haben einen Kasten (
 PUNKTE_JE_FRAGE = 64  # so viele Punkte hintereinander suchen dort gemeinsam
 ABSTAND_STUECK = 2_000_000  # so viele Paare (Stelle, Ecke) rechnet _Huelle.zu_nah auf einmal
 REST_SPIEL = 0.02  # mm – so weit muss der kleine Fräser aus dem großen ragen, damit er dort fährt
+# Restmaterial: Weiter als so oft (Radius davor − Radius) von der Bahn des großen Fräsers ist es
+# keine Ecke mehr (90° liegen 1,4-mal so weit weg, 40° 2,9-mal), sondern ein Kanal, in den er nicht
+# hineinkam. Und so viel darf dort am Boden stehen, damit eine Stelle als geräumt gilt (mm).
+REST_ECKE = 3.0
+REST_BODEN = 0.5
 GLEICH = vb.GLEICH
 # Mit Materialstand: So viel muss über einer Lage stehen, damit es als Material zählt. Eine Lücke im
 # Weggefrästen, so lang wie höchstens LUECKE Durchmesser (mindestens LUECKE_MIN), fährt die Bahn im
@@ -123,6 +129,9 @@ class Konturwerte:
     # voller Breite, und die wächst mit der Länge – in einer Tasche 100 × 12 × 14 waren es mit
     # Ø 12 und 5° 11,5 mm (2026-12-25).
     wendel_ap: float = 0.0
+    # Restmaterial: der Radius des Fräsers davor (0: keins) – wo er nicht hineinkam, fährt es nicht
+    # hinab, sondern meldet es (_Grosser).
+    radius_davor: float = 0.0
 
 
 @dataclass
@@ -140,6 +149,12 @@ class Konturbahn:
     noch: float = 0.0
     weg: float = 0.0
     davor: list = field(default_factory=list)
+    # Restmaterial: Läufe, die nicht gefahren sind – weil der große Fräser dort nie war (nicht_da)
+    # oder weil dieser zu eng eintauchen müsste (ausgelassen) –, und ob an anderen Stellen Rest
+    # steht, den der Versatz der gewählten Wände allein nicht zeigt (daneben).
+    nicht_da: int = 0
+    ausgelassen: int = 0
+    daneben: bool = False
 
 
 @dataclass(frozen=True)
@@ -1350,6 +1365,9 @@ def _abstand_ohne_enden(qx, qy, kx, ky, geschlossen, nur_gerade=False):
 
 @dataclass
 class _Stand:
+    grosser: object = None  # Restmaterial: _Grosser
+    nicht_da: int = 0  # Läufe, wo der große Fräser nie war (Konturbahn.nicht_da)
+    daneben: bool = False  # Konturbahn.daneben
     punkte: list = field(default_factory=list)
     konturen: int = 0
     lagen: int = 0
@@ -1408,12 +1426,92 @@ class _Anfahrt:
     laenge_gerade: float
 
 
-def planen(netz, werte, konturen_, schritt=SCHRITT, netz_fern=None, stand=None):
+class _Grosser:
+    """Der große Fräser vor dem Restmaterial (Konturwerte.radius_davor): wo er an den gewählten
+    Konturen wirklich stehen konnte – sein Versatz, geprüft wie die Bahnen in _bahnen: gegen das
+    übrige Teil und gegen alle gewählten Wände. Restmaterial fährt neben der Wand ohne Rampe hinab
+    („daneben ist frei“); das stimmt nur, wo er war. `stand`: der Materialstand davor – was ein
+    Räumen mit einem kleineren Fräser schon freigemacht hat, darf gefahren werden."""
+
+    def __init__(self, w, r, ketten, waende, netz, netz_fern, zugabe, schritt, stand):
+        gross = float(w.radius_davor)
+        self.r, self.gross, self.unterschied = r, gross, gross - r
+        self.schritt, self.stand, self.rohteil = schritt, stand, w.rohteil
+        geformt = ff.scheibe(gross + netz.toleranz)
+        spiel = WAND_SPIEL + (2 * schritt) ** 2 / (8 * gross)
+        von, nach = [np.zeros((0, 2))], [np.zeros((0, 2))]
+        for k, kette in ketten:
+            ziel = k.z_unten - max(w.tiefer, 0.0)
+            for _segmente, p in _versaetze(k, gross, netz.toleranz, schritt, w.gleichlauf):
+                huelle = _Huelle(
+                    netz,
+                    netz_fern,
+                    geformt,
+                    zugabe,
+                    p.x.min() - schritt,
+                    p.x.max() + schritt,
+                    p.y.min() - schritt,
+                    p.y.max() + schritt,
+                    schritt,
+                    kette,
+                    gross + 2 * schritt,
+                    waende,
+                )
+                da = huelle.erlaubt(p.x, p.y, ziel, ziel)
+                da &= ~huelle.zu_nah(p.x, p.y, ziel, gross - spiel, gross - GERADE_SPIEL)
+                xy = np.column_stack([p.x, p.y])
+                naechste, da_naechste = np.roll(xy, -1, axis=0), np.roll(da, -1)
+                if not k.geschlossen:
+                    da_naechste[-1] = False
+                von += [xy[da], xy[da & da_naechste]]  # auch eine einzelne Stelle zählt
+                nach += [xy[da], naechste[da & da_naechste]]
+        self.strecken = (np.concatenate(von), np.concatenate(nach))
+
+    def _steht(self, x, y, lage, radius):
+        """Je Stelle: steht dort über der Lage noch Material? Ohne Materialstand: ja."""
+        if self.stand is None:
+            return np.ones(len(x), dtype=bool)
+        return self.stand.trifft(lage + REST_BODEN, radius, x, y)
+
+    def _fern(self, x, y):
+        """Je Stelle: zu weit von der Bahn des großen für eine Ecke, die er ausließ?"""
+        return ~_nah_an(x, y, self.strecken, REST_ECKE * self.unterschied)
+
+    def versperrt(self, x, y, lage):
+        """Führe der Lauf (x, y) ins Volle – durch einen Kanal, in den der große nicht kam, oder
+        mit dem Anfang an einer Stelle, wo er nie war?"""
+        fern = self._fern(x, y)
+        if fern.any() and self._steht(x[fern], y[fern], lage, self.r / 2).any():
+            return True
+        anfang = (x[:1], y[:1])
+        if not _im_rohteil(*anfang, self.rohteil, self.r - 2 * self.schritt)[0]:
+            return False  # am Rand des Rohteils: höchstens gestreift
+        if _nah_an(*anfang, self.strecken, self.unterschied + REST_SPIEL + self.schritt)[0]:
+            return False
+        return bool(self._steht(*anfang, lage, self.r / 2)[0])
+
+    def rest(self, x, y, lage):
+        """(steht dort Rest?, davon in einem Kanal, in den der große nicht kam?) – an Stellen, die
+        die Bahn des kleinen erreicht, die nur_wo aber nicht nennt."""
+        weg = ~_nah_an(x, y, self.strecken, self.unterschied + REST_SPIEL + self.schritt)
+        if not weg.any():
+            return False, False
+        x, y = x[weg], y[weg]
+        # Ein Kanal, wo schon die Mitte des kleinen im Vollen stünde – auch ein kurzer, in den der
+        # große von beiden Seiten ein Stück hineinragt; eine Ecke bis 90° nie.
+        fern = ~_nah_an(x, y, self.strecken, max(self.gross, 1.5 * self.unterschied))
+        kanal = bool(fern.any() and self._steht(x[fern], y[fern], lage, self.r / 2).any())
+        ecke = bool((~fern).any() and self._steht(x[~fern], y[~fern], lage, self.r).any())
+        return kanal or ecke, kanal
+
+
+def planen(netz, werte, konturen_, schritt=SCHRITT, netz_fern=None, stand=None, stand_davor=None):
     """Die Bahn „Kontur“ (Konturbahn) an den Konturen `konturen_` ([Kontur]) mit den Werten
     `werte`; `netz` ist das Teil ohne die Wände und ihre Nachbarn (hoehenfeld.netz_ohne mit
     ohne_flaechen()), `netz_fern` das Teil nur ohne die Wände – es zählt weiter weg von der Wand
     (_Huelle). Mit `stand` (materialstand, W-012) nur, was die Operationen davor übrig ließen.
-    ValueError mit einem Satz, wenn es nicht geht."""
+    `stand_davor`: der Materialstand fürs Restmaterial – es fragt ihn nur dort, wo der große Fräser
+    nicht hineinkam (_Grosser). ValueError mit einem Satz, wenn es nicht geht."""
     w = werte
     form = w.form
     r = float(form.radius)
@@ -1441,6 +1539,8 @@ def planen(netz, werte, konturen_, schritt=SCHRITT, netz_fern=None, stand=None):
         else:
             waende.append((kx, ky, k.geschlossen, k.z_oben))
     st = _Stand()
+    if w.radius_davor > 0:
+        st.grosser = _Grosser(w, r, ketten, waende, netz, netz_fern, zugabe, schritt, stand_davor)
     # Mehrere Wandzüge teilen sich oft eine Tasche (Manuels Ring: die Bögen der Öffnung und die
     # Schlitzwände). Jeder sieht, was die davor schon geräumt haben – eine eigene Kopie des
     # Materialstands, nach jedem Zug abgetragen; sonst schruppte der nächste dort durch Luft und
@@ -1490,6 +1590,9 @@ def planen(netz, werte, konturen_, schritt=SCHRITT, netz_fern=None, stand=None):
         noch,
         weg,
         davor,
+        st.nicht_da,
+        st.ausgelassen,
+        st.daneben,
     )
 
 
@@ -1875,7 +1978,15 @@ def _bahnen(
     im_rohteil = _im_rohteil(x, y, w.rohteil, r)
     drin = erlaubt & im_rohteil
     if w.nur_wo is not None:
-        drin = drin & np.asarray(w.nur_wo(k, x, y), dtype=bool)
+        wo = np.asarray(w.nur_wo(k, x, y), dtype=bool)
+        dort = drin & ~wo
+        if st.grosser is not None and dort.any():
+            # Rest, den der Versatz der einen Kontur nicht zeigt (hinter einer Insel, neben einer
+            # nicht gewählten Wand, im offenen Schlitz): nur melden, nicht fahren.
+            steht, kanal = st.grosser.rest(x[dort], y[dort], lage)
+            st.daneben |= steht
+            st.nicht_da += int(kanal)
+        drin = drin & wo
     if maske is not None:
         drin = mit_stand.drin(drin & maske, drin, proben, k.geschlossen)
     if not drin.any():
@@ -1901,6 +2012,9 @@ def _bahnen(
     anzahl = 0
     for stellen, hinten in laeufe:
         if len(stellen) < 2:
+            continue
+        if st.grosser is not None and st.grosser.versperrt(x[stellen], y[stellen], lage):
+            st.nicht_da += 1
             continue
         # Grenzt der Lauf an eine Stelle, an der der Fräser nicht weiter passt (eng)?
         vorn, danach = int(stellen[0]) - 1, int(stellen[-1]) + 1

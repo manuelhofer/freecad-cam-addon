@@ -12,6 +12,34 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-123 Restmaterial taucht nie mehr ins Volle und sagt, wo etwas stehen bleibt (0.476.3)
+
+- Restmaterial fährt neben der Wand ohne Rampe hinab, weil der große Fräser dort schon war. Das nahm
+  es auch an, wo er nie hineinkam: In einer geschlossenen Tasche 60 × 10 × 7 tauchte der Ø 6 nach
+  dem Ø 12 mit 7 mm ins volle Material.
+- Und umgekehrt: „Der Fräser davor kam überall hin“ stand da, obwohl an einem offenen Schlitz 10 × 60
+  alles stehen blieb, ebenso neben einer nicht gewählten Nachbarwand. Im Kanal neben einer Insel
+  schwieg es.
+- Ursache: Als Weg des großen Fräsers galt der reine Versatz der einen Kontur, ohne Gegenwand, Insel
+  und Nachbarwand. Gab es den Versatz nicht, galt alles als Rest, den man anfahren darf.
+- Jetzt wird geprüft, wo der große Fräser wirklich stehen konnte. Wo er nicht war, fährt es nicht,
+  sondern sagt es. Dahinter steht der nächste Schritt zum Anklicken: „Nut“, „Rest räumen“ oder
+  „Räumen“ mit dem Fräser des Restmaterials. „Kam überall hin“ steht nur noch da, wo es stimmt; ist
+  es für diesen Fräser zu eng zum Eintauchen, steht das da.
+- Hat ein Räumen davor dort schon frei gemacht (Materialstand), fährt es wie bisher.
+- Fährt es nur einen Teil, steht das hinter dem Ergebnis, in der Übersicht unter „Achtung“ und bei
+  der Operation in der Ausgabe.
+- Unverändert: Tasche 30 × 20 mit scharfen Ecken weiter 2 Lagen und 8 Läufe; das Programm
+  „Restmaterial T3“ aus `szenario_rest` ist Zeile für Zeile dasselbe wie vorher.
+- Geprüft im Wochen-Build: `test_rest_kanal` (neu, am alten Stand rot), `test_rest`, `test_kontur`,
+  `test_goldene_bahnen`, `test_pruefstand`, `test_testteil`, `test_sprache`, `szenario_rest`,
+  `szenario_rest_kanal` (neu; Bilder angesehen, nichts abgeschnitten).
+- Nicht geprüft: die Übersicht („Achtung“) im Bild, eine Operation aus einer alten Datei, in der das
+  Restmaterial bisher ins Volle fuhr (sie meldet jetzt den Grund statt einer Bahn), und an der
+  Maschine.
+- Gefunden, nicht behoben: Räumt der Ø 6 adaptiv neben einer Insel, bleibt in der Vorschau ein
+  Kanal von 8 mm stehen, ohne dass das Räumen es sagt. Das Restmaterial meldet ihn dann.
+
 ## P-2026-12-26-122 Kontur allein in schmaler Tasche: je Umlauf höchstens Vollnut-Tiefe (0.476.2)
 
 - Wer nur die Wände einer langen, schmalen Tasche wählt und nichts davor räumt, dessen Kontur

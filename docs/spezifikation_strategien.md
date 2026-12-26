@@ -120,6 +120,8 @@ Aufwand (klein: Tage, mittel: eine Woche, groß: mehr) und was sie braucht.
    0.51.0) – ohne Abtragsmodell, aus der Geometrie: Die Bahn des kleinen fährt
    nur, wo sein Kreis aus jedem Kreis des großen ragt (Abstand zu dessen Bahn
    größer als R − r, `kontur_bahn.nur_wo_der_grosse_nicht_hinkam`), um r länger;
+   nie hinab, wo der große gar nicht hineinkam – das meldet es
+   (`kontur_bahn._Grosser`, `test_rest_kanal`);
    als Kontur mit `RadiusDavor`, im Assistenten der Block „Restmaterial“ (der Ø
    davor von der Kontur oder dem Räumen im Fenster, vorgewählt der größte
    kleinere Fräser). Am Taschenteil mit scharfen Ecken: nach Ø 12 R 6, nach

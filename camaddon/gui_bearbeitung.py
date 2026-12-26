@@ -4491,6 +4491,7 @@ class _Rest(_Strategie):
             schneidenlaenge=float(werkzeug.schneidenlaenge or 0.0),
             radius_davor=davor / 2,
             eintauchwinkel=_eintauchwinkel(werkzeug),
+            stand_davor=werte.get("materialstand"),
         )
 
     def ergebnis_text(self, bahn, zeit):
@@ -7044,6 +7045,14 @@ class _Block:
             ),
             self.vorschau,
         )
+        if self.s.kennung == "rest":
+            satz = ko.nicht_ueberall(self.vorschau, float(werte.get("davor", 0.0) or 0.0) / 2)
+            if satz:  # Er fährt, was er sicher kann – und sagt, was stehen bleibt.
+                verweis = self._davor_raeumen_verweis() if self.vorschau.nicht_da else ""
+                self.ergebnis_basis = (
+                    f"{html.escape(self.ergebnis_basis, quote=False)}<br>"
+                    f"{html.escape(satz, quote=False)}{verweis}"
+                )
         self.ergebnis.setText(self.ergebnis_basis)
         self.material.setText(_material_text(self.vorschau))
         self._vorschau_knopf_zeigen()
@@ -7169,6 +7178,8 @@ class _Block:
             dazu = self.panel._bohrfraeser_aus_katalog(self)
             if dazu:
                 text = f"{text if text is not satz else html.escape(satz, quote=False)}<br>{dazu}"
+        if self.s.kennung == "rest" and isinstance(daten, dict) and daten.get("raeumen"):
+            text = f"{html.escape(satz, quote=False)}{self._davor_raeumen_verweis()}"
         danach = self.panel.schlichten_danach
         if (
             self.s.kennung == "hobeln"
@@ -7183,6 +7194,39 @@ class _Block:
                 f"{html.escape(satz, quote=False)} {_verweis('anhaken:schlichtendanach', knopf_)}"
             )
         return text
+
+    def _davor_raeumen_verweis(self):
+        """„ → Räumen anhaken“ hinter dem Satz des Restmaterials, dass der große Fräser dort nicht
+        hineinkam: die Nut, wenn die gewählten Wände eine sind, sonst „Rest räumen“ (nach dem
+        Räumen, das die Tasche ausließ), sonst das Räumen mit dem Fräser des Restmaterials – mit
+        dem großen bliebe dort wieder etwas stehen. "", wenn das schon angehakt ist."""
+        panel, klein, raeumen = self.panel, self.fraeser(), self.panel.raeumen
+        form = vr.modell(panel.job).Shape if panel.job is not None else None
+        for block in (panel.nut, panel.restraeumen, raeumen):
+            if form is None or not block.moeglich:
+                continue
+            if block is raeumen and klein is not None:
+                sein = raeumen.fraeser()
+                zu_gross = sein is None or sein.durchmesser > klein.durchmesser + 1e-6
+                if zu_gross and klein.kennung in [w.kennung for w in raeumen._fraeser]:
+                    knopf_ = html.escape(
+                        tr(
+                            "ba.rest.anhaken_mit",
+                            block=raeumen.s.titel(),
+                            werkzeug=_ziel_werkzeug(klein),
+                        ),
+                        quote=False,
+                    )
+                    return f" {_verweis('raeumen_mit:', knopf_)}"
+            if block.aktiv():
+                continue
+            if block is panel.nut and not (
+                set(panel._eigene(block, form)) & set(getattr(self, "_angebot_flaechen", ()))
+            ):
+                continue
+            knopf_ = html.escape(tr("ba.rest.anhaken", block=block.s.titel()), quote=False)
+            return f" {_verweis(f'anhaken:{block.s.kennung}', knopf_)}"
+        return ""
 
     def _ausspannen_oder_empfehlung(self, satz, ausspannen, empfehlung):
         """`satz` und der nächste Schritt: „T5 auf … mm ausspannen“, wenn das Werkzeug dafür lang
@@ -7806,6 +7850,11 @@ class _Block:
             if passend is not None and passend[1] is not None and self.fraeser_setzen(passend[1]):
                 self.panel._getauscht.pop(self, None)
                 self.panel.vorschau_starten()
+            return
+        if ziel.startswith("raeumen_mit:"):  # das Räumen mit dem Fräser des Restmaterials
+            raeumen = self.panel.raeumen
+            if raeumen.moeglich and raeumen.fraeser_setzen(self.fraeser()):
+                raeumen.haken.setChecked(True)
             return
         if ziel.startswith("anhaken:"):  # eine andere Strategie anhaken (wie von Hand)
             kennung = ziel.split(":", 1)[1]
@@ -13707,8 +13756,9 @@ class BearbeitungPanel:
         ):  # fmt: skip
             stand = yield from self._materialstand_schritte(block, form)
             zusatz = dict(zusatz or {}, materialstand=stand)
-        elif block in (self.restraeumen, self.schlichten_danach, self.zentrieren):
-            # Nach dem Räumen derselben Flächen – sie treten nicht gegen es an.
+        elif block in (self.restraeumen, self.schlichten_danach, self.zentrieren, self.rest):
+            # Nach dem Räumen (Restmaterial auch nach der Kontur) derselben Flächen – sie treten
+            # nicht gegen es an.
             stand = yield from self._materialstand_schritte(block, form, flaechen=())
             zusatz = dict(zusatz or {}, materialstand=stand)
         flaechen = self._flaechen(block, form)
