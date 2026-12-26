@@ -419,6 +419,11 @@ class WerkzeugDialog(QtGui.QDialog):
         self.leer.setWordWrap(True)
         self.leer.setStyleSheet(f"color: {farben.GRAU};")
         aufbau.addWidget(self.leer)
+        # The quickest start, offered in the empty tool manager only.
+        self.knopf_beispiele = knopf(
+            tr("beta.beispielwerkzeuge"), tr("wv.beispiele.tooltip"), self.beispiele_anlegen
+        )
+        aufbau.addWidget(self.knopf_beispiele, 0, QtCore.Qt.AlignLeft)
 
         # Zwei Spalten aus Beschriftung und Feld, damit unten Platz für die
         # Schnittwerte bleibt – gerahmt als ruhige Karte.
@@ -758,6 +763,13 @@ class WerkzeugDialog(QtGui.QDialog):
         self.feld_durchmesser.selectAll()
         return werkzeug
 
+    def beispiele_anlegen(self):
+        """„Beispiel-Werkzeuge anlegen“ in the empty tool manager: werkzeuge.starterkiste and a ball
+        nose cutter; saved with OK like everything here."""
+        kugel = [w for w in wz.vierachs_kiste() if w.art == wz.KUGELFRAESER]
+        neu = self.bibliothek.beispiele_dazu(wz.starterkiste() + kugel)
+        self._liste_aufbauen(auswahl=neu[0])
+
     def werkzeug_kopieren(self):
         """„Kopieren“: das gewählte Werkzeug mit allen Werten und neuer Nummer."""
         if self.werkzeug is None:
@@ -803,6 +815,7 @@ class WerkzeugDialog(QtGui.QDialog):
         """Zeigt das gewählte Werkzeug in den Feldern – oder den Hinweis, dass es keins gibt."""
         w = self.werkzeug
         self.leer.setVisible(w is None)
+        self.knopf_beispiele.setVisible(not self.bibliothek.werkzeuge)
         self.formular_rahmen.setVisible(w is not None)
         self.knopf_kopieren.setEnabled(w is not None)
         self.knopf_loeschen.setEnabled(w is not None)

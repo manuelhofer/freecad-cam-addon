@@ -290,6 +290,60 @@ def achse_der_runden(flaeche):
     return FreeCAD.Vector(flaeche_.Center), richtung
 
 
+TURNED = 1.5  # up to this many times the radius of its mantle, a part counts as turned about it
+
+
+def stirn_vorschlag(form):
+    """The face to put at the front of the bar when nobody clicked one: at a part turned about one
+    clear axis, the flat end face at the end towards +X, +Y or +Z – "FaceN" –, without a flat end
+    its largest mantle face. None when no axis stands out (a block, a plate with a bore, two
+    shafts crossing): then the user has to say which end is the front."""
+    if len(form.Solids) != 1:
+        return None
+    achsen = []  # [direction, point, area, radius, (area, index) of the largest mantle face]
+    for i, flaeche in enumerate(form.Faces):
+        surface = flaeche.Surface
+        if not isinstance(surface, (Part.Cylinder, Part.Cone)):
+            continue
+        punkt, richtung = achse_der_runden(flaeche)
+        u0, u1, v0, v1 = flaeche.ParameterRange
+        mitte = flaeche.valueAt((u0 + u1) / 2, (v0 + v1) / 2)
+        quer = (mitte - punkt) - richtung * (mitte - punkt).dot(richtung)
+        if flaeche.normalAt((u0 + u1) / 2, (v0 + v1) / 2).dot(quer) <= 0:
+            continue  # a bore looks towards its axis
+        for eintrag in achsen:
+            versatz = punkt - eintrag[1]
+            daneben = versatz - eintrag[0] * versatz.dot(eintrag[0])
+            if abs(abs(eintrag[0].dot(richtung)) - 1.0) < 1e-6 and daneben.Length < 1e-3:
+                break
+        else:
+            eintrag = [richtung, punkt, 0.0, 0.0, (0.0, 0)]
+            achsen.append(eintrag)
+        eintrag[2] += flaeche.Area
+        eintrag[3] = max(eintrag[3], quer.Length)
+        eintrag[4] = max(eintrag[4], (flaeche.Area, i))
+    achsen.sort(key=lambda e: -e[2])
+    if not achsen or (len(achsen) > 1 and achsen[1][2] > achsen[0][2] / 2):
+        return None
+    richtung, punkt, _flaeche, radius, groesste = achsen[0]
+    if max(richtung, key=abs) < 0:
+        richtung = richtung * -1.0
+    for ecke in form.Vertexes:
+        weg = ecke.Point - punkt
+        if (weg - richtung * weg.dot(richtung)).Length > TURNED * radius:
+            return None
+    enden = []
+    for i, flaeche in enumerate(form.Faces):
+        if ist_eben(flaeche):
+            entlang = aussennormale(flaeche).dot(richtung)
+            if abs(abs(entlang) - 1.0) < 1e-6:
+                hoehe = (flaeche.CenterOfMass - punkt).dot(richtung) * entlang
+                enden.append((entlang > 0, hoehe, flaeche.Area, i))
+    if not enden:
+        return f"Face{groesste[1] + 1}"
+    return f"Face{max(enden)[3] + 1}"
+
+
 def vermesse(form, flaeche, nahe=None, umgedreht=False):
     """Vermisst Teil und Stirnfläche (Vermessung) – beide in Weltkoordinaten.
 

@@ -1498,6 +1498,9 @@ def standardwerkzeug(nummer=1):
     return werkzeug
 
 
+ER_BIS = {"ER16": 10.0, "ER20": 13.0, "ER25": 16.0, "ER32": 20.0}  # collet → largest shank Ø
+
+
 def testkiste():
     """Die Werkzeugkiste für Szenarien, in denen der Fräser selbst zur Wahl steht (Manuel,
     2026-10-02: „macht der 12er Fräser überhaupt Sinn für so einen Test oder sollten wir doch
@@ -1545,6 +1548,25 @@ def starterkiste():
     from . import werkzeugkiste as wk
 
     kiste = testkiste()
+    for werkzeug in kiste:
+        wk.richtwerte_eintragen(werkzeug)
+    return kiste
+
+
+def vierachs_kiste():
+    """The example tools for the 4-axis assistant: end mills Ø 12 and Ø 6 for roughing and for flat
+    faces, a ball nose cutter Ø 8 for finishing all round – with the same assumed values as
+    starterkiste(). A list of its own, like that one."""
+    from . import werkzeugkiste as wk
+
+    kugel = Werkzeug(
+        nummer=3, name="Kugel 8", art=KUGELFRAESER, durchmesser=8.0, schneiden=2,
+        schneidenlaenge=16.0,
+    )  # fmt: skip
+    kugel.schnittwerte[ALLE] = [Einsatz(art=SCHLICHTEN, ae=0.5, ap=0.3, vc=120.0, fz=0.05)]
+    klein = next(w for w in testkiste() if w.durchmesser == 6.0)
+    klein.nummer = 2
+    kiste = [standardwerkzeug(1), klein, kugel]
     for werkzeug in kiste:
         wk.richtwerte_eintragen(werkzeug)
     return kiste
@@ -2061,6 +2083,31 @@ class Bibliothek:
             halter.name = self._freier_name(halter.name)
         self.halter.append(halter)
         return halter
+
+    def hat_fraeser(self):
+        """Is there any cutter that clears, faces or finishes – not just a countersink or a tap?"""
+        fraeser = (SCHAFTFRAESER, KUGELFRAESER, TORUSFRAESER, PLANFRAESER)
+        return any(w.art in fraeser for w in self.werkzeuge)
+
+    def beispiele_dazu(self, kiste):
+        """Adds the example tools `kiste` (starterkiste, vierachs_kiste) on free numbers – what is
+        there already stays. Returns them."""
+        belegt = {w.nummer for w in self.werkzeuge}
+        for werkzeug in kiste:
+            if werkzeug.nummer in belegt:
+                werkzeug.nummer = self.naechste_nummer()
+            self.werkzeuge.append(werkzeug)
+            belegt.add(werkzeug.nummer)
+        return kiste
+
+    def halter_radial(self, durchmesser, vdi=0):
+        """A driven radial VDI holder whose collet takes a shank of `durchmesser` mm – the one that
+        is there already, else a new one (halter.VORLAGEN); `vdi`: the size at the machine."""
+        er = next((er for er, bis in ER_BIS.items() if durchmesser <= bis), "ER32")
+        vorlage = hl.GRUPPEN["vdi_radial"][er]
+        name = hl.vorlage_text(vorlage, vdi)
+        da = next((h for h in self.halter if h.name == name and h.gewinkelt), None)
+        return da or self.neuer_halter(vorlage, vdi)
 
     def halter_dazu(self, halter):
         """Nimmt einen fertigen Halter auf (aus einer Datei gelesen); der Name bekommt eine

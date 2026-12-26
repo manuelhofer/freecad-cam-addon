@@ -2,8 +2,9 @@
 # (Manuel, 2026-11-07: „definitiv“). Wie in szenario_bearbeitung_maschine (dort das alte Fenster):
 # Drehmaschine und 3-Achs-Fräse gespeichert, ein Block, die Oberseite angeklickt, „Bearbeitung“.
 # Schritt 1 hat die Drehmaschine vorgewählt: rot der Satz, dass das Rohteil dort eine Stange ist,
-# der Knopf zum 4-Achs-Assistenten; „Weiter“ geht nicht, auch nicht mit „Liegt wie im Modell“.
-# Die Fräse gewählt: Satz und Knopf weg, „Weiter“ geht.
+# der blaue Knopf zum 4-Achs-Assistenten – oben am Fenster derselbe –; was nur auf dem Tisch zählt
+# (Spannmittel, Unterseite, X, Rohteil), steht nicht da, „Weiter“ auch nicht.
+# Die Fräse gewählt: Satz und Knopf weg, alles andere wieder da, „Weiter“ geht.
 import os
 import tempfile
 
@@ -23,7 +24,7 @@ def schritte(h):
         erster.accept()
     yield 500
 
-    from camaddon import beispielmaschine, gui_bearbeitung
+    from camaddon import beispielmaschine, gui_bearbeitung, gui_teile
     from camaddon import gui_bearbeitung_beta as beta
     from camaddon import hoehenfeld as hf
     from camaddon import maschinenspeicher as ms
@@ -66,7 +67,31 @@ def schritte(h):
     )
     panel.wie_modelliert()
     yield 500
-    h.pruefe(not panel.knopf_weiter.isEnabled(), "„Weiter“ geht an der Drehmaschine")
+    h.pruefe(not panel.knopf_weiter.isVisible(), "ein „Weiter“, das an der Drehmaschine nicht geht")
+
+    def nur_am_tisch():
+        return {
+            "Spannmittel": panel.spannmittel_box,
+            "Unterseite": panel.knopf_unten_waehlen,
+            "X": panel.knopf_x_links,
+            "Rohteil": panel.knopf_rohteil_aendern,
+        }
+
+    da = [name for name, teil_ in nur_am_tisch().items() if teil_.isVisible()]
+    h.pruefe(not da, f"an der Drehmaschine steht noch: {da}")
+    h.pruefe(
+        "unten" not in panel.anleitung.text() and "Stange" in panel.anleitung.text(),
+        f"Anleitung an der Drehmaschine: {panel.anleitung.text()!r}",
+    )
+    h.pruefe(
+        panel.knopf_vierachs.styleSheet() == gui_teile.primaer_knopf_stil(),
+        "der nächste Schritt fällt nicht auf",
+    )
+    oben_knopf = panel.knopf_anlegen()
+    h.pruefe(
+        oben_knopf.isEnabled() and oben_knopf.text() == panel.knopf_vierachs.text(),
+        f"der Knopf oben: {oben_knopf.text()!r}, geht {oben_knopf.isEnabled()}",
+    )
     h.bild("1_drehmaschine", panel.form)
     # Der rote Satz steht kurz da (was zu tun ist); „Mehr dazu“ klappt den Rest auf.
     hinweis = panel.maschine_hinweis
@@ -87,8 +112,22 @@ def schritte(h):
         "der Hinweis auf die Stange bleibt bei der Fräse",
     )
     h.pruefe(panel.knopf_weiter.isEnabled(), "„Weiter“ geht an der Fräse nicht")
+    weg = [name for name, teil_ in nur_am_tisch().items() if not teil_.isVisible()]
+    h.pruefe(not weg, f"an der Fräse fehlt: {weg}")
     h.bild("2_fraese", panel.form)
-    panel.reject()
+    # Zurück zur Drehmaschine: Der Knopf oben führt in den 4-Achs-Assistenten.
+    from camaddon import gui_vierachs
+
+    panel.wahl_maschine.setCurrentIndex(0)
+    yield 800
+    oben_knopf.pressed.emit()
+    panel.accept()
+    yield from h.warte_auf(lambda: gui_vierachs.VierachsPanel.offen is not None, 60000)
+    vierachs = gui_vierachs.VierachsPanel.offen
+    h.pruefe(vierachs is not None, "der Knopf oben öffnet den 4-Achs-Assistenten nicht")
+    if vierachs is not None:
+        yield 1500
+        vierachs.reject()
     yield 800
     FreeCAD.closeDocument(doc.Name)
     yield 300

@@ -48,12 +48,14 @@ from .gui_bearbeitung import (
 )
 from .gui_teile import (
     akzent_karte_stil,
+    job_waehlen,
     karte_stil,
     knopf,
     knopfleiste_beschriften,
     ohne_naht,
     primaer_knopf_stil,
     stil_setzen,
+    weiter,
 )
 from .gui_teile import verweis as _verweis
 from .gui_zahlen import Zahlenpruefer, dezimal, groesse_lesen, groesse_zeigen
@@ -222,6 +224,7 @@ class BetaPanel(BearbeitungPanel):
         self._beta_nachbarn = None  # (Form, taschen_wahl.nachbarn) – gerechnet einmal je Form
         self._beta_bis = None  # beim Anlegen: bis zu welchem Abschnitt
         self._beta_nicht_dabei = {}  # Kennung → (Titel, Satz): in der Übersicht abgehakt
+        self._lathe_shown = False  # is step 1 shown as for a lathe (_lathe_step)?
         self._beta_vorbelegt = False  # der Schritt „Flächen“ ist schon einmal gefüllt worden
         self._tisch = None  # gui_tisch.Tisch: Schritt 1 zeigt, wie das Teil liegt
         self._beta_nur = None  # Übersicht: nur die Wege dieser Bearbeitung im Teil (Kennung)
@@ -617,6 +620,7 @@ class BetaPanel(BearbeitungPanel):
             else:
                 seite.removeItem(eintrag)  # ein Abstandhalter
         zeile = QtGui.QWidget()
+        self._rohteil_reihe = zeile
         reihe = QtGui.QHBoxLayout(zeile)
         reihe.setContentsMargins(0, 0, 0, 0)
         self.knopf_rohteil_aendern = _klappknopf(
@@ -1006,6 +1010,8 @@ class BetaPanel(BearbeitungPanel):
 
     def _anleitung_aufspannung(self):
         """Der eine Satz über Schritt 1."""
+        if self.nur_vierachs():
+            return tr("beta.anleitung.drehmaschine")
         if self._unten_fehlt():
             return tr("beta.anleitung.umspannen")
         if self.job is not None:
@@ -1212,7 +1218,8 @@ class BetaPanel(BearbeitungPanel):
         self.schrittleiste.setToolTip(self.rohteil_kurz.text())
         self.knopf_zurueck.setVisible(self._seite > 0 and self._seite > self._erste_erlaubte())
         naechste = self._naechste_seite()
-        weiter_da = self._seite < ERSTER_ABSCHNITT or naechste is not None
+        lathe = self.nur_vierachs()
+        weiter_da = (self._seite < ERSTER_ABSCHNITT or naechste is not None) and not lathe
         self.knopf_weiter.setVisible(weiter_da)
         am_ende = self._seite == UEBERSICHT  # dort stehen „Anlegen“ und „… Teil umspannen …“
         self.beispiel_box.setVisible(self._seite >= ERSTER_ABSCHNITT and self._ohne_fraeser())
@@ -1221,16 +1228,17 @@ class BetaPanel(BearbeitungPanel):
             and (self.job is not None or self._einziges_teil() is not None)
             and self.zu_aendern is None
             and self._beta_ab is None
-            and not self.nur_vierachs()
+            and not lathe
             and not self._ebene_der_kette()
         )
+        self._lathe_step(lathe)
         self.knopf_alles.setVisible(alles_da)
         # Genau ein Primärknopf pro Schritt: „Alles vorschlagen →“ wenn sichtbar, sonst „Weiter →“
         # (und in der Übersicht „Anlegen“).
         stil_setzen(self.knopf_weiter, primaer_knopf_stil() if (weiter_da and not alles_da) else "")
         stil_setzen(self.knopf_fertig, primaer_knopf_stil() if am_ende else "")
         # Nicht grau, weil etwas fehlt (Arbeitsregeln, Abschnitt 8): Der Klick zeigt, was fehlt
-        # (_warum_betonen). Grau nur ohne Teil und an der Drehmaschine – das sagt Schritt 1.
+        # (_warum_betonen). Grau nur ohne Teil – das sagt Schritt 1.
         self.knopf_weiter.setEnabled(geht or bool(warum))
         self.knopf_weiter.setToolTip(warum or tr("beta.weiter.tooltip"))
         if self._seite == 0 and self.zu_aendern is None:
@@ -1261,6 +1269,26 @@ class BetaPanel(BearbeitungPanel):
         )
         self._knoepfe_beschriften()
 
+    def _lathe_step(self, lathe):
+        """At a lathe the stock is a bar and the 4-axis assistant takes over: its button is the
+        blue one, and what only counts on a table (vice, face at the bottom, X, stock) is not
+        shown."""
+        stil_setzen(self.knopf_vierachs, primaer_knopf_stil() if lathe else "")
+        if lathe == self._lathe_shown:
+            return
+        self._lathe_shown = lathe
+        self.spannmittel_box.setVisible(not lathe)
+        self._rohteil_reihe.setVisible(not lathe)
+        if lathe:
+            self.rohteil_huelle.hide()
+        else:
+            self._rohteil_klappen()
+        for feld in (self.knopf_unten_waehlen.parentWidget(), self.x_text.parentWidget()):
+            raster = feld.parentWidget().layout()
+            zeile = raster.getItemPosition(raster.indexOf(feld))[0]
+            feld.setVisible(not lathe)
+            raster.itemAtPosition(zeile, 0).widget().setVisible(not lathe)
+
     def _knoepfe_beschriften(self):
         super()._knoepfe_beschriften()
         # „Weiter“ oben geht, wann „Weiter“ unten geht (Manuel, 2026-11-28: „warum ist das obere
@@ -1269,7 +1297,11 @@ class BetaPanel(BearbeitungPanel):
         oben = self.knopf_anlegen()
         if oben is not None and self.zu_aendern is None and self._vor_anlegen():
             geht, warum = self._weiter_geht()
-            oben.setEnabled(geht or bool(warum))
+            lathe = self.nur_vierachs()
+            oben.setEnabled(geht or bool(warum) or lathe)
+            if lathe:  # the same next step as the blue button (weiter)
+                oben.setText(tr("ba.maschine.vierachs"))
+                oben.setToolTip(tr("ba.maschine.vierachs.tooltip"))
         # „Anlegen und Teil umspannen …“ legt an wie „Anlegen“ – geht also, wann „Anlegen“ geht
         # (ohne Werkzeug war er als einziger noch zu klicken und legte nichts an).
         if hasattr(self, "knopf_umspannen") and hasattr(self, "knopf_fertig"):
@@ -1478,14 +1510,12 @@ class BetaPanel(BearbeitungPanel):
     def _ohne_fraeser(self):
         """Hat die Werkzeugverwaltung für das, was angehakt ist, gar keinen Fräser (neu
         installiert)? Dann sagt es jede Strategie mit demselben Satz."""
-        from . import werkzeuge as wz
 
         satz = tr("va.planfraeser.keiner")
         # Was räumen, planen, Konturen fräsen kann – nicht ein Senker, Gewindebohrer, Fasenfräser
         # (nach „Kegelsenker anlegen“ in einer leeren Verwaltung verschwand sonst der Kasten,
         # obwohl kein Fräser da war; Zweifler 2026-11-27).
-        fraeser = (wz.SCHAFTFRAESER, wz.KUGELFRAESER, wz.TORUSFRAESER, wz.PLANFRAESER)
-        if self.bibliothek is not None and any(w.art in fraeser for w in self.bibliothek.werkzeuge):
+        if self.bibliothek is not None and self.bibliothek.hat_fraeser():
             # Es gibt Fräser – nur keinen für diese Strategie (ein Kugelfräser für die Kehle):
             # „Beispiel-Werkzeuge anlegen“ legte sonst die Starterkiste ein zweites Mal an (T8–T11).
             return False
@@ -1498,12 +1528,7 @@ class BetaPanel(BearbeitungPanel):
         from . import werkzeuge as wz
 
         bibliothek = wz.Bibliothek.laden()
-        belegt = {w.nummer for w in bibliothek.werkzeuge}
-        for werkzeug in wz.starterkiste():
-            if werkzeug.nummer in belegt:
-                werkzeug.nummer = bibliothek.naechste_nummer()
-            bibliothek.werkzeuge.append(werkzeug)
-            belegt.add(werkzeug.nummer)
+        bibliothek.beispiele_dazu(wz.starterkiste())
         bibliothek.speichern()
         self._beta_nicht_dabei = {}
         self._werkzeuge_gespeichert()
@@ -1954,6 +1979,9 @@ class BetaPanel(BearbeitungPanel):
         return getattr(self, "_beta_start", 0)
 
     def weiter(self):
+        if self.nur_vierachs():  # the button at the top, see _knoepfe_beschriften
+            QtCore.QTimer.singleShot(0, self.zum_vierachs)
+            return
         geht, warum = self._weiter_geht()
         if not geht:
             if warum:
@@ -2221,17 +2249,9 @@ class BetaPanel(BearbeitungPanel):
         """Das Teil des Dokuments, wenn es nur eines gibt: ein Körper mit Volumen, der zu nichts
         anderem gehört (kein Formelement eines Körpers, kein Rohteil oder Klon eines Jobs). Dann
         braucht der Assistent keinen Klick ins Teil, um zu wissen, worum es geht."""
-        kandidaten = []
-        for objekt in self.doc.Objects:
-            if hasattr(objekt, "Operations") or not objekt.isDerivedFrom("Part::Feature"):
-                continue
-            if objekt.InList:
-                continue
-            form = getattr(objekt, "Shape", None)
-            if form is None or form.isNull() or not form.Solids:
-                continue
-            kandidaten.append(objekt)
-        return kandidaten[0] if len(kandidaten) == 1 else None
+        from .gui_vierachs import einziges_teil
+
+        return einziges_teil(self.doc)
 
     def _mit_einzigem_teil_beginnen(self):
         """Noch kein Job, aber nur ein Teil im Dokument: mit ihm beginnen (der Job entsteht) –
@@ -2850,6 +2870,35 @@ def _gewaehlter_job():
     return None
 
 
+def _job_or_ask(titel, text, passt):
+    """The job a command works on: the selected one, else the only one of the document that
+    `passt(job)` accepts. With several of them the user picks one; with none, a message whose
+    button leads to the assistant that makes one. None = nothing to do."""
+    from . import job_schnittwerte as js
+    from .gui_hilfe import arbeitsdokument
+
+    gewaehlt = _gewaehlter_job()
+    if gewaehlt is not None and passt(gewaehlt):
+        return gewaehlt
+    dokument = arbeitsdokument()
+    alle = js.jobs(dokument)
+    jobs = [job for job in alle if passt(job)]
+    if len(jobs) == 1 and gewaehlt is None:
+        return jobs[0]
+    fenster = FreeCADGui.getMainWindow()
+    if jobs:
+        return job_waehlen(titel, tr("beta.job.welcher"), jobs, fenster)
+    stange = any(vr.ist_stange(job) for job in alle)  # its next step is the 4-axis assistant
+    weiter(
+        titel,
+        tr("beta.job.stange") if stange else text,
+        tr("befehl.vierachs.titel") if stange else tr("weiter.bearbeitung"),
+        lambda: FreeCADGui.runCommand("CamAddon_Vierachs" if stange else "CamAddon_Bearbeitung"),
+        fenster,
+    )
+    return None
+
+
 def naechster_abschnitt(job):
     """Der Abschnitt nach dem zuletzt angelegten – None, wenn nichts mehr kommt."""
     zuletzt = int(getattr(job, EIGENSCHAFT_ABSCHNITT, -1))
@@ -2868,19 +2917,15 @@ class BefehlWeiterBearbeiten:
         }
 
     def IsActive(self):
-        if FreeCADGui.Control.activeDialog():
-            return False
-        job = _gewaehlter_job()
-        return job is not None and hasattr(job, EIGENSCHAFT_FLAECHEN)
+        return not FreeCADGui.Control.activeDialog()  # what is missing, _job_or_ask says
 
     def Activated(self):
-        job = _gewaehlter_job()
-        if job is None or not hasattr(job, EIGENSCHAFT_FLAECHEN):
-            QtGui.QMessageBox.information(
-                FreeCADGui.getMainWindow(),
-                tr("befehl.beta.weiter.titel"),
-                tr("beta.weiter.kein_job"),
-            )
+        job = _job_or_ask(
+            tr("befehl.beta.weiter.titel"),
+            tr("beta.weiter.kein_job"),
+            lambda job: hasattr(job, EIGENSCHAFT_FLAECHEN),
+        )
+        if job is None:
             return
         frage = WeiterFrage(FreeCADGui.getMainWindow(), job)
         if frage.exec():
@@ -4002,18 +4047,20 @@ class BefehlNeueAufspannung:
         }
 
     def IsActive(self):
-        return not FreeCADGui.Control.activeDialog() and _gewaehlter_job() is not None
+        return not FreeCADGui.Control.activeDialog()  # what is missing, _job_or_ask says
 
     def Activated(self):
-        job = _gewaehlter_job()
-        if job is None:
-            QtGui.QMessageBox.information(
-                FreeCADGui.getMainWindow(),
-                tr("befehl.beta.aufspannung.titel"),
-                tr("beta.aufspannung.kein_job"),
-            )
-            return
-        neue_aufspannung(job)
+        from . import schwenken as sw
+
+        gewaehlt = _gewaehlter_job()
+        job = _job_or_ask(
+            tr("befehl.beta.aufspannung.titel"),
+            tr("beta.aufspannung.kein_job"),
+            # A tilted plane belongs to its base job – only offered when it is selected itself.
+            lambda job: job is gewaehlt or not sw.ist_ebene(job),
+        )
+        if job is not None:
+            neue_aufspannung(job)
 
 
 def neue_aufspannung(job, vorwahl=None):

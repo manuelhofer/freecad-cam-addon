@@ -11,7 +11,9 @@ facing</b> for flat faces, slots and cross holes, and <b>All-round deburring</b>
 <li>Open the document with the part and, in the 3D view, click the <b>flat
 face</b> that should sit at the front of the bar – usually the end face.</li>
 <li>In the “CAM-Addon” toolbar, click <b>4-axis machining</b>. The part
-moves into a see-through bar and turns once about the axis.</li>
+moves into a see-through bar and turns once about the axis. If the document holds just one part
+and it is clearly turned (a shaft), no click on a face is needed: the assistant puts it in by
+itself, <b>Turn around</b> takes the other end to the front.</li>
 <li>Enter the <b>bar diameter</b>, say 80. The line at the bottom says in
 green how much material is left all round at least – or in red which
 diameter the part would need.</li>
@@ -172,6 +174,10 @@ values</b> opens its fields – they are prefilled, change only where needed. Wh
 the tooltip of its tick. If you want all fields open one below the other (as before): CAM-Addon →
 Settings, group “Machining”, <b>4-axis wizard: show all values open</b>. When you change an operation
 its fields are open right away.</p>
+
+<p>No cutter in the tool manager yet? <b>Create example tools</b> adds three (end mills Ø 12 and
+Ø 6, ball nose cutter Ø 8; at a lathe in a radial holder), and the suggestion is there. Their
+cutting data are assumptions – adapt them before milling.</p>
 
 <h3>Step 2: faces</h3>
 <p>Without a selection the part is milled all around – every outer face. To

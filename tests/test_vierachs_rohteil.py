@@ -35,6 +35,58 @@ def gleich(v, w, genau=1e-6):
     return (v - w).Length < genau
 
 
+# --- welche Fläche nach vorne, wenn niemand eine anklickt (stirn_vorschlag) ---------
+V = FreeCAD.Vector
+
+
+def stirn(form):
+    """(Fläche, ihre Mitte) des Vorschlags – (None, None) ohne."""
+    name = vr.stirn_vorschlag(form)
+    return (name, form.getElement(name).CenterOfMass) if name else (None, None)
+
+
+def zylinder(r, laenge, ab=V(), entlang=V(1, 0, 0)):
+    return Part.makeCylinder(r, laenge, ab, entlang)
+
+
+for name, form, soll in (
+    ("Welle längs X", zylinder(20, 80), V(80, 0, 0)),
+    ("Welle nach −X modelliert", zylinder(20, 80, V(), V(-1, 0, 0)), V(0, 0, 0)),
+    ("abgesetzte Welle", zylinder(20, 50).fuse(zylinder(12, 30, V(50, 0, 0))), V(80, 0, 0)),
+    (
+        "Welle längs Z mit angefräster Fläche",
+        zylinder(20, 60, entlang=V(0, 0, 1)).cut(Part.makeBox(20, 60, 20, V(12, -30, 40))),
+        V(0, 0, 60),
+    ),
+):
+    flaeche, mitte = stirn(form.removeSplitter())
+    # Die Stirn ist nicht immer ein ganzer Kreis: Es zählt ihre Lage längs der Achse.
+    laengs = soll if soll.Length > 0 else V(1, 0, 0)
+    laengs = V(laengs).normalize()
+    pruefe(
+        mitte is not None and nahe(mitte.dot(laengs), soll.dot(laengs)),
+        f"Stirn vorgeschlagen, {name}: {flaeche} bei {mitte}",
+    )
+kugelenden = zylinder(10, 60).fuse(Part.makeSphere(10, V())).fuse(Part.makeSphere(10, V(60, 0, 0)))
+flaeche, _mitte = stirn(kugelenden.removeSplitter())
+pruefe(
+    flaeche is not None
+    and isinstance(kugelenden.removeSplitter().getElement(flaeche).Surface, Part.Cylinder),
+    f"Welle mit Kugelenden: {flaeche} statt des Mantels",
+)
+quader = Part.makeBox(60, 40, 20)
+ecken = [k for k in quader.Edges if abs(k.tangentAt(k.FirstParameter).z) > 0.99]
+for name, form in (
+    ("Quader", quader),
+    ("Quader mit Eckrundungen", quader.makeFillet(5, ecken)),
+    ("Platte mit Bohrung", quader.cut(zylinder(8, 20, V(30, 20, 0), V(0, 0, 1)))),
+    ("Platte mit Zapfen", quader.fuse(zylinder(8, 20, V(30, 20, 20), V(0, 0, 1)))),
+    ("gekreuzte Wellen", zylinder(10, 80).fuse(zylinder(10, 80, V(40, -40, 0), V(0, 1, 0)))),
+):
+    pruefe(
+        vr.stirn_vorschlag(form) is None, f"{name}: Stirn {vr.stirn_vorschlag(form)} vorgeschlagen"
+    )
+
 # numpy braucht der Rechenkern ab V3 – er muss in jeder FreeCAD-Version da sein.
 try:
     import numpy  # noqa: F401 – der Import selbst ist die Prüfung

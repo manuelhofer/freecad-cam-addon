@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-17 4 Achsen: das einzige Teil liegt von selbst in der Stange, Beispiel-Werkzeuge als Knopf (0.466.0)
+
+- „4-Achs-Bearbeitung“ ohne angeklickte Fläche öffnete ein leeres Fenster mit grauem „Weiter“, auch
+  wenn nur eine Welle im Dokument lag. Jetzt nimmt es das gewählte oder einzige Teil, wenn seine
+  Drehachse eindeutig ist (die größte Mantelfläche mindestens doppelt so groß wie die nächste, alle
+  Ecken bis 1,5 × Radius): Die ebene Endfläche in Plus-Richtung liegt vorne, „Umdrehen“ oder ein
+  Klick ändert es. Quader, Platten mit Bohrung oder Zapfen und gekreuzte Wellen schlägt es nicht vor.
+- „Weiter“ in Schritt 1 ist nicht mehr grau, solange kein Teil gewählt ist: Es sagt, was zu klicken
+  ist (vorher hätte „Weiter“ oben das Fenster geschlossen). Der leere Kreis neben „Mitte“ ist weg.
+- Ohne Fräser in der Werkzeugverwaltung standen in Schritt 2 rote und graue Sätze je Strategie.
+  Jetzt ein Knopf „Beispiel-Werkzeuge anlegen“: Schaftfräser Ø 12 und Ø 6, Kugelfräser Ø 8, an
+  einer Maschine mit Revolver gleich im radialen Halter (Spannzange nach dem Schaft, VDI-Größe der
+  Maschine). Denselben Knopf hat die leere Werkzeugverwaltung (dort mit Ø 20 und Planfräser Ø 50).
+- „Weiter bearbeiten“ und „Neue Aufspannung“ waren grau, bis man den Job im Baum anklickte. Sie nehmen
+  den einzigen passenden Job von selbst, fragen bei mehreren und bieten ohne Job den Assistenten an,
+  der ihn anlegt; an der Stange ist das der 4-Achs-Assistent.
+- „Bearbeitung“ an der Drehmaschine fragte weiter nach der Fläche, „die unten liegt“, und zeigte
+  Spannmittel, Unterseite, X und Rohteil neben einem grauen „Weiter“. Jetzt steht dort nur Maschine,
+  Teil und „Weiter im 4-Achs-Assistenten →“ (auch als Knopf oben am Fenster).
+- Geprüft im Wochen-Build: test_vierachs_rohteil und test_werkzeugkiste (neue Fälle), test_sprache,
+  test_hilfe; neues szenario_vierachs_neu (am alten Stand rot in vier Punkten), szenario_schritte_
+  drehmaschine, _arbeitsdokument, _teil_in_maschine, _stl_angebot, _vierachs_rohteil, _drehteil, _stl,
+  _werkzeugverwaltung, _schritte_neu, _vierachs_weg; Bilder deutsch hell und englisch dunkel angesehen.
+- Nicht geprüft: „Neue Aufspannung“ mit mehreren Jobs (die Frage „Mit welchem Job?“) nur gelesen.
+
 ## P-2026-12-26-16 4 Achsen ändern: gewählte Flächen zählen von Anfang an (0.465.1)
 
 - Beim Ändern einer Operation mit gewählten Flächen rechnete Schritt 2, als wären keine gewählt: „Mit der Querachse (Y)“ und „Folgelagen nur, wo nötig“ waren frei, obwohl das Schruppen dann Zeilen ohne Y fährt; „Rundum entgraten“ nannte 10 statt 2 Außenkanten, „Plan indexiert“ schlug Face3, Face5, Face8 vor statt der einen gewählten Fläche.

@@ -227,6 +227,22 @@ def gewaehlte_flaeche(dokument):
     return None
 
 
+def einziges_teil(dokument):
+    """The part of the document if there is just one: a body with volume that belongs to nothing
+    else (no feature of a body, no stock or clone of a job) – else None."""
+    kandidaten = []
+    for objekt in dokument.Objects:
+        if hasattr(objekt, "Operations") or not objekt.isDerivedFrom("Part::Feature"):
+            continue
+        if objekt.InList:
+            continue
+        form = getattr(objekt, "Shape", None)
+        if form is None or form.isNull() or not form.Solids:
+            continue
+        kandidaten.append(objekt)
+    return kandidaten[0] if len(kandidaten) == 1 else None
+
+
 def _entlang(dokument, objekt, unterelement):
     """Folgt dem Weg „Körper.Block.Face3“ bis zum ersten Objekt mit einer Form."""
     teile = unterelement.split(".") if unterelement else []
@@ -860,6 +876,7 @@ class VierachsPanel:
         # eigener Schritt ab, auch wenn das Schruppen danach nicht geht (Abbrechen: zurück).
         self._undo_vorher = len(dokument.UndoNames)
         self._rohteil_fest = False
+        self._stirn_vorgeschlagen = None  # the face _teil_vorschlagen put at the front
         self._minuten = {}  # preview → minutes of feed (_dauer_text)
         self.summe = QtGui.QLabel()  # the time of all ticked strategies (_summe_zeigen)
         self._vorschau_uhr = QtCore.QTimer()
@@ -924,7 +941,24 @@ class VierachsPanel:
             self._stl_teil = vr.original(wahl[0])
             self.anleitung.setText(tr("va.anleitung.stl", bericht=teil_aus_netz.bericht))
             self.teilachsen.show()
+        else:
+            self._teil_vorschlagen(wahl[0] if wahl is not None else einziges_teil(dokument))
         self._auffrischen()
+
+    def _teil_vorschlagen(self, teil):
+        """Only the part is known, no face: if it is turned about one clear axis, it goes into the
+        bar right away (vierachs_rohteil.stirn_vorschlag) – "Turn around" or a click changes it."""
+        if teil is None or stl_teil.aus_stl(teil):
+            return
+        try:
+            flaeche = vr.stirn_vorschlag(vr.original(teil).Shape)
+        except Exception as fehler:  # noqa: BLE001 – then the user clicks the face, as before
+            FreeCAD.Console.PrintLog(f"4-Achs: keine Stirn vorgeschlagen: {fehler}\n")
+            return
+        if flaeche is not None:
+            self._stirn_vorgeschlagen = flaeche
+            self.anleitung.setText(tr("va.anleitung.vorschlag"))
+            self.waehle_flaeche(teil, flaeche)
 
     def _zum_aendern(self):
         """Schritt 2 mit Fräser, Einsatz und Werten der Operation; „Zurück“ führt zu Schritt 1,
@@ -1238,7 +1272,9 @@ class VierachsPanel:
         ok = self.knopf_anlegen()
         if self.seite == 1:
             text, tooltip = tr("va.weiter"), tr("va.weiter.tooltip")
-            frei = self.job is not None
+            # Free without a part, too: accept() then says what to click. Not while it is measured.
+            vermessen = self._vermessen_auftrag
+            frei = self.job is not None or vermessen is None or vermessen.erledigt
             unten = getattr(self, "knopf_weiter", None)
         else:
             if self.zu_aendern is not None:
@@ -1265,7 +1301,8 @@ class VierachsPanel:
 
     def accept(self):
         if self.job is None:
-            return self.reject()
+            self._hinweis(tr("va.weiter.ohne_teil"))
+            return False
         if self._uhr.isActive():  # die letzte Eingabe noch übernehmen
             self._uhr.stop()
             self._anwenden()
@@ -1802,6 +1839,23 @@ class VierachsPanel:
         knoepfe.addStretch()
         oben.ganz(zeile)
         ziel.addWidget(oben.widget)
+        # Newly installed, no cutter yet: the next step as a button instead of a red sentence per
+        # strategy – as in "Machining" (gui_bearbeitung_beta.beispiel_box).
+        self.beispiel_box = QtGui.QWidget()
+        kasten = QtGui.QVBoxLayout(self.beispiel_box)
+        kasten.setContentsMargins(0, 4, 0, 4)
+        satz = QtGui.QLabel(tr("beta.beispielwerkzeuge.text"))
+        satz.setWordWrap(True)
+        kasten.addWidget(satz)
+        self.knopf_beispielwerkzeuge = knopf(
+            tr("beta.beispielwerkzeuge"),
+            tr("va.beispielwerkzeuge.tooltip"),
+            self.beispielwerkzeuge_anlegen,
+        )
+        self.knopf_beispielwerkzeuge.setStyleSheet(primaer_knopf_stil())
+        kasten.addWidget(self.knopf_beispielwerkzeuge, 0, QtCore.Qt.AlignLeft)
+        self.beispiel_box.hide()
+        ziel.addWidget(self.beispiel_box)
 
         # --- Flächen (V4) ---
         self.flaechen_titel = QtGui.QLabel(tr("va.flaechen"))
@@ -2373,6 +2427,9 @@ class VierachsPanel:
 
     def _flaeche_vermessen(self, teil, flaeche, nahe, am_futter, vermessung):
         """waehle_flaeche(), wenn die Vermessung da ist."""
+        if self._stirn_vorgeschlagen not in (None, flaeche):  # the user chose another one
+            self._stirn_vorgeschlagen = None
+            self.anleitung.setText(tr("va.anleitung"))
         self._nahe, self.umgedreht = nahe, am_futter
         if self.zu_aendern is not None and teil is not self.teil:
             self._hinweis(tr("va.aendern.anderes_teil", teil=self.teil.Label))
@@ -2820,6 +2877,7 @@ class VierachsPanel:
         else:
             self.radius_hinweis.setText(tr("va.radius"))
         self.radius_hinweis.setVisible(self.buchstabe() == "C")
+        self.beispiel_box.setVisible(self._ohne_fraeser())
         self._fraeser_fuellen()
         self._schlichtfraeser_fuellen()
         self._planfraeser_fuellen()
@@ -2837,6 +2895,42 @@ class VierachsPanel:
             self._schlichten_setzen(self._schlichten_vorschlag)
         self._schlichten_vorschlagen()
         self.rundgewinde.pruefen()  # erkennt auf einem Nebenrechner, kommt dann von selbst
+
+    def _ohne_fraeser(self):
+        """No cutter in the tool manager at all? Then beispiel_box says so, once."""
+        return self.bibliothek is not None and not self.bibliothek.hat_fraeser()
+
+    def _kein_fraeser(self, satz):
+        """The preview stops: no cutter for one strategy – `satz` in red, unless there is none at
+        all."""
+        self._rot("" if self._ohne_fraeser() else satz)
+        self._knoepfe_beschriften()
+
+    def beispielwerkzeuge_anlegen(self):
+        """„Beispiel-Werkzeuge anlegen“: werkzeuge.vierachs_kiste into the tool manager – at a
+        turret in a holder that points at the bar –, then the suggestion with them."""
+        bibliothek = wz.Bibliothek.laden()
+        for werkzeug in bibliothek.beispiele_dazu(wz.vierachs_kiste()):
+            if self._revolver():
+                self._radial_spannen(bibliothek, werkzeug)
+        bibliothek.speichern()
+        self._schlichten_vorgewaehlt = False  # now there is a cutter for it
+        self._bearbeitung_fuellen()
+        self._vorschau_starten()
+
+    def _radial_spannen(self, bibliothek, werkzeug):
+        """Puts `werkzeug` into a holder that points it radially at the bar on the chosen machine: a
+        driven radial VDI holder – none where the seats of the turret are radial themselves."""
+        pruefung = self._pruefung_fuer(self.maschinenwahl())
+        if pruefung is not None:
+            fest = dict(self.achse().schwenk)
+            nummer = self._programmnummer(werkzeug)
+            if nummer and pruefung.kommt_aus(nummer, va.radial(self.achse()), rund=fest)[1]:
+                werkzeug.halter = ""
+                return
+        wahl = self.maschinenwahl()
+        vdi = m.vdi_groesse(wahl.maschine) if isinstance(wahl, va.Maschinenwahl) else 0
+        werkzeug.halter = bibliothek.halter_radial(werkzeug.durchmesser, vdi).kennung
 
     def werkstoff(self):
         """Kennung des gewählten Werkstoffs, oder wz.ALLE."""
@@ -3189,7 +3283,7 @@ class VierachsPanel:
         elif self.muster() not in (vb.SPIRALE, vb.WENDEL):
             geht, grund = False, tr("va.querachse.nur_spirale")
         elif form is None:
-            geht, grund = False, tr("va.querachse.ohne_form")
+            geht, grund = False, tr("va.querachse.ohne_form") if werkzeug is not None else ""
         elif self._schlicht_flaechen():
             # Mit Flächen (gewählt, oder ohne die, die „Plan indexiert“ fertig macht): die Spirale
             # rundum, über den übrigen Flächen angehoben im Freivorschub (Frage 12, Manuel
@@ -3210,7 +3304,8 @@ class VierachsPanel:
         elif self.flaechen():
             geht, grund = False, tr("va.querachse.nur_rundum")
         elif schrupp_form is None:
-            geht, grund = False, tr("va.querachse.ohne_form")
+            geht = False
+            grund = tr("va.querachse.ohne_form") if self.fraeser() is not None else ""
         else:
             geht, grund = True, tr("va.querachse.schruppen.vorschlag")
         self.querachse_grund_schruppen.setText(grund)
@@ -4391,7 +4486,8 @@ class VierachsPanel:
             geht, grund = False, tr("va.plan.keine_querachse", maschine=achse.maschine)
         elif not self._planfraeser:
             namen = ", ".join(e.name for e in ebenen)
-            geht, grund = True, tr("va.plan.kein_fraeser", flaechen=namen)
+            satz = "" if self._ohne_fraeser() else tr("va.plan.kein_fraeser", flaechen=namen)
+            geht, grund = True, satz
         else:
             namen = ", ".join(dict.fromkeys(e.name for e in ebenen))
             form = vr.modell(self.job).Shape
@@ -4863,7 +4959,7 @@ class VierachsPanel:
             satz = html.escape(tr("va.entgraten.kein_fraeser"), quote=False)
             verweis = html.escape(tr("va.werkzeugverwaltung"), quote=False)
             geht, vorschlag = False, False
-            grund = f"{satz} {_verweis('werkzeug:0', verweis)}"
+            grund = "" if self._ohne_fraeser() else f"{satz} {_verweis('werkzeug:0', verweis)}"
         elif not kanten and stl_teil.aus_stl(self.teil):
             geht, vorschlag, grund = False, False, tr("va.entgraten.stl")
         elif not kanten:
@@ -5437,20 +5533,16 @@ class VierachsPanel:
         self._vorschlichten_zeigen()
         self.hinweis_bearbeitung.setText("")
         if schruppen and (self.fraeser() is None or self.einsatz() is None):
-            self._rot(tr("va.fraeser.keiner"))
-            self._knoepfe_beschriften()
+            self._kein_fraeser(tr("va.fraeser.keiner"))
             return
         if schlichten and (self.schlichtfraeser() is None or self.schlichteinsatz() is None):
-            self._rot(tr("va.schlichtfraeser.keiner"))
-            self._knoepfe_beschriften()
+            self._kein_fraeser(tr("va.schlichtfraeser.keiner"))
             return
         if plan and (self.planfraeser() is None or self.planeinsatz() is None):
-            self._rot(tr("va.planfraeser.keiner"))
-            self._knoepfe_beschriften()
+            self._kein_fraeser(tr("va.planfraeser.keiner"))
             return
         if entgraten and (self.entgratfraeser() is None or self.entgrateinsatz() is None):
-            self._rot(tr("va.entgratfraeser.keiner"))
-            self._knoepfe_beschriften()
+            self._kein_fraeser(tr("va.entgratfraeser.keiner"))
             return
         if self.vermessung is not None and not _gleiche_stange(self.stange(), self._stange_jetzt):
             self._anwenden()  # die Stange ragt so weit heraus, wie die Fräser hinten brauchen
@@ -6268,19 +6360,19 @@ class VierachsPanel:
         self._axial_zeigen(axial)
         return [w for w in alle if not any(w is a for a in axial)]
 
+    def _revolver(self):
+        """Has the chosen machine a turret (open: from its model, else from the machine list)?"""
+        pruefung = self._pruefung_fuer(self.maschinenwahl())
+        if pruefung is not None:
+            return pruefung.mit_revolver()
+        datei = self._maschinen_datei()
+        return bool(datei) and mg.mit_revolver(datei)
+
     def _axial_am_revolver(self, werkzeug):
         """Steckt `werkzeug` an der Drehmaschine (eine Maschine mit Revolver) in einem geraden,
         axialen Halter (Manuel, 2026-10-18, CLX550: „VDI40 angetrieben axial“)? Dann zeigt es
         längs der Stange auf ihre Stirn. Ohne bekannten Halter: nein."""
-        if self.bibliothek is None:
-            return False
-        pruefung = self._pruefung_fuer(self.maschinenwahl())
-        if pruefung is not None:
-            revolver = pruefung.mit_revolver()
-        else:
-            datei = self._maschinen_datei()
-            revolver = bool(datei) and mg.mit_revolver(datei)
-        if not revolver:
+        if self.bibliothek is None or not self._revolver():
             return False
         # Nur ein bekannter Halter (im Magazin oder gewählt) – nicht der vorgeschlagene nach dem
         # Schaft (halter_fuer_pruefung): Der ist gerade, ein Fräser ohne Halter verschwand so aus
@@ -7364,6 +7456,8 @@ class VierachsPanel:
     def _auffrischen_innen(self):
         mess = self.vermessung
         self.felder.setEnabled(mess is not None)
+        # Without a part this button has no text yet – a bare circle next to "Centre".
+        self.knopf_mitte_flaeche.setVisible(mess is not None)
         if mess is None:
             vermessen = self._vermessen_auftrag
             if vermessen is not None and not vermessen.erledigt:  # ein großes Teil, im Hintergrund

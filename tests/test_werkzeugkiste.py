@@ -338,6 +338,24 @@ pruefe(
     "Testkiste nicht mehr nur „alle Werkstoffe“",
 )
 
+# The example tools of the 4-axis assistant: on free numbers, radial holders by shank, each holder
+# once; a countersink alone is not a cutter.
+bibliothek = wz.Bibliothek([wz.Werkzeug(nummer=2, art=wz.KEGELSENKER, durchmesser=12.4)])
+pruefe(not bibliothek.hat_fraeser(), "ein Kegelsenker zählt als Fräser")
+dazu = bibliothek.beispiele_dazu(wz.vierachs_kiste())
+nummern = [w.nummer for w in bibliothek.werkzeuge]
+pruefe(bibliothek.hat_fraeser() and len(set(nummern)) == 4, f"Beispiele auf {nummern}")
+for w in dazu:
+    w.halter = bibliothek.halter_radial(w.durchmesser, 40).kennung
+namen = [bibliothek.halter_von(w).name for w in dazu]
+pruefe(
+    [n[-4:] for n in namen] == ["ER20", "ER16", "ER16"]
+    and all("40" in n for n in namen)
+    and len(bibliothek.halter) == 2,
+    f"radiale Halter: {namen}, {len(bibliothek.halter)} angelegt",
+)
+pruefe(all(bibliothek.halter_von(w).gewinkelt for w in dazu), "ein radialer Halter ist gerade")
+
 sprache.setze_sprache(vorher)
 if fehler:
     raise AssertionError("\n".join(fehler))

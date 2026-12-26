@@ -52,6 +52,19 @@ def weiter(titel, text, knopf_text, aktion, eltern=None):
         aktion()
 
 
+def job_waehlen(titel, text, jobs, eltern=None):
+    """Which of `jobs`? The last one – the newest – is preselected; None on "Cancel"."""
+    frage = QtGui.QInputDialog(eltern)
+    frage.setWindowTitle(titel)
+    frage.setLabelText(text)
+    frage.setComboBoxItems([job.Label for job in jobs])
+    wahl = frage.findChild(QtGui.QComboBox)
+    wahl.setCurrentIndex(len(jobs) - 1)
+    frage.setOkButtonText(tr("weiter.los"))
+    frage.setCancelButtonText(tr("weiter.schliessen"))
+    return jobs[wahl.currentIndex()] if frage.exec() else None
+
+
 def rueckfrage(eltern, titel, text, knoepfe=None, vorgabe=None):
     """Eine Rückfrage wie QMessageBox.question – gibt den gewählten Standardknopf zurück –, nur
     sind Ja / Nein / Speichern / Verwerfen / Abbrechen in der Sprache des Addons beschriftet:
