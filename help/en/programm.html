@@ -28,7 +28,7 @@ chosen one is in a file, the job remembers it. Below it says what the postproces
 lathe or mill, X as diameter, the main spindle and its C axis (“main spindle S4, C axis C4”),
 which stations are driven (“T1…T12 → S1 (C1)”). Without a machine it writes as for a
 mill.</li>
-<li><b>Control</b>: LinuxCNC, Siemens 840D, Fanuc, Haas, Mach3/Mach4, Mazak (EIA/ISO), GRBL 1.1, Homag/Weeke
+<li><b>Control</b>: LinuxCNC, Siemens 840D (also <a href="#siemens_alt">alt</a>, the old one), Fanuc, Haas, Mach3/Mach4, Mazak (EIA/ISO), GRBL 1.1, Homag/Weeke
 woodWOP (MPR, <a href="#woodwop">below</a>) or Heidenhain conversational – iTNC 530 or TNC
 640/620/320 (<a href="#heidenhain">below</a>). The job remembers the
 choice, so does the machine – for the next job on it, it is preselected.</li>
@@ -223,7 +223,8 @@ by hand at the machine.</li>
 </ul>
 <p>The spindle angle for seal groove planing is under <a href="#hobeln">Seal groove
 planing</a>.</p>
-<p><b>Older Siemens 840D (without SINUMERIK Operate).</b> There the measuring cycle parameters are
+<p><b>Older Siemens 840D (without SINUMERIK Operate, control “Siemens 840D (alt)”).</b> There the
+measuring cycles are empty, the program stops and you measure by hand. To enter them: the measuring cycle parameters are
 variables set before the call (Siemens measuring cycles programming manual 04/2006); with
 <code>_KNUM=0</code> the cycle checks the tolerance without correcting, and with <code>_CBIT[2]=1</code>
 it stops on oversize or undersize (M0). For the rectangular pocket, in “Measure: rectangular
@@ -489,6 +490,14 @@ tolerance), <b>CTOL</b> (the tolerance in the program instead of the machine dat
 (jerk-limited acceleration); off: <b>COMPCAD</b> (block compressor – often an option). Source:
 Siemens programming manual job planning 10/2015, pp. 470–471 (CTOL), plus the command list
 (G64, G642, SOFT, COMPCAD).</li>
+<li><a name="siemens_alt"></a><b>Siemens 840D (alt)</b> – for an old 840D without SINUMERIK Operate that
+would stop with an alarm at newer commands: without <b>CTOL</b> and without the stock
+(<b>WORKPIECE</b>) in the header, comments without umlauts, measuring cycles empty (stop, measure by
+hand). On: G64, G642, SOFT; off: COMPCAD and <b>CYCLE832</b> (states the tolerance, from software 6.3
+on). <b>CYCLE800</b> has 15 instead of 16 values; it needs a swivel data record set up and a matching
+software version – otherwise clear “With the control's swivel cycle”. Source: Siemens Programming
+Manual Cycles 11/2006. Not yet run on a machine: look at it first in the simulation or with program
+test.</li>
 <li><b>LinuxCNC</b> – on: <b>G64 P… Q…</b>, corners rounded at most by the tolerance.</li>
 <li><b>Mach3/Mach4</b> – on: <b>G64</b> (constant velocity).</li>
 <li><b>Fanuc</b> – off: <b>G08 P1</b> (look-ahead) and <b>G05.1 Q1</b> (AI contour control),

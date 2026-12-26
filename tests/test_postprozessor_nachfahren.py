@@ -657,7 +657,7 @@ for datei in ("c_ring_nut_3achs.FCStd", "platte_zapfen_tasche.FCStd", "testteil_
                     p_h = pp.programm(kurz, s, dreh, job.Label, nummer=12)
                     befunde = pp.nachlesen(p_h, s, dreh)[0]
                     ist = vorschubsaetze_programm(
-                        an_der_drehmaschine(p_h.text), siemens=kennung == "siemens"
+                        an_der_drehmaschine(p_h.text), siemens=kennung in pp.SIEMENS
                     )
                     if haken == "g93" and not s.g93:
                         # Ohne G93 steht F in mm/min so, dass die Zeit des Satzes stimmt (S5) –
@@ -713,7 +713,7 @@ for datei in ("c_ring_nut_3achs.FCStd", "platte_zapfen_tasche.FCStd", "testteil_
                     if s.dialekt == "klartext":
                         u = im_klartext(soll_h, klartext_punkte(p_h.text))
                     else:
-                        siemens = kennung == "siemens"
+                        siemens = kennung in pp.SIEMENS
                         u = vergleichen(
                             soll_h, vorschubsaetze_programm(p_h.text, siemens)
                         ) or in_folge(eil, eilgaenge_programm(p_h.text, siemens))

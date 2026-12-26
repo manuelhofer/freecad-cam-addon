@@ -31,8 +31,8 @@ gehen, sind aber nicht geprüft – Rückmeldungen von dort sind besonders willk
   Wegkippen.
 - **Prüfen** – reichen die Verfahrwege? Die Maschine fährt die Bahn in 3D ab, trägt das
   Rohteil ab und zeigt Kollisionen von Werkzeug, Halter und Maschine.
-- **Programm** – ein eigener Postprozessor für LinuxCNC, Siemens 840D, Fanuc, Haas, Mach und
-  Heidenhain (iTNC 530, TNC 640). Rundachsen nach DIN 66217, einstellbar je Maschine.
+- **Programm** – ein eigener Postprozessor für LinuxCNC, Siemens 840D (neu und alt), Fanuc,
+  Haas, Mach und Heidenhain (iTNC 530, TNC 640). Rundachsen nach DIN 66217, einstellbar je Maschine.
 
 **Der Einstieg – fünf Klicks:** Teil öffnen → **Bearbeitung** → **Alles vorschlagen →** →
 **Anlegen** → **Programm schreiben …**. Das geht zum Ausprobieren ohne eigene Maschine und mit
@@ -162,7 +162,7 @@ please report problems with the add-on here, not to FreeCAD.
 What it does: machines as assemblies (lathe with Y, 3- and 5-axis mills), a tool manager with
 holders, magazines and cutting data per material, assistants for 2.5D, 3D, 4-axis and 5-axis
 milling, a machine simulation with stock removal and collision check, and post processors for
-LinuxCNC, Siemens 840D, Fanuc, Haas, Mach and Heidenhain. Heavy computations run in separate
+LinuxCNC, Siemens 840D (new and old), Fanuc, Haas, Mach and Heidenhain. Heavy computations run in separate
 FreeCADCmd processes, one per core, so the window stays responsive.
 
 The quickest start: open a part → **Machining** → **Suggest everything →** → **Create** → **Write

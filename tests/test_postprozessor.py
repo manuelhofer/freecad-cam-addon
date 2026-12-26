@@ -1403,6 +1403,66 @@ fremder = """0 BEGIN PGM K MM
 gemeldet = [(b.art, b.zeile) for b in kt.pruefe(fremder).befunde]
 pruefe(gemeldet == [(prp.ZYKLUS, 11)], f"Zyklus von vor dem Wechsel nicht gemeldet: {gemeldet}")
 
+# --- „Siemens 840D (alt)“: ohne das, was die 840D vor SINUMERIK Operate nicht kennt -----------
+# Zyklenhandbuch 11/2006: CYCLE800 mit 15 Werten (ein Wert zu viel: Alarm 12340); CTOL, WORKPIECE
+# und die Messzyklen mit Werten in der Klammer gibt es dort nicht. Alles andere wie „Siemens 840D“.
+neu_s, alt_s = pp.STEUERUNGEN["siemens"], pp.STEUERUNGEN["siemens_alt"]
+pruefe(pp.VORGABE == "linuxcnc" and neu_s.name == "Siemens 840D", "Vorwahl oder Siemens geändert")
+pruefe(list(pp.STEUERUNGEN)[1:3] == ["siemens", "siemens_alt"], f"Reihe: {list(pp.STEUERUNGEN)}")
+pruefe(
+    [g.kennung for g in neu_s.glaetten_an()] == ["g64", "g642", "ctol", "soft"], "Siemens glätten"
+)
+teile_a = [
+    pp.Abschnitt("Fräsen Ø 6", 1, 2000.0, False, "None", list(fraesen_1.befehle), "Fräser Ø 6"),
+    hh_loch("Bohren Ø 5", 2, "G83"),
+    pp.Abschnitt(
+        "Schräge",
+        1,
+        2000.0,
+        False,
+        "None",
+        list(fraesen_1.befehle),
+        "Fräser Ø 6",
+        schwenkung=seite_1,
+    ),
+]
+info_a = pp.Maschineninfo("Fräse", wechselpunkt={"Z": 0.0})
+programme_a = {
+    k_: pp.programm(teile_a, pp.steuerung(k_), info_a, "Größe", rohteil=((0, 0, -9), (50, 40, 0)))
+    for k_ in ("siemens", "siemens_alt")
+}
+neu_a, alt_a = (programme_a[k_].zeilen for k_ in ("siemens", "siemens_alt"))
+zyklus_neu, zyklus_alt = (
+    [x for x in z_ if x.startswith("CYCLE800(") and x != "CYCLE800()"] for z_ in (neu_a, alt_a)
+)
+pruefe(
+    len(zyklus_neu) == len(zyklus_alt) == 1
+    and zyklus_neu[0].count(",") == 15
+    and zyklus_alt[0] == zyklus_neu[0].removesuffix(",1)") + ")",
+    f"CYCLE800: {zyklus_neu} / {zyklus_alt}",
+)
+fremd_a = [x for x in alt_a if re.match(r"CTOL|WORKPIECE|CYCLE977|CYCLE832|COMPCAD", x)]
+pruefe(not fremd_a, f"alte 840D: {fremd_a}")
+pruefe(all(x.isascii() for x in alt_a), "alte 840D: Kommentar nicht in ASCII")
+pruefe({"G64", "G642", "SOFT", "CYCLE800()"} <= set(alt_a), f"alte 840D: {alt_a[:12]}")
+# Sonst Satz für Satz dasselbe Programm.
+rest_neu = [pp.ascii_text(x) for x in neu_a if not re.match(r"CTOL|WORKPIECE|CYCLE800\(1", x)]
+rest_alt = [x for x in alt_a if not x.startswith("CYCLE800(1")]
+pruefe(rest_neu == rest_alt, f"alt weicht ab: {set(rest_neu) ^ set(rest_alt)}")
+hinweise_a = {k_: [h for h in p_.hinweise if "CYCLE800" in h] for k_, p_ in programme_a.items()}
+pruefe(not hinweise_a["siemens"] and len(hinweise_a["siemens_alt"]) == 1, f"Hinweis: {hinweise_a}")
+befunde, _saetze = pp.nachlesen(programme_a["siemens_alt"], alt_s, info_a)
+pruefe(not befunde, f"alte 840D nachgelesen: {[(b.art, b.satz) for b in befunde]}")
+mit_832 = pp.steuerung("siemens_alt", {"glaetten": ["g64", "cycle832"], "toleranz": 0.02})
+z_832 = pp.programm(teile_a[:1], mit_832, info_a, "A").zeilen
+pruefe("CYCLE832(0.020)" in z_832, f"CYCLE832: {z_832[:8]}")
+pruefe(all(pp.glaetten_text("siemens_alt", g.kennung)[1] for g in alt_s.glaetten_angebot), "Texte")
+pruefe(
+    not any(getattr(alt_s, f_) for f_ in (*pp.MESSEN_SIEMENS, *pp.KORRIGIEREN_SIEMENS))
+    and all(getattr(neu_s, f_) for f_ in (*pp.MESSEN_SIEMENS, *pp.KORRIGIEREN_SIEMENS)),
+    "Messzyklen",
+)
+
 # --- Messstopp (Spezifikation Strategien 12.4): zum Messen an den Wechselpunkt ----------------
 # Mit Wechselpunkt Z 150 (MKS) statt „G0 Z25“ der Weg dorthin, dann M5, M0, M3; an der Siemens
 # mit „F_HOME“ als Befehl genau das; ohne Wechselpunkt bleibt „G0 Z25“.

@@ -85,6 +85,22 @@ aus einer Herstelleranleitung nachgeprüft sind, stehen in der Tabelle der
 Prüfungen als „vorbelegt, bitte vergleichen“ und im Fenster mit demselben
 Hinweis.
 
+**„Siemens 840D (alt)“** (`siemens_alt`, 2026-12-26) ist dieselbe Steuerung vor SINUMERIK Operate:
+alles wie „Siemens 840D“, nur ohne das, was sie nicht kennt (`postprozessor.SIEMENS`):
+
+| | Siemens 840D | Siemens 840D (alt) |
+|---|---|---|
+| Rohteil im Kopf | `WORKPIECE(…)` | keins |
+| Toleranz | `CTOL=…` an | keine; `CYCLE832(…)` zur Wahl, aus (ab Software 6.3) |
+| `G64`, `G642`, `SOFT` | an | an |
+| Schwenken | `CYCLE800` mit 16 Werten | mit 15 Werten (Zyklenhandbuch 11/2006, S. 220) und Hinweis |
+| Messzyklen | `CYCLE977(…)` | leer – Halt, von Hand messen |
+| Kommentare | mit Umlauten | nur ASCII |
+
+Zu viele Werte beantwortet sie mit Alarm 12340. Der Hinweis bei `CYCLE800` sagt, dass der Zyklus
+einen Schwenkdatensatz und den passenden Softwarestand braucht. Der Eintrag „Siemens 840D“ und die
+Vorwahl sind unverändert. An einer Maschine ist der neue Eintrag nicht gefahren.
+
 ## 4. Der Postprozessor des Addons
 
 - Heißt **„camaddon“** und steht in der Liste der Postprozessoren des Jobs.
@@ -990,8 +1006,8 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
   M0; danach wechselt die nächste Bearbeitung ihr Werkzeug neu ein. Sonst der Halt wie bisher.
 - Vorbelegt (nur prüfen, keine Korrektur; Quellen im Kopf von `MESSEN_SIEMENS`):
   - **Siemens** (Operate): `CYCLE977(5|6|1|2,,,1,…)` in der Folge der PROC-Zeile, danach
-    `IF (ABS(_OVR[16])>{tol}) …` → `MSG` + `M0`; die alte 840D (powerline, GUD-Variablen und
-    `_KNUM=0`) bitte selbst eintragen.
+    `IF (ABS(_OVR[16])>{tol}) …` → `MSG` + `M0`; die alte 840D („Siemens 840D (alt)“, GUD-Variablen
+    und `_KNUM=0`) bitte selbst eintragen.
   - **Heidenhain** 423/424/421/422 mit Q309 = 1, Q330 = 0, Größt-/Kleinstmaß absolut; TNC 640 mit
     Q423/Q365/Q498/Q531, iTNC 530 ohne. `TCH PROBE` lässt klartext.py unverändert durch.
   - **Fanuc, Haas** (Renishaw Inspection Plus): `G65 P9832`, `P9810` auf Messhöhe (Zapfen und

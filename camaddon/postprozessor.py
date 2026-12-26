@@ -1359,6 +1359,32 @@ STEUERUNGEN["siemens"] = dataclasses.replace(
     werkzeug_achse_satz="{achse}=DC({w})",
     werkzeug_achse_aus="M{n}=5",
 )
+# The 840D before SINUMERIK Operate (solution line): the same language, but it stops with an alarm at
+# what came later. CYCLE800 has 15 values there (cycles manual 11/2006, 6FC5398-3BP20-0BA0,
+# p. 220; the 16th, _DMODE, first in the 840D sl manual 03/2009; too many: alarm 12340). CTOL is in
+# neither the manual of 11/2006 nor of 05/2009, WORKPIECE in none of the old cycles. The measuring
+# cycles take their values from variables there (help “Messstopp”) – empty: a stop, measure by hand.
+# Instead of CTOL on offer CYCLE832 with the tolerance alone: “The active G commands are not changed
+# in the cycle” (p. 272; from software 6.3 on).
+SIEMENS = ("siemens", "siemens_alt")  # the controls that read the program the Siemens way
+_ALT = STEUERUNGEN["siemens"]
+_reihe = list(STEUERUNGEN)
+_reihe.insert(_reihe.index("siemens") + 1, "siemens_alt")  # next to it in the choice
+STEUERUNGEN["siemens_alt"] = dataclasses.replace(
+    _ALT,
+    kennung="siemens_alt",
+    name="Siemens 840D (alt)",
+    rohteil_fraesen="",
+    rohteil_drehen="",
+    schwenken=_ALT.schwenken.replace(",{dir},0,1)", ",{dir},0)"),
+    nur_ascii=True,
+    glaetten_angebot=(
+        *(g for g in _ALT.glaetten_angebot if g.kennung != "ctol"),
+        Glaetten("cycle832", "CYCLE832({toleranz})", False, True),
+    ),
+    **dict.fromkeys((*MESSEN_SIEMENS, *KORRIGIEREN_SIEMENS), ""),
+)
+STEUERUNGEN = {kennung: STEUERUNGEN[kennung] for kennung in _reihe}
 
 
 def spindel_winkel_vor(s):
@@ -1799,11 +1825,15 @@ def glaetten_text(steuerung_kennung, kennung):
             tr("pp.glaetten.siemens.compcad"),
             tr("pp.glaetten.siemens.compcad.erklaerung"),
         ),
+        ("siemens", "cycle832"): (
+            tr("pp.glaetten.siemens.cycle832"),
+            tr("pp.glaetten.siemens.cycle832.erklaerung"),
+        ),
         ("fanuc", "g08"): (tr("pp.glaetten.fanuc.g08"), tr("pp.glaetten.fanuc.g08.erklaerung")),
         ("fanuc", "g051"): (tr("pp.glaetten.fanuc.g051"), tr("pp.glaetten.fanuc.g051.erklaerung")),
         ("haas", "g187"): (tr("pp.glaetten.haas.g187"), tr("pp.glaetten.haas.g187.erklaerung")),
         ("mach", "g64"): (tr("pp.glaetten.mach.g64"), tr("pp.glaetten.mach.g64.erklaerung")),
-    }.get((steuerung_kennung, kennung))
+    }.get(("siemens" if steuerung_kennung in SIEMENS else steuerung_kennung, kennung))
     if texte is None and kennung == "zyklus32":
         # Heidenhain: derselbe Zyklus bei jeder Klartext-Steuerung (iTNC 530, TNC 640 …).
         texte = (
@@ -2796,6 +2826,11 @@ def programm(
                 notiz(tr("pp.ebene", rundachsen=rund))
                 if zyklus:
                     zeilen.extend(_schwenken_ein(s, abschnitt.schwenkung, info, umgekehrt))
+                    if (
+                        s.kennung == "siemens_alt"
+                        and tr("pp.hinweis.schwenken_alt") not in hinweise
+                    ):
+                        hinweise.append(tr("pp.hinweis.schwenken_alt"))
             geschwenkt = abschnitt.schwenkung
         mit_rundachse = any(set(p) & set(ROTATION) for _n, p in befehle)
         if info.drehmaschine and (mit_rundachse or transmit) and not c_an and s.c_achse:
@@ -4528,7 +4563,7 @@ NACHGELESEN_HOECHSTENS = 6  # so viele Befunde nennt nachgelesen() einzeln
 # Bytes – größer passt ein Programm an Siemens und Fanuc oft nicht in den NC-Speicher (840D sl,
 # 828D: wenige MB; Fanuc 0i: 0,5–2 MB): dann von extern abarbeiten bzw. per DNC.
 GROSS = 2_000_000
-GROSS_STEUERUNGEN = ("siemens", "fanuc")
+GROSS_STEUERUNGEN = (*SIEMENS, "fanuc")
 
 
 def groesse_text(programm, s):
@@ -4540,7 +4575,7 @@ def groesse_text(programm, s):
     from . import einheiten
 
     mb = f"{groesse / 1e6:.1f}".replace(".", einheiten.gewaehltes_dezimalzeichen() or ".")
-    if s.kennung == "siemens":
+    if s.kennung in SIEMENS:
         return tr("pp.gross.siemens", mb=mb)
     return tr("pp.gross.fanuc", mb=mb)
 
@@ -4564,7 +4599,7 @@ def nachlesen(programm, s, info=None):
     laenge = s.laenge_ein_drehen if info.drehmaschine else s.laenge_ein
     pruefung = prp.pruefe(
         programm.text,
-        siemens=s.kennung == "siemens",
+        siemens=s.kennung in SIEMENS,
         drehmaschine=info.drehmaschine,
         laenge_mit_wechsel=not laenge,
         nur_ascii=s.nur_ascii,

@@ -200,6 +200,23 @@ def schritte(h):
         "N10" not in d.vorschau.toPlainText() and not d.haken["satznummern"].isChecked(),
         "Zurücksetzen nimmt die Satznummern nicht weg",
     )
+    # Die alte 840D (vor SINUMERIK Operate): gleich daneben in der Wahl, ohne CTOL und WORKPIECE,
+    # CYCLE832 nur als Angebot.
+    platz = d.wahl_steuerung.findData("siemens")
+    d.wahl_steuerung.setCurrentIndex(platz + 1)
+    yield 800
+    h.pruefe(d.wahl_steuerung.currentText() == "Siemens 840D (alt)", d.wahl_steuerung.currentText())
+    an = {k: x.isChecked() for k, x in d.glaetten_haken.items()}
+    soll_an = {"g64": True, "g642": True, "soft": True, "compcad": False, "cycle832": False}
+    h.pruefe(an == soll_an, f"alte 840D glätten: {an}")
+    text = d.vorschau.toPlainText()
+    h.pruefe("G642" in text, f"alte 840D: {text[:300]!r}")
+    h.pruefe("CTOL" not in text and "WORKPIECE" not in text, f"alte 840D: {text[:300]!r}")
+    d.einstellungen.ensureWidgetVisible(d.glaetten_haken["cycle832"], 0, 120)
+    yield 300
+    h.bild("2e_siemens_alt", d)
+    d.wahl_steuerung.setCurrentIndex(platz)
+    yield 500
     ziel = os.path.join(ordner, "welle.mpf")
     d.feld_datei.setText(ziel)
     gespeichert = d.speichern()

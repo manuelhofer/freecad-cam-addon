@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-46 Steuerung „Siemens 840D (alt)“ für Maschinen ohne SINUMERIK Operate (0.467.0)
+
+- Es gab nur „Siemens 840D“, geschrieben für die neue 840D sl. Ihr Programm enthält Befehle, die eine
+  alte 840D nicht kennt: `CTOL` und `WORKPIECE` im Kopf, `CYCLE800` mit 16 Werten. Das Zyklenhandbuch
+  11/2006 führt 15 Werte und nennt für zu viele den Alarm 12340 – das Programm bliebe stehen.
+- Neuer Eintrag in der Wahl, gleich hinter „Siemens 840D“: ohne `WORKPIECE` und `CTOL`, `G64`, `G642`
+  und `SOFT` wie bisher, `CYCLE800` mit 15 Werten, Messzyklen leer (Halt, von Hand messen), Kommentare
+  nur ASCII. `CYCLE832` mit der Toleranz steht als Haken zur Wahl, vorbelegt aus.
+- Bei einer geschwenkten Ebene sagt ein Hinweis, dass `CYCLE800` einen eingerichteten Schwenkdatensatz
+  und den passenden Softwarestand braucht und welcher Haken sonst herauszunehmen ist.
+- „Siemens 840D“, die Vorwahl und gespeicherte Einstellungen sind unverändert.
+- Gemessen an 501 gespeicherten Bahnen je Steuerung: „Siemens 840D“, LinuxCNC, Mach, GRBL und beide
+  woodWOP schreiben Zeichen für Zeichen dasselbe wie vorher (3006 Programme). Alt gegen neu an 500 Bahnen: kein
+  fremder Befehl, kein Zeichen außerhalb von ASCII, sonst Satz für Satz gleich.
+- Geprüft im Wochen-Build: `test_postprozessor` (neuer Abschnitt mit einer geschwenkten Ebene; am Stand
+  davor gibt es die Steuerung nicht), `test_programm_pruefen`, `test_postprozessor_zufall`,
+  `test_postprozessor_nachfahren`, `test_flanke`, `test_angestellt`, `test_sprache`,
+  `szenario_programm` (Bild angesehen).
+- Nicht geprüft: an einer Maschine. Vor dem ersten Lauf den Softwarestand ablesen.
+
 ## P-2026-12-26-45 Fanuc, Mazak, Haas: F in G93 höchstens acht Ziffern (0.466.26)
 
 - In G93 ist F = 1 ÷ Zeit und stand immer mit fünf Stellen hinter dem Punkt da. Ab F1000 sind das neun

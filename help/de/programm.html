@@ -30,7 +30,7 @@ die gewählte in einer Datei, merkt sich der Job sie. Darunter steht, was der Po
 ihr weiß: Drehmaschine oder Fräse, X im Durchmesser, die Hauptspindel und ihre C-Achse
 („Hauptspindel S4, C-Achse C4“), welche Plätze angetrieben sind („T1…T12 → S1 (C1)“). Ohne
 Maschine schreibt er wie für eine Fräse.</li>
-<li><b>Steuerung</b>: LinuxCNC, Siemens 840D, Fanuc, Haas, Mach3/Mach4, Mazak (EIA/ISO), GRBL 1.1, Homag/Weeke
+<li><b>Steuerung</b>: LinuxCNC, Siemens 840D (auch <a href="#siemens_alt">alt</a>), Fanuc, Haas, Mach3/Mach4, Mazak (EIA/ISO), GRBL 1.1, Homag/Weeke
 woodWOP (MPR, <a href="#woodwop">unten</a>) oder Heidenhain im Klartext – iTNC 530 oder TNC
 640/620/320 (<a href="#heidenhain">unten</a>). Der Job merkt sich
 die Wahl, ebenso die Maschine – beim nächsten Job auf ihr ist sie vorgewählt.</li>
@@ -226,7 +226,8 @@ Siemens ohne Werkzeugverwaltung: Den Werkzeugnamen (S_TNAME) bitte an der Maschi
 </ul>
 <p>Den Spindelwinkel beim Dichtnut-Hobeln findest du unter <a href="#hobeln">Dichtnut
 hobeln</a>.</p>
-<p><b>Ältere Siemens 840D (ohne SINUMERIK Operate).</b> Dort stehen die Parameter der Messzyklen
+<p><b>Ältere Siemens 840D (ohne SINUMERIK Operate, Steuerung „Siemens 840D (alt)“).</b> Dort sind
+die Messzyklen leer, das Programm hält und du misst von Hand. Zum Eintragen: Dort stehen die Parameter der Messzyklen
 als Variablen vor dem Aufruf (Siemens Messzyklen Programmierhandbuch 04/2006); mit <code>_KNUM=0</code>
 prüft der Zyklus die Toleranz ohne zu korrigieren, und mit <code>_CBIT[2]=1</code> hält er bei
 Aufmaß oder Untermaß an (M0). Für die Rechtecktasche ins Feld „Messen: Rechtecktasche“:</p>
@@ -508,6 +509,14 @@ Toleranz), <b>CTOL</b> (die Toleranz im Programm statt aus den Maschinendaten), 
 (ruckbegrenzt beschleunigen); aus: <b>COMPCAD</b> (Satzkompressor – oft eine Option). Quelle:
 Siemens-Programmierhandbuch Arbeitsvorbereitung 10/2015, S. 470–471 (CTOL), dazu die Befehlsliste
 (G64, G642, SOFT, COMPCAD).</li>
+<li><a name="siemens_alt"></a><b>Siemens 840D (alt)</b> – für eine 840D ohne SINUMERIK Operate, die bei
+neueren Befehlen mit Alarm stehen bliebe: ohne <b>CTOL</b> und ohne Rohteil (<b>WORKPIECE</b>) im
+Kopf, Kommentare ohne Umlaute, Messzyklen leer (Halt, von Hand messen). An: G64, G642, SOFT; aus:
+COMPCAD und <b>CYCLE832</b> (gibt die Toleranz an, ab Software 6.3). <b>CYCLE800</b> steht mit 15 statt
+16 Werten da; er braucht einen eingerichteten Schwenkdatensatz und den passenden Softwarestand –
+sonst den Haken „Mit dem Schwenkzyklus der Steuerung“ herausnehmen. Quelle: Siemens
+Programmierhandbuch Zyklen 11/2006. An einer Maschine noch nicht gefahren: zuerst in der Simulation
+oder mit Programmtest ansehen.</li>
 <li><b>LinuxCNC</b> – an: <b>G64 P… Q…</b>, die Ecken höchstens um die Toleranz gerundet.</li>
 <li><b>Mach3/Mach4</b> – an: <b>G64</b> (Constant Velocity).</li>
 <li><b>Fanuc</b> – aus: <b>G08 P1</b> (Vorausschau) und <b>G05.1 Q1</b> (AI-Konturregelung),
