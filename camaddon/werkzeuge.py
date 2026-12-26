@@ -114,6 +114,9 @@ AUSFUEHRUNGEN = (RECHTS, LINKS, NEUTRAL)
 # Regel) oder LINKS (M4); leer = wie bei der Art üblich (dreht_links).
 DREHRICHTUNG = "drehrichtung"
 DREHRICHTUNGEN = (RECHTS, LINKS)
+# Ein Gewindebohrer schneidet das Gewinde oder formt es spanlos (Gewindeformer) – davon hängt sein
+# Kernloch ab (gewinde.kernbereich). Kein eigenes Feld: es steht in den Fähigkeiten (Werkzeug.formt).
+FORMT = "formt"
 
 VHM, HSS = "vhm", "hss"
 WSP = "wsp"  # Wendeplatten (Hartmetall) auf einem Grundkörper – rechnet wie VHM
@@ -147,6 +150,7 @@ FAEHIGKEITEN = {
     "platte": str,
     "einsatzzweck": str,
     "werkstoffe": list,
+    FORMT: bool,  # Gewindeformer (nennt_former, Werkzeug.formt)
 }
 
 
@@ -327,6 +331,7 @@ def feld_text(feld, art):
         "freiwinkel": tr("wv.freiwinkel"),
         "ausfuehrung": tr("wv.ausfuehrung"),
         DREHRICHTUNG: tr("wv.drehrichtung"),
+        FORMT: tr("wv.formt"),
     }[feld]
 
 
@@ -335,6 +340,21 @@ def drehrichtung_text(drehrichtung):
     if drehrichtung == LINKS:
         return tr("wv.drehrichtung.links")
     return tr("wv.drehrichtung.rechts")
+
+
+def formt_text(formt):
+    """„schneidet“ oder „formt spanlos“ – wie ein Gewindebohrer sein Gewinde macht."""
+    return tr("wv.formt.ja") if formt else tr("wv.formt.nein")
+
+
+# „Gewindeformer“, „Thread Forming Tap“, „Gewindefurcher“, „Fluteless Tap“ – nicht „Thread form:
+# Metric“ und nicht „Performer“.
+_FORMER = re.compile(r"(?<!per)form(?:er|ing)|furch|fluteless", re.IGNORECASE)
+
+
+def nennt_former(text):
+    """Sagt der Titel oder Name eines Gewindebohrers, dass er das Gewinde formt?"""
+    return bool(_FORMER.search(text or ""))
 
 
 def dreht_links(werkzeug):
@@ -646,6 +666,22 @@ class Werkzeug:
     @auskragung.setter
     def auskragung(self, wert):
         self.hals_laenge = max(float(wert) - self.schneidenlaenge, 0.0) if wert else 0.0
+
+    @property
+    def formt(self):
+        """Formt der Gewindebohrer das Gewinde spanlos (Gewindeformer)? Wie eingetragen, sonst was
+        Name oder Bezeichnung sagen – so gilt es auch für Werkzeuge, die vor dem Feld gespeichert
+        wurden."""
+        if not gewindebohrer(self.art):
+            return False
+        eingetragen = self.faehigkeiten.get(FORMT)
+        if eingetragen is None:
+            return nennt_former(f"{self.name} {self.bezeichnung}")
+        return eingetragen
+
+    @formt.setter
+    def formt(self, wert):
+        self.faehigkeiten[FORMT] = bool(wert)
 
     def einsaetze(self, werkstoff):
         """Die Tabelle, die für den Werkstoff gilt: seine eigene, sonst die seiner
@@ -1224,14 +1260,18 @@ ARTDATEN = {
     # Gewindebohrer ohne Schneidenzahl (Manuel): Der Vorschub ist n · P.
     GEWINDEBOHRER_RECHTS: Artdaten(
         GRUPPE_BOHREN,
-        ("durchmesser", STEIGUNG, "schneidenlaenge", "gesamtlaenge", "schaft") + _SCHNEIDSTOFF,
+        ("durchmesser", STEIGUNG, "schneidenlaenge", "gesamtlaenge", "schaft")
+        + _SCHNEIDSTOFF
+        + (FORMT,),
         {"durchmesser": 10.0, STEIGUNG: 1.5, "schneidenlaenge": 20.0},
         _zoll(durchmesser=1 / 2, steigung=13, schneidenlaenge=1),
         pflicht=("durchmesser", STEIGUNG),
     ),
     GEWINDEBOHRER_LINKS: Artdaten(
         GRUPPE_BOHREN,
-        ("durchmesser", STEIGUNG, "schneidenlaenge", "gesamtlaenge", "schaft") + _SCHNEIDSTOFF,
+        ("durchmesser", STEIGUNG, "schneidenlaenge", "gesamtlaenge", "schaft")
+        + _SCHNEIDSTOFF
+        + (FORMT,),
         {"durchmesser": 10.0, STEIGUNG: 1.5, "schneidenlaenge": 20.0},
         _zoll(durchmesser=1 / 2, steigung=13, schneidenlaenge=1),
         pflicht=("durchmesser", STEIGUNG),
@@ -1647,6 +1687,8 @@ def merkmale(werkzeug):
         teile.append(f"z {w.schneiden}")
     if hat_feld(w, "schneidstoff"):
         teile.append(schneidstoff_text(w.schneidstoff))
+    if hat_feld(w, FORMT) and w.formt:
+        teile.append(formt_text(True))
     return teile
 
 

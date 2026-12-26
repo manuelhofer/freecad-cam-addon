@@ -3958,6 +3958,8 @@ def _gewinde_text(w):
         name = html.escape(dezimal(f"M{d:g} × {p:g}"))
     else:  # Zoll, Rohr: „Ø 7,94 × 1,155“
         name = html.escape(dezimal(f"Ø {d:.2f} × {p:.3f}"))
+    if w.formt:
+        name += f", {html.escape(wz.formt_text(True))}"
     if getattr(w, "name", ""):
         name = f"{html.escape(w.name)} ({name})"
     hersteller = getattr(w, "hersteller", "")

@@ -4,6 +4,8 @@
 #    (Einsatz „tauchfraesen“) und einem Schaftfräser (mittenschneidend je Größe verschieden):
 #    Art Bohrer bzw. Schaftfräser, die Fähigkeiten der Reihe und der Größe am Werkzeug,
 #    Schneidstoff WSP; eine falsche Fähigkeit (Text statt Ja/Nein) gibt einen Hinweis.
+# 1b. Gewindeformer: am Titel erkannt oder in der Datei genannt, von Hand änderbar; Dateien von
+#    früher (ohne Eintrag) bleiben lesbar.
 # 2. Speichern und Laden der Bibliothek behält die Fähigkeiten.
 import json
 import os
@@ -18,6 +20,19 @@ from camaddon import werkzeugkiste as wk  # noqa: E402
 from camaddon import werkzeugkiste_datei as wd  # noqa: E402
 
 fehler = []
+# Gewindebohrer: ob sie formen, sagt der Titel – oder die Datei.
+RECHTS, LINKS = wz.GEWINDEBOHRER_RECHTS, wz.GEWINDEBOHRER_LINKS
+GEWINDE = [
+    (RECHTS, "HSS-E Maschinen-Gewindeformer, Form C", {}, True),
+    (LINKS, "Maschinen-Gewindeformer links", {}, True),
+    (RECHTS, "PM Cold Forming Machine Taps", {}, True),
+    (RECHTS, "HSS-E Fluteless Machine Tap", {}, True),
+    (RECHTS, "Cutting tap with spiral point – Thread form: UNC", {}, False),
+    (RECHTS, "TC115 Perform – Maschinen-Gewindebohrer", {}, False),
+    (LINKS, "Maschinen-Gewindebohrer links", {}, False),
+    (RECHTS, "Spanlos M8", {"formt": True}, True),
+    (RECHTS, "Bohrer statt Gewindeformer", {"formt": False}, False),
+]
 daten = {
     "format": "camaddon-werkzeugkiste",
     "version": 1,
@@ -54,13 +69,25 @@ daten = {
                 {"durchmesser": 12, "mittenschneidend": False, "artikel": "S12"},
             ],
         },
+        *(
+            {
+                "kennung": f"probe-gewinde-{i}",
+                "art": art,
+                "hersteller": "Probe",
+                "titel": titel,
+                "quelle": "Probe, 2026-12-26",
+                "gemeinsam": gemeinsam,
+                "groessen": [{"durchmesser": 8, "steigung": 1.25, "artikel": f"G{i}"}],
+            }
+            for i, (art, titel, gemeinsam, _formt) in enumerate(GEWINDE)
+        ),
     ],
 }
 pfad = os.path.join(tempfile.mkdtemp(), "probe.json")
 with open(pfad, "w", encoding="utf-8") as datei:
     json.dump(daten, datei)
 pruefung = wd.lesen(pfad, vorhandene=[])
-if len(pruefung.reihen) != 3:
+if len(pruefung.reihen) != 3 + len(GEWINDE):
     fehler.append(f"Reihen: {len(pruefung.reihen)}, Fehler: {pruefung.fehler}")
 nach = {r.kennung: r for r in pruefung.reihen}
 bohrer = wk.werkzeuge(nach["probe-wsp-bohrer"])[0]
@@ -100,6 +127,31 @@ if "3" not in text or text.count(" · ") != 2:
 if wz.faehigkeiten_text(wz.Werkzeug()):
     fehler.append("ohne Fähigkeiten ein Text")
 
+# 1b. Gewindeformer: an der Reihe, am Werkzeug und am Katalogwerkzeug (werkzeugwahl).
+from camaddon import sprache  # noqa: E402
+from camaddon import werkzeugwahl as ww  # noqa: E402
+
+sprache.setze_sprache("de")
+
+for i, (_art, titel, _gemeinsam, formt) in enumerate(GEWINDE):
+    reihe = nach[f"probe-gewinde-{i}"]
+    aus_katalog = ww._Katalogwerkzeug.gebaut(ww._katalog_daten([reihe]))[0]
+    if (wk.werkzeuge(reihe)[0].formt, aus_katalog.formt) != (formt, formt):
+        fehler.append(f"{titel}: formt {wk.werkzeuge(reihe)[0].formt}, {aus_katalog.formt}")
+# Vor dem Feld gespeichert (ohne Eintrag): Name oder Bezeichnung sagen es; von Hand gewählt bleibt.
+alt = wz.Werkzeug(art=RECHTS, durchmesser=8.0, steigung=1.25, name="M8 A").als_dict()
+alt["bezeichnung"] = "Maschinen-Gewindeformer InnoForm"
+former = wz.Werkzeug.aus_dict(alt)
+if "faehigkeiten" in alt or not former.formt or "formt spanlos" not in wz.zeile(former):
+    fehler.append(f"alte Datei: {alt}, {former.formt}, {wz.zeile(former)}")
+former.formt = False
+wieder = wz.Werkzeug.aus_dict(json.loads(json.dumps(former.als_dict())))
+if wieder.formt or "formt" in wz.zeile(wieder):
+    fehler.append(f"von Hand „schneidet“: {wieder.faehigkeiten}, {wz.zeile(wieder)}")
+fraeser = wz.Werkzeug(art=wz.SCHAFTFRAESER, name="Former 12")
+if fraeser.formt or wz.hat_feld(fraeser, "formt"):
+    fehler.append("Fräser „Former 12“ formt")
+
 # 2. Speichern und Laden
 bibliothek = wz.Bibliothek([bohrer, s12])
 ziel = os.path.join(tempfile.mkdtemp(), "werkzeugverwaltung.json")
@@ -114,11 +166,6 @@ if geladen[wz.SCHAFTFRAESER].faehigkeiten != s12.faehigkeiten:
     fehler.append(f"Schaftfräser geladen: {geladen[wz.SCHAFTFRAESER].faehigkeiten}")
 
 # 3. Aus dem Katalog: Walter D4120 nennt die Brillenbohrung (Kompendium 2024, S. B57).
-from camaddon import sprache  # noqa: E402
-from camaddon import werkzeugkiste as wk  # noqa: E402
-from camaddon import werkzeugkiste_datei as wd  # noqa: E402
-
-sprache.setze_sprache("de")
 datei = wd.lesen(os.path.join(wd.mitgeliefert_ordner(), "sandvik_seco_walter.json"), [])
 reihe = next((r for r in datei.reihen if "D4120, 3" in r.titel), None)
 w = wk.werkzeuge(reihe, mit_werten=False)[0] if reihe is not None else None

@@ -243,6 +243,8 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
             tr("wd.hinweis.fremde_form", stelle=stelle, wort=fremd, art=wz.art_text(art))
         )
     gemeinsam = _felder(daten.get("gemeinsam") or {}, stelle, pruefung)
+    if wz.gewindebohrer(art) and wz.nennt_former(titel):
+        faehig = {**faehig, wz.FORMT: True}
     if faehig:
         gemeinsam["faehigkeiten"] = {**faehig, **gemeinsam.get("faehigkeiten", {})}
     werte_reihe = _schnittwerte(daten.get("schnittwerte"), art, stelle, pruefung)

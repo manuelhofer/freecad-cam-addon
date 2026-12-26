@@ -150,6 +150,11 @@ class _Katalogwerkzeug:
             ergebnis.append(cls(werte))
         return ergebnis
 
+    @property
+    def formt(self):
+        """Gewindeformer? Steht beim Lesen des Katalogs in den Fähigkeiten (aus dem Titel)."""
+        return bool(self.faehigkeiten.get(wz.FORMT))
+
     @staticmethod
     def daten(reihe, werte, faehigkeiten):
         """Das Tupel in der Reihenfolge der Felder (so geht es aus dem Nebenrechner)."""
@@ -315,7 +320,7 @@ def _je_mass_einer(werkzeuge, schluessel, hoechstens):
 
 
 def gewindebohrer_im_katalog(kernloch_d, katalog, hoechstens=3):
-    """Gewindebohrer (rechts) des Katalogs, deren Kernloch `kernloch_d` ist
+    """Gewindebohrer und Gewindeformer (rechts) des Katalogs, deren Kernloch `kernloch_d` ist
     (gewinde.kernloch_passt) – je Gewinde (Ø × Steigung) einer, das metrische Regelgewinde zuerst,
     dann das am besten passende (gewinde.rang; Gedächtnis „Empfehlen über das Magazin hinaus“)."""
     from . import gewinde as gw

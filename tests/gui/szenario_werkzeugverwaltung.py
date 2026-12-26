@@ -226,6 +226,20 @@ def schritte(h):
         f"Stil {d.beschriftung_steigung.styleSheet()!r}",
     )
     h.bild("6c_gewindebohrer", d)
+    # Schneidet er oder formt er? Vorbelegt nach dem Namen, von Hand änderbar; die Liste sagt es.
+    h.pruefe(
+        d.feld_formt.isVisible() and d.feld_formt.currentText() == "schneidet",
+        f"Gewindebohrer: {d.feld_formt.currentText()!r}",
+    )
+    tippen(d.feld_name, "Gewindeformer M10")
+    h.pruefe(
+        d.werkzeug.formt and d.feld_formt.currentText() == "formt spanlos",
+        f"Gewindeformer im Namen: {d.feld_formt.currentText()!r}",
+    )
+    h.bild("6c_gewindeformer", d)
+    d.feld_formt.setCurrentIndex(0)
+    h.pruefe(d.werkzeug.faehigkeiten.get("formt") is False, f"{d.werkzeug.faehigkeiten}")
+    tippen(d.feld_name, "")
     art.setCurrentIndex(art.findData(wz.ZENTRIERBOHRER))
     yield 200
     h.pruefe(

@@ -2,7 +2,7 @@
 # einem Gewindebohrer M10 × 1,5 aus der Werkzeugverwaltung. Block 100 × 60 × 20 mit einem
 # durchgehenden Kernloch Ø 8,5 bei (25, 30), einem Kernloch Ø 8,5 15 tief bei (60, 30) und einer
 # Bohrung Ø 6 bei (85, 30). Das Kernloch (6H; alle Regelgewinde M2 bis M30 und die üblichen
-# Feingewinde im Loch, das man dafür bohrt), welche Bohrungen passen (Ø 6
+# Feingewinde im Loch, das man dafür bohrt; Gewindeformer im größeren), welche Bohrungen passen (Ø 6
 # nicht, mit einem Satz), die Tiefe (durchgehend 2 Steigungen hinaus, die Sackbohrung eine
 # Steigung über dem Grund), die Bewegungen und ihre Zeit (hinein und heraus mit Steigung ·
 # Drehzahl); dann FreeCADs Operation im Job: je Tiefe eine (FreeCAD fährt alle Löcher einer
@@ -114,6 +114,42 @@ katalog = [bohrer(15, 1), bohrer(16, 2), bohrer(8, 1), bohrer(7.94, 1.1545), boh
 for loch, soll in ((6.8, (8, 1.25)), (10.2, (12, 1.75)), (14.0, (16, 2))):
     gefunden = [(w.durchmesser, w.steigung) for w in ww.gewindebohrer_im_katalog(loch, katalog)]
     pruefe(gefunden[:1] == [soll], f"Katalog Ø {loch}: {gefunden}")
+
+
+# --- Gewindeformer ------------------------------------------------------------------------------
+# Sie drücken das Gewinde hinein und brauchen ein größeres Loch. Bis 0.464.2 galt für sie das
+# Kernloch zum Schneiden: M8 zum Formen in Ø 6,75.
+def former(d, p, art=wz.GEWINDEBOHRER_RECHTS):
+    return wz.Werkzeug(name=f"Gewindeformer M{d}", art=art, durchmesser=d, steigung=p)
+
+
+FORMEN = {
+    (3, 0.5): 2.8, (4, 0.7): 3.7, (5, 0.8): 4.65, (6, 1): 5.55, (8, 1.25): 7.4, (8, 1): 7.5,
+    (10, 1.5): 9.3, (10, 1): 9.5, (12, 1.75): 11.2, (12, 1.5): 11.3, (12, 1.25): 11.4,
+}  # fmt: skip
+for (d, p), loch in FORMEN.items():
+    for art in (wz.GEWINDEBOHRER_RECHTS, wz.GEWINDEBOHRER_LINKS):
+        pruefe(gw.kernloch_passt(former(d, p, art), loch), f"M{d} x {p} in Ø {loch} nicht formen")
+        pruefe(not gw.kernloch_passt(bohrer(d, p, art), loch), f"M{d} x {p} in Ø {loch} schneiden")
+        zum_schneiden = {**REGEL, **FEIN}[(d, p)]
+        pruefe(not gw.kernloch_passt(former(d, p, art), zum_schneiden), f"M{d}: {zum_schneiden}")
+# Der Katalog trennt beide: Ø 7,4 nur der Former, Ø 6,8 nur der Bohrer.
+katalog = [former(8, 1.25), bohrer(8, 1.25), former(10, 1.5), bohrer(10, 1.5)]
+for loch, soll in (
+    (7.4, [(8, True)]),
+    (6.8, [(8, False)]),
+    (9.3, [(10, True)]),
+    (8.5, [(10, False)]),
+):
+    gefunden = [(w.durchmesser, w.formt) for w in ww.gewindebohrer_im_katalog(loch, katalog)]
+    pruefe(gefunden == soll, f"Katalog Ø {loch}: {gefunden}")
+try:
+    gw.passende(teil, kern, former(10, 1.5))
+except ValueError as grund:
+    satz = str(grund).replace(",", ".")
+    pruefe("Ø 9.25 bis 9.4 " in satz and "Hersteller" in satz and "Ø 8.5" in satz, satz)
+else:
+    pruefe(False, "M10 zum Formen in Ø 8,5: keine Fehlermeldung")
 
 # --- Bewegungen und Zeit --------------------------------------------------------------------
 n, vf, _s = js.werte(m10, m10.schnittwerte[wz.ALLE][0])

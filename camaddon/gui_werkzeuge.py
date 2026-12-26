@@ -541,6 +541,13 @@ class WerkzeugDialog(QtGui.QDialog):
         self.feld_drehrichtung.currentIndexChanged.connect(self._drehrichtung_geaendert)
         self._felder[wz.DREHRICHTUNG] = (QtGui.QLabel(), self.feld_drehrichtung)
 
+        self.feld_formt = QtGui.QComboBox()
+        for formt in (False, True):
+            self.feld_formt.addItem(wz.formt_text(formt), formt)
+        self.feld_formt.setToolTip(tr("wv.formt.tooltip"))
+        self.feld_formt.currentIndexChanged.connect(self._formt_geaendert)
+        self._felder[wz.FORMT] = (QtGui.QLabel(), self.feld_formt)
+
         # Wie bisher erreichbar: feld_durchmesser, zeile_eckradius, beschriftung_eckradius …
         for feld, (beschriftung, zeile) in self._felder.items():
             setattr(self, f"beschriftung_{feld}", beschriftung)
@@ -830,6 +837,7 @@ class WerkzeugDialog(QtGui.QDialog):
         self.feld_ausfuehrung.setCurrentIndex(max(self.feld_ausfuehrung.findData(w.ausfuehrung), 0))
         links = wz.LINKS if wz.dreht_links(w) else wz.RECHTS
         self.feld_drehrichtung.setCurrentIndex(self.feld_drehrichtung.findData(links))
+        self._formt_zeigen()
         self.feld_schneidstoff.setCurrentIndex(self.feld_schneidstoff.findData(w.schneidstoff))
         self.feld_bezeichnung.setText(w.bezeichnung)
         self.feld_bezeichnung.setCursorPosition(0)  # der Anfang des langen Satzes, nicht sein Ende
@@ -1205,6 +1213,18 @@ class WerkzeugDialog(QtGui.QDialog):
         self.werkzeug.drehrichtung = self.feld_drehrichtung.currentData() or ""
         self._geaendert()
 
+    def _formt_zeigen(self):
+        """Ob der Gewindebohrer formt – nicht eingetragen, sagen es Name und Bezeichnung."""
+        fuellt, self._fuellt = self._fuellt, True
+        self.feld_formt.setCurrentIndex(int(self.werkzeug.formt))
+        self._fuellt = fuellt
+
+    def _formt_geaendert(self, index):
+        if self._fuellt or self.werkzeug is None:
+            return
+        self.werkzeug.formt = bool(index)
+        self._geaendert()
+
     def _schneidstoff_geaendert(self, _index):
         if self._fuellt or self.werkzeug is None:
             return
@@ -1215,12 +1235,14 @@ class WerkzeugDialog(QtGui.QDialog):
         if self._fuellt or self.werkzeug is None:
             return
         self.werkzeug.name = text.strip()
+        self._formt_zeigen()
         self._geaendert()
 
     def _bezeichnung_geaendert(self, text):
         if self._fuellt or self.werkzeug is None:
             return
         self.werkzeug.bezeichnung = text.strip()
+        self._formt_zeigen()
 
     def _text_geaendert(self, eigenschaft, text):
         """Hersteller, Artikel, Bestellseite, Katalog – gespeichert mit OK oder Übernehmen."""

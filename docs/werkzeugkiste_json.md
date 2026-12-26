@@ -96,6 +96,7 @@ Werkzeuge vor. Nur angeben, was der Hersteller nennt – auf Reihe (`gemeinsam`)
 | `seitlich_versetzt` | Wendeplattenbohrer: größter seitlicher Versatz beim Aufbohren (mm), wenn genannt |
 | `bohrtiefe_d` | Bohrer: die Länge als Vielfaches von D, wie der Katalog sie nennt (3, 5, 8 …) |
 | `kuehlung_innen` | `true`: mit innerer Kühlmittelzufuhr |
+| `formt` | Gewindebohrer: `true`: formt das Gewinde spanlos (Gewindeformer, größeres Kernloch), `false`: schneidet. Nicht nötig, wenn der Titel es sagt („former“, „forming“, „furch“, „fluteless“) |
 | `wendeplatten` | `true`: mit Wendeplatten (Grundkörper und Platten), nicht aus dem Vollen |
 | `platte` | die Wendeplatte, wie der Hersteller sie nennt (Text, z. B. „SEKT 1204“) |
 | `hochvorschub` | `true`: Hochvorschubfräser (kleines ap, sehr hoher fz) |

@@ -1254,7 +1254,9 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   Gewinde-Operation (Path.Op.Tapping) aus dem Assistenten mit einem
   Gewindebohrer aus der Werkzeugverwaltung – in Bohrungen mit seinem Kernloch:
   metrisch der Bereich D1 der Tabelle 6H (M8 → Ø 6,647 bis 6,912, also auch der
-  übliche Bohrer Ø 6,8), sonst Gewinde-Ø − Steigung, je ± 0,02 mm. `gewinde.py`:
+  übliche Bohrer Ø 6,8), sonst Gewinde-Ø − Steigung, je ± 0,02 mm; für einen
+  Gewindeformer (`Werkzeug.formt`: eingetragen, sonst nach Titel, Name oder
+  Bezeichnung) Gewinde-Ø − 0,5 bis 0,4 × Steigung. `gewinde.py`:
   `kernloch_passt` entscheidet das für Vorschau, Vorwahl und Katalog, `rang` die
   Folge, wenn mehrere passen (das metrische Regelgewinde zuerst), `passende`,
   `tiefe_fuer` (durchgehend um den Anschnitt 2 ×

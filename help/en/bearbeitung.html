@@ -690,7 +690,10 @@ edge.</li>
 <li>For <b>core holes</b>, when the tool management has a <b>tap</b> whose
 core hole the hole has. For metric threads the whole 6H range counts, as in thread
 milling: M8 → Ø 6.65 to 6.91 (usually Ø 6.8), M10 → Ø 8.38 to 8.68, M12 → Ø 10.11 to
-10.44 (usually Ø 10.2). For all others (inch, pipe) it is thread Ø minus pitch. The matching
+10.44 (usually Ø 10.2). For all others (inch, pipe) it is thread Ø minus pitch. A <b>form tap</b>
+(field “Thread: forms (chipless)” in the tool management) needs a larger hole: thread Ø minus 0.5
+to 0.4 × pitch, M6 → Ø 5.5 to 5.6, M8 → Ø 7.38 to 7.5, M10 → Ø 9.25 to 9.4 – the maker of the
+form tap gives the exact figure. The matching
 one is preselected; if several match, the metric coarse thread (Ø 14: M16 × 2, not
 M15 × 1). The core hole is made before by “Drilling” or “Hole
 milling” – leave both ticked for the same hole.</li>

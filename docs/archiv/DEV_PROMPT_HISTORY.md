@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-68 Gewindeformer: eigenes Kernloch, erkannt am Titel und von Hand wählbar (0.468.0)
+
+- Falsch war: Gewindeformer galten als Gewindebohrer. „Gewinde bohren“ nahm sie im Kernloch zum Schneiden an
+  (M10 in Ø 8,5) und lehnte sie in ihrem richtigen ab (Ø 9,3); im Loch für den Schneider bricht ein Former
+  leicht. Der Katalog hat 4086 rechte und 12 linke.
+- Ursache: Dass ein Gewindebohrer formt, stand nur im Titel des Herstellers und nirgends am Werkzeug.
+- Geändert: Rechte und linke Gewindebohrer haben das Feld „Gewinde: schneidet / formt spanlos“. Beim Einlesen
+  der Kataloge kommt es aus dem Titel, bei schon gespeicherten Werkzeugen aus Name oder Bezeichnung; was man
+  selbst wählt, bleibt. Alte Dateien bleiben lesbar, die Liste nennt „formt spanlos“.
+- Das Kernloch zum Formen ist ein Bereich: Gewinde-Ø minus 0,5 bis 0,4 × Steigung (M6 Ø 5,5 bis 5,6, M8 Ø 7,38
+  bis 7,5, M10 Ø 9,25 bis 9,4). Der Satz dazu sagt, dass die Angabe des Herstellers gilt. Vorschläge aus der
+  Werkzeugverwaltung und dem Katalog trennen beide in beide Richtungen.
+- Gemessen an sieben Formern M3 bis M12: in ihrem Kernloch vorher 0 angenommen, nachher 7; im Loch zum
+  Schneiden vorher 5 angenommen, nachher 0.
+- Geprüft im Wochen-Build: test_gewinde und test_faehigkeiten (am alten Stand rot), test_werkzeuge,
+  test_werkzeugkiste_datei, test_werkzeugwahl, test_werkzeuge_aus_cam, test_cam_formen, test_sprache,
+  test_kollision, szenario_werkzeugverwaltung (Bilder angesehen), szenario_gewinde, szenario_katalog_bohrung.
+- Nicht geprüft: an der Maschine, ein Former im Assistenten als Szenario, die stabile FreeCAD-Version. Je nach
+  Hersteller weicht das Kernloch vom Bereich ab.
+
 ## P-2026-12-26-67 Zentrieren unter einer Ansenkung: Kante aus dem Materialstand, nie in die Wand (0.467.20)
 
 - Falsch war: Unter der Ansenkung für eine Zylinderschraube zentrierte das Addon immer an ihrem Grund, auch wenn
