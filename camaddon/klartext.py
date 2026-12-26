@@ -218,7 +218,9 @@ class _Uebersetzer:
         # number is the same as before. Every mark is a full entry, and after PLANE the same
         # number is another place.
         self.offen = set(ACHSEN)
-        self.fremd = set()  # … of these: `pos` still comes from another coordinate system
+        # What the job itself named last, in this coordinate system (None: nothing yet). `pos` also
+        # follows the tool change point, which the job knows nothing about.
+        self.job = dict.fromkeys(ACHSEN)
         self.art = "G0"  # die modale Bewegungsart
         self.f_satz = None  # F aus dem Programm (mm/min), modal
         self.f_geschrieben = None  # F, wie zuletzt im Klartext geschrieben
@@ -250,27 +252,25 @@ class _Uebersetzer:
         self.zyklus_def = None
         self.offen = set(ACHSEN)
         if anderes_system:
-            self.fremd = set(ACHSEN)
+            self.job = dict.fromkeys(ACHSEN)
 
-    def _steht_auf(self, **werte):
-        """The program has brought these axes there (`None`: nobody knows where they are)."""
+    def _steht_auf(self, vom_job=True, **werte):
+        """The program has brought these axes there (`None`: nobody knows where they are) –
+        `vom_job`: on the path of the job, not by a command of the control (tool change point)."""
         self.pos.update(werte)
         self.offen.difference_update(werte)
-        self.fremd.difference_update(werte)
+        if vom_job:
+            self.job.update(werte)
 
     def _ergaenzt(self, ziel, mit_allen):
-        """`ziel` with X and Y together, as long as one of them is still open: the job names only
-        what changes, the entry needs both. Only from the same coordinate system – after PLANE or
-        a datum shift the known number would be a wrong place; there pruefe() reports the gap."""
+        """`ziel` with X and Y together: the job names only what changes, but the machine may stand
+        at the tool change point meanwhile (gerade() leaves out what has not changed). Only numbers
+        of the job in the same coordinate system – after PLANE or a datum shift the known number
+        would be a wrong place; there pruefe() reports the gap."""
         if not mit_allen and not any(ziel.get(a) is not None for a in ("X", "Y")):
             return ziel
         dazu = {
-            a: self.pos[a]
-            for a in ("X", "Y")
-            if ziel.get(a) is None
-            and a in self.offen
-            and a not in self.fremd
-            and self.pos[a] is not None
+            a: self.job[a] for a in ("X", "Y") if ziel.get(a) is None and self.job[a] is not None
         }
         return {**ziel, **dazu}
 
@@ -384,7 +384,7 @@ class _Uebersetzer:
         satz = re.sub(r"\b([XYZABC])([-+]?\d+\.?\d*)", mit_vorzeichen, roh)
         maschine = bool(re.search(r"\bM9[12]\b", satz))
         for achse, wert in re.findall(r"\b([XYZABC])([-+]\d+\.?\d*)", satz):
-            self._steht_auf(**{achse: None if maschine else float(wert)})
+            self._steht_auf(vom_job=False, **{achse: None if maschine else float(wert)})
         self.aus.append(satz)
         self.saetze += 1
         self.wechsel_offen = None
@@ -442,7 +442,7 @@ class _Uebersetzer:
             if teile:
                 self.aus.append("L " + " ".join(teile) + " R0 FMAX M91")
                 self.saetze += 1
-                self._steht_auf(**{a: None for a in ACHSEN if a in werte})
+                self._steht_auf(vom_job=False, **{a: None for a in ACHSEN if a in werte})
             return
         if not any(a in werte for a in ACHSEN + ("I", "J", "K", "R")):
             return
@@ -474,13 +474,19 @@ class _Uebersetzer:
             self.aus.append(f"TOOL CALL Z {drehzahl}")
 
     def _ziel(self, werte):
-        """Der Zielpunkt absolut – bei G91 vom Stand aus (unbekannt: None)."""
+        """Der Zielpunkt absolut – bei G91 vom letzten Punkt des Jobs aus (unbekannt, auch nach dem
+        Schwenken: None; der Satz steht dann als Kommentar da)."""
         ziel = {}
         for achse in ACHSEN:
             if achse not in werte:
                 continue
             if self.inkrementell:
-                ziel[achse] = None if self.pos[achse] is None else self.pos[achse] + werte[achse]
+                stand = self.job[achse]
+                ziel[achse] = None if stand is None else stand + werte[achse]
+                if stand is None:
+                    text = f"G91 {achse}{werte[achse]:g}"
+                    self.hinweise.append(text)
+                    self.kommentar(text)
             else:
                 ziel[achse] = werte[achse]
         return ziel

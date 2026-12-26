@@ -12,6 +12,28 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-47 Heidenhain: ergänzt wird die Zahl des Jobs, nie die des Wechselpunkts (0.467.1)
+
+- Nennt die Bahn nach einem Werkzeugwechsel nur X, schreibt der Klartext Y dazu. Stand der Wechselpunkt
+  mit X und Y in Werkstückkoordinaten, war das die Zahl des Wechselpunkts. Nachgestellt: Job auf X6 Y7,
+  Wechselpunkt X300 Y500 Z400, zweites Werkzeug nennt nur X6 – im Programm stand „L X+6.000 Y+500.000
+  R0 FMAX“ und dann der Schnitt, ohne Befund. In Maschinenkoordinaten blieb Y weg (mit Befund).
+- Ursache: Ergänzt wurde aus dem Stand der Maschine, und den ändert auch die Fahrt zum Wechselpunkt.
+  Jetzt merkt sich der Übersetzer getrennt, was die Bahn des Jobs zuletzt genannt hat; Sätze aus den
+  Befehlen der Steuerung zählen dort nicht, Schwenken und Nullpunkt leeren es. In beiden Fällen steht
+  jetzt „L X+6.000 Y+7.000 R0 FMAX“.
+- G91 direkt nach dem Schwenken rechnete vom Punkt der alten Ebene aus („L X+11.000 Y+12.000“ ohne
+  Befund). Jetzt bleibt die Achse weg, der Satz steht als Kommentar da, und das Nachlesen meldet den
+  Einstieg. Innerhalb einer Ebene rechnet G91 wie vorher.
+- Gemessen an je 6000 Zufallsjobs mit eigenem Klartext-Leser: mit Wechselpunkt X300 Y500 Z400 vorher in
+  913 Programmen ein Schnitt oder Loch an anderer Stelle als im Job, jetzt in keinem; mit den übrigen
+  Wechselpunkten keine Abweichung. Jede Lücke hat ihren Befund, kein Befund ohne Lücke.
+- 6000 Programme aus gespeicherten Bahnen vorher und nachher (12 Steuerungen je 500): alle anderen
+  Steuerungen Zeichen für Zeichen gleich, Heidenhain in 2 von 1000 anders (nur der neue Kommentar zu G91).
+- Geprüft im Wochen-Build: `test_postprozessor` (neue Fälle, am alten Stand 3 Fehler),
+  `test_postprozessor_nachfahren`, `_zufall`, `_grbl`, `test_programm_pruefen`, `test_sprache`.
+- Nicht geprüft: an einer Heidenhain-Steuerung.
+
 ## P-2026-12-26-46 Steuerung „Siemens 840D (alt)“ für Maschinen ohne SINUMERIK Operate (0.467.0)
 
 - Es gab nur „Siemens 840D“, geschrieben für die neue 840D sl. Ihr Programm enthält Befehle, die eine

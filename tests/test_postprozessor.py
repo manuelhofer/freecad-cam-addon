@@ -1355,6 +1355,18 @@ pruefe(
     "L X+6.000 Y+7.000 R0 FMAX" in ab_2 and "L Z-1.000 R0 F300" in ab_2 and not arten_y,
     f"zweites Werkzeug auf demselben Y: {arten_y} {ab_2}",
 )
+# Der Wechselpunkt gehört nicht zur Bahn: Steht er mit X und Y da, kam als Y seine Zahl (500) in den
+# Satz (Werkstückkoordinaten) oder keine (Maschinenkoordinaten) – nie die des Jobs.
+for wks_ in (True, False):
+    wechsel_ = pp.Maschineninfo(
+        "Fräse", wechselpunkt={"X": 300.0, "Y": 500.0, "Z": 400.0}, wechsel_wks=wks_
+    )
+    z_y, arten_y = hh_saetze([fraesen_1, fraesen_2], wechsel_)
+    ab_2 = z_y[max(i for i, x in enumerate(z_y) if x.startswith("TOOL CALL 2")) :]
+    pruefe(
+        "L X+6.000 Y+7.000 R0 FMAX" in ab_2 and prp.EINSTIEG not in arten_y,
+        f"Wechselpunkt statt Job ergänzt (WKS {wks_}): {arten_y} {ab_2}",
+    )
 z_y, arten_y = hh_saetze(
     [fraesen_1, dataclasses.replace(fraesen_2, werkzeug=1, schwenkung=seite_1)], nur_z
 )
@@ -1364,6 +1376,16 @@ pruefe(
     f"Y aus der alten Ebene ergänzt: {ab_2}",
 )
 pruefe(arten_y == [prp.EINSTIEG], f"fehlendes Y nach dem Schwenken nicht gemeldet: {arten_y}")
+# Auch G91 zählt nach dem Schwenken nicht vom Punkt der alten Ebene aus weiter.
+kette = [C("G0", {"Z": 26.0}), C("G91"), C("G0", {"X": 5.0, "Y": 5.0}), C("G90")]
+fraesen_3 = dataclasses.replace(fraesen_2, werkzeug=1, befehle=[*kette, fraesen_1.befehle[-1]])
+z_y, arten_y = hh_saetze([fraesen_1, fraesen_3], nur_z)
+pruefe("L X+11.000 Y+12.000 R0 FMAX" in z_y and not arten_y, f"G91 in einer Ebene: {arten_y} {z_y}")
+z_y, arten_y = hh_saetze([fraesen_1, dataclasses.replace(fraesen_3, schwenkung=seite_1)], nur_z)
+pruefe(
+    not any("X+11.000" in x for x in z_y) and arten_y == [prp.EINSTIEG],
+    f"G91 aus der alten Ebene gerechnet: {arten_y} {z_y}",
+)
 pruefe("X, Y" in pp.nachgelesen_text([prp.Befund(prp.EINSTIEG, 3, "CYCL CALL")], 9), "Befundtext")
 # Die TNC kennt nur einen „zuletzt definierten“ Zyklus: Dieselbe Bohrung um ein Gewinde herum rief
 # der Bohrer mit dem Gewindezyklus auf, dasselbe Gewinde um eine andere Bohrung herum der
