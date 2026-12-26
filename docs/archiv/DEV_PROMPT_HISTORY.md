@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-105 Rohteil als Körper: Prüfsumme der Form statt nur Volumen und Maße (0.472.11)
+
+- Was war falsch: Ein Rohteil als Körper wurde nur an Volumen und Außenmaßen wiedererkannt. Eine Tasche im Rohteil, die nur
+  versetzt wurde, ergab dieselbe Kennung – Räumen behielt die alte Bahn und fuhr dort schnell, wo jetzt Material steht.
+- Jetzt: Die Kennung enthält eine Prüfsumme über alle Ecken der Form (form_signatur). Sie übersteht Speichern, Laden und
+  Neuberechnen; an einem Körper aus einem STL kommt sie aus dem Netz.
+- Gemessen am STL-Teil mit 68.242 Flächen: 0,13 s beim ersten Mal, danach gemerkt; über OpenCascade wären es 2,3 s,
+  die vorhandene Prüfsumme der Formteile 3,8 s.
+- Folge: Operationen mit Materialstand an einem Rohteil als Körper rechnen in älteren Dateien nach der ersten Änderung
+  einmal neu. Quader und Zylinder ändern sich nicht.
+- Geprüft im Wochen-Build: test_form_signatur (neu, am Stand davor rot), test_materialstand.
+- Nicht geprüft: FreeCAD 1.1 und 26.3.
+
 ## P-2026-12-26-104 Bohren, Gewinde, Reiben, Senken: Ebene R geht mit dem Rohteil mit (0.472.10)
 
 - Was war falsch: Die Ebene R der Bohrzyklen stand als feste Zahl in der Operation. Wurde das Rohteil danach höher, blieb R

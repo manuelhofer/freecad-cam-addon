@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import form_signatur
 from . import fraeserform as ff
 from . import hoehenfeld as hf
 from . import maschinenzugang as mz
@@ -538,7 +539,7 @@ def _rohteil_kennung_rechnen(job):
         raise ValueError("kein Rohteil")
     bb = form.BoundBox
     werte = (bb.XMin, bb.XMax, bb.YMin, bb.YMax, bb.ZMin, bb.ZMax)
-    art = "quader" if _ist_quader(rohteil) else f"form {form.Volume:.3f}"
+    art = "quader" if _ist_quader(rohteil) else f"form {form_signatur.key(form)}"
     kennung = f"{art} " + " ".join(f"{w:.4f}" for w in werte)
     from . import schwenken as sw
 
