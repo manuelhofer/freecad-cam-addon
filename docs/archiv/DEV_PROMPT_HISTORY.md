@@ -12,6 +12,18 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-84 Auf der Maschine prüfen: Eilgang quer durchs fertige Teil nach einer Berührung ist ein Crash (0.470.4)
+
+- Was falsch war: Berührt die Schneide das fertige Teil (das tut sie beim Schlichten immer), galt das Paar für den
+  folgenden Eilgang als „schon in Berührung“. Ein Eilgang gleich danach quer durch Boden oder Wand blieb ohne Befund.
+- Jetzt: Vom Kern des Werkzeugs, 0,05 mm kleiner als die Schneide, zählt auch der Eilgang direkt nach dem Vorschub.
+  Wegfahren von der gefrästen Fläche bleibt frei. Eigener Satz: „… im Eilgang ins fertige Teil … – ein Crash“.
+- Vorschubwege merken sich auch die Stellung der Rundachsen: Derselbe Weg bei anderem Winkel gilt nicht als gefräst.
+- Geprüft im Wochen-Build: test_kollision; ohne die Änderung fehlen fünf Fälle (Boden quer, Boden quer hoch, Wand
+  schräg, tiefer in den Boden, entgraten und dann quer) und der eigene Weg bei anderem Winkel. Die ausgewerteten
+  vorhandenen Szenarien haben weiterhin 0 Befunde.
+- Nicht geprüft: an einem echten Programm auf der Maschine.
+
 ## P-2026-12-26-83 Auf der Maschine prüfen: Das Urteil sagt, was nicht geprüft wurde (0.470.3)
 
 - Was falsch war: „Nichts berührt sich“ stand grün da, auch wenn eine Operation ohne Werkzeug gar nicht mitgerechnet

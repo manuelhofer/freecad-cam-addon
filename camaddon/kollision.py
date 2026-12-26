@@ -18,7 +18,8 @@ am Nullpunkt, die Bauteile der Maschine an ihren Gliedern. Geprüft wird
   (die Schneide, um EINDRINGEN kleiner) darf das Teil nicht berühren – etwa
   wenn ein radiales Werkzeug eine Bahn fährt, die für eines längs Z gerechnet
   ist (Manuels Test, 2026-09-27). Nicht beim Entgraten, Gravieren, Gewinde und
-  Bohren: Deren Ergebnis zeigt das Modell meist nicht.
+  Bohren: Deren Ergebnis zeigt das Modell meist nicht. Im Eilgang gleich nach einem
+  Vorschub zählt der Kern auch – bei diesen Operationen, wenn er am Anfang frei war.
 
 Zwei Maschinenteile (oder das Teil und ein Maschinenteil), die sich schon in
 der Grundstellung berühren, prüft es nicht – so liegen Führungen und
@@ -123,7 +124,8 @@ RUND_PRUEFWINKEL = (37.1, 131.7)
 
 # Was ein Körper ist.
 SCHNEIDE, HALS, SCHAFT, HALTER = "schneide", "hals", "schaft", "halter"
-KERN = "kern"  # die Schneide, um EINDRINGEN kleiner – nur gegen das Teil im Vorschub
+# die Schneide, um EINDRINGEN kleiner – nur gegen das Teil, im Vorschub und im Eilgang gleich danach
+KERN = "kern"
 MASCHINE, TEIL = "maschine", "teil"
 SCHRAUBSTOCK = "schraubstock"  # die Backen, wenn der Job „von unten gespannt“ kennt (S3h)
 QUADER_NAH = 20.0  # mm – so nah (Quader in Weltachsen) wird mit den gedrehten Quadern nachgesehen
@@ -641,7 +643,10 @@ class _Paar:
     a: Koerper
     b: Koerper
     nur_eilgang: bool = False  # die Schneide gegen das Teil
-    nur_vorschub: bool = False  # ihr Kern gegen das Teil: zählt nur eine Berührung
+    kern: bool = False  # ihr Kern gegen das Teil: zählt nur eine Berührung
+    # The core where the operation may cut into the finished part (INS_TEIL_ERLAUBT): only in a
+    # rapid, and only if it was clear of the part where that rapid began.
+    erst_frei: bool = False
 
 
 # --- Das Ergebnis ---------------------------------------------------------------------------
@@ -663,7 +668,7 @@ class Befund:
     satz: int
     punkt: dict  # Punkt im Programm: {"X": …, "Y": …, "Z": …, "A": …}
     stelle: object = None  # FreeCAD.Vector: wo, in Koordinaten der Assembly
-    ins_teil: bool = False  # die Schneide fährt im Vorschub ins fertige Teil
+    ins_teil: bool = False  # die Schneide fährt ins fertige Teil (ihr Kern berührt es)
     x_durchmesser: bool = False  # X im Programm als Durchmesser (Drehmaschine)
     umgekehrt: frozenset = frozenset()  # Rundachsen, die das Programm umgekehrt schreibt
     # Gleich nach einem Werkzeugwechsel ohne Wechselpunkt: das neue Werkzeug („T2“) – die
@@ -691,6 +696,8 @@ class Befund:
         }
         if self.ins_rohteil > 0:
             text = tr("kb.ins_rohteil", tiefe=rw.weg_text(self.ins_rohteil), **werte)
+        elif self.ins_teil and self.eilgang:
+            text = tr("kb.ins_teil.eilgang", **werte)
         elif self.ins_teil:
             text = tr("kb.ins_teil", **werte)
         elif self.beruehrung and self.eilgang:
@@ -1040,10 +1047,25 @@ def _abschliessen(ergebnis, befunde, abfahrt, job, rohteil, fortschritt, bibliot
         _ausspannung_aus_der_bahn(befunde, abfahrt, bibliothek)
     except Exception as fehler:  # noqa: BLE001 – ohne den Satz bleibt der Befund, wie er ist
         FreeCAD.Console.PrintLog(f"CAM-Addon: Ausspannung nicht gerechnet: {fehler}\n")
+    befunde = _ohne_doppelte(befunde)
     # Berührungen zuerst, dann was nur näher kommt – je nach der Zeit.
     ergebnis.befunde = sorted(befunde, key=lambda b: (not b.beruehrung, b.zeit, b.a, b.b))
     if fortschritt is not None and not ergebnis.abgebrochen:
         fortschritt(1.0)
+
+
+def _ohne_doppelte(befunde):
+    """The cutting edge and its core report the same rapid into the part: one finding is enough."""
+    schneide = {
+        (b.operation, b.a, b.b, b.satz)
+        for b in befunde
+        if b.eilgang and b.beruehrung and not b.ins_teil
+    }
+    return [
+        b
+        for b in befunde
+        if not (b.ins_teil and b.eilgang and (b.operation, b.a, b.b, b.satz) in schneide)
+    ]
 
 
 AUSSPANNUNG_HOECHSTENS = 300.0  # mm – weiter heraus sucht ausspannung() nicht
@@ -1652,7 +1674,7 @@ class _Welt:
         self._gemeldet = -math.inf  # wann zuletzt gemeldet
         self.bereich = bereich if bereich is not None else (0, len(self.abfahrt.stationen))
         self.station = self.bereich[0]  # die Station, von der aus es gerade prüft
-        self.schlimmste = {}  # (Operation, Name a, Name b, nur Vorschub) -> Befund
+        self.schlimmste = {}  # (Operation, Name a, Name b, Kern) -> Befund
         # (a, b) -> (so weit sind sie an der Stelle, an der es gerade ist, mindestens
         # auseinander: zuletzt genau gerechnet, minus dem Weg seither; genau hier gerechnet?)
         self._schranke = None  # je Paar des Felds: Abstand mindestens (np, −inf: unbekannt)
@@ -1662,8 +1684,8 @@ class _Welt:
             feld.schon[:] = False  # die Befunde fangen neu an
         self.bekannt = {}  # bekannt_setzen()
         self._operation = None  # die Operation des letzten Abschnitts
-        # Die geraden Vorschubwege der Operation [(Anfang, Ende)] (Programmpunkte, Rundachsen
-        # gleich) – ein Eilgang darauf fährt die Schneide, wo sie schon im Vorschub war.
+        # Die geraden Vorschubwege der Operation [(Anfang, Ende, Rundachsen)] (Programmpunkte,
+        # Rundachsen am Anfang wie am Ende) – ein Eilgang darauf fährt die Schneide, wo sie schon im Vorschub war.
         self._vorschubwege = []
         self._eigener_zuletzt = False  # lag der Abschnitt davor auf einem eigenen Weg?
         # Glied -> (Wege der Achsen auf seinem Pfad, Lage, Lage als 4 × 4) der letzten Stelle
@@ -1671,7 +1693,7 @@ class _Welt:
 
     def bekannt_setzen(self, bekannt):
         """Die schlimmsten Abstände, die frühere Stücke schon fanden ({(Operation, Name a, Name b,
-        nur Vorschub): mm}, P-2026-10-11-107): Ein Paar, das sich dort schon berührte, rechnet
+        Kern): mm}, P-2026-10-11-107): Ein Paar, das sich dort schon berührte, rechnet
         dieses Stück nicht mehr – wie die Prüfung nacheinander, die es nach der ersten Berührung
         weglässt. Sonst rechnete jedes Stück, das mitten in einer Strecke beginnt, an der der Schaft
         knapp am Teil liegt, dort jede Stelle genau (am Nasen-Testteil ein Stück 194 s statt 3 s).
@@ -1684,7 +1706,7 @@ class _Welt:
         if not self.bekannt:
             return
         for k, paar in enumerate(feld.paare):
-            schluessel = (operation, paar.a.name, paar.b.name, paar.nur_vorschub)
+            schluessel = (operation, paar.a.name, paar.b.name, paar.kern)
             if self.bekannt.get(schluessel, math.inf) <= 0.0:
                 feld.schon[k] = True
 
@@ -1736,8 +1758,8 @@ class _Welt:
         for koerper in werkzeug:
             for anderer in gegen_werkzeug:
                 if koerper.art == KERN:
-                    if anderer.art == TEIL and not ins_teil_erlaubt:
-                        paare.append(_Paar(koerper, anderer, nur_vorschub=True))
+                    if anderer.art == TEIL:
+                        paare.append(_Paar(koerper, anderer, kern=True, erst_frei=ins_teil_erlaubt))
                     continue
                 nur_eilgang = koerper.art == SCHNEIDE and anderer.art == TEIL
                 paare.append(_Paar(koerper, anderer, nur_eilgang))
@@ -1896,6 +1918,7 @@ class _Welt:
         # Ein Eilgang, der dort beginnt, wo ein Vorschub aufhörte: je Paar der Schneide der
         # Abstand am Anfang (nach unten abgeschätzt).
         anfang = {} if ziel.eilgang and not stationen[i].eilgang else None
+        self._steckt = np.zeros(len(feld.paare), dtype=bool)
         bewegt = paarwege > 0
         s = 0.0
         while True:
@@ -1948,10 +1971,12 @@ class _Welt:
             return False
         anfang, ende = FreeCAD.Vector(*station.punkt), FreeCAD.Vector(*ziel.punkt)
         if not ziel.eilgang:
-            self._vorschubwege.append((anfang, ende))
+            self._vorschubwege.append((anfang, ende, station.rund))
             del self._vorschubwege[:-VORSCHUBWEGE]
             return False
-        self._eigener_zuletzt = _auf_wegen(anfang, ende, self._vorschubwege)
+        # The same numbers with the rotary axes elsewhere are another place on the part.
+        wege = [(a, b) for a, b, rund in self._vorschubwege if rund == station.rund]
+        self._eigener_zuletzt = _auf_wegen(anfang, ende, wege)
         return self._eigener_zuletzt
 
     def _stelle(self, i, naechste, s, feld, paarwege, ziel, anfang=None, eigener_weg=False):
@@ -2002,12 +2027,18 @@ class _Welt:
         spalt = np.maximum(np.maximum(unten[pa] - oben[pb], unten[pb] - oben[pa]), 0.0)
         # Welche Paare zählen hier?
         aktiv = ~feld.schon
-        if ziel.eilgang:
-            aktiv &= ~feld.nur_vorschub
+        if not ziel.eilgang:
+            aktiv &= ~(feld.nur_eilgang | feld.erst_frei)
+        elif anfang is None:
+            aktiv &= ~feld.kern  # the cutting edge around it counts everywhere here
         else:
-            aktiv &= ~feld.nur_eilgang
+            # A rapid right after a feed: the cutting edge only counts once it gets closer than at
+            # the start. Already on the floor or at the wall it cannot (0 stays 0) – a rapid from
+            # the pocket floor straight through the wall stayed green. The core tells.
+            aktiv &= ~self._steckt
         if eigener_weg:
-            aktiv &= ~feld.nur_eilgang  # die Schneide fährt, wo sie eben im Vorschub war
+            # die Schneide fährt, wo sie eben im Vorschub war
+            aktiv &= ~(feld.nur_eilgang | feld.kern)
         schranke, genau = self._schranke, self._genau
         reicht = feld.reicht
         abstand = np.maximum(np.sqrt(np.sum(spalt * spalt, axis=1)), schranke)
@@ -2057,10 +2088,14 @@ class _Welt:
                 abstand[k], stelle = rechne_genau(k)
                 if geschaetzt[k]:
                     self._netz_gelernt(paar, abstand[k] > reicht[k])
+                if abstand[k] <= reicht[k] and paar.erst_frei and s <= 0.0:
+                    self._steckt[k] = True  # still in its chamfer or groove: not for this rapid
+                    aktiv[k] = False
+                    continue
                 if abstand[k] <= reicht[k] and _zaehlt(paar, k, abstand[k], s, anfang):
                     self._merke(paar, float(abstand[k]), stelle, i, naechste, s, ziel)
                     befund = self.schlimmste.get(
-                        (ziel.operation, paar.a.name, paar.b.name, paar.nur_vorschub)
+                        (ziel.operation, paar.a.name, paar.b.name, paar.kern)
                     )
                     feld.schon[k] = befund is not None and befund.abstand <= 0.0
         if anfang is not None and s == 0.0:
@@ -2109,7 +2144,7 @@ class _Welt:
         (`anfang`, _zaehlt), und der braucht den genauen Wert."""
         if anfang is not None and paar.nur_eilgang:
             return False
-        schluessel = (operation, paar.a.name, paar.b.name, paar.nur_vorschub)
+        schluessel = (operation, paar.a.name, paar.b.name, paar.kern)
         befund = self.schlimmste.get(schluessel)
         if befund is not None and befund.abstand <= mindestens:
             return True
@@ -2356,7 +2391,7 @@ class _Welt:
         """Merkt die Stelle, wenn sie für diese Operation und dieses Paar die schlimmste ist."""
         abfahrt = self.abfahrt
         station = abfahrt.stationen[i]
-        schluessel = (ziel.operation, paar.a.name, paar.b.name, paar.nur_vorschub)
+        schluessel = (ziel.operation, paar.a.name, paar.b.name, paar.kern)
         bisher = self.schlimmste.get(schluessel)
         if bisher is not None and bisher.abstand <= abstand + 1e-9:
             return
@@ -2389,7 +2424,7 @@ class _Welt:
             satz=ziel.satz,
             punkt=rw._programmpunkt(punkt, ziel.rund),
             stelle=stelle,
-            ins_teil=paar.nur_vorschub,
+            ins_teil=paar.kern,
             x_durchmesser=abfahrt.pruefung.x_durchmesser,
             umgekehrt=abfahrt.pruefung.umgekehrt,
             wechsel=wechsel,
@@ -2426,10 +2461,11 @@ class _Paarfeld:
         self.pa = np.array([index[id(p.a)] for p in paare], dtype=int)
         self.pb = np.array([index[id(p.b)] for p in paare], dtype=int)
         self.nur_eilgang = np.array([p.nur_eilgang for p in paare], dtype=bool)
-        self.nur_vorschub = np.array([p.nur_vorschub for p in paare], dtype=bool)
+        self.kern = np.array([p.kern for p in paare], dtype=bool)
+        self.erst_frei = np.array([p.erst_frei for p in paare], dtype=bool)
         # Beim Kern zählt nur eine Berührung: kein Warnabstand, auch nicht für den Schritt.
-        self.reicht = np.where(self.nur_vorschub, BERUEHRT, welt.warn)
-        self.abzug = np.where(self.nur_vorschub, 0.0, welt.warn)
+        self.reicht = np.where(self.kern, BERUEHRT, welt.warn)
+        self.abzug = np.where(self.kern, 0.0, welt.warn)
         self.faktoren = np.array([welt._paarfaktoren(p) for p in paare], dtype=float).reshape(
             len(paare), len(welt.abfahrt.achsen)
         )

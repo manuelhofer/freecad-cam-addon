@@ -1929,6 +1929,7 @@
     "va.eigenschaft.abstechbreite": "Abstechbreite hinter dem Teil (CAM-Addon, 4-Achs-Bearbeitung) – die Lücke bis zum Futter kann größer sein, wenn der Fräser dort Platz braucht",
     "va.eigenschaft.reitstock": "Ein Reitstock stützt die Stange vorn (CAM-Addon, 4-Achs-Bearbeitung) – „Auf der Maschine prüfen“ stellt ihn an die Stange, die Bahnen halten Abstand zu seiner Spitze",
     "kb.ins_teil": "In „{operation}“ fährt {a} ins fertige Teil (Satz {satz}, bei {punkt}) – dort schnitte das Werkzeug das Teil an.",
+    "kb.ins_teil.eilgang": "In „{operation}“ fährt {a} im Eilgang ins fertige Teil (Satz {satz}, bei {punkt}) – ein Crash.",
     "kb.ins_rohteil": "In „{operation}“ fährt {a} im Eilgang durch Rohteil, das dort noch steht – bis {tiefe} tief (Satz {satz}, bei {punkt}). Im Eilgang ins Material: ein Crash.",
     "rw.werkzeug_quer": "„{operation}“: Die Bahn ist für ein Werkzeug längs Z gerechnet, {werkzeug} sitzt auf {aufnahme} aber quer dazu – so gefahren, passt sie nicht zum Teil. Mit einem geraden Halter auf einem Platz längs Z (axial) passt sie; rundum mit radialem Werkzeug braucht es eine eigene Bahn (4-Achs-Bearbeitung).",
     "vo.name": "Rundum schruppen {werkzeug}",

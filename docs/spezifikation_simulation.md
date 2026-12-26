@@ -205,7 +205,10 @@ Besprechung:
     Teil fährt – ihr Kern (die Schneide, um 0,05 mm kleiner) darf das Teil
     nicht berühren; außer beim Entgraten, Gravieren, Gewinde und Bohren
     (Manuels Test 2026-09-27: ein radiales Werkzeug fuhr eine Bahn für eines
-    längs Z quer durchs Teil, und nichts wurde gemeldet).
+    längs Z quer durchs Teil, und nichts wurde gemeldet). Seit 2026-12-26 zählt der Kern auch im
+    Eilgang gleich nach einem Vorschub: Aus der Berührung (Abstand 0) heraus kommt die Schneide
+    nicht näher, ein Eilgang vom Taschenboden quer durch die Wand blieb deshalb grün. Beim
+    Entgraten, Gravieren, Gewinde und Bohren nur, wenn der Kern am Anfang des Eilgangs frei war.
   - Das Werkzeug gegen alle Maschinenteile, die nicht mit ihm fahren:
     Spannmittel, Tisch, Futter (die Werkstückseite), das Bett und alles
     andere.

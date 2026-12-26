@@ -152,6 +152,43 @@ pruefe(
     f"im Eilgang auf den Boden: {paare(e)}",
 )
 
+# Aus der Berührung heraus quer durchs fertige Teil: Näher als 0 kommt die Schneide nicht – bis
+# 2026-12-26 blieb das grün. Der Kern sagt es, der Rückzug vom Boden und an der Wand hoch bleibt
+# frei; Schneide 20 lang, damit nicht der Schaft es meldet. Auch wo die Schneide ins Teil darf.
+tief = t1(schneidenlaenge=20.0)
+for name, art, bahn, soll in (
+    ("Boden, quer", "", ["G1 Z5 F10", "G0 X110"], True),
+    ("Boden, quer, hoch", "", ["G1 Z5 F10", "G0 X110", "G0 Z30"], True),
+    ("Wand, schräg durch", "", ["G1 Z10 F10", "G1 X67.5", "G0 X110 Z12"], True),
+    ("tiefer in den Boden", "", ["G1 Z5 F10", "G0 Z4"], True),
+    ("knapp über dem Boden, quer", "", ["G1 Z5.3 F10", "G0 X110"], True),
+    ("Entgraten, dann quer", "Deburr", ["G1 Z5 F10", "G0 X110"], True),
+    ("an der Wand hoch", "", ["G1 Z5 F10", "G1 X67.5", "G0 Z30"], False),
+    ("aus der Gravur heraus", "Engrave", ["G0 X85", "G1 Z19 F10", "G1 X90", "G0 Z30"], False),
+    ("Tieflochbohren", "Drilling", ["G0 X85", "G1 Z12 F10", "G0 Z30", "G0 Z12.5", "G1 Z6",
+                                    "G0 Z30"], False),
+):  # fmt: skip
+    op.Gcode = ["G0 X50 Y30 Z30", *bahn]
+    teil.recompute()
+    bibliothek = wz.Bibliothek([tief])
+    bibliothek.halter_vorschlagen = False
+    fahrt = ab.abfahrt(p, job, nullpunkt, bibliothek)
+    if art:
+        fahrt.operationen[0].art = art
+    e = kb.kollision(fahrt, job, nullpunkt, bibliothek)
+    schneide = [b for b in e.befunde if b.a == "die Schneide von T1" and b.beruehrung]
+    pruefe(len(schneide) == (1 if soll else 0), f"{name}: {[b.text() for b in e.befunde]}")
+    if soll:
+        pruefe(schneide and "im Eilgang" in schneide[0].text(), f"{name}: Satz")
+# Derselbe Weg bei anderer Rundachse ist nicht der eigene: Unter A90 liegt dort ein anderes Stück.
+welt = SimpleNamespace(_vorschubwege=[], _eigener_zuletzt=False)
+for rund, eilgang, soll in ((0.0, False, False), (0.0, True, True), (90.0, True, False)):
+    a, b = (
+        SimpleNamespace(operation=0, rund={"A": rund}, punkt=(0.0, 0.0, z), eilgang=eilgang)
+        for z in (5.0, 1.0)
+    )
+    pruefe(kb._Welt._eigener_weg(welt, a, b, True) == soll, f"eigener Weg bei A{rund:g}")
+
 # --- Eilgang quer durchs Teil ---------------------------------------------------------------
 # 80 mm lang: Die Spindel bleibt weit über den Spanneisen (mit 50 mm käme sie ihnen auf
 # 1 mm nahe – das meldete die Prüfung zu Recht).

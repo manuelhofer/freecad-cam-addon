@@ -1929,6 +1929,7 @@
     "va.eigenschaft.abstechbreite": "Part-off width behind the part (CAM Addon, 4-axis machining) – the gap to the chuck can be larger where the cutter needs room",
     "va.eigenschaft.reitstock": "A tailstock supports the front of the bar (CAM Addon, 4-axis machining) – “Check on machine” moves it up to the bar, the toolpaths keep their distance from its centre",
     "kb.ins_teil": "In “{operation}”, {a} runs into the finished part (block {satz}, at {punkt}) – the tool would cut into the part there.",
+    "kb.ins_teil.eilgang": "In “{operation}”, {a} runs into the finished part in a rapid (block {satz}, at {punkt}) – a crash.",
     "kb.ins_rohteil": "In “{operation}”, {a} rapids through stock that is still there – up to {tiefe} deep (block {satz}, at {punkt}). A rapid into material: a crash.",
     "rw.werkzeug_quer": "“{operation}”: the path is calculated for a tool along Z, but {werkzeug} sits across it on {aufnahme} – run like that, it does not fit the part. It fits with a straight holder on a station along Z (axial); all round with a radial tool needs a path of its own (4-axis machining).",
     "vo.name": "All-round roughing {werkzeug}",
