@@ -262,6 +262,11 @@ class Steuerung:
     # Alarm „zu viele Ziffern“). Eine Rundachse, die fortlaufend zählt, kommt im langen Rundum-
     # Schlichten darüber; 0: ohne Grenze.
     zahl_max: float = 0.0
+    # Most digits of an F word – Fanuc and Mazak read eight, counted with those after the point:
+    # under G93 F = 1 ÷ time was written with five decimals, from F1000 on nine digits and more
+    # (alarm 003 “too many digits”). It then gets fewer decimals and stops at 99999.999; for Haas
+    # the same rule, a limit of its own is not confirmed. 0: as long as it comes.
+    f_ziffern: int = 0
     kuehlung: bool = True  # M8/M7 und M9 wie an der Operation
     wechselpunkt: bool = True  # vor jedem Werkzeugwechsel und am Ende zum Wechselpunkt
     # Je Bearbeitung eine Sprungmarke und danach ein vollständiger Einstieg – Wechselpunkt,
@@ -972,6 +977,7 @@ STEUERUNGEN = {
         grossbuchstaben=True,
         ohne_leerzeichen_moeglich=True,
         zahl_max=99999.999,
+        f_ziffern=8,
         nullpunkt_weitere="G54.1 P{e}",  # zusätzliche Werkstückkoordinatensysteme P1 … P48
         marke="N{n}",  # die Satznummer der Bearbeitung – für die Satzsuche
         vom_hersteller=("angetrieben_ein", "angetrieben_aus", "c_ein", "c_aus"),
@@ -1037,6 +1043,7 @@ STEUERUNGEN = {
         grossbuchstaben=True,
         ohne_leerzeichen_moeglich=True,
         zahl_max=99999.999,
+        f_ziffern=8,
         gewinde_g=("G84.2", "G84.3"),
         gewinde_f_steigung=True,
         # Mit Ausgleichsfutter: G84 (G74 links) asynchron – H0 („h0 = 0 … Asynchronous tapping“),
@@ -1070,6 +1077,7 @@ STEUERUNGEN = {
         **KORRIGIEREN_RENISHAW,
         **KORREKTUR_MIT_D,
         programmnummer_max=99999,  # O00001 … O99999
+        f_ziffern=8,
         ohne_leerzeichen_moeglich=True,
         # Ohne G187 gilt die Glättung aus Einstellung 191 der Maschine.
         glaetten_angebot=(Glaetten("g187", "G187 P3", False),),
@@ -2167,7 +2175,10 @@ _MIT_NUMMER = {}  # Adresse → endet sie mit einer Ziffer? – je Wort gefragt,
 
 
 def _wort(s, adresse, zahl):
-    """„X12.000“ – bei Siemens eine Adresse mit Nummer mit „=“: „C4=90.000“."""
+    """„X12.000“ – bei Siemens eine Adresse mit Nummer mit „=“: „C4=90.000“. F nur so lang, wie die
+    Steuerung es liest (_f_lesbar)."""
+    if adresse == "F" and s.f_ziffern:
+        zahl = _f_lesbar(zahl, s.f_ziffern)
     if s.gleich_bei_nummer:
         mit_nummer = _MIT_NUMMER.get(adresse)
         if mit_nummer is None:
@@ -2175,6 +2186,21 @@ def _wort(s, adresse, zahl):
         if mit_nummer:
             return f"{adresse}={zahl}"
     return f"{adresse}{zahl}"
+
+
+def _f_lesbar(zahl, ziffern):
+    """The F `zahl` („1736.36364“) with at most `ziffern` digits: fewer decimals, never less than
+    STELLEN („1736.3636“), and at most the largest number that fits („99999.999“). Under G93 that is
+    a block of 0.6 ms – a shorter one then takes a little longer than the path asks for."""
+    if len(zahl) <= ziffern + 1:  # with the decimal point
+        return zahl
+    from . import programm_pruefen as prp
+
+    wert = min(float(zahl), prp.f_groesstes(ziffern))
+    ganz = len(zahl.partition(".")[0])
+    text = _zahl(wert, max(STELLEN, ziffern - ganz))
+    # Rounded up by one digit („9999.99999“): one decimal less.
+    return text if len(text) <= ziffern + 1 else _zahl(wert, max(STELLEN, ziffern - ganz - 1))
 
 
 def _rohteil_befehl(s, info, rohteil, abschnitte):
@@ -4542,6 +4568,7 @@ def nachlesen(programm, s, info=None):
         drehmaschine=info.drehmaschine,
         laenge_mit_wechsel=not laenge,
         nur_ascii=s.nur_ascii,
+        f_ziffern=s.f_ziffern,
     )
     return pruefung.befunde, pruefung.saetze
 
@@ -4571,6 +4598,7 @@ def _befund_text(art, zeile, satz):
         "nummer": lambda: tr("pp.befund.nummer", zeile=zeile, satz=satz),
         "einstieg": lambda: tr("pp.befund.einstieg", zeile=zeile, satz=satz),
         "zyklus": lambda: tr("pp.befund.zyklus", zeile=zeile, satz=satz),
+        "ziffern": lambda: tr("pp.befund.ziffern", zeile=zeile, satz=satz),
     }[art]()
 
 

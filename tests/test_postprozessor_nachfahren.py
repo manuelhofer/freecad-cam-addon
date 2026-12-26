@@ -30,6 +30,9 @@ from camaddon import sprache  # noqa: E402
 
 fehler = []
 GENAU = 0.0015  # mm – die Koordinaten stehen mit drei Stellen im Programm
+# Größer steht F in G93 an Fanuc, Mazak und Haas nicht da (Sätze unter 0,6 ms) – Job und Programm
+# werden beide so gelesen; dass die anderen Steuerungen mehr schreiben, prüft test_postprozessor.
+F_GROESSTES = 99999.999
 
 
 def pruefe(bedingung, text):
@@ -74,7 +77,7 @@ def vorschubsaetze_job(abschnitte, info, spindel=None, werkzeuge=None):
             if name in ("G93", "G94"):
                 g93 = name == "G93"
             if "F" in werte and float(werte["F"]) > 0:
-                f = float(werte["F"]) * 60.0
+                f = min(float(werte["F"]) * 60.0, F_GROESSTES)
             if name not in ("G0", "G1", "G2", "G3"):
                 continue
             start, start_rund = dict(pos), dict(rund)
@@ -160,7 +163,7 @@ def vorschubsaetze_programm(text, siemens=False, spindel=None, werkzeuge=None):
             if code in (0.0, 1.0, 2.0, 3.0):
                 art = f"G{int(code)}"
         if "F" in werte:
-            f = werte["F"]
+            f = min(werte["F"], F_GROESSTES)
         start = dict(pos)
         for a in pos:
             if a in werte:

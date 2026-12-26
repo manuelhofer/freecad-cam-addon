@@ -380,7 +380,10 @@ höchstens bis unter 360°. Die Bahnen des Addons drehen je Satz höchstens 90°
 <li><b>Vorschub 1 ÷ Zeit (G93)</b> – in Bahnen, in denen die Rundachse mitfährt, ist F der
 Kehrwert der Zeit je Satz (1 ÷ Minuten). So stimmt der Vorschub am Werkzeug, egal wie weit es von der Achse
 weg ist. Danach zurück auf Vorschub je Minute: an der Fräse G94, an Fanuc- und
-Haas-Drehmaschinen G98 (dort ist G94 ein Plandrehzyklus).</li>
+Haas-Drehmaschinen G98 (dort ist G94 ein Plandrehzyklus). Bei Fanuc, Haas und Mazak hat F höchstens
+acht Ziffern und endet bei 99999.999. Manche Steuerungen lesen für F weniger, je nach Modell und
+Parameter – bleibt deine bei F mit einem Alarm wie „zu viele Ziffern“ stehen, nimm den Haken
+heraus.</li>
 <li><b>Ohne G93</b> (Haken aus) – für Steuerungen, die G93 nicht können: F in mm/min, so
 gerechnet, dass jeder Satz so lange dauert wie mit G93. Der Weg zählt aus X, Y, Z und der
 Rundachse in Grad – so rechnen Steuerungen den Vorschub, wenn Linear- und Rundachsen zusammen

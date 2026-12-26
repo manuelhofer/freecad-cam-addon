@@ -370,7 +370,9 @@ Empty: the angle counted on – for a control where the axis is not a modulo axi
 <li><b>Feed 1 ÷ time (G93)</b> – in paths where the rotary axis moves along, F is the inverse of the
 time per block (1 ÷ minutes). So the feed at the tool is right however far it is from the axis. Then
 back to feed per minute: G94 on a mill, G98 on Fanuc and Haas lathes (there G94 is a facing
-cycle).</li>
+cycle). On Fanuc, Haas and Mazak F has at most eight digits and stops at 99999.999. Some controls read
+fewer digits for F, depending on model and parameters – if yours stops at F with an alarm such as “too
+many digits”, clear the tick.</li>
 <li><b>Without G93</b> (tick off) – for controls that cannot do G93: F in mm/min, computed so
 that each block takes as long as with G93. The distance counts from X, Y, Z and the rotary axis
 in degrees – that is how controls compute the feed when linear and rotary axes move together.

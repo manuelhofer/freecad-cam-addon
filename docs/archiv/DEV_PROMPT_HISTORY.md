@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-45 Fanuc, Mazak, Haas: F in G93 höchstens acht Ziffern (0.466.26)
+
+- In G93 ist F = 1 ÷ Zeit und stand immer mit fünf Stellen hinter dem Punkt da. Ab F1000 sind das neun
+  Ziffern und mehr; Fanuc und Mazak lesen acht und halten sonst mit Alarm an (003 „zu viele
+  Ziffern“). In 204 von 500 gespeicherten Bahnen kam das vor.
+- Jetzt werden nur die Stellen hinter dem Punkt gekürzt: unter 1000 bleiben fünf, unter 10000 vier,
+  darüber drei. Sehr kurze Sätze halten bei F99999.999 an (0,6 ms je Satz). Für Haas gilt dieselbe
+  Ziffernregel; eine eigene Grenze der Haas ist nicht belegt und deshalb nicht eingebaut.
+- Das Nachlesen meldet ein F mit mehr Ziffern oder über dieser Zahl. Die Hilfe sagt dazu, dass manche
+  Steuerungen je nach Modell und Parameter weniger lesen und wie man G93 dann abschaltet.
+- Gemessen: je 500 gespeicherte Bahnen für Fanuc, Mazak und Haas vorher und nachher geschrieben. 296 je
+  Steuerung sind Zeichen für Zeichen gleich, in 204 ändern sich nur F-Wörter in G93 (473820 je
+  Steuerung), höchstens um 0,000005 %. An der Höchstzahl halten 9067 Sätze an, das kostet höchstens
+  0,6 s je Programm.
+- Geprüft im Wochen-Build: Zahlenreihe für fünf Steuerungen in `test_postprozessor` (am Stand davor 3 Fehler: Fanuc,
+  Mazak, Haas; Siemens und LinuxCNC unverändert), Nachlesen in `test_programm_pruefen`; `test_postprozessor_nachfahren` liest Job und Programm
+  jetzt beide mit F höchstens 99999.999.
+- Nicht geprüft: an einer Maschine. Offen: Koordinaten mit sechs Stellen hinter dem Punkt (fein geprüfte
+  Simultanbahnen) können an Fanuc ebenfalls zu lang werden, das ist hier nicht angefasst.
+
 ## P-2026-12-26-44 Heidenhain: jeder Bohrzyklus gehört zu seinem Werkzeug (0.466.25)
 
 - M99 und CYCL CALL fahren an der TNC den zuletzt definierten Bearbeitungszyklus, gleich welcher Art

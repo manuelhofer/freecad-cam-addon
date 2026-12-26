@@ -22,6 +22,8 @@ Geprüft (je Fund ein Befund mit Zeile und Satz):
   schneidet das Programm, bevor X, Y und Z wieder dastehen.
 - ZYKLUS (nur dort): Der gerufene Zyklus ist vor dem letzten Werkzeugwechsel definiert – er gehört
   dem Werkzeug davor.
+- ZIFFERN (mit `f_ziffern`: Fanuc, Mazak, Haas): ein F mit mehr Ziffern, als die Steuerung liest, oder
+  über der größten Zahl, die damit geht – sie bliebe mit Alarm stehen.
 - ZEICHEN: ein Zeichen außerhalb von ASCII (mit `nur_ascii`: Fanuc, Haas, Mach brechen ab).
 
 Läuft ohne Oberfläche und ohne FreeCAD.
@@ -32,7 +34,7 @@ import re
 from dataclasses import dataclass, field
 
 KREIS_TOLERANZ = 0.002  # mm – so weit dürfen die Abstände zur Mitte am Anfang und Ende abweichen
-LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN, EINSTIEG, ZYKLUS = (
+LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN, EINSTIEG, ZYKLUS, ZIFFERN = (
     "laenge",
     "spindel",
     "vorschub",
@@ -42,6 +44,7 @@ LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN, EINSTIEG, ZYKLUS = (
     "zeichen",
     "einstieg",
     "zyklus",
+    "ziffern",
 )
 
 
@@ -67,12 +70,18 @@ _SATZNUMMER = re.compile(r"^\s*N\d+\s*")
 # Siemens: „C4=12.5“, eine Moduloachse auch „C4=ACN(270.000)“ (ACP, ACN, DC, AC, IC).
 _MIT_GLEICH = re.compile(r"([A-Z]+)(\d*)=(?:ACP|ACN|DC|AC|IC)?\(?(-?[\d.]+)\)?")
 _WORT = re.compile(r"([A-Z$])(-?[\d.]+)")  # „$1“: LinuxCNC, die Spindel
+_F_WORT = re.compile(r"F(\d*\.?\d*)")
 _D_AUS = re.compile(r"\bD0\b")
 _D_EIN = re.compile(r"\bD[1-9]\d*\b")
 _T_MIT_D = re.compile(r"T\S*\s+D[1-9]")
 _MASCHINENKOORDINATEN = re.compile(r"\bG53\b|\bSUPA\b|\bG75\b|\bG28\b")
 # G-Codes, deren X, Y, Z keine Bewegung sind: Verweilen, Daten setzen, Verschiebung, Ebene drehen.
 _OHNE_WEG = {"4", "04", "10", "52", "68", "68.2", "68.5"}
+
+
+def f_groesstes(ziffern):
+    """The largest F with `ziffern` digits, three of them after the point: 8 → 99999.999."""
+    return 10.0 ** (ziffern - 3) - 0.001
 
 
 def _ohne_kommentar(zeile, siemens):
@@ -109,11 +118,19 @@ def _zerlegen(satz):
     return g, m, werte
 
 
-def pruefe(text, siemens=False, drehmaschine=False, laenge_mit_wechsel=False, nur_ascii=False):
+def pruefe(
+    text,
+    siemens=False,
+    drehmaschine=False,
+    laenge_mit_wechsel=False,
+    nur_ascii=False,
+    f_ziffern=0,
+):
     """Pruefung des Programms `text`. `siemens`: Kommentare mit „;“, die Länge kommt mit dem
     Wechsel (D1) und geht mit D0; `laenge_mit_wechsel`: auch sonst nimmt der Wechsel die Länge
     mit (eine Steuerung ohne G43); `drehmaschine`: die Länge zählt in jeder Achse; `nur_ascii`:
-    jedes Zeichen außerhalb von ASCII ist ein Befund."""
+    jedes Zeichen außerhalb von ASCII ist ein Befund; `f_ziffern`: so viele Ziffern liest die
+    Steuerung in einem F (0: beliebig viele)."""
     pruefung = Pruefung()
     befunde = pruefung.befunde
     bewegung = None  # "0", "1", "2", "3"
@@ -170,6 +187,10 @@ def pruefe(text, siemens=False, drehmaschine=False, laenge_mit_wechsel=False, nu
             laenge = siemens or laenge_mit_wechsel
         if "F" in werte:
             f = werte["F"] if werte["F"] > 0 else None
+            if f_ziffern:
+                wort = _F_WORT.search(gross).group(1).replace(".", "")
+                if len(wort) > f_ziffern or werte["F"] > f_groesstes(f_ziffern) + 1e-6:
+                    befunde.append(Befund(ZIFFERN, nummer, roh))
         if siemens and _T_MIT_D.match(gross):
             laenge = True  # Drehmaschine: „T1 D1“
         if _MASCHINENKOORDINATEN.search(gross) or {"53", "28", "75"} & set(g):

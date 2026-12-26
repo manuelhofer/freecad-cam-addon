@@ -109,6 +109,13 @@ C in Grad – so zählen Steuerungen wie Fanuc den Weg, wenn Linear- und
 Rundachsen zusammen fahren. Die Zeit kommt aus unserer Bahn (dieselbe wie
 für G93). Das ist E5 in Abschnitt 11.
 
+Mit G93 (2026-12-26): F ist 1 ÷ Zeit mit fünf Stellen hinter dem Punkt – ab F1000 also neun Ziffern
+und mehr, Fanuc und Mazak lesen acht (Alarm 003). `Steuerung.f_ziffern` (Fanuc, Mazak, Haas: 8)
+kürzt die Stellen beim Schreiben (`_f_lesbar`: unter 1000 fünf, unter 10000 vier, darüber drei) und
+hält F bei 99999.999 an; das ist ein Satz von 0,6 ms, ein kürzerer dauert entsprechend länger. Für
+Haas gilt dieselbe Ziffernregel, eine eigene Grenze ist nicht belegt. Das Nachlesen meldet längere
+F (`programm_pruefen.ZIFFERN`).
+
 ## 6. Zwei Wege an der Drehmaschine
 
 Manuel (2026-09-30): „ob das irgendwie geht, dass man sagt, man hat ein

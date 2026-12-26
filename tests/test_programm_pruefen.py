@@ -105,6 +105,12 @@ pruefe(arten(g18) == [("kreis", 6)], f"G18: {arten(g18)}")
 # In G93 gehört F in jeden Satz im Vorschub.
 g93 = "%\nM3 S100\nG93\nG1 X1 F2\nG1 X2\nG94\nG1 X3\nG1 X4 F100\nM30"
 pruefe(arten(g93) == [("vorschub", 5), ("vorschub", 7)], f"G93: {arten(g93)}")
+# Fanuc, Mazak, Haas: F mit höchstens acht Ziffern, auch hinter dem Punkt gezählt – und nur dort.
+lang = "%\nM3 S100\nG93\nG1 X1 F1736.36364\nG1 X2 F1736.3636\nG1 X3 F100000.00\nG94\nG1 X4 F12000.000\nM30"
+pruefe(
+    arten(lang, f_ziffern=8) == [("ziffern", 4), ("ziffern", 6)], f"F: {arten(lang, f_ziffern=8)}"
+)
+pruefe(arten(lang) == [], f"F ohne Grenze: {arten(lang)}")
 # Ohne G43 an einer Steuerung, die die Länge mit dem Wechsel nimmt: nichts.
 pruefe(arten("T1 M6\nM3 S1\nG0 Z5\nM30", laenge_mit_wechsel=True) == [], "mit dem Wechsel")
 

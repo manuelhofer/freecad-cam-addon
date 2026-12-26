@@ -1270,6 +1270,28 @@ for g, abschnitt, m, q239 in (("G84", rechts, "M3", "+1.5"), ("G74", links, "M4"
         f"Heidenhain {g}: G-Code übrig",
     )
 
+# --- F in G93: höchstens acht Ziffern (Fanuc, Mazak, Haas) -----------------------------------
+# F = 1 ÷ Zeit stand mit fünf Stellen hinter dem Punkt da: F1736.36364 hat neun Ziffern, Fanuc und
+# Mazak lesen acht (Alarm 003 „zu viele Ziffern“). Ein sehr kurzer Satz käme sogar über 99999.999.
+F_ZEITEN = (0.5, 999.99999, 1736.36364, 9999.99999, 45000.0, 3.0e8)
+F_KURZ = ["0.50000", "999.99999", "1736.3636", "10000.000", "45000.000", "99999.999"]
+F_LANG = ["0.50000", "999.99999", "1736.36364", "9999.99999", "45000.00000", "300000000.00000"]
+bahn_f = [C("G93"), C("G0", {"X": 40.0, "Z": 0.0, "C": 0.0})]
+bahn_f += [
+    C("G1", {"X": 40.0, "Z": -1.0 - i, "C": 5.0 * i, "F": wert / 60.0})
+    for i, wert in enumerate(F_ZEITEN)
+]
+bahn_f.append(C("G94"))
+rundum_f = pp.Abschnitt("Rundum", 1, 2000.0, False, "None", bahn_f, "Fräser Ø 6")
+for kennung in ("fanuc", "mazak", "haas", "siemens", "linuxcnc"):
+    programm_f = pp.programm(
+        [rundum_f], pp.steuerung(kennung), pp.Maschineninfo("Drehmaschine"), "F"
+    )
+    saetze_f = [z for z in programm_f.zeilen if z.startswith("G1 ") and " F" in z]
+    ist_f = [z.rpartition(" F")[2] for z in saetze_f]
+    soll_f = F_LANG if kennung in ("siemens", "linuxcnc") else F_KURZ
+    pruefe(ist_f == soll_f, f"{kennung}: F in G93 {ist_f}")
+
 # --- Heidenhain: ein vollständiger Einstieg nach Werkzeugwechsel und Schwenken -----------------
 # TOOL CALL und PLANE lassen offen, wo die Achsen stehen; nach dem Schwenken ist derselbe
 # Zahlenwert ein anderer Ort. Bis P-2026-12-26 schrieb der Klartext nur, was sich gegenüber dem
