@@ -12,6 +12,24 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-82 „Nullpunkt eintragen …“: das Fenster ist zu sehen und gehört zum richtigen Teil (0.470.2)
+
+- War „Auf der Maschine prüfen“ schon offen und man stand wieder im Teil, verschwand mit dem Knopf das
+  Programmfenster, und sonst erschien nichts: FreeCAD zeigt ein Aufgabenfenster nur bei seinem
+  Dokument, dem der Maschine. Jetzt holt der Knopf es nach vorn.
+- Gehörte das offene Fenster zu einem anderen Teil, landete der Nullpunkt dort: Die Werte für „Zwei“
+  standen danach in „Eins“, „Zwei“ blieb leer – die geschwenkten Flächen von „Eins“ wären damit falsch
+  gerechnet. Jetzt schließt der Knopf es (was in „Eins“ eingetragen war, bleibt dort) und öffnet es für
+  das Teil des Programms.
+- Das Einrichtblatt öffnete für „Nullpunkt zu den Drehachsen“ die Maschine unsichtbar, ließ sie offen
+  und machte sie zum aktiven Dokument; „Programm schreiben“ fragte danach bei zwei offenen Teilen,
+  welches Dokument gemeint ist. Jetzt ist sie danach wieder zu und dasselbe Dokument aktiv wie davor.
+  War sie schon offen, bleibt sie offen.
+- Geprüft im Wochen-Build: neues `szenario_nullpunkt_eintragen` (alle drei Fälle, am alten Stand rot;
+  Bilder angesehen), `szenario_schwenkteil`, `szenario_einrichtblatt`, `szenario_programm`,
+  `test_einrichtblatt`, `test_sprache`.
+- Nicht geprüft: der Knopf, während die Kollisionsprüfung im offenen Fenster gerade rechnet.
+
 ## P-2026-12-26-81 Heidenhain am Schwenkkopf: aus der Ebene heraus bleibt es bei „erst Z, dann X/Y“ (0.470.1)
 
 - Seit „nach dem Schwenken erst X/Y, dann Z“ fuhr Heidenhain am Schwenkkopf ohne Sprungmarken mit

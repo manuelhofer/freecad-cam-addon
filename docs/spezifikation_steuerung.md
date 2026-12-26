@@ -888,6 +888,9 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
   Einrichtblatt schreiben dieselben Sätze (`saetze`). Eine Achse am Kopf hat keinen Fixpunkt: dort
   zählt die Werkzeuglänge, sie steht je Werkzeug da. Hinweis mit Knopf „Nullpunkt eintragen …“ im
   Fenster, solange weder Spannmittel noch Nullpunkt eingetragen sind. Mit Zyklus nichts davon.
+  Ist „Auf der Maschine prüfen“ schon offen, holt der Knopf es nach vorn; gehört es zu einem anderen
+  Teil, schließt er es (sein Nullpunkt bleibt dort) und öffnet es für dieses. Das Einrichtblatt
+  schließt eine nur dafür geöffnete Maschine wieder und lässt das aktive Dokument, wie es war.
 
 ## 23. Programmnummer je Job (P-2026-10-25-79)
 

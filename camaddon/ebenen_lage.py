@@ -13,6 +13,7 @@ Runs without the user interface.
 
 from dataclasses import dataclass, field
 
+import FreeCAD
 import numpy
 
 from .sprache import tr
@@ -115,14 +116,33 @@ def der_abschnitte(abschnitte):
 
 def des_jobs(job, steuerung):
     """The lines of saetze() for the setup sheet of `job` – [] with a swivel cycle, without a
-    machine or without planes."""
+    machine or without planes. A machine opened only for this is closed again, and the same document
+    is active as before: otherwise the next command would act on the invisible one."""
     from . import einheiten
+    from . import reichweite as rw
+
+    if steuerung.schwenkzyklus and steuerung.schwenken:
+        return []
+    aktiv, offen = FreeCAD.ActiveDocument, set(FreeCAD.listDocuments())
+    try:
+        lagen = _lagen(job)
+    finally:
+        for name in set(FreeCAD.listDocuments()) - offen:
+            if name in FreeCAD.listDocuments():
+                FreeCAD.closeDocument(name)
+        if aktiv is not None and FreeCAD.ActiveDocument is not aktiv:
+            FreeCAD.setActiveDocument(aktiv.Name)
+    register = str((getattr(rw.grundjob_von(job), "Fixtures", None) or ["G54"])[0])
+    return saetze(lagen, register, lambda mm: einheiten.text(mm, einheiten.LAENGE, 3))
+
+
+def _lagen(job):
+    """[(tool number, Lage)] of the planes of `job`, on its machine (opened invisibly if it is not
+    open)."""
     from . import maschinenzugang as mz
     from . import reichweite as rw
     from . import schwenken as sw
 
-    if steuerung.schwenkzyklus and steuerung.schwenken:
-        return []
     lagen, maschinen = [], {}
     for op, ebene in rw.operationen_mit_ebene(job):
         if ebene is None or not op.Path.Commands:
@@ -136,8 +156,7 @@ def des_jobs(job, steuerung):
         rund = sw.passende_rundachsen(maschine, sw.ebene_von(ebene), sw.rundachsen_von(ebene))
         if rund:
             lagen.append((nummer, lage(maschine, rund)))
-    register = str((getattr(rw.grundjob_von(job), "Fixtures", None) or ["G54"])[0])
-    return saetze(lagen, register, lambda mm: einheiten.text(mm, einheiten.LAENGE, 3))
+    return lagen
 
 
 def hinweis(job, abschnitte, steuerung):

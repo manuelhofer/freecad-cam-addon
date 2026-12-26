@@ -343,24 +343,41 @@ def nullpunkt_eintragen(jobs, job, danach):
     """Opens “Check on the machine” for `job` with the cursor in the work offset (X), or uses the
     one already open; `danach()` runs when it closes. False if that is not possible now."""
     panel = PruefPanel.offen
-    if panel is None:
-        if FreeCADGui.Control.activeDialog():
-            QtGui.QMessageBox.information(
-                FreeCADGui.getMainWindow(), tr("rw.titel"), tr("el.fenster_offen")
-            )
+    if panel is not None and job in panel.jobs:
+        # A task panel is only visible with its document in front: the one of the machine.
+        zeige_dokument(panel.assembly.Document)
+        panel.wahl_job.setCurrentIndex(panel.jobs.index(job))
+    else:
+        if panel is None and _anderes_fenster_offen():
             return False
         gewaehlt = maschine_fuer(job, FreeCADGui.getMainWindow())
         if gewaehlt is None:
             return False
+        if panel is not None:
+            # It checks a job of another document: close it as its own button does (it keeps its
+            # work offset there) – in front, because FreeCAD closes the panel of the active document.
+            zeige_dokument(panel.assembly.Document)
+            panel.reject()
+            zeige_dokument(job.Document)
+            if _anderes_fenster_offen():
+                return False
         assembly, maschine = gewaehlt
         zeige_dokument(assembly.Document)
         panel = PruefPanel(jobs, job, assembly, maschine)
         FreeCADGui.Control.showDialog(panel)
-    elif job in panel.jobs:
-        panel.wahl_job.setCurrentIndex(panel.jobs.index(job))
     panel.beim_schliessen.append(danach)
     feld = panel.felder_nullpunkt[ACHSEN[0]]
     QtCore.QTimer.singleShot(0, feld.setFocus)
+    return True
+
+
+def _anderes_fenster_offen():
+    """Is another task panel open? Then says so – a second one is not possible."""
+    if not FreeCADGui.Control.activeDialog():
+        return False
+    QtGui.QMessageBox.information(
+        FreeCADGui.getMainWindow(), tr("rw.titel"), tr("el.fenster_offen")
+    )
     return True
 
 
