@@ -802,13 +802,21 @@ class Plan:
     extra: dict = field(default_factory=dict)
 
 
-def rundung(g, form, zustellung, kammhoehe=KAMMHOEHE, r_oben=None, seitlich=None):
+def rundung(
+    g, form, zustellung, kammhoehe=KAMMHOEHE, r_oben=None, seitlich=None, seitenbahnen=True
+):
     """Schritt 1 – die Rundung: der Kugelfräser `form` (nur Kugel) mittig durch die Wendel in
     Tiefenstufen von `zustellung` (ap) ab `r_oben` (der Stangenradius, ohne: der Außenradius),
     dann der Grund fertig – die passende Kugel in einer Bahn, eine kleinere in mehreren nach der
     `kammhoehe`. In einer Stufe, in der die Nut breiter ist als die Kugel, liegen die Bahnen
     höchstens `seitlich` (ae, ohne: der Kugelradius) auseinander. Plan.satz sagt, was nicht
-    geht (zu große Kugel: welche passt)."""
+    geht (zu große Kugel: welche passt).
+
+    `seitenbahnen` False ist ein Versuch, den bisher niemand einschaltet (die Vorwahl entscheidet
+    Manuel): Macht eine Bahn den Grund fertig, fährt die Kugel im Gewinde je Stufe nur sie, ohne
+    Bahnen daneben. Je Bahn nimmt sie dann bis zu Ø · ap (fast volle Nut), und an den Oberkanten
+    bleibt für Schritt 2 mehr stehen – beides ist gegen die Werkzeuge zu prüfen, bevor das eine
+    Wahl im Fenster wird."""
     modell = gekachelt(g)
     b = bereiche(g)
     radius = form.radius
@@ -847,7 +855,9 @@ def rundung(g, form, zustellung, kammhoehe=KAMMHOEHE, r_oben=None, seitlich=None
         r_stufe = oben - k * ap
         frei = spitze_fein <= r_stufe
         um = int(np.argmin(np.abs(u_fein - tiefste[0])))
-        if frei[um]:
+        if frei[um] and not seitenbahnen and len(fertig) == 1 and r_stufe < g.r_aussen:
+            stufen.append((tiefste[0], r_stufe))
+        elif frei[um]:
             lo = hi = um
             while lo > 0 and frei[lo - 1]:
                 lo -= 1

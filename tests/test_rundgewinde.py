@@ -108,6 +108,18 @@ print(
     f"Rundung Ø 3: {len(r3.lagen)} Bahnen ({grund3} im Grund), Rest {rest3:.4f}, Eindr. {ein3:.4f}"
 )
 pruefe(grund3 >= 3 and rest3 <= 0.021 and ein3 <= 0.005, f"Ø 3: {grund3}, {rest3}, {ein3}")
+# Ohne Seitenbahnen (nur ein Versuch, seitenbahnen=False): je Stufe nur die Bahn in der Mitte, der
+# Grund gleich fertig. Vorwahl bleibt mit ihnen; die kleinere Kugel fährt immer mit ihnen.
+breit = rg.rundung(g, kugel4, 0.5, 0.02, seitlich=0.4)
+mittig = rg.rundung(g, kugel4, 0.5, 0.02, seitlich=0.4, seitenbahnen=False)
+rest_m, ein_m = rg.abweichung(g, [(kugel4, mittig.lagen)], rg.stellen(b.grund))
+pruefe(
+    len(breit.lagen) == 17 and len(mittig.lagen) == 6 and mittig.lagen[-1] == breit.lagen[-1],
+    f"mit Seitenbahnen {len(breit.lagen)}, ohne {len(mittig.lagen)}",
+)
+pruefe(abs(rest_m - rest) < 1e-9 and ein_m <= ein, f"ohne Seitenbahnen: {rest_m}, {ein_m}")
+r3_ohne = rg.rundung(g, kugel3, 0.5, 0.02, seitenbahnen=False)
+pruefe(r3_ohne.lagen == r3.lagen, f"Ø 3 ohne Seitenbahnen: {len(r3_ohne.lagen)} Bahnen")
 r5 = rg.rundung(g, ff.kugel(2.5), 0.5, 0.02)
 pruefe(not r5.lagen and "Ø 5" in r5.satz and "Ø 4" in r5.satz, f"Ø 5: {r5.satz!r}")
 

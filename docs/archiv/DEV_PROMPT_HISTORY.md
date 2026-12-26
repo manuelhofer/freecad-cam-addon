@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-27 Rundgewinde: Rundung ohne Seitenbahnen als Versuch hinter einem Schalter
+
+- rundgewinde.rundung() kennt seitenbahnen=False: Macht eine Bahn den Grund fertig, fährt die Kugel im
+  Gewinde je Stufe nur die Bahn in der Mitte. Vorbelegt bleibt es wie bisher; weder Fenster noch
+  Operation schalten es um. Ob es die Vorwahl wird, entscheidet Manuel nach Bild und Zahlen.
+- Gerechnet am Gewinde Ø 110 × 100 (Kugel Ø 4, ap 0,5, ae 0,4, 477 mm/min), mit -> ohne Seitenbahnen:
+  17 -> 6 Bahnen, 259 -> 91 min, größter Querschnitt je Bahn 2,00 -> 2,00 mm², größte Tiefe 0,57 -> 0,50
+  mm. Nach den Kanten Rest 0,0032 -> 0,0033, Eindringen 0,0036 -> 0,0036 mm. Fast voll (über 1,8 mm²)
+  schneidet die Kugel in 4 statt 2 Bahnen, der Radienfräser nimmt je Kante 0,054 statt 0,004 mm².
+- Am Verhalten ändert sich nichts: 144 Fälle (Kugel Ø 2, 3 und 4, vier ap, vier ae, drei Anfänge) geben
+  mit der Vorwahl dieselben Bahnen wie der alte Code, Zahl für Zahl.
+- Geprüft im Wochen-Build: test_rundgewinde (mit neuem Fall).
+- Nicht geprüft: an der Maschine; ob die Kugel die volle Nut über mehr Bahnen aushält; Kantenradien
+  größer als R 0,5 – dafür fehlt noch die Schranke gegen ae · ap des Kantenwerkzeugs.
+
 ## P-2026-12-26-26 Rundgewinde stuft nach „Rundum schruppen“ ab dem Mantel, den es stehen lässt (0.466.8)
 
 - Stange dicker als das Gewinde und „Rundum schruppen“ davor: Die Rundung stufte trotzdem ab der
