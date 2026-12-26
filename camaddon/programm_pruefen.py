@@ -20,6 +20,8 @@ Geprüft (je Fund ein Befund mit Zeile und Satz):
 - ENDE: kein Programmende (M30 oder M2).
 - EINSTIEG (nur Heidenhain-Klartext, klartext.pruefe): nach dem Werkzeugwechsel oder dem Schwenken
   schneidet das Programm, bevor X, Y und Z wieder dastehen.
+- ZYKLUS (nur dort): Der gerufene Zyklus ist vor dem letzten Werkzeugwechsel definiert – er gehört
+  dem Werkzeug davor.
 - ZEICHEN: ein Zeichen außerhalb von ASCII (mit `nur_ascii`: Fanuc, Haas, Mach brechen ab).
 
 Läuft ohne Oberfläche und ohne FreeCAD.
@@ -30,7 +32,7 @@ import re
 from dataclasses import dataclass, field
 
 KREIS_TOLERANZ = 0.002  # mm – so weit dürfen die Abstände zur Mitte am Anfang und Ende abweichen
-LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN, EINSTIEG = (
+LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN, EINSTIEG, ZYKLUS = (
     "laenge",
     "spindel",
     "vorschub",
@@ -39,6 +41,7 @@ LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN, EINSTIEG = (
     "ende",
     "zeichen",
     "einstieg",
+    "zyklus",
 )
 
 

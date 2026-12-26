@@ -73,6 +73,11 @@ KLARTEXT = (
 ANDERES_SYSTEM = re.compile(
     r"PLANE\b|CYCL DEF (?:7|8|10|11|19|26|247)\b|M12[89]\b|FUNCTION (?:TCPM|RESET TCPM)\b"
 )
+# A machining cycle: M99 and CYCL CALL run the last one defined, whatever tool is in the spindle.
+# Cycles that act on their own (datum, dwell, tolerance, orientation, probing …) do not replace it.
+BEARBEITUNGSZYKLUS = re.compile(
+    r"CYCL DEF (?!(?:7|8|9|10|11|13|14|19|20|26|32|220|221|247|4\d\d)\b)\d"
+)
 KORREKTUR = {"G40": "R0", "G41": "RL", "G42": "RR"}
 # Was der Klartext nicht braucht: Ebene, mm, Radiuskorrektur aus, Länge, Zyklus aus, absolut,
 # Vorschub je Minute, Bahnmodi.
@@ -223,8 +228,9 @@ class _Uebersetzer:
         self.zyklus = None  # ein Bohrzyklus, modal: (G, {Adresse: Wert})
         self.drehzahl = None  # S, zuletzt geschrieben
         self.spindel_m = 3  # M3 oder M4, zuletzt geschrieben
-        self.gewinde_def = None  # was Zyklus 207 zuletzt hieß (Tiefe, Steigung, R, Rückzug)
-        self.zyklus_def = None  # der zuletzt definierte Bohrzyklus: (Nummer, Q-Werte)
+        # Der zuletzt definierte Zyklus: (Nummer, Werte) – einer für Bohren und Gewinde, denn die TNC
+        # kennt nur einen: Mit zweien fuhr der Bohrer nach einem Gewinde den Gewindezyklus.
+        self.zyklus_def = None
         self.werkzeug = None
         self.wechsel_offen = None  # Index des TOOL CALL, dem die Drehzahl noch fehlt
         self.saetze = 0
@@ -237,10 +243,11 @@ class _Uebersetzer:
     # --- Ausgabe ----------------------------------------------------------------------------
 
     def _neu_ansagen(self, anderes_system=False):
-        """From here on the program says everything again: axes, F and the pole. `pos` stays – arcs
+        """From here on the program says everything again: axes, F, the pole and the cycle. `pos` stays – arcs
         and the retract height of a cycle count from it."""
         self.pol = None
         self.f_geschrieben = None
+        self.zyklus_def = None
         self.offen = set(ACHSEN)
         if anderes_system:
             self.fremd = set(ACHSEN)
@@ -356,6 +363,8 @@ class _Uebersetzer:
             if roh.startswith(("CYCL DEF 7.", "PLANE SPATIAL")):
                 roh = _mit_vorzeichen(roh, self.stellen)
             self.aus.append(roh)
+            if BEARBEITUNGSZYKLUS.match(roh):
+                self.zyklus_def = None  # one of the user's own commands
             if roh.startswith(("CYCL DEF", "TCH PROBE", "PLANE")):
                 self.wechsel_offen = None  # der Taster dreht nicht: keine Drehzahl in den Aufruf
             return
@@ -751,10 +760,11 @@ class _Uebersetzer:
         steigung = self.f_satz / self.drehzahl * (-1.0 if code == 74 else 1.0)
         rueck = r if self.rueckzug_r or z_vorher is None else max(z_vorher, r)
         verweil = werte.get("P", 0.0)
-        definition = tuple(
-            round(w, 6) for w in (tiefe - r, steigung, r, rueck - r, verweil, self.f_satz)
+        definition = (
+            207 if self.gewinde_synchron else 206,
+            tuple(round(w, 6) for w in (tiefe - r, steigung, r, rueck - r, verweil, self.f_satz)),
         )
-        if definition != self.gewinde_def:
+        if definition != self.zyklus_def:
             if self.gewinde_synchron:
                 texte = self.texte["gewinde"]
                 q = (
@@ -780,7 +790,7 @@ class _Uebersetzer:
             for k, (name, wert, text) in enumerate(q):
                 ende = "" if k == len(q) - 1 else " ~"
                 self.aus.append(f"{FORTSETZUNG}{name}={q_zahl(wert)} ;{text}{ende}")
-            self.gewinde_def = definition
+            self.zyklus_def = definition
             self.wechsel_offen = None
         self._zyklus_rufen(ziel)
         self._steht_auf(Z=rueck)
@@ -839,7 +849,8 @@ def pruefe(text):
     """Das Klartext-Programm nachgelesen wie an der TNC (programm_pruefen.Pruefung): Nummern ab 0
     lückenlos (NUMMER), BEGIN und END PGM mit demselben Namen und M30/M2 davor (ENDE), ein Weg
     im Werkstück vor dem ersten TOOL CALL (LAENGE – die Länge kommt mit ihm), ein Schnitt oder
-    Zyklusruf, bevor X, Y und Z seit TOOL CALL, Marke oder Schwenken dastehen (EINSTIEG), ein Satz im
+    Zyklusruf, bevor X, Y und Z seit TOOL CALL, Marke oder Schwenken dastehen (EINSTIEG), ein Ruf
+    (M99, CYCL CALL), dessen Zyklus vor dem letzten TOOL CALL definiert ist (ZYKLUS), ein Satz im
     Vorschub ohne Drehzahl und M3/M4 (SPINDEL) oder ohne F (VORSCHUB), ein Kreis ohne CC oder
     mit verschiedenem Abstand von Anfang und Ende zur Mitte (KREIS), derselbe Satz im Vorschub
     zweimal (DOPPELT), Zeichen außerhalb von ASCII (ZEICHEN)."""
@@ -861,12 +872,16 @@ def pruefe(text):
             if len(faehrt) == 3:
                 break
     offen = None
+    zyklus_neu = False  # a machining cycle defined since the last TOOL CALL (None: reported)
 
     def einstieg_pruefen(i, satz):
-        nonlocal offen
+        nonlocal offen, zyklus_neu
         if offen:
             befund(prp.EINSTIEG, i, satz)
         offen = None
+        if zyklus_neu is False and ("M99" in satz or satz.startswith("CYCL CALL")):
+            befund(prp.ZYKLUS, i, satz)
+            zyklus_neu = None
 
     werkzeug = False
     drehzahl = 0.0
@@ -886,6 +901,10 @@ def pruefe(text):
         satz = m.group(2).strip()
         if ANDERES_SYSTEM.match(satz) or satz.startswith(("TOOL CALL", "*")):
             offen = set(faehrt)
+        if satz.startswith("TOOL CALL"):
+            zyklus_neu = False
+        elif BEARBEITUNGSZYKLUS.match(satz):
+            zyklus_neu = True
         if satz.startswith((";", "*")):
             continue
         if satz.startswith("CYCL CALL"):
@@ -953,12 +972,11 @@ def pruefe(text):
                 werte["Z"] = pos["Z"] + (float(iz.group(1)) if iz else 0.0)
         maschine = bool(re.search(r"\bM9[12]\b", satz))
         eilgang = "FMAX" in satz
-        if offen:
-            # An arc needs its start: the axes of the block itself do not count.
-            if not maschine and not ist_c and not ist_cp:
-                offen -= set(werte)
-            if not eilgang or "M99" in satz:
-                einstieg_pruefen(i, satz)
+        # An arc needs its start: the axes of the block itself do not count.
+        if offen and not maschine and not ist_c and not ist_cp:
+            offen -= set(werte)
+        if not eilgang or "M99" in satz:
+            einstieg_pruefen(i, satz)
         f_wert = re.search(r"\bF(\d+\.?\d*)\b", satz)
         if f_wert:
             f = float(f_wert.group(1))

@@ -12,6 +12,24 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-44 Heidenhain: jeder Bohrzyklus gehört zu seinem Werkzeug (0.466.25)
+
+- M99 und CYCL CALL fahren an der TNC den zuletzt definierten Bearbeitungszyklus, gleich welcher Art
+  (Zyklenhandbuch iTNC 530). Der Klartext merkte sich Bohren und Gewinde in zwei getrennten Feldern
+  und ließ die Definition weg, wenn „dieselbe schon da“ war. Nachgestellt mit dem ganzen
+  Postprozessor: Bohren, Gewinde, dieselbe Bohrung noch einmal – der Bohrer rief Zyklus 207. Bohren
+  20 tief, Gewinde, Bohren 24 tief, dasselbe Gewinde – der Gewindebohrer rief den Bohrzyklus 200.
+  Das Nachlesen meldete in beiden Fällen nichts.
+- Jetzt gibt es ein Feld für den zuletzt definierten Zyklus (Nummer und Werte). Jeder TOOL CALL, jedes
+  Schwenken und jede Marke löscht es, so dass jede Bearbeitung ihren Zyklus selbst setzt. Zyklen, die
+  sofort wirken (7, 9, 32, 247 und andere), ersetzen ihn nicht.
+- Neuer Befund beim Nachlesen: ein Ruf, dessen Zyklus vor dem letzten TOOL CALL definiert ist.
+- Gemessen: 500 gespeicherte Bahnen neu geschrieben, alle Zeichen für Zeichen wie davor (der Fall kommt
+  in ihnen nicht vor); 1798 gespeicherte Klartext-Programme nachgelesen, kein falscher Alarm.
+- Geprüft im Wochen-Build: beide Fälle in `test_postprozessor`, mit und ohne Marken, dazu ein Programm mit fremdem
+  Zyklus für das Nachlesen; am Stand davor 4 Fehler.
+- Nicht geprüft: an einer Heidenhain-Steuerung.
+
 ## P-2026-12-26-43 Heidenhain: nach Werkzeugwechsel und Schwenken stehen X, Y, Z wieder da (0.466.24)
 
 - Der Klartext schrieb eine Achse nur, wenn sich ihre Zahl gegenüber dem letzten Stand änderte – auch

@@ -3525,6 +3525,7 @@
     "pp.befund.zeichen": "Line {zeile}: character outside ASCII – “{satz}”",
     "pp.befund.nummer": "Line {zeile}: block number missing or skipping – “{satz}”",
     "pp.befund.einstieg": "Line {zeile}: cuts before the program has given X, Y and Z since the tool change or tilting – “{satz}”",
+    "pp.befund.zyklus": "Line {zeile}: calls a cycle defined before the tool change – “{satz}”",
     "e3.fehler.werte": "Chamfer width and cutter need a value greater than 0.",
     "e3.fehler.drei_flach": "On a 3-axis machine this only works with a chamfer mill – a cutter with a flat face would need a tilted axis.",
     "e3.fehler.keine": "No edge to chamfer: select faces or edges with convex, sharp edges (not those on the table).",

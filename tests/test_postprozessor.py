@@ -1343,6 +1343,43 @@ pruefe(
 )
 pruefe(arten_y == [prp.EINSTIEG], f"fehlendes Y nach dem Schwenken nicht gemeldet: {arten_y}")
 pruefe("X, Y" in pp.nachgelesen_text([prp.Befund(prp.EINSTIEG, 3, "CYCL CALL")], 9), "Befundtext")
+# Die TNC kennt nur einen „zuletzt definierten“ Zyklus: Dieselbe Bohrung um ein Gewinde herum rief
+# der Bohrer mit dem Gewindezyklus auf, dasselbe Gewinde um eine andere Bohrung herum der
+# Gewindebohrer mit dem Bohrzyklus. Mit und ohne Marken: jeder Ruf mit dem Zyklus seines Werkzeugs.
+orte = ((10.0, 10.0), (60.0, 10.0))
+for tiefen, marken_ in (((-20.0, -20.0), True), ((-20.0, -24.0), True), ((-20.0, -20.0), False)):
+    folge_ = []
+    for ort, tief_b in zip(orte, tiefen, strict=True):
+        folge_.append(hh_loch(f"Bohren {ort[0]:.0f}", 1, "G83", xy=ort, tief=tief_b))
+        folge_.append(hh_loch(f"Gewinde {ort[0]:.0f}", 2, "G84", xy=ort, tief=-15.0))
+    z_z, arten_z = hh_saetze(folge_, nur_z, marken=marken_)
+    werkzeug_z = zyklus_z = None
+    rufe = []
+    for x in z_z:
+        if x.startswith("TOOL CALL "):
+            werkzeug_z = int(x.split()[2])
+        elif x.startswith("CYCL DEF 2"):
+            zyklus_z = int(x.split()[2])
+        elif "M99" in x or x == "CYCL CALL":
+            rufe.append((werkzeug_z, zyklus_z))
+    pruefe(rufe == [(1, 200), (2, 207)] * 2, f"Zyklus eines anderen Werkzeugs {tiefen}: {rufe}")
+    pruefe(not arten_z, f"Bohren und Gewinde {tiefen} nachgelesen: {arten_z}")
+fremder = """0 BEGIN PGM K MM
+1 TOOL CALL 2 Z S400
+2 M3
+3 L X+0.000 Y+0.000 Z+5.000 R0 FMAX
+4 CYCL DEF 207 GEW.-BOHREN GS NEU ~
+  Q200=+0 ;SICHERHEITS-ABST.
+5 CYCL CALL
+6 TOOL CALL 1 Z S2000
+7 M3
+8 L Z+5.000 R0 FMAX
+9 CYCL DEF 32.0 TOLERANZ
+10 L X+9.000 Y+0.000 R0 FMAX M99
+11 M30
+12 END PGM K MM"""
+gemeldet = [(b.art, b.zeile) for b in kt.pruefe(fremder).befunde]
+pruefe(gemeldet == [(prp.ZYKLUS, 11)], f"Zyklus von vor dem Wechsel nicht gemeldet: {gemeldet}")
 
 # --- Messstopp (Spezifikation Strategien 12.4): zum Messen an den Wechselpunkt ----------------
 # Mit Wechselpunkt Z 150 (MKS) statt „G0 Z25“ der Weg dorthin, dann M5, M0, M3; an der Siemens

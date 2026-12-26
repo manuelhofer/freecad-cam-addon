@@ -703,6 +703,13 @@ Kapitel 3:
   die Bahn nur X oder nur Y, kommt die andere dazu – aber nur im selben Koordinatensystem. Nach dem
   Schwenken oder Verschieben nie: Die Zahl käme aus der alten Ebene. Dort meldet das Nachlesen, dass
   das Programm schneidet, bevor X, Y und Z dastehen (`programm_pruefen.EINSTIEG`).
+- **Ein Merkfeld für den Zyklus** (2026-12-26): M99 und CYCL CALL fahren den zuletzt definierten
+  Bearbeitungszyklus, gleich welcher Art (Zyklenhandbuch iTNC 530). Bohren und Gewinde merkte sich
+  der Klartext getrennt: Bohren, Gewinde, dieselbe Bohrung noch einmal – der Bohrer rief Zyklus 207;
+  dasselbe Gewinde um eine andere Bohrung herum – der Gewindebohrer rief Zyklus 200. Jetzt gibt es
+  nur `zyklus_def`, und jeder TOOL CALL, jedes Schwenken und jede Marke löscht ihn. Zyklen, die
+  sofort wirken (7, 9, 32, 247 …), ersetzen ihn nicht. Das Nachlesen meldet einen Ruf, dessen
+  Zyklus vor dem letzten TOOL CALL definiert ist (`programm_pruefen.ZYKLUS`).
 
 ## 15. GRBL 1.1 (P-2026-10-25-66, W-041)
 

@@ -4570,6 +4570,7 @@ def _befund_text(art, zeile, satz):
         "zeichen": lambda: tr("pp.befund.zeichen", zeile=zeile, satz=satz),
         "nummer": lambda: tr("pp.befund.nummer", zeile=zeile, satz=satz),
         "einstieg": lambda: tr("pp.befund.einstieg", zeile=zeile, satz=satz),
+        "zyklus": lambda: tr("pp.befund.zyklus", zeile=zeile, satz=satz),
     }[art]()
 
 
