@@ -127,6 +127,10 @@ RUND_PRUEFWINKEL = (37.1, 131.7)
 SCHNEIDE, HALS, SCHAFT, HALTER = "schneide", "hals", "schaft", "halter"
 # die Schneide, um EINDRINGEN kleiner – nur gegen das Teil, im Vorschub und im Eilgang gleich danach
 KERN = "kern"
+# The body of a drill without its point, BOHREN_SPIEL smaller: only against the part, only in feed
+# while drilling. In the solid finished part the model has no hole there – one yellow sentence.
+MANTEL = "mantel"
+BOHREN_SPIEL = 0.2  # mm on the radius and at the bottom: a 5.3 drill in a 5.0 hole is no finding
 MASCHINE, TEIL = "maschine", "teil"
 SCHRAUBSTOCK = "schraubstock"  # die Backen, wenn der Job „von unten gespannt“ kennt (S3h)
 QUADER_NAH = 20.0  # mm – so nah (Quader in Weltachsen) wird mit den gedrehten Quadern nachgesehen
@@ -218,6 +222,9 @@ def werkzeugkoerper(masse, laenge, halter, mit_kern=False):
         zylinder(SCHNEIDE, radius, spitze, oben)
         if mit_kern and radius > EINDRINGEN:
             zylinder(KERN, radius - EINDRINGEN, spitze + EINDRINGEN, oben - _kern_oben(masse))
+        if mit_kern and masse.bohrspitze > 0:
+            unten = spitze + masse.bohrspitze + BOHREN_SPIEL
+            zylinder(MANTEL, radius - BOHREN_SPIEL, unten, oben)
     if masse.hals_laenge > 0 and masse.hals_d > 0:
         hals_ende = min(oben + masse.hals_laenge, ende)
         zylinder(HALS, masse.hals_d / 2, oben, hals_ende)
@@ -278,6 +285,9 @@ def werkzeugkapseln(masse, laenge, halter):
         if radius > EINDRINGEN:
             kern_oben = oben - _kern_oben(masse)
             auf_z[KERN] = ((spitze + EINDRINGEN, kern_oben, radius - EINDRINGEN, True),)
+        unten = spitze + masse.bohrspitze + BOHREN_SPIEL
+        if masse.bohrspitze > 0 and radius > BOHREN_SPIEL and oben - unten > 1e-6:
+            auf_z[MANTEL] = ((unten, oben, radius - BOHREN_SPIEL, True),)
     if masse.hals_laenge > 0 and masse.hals_d > 0:
         hals_ende = min(oben + masse.hals_laenge, ende)
         if hals_ende - oben > 1e-6:
@@ -651,6 +661,7 @@ class _Paar:
     # Part or clamping against what moves with the tool: counts only where every axis between them
     # has a position. In the position the file was built in, the part may sit inside the spindle.
     nur_gestellt: bool = False
+    nur_vorschub: bool = False  # the body of a drill (MANTEL)
 
 
 # --- Das Ergebnis ---------------------------------------------------------------------------
@@ -673,6 +684,7 @@ class Befund:
     punkt: dict  # Punkt im Programm: {"X": …, "Y": …, "Z": …, "A": …}
     stelle: object = None  # FreeCAD.Vector: wo, in Koordinaten der Assembly
     ins_teil: bool = False  # die Schneide fährt ins fertige Teil (ihr Kern berührt es)
+    ins_volle: bool = False  # a drill in the solid finished part (MANTEL) – yellow, no collision
     x_durchmesser: bool = False  # X im Programm als Durchmesser (Drehmaschine)
     umgekehrt: frozenset = frozenset()  # Rundachsen, die das Programm umgekehrt schreibt
     # Gleich nach einem Werkzeugwechsel ohne Wechselpunkt: das neue Werkzeug („T2“) – die
@@ -700,6 +712,8 @@ class Befund:
         }
         if self.ins_rohteil > 0:
             text = tr("kb.ins_rohteil", tiefe=rw.weg_text(self.ins_rohteil), **werte)
+        elif self.ins_volle:
+            text = tr("kb.ins_volle", **werte)
         elif self.ins_teil and self.eilgang:
             text = tr("kb.ins_teil.eilgang", **werte)
         elif self.ins_teil:
@@ -1759,8 +1773,13 @@ class _Welt:
         maschinenpaare, gegen_werkzeug = self._paare[glied]
         ins_teil_erlaubt = self.abfahrt.operationen[operation].art in INS_TEIL_ERLAUBT
         paare = []
+        bohrt = self.abfahrt.operationen[operation].art == "Drilling"
         for koerper in werkzeug:
             for anderer in gegen_werkzeug:
+                if koerper.art == MANTEL:
+                    if anderer.art == TEIL and bohrt:
+                        paare.append(_Paar(koerper, anderer, kern=True, nur_vorschub=True))
+                    continue
                 if koerper.art == KERN:
                     if anderer.art == TEIL:
                         paare.append(_Paar(koerper, anderer, kern=True, erst_frei=ins_teil_erlaubt))
@@ -2047,7 +2066,7 @@ class _Welt:
             # A rapid right after a feed: the cutting edge only counts once it gets closer than at
             # the start. Already on the floor or at the wall it cannot (0 stays 0) – a rapid from
             # the pocket floor straight through the wall stayed green. The core tells.
-            aktiv &= ~self._steckt
+            aktiv &= ~(self._steckt | feld.nur_vorschub)
         if eigener_weg:
             # die Schneide fährt, wo sie eben im Vorschub war
             aktiv &= ~(feld.nur_eilgang | feld.kern)
@@ -2425,7 +2444,7 @@ class _Welt:
         if am_teil and any(k is paar.a or k is paar.b for k in werkzeug if k.art == HALTER):
             halter_am_teil = ziel.operation
         self.schlimmste[schluessel] = Befund(
-            beruehrung=abstand <= BERUEHRT,
+            beruehrung=abstand <= BERUEHRT and not paar.nur_vorschub,
             eilgang=ziel.eilgang,
             operation=abfahrt.operationen[ziel.operation].name,
             a=paar.a.name,
@@ -2436,7 +2455,8 @@ class _Welt:
             satz=ziel.satz,
             punkt=rw._programmpunkt(punkt, ziel.rund),
             stelle=stelle,
-            ins_teil=paar.kern,
+            ins_teil=paar.kern and not paar.nur_vorschub,
+            ins_volle=paar.nur_vorschub,
             x_durchmesser=abfahrt.pruefung.x_durchmesser,
             umgekehrt=abfahrt.pruefung.umgekehrt,
             wechsel=wechsel,
@@ -2475,6 +2495,7 @@ class _Paarfeld:
         self.nur_eilgang = np.array([p.nur_eilgang for p in paare], dtype=bool)
         self.kern = np.array([p.kern for p in paare], dtype=bool)
         self.nur_gestellt = np.array([p.nur_gestellt for p in paare], dtype=bool)
+        self.nur_vorschub = np.array([p.nur_vorschub for p in paare], dtype=bool)
         self.erst_frei = np.array([p.erst_frei for p in paare], dtype=bool)
         # Beim Kern zählt nur eine Berührung: kein Warnabstand, auch nicht für den Schritt.
         self.reicht = np.where(self.kern, BERUEHRT, welt.warn)
@@ -2741,6 +2762,8 @@ def _werkzeug_name(art, nummer, halter):
     werkzeug = f"T{nummer}"
     if art in (SCHNEIDE, KERN):
         return tr("kb.schneide", werkzeug=werkzeug)
+    if art == MANTEL:
+        return tr("kb.bohrer", werkzeug=werkzeug)
     if art == HALS:
         return tr("kb.hals", werkzeug=werkzeug)
     if art == SCHAFT:

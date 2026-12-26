@@ -702,6 +702,7 @@ class Werkzeugmasse:
     # (kollision.vorbereiten), damit andere Operationen mit Nutenfräser prüfen wie bis 0.371.
     scheibe: bool = False
     stirn: object = None  # die Form der Stirn (fraeserform.Form); None: eben
+    bohrspitze: float = 0.0  # a drill: how high its point is; 0: no drill (spotting drill, tap …)
 
 
 def werkzeugmasse(tc, bibliothek, laenge):
@@ -725,7 +726,19 @@ def werkzeugmasse(tc, bibliothek, laenge):
         schaft=_mm(getattr(bit, "ShankDiameter", None)) or durchmesser,
         gesamt=_mm(getattr(bit, "Length", None)) or laenge,
         stirn=_stirn_vom_bit(tc),
+        bohrspitze=(
+            _bohrspitze(durchmesser, getattr(bit, "TipAngle", 0.0))
+            if str(getattr(bit, "ShapeType", "") or "").lower() == "drill"
+            else 0.0
+        ),
     )
+
+
+def _bohrspitze(durchmesser, winkel):
+    """How high the point of a drill is, by its point angle (degrees; 0: a usual one)."""
+    winkel = float(getattr(winkel, "Value", winkel) or 0.0)
+    winkel = winkel if 0.0 < winkel < 180.0 else wz.SPITZENWINKEL_BOHRER
+    return durchmesser / 2 / math.tan(math.radians(winkel / 2))
 
 
 def _stirn_vom_bit(tc):
@@ -753,6 +766,9 @@ def masse_des_werkzeugs(w):
         gesamt=wz.laenge_fuer_cam(w),
         kugel=w.art == wz.LOLLIPOPFRAESER,
         stirn=ff.von_werkzeug(w),
+        bohrspitze=(
+            _bohrspitze(w.durchmesser, wz.wert(w, "spitzenwinkel")) if w.art == wz.BOHRER else 0.0
+        ),
     )
 
 

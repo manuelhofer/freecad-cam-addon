@@ -209,6 +209,9 @@ Besprechung:
     Eilgang gleich nach einem Vorschub: Aus der Berührung (Abstand 0) heraus kommt die Schneide
     nicht näher, ein Eilgang vom Taschenboden quer durch die Wand blieb deshalb grün. Beim
     Entgraten, Gravieren, Gewinde und Bohren nur, wenn der Kern am Anfang des Eilgangs frei war.
+    Bohrt ein Bohrer (nicht Anbohrer, nicht Gewinde) im Vorschub ins Volle des fertigen Teils – ohne
+    seine Spitze, 0,2 mm kleiner –, sagt es ein gelber Satz je Operation: Das Loch fehlt im Modell,
+    sitzt woanders oder ist kleiner.
   - Das Werkzeug gegen alle Maschinenteile, die nicht mit ihm fahren:
     Spannmittel, Tisch, Futter (die Werkstückseite), das Bett und alles
     andere.

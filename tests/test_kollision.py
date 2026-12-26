@@ -189,6 +189,51 @@ for rund, eilgang, soll in ((0.0, False, False), (0.0, True, True), (90.0, True,
     )
     pruefe(kb._Welt._eigener_weg(welt, a, b, True) == soll, f"eigener Weg bei A{rund:g}")
 
+# --- Bohren in volles Material des fertigen Teils ---------------------------------------------------
+# Bohren darf ins fertige Teil (die Spitze, ein Kernloch) – bis 2026-12-26 blieb deshalb auch ein Loch
+# grün, das im Modell gar nicht ist. Jetzt sagt es ein gelber Satz: der Bohrer ohne seine Spitze,
+# 0,2 mm kleiner. T1 ist hier ein Bohrer Ø 5; Löcher 15 tief: Ø 5 bei X 85, Ø 4,7 bei X 65, Ø 4 bei
+# X 45, bei X 25 keins.
+gelocht = FreeCAD.newDocument("Gelocht")
+platte = gelocht.addObject("Part::Feature", "Platte")
+form = Part.makeBox(100, 60, 20)
+for x, d in ((85, 5.0), (65, 4.7), (45, 4.0)):
+    form = form.cut(Part.makeCylinder(d / 2, 15, FreeCAD.Vector(x, 30, 5)))
+platte.Shape = form
+gelocht.recompute()
+loch_job = PathJob.Create("Job", [platte])
+op = PathCustom.Create("Loch")
+gelocht.recompute()
+loch_null = rw.vorschlag_nullpunkt(loch_job)
+for name, art, werkzeugart, x, tief, soll in (
+    ("im Loch", "Drilling", wz.BOHRER, 85, 5.0, False),
+    ("im Loch, die ganze Spitze unter dem Grund", "Drilling", wz.BOHRER, 85, 3.4, False),
+    ("0,3 mm größer (Kernloch)", "Drilling", wz.BOHRER, 65, 5.0, False),
+    ("1 mm größer", "Drilling", wz.BOHRER, 45, 5.0, True),
+    ("3 mm daneben", "Drilling", wz.BOHRER, 82, 5.0, True),
+    ("kein Loch", "Drilling", wz.BOHRER, 25, 5.0, True),
+    ("4 mm tiefer", "Drilling", wz.BOHRER, 85, 1.0, True),
+    ("anbohren", "Drilling", wz.NC_ANBOHRER, 25, 17.0, False),
+    ("Gewinde", "Tapping", wz.BOHRER, 45, 5.0, False),
+):
+    op.Gcode = [f"G0 X{x} Y30 Z30", f"G1 Z{tief} F10", "G0 Z30"]
+    gelocht.recompute()
+    bibliothek = wz.Bibliothek([t1(schneidenlaenge=40.0, art=werkzeugart, spitzenwinkel=118.0)])
+    bibliothek.halter_vorschlagen = False
+    fahrt = ab.abfahrt(p, loch_job, loch_null, bibliothek)
+    fahrt.operationen[0].art = art
+    e = kb.kollision(fahrt, loch_job, loch_null, bibliothek)
+    saetze = [b.text() for b in e.befunde]
+    pruefe(
+        [getattr(b, "ins_volle", False) for b in e.befunde] == ([True] if soll else [])
+        and not e.beruehrungen
+        and (not soll or "bohrt der Bohrer T1 in volles Material" in saetze[0]),
+        f"Bohren, {name}: {saetze}",
+    )
+FreeCAD.closeDocument(gelocht.Name)
+FreeCAD.setActiveDocument(teil.Name)
+op = next(o for o in job.Operations.Group if o.Label == "Eigene")
+
 # --- Eilgang quer durchs Teil ---------------------------------------------------------------
 # 80 mm lang: Die Spindel bleibt weit über den Spanneisen (mit 50 mm käme sie ihnen auf
 # 1 mm nahe – das meldete die Prüfung zu Recht).

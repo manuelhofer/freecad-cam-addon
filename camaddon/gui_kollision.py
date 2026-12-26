@@ -320,7 +320,8 @@ class KollisionsBereich(QtGui.QWidget):
         elif ergebnis.beruehrungen:
             self._urteil(tr("kb.beruehrt"), ROT)
         elif ergebnis.befunde:
-            self._urteil(tr("kb.nahe", abstand=abstand), GELB)
+            bohrt = all(b.ins_volle for b in ergebnis.befunde)
+            self._urteil(tr("kb.bohrt") if bohrt else tr("kb.nahe", abstand=abstand), GELB)
         else:
             self._urteil(*self._frei(ergebnis))
         luecken_tooltip(self.urteil, ergebnis.luecken)
@@ -406,6 +407,8 @@ class KollisionsBereich(QtGui.QWidget):
         if e.beruehrungen:
             return tr("kb.kurz.beruehrt") + wo, ROT, True
         if e.befunde:
+            if all(b.ins_volle for b in e.befunde):
+                return tr("kb.kurz.bohrt") + wo, GELB, True
             return tr("kb.kurz.nahe", abstand=abstand) + wo, GELB, True
         return *self._frei(e), True
 

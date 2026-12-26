@@ -12,6 +12,20 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-87 Auf der Maschine prüfen: gelber Satz, wenn ein Bohrer in volles Material des fertigen Teils bohrt (0.471.0)
+
+- Was fehlte: Bohrer waren von „Schneide im fertigen Teil“ ausgenommen, weil sie im Loch immer anliegen. Ein Loch an der
+  falschen Stelle, zu groß oder zu tief blieb deshalb ohne ein Wort.
+- Jetzt: ein gelber Satz je Operation: „… bohrt … in volles Material des fertigen Teils – kein Loch im Modell?“. Es ist
+  keine Kollision und sperrt nichts. Geprüft wird der Mantel ohne die Spitze und 0,2 mm kleiner; ein Kernloch, das
+  0,3 mm kleiner im Modell steht, und die Bohrerspitze unter dem Lochgrund melden nichts.
+- Vorher gezählt: 11 Bohroperationen mit 27 Löchern in den vorhandenen Szenarien, 0 davon in vollem Material. Der Satz
+  stört dort also nicht.
+- Geprüft im Wochen-Build: test_kollision mit neun Fällen (ohne die Änderung fehlen vier: 1 mm größer, 3 mm daneben,
+  kein Loch, 4 mm tiefer).
+- Nicht geprüft: „Radial bohren“ mit Rundachse ist eine andere Operationsart und bekommt den Satz nicht; Anbohrer und
+  Gewindebohrer sind absichtlich ausgenommen.
+
 ## P-2026-12-26-86 Freiwege: niedrig schräg im Eilgang nur, wenn das ganze Rechteck frei ist (0.470.6)
 
 - Was falsch war: Bei G0 fährt jede Achse für sich, die Maschine kann also von der geraden Linie abweichen (Knick).
