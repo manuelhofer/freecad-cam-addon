@@ -2055,9 +2055,9 @@ def _bodenrunde(raster, w):
     Höhenlinien enden unterschiedlich weit darüber (am letzten Rasterpunkt über dem Boden); die
     Runde nimmt an der Unterkante weg, was diese Kugel überhaupt wegnehmen kann – an der Kuppel R 40
     mit Kugel Ø 6 bleiben am Fuß höchstens 0,53 statt 0,82 mm (genau die Dicke, die die Kugel auf
-    dem Boden lässt), für 0,34 min mehr (im Quader gemessen 2026-11-15). Die Höhe jeder Ecke und
-    jeder Mitte dazwischen genau nachgerechnet (_Genau.ganz, das ganze Teil): liegt sie über dem
-    Boden, fährt die Spitze dort so hoch – nie ins Teil. Im Gleichlauf (das Material rechts)."""
+    dem Boden lässt), für 0,34 min mehr (im Quader gemessen 2026-11-15). Jede Ecke genau
+    auf den Boden gerückt (_auf_hoehe) und nachgerechnet (_Genau.ganz, das ganze Teil): liegt sie
+    höher, fährt die Spitze dort so hoch – nie ins Teil. Im Gleichlauf (das Material rechts)."""
     from . import raeumen_bahn as rb
 
     if raster is None or raster.roh is None or not math.isfinite(w.boden):
@@ -2072,39 +2072,32 @@ def _bodenrunde(raster, w):
     # nicht um eine Platte oder eine nicht gewählte Wand, die auf dem Boden steht.
     nah = _erweitert(weg, zelle, sx, sy) & _erweitert(raster.ideal & ~raster.unter, zelle, sx, sy)
     aufmass = max(w.aufmass, 0.0)
-    feld = np.where(np.isfinite(raster.roh), raster.roh + aufmass, -np.inf)
-    stuecke = []
+    # Where the cutter touches nothing it is below the floor – a finite height, or the corners there
+    # sit on the inner node: up to 22 mm up the wall on a tower without a plate (2026-12-26).
+    feld = np.where(np.isfinite(raster.roh), raster.roh + aufmass, w.boden - w.form.radius)
+    teile = []
     for linie, geschlossen in rb._hoehenlinien(feld, raster.xs, raster.ys, w.boden):
         behalten = _luecken_gefuellt(
             linie, geschlossen, raster.bei(nah, linie[:, 0], linie[:, 1]), w.form.radius
         )
-        for teil, zu in _stuecke(linie, geschlossen, behalten):
-            teil = rb._vereinfacht(teil, TOLERANZ_GERADE, zu)
-            lang = float(np.sum(np.hypot(*np.diff(teil[:, :2], axis=0).T))) if len(teil) > 1 else 0
-            if len(teil) >= 2 and lang >= w.form.radius:  # kürzer: Anfahrt und Abfahrt für nichts
-                stuecke.append((_gerichtet(teil, zu, raster, w.gleichlauf), zu))
+        teile.extend(_stuecke(linie, geschlossen, behalten))
+    _auf_hoehe(raster, [(w.boden + BODEN_GLEICH, teile)])
+    stuecke = []
+    for teil, zu in teile:
+        teil = rb._vereinfacht(teil, TOLERANZ_GERADE, zu)
+        lang = float(np.sum(np.hypot(*np.diff(teil[:, :2], axis=0).T))) if len(teil) > 1 else 0
+        if len(teil) >= 2 and lang >= w.form.radius:  # kürzer: Anfahrt und Abfahrt für nichts
+            stuecke.append((_gerichtet(teil, zu, raster, w.gleichlauf), zu))
     if not stuecke or raster.genau is None:
         return []
-    # Die Ecken und die Mitten dazwischen auf einmal genau – liegt eine Mitte höher als die Gerade
-    # zwischen ihren Ecken, kommt sie dazu (eine Sehne über einer Insel liegt innen, zum Teil hin).
-    ecken = [np.vstack([t, t[:1]]) if zu else t for t, zu in stuecke]
-    mitten = [(e[1:] + e[:-1]) / 2 for e in ecken]
-    alle = np.vstack(ecken + mitten)
-    hoehe = raster.genau.ganz(alle[:, 0], alle[:, 1])
-    runden = []
-    k = 0
-    zm = sum(len(e) for e in ecken)
-    for (_teil, zu), e, m in zip(stuecke, ecken, mitten, strict=True):
-        z_e = np.maximum(hoehe[k : k + len(e)], w.boden)
-        z_m = np.maximum(hoehe[zm : zm + len(m)], w.boden)
-        k, zm = k + len(e), zm + len(m)
-        punkte = [(float(e[0, 0]), float(e[0, 1]), float(z_e[0]))]
-        for i in range(len(m)):
-            if z_m[i] > (z_e[i] + z_e[i + 1]) / 2 + TOLERANZ_GERADE:
-                punkte.append((float(m[i, 0]), float(m[i, 1]), float(z_m[i])))
-            punkte.append((float(e[i + 1, 0]), float(e[i + 1, 1]), float(z_e[i + 1])))
-        runden.append((np.array(punkte[:-1] if zu else punkte), zu))
-    return runden
+    # Every corner exactly; between them _ohne_einschnitt looks (_mit_bodenrunde).
+    alle = np.vstack([teil for teil, _zu in stuecke])
+    hoehe = np.maximum(raster.genau.ganz(alle[:, 0], alle[:, 1]), w.boden)
+    je_runde = np.split(hoehe, np.cumsum([len(teil) for teil, _zu in stuecke])[:-1])
+    return [
+        (np.column_stack([teil[:, :2], z]), zu)
+        for (teil, zu), z in zip(stuecke, je_runde, strict=True)
+    ]
 
 
 def _aussen(raster, punkt, richtung, w):
@@ -2151,7 +2144,8 @@ def _mit_bodenrunde(bahn, runden, raster, w):
     """Die Bahn mit den Runden auf dem Teilboden (_bodenrunde) am Schluss: je Runde im Eilgang über
     sie, hinab wie jede Zeile (Eilgang bis über das Rohteil, dann mit dem Eintauchvorschub) neben
     ihr, wo die Kugel frei steht (_aussen), seitlich an, einmal herum, seitlich ab und im Eilgang
-    hinauf. Die nächste Runde zuerst, eine geschlossene ab ihrer nächsten Ecke."""
+    hinauf. Die nächste Runde zuerst, eine geschlossene ab ihrer nächsten Ecke. The rounds go
+    through _ohne_einschnitt like every other move; the path before them stays as it is."""
     punkte = list(bahn.punkte)
     if punkte and punkte[-1].z < w.sicher - GLEICH:
         punkte.append(bn.Punkt(True, punkte[-1].x, punkte[-1].y, w.sicher))
@@ -2181,17 +2175,15 @@ def _mit_bodenrunde(bahn, runden, raster, w):
         if hinaus is not None:
             punkte.append(bn.Punkt(False, hinaus[0], hinaus[1], w.boden))
         punkte.append(bn.Punkt(True, punkte[-1].x, punkte[-1].y, w.sicher))
-    laenge = sum(bn.weg(a, b) for a, b in zip(punkte, punkte[1:], strict=False) if not b.eilgang)
-    zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
-    z_min = min(bahn.z_min, min(float(np.min(t[:, 2])) for t, _zu in runden))
+    # From the last point of the path on (a rapid follows it, so it stays where it is).
+    ab = max(len(bahn.punkte) - 1, 0)
+    dazu = _ohne_einschnitt(_mit_punkten(bahn, punkte[ab:], w), raster.genau, w).punkte
+    ganz = _mit_punkten(bahn, punkte[:ab] + dazu, w)
     return replace(
-        bahn,
-        punkte=punkte,
-        laenge=laenge,
-        zeit=zeit,
-        z_min=z_min,
+        ganz,
+        z_min=min(bahn.z_min, min(p.z for p in dazu if not p.eilgang)),
         bodenrunden=len(runden),
-        bodenrunde_minuten=max(zeit - bahn.zeit, 0.0),
+        bodenrunde_minuten=max(ganz.zeit - bahn.zeit, 0.0),
     )
 
 

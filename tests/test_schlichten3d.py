@@ -13,19 +13,22 @@
 # allein mehr als 0,045. Eine Welle am Rand eines Blocks ohne Platte: nirgends ins Teil, auch nicht
 # an der Außenkante. In einer Mulde (Halbkugel R 12,5) heben die Höhenlinien am Rand nicht mehr ab
 # (B-013). Äquidistant in einer Kavität mit runden Ecken nirgends ins Teil (B-014). An einem Turm
-# mit steilen Flanken auch auf den Sätzen zwischen den Punkten nicht, bei jedem Muster. Dann die
-# Operation im Job: „3D-Schlichten T3“, Art „schlichten3d“.
+# mit steilen Flanken auch auf den Sätzen zwischen den Punkten nicht, bei jedem Muster; ebenso die
+# Runde auf dem Teilboden an einem gewellten Turm (STL). Dann die Operation im Job:
+# „3D-Schlichten T3“, Art „schlichten3d“.
 import math
 import os
 import pathlib
 import sys
 import tempfile
 import time
+from dataclasses import replace
 
 ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ADDON)
 
 import FreeCAD
+import Mesh
 import numpy as np
 import Part
 from Path.Tool.camassets import user_asset_store
@@ -36,7 +39,7 @@ from camaddon import job_schnittwerte as js
 from camaddon import restmaterial as rm
 from camaddon import schlichten3d as s3op
 from camaddon import schlichten3d_bahn as s3
-from camaddon import sprache
+from camaddon import sprache, stl_teil
 from camaddon import uebergabe_werkzeuge as ue
 from camaddon import vierachs_flaechen as vf
 from camaddon import vierachs_huelle as vh
@@ -628,6 +631,60 @@ pruefe(
     "Runde: auf der Platte nicht dieselbe Bahn",
 )
 pruefe(op.Bodenrunde is False, "Operation: Runde auf dem Teilboden nicht vorbelegt aus")
+# The round along its whole way, not only at its points: a wavy, twisted tower without a plate (STL,
+# rounded head, 3° wall down to the floor of the part). The corners of the round were interpolated
+# between two raster nodes – the straight moves cut up to 0.15 mm into the wall, and where the wall
+# hangs over, the ball climbed it by many millimetres and came down again (2026-12-26).
+
+
+def gewellter_turm():
+    """The shape (Part.Shape) of the tower from an STL, all its faces, its document."""
+    hoch, rund, t = 12.0, 180, np.linspace(0.0, 1.0, 9)[:-1]
+    z = np.linspace(hoch, 0.0, 24)
+    ringe_t = []
+    for a in np.linspace(0.0, 2.0 * math.pi, rund + 1):
+        r = 10.0 + 2.0 * np.cos(5.0 * a + 0.08 * z) + (hoch - z) * math.tan(math.radians(3.0))
+        rr = np.concatenate([r[0] * t, r, [0.0]])
+        zz = np.concatenate([hoch + 3.0 * np.sqrt(1.0 - t**2), z, [0.0]])
+        ringe_t.append(np.column_stack([rr * math.cos(a), rr * math.sin(a), zz]))
+    g = np.array(ringe_t)
+    g[-1] = g[0]
+    a, b, c, d = g[:-1, :-1], g[1:, :-1], g[1:, 1:], g[:-1, 1:]
+    ecken = np.concatenate([np.stack(e, 2).reshape(-1, 3, 3) for e in ((a, c, b), (a, d, c))])
+    quer_t = np.cross(ecken[:, 1] - ecken[:, 0], ecken[:, 2] - ecken[:, 0])
+    ecken = ecken[np.linalg.norm(quer_t, axis=1) > 1e-9]
+    dok_t = FreeCAD.newDocument("Turm")
+    netzobjekt = dok_t.addObject("Mesh::Feature", "Turm")
+    netzobjekt.Mesh = Mesh.Mesh(ecken.tolist())
+    koerper_t, bericht = stl_teil.koerper_aus_netz(dok_t, netzobjekt)
+    pruefe(bericht.geschlossen, "Turm aus dem STL nicht geschlossen")
+    form_t = koerper_t.Shape
+    return form_t, [f"Face{i + 1}" for i in range(form_t.countElement("Face"))], dok_t
+
+
+turm_s, flaechen_s, dok_t = gewellter_turm()
+netz_s = vf.vernetze(turm_s, s3.TOLERANZ_NETZ).netz
+for radius, aufmass in ((3.0, 0.0), (3.0, 0.3), (1.5, 0.0), (1.5, 0.3)):
+    w_s = s3.Schlichtwerte(form=ff.kugel(radius), oben=15.0, sicher=20.0, vorschub=900.0, aufmass=aufmass,
+                           eintauchen=300.0, richtung="x", grathoehe=0.05)  # fmt: skip
+    ohne_s = s3.planen(turm_s, flaechen_s, w_s)
+    mit_s = s3.planen(turm_s, flaechen_s, replace(w_s, bodenrunde=True))
+    anzahl = len(ohne_s.punkte)
+    nur_runde = replace(mit_s, punkte=mit_s.punkte[anzahl - 1 :])
+    im_teil = saetze_im_teil(netz_s, nur_runde, ff.kugel(radius + aufmass - TIEF), TIEF, aufmass)
+    hoch_s = max(p.z for p in nur_runde.punkte[1:] if not p.eilgang)
+    was = f"Runde am gewellten Turm, Ø {2 * radius:g}, Aufmaß {aufmass:g}"
+    print(ascii(f"{was}: {mit_s.bodenrunden} Runden, {im_teil} von {len(nur_runde.punkte)} Sätzen "
+                f"tiefer als {TIEF} im Teil, bis z {hoch_s:.2f}"))  # fmt: skip
+    pruefe(mit_s.bodenrunden > 0 and mit_s.punkte[:anzahl] == ohne_s.punkte, f"{was}: Bahn davor")
+    pruefe(im_teil == 0, f"{was}: {im_teil} Sätze tiefer als {TIEF} mm im Teil")
+    pruefe(hoch_s < 0.2, f"{was}: steigt bis z {hoch_s:.2f} die Wand hinauf")
+    pruefe(
+        abs(mit_s.bodenrunde_minuten - (mit_s.zeit - ohne_s.zeit)) < 1e-9,
+        f"{was}: {mit_s.bodenrunde_minuten:.3f} min statt {mit_s.zeit - ohne_s.zeit:.3f}",
+    )
+FreeCAD.closeDocument(dok_t.Name)
+
 # Eintauchen und Ausfahren neben der Runde nicht in eine nicht gewählte Wand hinter dem Raster
 # (Gegenprüfung 2026-11-21): eine Rippe 40 × 10 × 12 mit 80° Entformschräge (gewählt) zwischen zwei
 # senkrechten, nicht gewählten Rippen, am Fuß Spalt d, über Querstege verbunden. Das Raster reicht

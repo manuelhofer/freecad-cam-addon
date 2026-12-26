@@ -12,6 +12,36 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-58 3D-Schlichten: auch die Runde auf dem Teilboden schneidet nicht mehr ins Teil (0.467.11)
+
+- Die Runde zum Schluss auf dem Teilboden kam erst nach der Prüfung auf Einschnitte (806bdc88) dazu
+  und schnitt weiter ins Fertigteil: am Geist bis 0,12 mm, an einem gewellten Turm, dessen 3° steile
+  Wand bis zum Teilboden reicht, bis 0,20 mm.
+- Ursache: Ihre Ecken lagen zwischen zwei Rasterknoten geradlinig gerechnet, also in der Wand. Wo die
+  Wand örtlich überhängt und der Fräser daneben nichts trifft, lag die Ecke sogar auf dem inneren
+  Knoten: Die Kugel stieg am Geist 49 mm an der Wand hinauf und wieder hinab, am Turm 22 mm.
+- Neu: Die Ecken werden wie bei den Höhenlinien genau auf den Boden gerückt (_auf_hoehe), und die
+  Sätze der Runde gehen wie alle anderen durch _ohne_einschnitt. Geprüft wird nur, was dazukommt:
+  Die Bahn davor bleibt Satz für Satz gleich, die Minuten im Haken stimmen.
+- Gemessen (Geist und Turm, Kugel Ø 6, Ø 3, Torus Ø 8 R 1, je ohne Aufmaß und mit 0,3; eigener
+  Rechenweg, Abstand dichter Proben zum Fräser auf der ganzen Strecke): tiefster Satz der Runde
+  0,008 bis 0,202 → höchstens 0,0033 mm, keine Spitzen mehr nach oben (dort höchstens 0,02 mm über
+  dem Boden). Die Runde kostet am Geist 1,00 → 0,76 min; in zwei von zwölf Fällen dauert sie länger
+  (0,64 → 0,76 und 0,56 → 0,61 min). Am Fuß bleibt mit der Kugel im Mittel gleich viel oder etwas
+  weniger stehen, mit dem Torus am Turm mehr (0,05 → 0,085 mm; warum, ist nicht untersucht).
+  Rechenzeit gleich auf 0,05 s (Geist, Kugel Ø 6).
+- Neue Prüfung in test_schlichten3d: ein gewellter, verdrehter Turm aus einem STL, vier Fälle, auf
+  der Strecke gemessen. Am alten Stand rot (Ø 6 ohne Aufmaß 3, Ø 3 je 9 Sätze tiefer als 0,01 mm;
+  in allen vier Fällen steigt die Kugel 9 bis 11 mm die Wand hinauf), jetzt 0.
+- Berichtigt zu 806bdc88: Gemessen war dort die Bahn aus planen, ohne die Runde auf dem Teilboden und
+  nicht das ausgegebene Programm. Rechenzeit ohne Rechenkern am Geist, vor 806bdc88 → jetzt: Ringe
+  5,9 → 21,6 s, Zeilen 1,9 → 25,2 s (mit Kern 0,6 → 1,1 und 0,5 → 1,1 s). An einem Netz mit 1,6 Mio
+  Dreiecken mit Kern 14,9 → 21,0 s (Kugel Ø 12) und 13,3 → 18,9 s (Kugel Ø 6; aus der Gegenprüfung).
+- Geprüft im Wochen-Build: test_schlichten3d (mit dem beiliegenden Kern und mit dem neu gebauten),
+  test_goldene_bahnen, test_pruefstand, test_schruppen3d, szenario_bearbeitung_stl. Ohne Rechenkern
+  nur die neue Prüfung, außerhalb von FreeCAD: ebenso sauber.
+- Nicht geprüft: an der Maschine; das Release von FreeCAD.
+
 ## P-2026-12-26-57 3D-Schlichten: auch zwischen den Bahnpunkten nicht mehr ins Teil (0.467.10)
 
 - Das 3D-Schlichten schnitt an steilen Wänden seitlich ins Fertigteil, bei allen Mustern: am Geist
