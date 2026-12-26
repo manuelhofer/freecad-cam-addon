@@ -61,12 +61,15 @@ hole. New cycles keep R 3 mm above the stock by themselves, also when it becomes
 floor of a milled pocket may have a lower R.</li>
 <li><b>Face cannot be found</b>: the part was changed, and a chosen face no longer exists or is ambiguous. The
 operation then has no path instead of milling another face. <b>Choose faces again …</b> opens it for editing.
-If the faces only have other numbers, or are longer or deeper, the add-on finds them itself.</li>
+If the faces only have other numbers, or are longer or deeper, the add-on finds them itself. If a row of equal
+pockets was shifted by more than one width, it asks instead. Holes of which none can be found stay chosen: check
+them before you drill.</li>
 <li><b>Part or stock changed</b>: the operations named are still from the old state. <b>Recalculate</b> brings them up to
 date: faces, final depths, depth of holes and threads; Ctrl+Z undoes it in one step. Holes that now need
-another depth than the others are taken out and reported. Pilot holes for clearing cannot follow; turn
-them off, and clearing plunges by itself. The CAM companion (beta) shows the same message as soon as the
-part changes.</li>
+another depth than the others are taken out and reported. A start depth set by hand stays, also when the floor
+is deeper now. If you only set the origin or turn the setup, all faces stay chosen. Pilot holes for clearing
+cannot follow; turn them off, and clearing plunges by itself. The CAM companion (beta) shows the same message as
+soon as the part changes.</li>
 <li>Grey, not red: <b>operations from an older file</b>. They do not know yet which part they were calculated
 from; once recalculated, they do.</li>
 </ul>

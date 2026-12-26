@@ -35,7 +35,7 @@ from . import vierachs_huelle as vh
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from . import werkzeuge as wz
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 BREITE = ve.BREITE  # mm – die Fasenbreite, wenn nichts anderes gesagt ist
@@ -384,8 +384,7 @@ def aendere(
         obj.Ueberlauf, obj.AbstandFutter, obj.Sicherheitsabstand = abstaende
     if halter is not None:
         obj.HalterZumFutter = halter
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     if raster is not None:
         au.setze(obj, raster)
     if querachse is not None and "Querachse" in obj.PropertiesList:

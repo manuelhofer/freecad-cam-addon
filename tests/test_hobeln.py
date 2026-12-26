@@ -452,7 +452,7 @@ hobeln_p1 = [e for e in mit_werten.einsaetze("P1") if e.art == wz.HOBELN]
 pruefe(len(hobeln_p1) == 1 and hobeln_p1[0].ap == 0.08, f"Richtwerte: {mit_werten.schnittwerte}")
 # Die Zustellung je Werkstoffklasse mit dem fz-Faktor der Klasse (Manuel: „Die Zustellung ist ja
 # Werkzeug abhängig“): Edelstahl M 0,08 · 0,7, gehärtet H 0,08 · 0,5.
-for klasse, soll in (("M", 0.06), ("H", 0.04)):
+for klasse, soll in (("M", 0.056), ("H", 0.04)):
     ap_k = [e.ap for e in mit_werten.einsaetze(klasse) if e.art == wz.HOBELN]
     pruefe(ap_k == [soll], f"Richtwert {klasse}: {ap_k} statt {soll}")
 pruefe(hop.zustellung_fuer(stoss) == hop.ZUSTELLUNG == 0.08, "ohne Wert nicht 0,08")
@@ -514,7 +514,7 @@ fanuc = [z for z in programme["fanuc"].zeilen if z.startswith("M19 S")]
 pruefe(len(fanuc) > 100 and all(z.split("S")[1].isdigit() for z in fanuc), f"Fanuc: {fanuc[:3]}")
 pruefe(sum(z.startswith("M19 S") for z in programme["mach"].zeilen) > 100, "Mach: kein M19 S")
 mazak = " ".join(programme["mazak"].hinweise)
-pruefe("Befehle" in mazak, f"Mazak ohne Hinweis: {mazak[:200]}")
+pruefe("nicht je Satz orientieren" in mazak, f"Mazak ohne Hinweis: {mazak[:200]}")
 print(ascii(f"Programm: Siemens {len(si)} Zeilen, {spos[0] if spos else ''}"))
 # Die Spindel dreht über der Nut in Richtung, nicht erst beim Eintauchen in die gefräste Nut.
 erster = next(i for i, z in enumerate(si) if "SPOS=DC(" in z)

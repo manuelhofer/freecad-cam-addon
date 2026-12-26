@@ -75,20 +75,48 @@ def change(document, name, action):
 def _lost_faces(job):
     """Operations whose chosen faces are not in the changed part any more (modellstand)."""
     return [
-        Message(mds.text(op), tr("mds.waehlen"), "", _edit(op), closes=True)
+        Message(mds.text(op), tr("mds.waehlen"), "", _edit(op, job), closes=True)
         for op in operationen_von(job)
         if mds.still_lost(op, job)
     ]
 
 
-def _edit(op):
+def _edit(op, job):
     from . import gui_vierachs_operation as gvo
 
     if mds.is_cycle(op):  # FreeCAD's own window: there the holes are chosen
         import FreeCADGui
 
-        return lambda: FreeCADGui.getDocument(op.Document.Name).setEdit(op)
+        def choose_holes():
+            # Else FreeCAD deletes an operation the user cancels the first time it is opened.
+            op.ViewObject.Proxy.deleteOnReject = False
+            FreeCADGui.getDocument(op.Document.Name).setEdit(op)
+            mds.choosing(op, job)
+            FreeCADGui.addDocumentObserver(_HolesChosen(op, job))
+
+        return choose_holes
     return lambda: gvo.bearbeiten(op, voll=True)
+
+
+class _HolesChosen:
+    """Waits until FreeCAD's window of a cycle is closed and then stores which holes it has now."""
+
+    def __init__(self, op, job):
+        self.op, self.job = op, job
+
+    def slotResetEdit(self, view):
+        if getattr(view, "Object", None) is self.op:
+            QtCore.QTimer.singleShot(0, self._finish)  # FreeCAD is still closing it
+
+    def _finish(self):
+        import FreeCADGui
+
+        FreeCADGui.removeDocumentObserver(self)
+        try:
+            if not mds.lost(self.op):  # OK; after Cancel they are lost again
+                mds.remember(self.op, self.job)
+        except ReferenceError:  # the document was closed in between
+            pass
 
 
 def _outdated(jobs):

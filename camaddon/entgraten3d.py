@@ -33,7 +33,7 @@ from . import spindel as sp
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from . import werkzeuge as wz
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -374,8 +374,7 @@ def aendere(obj, tc, breite=BREITE, fuenf=None, flaechen=None):
     obj.Fasenbreite = breite
     if fuenf is not None:
         obj.FuenfAchsen = bool(fuenf)
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     job = getattr(obj.Proxy, "job", None)
     if job is not None:
         _endtiefe(obj, job)

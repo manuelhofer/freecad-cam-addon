@@ -32,7 +32,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from .job_operationen import operationen_von
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -191,8 +191,8 @@ def _bohrung_davor(obj, job, modell):
             break
         if getattr(op, "Active", True):
             davor.update(vo.flaechen(op))
-            for _teil, namen in getattr(op, "Base", None) or ():
-                davor.update(namen)
+            for _teil, flaechen in getattr(op, "Base", None) or ():
+                davor.update(flaechen)
     for nut in rn.ringnuten(form_teil, list(vo.flaechen(obj)) or None):
         waende = rn.waende_ueber(form_teil, nut)
         if waende and not davor.intersection(waende):
@@ -311,8 +311,7 @@ def aendere(obj, tc, zustellung=0.0, schlichten=True, gleichlauf=True, flaechen=
     obj.Zustellung = float(zustellung)
     obj.Schlichten = bool(schlichten)
     obj.Gleichlauf = bool(gleichlauf)
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     job = getattr(obj.Proxy, "job", None)
     if job is not None:
         _endtiefe(obj, job)

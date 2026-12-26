@@ -8,8 +8,11 @@ and the other faces of the old part that could be mistaken for it. With that a f
 the changed part, or it is reported as lost. It is never guessed:
 
   same     the surface and its box are unchanged
-  resized  the same surface, overlapping the old box – a wall of a pocket that became deeper – and no
-           second candidate
+  resized  the same surface, overlapping the old box – a wall of a pocket that became deeper –, no
+           second candidate, and every other face of that surface is still there as well: if a row
+           of equal pockets is shifted by more than their width, each floor comes to rest on the
+           place of its neighbour, and the one at the end has none left. The same for a hole of
+           which a twin moved: with another depth it could be that twin
   moved    the same kind and direction with most of its neighbours unchanged – the floor of that
            pocket – and no second candidate; holes that moved are matched as a set, as long as all of
            them belong to the operation
@@ -24,7 +27,7 @@ LINEAR = 1e-4  # mm – positions this close are the same
 ANGULAR = 1e-6  # components of a direction
 BOX = 1e-3  # mm – boxes this close are the same (curved faces: OpenCascade's own tolerance)
 ROUND = ("Cylinder", "Cone", "Sphere", "Toroid")  # direction and radius say a lot by themselves
-RIVALS_AT_MOST = 200  # beyond that a moved face is not looked for
+RIVALS_AT_MOST = 200  # beyond that a moved face (or one on the same surface) is not looked for
 
 _REMEMBERED = OrderedDict()  # hashCode -> (shape, _Part)
 _REMEMBERED_AT_MOST = 6
@@ -194,21 +197,24 @@ def describe(shape, names):
             continue
         kind, size, place = part.surface(name)
         around = [part.surface(n) for n in part.neighbours(name)]
-        rivals = []
+        on_surface, elsewhere = [], []
         for other in part.names(name[:4]):
             surface = part.surface(other)
             if other == name or not _same_kind(surface, (kind, size, place)):
                 continue
             near = _near(part, other, around)
-            if near or _same_place(surface, (kind, size, place)):
-                rivals.append([*surface[1:], part.box(other), near])
+            if _same_place(surface, (kind, size, place)):
+                on_surface.append([*surface[1:], part.box(other), near])
+            elif near:
+                elsewhere.append([*surface[1:], part.box(other), near])
         result[name] = {
             "kind": kind,
             "size": size,
             "place": place,
             "box": part.box(name),
             "around": [list(s) for s in around],
-            "rivals": rivals if len(rivals) <= RIVALS_AT_MOST else None,
+            "on_surface": on_surface if len(on_surface) <= RIVALS_AT_MOST else None,
+            "elsewhere": elsewhere if len(elsewhere) <= RIVALS_AT_MOST else None,
         }
     return result
 
@@ -259,6 +265,7 @@ def find(shape, descriptions):
     part = _part(shape)
     found, lost = {}, []
     moved = {}  # old name -> candidates further away
+    own = {tuple(old["box"]) for old in descriptions.values()}
     for name, old in descriptions.items():
         surface = (old["kind"], old["size"], old["place"])
         alike = [
@@ -271,36 +278,24 @@ def find(shape, descriptions):
         if same is not None:
             found[name] = same
             continue
-        rivals = old["rivals"]
-        resized = [
-            n
-            for n in here
-            if _overlap(part.box(n), old["box"])
-            and not any(
-                _is_rival(part, n, r) and _close(part.box(n), r[2], BOX) for r in rivals or ()
-            )
-        ]
-        if len(resized) == 1:
-            found[name] = resized[0]
-            continue
+        on_surface, elsewhere = old["on_surface"], old["elsewhere"]
+        resized = [n for n in here if _overlap(part.box(n), old["box"])]
+        if on_surface is not None:
+            resized = [n for n in resized if not _taken(part, n, on_surface)]
+            if (
+                len(resized) == 1
+                and _all_there(part, here, on_surface, resized[0])
+                and not _twin_moved(part, old, alike, here, own)
+            ):
+                found[name] = resized[0]
+                continue
         lost.append(name)
-        if resized or rivals is None:
+        if resized or on_surface is None or elsewhere is None:
             continue
-        near = [r for r in rivals if r[3]]
-        candidates = [
-            n
-            for n in alike
-            if n not in here
-            and _near(part, n, old["around"])
-            and not any(_is_rival(part, n, r) and _overlap(part.box(n), r[2]) for r in near)
-        ]
-        # Twins that vanished as well: the new faces could be theirs.
-        gone = [
-            r
-            for r in near
-            if not any(_is_rival(part, n, r) and _overlap(part.box(n), r[2]) for n in alike)
-        ]
-        moved[name] = (candidates, gone)
+        near = [r for r in on_surface + elsewhere if r[3]]
+        candidates, gone = _further_away(part, old, alike, here, near)
+        if not any(_like_a_twin(part, n, old, near, own) for n in candidates):
+            moved[name] = (candidates, gone)
     _match_sets(descriptions, moved, found, lost)
     # Two old faces must not end on the same new one.
     news = list(found.values())
@@ -308,6 +303,72 @@ def find(shape, descriptions):
         del found[name]
         lost.append(name)
     return found, lost
+
+
+def _further_away(part, old, alike, here, near):
+    """(faces at a new place that could be the old one, the twins `near` that vanished as well: the
+    new faces could be theirs)."""
+    gone = [
+        r
+        for r in near
+        if not any(_is_rival(part, n, r) and _overlap(part.box(n), r[2]) for n in alike)
+    ]
+    candidates = [
+        n
+        for n in alike
+        if n not in here
+        and _near(part, n, old["around"])
+        and not any(_is_rival(part, n, r) and _overlap(part.box(n), r[2]) for r in near)
+    ]
+    return candidates, gone
+
+
+def _twin_moved(part, old, alike, here, own):
+    """Did a twin that does not belong to the operation (`own`: the boxes of its faces) vanish
+    while a new one appeared elsewhere? Then either could have come to rest here."""
+    twins = [r for r in old["elsewhere"] or () if r[3] and tuple(r[2]) not in own]
+    return bool(twins) and all(_further_away(part, old, alike, here, twins))
+
+
+def _like_a_twin(part, name, old, twins, own):
+    """Is `name` not as long as the old face, but just as long as a twin that does not belong to
+    the operation? Then it is that one, or nobody knows."""
+
+    def extent(b):
+        return [b[k + 3] - b[k] for k in range(3)]
+
+    size = extent(part.box(name))
+    return not _close(size, extent(old["box"]), BOX) and any(
+        _close(size, extent(r[2]), BOX) for r in twins if tuple(r[2]) not in own
+    )
+
+
+def _taken(part, name, rivals):
+    """Is `name` one of these other faces of the old part, unchanged?"""
+    return any(_close(part.box(name), r[2], BOX) for r in rivals)
+
+
+def _all_there(part, here, rivals, claimed):
+    """Is there a face of its own, besides `claimed`, for every other old face of this surface?
+    `here`: the faces on the surface now."""
+    free = [n for n in here if n != claimed and not _taken(part, n, rivals)]
+    choices = [
+        [n for n in free if _overlap(part.box(n), r[2])]
+        for r in rivals
+        if not any(_close(part.box(n), r[2], BOX) for n in here)
+    ]
+    owner = {}  # new face -> index of the old one
+
+    def place(k, seen):
+        for n in choices[k]:
+            if n not in seen:
+                seen.add(n)
+                if n not in owner or place(owner[n], seen):
+                    owner[n] = k
+                    return True
+        return False
+
+    return all(place(k, set()) for k in range(len(choices)))
 
 
 def _is_rival(part, name, rival):

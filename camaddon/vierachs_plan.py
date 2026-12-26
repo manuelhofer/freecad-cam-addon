@@ -34,7 +34,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_planbahn as vp
 from . import vierachs_schlichten as vs
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 AUFMASS = 0.0  # mm – Plan indexiert macht die Fläche fertig
@@ -550,8 +550,7 @@ def aendere(
         obj.Ueberlauf, obj.AbstandFutter, obj.Sicherheitsabstand = abstaende
     if halter is not None:
         obj.HalterZumFutter = halter
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     if eintauchwinkel:
         obj.Eintauchwinkel = eintauchwinkel
     if nur_gleichlauf is not None:

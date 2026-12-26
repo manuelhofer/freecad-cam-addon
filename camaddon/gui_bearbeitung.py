@@ -15382,6 +15382,7 @@ class BearbeitungPanel:
         )  # fmt: skip
         op.setExpression("StartDepth", None)
         op.StartDepth = z_boden + rest + hop.WAND_UNTEN
+        mds.start_from_floor(op)
         self.doc.recompute()
         return [op]
 

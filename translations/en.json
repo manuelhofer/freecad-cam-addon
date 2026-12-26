@@ -3546,6 +3546,8 @@
     "re.heben": "Set R above the stock",
     "mds.eigenschaft": "Which part the path was calculated from and how to recognise its faces",
     "mds.verloren": "“{operation}”: the part was changed, {anzahl} chosen face(s) cannot be found again. No path.",
+    "mds.verloren_bohrung": "“{operation}”: the part was changed, {anzahl} hole(s) cannot be found again.",
+    "mds.start_vom_boden": "The start lies on the floor of the operation and moves with it",
     "mds.waehlen": "Choose faces again …",
     "mds.ueberholt": "Part or stock changed: {anzahl} operation(s) still from the old state ({namen}).",
     "mds.neu_rechnen": "Recalculate",

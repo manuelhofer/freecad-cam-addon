@@ -34,7 +34,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -302,8 +302,7 @@ def aendere(obj, tc, flaechen=None, aufmass=sb.AUFMASS_VOR, kammhoehe=sb.KAMMHOE
     obj.ToolController = tc
     obj.OpToolDiameter = tc.Tool.Diameter
     _werte(obj, aufmass, kammhoehe, zustellung, zeilenabstand, gleichlauf)
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     job = getattr(obj.Proxy, "job", None)
     if job is not None:
         _endtiefe(obj, job)

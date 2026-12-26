@@ -4,6 +4,8 @@
 # FreeCAD die Fräsoperationen nicht neu, bohrte aber mit der alten Tiefe und der alten Ebene R.
 # Platte 100 × 80 × 20, Tasche bis z 10, vier Kernlöcher Ø 5 für M6, 12 tief (Spitze 118°).
 # Nicht geändert (speichern, laden, neu rechnen, Rückgängig, zweites Dokument): keine Meldung.
+# Nur bewegt (Nullpunkt gesetzt, gedreht, andere Rundachse): Die Flächen behalten ihre Namen. Eine
+# feste Starttiefe geht nie mit einem tieferen Boden hinab: Darüber stünde noch Material.
 import math
 import os
 import pathlib
@@ -21,12 +23,15 @@ from Path.Tool.camassets import user_asset_store
 from camaddon import bohren as bh
 from camaddon import gewinde as gw
 from camaddon import job_schnittwerte as js
+from camaddon import job_zero, r_ebene, sprache
 from camaddon import leerfahrt as lf
 from camaddon import modellstand as mds
-from camaddon import r_ebene, sprache
 from camaddon import raeumen as ra
 from camaddon import senken as sk
 from camaddon import uebergabe_werkzeuge as ue
+from camaddon import vierachs_achsen as va
+from camaddon import vierachs_plan as vp
+from camaddon import vierachs_rohteil as vr
 from camaddon import werkzeuge as wz
 
 fehler = []
@@ -235,6 +240,146 @@ o.Modellstand = ""
 pruefe(zeilen() == ([], [o.Label]), f"ohne Modellstand: {zeilen()}")
 neu_rechnen()
 pruefe(zeilen() == ([], []), f"ohne Modellstand, neu gerechnet: {zeilen()}")
+FreeCAD.closeDocument(doc.Name)
+
+
+# --- Alle Bohrungen weg: Sie bleiben gewählt und werden gemeldet ----------------------------------
+def neuer_job(form):
+    global doc, objekt, job
+    doc = FreeCAD.newDocument("Geaendert2")
+    doc.UndoMode = 1
+    objekt = doc.addObject("Part::Feature", "Teil")
+    objekt.Shape = form
+    doc.recompute()
+    job = PathJob.Create("Job", [objekt])
+    job.Stock.ExtZpos = 1.0
+    doc.recompute()
+    return js.controller_ohne_transaktion(doc, job, fraeser, einsatz), js.controller_ohne_transaktion(
+        doc, job, bohrer, bohrer.schnittwerte[wz.ALLE][0])  # fmt: skip
+
+
+tc1, tc5 = neuer_job(alt)
+bohren = bh.lege_an(job, tc5, loch)
+doc.recompute()
+aendere(Part.makeBox(100, 80, 20).cut(Part.makeBox(50, 40, 60, V(10, 30, 10))).cut(
+    Part.makeCylinder(4, 60, V(90, 70, 5))))  # fmt: skip
+neu_rechnen()
+# FreeCAD setzt „?“ vor Namen, die es selbst nicht mehr findet.
+gewaehlt = [n.lstrip("?") for _m, ns in bohren.Base for n in ns]
+pruefe(gewaehlt == loch, f"alle weg: Base {bohren.Base}")
+pruefe(len(mds.lost(bohren)) == 4 and mds.still_lost(bohren, job), f"alle weg: {mds.lost(bohren)}")
+aendere(platte(tief=14.0))  # wieder da, 2 tiefer
+pruefe(not mds.still_lost(bohren, job) and zeilen()[0] == [bohren.Label], f"wieder da: {zeilen()}")
+neu_rechnen()
+pruefe(not mds.lost(bohren) and abs(float(bohren.FinalDepth) - 6.0) < 1e-3 and zeilen() == ([], []),
+       f"wieder da: bis {bohren.FinalDepth}, soll 6; {mds.lost(bohren)}, {zeilen()}")  # fmt: skip
+
+
+# --- Nur bewegt: Teil und Rohteil 20 tiefer und zur Seite, dann gekippt ---------------------------
+def z_werte(op):
+    return [c.Parameters["Z"] for c in op.Path.Commands if "Z" in c.Parameters]
+
+
+def bewege(lage):
+    for o in (job.Model.Group[0], job.Stock):
+        o.Placement = lage.multiply(o.Placement)
+    doc.recompute()
+
+
+FreeCAD.closeDocument(doc.Name)
+for weg in ("Nullpunkt", "Lage"):
+    tc1, tc5 = neuer_job(alt)
+    raeumen = ra.lege_an(job, tc1, 4.0, 5.0, 0.0, flaechen=[boden(alt)])
+    bohren = bh.lege_an(job, tc5, loch)
+    doc.recompute()
+    vorher = z_werte(raeumen), z_werte(bohren)
+    if weg == "Nullpunkt":  # wie FreeCADs „Nullpunkt setzen“; ältere FreeCAD kennen ihn nicht
+        if not hasattr(job, "Zero"):
+            FreeCAD.closeDocument(doc.Name)
+            continue
+        job.Zero.Placement.Base = V(50, 40, 20)
+        PathJob.carryOperationsToZero(job, FreeCAD.Placement(V(-50, -40, -20), FreeCAD.Rotation()))
+        job_zero.reset_zero(job)
+        pruefe(zeilen() == ([], []), f"Nullpunkt gesetzt: {zeilen()}")
+    else:
+        bewege(FreeCAD.Placement(V(-50, -40, -20), FreeCAD.Rotation()))
+        pruefe(len(zeilen()[0]) == 2, f"Teil bewegt: {zeilen()}")
+        neu_rechnen()
+        pruefe(zeilen() == ([], []), f"Teil bewegt, neu gerechnet: {zeilen()}")
+    pruefe(list(raeumen.Flaechen) == [boden(alt)] and not mds.lost(raeumen) and not mds.lost(bohren),
+           f"{weg}: {list(raeumen.Flaechen)}, {mds.lost(raeumen)}, {mds.lost(bohren)}")  # fmt: skip
+    for name, op, davor in zip(("Räumen", "Bohren"), (raeumen, bohren), vorher, strict=True):
+        jetzt = z_werte(op)
+        pruefe(len(jetzt) == len(davor) and abs(min(jetzt) - min(davor) + 20) < 1e-6
+               and abs(max(jetzt) - max(davor) + 20) < 1e-6,
+               f"{weg}, {name}: {len(davor)} Sätze {min(davor)} … {max(davor)}"
+               f" -> {len(jetzt)} Sätze {min(jetzt)} … {max(jetzt)}")  # fmt: skip
+    if weg == "Lage":  # gekippt: die Bohrungen liegen quer – gewählt bleiben sie
+        bewege(FreeCAD.Placement(V(), FreeCAD.Rotation(V(1, 0, 0), 90)))
+        neu_rechnen()
+        pruefe([n for _m, ns in bohren.Base for n in ns] == loch and mds.still_lost(bohren, job),
+               f"gekippt: {bohren.Base}, {mds.lost(bohren)}")  # fmt: skip
+    FreeCAD.closeDocument(doc.Name)
+
+
+# --- Tasche in der Tasche: Die innere startet fest am Boden der äußeren ----------------------------
+def stufen(innen, aussen=20.0):
+    k = Part.makeBox(120, 100, 30).cut(Part.makeBox(110, 90, 40, V(5, 5, aussen)))
+    return k.cut(Part.makeBox(70, 60, 40, V(25, 20, innen)))
+
+
+tc1, _tc5 = neuer_job(stufen(14))
+ra.lege_an(job, tc1, 3.0, 5.0, 0.0, flaechen=[boden(stufen(14), 20.0)])
+innen, mit_boden, oben = (
+    ra.lege_an(job, tc1, 3.0, 5.0, 0.0, flaechen=[boden(stufen(14), 14.0)]) for _i in range(3)
+)
+for op, start in ((innen, 20.0), (mit_boden, 15.0), (oben, 31.0)):
+    op.setExpression("StartDepth", None)
+    op.StartDepth = start
+mds.start_from_floor(mit_boden)  # wie die Wand unten nach dem Hobeln
+doc.recompute()
+aendere(stufen(6))
+neu_rechnen()
+starts = [float(o.StartDepth) for o in (innen, mit_boden, oben)]
+pruefe(starts == [20.0, 7.0, 31.0], f"innen 8 tiefer: Start {starts}, soll 20, 7, 31")
+
+
+def erste_lage(op):
+    """Die höchste Tiefe, in der waagrecht gefräst wird."""
+    z, hoehen = None, set()
+    for c in op.Path.Commands:
+        davor, z = z, c.Parameters.get("Z", z)
+        if c.Name == "G1" and z == davor and {"X", "Y"} & set(c.Parameters):
+            hoehen.add(z)
+    return max(hoehen)
+
+
+z = erste_lage(innen)
+pruefe(17.0 - 1e-6 <= z < 20.0, f"innen: erste Lage auf {z}, Material steht bis 20, Zustellung 3")
+job.Stock.ExtZpos = 5.0
+doc.recompute()
+neu_rechnen()
+pruefe(float(oben.StartDepth) == 35.0 and float(innen.StartDepth) == 20.0,
+       f"Rohteil 4 höher: Start {oben.StartDepth}, soll 35; {innen.StartDepth}")  # fmt: skip
+FreeCAD.closeDocument(doc.Name)
+
+# --- Andere Rundachse: Das Teil dreht sich, „Plan indexiert“ behält seine Fläche --------------------
+welle = Part.makeCylinder(30, 100, V(), V(1, 0, 0)).cut(Part.makeBox(40, 60, 20, V(30, -30, 22)))
+doc = FreeCAD.newDocument("Welle")
+objekt = doc.addObject("Part::Feature", "Welle")
+objekt.Shape = welle
+doc.recompute()
+stirn = next(f for f in welle.Faces if vr.ist_eben(f) and vr.aussennormale(f).x > 0.999)
+achse = va.zugewiesen("A")
+lage = vr.berechne(objekt.Shape, stirn, achse, durchmesser=60)
+job = vr.richte_ein(doc, objekt, lage, vr.Stange(60.0, frei_hinten=17.5), achse)
+tc1 = js.controller_ohne_transaktion(doc, job, fraeser, einsatz)
+plan = vp.lege_an(job, tc1, achse, 3.0, 3.0, 0.0, flaechen=[boden(welle, 22.0)])
+doc.recompute()
+vorher = plan.Path.Size
+vr.auf_achse_umstellen(job, va.zugewiesen("C"))
+pruefe(vorher > 100 and abs(plan.Path.Size - vorher) < 5 and not mds.lost(plan),
+       f"Rundachse umgestellt: {vorher} -> {plan.Path.Size} Sätze, verloren {mds.lost(plan)}")  # fmt: skip
 if fehler:
     raise AssertionError("\n".join(fehler))
 print("OK", os.path.basename(__file__))

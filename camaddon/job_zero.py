@@ -20,6 +20,7 @@ for an operation on a work plane of FreeCAD, the program leaves the operation ou
 
 import FreeCAD
 
+from . import modellstand
 from .job_operationen import operationen_von
 from .sprache import tr
 
@@ -107,6 +108,7 @@ def reset_zero(job):
         for operation in operationen_von(job):
             operation.touch()
         document.recompute()
+        modellstand.carried(job)
     except Exception:
         if own_step:
             document.abortTransaction()

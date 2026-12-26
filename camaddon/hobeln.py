@@ -40,7 +40,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from .job_operationen import operationen_von
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "Hobeln"
@@ -757,8 +757,7 @@ def aendere(obj, tc, flaechen=None, zustellung=ZUSTELLUNG, rest=REST, leerumlaeu
     if oben is not None:
         obj.setExpression("StartDepth", None)
         obj.StartDepth = float(oben)
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
 
 
 def ist_hobeln(op):

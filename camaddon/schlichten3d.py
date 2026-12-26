@@ -41,7 +41,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
 from . import wegkippen as wk
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -847,8 +847,7 @@ def aendere(obj, tc, grathoehe, aufmass=0.0, flaechen=None, davor=None):
     obj.OpToolDiameter = tc.Tool.Diameter
     obj.Grathoehe = grathoehe
     obj.Aufmass = aufmass
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     job = getattr(obj.Proxy, "job", None)
     if job is not None:
         _endtiefe(obj, job)

@@ -12,6 +12,36 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-109 Teil geändert: Nullpunkt und Rundachse behalten die Flächen, Taschenreihe wird nicht verwechselt (0.474.1)
+
+- Gehört zu den beiden Commits davor („gewählte Flächen werden wiedergefunden“ und „Programm schreiben meldet es“), nur
+  zusammen mit ihnen übernehmen.
+- Nullpunkt setzen, Aufspannung drehen, Rundachse umstellen: Das galt als geändertes Teil, die Bearbeitungen verloren ihre
+  Flächen (test_job_zero rot, „Plan indexiert“ 441 -> 1 Satz). Ursache: Prüfsumme und Steckbrief lagen in den Koordinaten des
+  Jobs. Jetzt in denen des Körpers, die Lage steht getrennt daneben. Bewegt sich nur das Teil, bleiben die Namen, Tiefen und
+  Bahn gehen mit („Plan indexiert“ 441 -> 442 Sätze). Nach „Nullpunkt setzen“ kommt keine Meldung.
+- Reihe gleicher Taschen (20 breit, Teilung 30) um 20, 25 oder 29 mm verschoben: Die Bearbeitung der 2. Tasche fräste die 1. Jetzt
+  gilt eine Fläche am alten Platz nur, wenn auch jede andere derselben Ebene noch eine eigene hat; sonst „neu wählen“.
+  Dasselbe bei Bohrungen verschiedener Tiefe. 400 zufällige Änderungen: falsche Taschen 20 -> 6, falsche Bohrungen 158 -> 82.
+- Rest davon: Reihe um genau eine Teilung verschoben. Dann liegt am alten Platz eine Tasche oder Bohrung mit demselben Umriss,
+  das ist an der Form nicht zu unterscheiden (3 der 6 Taschen haben dabei eine andere Tiefe, die Endtiefe geht mit).
+- „Flächen neu wählen“ nahm dieselbe Nummer nicht an (Tasche mit Bodenradius, Boden vorher und nachher Face9): Alle
+  Operationen setzen sie jetzt über eine gemeinsame Stelle (modellstand.choose).
+- „RestFlaechen“, „RestWaende“, „GrosseFasen“ behielten alte Nummern, wenn das Fenster nur „Flaechen“ setzte: geräumt wurde bis
+  8 statt 10. Sie werden mit nachgeführt; ist eine davon verloren, tritt die neu gewählte an ihre Stelle.
+- Feste Starttiefe: ging mit dem tieferen Boden hinab (Tasche in Tasche: 20 -> 12, erste Lage auf Z 9, 11 mm unter dem
+  Material). Sie bleibt jetzt stehen (Lagen 17,2 / 14,4 / 11,6 / 8,8 / 6,0). Hinab geht sie nur mit der Oberkante des Rohteils,
+  mit dem ganzen Teil samt Rohteil, oder bei „Wand unten“ nach dem Hobeln, deren Start vom Boden kommt.
+- Bohren und Gewinde: Ist keine Bohrung wiederzufinden, bleiben alle gewählt und werden gemeldet, statt aus der Operation zu
+  verschwinden. Der Knopf öffnet FreeCADs Fenster; Abbrechen lässt Meldung und Bohrungen, OK merkt die neuen. Beim ersten
+  Öffnen löschte FreeCAD die Operation nach Abbrechen, über diesen Knopf nicht mehr.
+- Geprüft im Wochen-Build: test_flaechen_steckbrief und test_teil_geaendert erweitert (am Stand davor beide rot), test_job_zero wieder
+  grün, dazu materialstand, schlichten3d, goldene_bahnen, pruefstand, sprache und die Prüfdateien der angefassten Operationen;
+  szenario_teil_geaendert mit den Bohrungen (Bilder angesehen), szenario_programm.
+- Nicht geprüft: FreeCAD 1.1.3. Wird die äußere Tasche flacher, bleibt eine feste Starttiefe der inneren stehen wie bisher und
+  liegt dann unter dem Material davor; das wird nicht gemeldet. test_hilfe ist auf diesem Zweig rot, weil das Suchmuster
+  der Prüfung veraltet war (auf main seit P-2026-12-26-15 behoben).
+
 ## P-2026-12-26-108 CAM-Begleiter: sagt „Teil geändert“ sofort, nicht erst beim Programmschreiben (0.474.0)
 
 - Der CAM-Begleiter (Beta) zeigt in seiner Ampel dieselbe Meldung wie „Programm schreiben“, sobald FreeCAD nach der

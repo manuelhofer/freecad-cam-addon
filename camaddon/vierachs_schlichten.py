@@ -46,7 +46,7 @@ from . import vierachs_huelle as vh
 from . import vierachs_operation as vo
 from . import vierachs_rohteil as vr
 from .job_operationen import operationen_von
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 AUFMASS = 0.0  # mm – Schlichten macht fertig
@@ -839,8 +839,7 @@ def aendere(
         obj.Ueberlauf, obj.AbstandFutter, obj.Sicherheitsabstand = abstaende
     if halter is not None:
         obj.HalterZumFutter = halter
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     if muster is not None and muster_wert(muster) != obj.Muster:
         obj.Muster = muster_wert(muster)
     if nur_gleichlauf is not None and bool(nur_gleichlauf) != bool(obj.NurGleichlauf):

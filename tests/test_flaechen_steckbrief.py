@@ -4,6 +4,9 @@
 # sie fehlen, und hat dann keine Bahn. Geraten wird nie: Ist die gewählte Bohrung gelöscht, tritt
 # keine gleiche an ihre Stelle. Dazu ein Job: Eine neue Verrundung verschiebt die Nummern, die Tasche
 # wird tiefer, die Fläche fällt weg; ein nicht geändertes Teil meldet nichts (speichern, laden).
+# Drei gleiche Taschen in einer Reihe, die sich verschiebt: Keine Bearbeitung fräst die Tasche einer
+# anderen. Neu gewählte Flächen gelten auch, wenn sie so heißen wie die verlorenen. „RestFlaechen“
+# geht mit, wenn das Fenster nur „Flaechen“ neu setzt.
 import os
 import pathlib
 import sys
@@ -119,6 +122,40 @@ pruefe(weg == loch[:1] and len(gefunden) == 3, f"Bohrung gelöscht: {gefunden}, 
 gefunden, weg = suche(platte(loecher=((45, 10), (60, 10), (80, 10))), loch[:1])
 pruefe(weg == loch[:1], f"gelöschte Bohrung nahm die verschobene daneben: {gefunden}")
 
+
+# Eine Reihe gleicher Taschen (20 breit, Teilung 30), je Tasche eine Bearbeitung, um mehr als eine
+# Breite verschoben: Der Boden der 1. liegt jetzt am Platz der 2. – er ist es nicht.
+def reihe(d=0.0):
+    k = Part.makeBox(200, 60, 20)
+    for i in range(3):
+        k = k.cut(Part.makeBox(20, 30, 40, V(15 + 30 * i + d, 15, 10)))
+    return k
+
+
+drei = reihe()
+for d in (5, 8, 20, 25, 29):
+    neu = reihe(d)
+    for i in range(3):
+        name = boden(drei, x=25 + 30 * i)
+        gefunden, weg = sb.find(neu, sb.describe(drei, [name]))
+        soll = [boden(neu, x=25 + 30 * i + d)]
+        pruefe(list(gefunden.values()) == soll if d < 10 else weg == [name],
+               f"Reihe um {d} verschoben, Tasche {i + 1}: {gefunden}, soll {soll} oder verloren")  # fmt: skip
+
+
+# Dasselbe mit zwei Bohrungen verschiedener Tiefe: Die erste liegt jetzt, wo die zweite war.
+def zwei_loecher(d=0.0):
+    k = Part.makeBox(100, 40, 30)
+    for x, z in ((15, -5), (35, 10)):
+        k = k.cut(Part.makeCylinder(3, 90, V(x + d, 10, z)))
+    return k
+
+
+for x in (15, 35):
+    name = bohrung(zwei_loecher(), x)
+    gefunden, weg = sb.find(zwei_loecher(20), sb.describe(zwei_loecher(), [name]))
+    pruefe(weg == [name], f"zwei Bohrungen um ihren Abstand verschoben, x {x}: {gefunden}")
+
 # --- Im Job -------------------------------------------------------------------------------------
 fraeser = wz.standardwerkzeug()
 einsatz = next(e for e in fraeser.schnittwerte[wz.ALLE] if e.art == wz.SCHRUPPEN)
@@ -177,6 +214,79 @@ op.Flaechen = [boden(platte(links=False), x=75)]  # neu gewählt
 op.touch()
 doc.recompute()
 pruefe(not mds.lost(op) and mitte(op) and abs(mitte(op) - 75) < 3, f"neu gewählt: {mitte(op)}")
+FreeCAD.closeDocument(doc.Name)
+
+
+def neuer_job(form):
+    doc = FreeCAD.newDocument("Steckbrief2")
+    objekt = doc.addObject("Part::Feature", "Teil")
+    objekt.Shape = form
+    doc.recompute()
+    job = PathJob.Create("Job", [objekt])
+    doc.recompute()
+    return doc, objekt, job, js.controller_ohne_transaktion(doc, job, fraeser, einsatz)
+
+
+def tasche_mit_radius(z):
+    k = Part.makeBox(100, 80, 30).cut(Part.makeBox(60, 40, 40, V(20, 20, z)))
+    kanten = [e for e in k.Edges if abs(e.BoundBox.ZMin - z) + abs(e.BoundBox.ZMax - z) < 1e-6]
+    return k.makeFillet(3, kanten)
+
+
+def tiefste(op):
+    return min((c.Parameters["Z"] for c in op.Path.Commands if "Z" in c.Parameters), default=None)
+
+
+# Der Boden heißt vorher und nachher gleich, die Nachbarn sind alle anders: verloren – und neu
+# gewählt gilt er wieder, obwohl die Liste dieselbe ist.
+alt, neu = tasche_mit_radius(15), tasche_mit_radius(10)
+name = boden(alt, x=50, z=15.0)
+pruefe(name == boden(neu, x=50, z=10.0), "das Beispiel taugt nicht: Die Nummern sind verschieden")
+doc, objekt, job, tc = neuer_job(alt)
+op = ra.lege_an(job, tc, 4.0, 5.0, 0.0, flaechen=[name])
+doc.recompute()
+aendere(neu)
+pruefe(mds.lost(op) == [name] and tiefste(op) is None, f"Boden mit Radius: {mds.lost(op)}")
+ra.aendere(op, tc, 4.0, 5.0, 0.0, flaechen=[name])
+op.touch()
+doc.recompute()
+pruefe(not mds.lost(op) and tiefste(op) == 10.0, f"gleiche Nummer neu gewählt: {mds.lost(op)}, bis {tiefste(op)}")  # fmt: skip
+FreeCAD.closeDocument(doc.Name)
+
+
+# „RestFlaechen“: am zweiten Boden bleiben 2 mm stehen – auch nachdem das Fenster „Flaechen“ mit
+# neuen Nummern gesetzt hat, und wenn der zweite Boden verloren und neu gewählt ist.
+def zwei_taschen(z=8.0, rund=False, x=65):
+    k = Part.makeBox(140, 60, 20)
+    if rund:
+        k = k.makeFillet(5, [e for e in k.Edges if abs(e.Length - 20) < 1e-9])
+    return k.cut(Part.makeBox(30, 30, 40, V(15, 15, 10))).cut(Part.makeBox(30, 30, 40, V(x, 15, z)))
+
+
+alt = zwei_taschen()
+doc, objekt, job, tc = neuer_job(alt)
+op = ra.lege_an(job, tc, 4.0, 5.0, 0.0, flaechen=[boden(alt, 30), boden(alt, 80, 8.0)])
+ra.aendere(op, tc, 4.0, 5.0, 0.0, boden_rest=[(boden(alt, 80, 8.0), 2.0)])
+op.touch()
+doc.recompute()
+neu = zwei_taschen(rund=True)
+objekt.Shape = neu
+doc.recompute()
+gezeigt = mds.faces(op, job)
+pruefe(gezeigt == [boden(neu, 30), boden(neu, 80, 8.0)], f"das Fenster zeigt {gezeigt}")
+ra.aendere(op, tc, 4.0, 5.0, 0.1, flaechen=gezeigt)
+op.touch()
+doc.recompute()
+pruefe(list(op.RestFlaechen) == [boden(neu, 80, 8.0)] and tiefste(op) == 10.0,
+       f"RestFlaechen {list(op.RestFlaechen)}, soll {boden(neu, 80, 8.0)}; bis {tiefste(op)}")  # fmt: skip
+neu = zwei_taschen(z=6.0, rund=True, x=100)
+aendere(neu)
+pruefe(len(mds.lost(op)) == 1, f"zweite Tasche woanders: {mds.lost(op)}")
+ra.aendere(op, tc, 4.0, 5.0, 0.1, flaechen=[boden(neu, 30), boden(neu, 115, 6.0)])
+op.touch()
+doc.recompute()
+pruefe(not mds.lost(op) and list(op.RestFlaechen) == [boden(neu, 115, 6.0)] and tiefste(op) == 8.0,
+       f"neu gewählt: RestFlaechen {list(op.RestFlaechen)}, bis {tiefste(op)}, {mds.lost(op)}")  # fmt: skip
 FreeCAD.closeDocument(doc.Name)
 
 # --- Zeit an einem Teil mit vielen Flächen -------------------------------------------------------

@@ -5,6 +5,7 @@
 # geht bis z 6. Platte 6 dicker, Ecken verrundet (alle Flächennummern anders): Räumen und Bohren
 # finden ihre Flächen, die Bohrtiefe geht mit. Tasche weg: nach „Neu rechnen“ hat das Räumen keine
 # Bahn, die Zeile bietet „Flächen neu wählen …“, das öffnet den Assistenten mit dieser Bearbeitung.
+# Bohrungen mit anderem Durchmesser: Sie bleiben gewählt, der Knopf öffnet FreeCADs Bohrfenster.
 # Im CAM-Begleiter steht dieselbe Meldung in der Ampel, sobald das Teil geändert ist. Strg+Z nimmt
 # „Neu rechnen“ in einem Schritt zurück.
 import math
@@ -24,11 +25,13 @@ def schritte(h):
         erster.accept()
     yield 500
 
+    import Path.Main.Gui.Job as PathJobGui
     import Path.Main.Job as PathJob
 
     from camaddon import bohren as bh
     from camaddon import gui_cockpit, gui_programm
     from camaddon import job_schnittwerte as js
+    from camaddon import modellstand as mds
     from camaddon import raeumen as ra
     from camaddon import uebergabe_werkzeuge as ue
     from camaddon import werkzeuge as wz
@@ -71,11 +74,12 @@ def schritte(h):
             if abs(f.BoundBox.ZMin - z) < 1e-6 and abs(f.BoundBox.ZMax - z) < 1e-6
         )
 
-    def loecher():
+    def loecher(radius=4.0):
         return [f"Face{i + 1}" for i, f in enumerate(teil.Shape.Faces)
-                if type(f.Surface).__name__ == "Cylinder" and abs(f.Surface.Radius - 4) < 1e-6]  # fmt: skip
+                if type(f.Surface).__name__ == "Cylinder" and abs(f.Surface.Radius - radius) < 1e-6]  # fmt: skip
 
     job = PathJob.Create("Job", [teil])
+    job.ViewObject.Proxy = PathJobGui.ViewProvider(job.ViewObject)
     job.Stock.ExtZpos = 1.0
     doc.recompute()
     tc1 = js.controller_ohne_transaktion(doc, job, fraeser, fraeser.einsaetze(wz.ALLE)[0])
@@ -205,7 +209,60 @@ def schritte(h):
     Gui.Control.closeDialog()
     yield 500
 
-    # 5. Im CAM-Begleiter: die Tasche ist wieder da
+    # 5. Bohrungen jetzt Ø 9 statt Ø 8: keine wiederzufinden, sie bleiben gewählt. Der Knopf öffnet
+    # FreeCADs Fenster; Abbrechen lässt die Meldung stehen, neu gewählt und OK räumt sie weg.
+    def groesser():
+        for i in range(4):
+            doc.getObject(f"Loch{i}").Radius = 4.5
+            doc.getObject(f"Spitze{i}").Radius2 = 4.5
+
+    def zeile_bohren(d):
+        return next((k for k, m in enumerate(d.meldungen.shown) if "Bohrung" in m.text), None)
+
+    aendere("Bohrungen größer", groesser)
+    yield 500
+    fenster()
+    yield 1500
+    d = gui_programm.ProgrammDialog.offen
+    neu = [k for k, m in enumerate(d.meldungen.shown) if m.button == "Neu rechnen"]
+    h.pruefe(len(neu) == 1, f"Bohrungen größer: {[m.text for m in d.meldungen.shown]}")
+    d.meldungen.buttons[neu[0]].click()
+    yield 1500
+    k = zeile_bohren(d)
+    h.pruefe(k is not None and "4 Bohrung" in d.meldungen.shown[k].text,
+             f"Bohrungen weg: {[m.text for m in d.meldungen.shown]}")  # fmt: skip
+    h.pruefe(sum(len(n) for _m, n in bohren.Base) == 4, f"Base {bohren.Base}")
+    h.bild("8_bohrungen_weg", d)
+    d.meldungen.buttons[k].click()
+    yield 2000
+    offen = Gui.Control.activeDialog()
+    h.pruefe(offen, "FreeCADs Fenster der Bohrung öffnet sich nicht")
+    h.bild("9_bohren_offen")
+    if offen:
+        bohren.ViewObject.Proxy.panel.reject()
+    yield 1000
+    h.pruefe(len(mds.lost(bohren)) == 4, f"abgebrochen: {mds.lost(bohren)}")
+    fenster()
+    yield 1500
+    d = gui_programm.ProgrammDialog.offen
+    d.meldungen.buttons[zeile_bohren(d)].click()
+    yield 2000
+    bohren.Base = [(job.Model.Group[0], tuple(loecher(4.5)))]
+    bohren.ViewObject.Proxy.panel.accept()
+    yield 1000
+    h.pruefe(
+        sorted(mds.read(bohren)["names"]) == sorted(loecher(4.5)) and mds.read(bohren)["heights"],
+        f"die neu gewählten Bohrungen sind nicht gemerkt: {mds.read(bohren)['names']}",
+    )
+    fenster()
+    yield 1500
+    d = gui_programm.ProgrammDialog.offen
+    texte = [m.text for m in d.meldungen.shown]
+    h.pruefe(not mds.lost(bohren) and not any("Bohr" in t for t in texte), f"neu gewählt: {texte}")
+    d.close()
+    yield 300
+
+    # 6. Im CAM-Begleiter: die Tasche ist wieder da
     def wieder():
         tasche.Placement.Base = V(20, 30, 8)
 
@@ -217,8 +274,8 @@ def schritte(h):
     yield 1500
     text = dock.lbl_ampel.text()
     h.pruefe("geändert" in text and dock.knopf_ampel_aktion.isVisible(), f"Ampel: {text!r}")
-    h.bild("8_begleiter")
+    h.bild("10_begleiter")
     dock.knopf_ampel_aktion.click()
     yield 1500
-    h.bild("9_begleiter_danach")
+    h.bild("11_begleiter_danach")
     dock.close()

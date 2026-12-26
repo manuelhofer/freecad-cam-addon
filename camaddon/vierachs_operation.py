@@ -38,7 +38,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_flaechen as vf
 from . import vierachs_huelle as vh
 from . import vierachs_rohteil as vr
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "4-Achs"
@@ -747,8 +747,7 @@ def aendere(
         _setze_abstaende(obj, abstaende_)
     if halter_ is not None:
         obj.HalterZumFutter = halter_
-    if flaechen_ is not None and list(flaechen_) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen_)
+    choose_faces(obj, flaechen_)
     if eintauchwinkel:
         obj.Eintauchwinkel = eintauchwinkel
     if nur_gleichlauf is not None:

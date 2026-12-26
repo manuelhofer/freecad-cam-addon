@@ -34,7 +34,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 from .vierachs_plan import zeilenabstand_vorschlag  # noqa: F401 – auch für den Assistenten
 
@@ -373,8 +373,7 @@ def aendere(
     obj.Zustellung = zustellung
     obj.Zeilenabstand = zeilenabstand
     obj.Aufmass = aufmass
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     if nur_gleichlauf is not None:
         obj.NurGleichlauf = bool(nur_gleichlauf)
     if beidseitig is not None and hasattr(obj, "VonBeidenSeiten"):

@@ -40,13 +40,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import form_signatur
+from . import form_signatur, shape_caches
 from . import fraeserform as ff
 from . import hoehenfeld as hf
 from . import maschinenzugang as mz
 from . import reichweite as rw
 from . import restmaterial as rm
-from . import shape_caches
 from .sprache import tr
 
 SCHRITT = rm.SCHRITT_XY  # mm – das Raster

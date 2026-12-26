@@ -37,7 +37,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -461,8 +461,7 @@ def aendere(
     obj.ToolController = tc
     obj.OpToolDiameter = tc.Tool.Diameter
     _werte(obj, zustellung, zeilenabstand, aufmass, zwischen, gleichlauf)
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     if nur_ueber is not None and "NurUeber" in obj.PropertiesList:
         obj.NurUeber = bool(nur_ueber)
     if von_unten is not None and "ZwischenlagenVonUnten" in obj.PropertiesList:

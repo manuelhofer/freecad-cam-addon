@@ -8,6 +8,7 @@ import Path.Op.Base as PathOp
 
 from . import modellstand as ms
 from .job_operationen import job_von
+from .modellstand import choose as choose_faces  # noqa: F401 – for the operations
 
 
 class Operation(PathOp.ObjectOp):

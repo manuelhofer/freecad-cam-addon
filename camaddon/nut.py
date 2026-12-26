@@ -32,7 +32,7 @@ from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_planbahn as vp
 from . import vierachs_schlichten as vs
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -428,8 +428,7 @@ def aendere(
     obj.Gleichlauf = bool(gleichlauf)
     if wellen is not None:
         obj.Wellen = bool(wellen)
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     if eintauchwinkel:
         obj.Eintauchwinkel = float(eintauchwinkel)
     if eintauchstellen is not None:

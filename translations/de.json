@@ -3546,6 +3546,8 @@
     "re.heben": "R über das Rohteil setzen",
     "mds.eigenschaft": "Aus welchem Teil die Bahn gerechnet ist und woran ihre Flächen wiederzuerkennen sind",
     "mds.verloren": "„{operation}“: Das Teil ist geändert, {anzahl} gewählte Fläche(n) nicht wiederzufinden. Keine Bahn.",
+    "mds.verloren_bohrung": "„{operation}“: Das Teil ist geändert, {anzahl} Bohrung(en) nicht wiederzufinden.",
+    "mds.start_vom_boden": "Der Start liegt auf dem Boden der Bearbeitung und geht mit ihm mit",
     "mds.waehlen": "Flächen neu wählen …",
     "mds.ueberholt": "Teil oder Rohteil geändert: {anzahl} Bearbeitung(en) noch vom alten Stand ({namen}).",
     "mds.neu_rechnen": "Neu rechnen",

@@ -30,7 +30,7 @@ from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
-from .operation import Operation
+from .operation import Operation, choose_faces
 from .sprache import tr
 
 GRUPPE = "Fräsen"
@@ -312,8 +312,7 @@ def aendere(obj, tc, steigung, zaehne=1, gleichlauf=True, flaechen=None):
     obj.Steigung = float(steigung)
     obj.Zaehne = max(int(zaehne), 1)
     obj.Gleichlauf = bool(gleichlauf)
-    if flaechen is not None and list(flaechen) != list(obj.Flaechen):
-        obj.Flaechen = list(flaechen)
+    choose_faces(obj, flaechen)
     job = getattr(obj.Proxy, "job", None)
     if job is not None:
         _endtiefe(obj, job)
