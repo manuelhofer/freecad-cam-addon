@@ -49,7 +49,9 @@ sprache.setze_sprache("de")
 user_asset_store.set_dir(pathlib.Path(tempfile.mkdtemp()))
 kugel = wz.Werkzeug(nummer=2, art=wz.KUGELFRAESER, durchmesser=6, schneiden=2)
 kugel.schnittwerte[wz.ALLE] = [wz.Einsatz(art=wz.SCHLICHTEN, ae=0.5, ap=6, vc=150, fz=0.04)]
-ue.uebergeben(wz.Bibliothek([kugel]))
+schaft = wz.Werkzeug(nummer=3, art=wz.SCHAFTFRAESER, durchmesser=10, schneiden=3)
+schaft.schnittwerte[wz.ALLE] = [wz.Einsatz(art=wz.SCHLICHTEN, ae=0.5, ap=5, vc=120, fz=0.05)]
+ue.uebergeben(wz.Bibliothek([kugel, schaft]))
 asm, ma = bm.drehmaschine()
 achse = va.von_maschine(asm, ma)[0]
 teil_form = Part.makeCylinder(20, 10, V(0, 0, 0), V(0, 0, 1)).fuse(
@@ -311,49 +313,70 @@ pruefe(
 )
 FreeCAD.closeDocument(nase.Name)
 
+
 # Chosen faces with the cross axis: the spiral skips the others 2 mm higher at the free feed. Beside
 # the shoulder of a stepped shaft (only the thick cylinder chosen) the roughing allowance still
 # stands on the wall: 9 of those moves cut it at ten times the feed. Now the tool
 # stays UEBERSPRINGEN_BESIDE off every surface.
-doc = FreeCAD.newDocument("Absatz")
-teil = doc.addObject("Part::Feature", "Teil")
-teil.Shape = (
+def skipping(name, shape, diameter, cutter):
+    """Only the largest curved face chosen, roughed with Ø 12, finished by `cutter`: (document,
+    finishing, path, per move whether it is free, mm³ it takes) – the bar as voxels."""
+    doc = FreeCAD.newDocument(name)
+    teil = doc.addObject("Part::Feature", "Teil")
+    teil.Shape = shape
+    doc.recompute()
+    vorne = max(teil.Shape.Faces, key=lambda f: f.CenterOfMass.z)
+    lage = vr.berechne(teil.Shape, vorne, achse, durchmesser=diameter)
+    job = vr.richte_ein(doc, teil, lage, vr.Stange(diameter, frei_hinten=40.0), achse)
+    tc = job.Tools.Group[0]
+    tc.Tool.Diameter = 12
+    tc.HorizFeed = "1000 mm/min"
+    schruppen = vo.lege_an(job, tc, achse, zustellung=2.5, steigung=4.8, aufmass=0.3)
+    tc2 = js.controller_ohne_transaktion(doc, job, cutter, cutter.schnittwerte[wz.ALLE][0])
+    faces = job.Model.Group[0].Shape.Faces
+    curved = [i for i, f in enumerate(faces) if not isinstance(f.Surface, Part.Plane)]
+    chosen = max(curved, key=lambda i: faces[i].Area)
+    schlichten = vs.lege_an(job, tc2, achse, 0.5, querachse=True, flaechen=[f"Face{chosen + 1}"])
+    doc.recompute()
+    bb = job.Stock.Shape.BoundBox
+    ecken = [
+        V(x, y, z).dot(achse.laengs)
+        for x in (bb.XMin, bb.XMax)
+        for y in (bb.YMin, bb.YMax)
+        for z in (bb.ZMin, bb.ZMax)
+    ]
+    stange = Voxelstange(diameter / 2, min(ecken), max(ecken), h=0.25)
+    stange.fahre(vo.rechne(schruppen, job, job.Model.Group, 6.0).punkte, 6.0, False)
+    bahn = vs.rechne(schlichten, job, job.Model.Group)
+    ball = cutter.art == wz.KUGELFRAESER
+    weg = np.asarray(stange.fahre(bahn.punkte, cutter.durchmesser / 2, ball)) * stange.h**3
+    return doc, schlichten, bahn, np.array([bool(p.frei) for p in bahn.punkte]), weg
+
+
+absatz = (
     Part.makeCylinder(15, 15, V(0, 0, 0))
     .fuse(Part.makeCylinder(10, 15, V(0, 0, 15)))
     .removeSplitter()
 )
-doc.recompute()
-vorne = max(teil.Shape.Faces, key=lambda f: f.CenterOfMass.z)
-lage = vr.berechne(teil.Shape, vorne, achse, durchmesser=35.0)
-job = vr.richte_ein(doc, teil, lage, vr.Stange(35.0, frei_hinten=40.0), achse)
-tc = job.Tools.Group[0]
-tc.Tool.Diameter = 12
-tc.HorizFeed = "1000 mm/min"
-schruppen = vo.lege_an(job, tc, achse, zustellung=2.5, steigung=4.8, aufmass=0.3)
-tc2 = js.controller_ohne_transaktion(doc, job, kugel, kugel.schnittwerte[wz.ALLE][0])
-form = job.Model.Group[0].Shape
-dick = max(
-    (i for i, f in enumerate(form.Faces) if isinstance(f.Surface, Part.Cylinder)),
-    key=lambda i: form.Faces[i].Area,
-)
-schlichten = vs.lege_an(job, tc2, achse, 0.5, querachse=True, flaechen=[f"Face{dick + 1}"])
-doc.recompute()
-bb = job.Stock.Shape.BoundBox
-ecken = [
-    V(x, y, z).dot(achse.laengs)
-    for x in (bb.XMin, bb.XMax)
-    for y in (bb.YMin, bb.YMax)
-    for z in (bb.ZMin, bb.ZMax)
-]
-stange = Voxelstange(17.5, min(ecken), max(ecken), h=0.25)
-stange.fahre(vo.rechne(schruppen, job, job.Model.Group, 6.0).punkte, 6.0, False)
-bahn = vs.rechne(schlichten, job, job.Model.Group)
-weg = np.asarray(stange.fahre(bahn.punkte, 3.0, True))
-frei = np.array([bool(p.frei) for p in bahn.punkte])
+doc, schlichten, bahn, frei, weg = skipping("Absatz", absatz, 35.0, kugel)
 schneiden = int(np.sum(frei & (weg > 0)))
 print(f"Absatz, nur der dicke Zylinder: {int(frei.sum())} freie Saetze, {schneiden} im Material")
 pruefe(bahn.querachse and frei.any(), "Absatz: keine Spirale mit Querachse oder nichts frei")
 pruefe(schneiden == 0, f"Absatz: {schneiden} freie Sätze über den anderen Flächen schneiden")
+
+# A plane at 28° beside an eccentric pin: The Ø 12 leaves the corner between them. An end mill
+# was not checked against that rest and took 65 mm³ at the free feed; the ball already was.
+eben = Part.makeBox(60, 60, 20, V(-10, -30, 9))
+eben.rotate(V(8, 0, 9), V(0, 1, 0), 28)
+ecke = Part.makeCylinder(18, 16, V(0, 0, 0), V(1, 0, 0))
+ecke = ecke.fuse(Part.makeCylinder(8, 24, V(16, 5, 3), V(1, 0, 0))).cut(eben).removeSplitter()
+ecke.rotate(V(0, 0, 0), V(0, 1, 0), -90)
+corner_doc, _op, bahn, frei, weg = skipping("Ecke", ecke, 40.0, schaft)
+im_material = float(weg[frei].sum())
+FreeCAD.closeDocument(corner_doc.Name)
+print(f"Ecke, Schaftfraeser: {int(frei.sum())} freie Saetze nehmen {im_material:.1f} mm3")
+pruefe(bahn.querachse and frei.any(), "Ecke: keine Spirale mit Querachse oder nichts frei")
+pruefe(im_material < 5.0, f"Ecke: freie Sätze des Schaftfräsers nehmen {im_material:.0f} mm³")
 
 
 # The free moves turn C no faster than the machine of the job can.

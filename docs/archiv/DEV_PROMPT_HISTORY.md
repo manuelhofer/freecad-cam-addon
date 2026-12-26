@@ -12,6 +12,28 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-54 Überspringen mit Y: auch Schaft- und Torusfräser nehmen Schruppreste im Schnittvorschub (0.467.7)
+
+- Gehört zu 7bceda2e. Falsch war: Beim Schlichten gewählter Flächen mit Y prüfte nur die Kugel, ob über den übrigen
+  Flächen vom Schruppen noch etwas steht. Schaft- und Torusfräser fuhren dort immer im Freivorschub: An einem Teil mit
+  schrägen Ebenen nahmen sie 107 und 108 mm³ mit 10000 mm/min ab, an einem Teil unter der Drehmitte 127 bis 182 mm³.
+- Ursache: Für die Kugel genügt ein Strahl durch ihre Mitte, für eine flache Stirn nicht; diese Fräser waren deshalb
+  ausgenommen.
+- Jetzt werden Punkte der Stirn (Ringe höchstens 2 mm auseinander) und der Mantellinie (jeden mm hinauf) in ihrer
+  wirklichen Stellung im Rest nach dem Schruppen nachgeschlagen. Liegt einer darin, bleibt es beim Schnittvorschub.
+  Zwischen den Rasterpunkten des Rests zählt der höchste Nachbar.
+- Freier Weg im Material (Punktwolke, erst Schruppen, dann Schlichten), Torus / Schaftfräser Ø 10, vorher -> nachher:
+  schräge Ebenen 108 / 107 -> 2 / 0 mm³, unter der Drehmitte 167 / 127 -> 7 / 16, dort mit ebener Fläche (Torus)
+  182 -> 8, Planflächen-Testteil 0,5 / 5,1 -> 0 / 0, Absatzwelle und Sechskant mit Nut bleiben 0. Kein Einschnitt
+  ins Fertigteil über 0,002 mm.
+- Laufzeit höchstens 1,2 min länger (Planflächen-Testteil, Schaftfräser 7,41 -> 8,58 min), weil diese Stellen jetzt im
+  Schnittvorschub laufen. Rechenzeit gleich.
+- Bleibt: Der Rest ist ein Radius je Strahl und kennt nicht jede Ecke, daher die 16 mm³ (höchstens 2,9 je Satz).
+- Die Hilfe versprach den Schnittvorschub schon für alle Fräser; das stimmt jetzt bis auf diesen Rest.
+- Geprüft im Wochen-Build: test_vierachs_frei (neuer Teil „Ecke“, am alten Stand rot mit 65 mm³, jetzt 0,2), _quer,
+  _schlichten, _schlichten_op, _flaechen, _bahn, test_goldene_bahnen, test_pruefstand.
+- Nicht geprüft: FreeCAD 1.1.3; Kegelfräser; an der Maschine.
+
 ## P-2026-12-26-53 Kein gemerkter Wert wechselt mehr von einem Teil zu einem anderen (0.467.6)
 
 - Gehört zu 6e1c2443. Dort stand, die übrigen Speicher hielten ihre Form fest „wie die anderen

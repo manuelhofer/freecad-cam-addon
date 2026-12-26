@@ -2728,10 +2728,17 @@ def schlichten(netz, laengs, radial, werte, schritt_phi=SCHRITT_PHI_SCHLICHTEN):
                         a_p[lifted], q_p[lifted], psi_p[lifted], teil_hinten, teil_vorne,
                     ),
                 )  # fmt: skip
-                if w.rest is None or not form.nur_kugel:
+                if w.rest is None:
                     return height, lifted
                 # What the roughing left higher than that (a corner it does not reach) is cut at
-                # the cutting feed – the ball stands there as on the ray through its centre.
+                # the cutting feed.
+                if not form.nur_kugel:
+                    clear = lifted.copy()
+                    clear[lifted] = _clear_of_rest(
+                        w.rest, form, a_p[lifted], height[lifted], q_p[lifted], psi_p[lifted]
+                    )
+                    return height, clear
+                # The ball stands there as on the ray through its centre.
                 a_s, tip, angle = _auf_dem_strahl(a_p, height, q_p, psi_p, radius)
                 return height, lifted & (
                     tip >= _nicht_tiefer(w.rest, form, 0.0, a_s, np.radians(angle))
@@ -4139,6 +4146,50 @@ def _auf_dem_strahl(a, x, q, psi, radius):
     mitte = x + radius
     winkel = psi + np.degrees(np.arctan2(q, mitte))
     return np.asarray(a, dtype=float), np.hypot(mitte, q) - radius, winkel
+
+
+# The end and the flank of the cutter are checked against the rest at points this far apart, at least
+# REST_TURNS around the axis (_clear_of_rest).
+REST_SPACING = 2.0  # mm
+REST_RISE = 1.0  # mm – up the flank
+REST_TURNS = 16
+
+
+def _clear_of_rest(rest, form, a, x, q, psi):
+    """Per pose with the cross axis (tip x along the tool axis at ψ in degrees, offset q): does an
+    end or torus mill touch nothing of what the roughing left (rest_nach)? No single ray tells that
+    as it does for the ball (_nicht_tiefer): points on rings of the end and up the flank are looked
+    up on their own ray – between the grid points of the rest the highest neighbour counts."""
+    rest_a, rest_phi, rest_r = rest
+    step_a, step_phi = rest_a[1] - rest_a[0], rest_phi[1] - rest_phi[0]
+    high = np.maximum(rest_r, np.roll(rest_r, -1, axis=1))
+    high[:-1] = np.maximum(high[:-1], high[1:])
+    top = float(np.max(high))
+    a, x, q = (np.asarray(v, dtype=float) for v in (a, x, q))
+    psi = np.radians(np.asarray(psi, dtype=float))
+    clear = np.ones(len(a), dtype=bool)
+    if not len(a):
+        return clear
+    radius = form.radius
+    rings = set(np.linspace(0.0, radius, int(math.ceil(radius / REST_SPACING)) + 1).tolist())
+    rings |= {float(s.rho_bis) for s in form.stuecke}
+    spots = [(rho, float(form.hoehe(rho))) for rho in sorted(rings)]
+    rim = form.hoehe_rand
+    spots += [(radius, h) for h in np.arange(rim + REST_RISE, top - float(np.min(x)), REST_RISE)]
+    for rho, h in spots:
+        turns = max(REST_TURNS, int(math.ceil(2 * math.pi * rho / REST_SPACING))) if rho else 1
+        for turn in np.arange(turns) * (2 * math.pi / turns):
+            i = np.flatnonzero(clear & (x + h < top))  # above the highest rest nothing is left
+            if not len(i):
+                break
+            along, side = a[i] + rho * math.cos(turn), q[i] + rho * math.sin(turn)
+            up = x[i] + h
+            row = np.floor((along - rest_a[0]) / step_a).astype(np.int64)
+            angle = np.mod(psi[i] + np.arctan2(side, up) - rest_phi[0], 2 * math.pi)
+            column = np.floor(angle / step_phi).astype(np.int64) % len(rest_phi)
+            stands = high[np.clip(row, 0, len(rest_a) - 1), column]
+            clear[i[(row < len(rest_a)) & (np.hypot(up, side) < stands)]] = False
+    return clear
 
 
 def _rest_ueber_quer(w, form, punkte):
