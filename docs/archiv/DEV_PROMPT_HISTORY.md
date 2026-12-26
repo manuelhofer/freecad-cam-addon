@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-52 Ein geändertes STL bekommt nie mehr das Netz seiner früheren Fassung (0.467.5)
+
+- Gehört zu 6e1c2443 (Leeren der Zwischenspeicher): Die Gegenprüfung fand zwei Speicher, die dort
+  übersehen waren. Beide Einwände stimmen.
+- Was falsch war: Löscht man das Teil aus einem STL und holt die geänderte Fassung (Tasche 5 statt
+  8 mm tief), rechnete das Addon mit dem alten Netz weiter: Taschenboden bei Z 22 statt Z 25, das
+  3D-Schlichten fuhr 3,001 mm tief ins Teil. Sind beide Fassungen offen, konnte die Kopie der einen
+  das Netz der anderen bekommen.
+- Ursache: Das Netz war unter Dokument, Name, Zahl der Dreiecke und Punkte gemerkt; der neue Körper
+  heißt wie der alte. Für Kopien (Klon, Job, Nebenrechner) zählten nur Flächenzahl und Hüllquader,
+  der erste passende Körper gewann.
+- Geändert: Gemerkt wird unter einer laufenden Nummer der Form (shape_caches.number), die kein
+  zweites Mal vergeben wird. Ein Netz gilt für eine Kopie nur, wenn alle Ecken übereinstimmen und
+  eine Stichprobe von 48 Flächen zu ihren Dreiecken passt; im Zweifel gibt es kein Netz, und
+  FreeCAD vernetzt selbst. Dasselbe in der Anzeige des STL (stl_anzeige), dort beim Suchen gefunden.
+- Gemessen: Spitze gegen die wahre Fläche beim 3D-Schlichten vorher 3,001 mm im Teil, jetzt 0,001 mm.
+  Die Eckenprüfung kostet bei 68.640 Flächen rund 0,3 s, einmal je Form.
+- Geprüft im Wochen-Build: test_stl_teil (am Stand 6e1c2443 rot, dort Z 22 statt 25 in Netz,
+  Flächennetz und Anzeige; jetzt grün), test_netzabstand, test_pruefstand, test_goldene_bahnen,
+  szenario_bearbeitung_stl.
+- Nicht geprüft: das Bild des STL in der 3D-Ansicht. szenario_stl_anzeige ist rot („angeklickt:
+  None“, die Ansicht bleibt leer), am Vergleichsstand ohne diese Änderung genauso.
+- Offen: Zwei zugleich offene Fassungen mit genau denselben Ecken, bei denen nur einzelne Vierecke
+  anders in Dreiecke geteilt sind, kann die Stichprobe verwechseln.
+
 ## P-2026-12-26-51 Kein Teil bekommt mehr die Randzüge eines geschlossenen, und eine verborgene Maschine hält keine Formen fest (0.467.4)
 
 - Nachbesserung zu „Ist das letzte Dokument zu, halten die Zwischenspeicher keine Formen mehr“ (b9afc46b), zwei Fehler.

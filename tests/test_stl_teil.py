@@ -250,6 +250,102 @@ pruefe(
     "bewegte Form (Lage) nicht erkannt",
 )
 
+# --- Zwei Fassungen eines Teils: jede bekommt ihr eigenes Netz ------------------------------------
+# Dieselbe Platte mit einer Tasche 8 und 5 mm tief: gleich viele Dreiecke, derselbe Hüllquader, und
+# der Körper heißt immer „TeilAusStl“. Gelöscht und neu geholt, kam das alte Netz zurück – das
+# 3D-Schlichten fuhr 3 mm in den Taschenboden.
+import numpy as np  # noqa: E402
+
+from camaddon import stl_anzeige  # noqa: E402
+
+
+def platte(tief, n=16):
+    """Das Netz einer Platte 60 × 60 × 30 mit einer Tasche in der Mitte, `tief` mm tief."""
+    x = np.linspace(0, 60, n + 1)
+    z = np.full((n + 1, n + 1), 30.0)
+    z[5:12, 5:12] -= tief
+
+    def p(i, j, oben):
+        return V(x[i], x[j], z[i, j] if oben else 0.0)
+
+    ecken = []
+    for i in range(n):
+        for j in range(n):
+            for oben in (1, 0):
+                a, b, c, e = (p(i + k, j + m, oben) for k, m in ((0, 0), (1, 0), (1, 1), (0, 1)))
+                ecken += [a, b, c, a, c, e] if oben else [a, c, b, a, e, c]
+        for wand in (
+            lambda k, o: p(k, 0, o),
+            lambda k, o: p(n - k, n, o),
+            lambda k, o: p(0, n - k, o),
+            lambda k, o: p(n, k, o),
+        ):
+            a, b, c, e = wand(i, 0), wand(i + 1, 0), wand(i + 1, 1), wand(i, 1)
+            ecken += [a, b, c, a, c, e]
+    return Mesh.Mesh(ecken)
+
+
+def taschenboden(punkte):
+    """Das kleinste z über der Unterseite in der Mitte der Platte."""
+    q = np.asarray([tuple(p)[:3] for p in punkte], dtype=float)
+    mitte = (abs(q[:, 0] - 30) < 5) & (abs(q[:, 1] - 30) < 5) & (q[:, 2] > 1)
+    return round(float(q[mitte][:, 2].min()), 3)
+
+
+def geholt(dokument, tief):
+    n = dokument.addObject("Mesh::Feature", "Platte")
+    n.Mesh = platte(tief)
+    t, _b = stl_teil.koerper_aus_netz(dokument, n)
+    dokument.recompute()
+    return n, t
+
+
+dok_p = FreeCAD.newDocument("StlPlatte")
+netz_a, teil_a = geholt(dok_p, 8.0)
+name_a = teil_a.Name
+pruefe(teil_a.Shape.countElement("Face") >= stl_teil.NETZ_AB, "Platte: zu wenige Flächen")
+pruefe(taschenboden(vh.vernetze(teil_a.Shape).punkte) == 22.0, "Platte, Tasche 8 tief")
+pruefe(taschenboden(stl_anzeige._daten(teil_a)[0]) == 22.0, "Anzeige, Tasche 8 tief")
+dok_p.removeObject(teil_a.Name)
+dok_p.removeObject(netz_a.Name)
+_netz_b, teil_b = geholt(dok_p, 5.0)
+pruefe(teil_b.Name == name_a, f"der neue Körper heißt anders ({teil_b.Name}): nichts geprüft")
+boden = taschenboden(vh.vernetze(teil_b.Shape).punkte)
+pruefe(boden == 25.0, f"geänderte Fassung geholt: Taschenboden im Netz {boden} statt 25")
+boden = taschenboden(vfl._vernetze(teil_b.Shape, 0.01).netz.punkte)
+pruefe(boden == 25.0, f"geänderte Fassung geholt: Taschenboden im Flächennetz {boden} statt 25")
+boden = taschenboden(stl_anzeige._daten(teil_b)[0])
+pruefe(boden == 25.0, f"geänderte Fassung geholt: Taschenboden in der Anzeige {boden} statt 25")
+
+# Beide zugleich offen, gefragt mit einer Kopie wie im Nebenrechner (dieselbe Geometrie, aber für
+# OpenCascade eine andere Form): jede das eigene, eine dritte Fassung keins.
+_netz_c, teil_c = geholt(dok_p, 8.0)
+schraeg = FreeCAD.Placement(V(7, -3, 0), FreeCAD.Rotation(V(0, 0, 1), 30))
+for objekt, soll in ((teil_b, 25.0), (teil_c, 22.0)):
+    kopie = objekt.Shape.copy()
+    pruefe(taschenboden(vh.vernetze(kopie).punkte) == soll, f"beide offen: nicht {soll}")
+    je_flaeche = stl_teil.flaechennetz_fuer(kopie)
+    pruefe(je_flaeche is not None, "beide offen: keine Flächen zum Netz")
+    gedreht = objekt.Shape.copy()
+    gedreht.Placement = schraeg
+    gefunden = stl_teil.netz_fuer(gedreht)
+    pruefe(gefunden is not None, "beide offen: gedreht nicht erkannt")
+    if gefunden is not None:
+        zurueck = [schraeg.inverse().multVec(V(*p)) for p in gefunden[0]]
+        pruefe(taschenboden(zurueck) == soll, f"beide offen, gedreht: nicht {soll}")
+dritte = stl_teil.koerper(platte(6.5))
+pruefe(dritte.countElement("Face") == teil_b.Shape.countElement("Face"), "dritte: andere Zahl")
+pruefe(stl_teil.netz_fuer(dritte) is None, "eine Form ohne eigenes Netz bekommt ein fremdes")
+FreeCAD.closeDocument(dok_p.Name)
+
+zufall = np.random.default_rng(1)
+wolke = np.round(zufall.uniform(-900, 900, (4000, 3)) * 8) / 8  # auch genau auf den Würfelkanten
+gestoert = zufall.permutation(wolke + zufall.uniform(-9e-4, 9e-4, wolke.shape))
+pruefe(stl_teil._dieselben_punkte(wolke, gestoert), "dieselben Punkte nicht erkannt")
+gestoert[17, 1] += 0.01
+pruefe(not stl_teil._dieselben_punkte(wolke, gestoert), "ein Punkt 0,01 mm daneben gilt als gleich")
+pruefe(not stl_teil._dieselben_punkte(wolke, wolke[1:]), "ein fehlender Punkt fällt nicht auf")
+
 # --- Kollision (P-2026-10-11-101): genau, aber nur mit den Flächen in der Nähe -------------------
 import types  # noqa: E402
 

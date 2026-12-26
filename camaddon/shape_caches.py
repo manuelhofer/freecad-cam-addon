@@ -8,9 +8,15 @@ about 220 MB until FreeCAD ended.
 
 A module registers its cache right where it defines it: `shape_caches.register(_CACHE)` – anything
 with `clear()` that is never bound to a new object. Register a cache whose entries hold a shape, its
-mesh or its material. One whose key is the `hashCode` or `id` of a shape must hold that shape as well:
-once the shape is gone, that number may belong to another one, which would get its values.
+mesh or its material.
+
+Never file anything under the bare `hashCode` or `id` of a shape, nor under the name of its object:
+once the shape is gone, another one may have that number, and a new object the name – it would get
+the values of the old one. Take `number(shape)`, or keep the shape in the entry and ask `isSame`.
 """
+
+import itertools
+from collections import OrderedDict
 
 _caches = []
 
@@ -23,6 +29,25 @@ def clear():
     """Empties every registered cache. What is needed again is calculated again."""
     for cache in _caches:
         cache.clear()
+
+
+_numbers = OrderedDict()  # hashCode -> (the shape, its number), the one asked for last at the end
+register(_numbers)
+_count = itertools.count(1)
+NUMBERED = 16  # shapes; one that dropped out gets a new number, and its values are calculated again
+
+
+def number(shape):
+    """A number for `shape` (the same one: `isSame`) that no other shape ever gets in this process,
+    unlike its `hashCode`. For the key of a cache; fails like `hashCode` where that fails."""
+    code = shape.hashCode()
+    entry = _numbers.get(code)
+    if entry is None or not entry[0].isSame(shape):
+        entry = _numbers[code] = (shape, next(_count))
+    _numbers.move_to_end(code)
+    while len(_numbers) > NUMBERED:
+        _numbers.popitem(last=False)
+    return entry[1]
 
 
 # --- Once the last document is closed ---------------------------------------------------------

@@ -30,7 +30,7 @@ STOFF, BINDUNG, DREIECKE, MARKEN = 0, 1, 4, 5
 AUSWAHL_FARBE = (0.11, 0.68, 0.11)
 VORAUSWAHL_FARBE = (0.88, 0.88, 0.21)
 NACHSEHEN_MS = 100
-_DATEN = {}  # (Dokument, Körper, Dreiecke, Punkte) -> (Punkte, Index) für Coin
+_DATEN = {}  # Nummer der Form des Körpers (shape_caches.number) -> (Punkte, Index) für Coin
 shape_caches.register(_DATEN)
 _DATEN_HOECHSTENS = 4
 _BEOBACHTER = []
@@ -74,7 +74,8 @@ def _daten(koerper):
     zuordnung = getattr(koerper, stl_teil.EIGENSCHAFT_FLAECHEN, None)
     if netz is None or not zuordnung:
         return None
-    schluessel = (koerper.Document.Name, koerper.Name, netz.CountFacets, netz.CountPoints)
+    # Nicht unter dem Namen: Der Körper der geänderten Fassung eines STL heißt wie der alte.
+    schluessel = shape_caches.number(koerper.Shape)
     eintrag = _DATEN.get(schluessel)
     if eintrag is not None:
         return eintrag

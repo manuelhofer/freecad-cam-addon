@@ -1517,7 +1517,7 @@ Gebaut (P-2026-10-11-100):
    Dreiecke einzeln – 7 min, in denen das Fenster stand.
 4. **Vernetzen ohne OpenCascade**: Der Körper trägt sein vorbereitetes Netz
    (`CamAddonNetz`); `vierachs_huelle.vernetze` nimmt dessen Dreiecke in der Lage der Form
-   (`stl_teil.netz_fuer`, erkannt an Flächenzahl und Hüllquader). Sonst vernetzte jeder
+   (`stl_teil.netz_fuer`, erkannt an Flächenzahl, Hüllquader und Ecken). Sonst vernetzte jeder
    Nebenrechner 68.242 Flächen neu – 1 GB je Arbeiter.
 
 5. **Auf der Maschine prüfen** (P-2026-10-11-101): Die Kollision trägt die Dreiecke des Teils mit
