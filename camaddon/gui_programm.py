@@ -695,6 +695,11 @@ class ProgrammDialog(QtGui.QDialog):
         self.hinweise.setTextFormat(QtCore.Qt.RichText)
         self.hinweise.linkActivated.connect(lambda ziel: self.feld_zeigen(ziel.split(":", 1)[1]))
         banner_aufbau.addWidget(self.hinweise)
+        # „T3 sits on no tool drive“: straight to that station in “Edit machine”.
+        self._ohne_antrieb = None  # (T, its spindle only lacks a number) – Programm.ohne_antrieb
+        self.knopf_platz = knopf("", tr("pp.platz.tooltip"), self.platz_bearbeiten)
+        self.knopf_platz.hide()
+        banner_aufbau.addWidget(self.knopf_platz, 0, QtCore.Qt.AlignLeft)
         # Tilted planes without a swivel cycle: straight to the field for the work offset.
         self.knopf_nullpunkt = knopf(
             tr("el.knopf"), tr("el.knopf.tooltip"), self.nullpunkt_eintragen
@@ -1343,16 +1348,17 @@ class ProgrammDialog(QtGui.QDialog):
             self.ergebnis.setText("")
             return
         programm = self._programm(VORSCHAU_SAETZE)
-        self._vorschau_zeigen(programm.text, programm.hinweise)
+        self._vorschau_zeigen(programm.text, programm.hinweise, programm.ohne_antrieb)
 
     def _vorschau_angekommen(self, ergebnis):
         if ergebnis is None:  # der Nebenrechner scheiterte: hier
             programm = self._programm(VORSCHAU_SAETZE)
-            self._vorschau_zeigen(programm.text, programm.hinweise)
+            self._vorschau_zeigen(programm.text, programm.hinweise, programm.ohne_antrieb)
             return
-        self._vorschau_zeigen("\n".join(ergebnis["zeilen"]) + "\n", ergebnis["hinweise"])
+        text = "\n".join(ergebnis["zeilen"]) + "\n"
+        self._vorschau_zeigen(text, ergebnis["hinweise"], ergebnis["ohne_antrieb"])
 
-    def _vorschau_zeigen(self, text, hinweise):
+    def _vorschau_zeigen(self, text, hinweise, ohne_antrieb=()):
         vorher = self._vorschau_text if self._zeige_aenderung else None
         self._zeige_aenderung = False
         self.vorschau.setPlainText(text)
@@ -1362,7 +1368,36 @@ class ProgrammDialog(QtGui.QDialog):
         self._hinweis_banner.setVisible(bool(hinweise))
         self.hinweise.setVisible(bool(hinweise))
         self.knopf_nullpunkt.setVisible(tr("el.hinweis") in hinweise)
+        self._ohne_antrieb = ohne_antrieb[0] if ohne_antrieb else None
+        if self._ohne_antrieb is not None:
+            platz, ohne_nummer = self._ohne_antrieb
+            self.knopf_platz.setText(
+                tr("pp.platz.spindel") if ohne_nummer else tr("pp.platz.eintragen", t=platz)
+            )
+        self.knopf_platz.setVisible(self._ohne_antrieb is not None)
         self.ergebnis.setText("")
+
+    def platz_bearbeiten(self):
+        """The button at “T3 sits on no tool drive”: “Edit machine” at the station of the tool – or at
+        its spindle, if only the number in the NC name is missing. After OK the program is written
+        anew."""
+        from . import gui_maschinen
+
+        k = self.wahl_maschine.currentIndex() - 1
+        if self._ohne_antrieb is None or not 0 <= k < len(self._maschinen):
+            return
+        name, pfad, dok = self._maschinen[k]
+        platz, ohne_nummer = self._ohne_antrieb
+
+        def danach():
+            try:
+                self._maschinen_fuellen()
+                self.maschine_waehlen(name)
+                self.raise_()
+            except RuntimeError:  # the window was closed meanwhile
+                pass
+
+        gui_maschinen.platz_bearbeiten(self, pfad, dok, platz, ohne_nummer, danach)
 
     def _hinweis_html(self, hinweis):
         """A note – with a link to the setting it asks for: a command the machine builder decides, or

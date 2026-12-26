@@ -16,7 +16,7 @@ from . import farben, symbol
 from . import maschine as m
 from . import maschinenspeicher as ms
 from .gui_hilfe import kopfzeile
-from .gui_teile import fenster_merken, knopf, knopfleiste_beschriften
+from .gui_teile import blaettere_zu, fenster_merken, knopf, knopfleiste_beschriften
 from .sprache import tr
 
 FENSTER_GROESSE = (760, 380)
@@ -85,6 +85,71 @@ def einlesen(datei, pfad=None):
         return ms.merken_dokument(dokument, pfad)
     finally:
         FreeCAD.closeDocument(dokument.Name)
+
+
+def bearbeiten_oeffnen(eltern, dokument, datei):
+    """„Maschine bearbeiten“ for the first machine in `dokument` (`datei`: its name for the message).
+    Returns the open panel, None if there is no machine in it."""
+    from . import gui_reichweite
+    from .gui_maschine import MaschinenPanel
+
+    assembly = next(
+        (
+            o
+            for o in dokument.Objects
+            if o.TypeId == "Assembly::AssemblyObject" and m.finde_maschine(o) is not None
+        ),
+        None,
+    )
+    if assembly is None:
+        QtGui.QMessageBox.information(
+            eltern, tr("ms.titel"), tr("ms.keine_maschine", datei=datei or dokument.Label)
+        )
+        return None
+    gui_reichweite.zeige_dokument(dokument)
+    FreeCADGui.Selection.clearSelection()
+    FreeCADGui.Selection.addSelection(assembly)
+    FreeCADGui.runCommand("CamAddon_MaschineBearbeiten")
+    return MaschinenPanel.offen
+
+
+def platz_bearbeiten(eltern, datei, dokument, platz, spindel=False, danach=None):
+    """„Maschine bearbeiten“ with the tool station `platz` selected – `spindel`: with the spindle that
+    drives it. The machine is `dokument` or, not open yet, the file `datei`; `danach()` runs after
+    OK."""
+    if FreeCADGui.Control.activeDialog():
+        QtGui.QMessageBox.information(eltern, tr("ms.titel"), tr("pp.platz.anderes_fenster"))
+        return None
+    from . import gui_reichweite
+
+    try:
+        if dokument is None:
+            dokument = gui_reichweite.oeffne_datei(datei)
+    except Exception as fehler:
+        QtGui.QMessageBox.warning(
+            eltern, tr("ms.titel"), tr("ms.datei_fehler", datei=datei, fehler=fehler)
+        )
+        return None
+    panel = bearbeiten_oeffnen(eltern, dokument, datei)
+    if panel is None:
+        return None
+    panel.danach = danach
+    aufnahme = next(
+        (
+            a
+            for a in m.aufnahmen(panel.maschine)
+            if a.Art == m.AUFNAHME_WERKZEUG and int(a.Platz or 0) == int(platz)
+        ),
+        None,
+    )
+    panel.springe_zu(aufnahme.Spindel if spindel and aufnahme is not None else aufnahme)
+
+    def blaettern():  # once the task panel is laid out: the list lies below the visible part
+        if not panel.geschlossen:
+            blaettere_zu(panel.achsen if spindel else panel.aufnahmen)
+
+    QtCore.QTimer.singleShot(200, blaettern)
+    return panel
 
 
 class MaschinenDialog(QtGui.QDialog):
@@ -280,23 +345,7 @@ class MaschinenDialog(QtGui.QDialog):
                 self, tr("ms.titel"), tr("ms.datei_fehler", datei=eintrag.datei, fehler=fehler)
             )
             return
-        assembly = next(
-            (
-                o
-                for o in dokument.Objects
-                if o.TypeId == "Assembly::AssemblyObject" and m.finde_maschine(o) is not None
-            ),
-            None,
-        )
-        if assembly is None:
-            QtGui.QMessageBox.information(
-                self, tr("ms.titel"), tr("ms.keine_maschine", datei=eintrag.datei)
-            )
-            return
-        gui_reichweite.zeige_dokument(dokument)
-        FreeCADGui.Selection.clearSelection()
-        FreeCADGui.Selection.addSelection(assembly)
-        FreeCADGui.runCommand("CamAddon_MaschineBearbeiten")
+        bearbeiten_oeffnen(self, dokument, eintrag.datei)
 
     def suchen(self):
         """Die Datei liegt nicht mehr dort: die neue wählen – der Eintrag zieht mit."""

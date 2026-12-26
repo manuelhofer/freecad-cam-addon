@@ -10,7 +10,10 @@
 # Manuels Drehmaschine (P-2026-10-03-25): eine zweite, nicht gespeichert, Hauptspindel S4/C4,
 # angetriebene Werkzeuge S1/C1 – in der Liste „… – nicht gespeichert“; gewählt: „SPOS[4]=0“,
 # „M1=3 S1=…“, „C4=…“, unter der Maschine der Satz, dass der Job sie sich erst merkt, wenn sie
-# gespeichert ist.
+# gespeichert ist. Zuletzt T1 ohne Werkzeugantrieb (Spindel an Platz 1 weggenommen): Das Programm lässt
+# die Bearbeitung aus, gelb steht warum, darunter der Knopf „Platz 1 an der Maschine öffnen …“ – er
+# öffnet „Maschine bearbeiten“ mit gewähltem Platz; die Spindel wieder eingetragen und OK: Die Bahn
+# steht wieder da. Dasselbe mit einer Spindel ohne Nummer im NC-Namen: Der Knopf wählt die Spindel.
 import os
 import tempfile
 
@@ -28,8 +31,9 @@ def schritte(h):
         erster.accept()
     yield 500
 
-    from camaddon import beispielmaschine, gui_programm
+    from camaddon import beispielmaschine, gui_maschine, gui_programm
     from camaddon import job_schnittwerte as js
+    from camaddon import maschine as mm
     from camaddon import reichweite as rw
     from camaddon import uebergabe_werkzeuge as ue
     from camaddon import vierachs_achsen as va
@@ -268,6 +272,67 @@ def schritte(h):
         h.bild("5_drehmaschine_transmit", d)
         haken_t.setChecked(False)
         yield 300
+    # T1 ohne Werkzeugantrieb: M3 drehte die Hauptspindel mit dem Teil.
+    platz_1 = next(
+        a for a in mm.aufnahmen(_ma) if a.Art == mm.AUFNAHME_WERKZEUG and int(a.Platz) == 1
+    )
+    antrieb = platz_1.Spindel
+    nc_name = antrieb.NcName
+    h.pruefe(d.knopf_platz.isHidden(), "Knopf zum Platz, obwohl T1 angetrieben ist")
+
+    def maschine_neu_lesen():
+        d._maschinen_fuellen()
+        d.maschine_waehlen("Meine Drehmaschine")
+
+    for ohne_nummer in (False, True):
+        if ohne_nummer:
+            antrieb.NcName = "Antrieb"
+        else:
+            platz_1.Spindel = None
+        meine.Document.recompute()
+        maschine_neu_lesen()
+        yield 1200
+        text = d.vorschau.toPlainText()
+        soll = "keine Nummer im NC-Namen" if ohne_nummer else "an keinem Werkzeugantrieb"
+        h.pruefe(
+            soll in d.hinweise.text() and soll in text and "C4=" not in text and "M3 S" not in text,
+            f"T1 ohne Antrieb: {d.hinweise.text()!r} {text[:600]!r}",
+        )
+        knopf_text = "Spindel an der" if ohne_nummer else "Platz 1 an der"
+        h.pruefe(
+            d.knopf_platz.isVisible() and d.knopf_platz.text().startswith(knopf_text),
+            f"Knopf zum Platz: {d.knopf_platz.isVisible()} {d.knopf_platz.text()!r}",
+        )
+        h.bild("6b_spindel_ohne_nummer" if ohne_nummer else "6_ohne_antrieb", d)
+        d.knopf_platz.click()
+        yield 1500
+        panel = gui_maschine.MaschinenPanel.offen
+        h.pruefe(panel is not None, "der Knopf öffnet „Maschine bearbeiten“ nicht")
+        if panel is None:
+            return
+        baum = panel.achsen if ohne_nummer else panel.aufnahmen
+        gewaehlt = baum.currentItem()
+        bezug = gui_maschine._zeilendaten(gewaehlt)[1] if gewaehlt is not None else None
+        h.pruefe(bezug == (antrieb if ohne_nummer else platz_1), f"gewählt: {bezug}")
+        h.pruefe(
+            baum.visibleRegion().boundingRect().contains(baum.visualItemRect(gewaehlt).center()),
+            "die gewählte Zeile liegt außerhalb des Sichtbaren",
+        )
+        h.bild("7b_maschine_spindel" if ohne_nummer else "7_maschine_platz")
+        if ohne_nummer:
+            antrieb.NcName = nc_name
+        else:
+            platz_1.Spindel = antrieb
+        panel.accept()
+        yield 1800
+        text = d.vorschau.toPlainText()
+        h.pruefe(
+            "M1=3 S1=" in text
+            and "C4=" in text
+            and d.knopf_platz.isHidden()
+            and d.wahl_maschine.currentText().startswith("Meine Drehmaschine"),
+            f"nach OK: {d.wahl_maschine.currentText()!r} {d.hinweise.text()!r} {text[:500]!r}",
+        )
     # Fanuc schreibt die Stirnseite ohne Transformation: kein Haken, den man setzen könnte.
     d.wahl_steuerung.setCurrentIndex(d.wahl_steuerung.findData("fanuc"))
     yield 800

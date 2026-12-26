@@ -191,7 +191,10 @@ bei GRBL, LinuxCNC und Mach, die selbst nicht warten; fehlt die Hochlaufzeit, sa
 es.</li>
 <li><b>Angetriebenes Werkzeug</b> – an der Drehmaschine dreht M3 das Teil: Ein angetriebenes
 Werkzeug bekommt den Befehl seines Antriebs mit dessen Nummer aus der Maschine – Siemens
-„M1=3 S1=…“ (Antrieb S1), Haas „M133 P…“, LinuxCNC „M3 $1 S…“.</li>
+„M1=3 S1=…“ (Antrieb S1), Haas „M133 P…“, LinuxCNC „M3 $1 S…“. Ist am Platz des Werkzeugs keine
+Spindel eingetragen oder hat sie keine Nummer im NC-Namen, lässt das Programm eine Bearbeitung mit
+C-Achse aus – M3 drehte sonst das Teil mit der Drehzahl des Fräsers. Der Knopf unter dem gelben Hinweis
+öffnet „Maschine bearbeiten“ genau dort; nach OK steht die Bearbeitung im Programm.</li>
 <li><b>Kühlung</b> – wie an der Operation eingestellt: Flut M8, Nebel M7, danach M9. Aus,
 wenn du sie an der Maschine von Hand schaltest.</li>
 <li><b>Tür auf, Tür zu</b> – beim Messstopp vor dem Halt (M0) und nach dem Start, wie deine

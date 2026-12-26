@@ -27,8 +27,10 @@ from Path.Tool.camassets import user_asset_store
 from camaddon import beispielmaschine as bm
 from camaddon import job_schnittwerte as js
 from camaddon import kuehlung as kl
+from camaddon import maschine as mm
 from camaddon import postprozessor as pp
 from camaddon import sprache
+from camaddon import stirnseite as st
 from camaddon import uebergabe_werkzeuge as ue
 from camaddon import vierachs_achsen as va
 from camaddon import vierachs_operation as vo
@@ -311,6 +313,78 @@ pruefe(
     and siemens_4.index("M1=5") < siemens_4.index("SPCOF(4)"),
     f"Siemens S4/C4 und S1: {siemens_4}",
 )
+# Ein Werkzeug ohne bekannten Antrieb (T3; T5 mit einer Spindel ohne Nummer im NC-Namen): Das
+# nackte M3 startete die Hauptspindel mit dem Teil, das als C-Achse stehen muss. Rundum, an der
+# Stirn und beim Bohren in der Mitte bleibt die Bearbeitung aus, mit dem Grund als Kommentar und
+# Hinweis; T1 steht Satz für Satz wie allein.
+stirn_rahmen = st.Rahmen(-40.0, 200.0, -51.0, 51.0)
+luecken = dataclasses.replace(
+    manuel, stirn=stirn_rahmen, antrieb_ohne_nummer={5: "Antrieb"}, hauptspindel_name="S4"
+)
+stirn_bahn = [
+    C("G0", {"X": 10.0, "Y": 0.0, "Z": 5.0}),
+    C("G1", {"X": 10.0, "Y": 0.0, "Z": -1.0, "F": 3.0}),
+    C("G1", {"X": -10.0, "Y": 0.0, "Z": -1.0, "F": 9.0}),
+    C("G0", {"Z": 5.0}),
+]
+mitte_bohren = [
+    C("G0", {"X": 0.0, "Y": 0.0, "Z": 5.0}),
+    C("G81", {"X": 0.0, "Y": 0.0, "Z": -9.0, "R": 2.0, "F": 2.0}),
+    C("G80"),
+]
+
+
+def nc_saetze(zeilen):
+    return [z for z in zeilen if re.match(r"(N\d+ )?(G[0-3]|L|M\d*|SPOS|T\d)", z)]
+
+
+for art_a, bahn_a, stirn_a in (
+    ("rundum", rundum.befehle, ()),
+    ("Stirn", stirn_bahn, (st.MIT, 5.0)),
+    ("Mitte", mitte_bohren, (st.MIT, 5.0)),
+):
+    t1_a = pp.Abschnitt("Eins", 1, 3000.0, False, "None", bahn_a, stirn=stirn_a)
+    t3_a = dataclasses.replace(t1_a, name="Drei", werkzeug=3)
+    t5_a = dataclasses.replace(t1_a, name="Fuenf", werkzeug=5)
+    for kennung in pp.STEUERUNGEN:
+        s = pp.steuerung(kennung)
+        allein = pp.programm([t1_a], s, luecken, "P")
+        drei = pp.programm([t1_a, t3_a, t3_a, t5_a], s, luecken, "P")
+        pruefe(
+            nc_saetze(allein.zeilen) == nc_saetze(drei.zeilen) and allein.ohne_antrieb == [],
+            f"{art_a} {kennung}: mit T3 ohne Antrieb {nc_saetze(drei.zeilen)}",
+        )
+        pruefe(
+            drei.ohne_antrieb == [(3, False), (5, True)]
+            and sum("T3 sitzt an Drehmaschine an keinem" in x for x in drei.hinweise) == 2
+            and sum("keine Nummer im NC-Namen („Antrieb“)" in x for x in drei.hinweise) == 1,
+            f"{art_a} {kennung}: {drei.ohne_antrieb} {drei.hinweise}",
+        )
+        if s.dialekt == "gcode":
+            pruefe(
+                sum("an keinem werkzeugantrieb" in z.lower() for z in drei.zeilen) == 2
+                and any("keine nummer im nc-namen" in z.lower() for z in drei.zeilen),
+                f"{art_a} {kennung}: kein Kommentar",
+            )
+# Ohne Maschine, an der Fräse und an der Drehmaschine ohne C-Achse bleibt M3; auch eine
+# Bearbeitung ohne Drehzahl bleibt.
+for info_a, n_a in (
+    (None, 3000.0),
+    (pp.Maschineninfo("Fräse", rundachsen={"C": "C"}), 3000.0),
+    (luecken, 0.0),
+):
+    t3_a = dataclasses.replace(rundum, werkzeug=3, drehzahl=n_a)
+    p_a = pp.programm([t3_a], pp.steuerung("siemens"), info_a, "P")
+    pruefe(
+        any(z.startswith("G1 ") for z in p_a.zeilen)
+        and not p_a.ohne_antrieb
+        and (("M3 S3000" in p_a.zeilen) == (n_a > 0)),
+        f"{getattr(info_a, 'name', None)}, S{n_a}: {p_a.zeilen}",
+    )
+nur_drehen = pp.Maschineninfo("Drehmaschine", True, True)
+t3_a = pp.Abschnitt("Plan", 3, 3000.0, False, "None", stirn_bahn, stirn=(st.MIT, 5.0))
+p_a = pp.programm([t3_a], pp.steuerung("siemens"), nur_drehen, "P")
+pruefe("M3 S3000" in p_a.zeilen and not p_a.ohne_antrieb, f"ohne C-Achse: {p_a.zeilen}")
 # Eine Rundum-Bahn trägt −Drehsinn · φ – so zeigt FreeCAD sie. Nach DIN 66217 dreht +C das
 # Werkstück andersherum (Manuel, 2026-10-05: Futter von vorn im Uhrzeigersinn; „das Einzige, was
 # du anpassen musst, ist der Postprozessor“): Mit Drehsinn +1 schreibt das Programm C umgedreht,
@@ -538,7 +612,7 @@ pruefe(
 # (an der Drehmaschine zieht X das Werkzeug weg), X im Durchmesser; in MKS mit G53 bzw. Siemens
 # SUPA, in WKS als G0.
 dreh_wp = pp.Maschineninfo(
-    "Drehmaschine", True, True, {"C": "C4"}, {1: "3"}, {"X": 150.0, "Z": 300.0}
+    "Drehmaschine", True, True, {"C": "C4"}, {1: "3", 2: "3"}, {"X": 150.0, "Z": 300.0}
 )
 zweites = dataclasses.replace(rundum, name="Rundum schlichten T2", werkzeug=2)
 siemens_wp = pp.programm([rundum, zweites], pp.steuerung("siemens"), dreh_wp, "Welle").zeilen
@@ -564,7 +638,8 @@ pruefe(not any("SUPA" in z for z in siemens), "ohne Wechselpunkt trotzdem SUPA")
 # Ein Befehl ohne {achsen} (ShopTurns F_HOME kennt den Punkt selbst): einmal je Wechsel und am
 # Ende – auch ohne Wechselpunkt an der Maschine.
 f_home = pp.steuerung("siemens", {"wechselpunkt_mks": "F_HOME"})
-mit_f_home = pp.programm([rundum, zweites], f_home, dreh, "Welle").zeilen
+zwei_plaetze = dataclasses.replace(dreh, angetrieben={1: "3", 2: "3"})
+mit_f_home = pp.programm([rundum, zweites], f_home, zwei_plaetze, "Welle").zeilen
 pruefe(
     mit_f_home.count("F_HOME") == 3
     and mit_f_home.index("F_HOME") < mit_f_home.index("T1 D1")
@@ -706,8 +781,30 @@ for nummern, erwartet in (
         info.drehmaschine
         and len(antriebe) == 1
         and len(info.angetrieben) == 12
+        and not info.antrieb_ohne_nummer
         and ist == erwartet,
         f"Maschine {nummern}: {ist}",
+    )
+    # An der Maschine aus dem Addon bleibt auf keinem Platz etwas aus. Erst wenn der Benutzer an
+    # Platz 3 die Spindel wegnimmt, T3 – und ohne Ziffer im Namen der Spindel alle anderen.
+    alle = [dataclasses.replace(rundum, name=f"T{t}", werkzeug=t) for t in range(1, 13)]
+    p_a = pp.programm(alle, pp.steuerung("siemens"), info, "P")
+    antrieb = f"M{erwartet[3]}=3 S{erwartet[3]}=3000"
+    pruefe(
+        not p_a.ohne_antrieb and sum(z.startswith("G1 ") for z in p_a.zeilen) == 12
+        and antrieb in p_a.zeilen and not any(z.startswith("M3 ") for z in p_a.zeilen),
+        f"Maschine {nummern}, alle Plätze: {p_a.ohne_antrieb} {p_a.hinweise}",
+    )  # fmt: skip
+    platz_3 = next(
+        a for a in mm.aufnahmen(ma) if a.Art == mm.AUFNAHME_WERKZEUG and int(a.Platz) == 3
+    )
+    spindel_3, platz_3.Spindel = platz_3.Spindel, None
+    spindel_3.NcName = "Antrieb"
+    info = pp.maschineninfo_dokument(asm.Document)
+    pruefe(
+        not info.angetrieben
+        and info.antrieb_ohne_nummer == {t: "Antrieb" for t in range(1, 13) if t != 3},
+        f"Spindel ohne Nummer: {info.angetrieben} {info.antrieb_ohne_nummer}",
     )
     FreeCAD.closeDocument(asm.Document.Name)
 pruefe(

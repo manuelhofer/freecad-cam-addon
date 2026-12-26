@@ -192,6 +192,7 @@ class MaschinenPanel:
         self.kette = kette_modul.lies_kette(assembly)
         self.meldungen = []  # die gerade gezeigten Hinweise
         self.geschlossen = False  # nach OK oder Abbrechen: keine späten Aufrufe mehr
+        self.danach = None  # after OK: danach() – the caller reads the machine anew
         self.wackeln = None  # die Bewegung beim Zeigen einer Achse
 
         self._zeige_ziel = None  # die Zeile unter der Maus
@@ -220,6 +221,8 @@ class MaschinenPanel:
         FreeCADGui.Control.closeDialog()
         with uhren.still():  # Qt baut das Fenster noch ab
             self.doc.recompute()
+        if self.danach is not None:
+            QtCore.QTimer.singleShot(0, self.danach)
         return True
 
     def reject(self):

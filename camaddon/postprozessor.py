@@ -1509,6 +1509,9 @@ class Maschineninfo:
     # Die Drehmaschine mit C an der Hauptspindel: wo die Spitze bei C 0 hinkommt (stirnseite.Rahmen,
     # Y bis zum eingestellten Anteil) – an der Stirnseite hilft C, wo Y nicht reicht. None: nie.
     stirn: object = None
+    # Tool number → NC name of its drive spindle, where that name has no number („Antrieb“): the
+    # program cannot switch it (_antrieb_fehlt).
+    antrieb_ohne_nummer: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -1590,6 +1593,9 @@ class Programm:
     zeilen: list
     hinweise: list  # Sätze für den Menschen (Herstellerbefehle, ohne Maschine …)
     saetze: int  # Bewegungssätze
+    # Lathe: tools whose operation was left out for want of a tool drive (_antrieb_fehlt), each once:
+    # (T, the station has a spindle, only without a number) – for the button in the window.
+    ohne_antrieb: list = field(default_factory=list)
 
     @property
     def text(self):
@@ -2494,6 +2500,33 @@ def _werkzeug_hobeln(s, info, abschnitt, hinweise):
     return ergebnis
 
 
+def _antrieb_fehlt(abschnitt, befehle, info):
+    """Must the operation stay out of the program because no tool drive is known for its tool? On a
+    lathe with a C axis, at the face or around the part: the plain M3 would start the main spindle –
+    with the part, which has to stand as C axis – at the speed of the cutter."""
+    if not info.drehmaschine or abschnitt.messstopp or abschnitt.drehzahl <= 0:
+        return False
+    mit_c = any(set(p) & set(ROTATION) for _n, p in befehle) or bool(
+        abschnitt.stirn and (info.stirn is not None or "C" in info.rundachsen)
+    )
+    return mit_c and not info.angetrieben.get(int(abschnitt.werkzeug or 0))
+
+
+def _antrieb_grund(abschnitt, info):
+    """Why the tool of the operation has no known drive, as a sentence for the window and the
+    program."""
+    t = int(abschnitt.werkzeug or 0)
+    if t in info.antrieb_ohne_nummer:
+        return tr(
+            "pp.hinweis.antrieb_ohne_nummer",
+            operation=abschnitt.name,
+            t=t,
+            maschine=info.name,
+            spindel=info.antrieb_ohne_nummer[t],
+        )
+    return tr("pp.hinweis.ohne_antrieb", operation=abschnitt.name, t=t, maschine=info.name)
+
+
 def _befehl(eintrag):
     """(Name, {Adresse: Wert}) aus einem Path.Command oder einem Paar."""
     if isinstance(eintrag, tuple):
@@ -2518,6 +2551,14 @@ def programm(
         # Fein geprüfte Bahnen haben nur einen kleinen Vorrat für die Steuerungsglättung.
         s = s.ersetzt(toleranz=min(s.toleranz, 0.0001))
     zeilen, hinweise = [], []
+    ohne_antrieb = []  # Programm.ohne_antrieb
+
+    def antrieb_merken(abschnitt):
+        t = int(abschnitt.werkzeug or 0)
+        eintrag = (t, t in info.antrieb_ohne_nummer)
+        if eintrag not in ohne_antrieb:
+            ohne_antrieb.append(eintrag)
+
     # Das Rohr im Futter auf dem Rundtisch: unter der 5-Achs-Transformation ungeschwenkt
     # eingerichtet, wo die Steuerung sie kann (_lage_im_zyklus); an der 4. Achse Z vom Mantel oben
     # (Abschnitt.mantel).
@@ -2706,9 +2747,15 @@ def programm(
             # Stellung – 2,9 breit in einer 3 breiten Nut: in die Wand.
             ohne = _werkzeug_hobeln(s, info, abschnitt, [])
             if not ohne["n"]:
-                grund = tr(
-                    "pp.hinweis.hobeln_ohne_antrieb", operation=abschnitt.name, maschine=info.name
-                )
+                antrieb_merken(abschnitt)
+                if int(abschnitt.werkzeug or 0) in info.antrieb_ohne_nummer:
+                    grund = _antrieb_grund(abschnitt, info)
+                else:
+                    grund = tr(
+                        "pp.hinweis.hobeln_ohne_antrieb",
+                        operation=abschnitt.name,
+                        maschine=info.name,
+                    )
             elif not (ohne["vor"] or ohne["satz"] or spindel_achse_wirksam(s, drehen=True)):
                 grund = f"{abschnitt.name}: " + tr("pp.hinweis.werkzeug_winkel", steuerung=s.name)
             else:
@@ -2750,6 +2797,14 @@ def programm(
                 zeilen.append(_kommentar(s, f"{abschnitt.name}: {grund}"))
                 continue
         befehle = [_befehl(b) for b in befehle_roh]
+        if _antrieb_fehlt(abschnitt, befehle, info):
+            # Already left out for another reason (no moves, abschnitt.hinweis): nothing to add.
+            if any(set(p) & set("XYZ") for _n, p in befehle):
+                antrieb_merken(abschnitt)
+                grund = _antrieb_grund(abschnitt, info)
+                hinweise.append(grund)
+                zeilen.append(_kommentar(s, grund))
+            continue
         befehle = _mit_korrektur(befehle, s, abschnitt, info, hinweise)
         if info.drehmaschine and abschnitt.stirn and not transmit and ebene != "G17":
             # An arc in X/Y under G18 is an alarm or runs into the part in Z. Switching to G17 is no
@@ -3476,7 +3531,7 @@ def programm(
                 saetze += 1
                 if vorschau is not None and saetze >= vorschau:
                     zeilen.append(_kommentar(s, tr("pp.vorschau_ende")))
-                    return fertig(zeilen, saetze)
+                    return dataclasses.replace(fertig(zeilen, saetze), ohne_antrieb=ohne_antrieb)
         if achse_an and hobeln is not None:  # der Werkzeugantrieb wieder im Drehzahlbetrieb
             zeilen.extend(_zeilen(_fuellen(s.werkzeug_achse_aus, n=hobeln["n"])))
         elif achse_an:  # nach dem Hobeln: die Spindel wieder im Drehzahlbetrieb
@@ -3536,7 +3591,7 @@ def programm(
             continue
         if not (zeilen and zeile == zeilen[-1]):  # „M5“ nach „M5“: schon aus
             zeilen.append(zeile)
-    return fertig(zeilen, saetze)
+    return dataclasses.replace(fertig(zeilen, saetze), ohne_antrieb=ohne_antrieb)
 
 
 def boegen_fassbar(s, abschnitt, info):
@@ -4655,9 +4710,12 @@ def _info_aus(dok, m, msp):
             spindel = getattr(aufnahme, "Spindel", None)
             if aufnahme.Art != m.AUFNAHME_WERKZEUG or spindel is None:
                 continue
-            nummer = re.sub(r"\D", "", getattr(spindel, "NcName", "") or "")
+            nummer = m.nc_nummer(spindel)
             if nummer and aufnahme.Platz:
                 info.angetrieben[int(aufnahme.Platz)] = nummer
+            elif aufnahme.Platz:
+                name = str(getattr(spindel, "NcName", "") or "").strip()
+                info.antrieb_ohne_nummer[int(aufnahme.Platz)] = name
         return info
     return Maschineninfo()
 

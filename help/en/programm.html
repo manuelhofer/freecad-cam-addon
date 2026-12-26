@@ -188,7 +188,10 @@ for GRBL, LinuxCNC and Mach, which do not wait themselves; if the ramp-up time i
 says so.</li>
 <li><b>Driven tool</b> – on a lathe M3 turns the part: a driven tool gets the command of its
 drive with the drive's number from the machine – Siemens “M1=3 S1=…” (drive S1), Haas
-“M133 P…”, LinuxCNC “M3 $1 S…”.</li>
+“M133 P…”, LinuxCNC “M3 $1 S…”. If no spindle is entered at the station of the tool, or it has no
+number in its NC name, the program leaves out an operation with the C axis – M3 would turn the part at
+the speed of the cutter. The button below the yellow note opens “Edit machine” right there; after OK the
+operation is in the program.</li>
 <li><b>Door open, door close</b> – at the measuring stop before the stop (M0) and after the
 start, as your machine wants it (e.g. M80/M81); empty: the operator opens by hand.</li>
 <li><b>Message at the measuring stop</b> – before the stop “Measuring stop: measure, then cycle

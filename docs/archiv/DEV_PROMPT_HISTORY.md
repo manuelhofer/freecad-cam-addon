@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-89 Drehmaschine: Fräser ohne Werkzeugantrieb startet nicht mehr die Hauptspindel (0.471.2)
+
+- Saß ein Werkzeug auf einem Platz ohne eingetragene Spindel, schrieb das Programm an der Drehmaschine
+  ohne passenden Hinweis „M3 S3000“: die Hauptspindel mit dem Teil, das als C-Achse stehen muss, mit der
+  Drehzahl des Fräsers. Dasselbe geschah still, wenn der NC-Name der Spindel keine Ziffer hat.
+- Eine Bearbeitung mit C-Achse und Drehzahl (Stirn, Umfang, auch Bohren in der Mitte) bleibt jetzt aus,
+  mit dem Grund als Kommentar im Programm und als Hinweis im Fenster – wie beim Hobeln. Fehlt nur die
+  Ziffer im NC-Namen, sagt der Hinweis genau das, auch beim Hobeln.
+- Unter dem Hinweis steht ein Knopf: Er öffnet „Maschine bearbeiten“ und blättert zum Platz oder zur
+  Spindel. Nach OK rechnet das Programmfenster neu, dieselbe Maschine bleibt gewählt.
+- Ohne Maschine, an der Fräse und an der Drehmaschine ohne C-Achse bleibt alles, wie es war. An einer mit
+  dem Addon gebauten Drehmaschine hat jeder Platz seinen Antrieb: Dort bleibt nichts aus.
+- Gemessen: 11 Steuerungen, je rundum, Stirn und Mitte: Die Sätze des angetriebenen T1 bleiben gleich,
+  T3 und T5 ohne Antrieb entfallen (vorher standen sie im Programm). 2225 Programme anderer Fälle und
+  66 Hobelprogramme Satz für Satz gleich.
+- Zwei Prüfungen arbeiteten mit T2, ohne ihm einen Antrieb zu geben: Prüfdaten ergänzt.
+- Geprüft im Wochen-Build: test_postprozessor, test_postprozessor_grbl, test_programm_pruefen,
+  test_stirnseite, test_hobeln_drehmaschine, test_maschinenspeicher, test_sprache, szenario_programm
+  (Bilder angesehen) und szenario_maschinen. test_postprozessor_nachfahren ist auf diesem Stand rot,
+  weil es die F-Grenze in G93 aus dem Commit davor nicht kennt; mit der Berichtigung, die auf abend-post
+  schon liegt, ist es grün.
+- Nicht geprüft: an einer Maschine. Bei mehreren betroffenen Werkzeugen führt der Knopf zum ersten.
+
 ## P-2026-12-26-88 Drehmaschine: Bögen an der Stirnseite ohne TRANSMIT als kurze Geraden (0.471.1)
 
 - An der Drehmaschine steht G18 im Kopf. Ohne TRANSMIT schrieben Siemens, Fanuc, Mazak, Haas, LinuxCNC,

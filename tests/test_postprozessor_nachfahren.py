@@ -567,7 +567,7 @@ def vergleichen(job_saetze, prog_saetze, s=None):
 
 sprache.setze_sprache("de")
 fraese = pp.Maschineninfo("Fräse", wechselpunkt={"Z": 250.0})
-dreh = pp.Maschineninfo("Drehmaschine", True, True, {"C": "C4"}, {1: "3"})
+dreh = pp.Maschineninfo("Drehmaschine", True, True, {"C": "C4"}, {1: "3", 2: "3"})
 for datei in ("c_ring_nut_3achs.FCStd", "platte_zapfen_tasche.FCStd", "testteil_4achs_nase.FCStd"):
     doc = FreeCAD.openDocument(os.path.join(ADDON, "beispiele", datei))
     for job in [o for o in doc.Objects if hasattr(o, "Operations")]:

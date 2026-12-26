@@ -987,6 +987,13 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
   Haas `G112` nicht gebaut: Dort fahren X und C (Fanuc: C als gedachte Linearachse), und ob X im
   Radius oder Durchmesser zählt, legt ein Parameter fest (Haas Setting 285) – ohne Handbuch und
   Maschine nicht prüfbar (P-2026-10-26-04).
+- **Werkzeug ohne bekannten Antrieb** (`_antrieb_fehlt`): An der Drehmaschine mit C-Achse bleibt eine
+  Bearbeitung mit Drehzahl – an der Stirn, rundum, auch Bohren in der Mitte – aus dem Programm, wenn am
+  Platz des Werkzeugs keine Spindel steht oder sie keine Nummer im NC-Namen hat
+  (`Maschineninfo.antrieb_ohne_nummer`). Bis dahin stand dort das nackte M3: die Hauptspindel mit dem
+  Teil, das als C-Achse stehen muss. Grund als Kommentar und Hinweis; `Programm.ohne_antrieb` nennt dem
+  Fenster die Plätze, sein Knopf öffnet „Maschine bearbeiten“ am Platz oder an der Spindel. Ohne Maschine,
+  an der Fräse und an der Drehmaschine ohne C-Achse bleibt M3.
 - TRACYL nicht gebaut: Es rechnet auf einem einzigen Zylinderradius; die Mantelbahnen
   (4-Achs-Bearbeitung) wechseln den Radius. Gäbe es eine Operation auf festem Radius (Nut auf dem
   Mantel), käme `TRACYL(d)` dazu.

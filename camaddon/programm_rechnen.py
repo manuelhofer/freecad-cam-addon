@@ -156,8 +156,9 @@ def programm(
     """Auch auf einem Nebenrechner: das Programm des Jobs `job_name` im Dokument (der Kopie) –
     `maschine`: None, der Pfad ihrer Datei oder ihr Dokument (eine Kopie); `s` die Steuerung,
     `info` die Maschineninfo, `vorschau`: so viele Sätze (None: alle), `datei`, `rohteil` und `nummer`
-    wie pp.programm. {zeilen, hinweise, saetze} – mit `nachlesen` dazu {befunde, nachgelesen, groesse}
-    (pp.nachlesen, pp.groesse_text). Die Abschnitte bleiben für den nächsten Aufruf gemerkt."""
+    wie pp.programm. {zeilen, hinweise, saetze, ohne_antrieb} – mit `nachlesen` dazu {befunde,
+    nachgelesen, groesse} (pp.nachlesen, pp.groesse_text). Die Abschnitte bleiben für den nächsten Aufruf gemerkt.
+    """
     job = dokument.getObject(job_name)
     if job is None:
         raise ValueError(f"Job „{job_name}“ fehlt im Dokument {dokument.Name}")
@@ -182,7 +183,12 @@ def programm(
         # Sonst stillschweigend: der gedachte Tisch A, C um den Nullpunkt (schwenken).
         ergebnis.hinweise.append(tr("pp.hinweis.ebene_ohne_kette"))
     ergebnis.hinweise.extend(nullpunkt_hinweis(job, teile, s))
-    antwort = {"zeilen": ergebnis.zeilen, "hinweise": ergebnis.hinweise, "saetze": ergebnis.saetze}
+    antwort = {
+        "zeilen": ergebnis.zeilen,
+        "hinweise": ergebnis.hinweise,
+        "saetze": ergebnis.saetze,
+        "ohne_antrieb": ergebnis.ohne_antrieb,
+    }
     if nachlesen:
         befunde, saetze = pp.nachlesen(ergebnis, s, info)
         antwort.update(befunde=befunde, nachgelesen=saetze, groesse=pp.groesse_text(ergebnis, s))
