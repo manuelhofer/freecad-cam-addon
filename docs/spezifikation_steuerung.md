@@ -696,6 +696,13 @@ Kapitel 3:
   weiter auf R, Grund und Rückzugshöhe bleiben; die Zwischentiefen liegen 0,5 mm tiefer.
 - Die Zahlen wie im Handbuch („Q201=-15“, „Q211=0.1“), die Fortsetzungszeilen mit „~“.
 - Aus: ausgeschrieben wie bisher. Gewindebohren bleibt Zyklus 207 (ausgeschrieben ginge es nicht).
+- **Vollständiger Einstieg** (2026-12-26): Nach TOOL CALL, einer Marke, PLANE, einem Zyklus, der den
+  Bezugspunkt verschiebt oder dreht (7, 247 …), und TCPM ein/aus schreibt der Klartext jede Achse
+  und F wieder hin, auch mit derselben Zahl (`_neu_ansagen`; bis dahin nur, was sich änderte: Bei
+  demselben Loch X0 Y0 auf zwei Seiten stand in der zweiten Ebene `CYCL CALL` ohne Position). Nennt
+  die Bahn nur X oder nur Y, kommt die andere dazu – aber nur im selben Koordinatensystem. Nach dem
+  Schwenken oder Verschieben nie: Die Zahl käme aus der alten Ebene. Dort meldet das Nachlesen, dass
+  das Programm schneidet, bevor X, Y und Z dastehen (`programm_pruefen.EINSTIEG`).
 
 ## 15. GRBL 1.1 (P-2026-10-25-66, W-041)
 

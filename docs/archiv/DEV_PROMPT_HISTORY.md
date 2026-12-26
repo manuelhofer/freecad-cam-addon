@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-43 Heidenhain: nach Werkzeugwechsel und Schwenken stehen X, Y, Z wieder da (0.466.24)
+
+- Der Klartext schrieb eine Achse nur, wenn sich ihre Zahl gegenüber dem letzten Stand änderte – auch
+  über TOOL CALL, PLANE, einen verschobenen Bezugspunkt (Zyklus 7, 247), TCPM und eine Sprungmarke
+  hinweg. Zwei Seiten mit demselben Loch X0 Y0 (nachgestellt, Wechselpunkt nur in Z): In der zweiten
+  Ebene stand „L Z+26 FMAX“ und dann „CYCL CALL“ ohne X und Y – gebohrt hätte die Maschine dort, wo
+  sie nach dem Schwenken zufällig steht. Das eigene Nachlesen meldete nichts.
+- Ursache: Es gab nur einen Stand, „wo der Job steht“. Jetzt merkt sich der Übersetzer dazu, was das
+  Programm seit dem letzten Wechsel, Schwenken oder der Marke schon gesagt hat, und schreibt danach
+  jede Achse und F neu. „CYCL CALL“ allein steht nur noch, wenn X und Y seitdem dastehen, sonst
+  „L X… Y… R0 FMAX M99“.
+- Nennt die Bahn nur X oder nur Y, kommt die andere Achse dazu – nur im selben Koordinatensystem. Nach
+  dem Schwenken oder Verschieben nie: Die Zahl käme aus der alten Ebene und wäre ein falscher Ort.
+- Neuer Befund beim Nachlesen: Schnitt oder Zyklusruf, bevor X, Y und Z seit Wechsel, Marke oder
+  Schwenken dastehen.
+- Gemessen an gespeicherten Programmen: Der neue Befund trifft 64 der 1798 alten Klartext-Programme
+  (17 von 179, 22 von 69, 0 von 125, 25 von 1425). An 500 gespeicherten Bahnen neu geschrieben: vorher
+  37 Programme mit Lücke, jetzt keines; 445 bleiben Zeichen für Zeichen gleich, in 55 kommen Wörter dazu.
+- Geprüft im Wochen-Build: neue Fälle in `test_postprozessor` (zwei Ebenen mit demselben Loch, zweites Werkzeug auf
+  demselben Y, fehlendes Y nach dem Schwenken), am alten Stand 4 Fehler; `test_postprozessor_nachfahren`
+  vergisst den Stand jetzt bei TOOL CALL und PLANE.
+- Nicht geprüft: an einer Heidenhain-Steuerung.
+
 ## P-2026-12-26-42 Gewinde bohren: M8 in Ø 6,8 und M12 in Ø 10,2 gehen jetzt (0.466.23)
 
 - Falsch war: „Gewinde bohren“ lehnte M8 im Kernloch Ø 6,8 und M12 in Ø 10,2 ab, obwohl man sie genau so

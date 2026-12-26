@@ -68,6 +68,11 @@ KLARTEXT = (
     "*",
     ";",
 )
+# After these lines the numbers of the axes mean another place: a tilted plane, a shifted, turned or
+# mirrored datum, a preset, TCPM on or off. What was written before them says nothing any more.
+ANDERES_SYSTEM = re.compile(
+    r"PLANE\b|CYCL DEF (?:7|8|10|11|19|26|247)\b|M12[89]\b|FUNCTION (?:TCPM|RESET TCPM)\b"
+)
 KORREKTUR = {"G40": "R0", "G41": "RL", "G42": "RR"}
 # Was der Klartext nicht braucht: Ebene, mm, Radiuskorrektur aus, Länge, Zyklus aus, absolut,
 # Vorschub je Minute, Bahnmodi.
@@ -203,6 +208,12 @@ class _Uebersetzer:
         self.hinweise = []
         self.texte = TEXTE[bool(deutsch)]
         self.pos = dict.fromkeys(ACHSEN)  # wo die Maschine steht (Werkstück) – None: unbekannt
+        # Axes whose place the program has not said since the last TOOL CALL, mark or change of the
+        # coordinate system (_neu_ansagen): the next L block with them writes them even if the
+        # number is the same as before. Every mark is a full entry, and after PLANE the same
+        # number is another place.
+        self.offen = set(ACHSEN)
+        self.fremd = set()  # … of these: `pos` still comes from another coordinate system
         self.art = "G0"  # die modale Bewegungsart
         self.f_satz = None  # F aus dem Programm (mm/min), modal
         self.f_geschrieben = None  # F, wie zuletzt im Klartext geschrieben
@@ -225,6 +236,37 @@ class _Uebersetzer:
 
     # --- Ausgabe ----------------------------------------------------------------------------
 
+    def _neu_ansagen(self, anderes_system=False):
+        """From here on the program says everything again: axes, F and the pole. `pos` stays – arcs
+        and the retract height of a cycle count from it."""
+        self.pol = None
+        self.f_geschrieben = None
+        self.offen = set(ACHSEN)
+        if anderes_system:
+            self.fremd = set(ACHSEN)
+
+    def _steht_auf(self, **werte):
+        """The program has brought these axes there (`None`: nobody knows where they are)."""
+        self.pos.update(werte)
+        self.offen.difference_update(werte)
+        self.fremd.difference_update(werte)
+
+    def _ergaenzt(self, ziel, mit_allen):
+        """`ziel` with X and Y together, as long as one of them is still open: the job names only
+        what changes, the entry needs both. Only from the same coordinate system – after PLANE or
+        a datum shift the known number would be a wrong place; there pruefe() reports the gap."""
+        if not mit_allen and not any(ziel.get(a) is not None for a in ("X", "Y")):
+            return ziel
+        dazu = {
+            a: self.pos[a]
+            for a in ("X", "Y")
+            if ziel.get(a) is None
+            and a in self.offen
+            and a not in self.fremd
+            and self.pos[a] is not None
+        }
+        return {**ziel, **dazu}
+
     def _pol(self, cc):
         if cc != self.pol:
             self.aus.append(cc)
@@ -244,13 +286,16 @@ class _Uebersetzer:
             text = text[len(stueck) :].strip()
 
     def gerade(self, ziel, eilgang, m=None):
-        """Ein L-Satz zum Punkt `ziel` ({Achse: Wert}, absolut) – nur, was sich ändert."""
+        """Ein L-Satz zum Punkt `ziel` ({Achse: Wert}, absolut) – nur, was sich ändert; nach einem
+        Werkzeugwechsel, einer Marke oder dem Schwenken alles neu (_neu_ansagen)."""
+        ziel = self._ergaenzt(ziel, m is not None)
         teile = []
         for achse in ACHSEN:
             # Nur, was sich gerundet ändert – sonst stünde derselbe Satz zweimal (Bögen in XZ/YZ
             # in Geraden mit Punkten unter der letzten Stelle).
             if ziel.get(achse) is not None and (
-                self.pos[achse] is None
+                achse in self.offen
+                or self.pos[achse] is None
                 or zahl(self.pos[achse], self.stellen) != zahl(ziel[achse], self.stellen)
             ):
                 teile.append(f"{achse}{zahl(ziel[achse], self.stellen)}")
@@ -266,9 +311,7 @@ class _Uebersetzer:
         self.aus.append(satz)
         self.saetze += 1
         self.wechsel_offen = None
-        for achse in ACHSEN:
-            if achse in ziel and ziel[achse] is not None:
-                self.pos[achse] = ziel[achse]
+        self._steht_auf(**{a: ziel[a] for a in ACHSEN if ziel.get(a) is not None})
 
     def _f(self):
         if self.f_satz is None:
@@ -284,8 +327,11 @@ class _Uebersetzer:
         roh = roh.strip()
         if not roh:
             return
-        if roh.startswith(("TOOL CALL", "CYCL DEF", "TCH PROBE", "PLANE", "*")):
+        if roh.startswith(("CYCL DEF", "TCH PROBE")):
             self.pol = None
+        anderes_system = ANDERES_SYSTEM.match(roh) is not None
+        if anderes_system or roh.startswith(("TOOL CALL", "*")):
+            self._neu_ansagen(anderes_system)
         if roh.startswith(";"):
             self.kommentar(roh[1:])
             return
@@ -329,7 +375,7 @@ class _Uebersetzer:
         satz = re.sub(r"\b([XYZABC])([-+]?\d+\.?\d*)", mit_vorzeichen, roh)
         maschine = bool(re.search(r"\bM9[12]\b", satz))
         for achse, wert in re.findall(r"\b([XYZABC])([-+]\d+\.?\d*)", satz):
-            self.pos[achse] = None if maschine else float(wert)
+            self._steht_auf(**{achse: None if maschine else float(wert)})
         self.aus.append(satz)
         self.saetze += 1
         self.wechsel_offen = None
@@ -364,7 +410,7 @@ class _Uebersetzer:
                 self.aus.append(text.format(s=f"{sekunden:g}"))
             return
         if "T" in werte and 6 in m:
-            self.pol = None
+            self._neu_ansagen()
             self.werkzeug = int(werte["T"])
             self.aus.append(f"TOOL CALL {self.werkzeug} Z")
             self.wechsel_offen = len(self.aus) - 1
@@ -387,9 +433,7 @@ class _Uebersetzer:
             if teile:
                 self.aus.append("L " + " ".join(teile) + " R0 FMAX M91")
                 self.saetze += 1
-                for a in ACHSEN:
-                    if a in werte:
-                        self.pos[a] = None
+                self._steht_auf(**{a: None for a in ACHSEN if a in werte})
             return
         if not any(a in werte for a in ACHSEN + ("I", "J", "K", "R")):
             return
@@ -413,7 +457,9 @@ class _Uebersetzer:
         if self.wechsel_offen is not None:
             self.aus[self.wechsel_offen] += f" {drehzahl}"
             self.wechsel_offen = None
-        elif self.werkzeug is not None:
+            return
+        self._neu_ansagen()
+        if self.werkzeug is not None:
             self.aus.append(f"TOOL CALL {self.werkzeug} Z {drehzahl}")
         else:
             self.aus.append(f"TOOL CALL Z {drehzahl}")
@@ -482,7 +528,7 @@ class _Uebersetzer:
                 f"C X{zahl(px, self.stellen)} Y{zahl(py, self.stellen)} {richtung} {self.komp}{self._f()}"
             )
             self.saetze += 1
-            self.pos["X"], self.pos["Y"] = px, py
+            self._steht_auf(X=px, Y=py)
         for achse in ("A", "B", "C"):
             if ziel.get(achse) is not None:
                 self.gerade({achse: ziel[achse]}, False)
@@ -528,9 +574,11 @@ class _Uebersetzer:
         self.saetze += 1
         # Wo die TNC ankommt: um den gerundeten Winkel gedreht, Z um das gerundete IZ.
         w1 = w0 + math.radians(float(ipa))
-        self.pos["X"] = mitte[0] + r0 * math.cos(w1)
-        self.pos["Y"] = mitte[1] + r0 * math.sin(w1)
-        self.pos["Z"] = anfang[2] + float(iz)
+        self._steht_auf(
+            X=mitte[0] + r0 * math.cos(w1),
+            Y=mitte[1] + r0 * math.sin(w1),
+            Z=anfang[2] + float(iz),
+        )
         self.wechsel_offen = None
         return True
 
@@ -671,12 +719,16 @@ class _Uebersetzer:
             self.zyklus_def = definition
             self.wechsel_offen = None
         self._zyklus_rufen(ziel)
-        self.pos["Z"] = rueck
+        self._steht_auf(Z=rueck)
 
     def _zyklus_rufen(self, ziel):
-        """Über dem Loch „L X… Y… R0 FMAX M99“ – steht das Werkzeug schon darüber: CYCL CALL."""
-        xy = {a: ziel[a] for a in ("X", "Y") if ziel.get(a) is not None}
-        if any(self.pos[a] is None or abs(self.pos[a] - w) > 1e-9 for a, w in xy.items()):
+        """Über dem Loch „L X… Y… R0 FMAX M99“ – steht das Werkzeug schon darüber: CYCL CALL. Hat das
+        Programm X oder Y seit dem Wechsel oder Schwenken noch nicht gesagt, immer mit ihnen."""
+        xy = self._ergaenzt({a: ziel[a] for a in ("X", "Y") if ziel.get(a) is not None}, True)
+        if any(
+            a in self.offen or self.pos[a] is None or abs(self.pos[a] - w) > 1e-9
+            for a, w in xy.items()
+        ):
             self.gerade(xy, True, m="M99")
         else:
             self.aus.append("CYCL CALL")
@@ -731,7 +783,7 @@ class _Uebersetzer:
             self.gewinde_def = definition
             self.wechsel_offen = None
         self._zyklus_rufen(ziel)
-        self.pos["Z"] = rueck
+        self._steht_auf(Z=rueck)
         if self.gewinde_synchron:
             self.aus.append(f"M{self.spindel_m}")  # „Am Zyklusende steht die Spindel“
 
@@ -786,7 +838,8 @@ def uebersetzen(
 def pruefe(text):
     """Das Klartext-Programm nachgelesen wie an der TNC (programm_pruefen.Pruefung): Nummern ab 0
     lückenlos (NUMMER), BEGIN und END PGM mit demselben Namen und M30/M2 davor (ENDE), ein Weg
-    im Werkstück vor dem ersten TOOL CALL (LAENGE – die Länge kommt mit ihm), ein Satz im
+    im Werkstück vor dem ersten TOOL CALL (LAENGE – die Länge kommt mit ihm), ein Schnitt oder
+    Zyklusruf, bevor X, Y und Z seit TOOL CALL, Marke oder Schwenken dastehen (EINSTIEG), ein Satz im
     Vorschub ohne Drehzahl und M3/M4 (SPINDEL) oder ohne F (VORSCHUB), ein Kreis ohne CC oder
     mit verschiedenem Abstand von Anfang und Ende zur Mitte (KREIS), derselbe Satz im Vorschub
     zweimal (DOPPELT), Zeichen außerhalb von ASCII (ZEICHEN)."""
@@ -799,6 +852,22 @@ def pruefe(text):
 
     zeilen = [z for z in text.split("\n") if z.strip() and not z.startswith(FORTSETZUNG)]
     pos = dict.fromkeys(ACHSEN)
+    # Which of X, Y, Z this program moves at all (a machine without Y never names it), and which of
+    # them it has not named since the last entry – None: the entry is complete or already reported.
+    faehrt = set()
+    for z in zeilen:
+        if re.match(r"\d+ (?:L|C) ", z) and not re.search(r"\bM9[12]\b", z):
+            faehrt.update(re.findall(r"\b([XYZ])[-+]\d", z))
+            if len(faehrt) == 3:
+                break
+    offen = None
+
+    def einstieg_pruefen(i, satz):
+        nonlocal offen
+        if offen:
+            befund(prp.EINSTIEG, i, satz)
+        offen = None
+
     werkzeug = False
     drehzahl = 0.0
     spindel = False
@@ -815,7 +884,12 @@ def pruefe(text):
             befund(NUMMER, i, zeile)
             continue
         satz = m.group(2).strip()
+        if ANDERES_SYSTEM.match(satz) or satz.startswith(("TOOL CALL", "*")):
+            offen = set(faehrt)
         if satz.startswith((";", "*")):
+            continue
+        if satz.startswith("CYCL CALL"):
+            einstieg_pruefen(i, satz)
             continue
         k = re.match(r"(BEGIN|END) PGM (\S+) MM$", satz)
         if k:
@@ -879,6 +953,12 @@ def pruefe(text):
                 werte["Z"] = pos["Z"] + (float(iz.group(1)) if iz else 0.0)
         maschine = bool(re.search(r"\bM9[12]\b", satz))
         eilgang = "FMAX" in satz
+        if offen:
+            # An arc needs its start: the axes of the block itself do not count.
+            if not maschine and not ist_c and not ist_cp:
+                offen -= set(werte)
+            if not eilgang or "M99" in satz:
+                einstieg_pruefen(i, satz)
         f_wert = re.search(r"\bF(\d+\.?\d*)\b", satz)
         if f_wert:
             f = float(f_wert.group(1))

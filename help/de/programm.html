@@ -544,7 +544,9 @@ Tiefbohren als <b>200 BOHREN</b>, Spanbrechen als <b>203 UNIVERSAL-BOHREN</b>, R
 Tiefe endet der Eilgang nach dem Entspanen (Q203 liegt dafür 0,5 unter der Rückzugsebene). Haken aus: ausgeschrieben in L-Sätzen, Verweilen mit
 Zyklus 9 (Gewinde bleibt Zyklus 207).</li>
 <li>Die Sprungmarken sind <b>Gliederungssätze</b> („* - RAEUMEN_T1“): In der Gliederung der
-Steuerung springst du zu einer Bearbeitung, mit Satzvorlauf startest du dort.</li>
+Steuerung springst du zu einer Bearbeitung, mit Satzvorlauf startest du dort. Nach jeder Marke,
+jedem TOOL CALL und nach dem Schwenken stehen X, Y, Z und F wieder ganz da, auch wenn sich die Zahl
+nicht geändert hat.</li>
 <li>Glätten mit <b>Zyklus 32 Toleranz</b>; 5 Achsen simultan mit TCPM an der iTNC 530 mit
 <b>M128</b>/M129, an der TNC 640 mit <b>FUNCTION TCPM</b>/FUNCTION RESET TCPM. Ohne TCPM steht
 der Vorschub in mm/min so, dass jeder Satz so lange dauert, wie er soll (kein G93 im Klartext).
@@ -553,7 +555,8 @@ rechnet der Postprozessor die Rundachsen und X, Y, Z selbst.</li>
 <li>Die Texte der Zyklen stehen wie an einer deutschen Steuerung („CYCL DEF 32.0 TOLERANZ“); an
 einer englisch eingestellten Steuerung im Fenster auf „TOLERANCE“ ändern.</li>
 <li>Nachgelesen wird der Klartext: Nummern, BEGIN und END PGM, TOOL CALL vor dem ersten Weg,
-Drehzahl und M3 vor dem Vorschub, F, die Kreise, M30.</li>
+Drehzahl und M3 vor dem Vorschub, X, Y und Z vor dem ersten Schnitt nach Wechsel und Schwenken, F,
+die Kreise, M30.</li>
 </ul>
 <p>Klartext ist hier für Fräsmaschinen gebaut; an einer Drehmaschine (CNC PILOT, MANUALplus)
 gilt eine andere Sprache.</p>

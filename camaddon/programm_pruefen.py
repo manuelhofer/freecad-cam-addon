@@ -18,6 +18,8 @@ Geprüft (je Fund ein Befund mit Zeile und Satz):
   KREIS_TOLERANZ) – die Steuerung bliebe mit Alarm stehen.
 - DOPPELT: derselbe Satz im Vorschub zweimal hintereinander (nichts zu fahren).
 - ENDE: kein Programmende (M30 oder M2).
+- EINSTIEG (nur Heidenhain-Klartext, klartext.pruefe): nach dem Werkzeugwechsel oder dem Schwenken
+  schneidet das Programm, bevor X, Y und Z wieder dastehen.
 - ZEICHEN: ein Zeichen außerhalb von ASCII (mit `nur_ascii`: Fanuc, Haas, Mach brechen ab).
 
 Läuft ohne Oberfläche und ohne FreeCAD.
@@ -28,7 +30,7 @@ import re
 from dataclasses import dataclass, field
 
 KREIS_TOLERANZ = 0.002  # mm – so weit dürfen die Abstände zur Mitte am Anfang und Ende abweichen
-LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN = (
+LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN, EINSTIEG = (
     "laenge",
     "spindel",
     "vorschub",
@@ -36,6 +38,7 @@ LAENGE, SPINDEL, VORSCHUB, KREIS, DOPPELT, ENDE, ZEICHEN = (
     "doppelt",
     "ende",
     "zeichen",
+    "einstieg",
 )
 
 

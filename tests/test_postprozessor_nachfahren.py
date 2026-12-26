@@ -285,7 +285,9 @@ def in_folge(soll, ist):
 def klartext_punkte(text):
     """[(X, Y, Z, F, Bogen)] der Sätze im Vorschub eines Klartext-Programms (L, C, CP) – modal,
     Zahlen mit Vorzeichen, F nur, wenn es sich ändert; Fortsetzungszeilen der Zyklen übersprungen.
-    Bogen: bei C und CP um einen Pol in XY (Pol X, Pol Y, im Uhrzeigersinn), sonst None."""
+    Bogen: bei C und CP um einen Pol in XY (Pol X, Pol Y, im Uhrzeigersinn), sonst None. Nach
+    TOOL CALL und PLANE steht das Werkzeug irgendwo: Bis X, Y und Z wieder dastehen, zählt kein Satz.
+    """
     aus = []
     pos = {"X": None, "Y": None, "Z": None}
     f = None
@@ -294,6 +296,9 @@ def klartext_punkte(text):
         if zeile.startswith("  "):
             continue
         satz = re.sub(r"^\d+ ", "", zeile).strip()
+        if satz.startswith(("TOOL CALL", "PLANE")):
+            pos = dict.fromkeys(pos)
+            continue
         if satz.startswith("CC "):
             pol = {a: float(w) for a, w in re.findall(r"\b([XYZ])([-+]\d+\.?\d*)", satz)}
             pol = [pol.get("X"), pol.get("Y")]

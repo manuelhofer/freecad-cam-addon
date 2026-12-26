@@ -3524,6 +3524,7 @@
     "pp.haken.nur_ascii.erklaerung": "Umlaute und Zeichen wie Ø, –, · in den Kommentaren ersetzt (ä → ae, Ø → D). Fanuc, Haas und Mach lesen Programme im ASCII-Zeichensatz und brechen bei anderen Zeichen mit „Illegal character“ ab. Aus: wie geschrieben (SINUMERIK Operate zeigt Umlaute).",
     "pp.befund.zeichen": "Zeile {zeile}: Zeichen außerhalb von ASCII – „{satz}“",
     "pp.befund.nummer": "Zeile {zeile}: Satznummer fehlt oder springt – „{satz}“",
+    "pp.befund.einstieg": "Zeile {zeile}: schneidet, bevor X, Y und Z seit dem Werkzeugwechsel oder Schwenken im Programm stehen – „{satz}“",
     "e3.fehler.werte": "Fasenbreite und Fräser brauchen einen Wert größer 0.",
     "e3.fehler.drei_flach": "An einer 3-Achs-Maschine geht das nur mit einem Fasenfräser – ein Fräser mit ebener Stirn bräuchte eine geschwenkte Achse.",
     "e3.fehler.keine": "Keine Kante zu fasen: Wähle Flächen oder Kanten mit konvexen, scharfen Kanten (nicht die auf dem Tisch).",

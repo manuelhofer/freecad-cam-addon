@@ -526,7 +526,9 @@ changed in the cycle at the control. For peck drilling Q200 is 0.5: that far abo
 rapid move ends after clearing the chips (Q203 lies 0.5 below the retract plane for it). Tick off: written out as L blocks, dwell with cycle 9
 (tapping stays cycle 207).</li>
 <li>The jump labels are <b>structure blocks</b> (“* - RAEUMEN_T1”): in the control's structure
-view you jump to an operation, with mid-program startup you start there.</li>
+view you jump to an operation, with mid-program startup you start there. After every label, every
+TOOL CALL and after tilting, X, Y, Z and F are written in full again, even if the number has not
+changed.</li>
 <li>Smoothing with <b>cycle 32 tolerance</b>; 5-axis simultaneous with TCPM on the iTNC 530 with
 <b>M128</b>/M129, on the TNC 640 with <b>FUNCTION TCPM</b>/FUNCTION RESET TCPM. Without TCPM the
 feed is in mm/min so that every block takes as long as it should (no G93 in conversational).
@@ -535,7 +537,8 @@ the postprocessor computes the rotary axes and X, Y, Z itself.</li>
 <li>Cycle texts are written as on a German control (“CYCL DEF 32.0 TOLERANZ”); on a control set
 to English change them to “TOLERANCE” in the window.</li>
 <li>Read back reads the conversational: numbers, BEGIN and END PGM, TOOL CALL before the first
-move, speed and M3 before feed, F, the arcs, M30.</li>
+move, speed and M3 before feed, X, Y and Z before the first cut after a tool change or tilting, F,
+the arcs, M30.</li>
 </ul>
 <p>Conversational is built here for milling machines; a lathe (CNC PILOT, MANUALplus) uses
 another language.</p>

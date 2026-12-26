@@ -14,6 +14,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import types
 
 ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ADDON)
@@ -1268,6 +1269,80 @@ for g, abschnitt, m, q239 in (("G84", rechts, "M3", "+1.5"), ("G74", links, "M4"
         not any(x.split()[0] in ("G84", "G74") for x in saetze_g if x.strip()),
         f"Heidenhain {g}: G-Code übrig",
     )
+
+# --- Heidenhain: ein vollständiger Einstieg nach Werkzeugwechsel und Schwenken -----------------
+# TOOL CALL und PLANE lassen offen, wo die Achsen stehen; nach dem Schwenken ist derselbe
+# Zahlenwert ein anderer Ort. Bis P-2026-12-26 schrieb der Klartext nur, was sich gegenüber dem
+# Stand davor änderte: In der zweiten Ebene mit demselben Loch X0 Y0 stand „CYCL CALL“ ohne Position.
+
+
+def hh_loch(name, werkzeug, zyklus_, ebene_=None, lage=("X", "Y"), xy=(0.0, 0.0), tief=-20.0):
+    """Ein Loch als Bearbeitung, gebohrt (G83) oder mit Gewinde (G84); `lage`: was die Bahn nennt."""
+    wo = {a: w for a, w in zip(("X", "Y"), xy, strict=True) if a in lage}
+    satz_ = {"Z": tief, "R": 3.0, **({"Q": 5.0, "F": 5.0} if zyklus_ == "G83" else {"F": 1.0})}
+    if zyklus_ == "G84":
+        satz_["S"] = 400.0
+    befehle_ = [C("G90"), C("G0", {"Z": 26.0}), C("G98"), C("G0", wo), C(zyklus_, {**wo, **satz_})]
+    befehle_ += [C("G80"), C("G0", {"Z": 26.0})]
+    drehzahl_ = 2000.0 if zyklus_ == "G83" else 400.0
+    return pp.Abschnitt(
+        name, werkzeug, drehzahl_, False, "None", befehle_, f"W{werkzeug}", schwenkung=ebene_
+    )
+
+
+def hh_saetze(abschnitte_, maschine, **aenderung):
+    """(Sätze ohne Nummer, Arten der Befunde beim Nachlesen) für die iTNC 530."""
+    s_ = pp.steuerung("heidenhain", {"rohteil": False, **aenderung})
+    p_ = pp.programm(abschnitte_, s_, maschine, "E")
+    return ohne_nummer(p_.zeilen), [b.art for b in pp.nachlesen(p_, s_, maschine)[0]]
+
+
+def hh_ebene(ort, c_):
+    lage_ = FreeCAD.Placement(V(*ort), FreeCAD.Rotation(c_, 0.0, 90.0))
+    return types.SimpleNamespace(
+        ebene=lage_, rund={"A": 90.0, "C": c_}, hoehe=200.0, ueber=None, richtung=-1,
+        richtung_achse="", versatz=None,
+    )  # fmt: skip
+
+
+nur_z = pp.Maschineninfo("Fräse", wechselpunkt={"Z": 0.0})
+seite_1, seite_2 = hh_ebene((50.0, 0.0, -20.0), 0.0), hh_ebene((100.0, 40.0, -20.0), 90.0)
+z_e, arten_e = hh_saetze(
+    [hh_loch("Seite 1", 1, "G83", seite_1), hh_loch("Seite 2", 1, "G83", seite_2)], nur_z
+)
+ab = [i for i, x in enumerate(z_e) if x.startswith("PLANE SPATIAL")]
+pruefe(len(ab) == 2, f"zwei Ebenen: {z_e}")
+for i in ab:
+    ruf = next((k for k in range(i, len(z_e)) if "M99" in z_e[k] or "CYCL CALL" in z_e[k]), i)
+    pruefe("L X+0.000 Y+0.000 R0 FMAX" in z_e[i:ruf], f"Loch ohne Position: {z_e[i : ruf + 1]}")
+pruefe(not arten_e, f"zwei Ebenen nachgelesen: {arten_e}")
+# Zwei Werkzeuge auf demselben Y: Die Bahn nennt nur X – in derselben Ebene kommt Y dazu, und F
+# steht wieder da (für den Einstieg an der Marke). Nach dem Schwenken NIE: Das Y stammt aus der
+# alten Ebene und wäre ein falscher Ort – dort meldet es das Nachlesen.
+fraesen_1 = pp.Abschnitt(
+    "Nut 1", 1, 2000.0, False, "None",
+    [C("G0", {"Z": 26.0}), C("G0", {"X": 6.0, "Y": 7.0}), C("G1", {"Z": -1.0, "F": 5.0})], "W1",
+)  # fmt: skip
+fraesen_2 = dataclasses.replace(
+    fraesen_1, name="Nut 2", werkzeug=2,
+    befehle=[C("G0", {"Z": 26.0}), C("G0", {"X": 6.0}), C("G1", {"Z": -1.0, "F": 5.0})],
+)  # fmt: skip
+z_y, arten_y = hh_saetze([fraesen_1, fraesen_2], nur_z)
+ab_2 = z_y[max(i for i, x in enumerate(z_y) if x.startswith("TOOL CALL 2")) :]
+pruefe(
+    "L X+6.000 Y+7.000 R0 FMAX" in ab_2 and "L Z-1.000 R0 F300" in ab_2 and not arten_y,
+    f"zweites Werkzeug auf demselben Y: {arten_y} {ab_2}",
+)
+z_y, arten_y = hh_saetze(
+    [fraesen_1, dataclasses.replace(fraesen_2, werkzeug=1, schwenkung=seite_1)], nur_z
+)
+ab_2 = z_y[max(i for i, x in enumerate(z_y) if x.startswith("PLANE SPATIAL")) :]
+pruefe(
+    "L X+6.000 R0 FMAX" in ab_2 and not any("Y+7.000" in x for x in ab_2),
+    f"Y aus der alten Ebene ergänzt: {ab_2}",
+)
+pruefe(arten_y == [prp.EINSTIEG], f"fehlendes Y nach dem Schwenken nicht gemeldet: {arten_y}")
+pruefe("X, Y" in pp.nachgelesen_text([prp.Befund(prp.EINSTIEG, 3, "CYCL CALL")], 9), "Befundtext")
 
 # --- Messstopp (Spezifikation Strategien 12.4): zum Messen an den Wechselpunkt ----------------
 # Mit Wechselpunkt Z 150 (MKS) statt „G0 Z25“ der Weg dorthin, dann M5, M0, M3; an der Siemens
