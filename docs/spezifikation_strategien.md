@@ -1471,7 +1471,12 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   änderbar); `spannung.pruefen` meldet je Operation die tiefste Stelle, an der die Spitze unter
   das Rohteil fährt oder unter der Spannhöhe mit dem Fräser über den Umriss des Rohteils
   (Hüllquader) hinausragt – eine Tasche im Teil bleibt still; Ebenen (3+2) im Grundjob
-  gerechnet. „Auf der Maschine prüfen“: Urteil „Spannung“ (grün/rot), die Sätze unter den
+  gerechnet. **Der geneigte Fräser (2026-12-26):** Dort zählt die Schneide, nicht die Mitte der
+  Spitze – Schaftfräser R · sin(Neigung) tiefer (bei 90° mit Ø 16 also 8 mm), Kugel R · (1 − cos),
+  Eckradius dazwischen (`_unter_der_spitze`, das Profil aus `fraeserform`); seitlich zählt der volle
+  Radius, und steckt die Spitze im Teil, der Schaft dort, wo er den Umriss verlässt (`_neben`). Reicht
+  die Schneide unter die Unterkante, nennt das Einrichtblatt „bis an die Unterkante“. Der Halter
+  zählt noch nicht. „Auf der Maschine prüfen“: Urteil „Spannung“ (grün/rot), die Sätze unter den
   Hinweisen. **Der Schraubstock als Körper (P-2026-10-04-11):** `spannung.schraubstock` – zwei
   Backen vorn und hinten (Y) am Rohteil, 20 mm dick, so lang wie es und so hoch wie gespannt; im
   Bild des Prüffensters und in der Kollision auf der Werkstückseite („der Schraubstock“: jedes

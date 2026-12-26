@@ -171,6 +171,89 @@ pruefe(
     f"rund: {saetze2}",
 )
 
+# --- Eine geschwenkte Ebene: der Fräser liegt, seine Schneide reicht unter die Spitze -------------
+# Würfel 60 (Z −60 … 0), eine Bahn an der Seite +X, die Spitze 2 mm im Teil, von neben dem Teil
+# quer hinüber. Bis dahin zählte nur die Mitte der Spitze: bei 90° mit Ø 16 „bis Z −45“, die
+# Schneide reicht bis −53, und die Backe bis −50 fiel nicht auf.
+import math  # noqa: E402
+import types  # noqa: E402
+
+from camaddon import einrichtblatt as eb  # noqa: E402
+from camaddon import fraeserform as ff  # noqa: E402
+from camaddon import schwenken as sw  # noqa: E402
+from camaddon import vierachs_operation as vo  # noqa: E402
+
+V = FreeCAD.Vector
+doc3 = FreeCAD.newDocument("SpannungEbene")
+wuerfel = doc3.addObject("Part::Feature", "Wuerfel")
+wuerfel.Shape = Part.makeBox(60, 60, 60, V(-30, -30, -60))
+doc3.recompute()
+job3 = PathJob.Create("Job", [wuerfel])
+for name in ("ExtXneg", "ExtXpos", "ExtYneg", "ExtYpos", "ExtZneg", "ExtZpos"):
+    setattr(job3.Stock, name, 0.0)
+ebene3 = PathJob.Create("Ebene", [wuerfel])
+for name, art in (("Grundjob", "App::PropertyLink"), ("Ebene", "App::PropertyPlacement"),
+                  ("Rundachsen", "App::PropertyString")):  # fmt: skip
+    ebene3.addProperty(art, name, "CAM-Addon")
+ebene3.Grundjob = job3
+doc3.recompute()
+seite3 = PathCustom.Create("Seite", parentJob=ebene3)
+tc3 = seite3.ToolController
+
+
+def in_der_ebene(neigung, durchmesser, z_mitte, spanntiefe, quer=40.0, tief=2.0):
+    """(Z neben dem Rohteil, Sätze der Prüfung) – die Spitze an der Seite bei (30, ±quer, z_mitte),
+    `tief` unter der Ebene, die um `neigung` gegen die Waagerechte liegt."""
+    winkel = math.radians(neigung)
+    lage = sw.ebene(V(math.sin(winkel), 0, math.cos(winkel)), V(30, 0, z_mitte))
+    ebene3.Ebene = lage
+    a, b = (lage.inverse().multVec(V(30, y, z_mitte)) for y in (-quer, quer))
+    tc3.Tool.Diameter = durchmesser
+    seite3.Gcode = [
+        f"G0 X{a.x} Y{a.y} Z6",
+        f"G1 X{a.x} Y{a.y} Z{-tief}",
+        f"G1 X{b.x} Y{b.y} Z{-tief}",
+        f"G0 X{b.x} Y{b.y} Z6",
+    ]
+    doc3.recompute()
+    spannung.setze(job3, spanntiefe)
+    neben = spannung.neben_dem_rohteil(job3)
+    return (neben[0][1] if neben else None), spannung.pruefen(job3)
+
+
+pruefe(sw.ist_ebene(ebene3), "Ebene nicht erkannt")
+for neigung, durchmesser, z_mitte, spanntiefe, soll, meldet in (
+    (90, 16, -45, 10, -53.0, True), (90, 20, -45, 14, -55.0, True), (90, 50, -32, 10, -57.0, True),
+    (45, 16, -45, 8, -45 - 1.41421 - 5.65685, True),  # 0,07 mm unter der Backe (−52)
+    (30, 16, -45, 8, -45 - 1.73205 - 4.0, False),
+    (0, 16, -45, 8, -47.0, False),  # senkrecht: wie bisher die Spitze
+):  # fmt: skip
+    ist, gemeldet = in_der_ebene(neigung, durchmesser, z_mitte, spanntiefe)
+    print(neigung, durchmesser, ist, len(gemeldet))
+    pruefe(ist is not None and abs(ist - soll) < 1e-3, f"{neigung}°, Ø {durchmesser}: {ist}")
+    pruefe(bool(gemeldet) == meldet, f"{neigung}°, Ø {durchmesser}: {gemeldet}")
+# Die Mitte über, die Schneide unter der Unterkante (−60): bis an die Unterkante, nicht „keine Zeile“.
+ist, gemeldet = in_der_ebene(90, 16, -55, 3)
+pruefe(ist is not None and abs(ist + 60.0) < 1e-6, f"unter der Unterkante: {ist}")
+pruefe(any("unter das Rohteil" in s and "Z −63" in s for s in gemeldet), f"{gemeldet}")
+satz3, _hinweis = eb.neben_text(ebene3.Grundjob, {}, sprache.tr)
+pruefe("bis an die Unterkante" in satz3, f"Einrichtblatt: {satz3!r}")
+# Ein Loch in der Seite, die Spitze 20 mm im Teil: Neben dem Teil liegt nur noch der Schaft.
+ist, gemeldet = in_der_ebene(90, 16, -30, 25, quer=0.0, tief=20.0)
+pruefe(ist is not None and abs(ist + 38.0) < 1e-3 and gemeldet, f"Schaft: {ist}, {gemeldet}")
+# Kugel: R · (1 − cos) statt R · sin; Eckradius dazwischen; ohne bekannte Form wie ein Schaftfräser.
+echt = vo.form_des_controllers
+halb = math.sqrt(0.5)
+for form, soll in (
+    (ff.kugel(8.0), 8.0 * (1 - halb)), (ff.scheibe(8.0), 8.0 * halb), (None, 8.0 * halb),
+    (ff.torus(8.0, 2.0), 6.0 * halb + 2.0 * (1 - halb)),
+):  # fmt: skip
+    vo.form_des_controllers = lambda _tc, form=form: form
+    ist = spannung._unter_der_spitze(types.SimpleNamespace(ToolController=None), 8.0, halb, halb)
+    pruefe(abs(ist - soll) < 0.02, f"45°, {form}: {ist:.3f} statt {soll:.3f}")
+vo.form_des_controllers = echt
+FreeCAD.closeDocument(doc3.Name)
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

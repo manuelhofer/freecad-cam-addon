@@ -10,6 +10,9 @@ Spitze des Werkzeugs im Grundjob – und meldet je Operation die tiefste Stelle,
 - unter der Spannhöhe neben das Rohteil ragt: Dort sitzen die Backen. Wo der Fräser ganz
   über dem Rohteil bleibt – eine Tasche im Teil –, hält ihn nichts auf.
 
+In einer geschwenkten Ebene liegt der Fräser schräg: Dort zählt, wie tief seine Schneide unter der
+Spitze reicht (_unter_der_spitze), und sein Schaft, wo er den Umriss verlässt (_neben).
+
 Wie das Rohteil liegt, sagt sein Hüllquader. Kreisbögen zählen mit ihren Punkten, Bohrzyklen
 mit dem Grund der Bohrung. schraubstock() gibt die Backen als Körper – fürs Bild und die
 Kollision in „Auf der Maschine prüfen“: vorn und hinten (in Y) am Rohteil, so lang wie es, so
@@ -17,6 +20,7 @@ hoch wie gespannt. Läuft ohne Oberfläche.
 """
 
 import math
+from dataclasses import dataclass
 
 import FreeCAD
 
@@ -218,20 +222,19 @@ def pruefen(job):
     saetze = []
     for op, ebene in rw.operationen_mit_ebene(grundjob):
         lage = sw.ebene_von(ebene) if ebene is not None else None
-        radius = _radius(op)
+        fraeser = _fraeser(op, lage)
         unter, neben = None, None  # die tiefste Stelle je Art: (z, Punkt)
         for punkt in _punkte(op.Path.Commands):
             if lage is not None:
                 punkt = lage.multVec(punkt)
-            if punkt.z < box.ZMin - GENAU:
-                if unter is None or punkt.z < unter.z:
-                    unter = punkt
-            elif (
-                punkt.z < oben - GENAU
-                and _ragt_heraus(punkt, radius, box, kreis)
-                and (neben is None or punkt.z < neben.z)
-            ):
-                neben = punkt
+            tief = punkt.z - fraeser.unter_spitze
+            if tief < box.ZMin - GENAU:
+                if unter is None or tief < unter.z:
+                    unter = FreeCAD.Vector(punkt.x, punkt.y, tief)
+            elif fraeser.achse is not None or punkt.z < oben - GENAU:
+                z = _neben(punkt, fraeser, box, kreis)
+                if z is not None and z < oben - GENAU and (neben is None or z < neben.z):
+                    neben = FreeCAD.Vector(punkt.x, punkt.y, z)
         if unter is not None:
             satz = tr("sn.unter", operation=op.Label, punkt=_xy(unter), unten=rw.weg_text(box.ZMin))
             saetze.append(Befund(satz, op.Label))
@@ -252,8 +255,9 @@ NEBEN_LUFT = 1.0  # mm: so weit bleiben Spannmittel unter der tiefsten Stelle ne
 
 def neben_dem_rohteil(job):
     """[(Operation, z)] – je Operation des Jobs, deren Fräser über den Umriss des Rohteils
-    hinausragt, die tiefste Stelle der Spitze dort (im Grundjob, über der Unterkante des Rohteils
-    und unter seiner Oberkante): So tief dürfen daneben keine Spannmittel stehen. Gleich, ob
+    hinausragt, die tiefste Stelle dort – der Spitze, in einer geschwenkten Ebene der geneigten
+    Schneide (_neben) – (im Grundjob, über der Unterkante des Rohteils und unter seiner
+    Oberkante): So tief dürfen daneben keine Spannmittel stehen. Gleich, ob
     „gespannt“ eingetragen ist – fürs Einrichtblatt (Manuel, 2026-10-18: „was hilft da langsames
     fahren .. wenn der bediener diesen wert nicht angibt … im einstellblatt muss natürlich vermerkt
     werden maximal entfernung von z0 … ein wert für jeden fräser“). Leer an der Stange und am
@@ -277,17 +281,22 @@ def neben_dem_rohteil(job):
     ergebnis = []
     for op, ebene in rw.operationen_mit_ebene(job):
         lage = sw.ebene_von(ebene) if ebene is not None else None
-        radius = _radius(op)
+        fraeser = _fraeser(op, lage)
         tiefste = None
         for punkt in _punkte(op.Path.Commands):
             if lage is not None:
                 punkt = lage.multVec(punkt)
-            if (
-                box.ZMin - GENAU <= punkt.z < box.ZMax - GENAU
-                and _ragt_heraus(punkt, radius, box, kreis)
-                and (tiefste is None or punkt.z < tiefste)
-            ):
-                tiefste = punkt.z
+            if fraeser.achse is None and not box.ZMin - GENAU <= punkt.z < box.ZMax - GENAU:
+                continue
+            z = _neben(punkt, fraeser, box, kreis)
+            if z is None or z >= box.ZMax - GENAU:
+                continue
+            if fraeser.achse is not None:
+                # A lying cutter reaches below the stock before its tip does: then nothing may stand
+                # out beside it – not “no place found”.
+                z = max(z, box.ZMin)
+            if tiefste is None or z < tiefste:
+                tiefste = z
         if tiefste is not None:
             ergebnis.append((op, float(tiefste)))
     return ergebnis
@@ -325,6 +334,85 @@ def _radius(op):
     werkzeug = getattr(getattr(op, "ToolController", None), "Tool", None)
     durchmesser = getattr(werkzeug, "Diameter", 0.0)
     return float(getattr(durchmesser, "Value", durchmesser) or 0.0) / 2.0
+
+
+@dataclass
+class _Fraeser:
+    """The cutter of an operation as pruefen() and neben_dem_rohteil() see it. `achse`: the tool axis
+    in the base job, away from the tip – None if it stands upright; `unter_spitze`: how far a tilted
+    cutting edge reaches below its tip."""
+
+    radius: float
+    achse: object = None
+    unter_spitze: float = 0.0
+
+
+def _fraeser(op, lage):
+    """The _Fraeser of `op` in the plane `lage` (Placement into the base job, None: upright)."""
+    from . import schwenken as sw
+
+    fraeser = _Fraeser(_radius(op))
+    if lage is None:
+        return fraeser
+    achse = sw.normale_der(lage)
+    quer = math.hypot(achse.x, achse.y)
+    if quer < GENAU and achse.z > 0:
+        return fraeser
+    fraeser.achse = achse
+    fraeser.unter_spitze = _unter_der_spitze(op, fraeser.radius, quer, achse.z)
+    return fraeser
+
+
+def _unter_der_spitze(op, radius, sinus, cosinus):
+    """How far the cutting edge reaches below the tip when the cutter is tilted: a point of its end
+    (ρ from the axis, z above the tip) lies ρ · sin − z · cos below it. End mill: R · sin, ball:
+    R · (1 − cos), corner radius in between. Unknown shape: like an end mill (never too little)."""
+    from . import vierachs_operation as vo
+
+    try:
+        form = vo.form_des_controllers(op.ToolController)
+    except Exception:  # noqa: BLE001 – no readable tool
+        form = None
+    if form is None or abs(form.radius - radius) > 0.01:
+        return radius * sinus
+    rho, z = form.stuetze(math.atan2(sinus, cosinus))
+    return max(0.0, float(rho * sinus - z * cosinus))
+
+
+def _neben(punkt, fraeser, box, kreis=None):
+    """The lowest z the cutter reaches beside the stock when its tip is at `punkt` – None if it stays
+    inside the outline. The outline counts with the full radius in every direction, tilted too: with
+    R · cos a cutter lying at 90° with its tip 2 mm in the part would not stand out at all. If the
+    tip is inside, a tilted cutter still leaves the outline further up with its shank: there its
+    lowest line counts."""
+    if _ragt_heraus(punkt, fraeser.radius, box, kreis):
+        return punkt.z - fraeser.unter_spitze
+    if fraeser.achse is None:
+        return None
+    x, y, cosinus = fraeser.achse.x, fraeser.achse.y, fraeser.achse.z
+    sinus = math.hypot(x, y)
+    if sinus < GENAU:
+        return None
+    weit = _bis_zum_umriss(punkt, x / sinus, y / sinus, box, kreis)
+    laengs = max(0.0, (weit - fraeser.radius * cosinus) / sinus)
+    return punkt.z - fraeser.radius * sinus + laengs * cosinus
+
+
+def _bis_zum_umriss(punkt, x, y, box, kreis=None):
+    """How far it is from `punkt` (inside) in the direction (x, y) to the outline of the stock."""
+    if kreis is not None:
+        dx, dy = punkt.x - kreis[0], punkt.y - kreis[1]
+        b = dx * x + dy * y
+        return -b + math.sqrt(max(0.0, b * b - dx * dx - dy * dy + kreis[2] ** 2))
+    wege = [
+        ((hoch if r > 0 else tief) - p) / r
+        for p, r, tief, hoch in (
+            (punkt.x, x, box.XMin, box.XMax),
+            (punkt.y, y, box.YMin, box.YMax),
+        )
+        if abs(r) > GENAU
+    ]
+    return max(0.0, min(wege))
 
 
 def _ragt_heraus(punkt, radius, box, kreis=None):

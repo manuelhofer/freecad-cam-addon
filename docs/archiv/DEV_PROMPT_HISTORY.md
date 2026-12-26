@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-79 Spannmittelhöhe und Backen-Warnung: in geschwenkten Ebenen zählt die Schneide (0.469.7)
+
+- „Neben dem Rohteil: … Spannmittel höchstens bis Z …“ (Einrichtblatt) und die Warnung „steckt im
+  Schraubstock“ rechneten mit der Mitte der Fräserspitze. Liegt der Fräser in einer geschwenkten
+  Ebene, reicht die Schneide tiefer: bei 90° mit Ø 16 bis Z −53 statt −45, Ø 20 bis −55, Ø 50 bis
+  −57 statt −32; 45° Ø 16 bis −52,1, 30° Ø 16 bis −50,7. Bei den ersten vier stand die Schneide unter
+  der Oberkante der Backen, und es kam keine Meldung (bei 45° um 0,07 mm).
+- Jetzt zählt die tiefste Stelle der Schneide: Schaftfräser R · sin(Neigung), Kugel R · (1 − cos),
+  Eckradius dazwischen; ohne bekannte Form (Bohrer) wie ein Schaftfräser, also eher zu vorsichtig.
+  Seitlich zählt weiter der volle Radius.
+- Dazu: Steckt die Spitze im Teil (ein Loch in der Seite), zählt der Schaft dort, wo er das Rohteil
+  verlässt – bis dahin stand davon nichts im Blatt.
+- Reicht die Schneide unter die Unterkante des Rohteils, schreibt das Blatt „bis an die Unterkante“,
+  und die Prüfung meldet „fährt unter das Rohteil“. Vorher fiel eine solche Stelle nicht auf.
+- Ohne Neigung bleibt jede Zahl gleich. Bahnen ändern sich nicht.
+- Geprüft im Wochen-Build: `test_spannung` (neue Fälle am echten Job, am alten Stand −45, −45, −32,
+  −46,4, −46,7 und keine Warnung), `test_spannmittel`, `test_einrichtblatt`, `szenario_schwenkteil`.
+- Nicht geprüft: Der Halter zählt weiterhin nicht mit – „Auf der Maschine prüfen“ kennt ihn.
+
 ## P-2026-12-26-78 Mit Schwenkzyklus am Schwenktisch: nach dem Schwenken erst X/Y, dann Z (0.469.6)
 
 - Nach CYCLE800, PLANE SPATIAL oder G53.1 fuhr das Programm erst Z hinab und dann nach X/Y. X/Y stehen
