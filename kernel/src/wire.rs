@@ -621,7 +621,8 @@
 //! Reply: grid `n × 6`, one row per stretch, in path order, not overlapping: index of the point
 //! whose move it begins on, share of that move (0 … 1), the same for its end, tip height at
 //! which the link crosses, seconds saved.
-//! An error for more than `spare_passes::MAX_ITEMS` stations or samples.
+//! An error for more than `spare_passes::MAX_ITEMS` stations, samples or columns of 0.5 mm under the
+//! path (one that goes far away counts all the way there), and for too many pairs of the two.
 //!
 //! **op 40 – which moves run through air, and cut them** (server mode, `src/free_moves.rs`). Works
 //! on a field stored with op 9, block after block. flags: 0.

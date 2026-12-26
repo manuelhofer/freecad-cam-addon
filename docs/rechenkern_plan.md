@@ -238,6 +238,10 @@ Kern-Bau; mit dem beiliegenden Kern rechnet das Addon wie bisher. Gemessen in ei
 - **Freie Wege (Rechnung 40)**: Schlichtbahn mit 50 000 Sätzen 3,96 → 0,46 s, Räumbahn mit 11 500 Sätzen
   1,76 → 0,19 s, Bahn und Feld auf das Bit gleich. Mit diesem Kern laufen dafür keine Nebenrechner mehr
   (mit ihnen waren es 2,3 und 0,8 s).
+  **Falle:** Liegt eine Wand genau an der Grenze neben der Bahn (R + RAND) auf einer Schräge 3 : 4, hört der
+  Kern fast bei jedem Satz auf. Mit immer 2000 Sätzen je Frage wurde die Bahn dabei tausende Male neu
+  verpackt: 40 Durchgänge, 5602 Sätze, 31 s (der beiliegende Kern 0,6 s). Jetzt schrumpft die Frage nach
+  einem Abbruch und wächst bei Erfolg wieder: 0,9 s, Bahn und Antworten gleich, Platte 300 × 200 gleich schnell.
 - **3D-Schlichten entlang der Flächen (Rechnung 42)**: entlang der Fläche 12,6 → 3,3 s, automatische Wahl
   14,4 → 5,0 s, Restschlichten 16,3 → 3,1 s; dieselben Punkte auf 4e-12 mm, ausgegeben dieselben Zahlen.
 - **Ohne Rust, nur geschickter in Python**: `raeumen_bahn._Naehe` (nahe an einer Überlaststelle? Kacheln
@@ -252,6 +256,10 @@ Kern-Bau; mit dem beiliegenden Kern rechnet das Addon wie bisher. Gemessen in ei
 
 **Nachtrag 2026-12-26: Rechnung 39 neu – nur im Quelltext.** Der beiliegende Kern (`camaddon/bin`) kennt
 sie noch nicht: Der Haken „Doppelte Wege auslassen“ erscheint erst mit dem nächsten Kern-Bau.
+Zu große Anfragen lehnt sie ganz ab, und die Bahn bleibt, wie sie ist: mehr als 20 Mio. Proben, Stationen
+oder Spalten, oder zu viele Paare davon. Vorher belegte ein Eilgang nach X = Y = 20 000 mm 18 GB, und schon ab
+etwa 900 mm fielen die Proben neben dem Teil still weg. **Nie mit weniger Proben weiterrechnen:** Eine Probe
+schützt die Bahn; fehlt sie, fällt ein nötiges Stück weg. Größter gemessener Fall (Platte 700 × 700): 1,8 GB.
 
 **Nachtrag 2026-12-23: vorhandene Rechnungen schneller und sparsamer, Rechnung 36–38 neu** (Manuel:
 „eigenen Rechenkern so weit wie möglich optimieren“; Speicher sparen). Gemessen an Mitschnitten echter

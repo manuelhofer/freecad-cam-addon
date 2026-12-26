@@ -28,9 +28,14 @@
 //!
 //! Parallel: samples only read the stations and write their own list; candidates only read the
 //! path. The choice itself is a plain loop, so the answer does not depend on the thread count.
+//!
+//! Memory: a request that would need too much of it is refused as a whole (`MAX_ITEMS`,
+//! `MAX_PAIRS`, `MAX_FINISHERS`), and the caller keeps its path. Never go on with fewer samples
+//! instead: a sample protects the path, one that is missing lets a needed stretch go.
 
 use crate::raster::{self, MeshHeightsJob};
 use rayon::prelude::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Distance of the stations along the path when choosing, and half of it when checking (mm).
 pub const STATION: f64 = 0.1;
@@ -53,8 +58,13 @@ const TRIED: usize = 28;
 const RAPID_FROM: f64 = 2.0;
 /// Rounds of choosing.
 const ROUNDS: usize = 4;
-/// Requests with more stations or samples than this are refused (memory).
+/// Requests with more stations, samples or index columns than this are refused (memory).
 pub const MAX_ITEMS: usize = 20_000_000;
+/// The same for all pairs of a sample and a station that finishes it …
+const MAX_PAIRS: usize = 100_000_000;
+/// … and for the stations in question for a single sample (every thread holds one such list).
+const MAX_FINISHERS: usize = 1_000_000;
+const TOO_LARGE: &str = "path or part too large for this spacing";
 
 pub const RAPID: u8 = 0;
 pub const FEED: u8 = 1;
@@ -190,6 +200,18 @@ fn walk(job: &SparePassesJob, station: f64) -> Walk {
     w
 }
 
+/// Cells of a grid that is so many steps long and wide; an error for more than `MAX_ITEMS`.
+/// Compared as floating-point numbers: a path that goes far away overflows nothing.
+fn grid(steps: [f64; 2]) -> Result<[usize; 2], String> {
+    let cells = steps.map(|s| s.max(0.0).floor() + 1.0);
+    // Written so that infinite and undefined numbers are refused, too.
+    if steps.iter().all(|s| s.is_finite()) && cells[0] * cells[1] <= MAX_ITEMS as f64 {
+        Ok(cells.map(|c| c as usize))
+    } else {
+        Err(TOO_LARGE.into())
+    }
+}
+
 /// Stations by columns in the plane, within a column by height.
 struct Index {
     x0: f64,
@@ -202,7 +224,8 @@ struct Index {
 }
 
 impl Index {
-    fn new(centre: &[[f64; 3]]) -> Self {
+    /// An error if the path spreads over more than `MAX_ITEMS` columns.
+    fn new(centre: &[[f64; 3]]) -> Result<Self, String> {
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
         for c in centre {
             for k in 0..2 {
@@ -210,8 +233,7 @@ impl Index {
                 hi[k] = hi[k].max(c[k]);
             }
         }
-        let nx = ((hi[0] - lo[0]) / COLUMN) as usize + 1;
-        let ny = ((hi[1] - lo[1]) / COLUMN) as usize + 1;
+        let [nx, ny] = grid([(hi[0] - lo[0]) / COLUMN, (hi[1] - lo[1]) / COLUMN])?;
         let column = |c: &[f64; 3]| {
             let i = (((c[0] - lo[0]) / COLUMN) as usize).min(nx - 1);
             let j = (((c[1] - lo[1]) / COLUMN) as usize).min(ny - 1);
@@ -234,14 +256,14 @@ impl Index {
         for k in 0..nx * ny {
             items[from[k] as usize..from[k + 1] as usize].sort_by(|a, b| a.0.total_cmp(&b.0));
         }
-        Index {
+        Ok(Index {
             x0: lo[0],
             y0: lo[1],
             nx,
             ny,
             from,
             items,
-        }
+        })
     }
 
     /// Calls `f(station)` for every station that could leave less than `REACH` on the sample.
@@ -313,7 +335,16 @@ fn left(s: &Sample, c: [f64; 3], radius: f64) -> f64 {
     }
 }
 
-fn samples(job: &SparePassesJob, seed: u64, lo: [f64; 2], hi: [f64; 2]) -> Vec<Sample> {
+/// All samples or an error – never only some of them.
+fn samples(
+    job: &SparePassesJob,
+    seed: u64,
+    lo: [f64; 2],
+    hi: [f64; 2],
+) -> Result<Vec<Sample>, String> {
+    // Beside the part: one sample per cell, shifted by the seed.
+    let first = lo.map(|v| v + random_share(seed) * job.spacing);
+    let cells = grid([0, 1].map(|k| (hi[k] - first[k]) / job.spacing))?;
     let mut random = Random(seed);
     let mut out = Vec::new();
     for t in &job.triangles {
@@ -336,8 +367,12 @@ fn samples(job: &SparePassesJob, seed: u64, lo: [f64; 2], hi: [f64; 2]) -> Vec<S
         // comes from above, and a wall is looked at from both sides. A sample seen from the
         // wrong side is never reached and binds nothing.
         let n = n.map(|x| x / twice * if n[2] < 0.0 { -1.0 } else { 1.0 });
-        let count = (twice / 2.0 / (job.spacing * job.spacing) + random.next()) as usize;
-        for _ in 0..count {
+        let count = (twice / 2.0 / (job.spacing * job.spacing) + random.next()).floor();
+        let sides = if n[2] < STEEP { 2.0 } else { 1.0 };
+        if !(out.len() as f64 + sides * count <= MAX_ITEMS as f64) {
+            return Err(TOO_LARGE.into());
+        }
+        for _ in 0..count as usize {
             let (mut p, mut q) = (random.next(), random.next());
             if p + q > 1.0 {
                 (p, q) = (1.0 - p, 1.0 - q);
@@ -357,37 +392,34 @@ fn samples(job: &SparePassesJob, seed: u64, lo: [f64; 2], hi: [f64; 2]) -> Vec<S
             }
         }
     }
-    // Beside the part: one sample per cell, shifted by the seed.
-    let cells = |k: usize| {
-        let first = lo[k] + random_share(seed) * job.spacing;
-        let n = ((hi[k] - first) / job.spacing).max(0.0) as usize + 1;
-        (0..n)
-            .map(|i| first + i as f64 * job.spacing)
+    let [x, y] = [0, 1].map(|k| {
+        (0..cells[k])
+            .map(|i| first[k] + i as f64 * job.spacing)
             .collect::<Vec<f64>>()
-    };
-    let (x, y) = (cells(0), cells(1));
-    if x.len().saturating_mul(y.len()) <= MAX_ITEMS {
-        let heights = raster::run(&MeshHeightsJob {
-            threads: 0,
-            points: job.vertices.clone(),
-            triangles: job.triangles.clone(),
-            x: x.clone(),
-            y: y.clone(),
-            inside_only: false,
-        });
-        for (i, &px) in x.iter().enumerate() {
-            for (j, &py) in y.iter().enumerate() {
-                if !heights[i * y.len() + j].is_finite() {
-                    out.push(Sample {
-                        p: [px, py, 0.0],
-                        n: [0.0, 0.0, 1.0],
-                        beside: true,
-                    });
-                }
+    });
+    let heights = raster::run(&MeshHeightsJob {
+        threads: 0,
+        points: job.vertices.clone(),
+        triangles: job.triangles.clone(),
+        x: x.clone(),
+        y: y.clone(),
+        inside_only: false,
+    });
+    if out.len() + heights.iter().filter(|h| !h.is_finite()).count() > MAX_ITEMS {
+        return Err(TOO_LARGE.into());
+    }
+    for (i, &px) in x.iter().enumerate() {
+        for (j, &py) in y.iter().enumerate() {
+            if !heights[i * y.len() + j].is_finite() {
+                out.push(Sample {
+                    p: [px, py, 0.0],
+                    n: [0.0, 0.0, 1.0],
+                    beside: true,
+                });
             }
         }
     }
-    out
+    Ok(out)
 }
 
 fn random_share(seed: u64) -> f64 {
@@ -494,14 +526,14 @@ pub fn run(job: &SparePassesJob) -> Result<Vec<Spare>, String> {
     if feed_way / STATION * 2.0 + 2.0 * job.points.len() as f64 > MAX_ITEMS as f64
         || area / (job.spacing * job.spacing) > MAX_ITEMS as f64
     {
-        return Err("path or part too large for this spacing".into());
+        return Err(TOO_LARGE.into());
     }
 
     let w = walk(job, STATION);
     if w.centre.is_empty() {
         return Ok(Vec::new());
     }
-    let index = Index::new(&w.centre);
+    let index = Index::new(&w.centre)?;
     let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
     for c in &w.centre {
         for k in 0..2 {
@@ -511,32 +543,11 @@ pub fn run(job: &SparePassesJob) -> Result<Vec<Spare>, String> {
     }
 
     // Which stations finish each sample – and, turned round, which samples each station finishes.
-    let finishers: Vec<Vec<u32>> = samples(job, 1, lo, hi)
-        .par_iter()
-        .with_min_len(256)
-        .map(|s| {
-            let more = if s.beside { BESIDE } else { job.tolerance };
-            let mut least = if s.beside { f64::INFINITY } else { REACH };
-            let mut found: Vec<(f64, u32)> = Vec::new();
-            index.near(s, job.radius, |st| {
-                let g = left(s, w.centre[st as usize], job.radius);
-                if g <= least + more && g.is_finite() {
-                    if g < least {
-                        least = g;
-                    }
-                    if found.len() == found.capacity() {
-                        found.retain(|f| f.0 <= least + more);
-                    }
-                    found.push((g, st));
-                }
-            });
-            found.retain(|f| f.0 <= least + more);
-            found.iter().map(|f| f.1).collect()
-        })
-        .collect();
+    let found = finishers(&samples(job, 1, lo, hi)?, &index, &w, job, MAX_PAIRS)?;
+    drop(index);
     let stations = w.centre.len();
     let mut from = vec![0usize; stations + 1];
-    for &st in finishers.iter().flatten() {
+    for &st in found.iter().flat_map(|part| &part.stations) {
         from[st as usize + 1] += 1;
     }
     for k in 0..stations {
@@ -544,14 +555,19 @@ pub fn run(job: &SparePassesJob) -> Result<Vec<Spare>, String> {
     }
     let mut next = from.clone();
     let mut finished = vec![0u32; from[stations]];
-    for (s, list) in finishers.iter().enumerate() {
-        for &st in list {
+    let mut count: Vec<u32> = found
+        .iter()
+        .flat_map(|part| &part.counts)
+        .copied()
+        .collect();
+    let mut stations_of = found.iter().flat_map(|part| &part.stations);
+    for (s, &n) in count.iter().enumerate() {
+        for &st in stations_of.by_ref().take(n as usize) {
             finished[next[st as usize]] = s as u32;
             next[st as usize] += 1;
         }
     }
-    let mut count: Vec<u32> = finishers.iter().map(|l| l.len() as u32).collect();
-    drop(finishers);
+    drop((found, next));
 
     let times = Times { job };
     let corners = w.at.len();
@@ -597,7 +613,8 @@ pub fn run(job: &SparePassesJob) -> Result<Vec<Spare>, String> {
     }
 
     chosen.sort_by_key(|c| c.0);
-    let kept = checked(job, &w, &chosen, lo, hi);
+    drop((from, finished, count));
+    let kept = checked(job, &w, &chosen, lo, hi)?;
     Ok(chosen
         .iter()
         .zip(kept)
@@ -609,6 +626,65 @@ pub fn run(job: &SparePassesJob) -> Result<Vec<Spare>, String> {
             seconds,
         })
         .collect())
+}
+
+/// Which stations finish the samples of one part of the list: how many for each sample, and all of
+/// them one after the other.
+struct Finishers {
+    counts: Vec<u32>,
+    stations: Vec<u32>,
+}
+
+/// The finishers of all samples, in their order; an error for more than `max_pairs` in all.
+fn finishers(
+    samples: &[Sample],
+    index: &Index,
+    w: &Walk,
+    job: &SparePassesJob,
+    max_pairs: usize,
+) -> Result<Vec<Finishers>, String> {
+    let pairs = AtomicUsize::new(0);
+    samples
+        .par_chunks(1024)
+        .map(|part| {
+            let mut out = Finishers {
+                counts: Vec::with_capacity(part.len()),
+                stations: Vec::new(),
+            };
+            let mut found: Vec<(f64, u32)> = Vec::new();
+            for s in part {
+                let more = if s.beside { BESIDE } else { job.tolerance };
+                let mut least = if s.beside { f64::INFINITY } else { REACH };
+                let mut too_many = false;
+                found.clear();
+                index.near(s, job.radius, |st| {
+                    let g = left(s, w.centre[st as usize], job.radius);
+                    if g <= least + more && g.is_finite() {
+                        if g < least {
+                            least = g;
+                        }
+                        if found.len() == found.capacity() {
+                            found.retain(|f| f.0 <= least + more);
+                        }
+                        if found.len() < MAX_FINISHERS {
+                            found.push((g, st));
+                        } else {
+                            too_many = true;
+                        }
+                    }
+                });
+                found.retain(|f| f.0 <= least + more);
+                // The sum does not depend on the order in which the threads get here.
+                let sum = pairs.fetch_add(found.len(), Ordering::Relaxed) + found.len();
+                if too_many || sum > max_pairs {
+                    return Err("too many stations finish the same samples".into());
+                }
+                out.counts.push(found.len() as u32);
+                out.stations.extend(found.iter().map(|f| f.1));
+            }
+            Ok(out)
+        })
+        .collect()
 }
 
 /// For every corner the last corner up to which the path could go without a sample losing its
@@ -714,10 +790,10 @@ fn checked(
     chosen: &[(usize, usize, f64)],
     lo: [f64; 2],
     hi: [f64; 2],
-) -> Vec<bool> {
+) -> Result<Vec<bool>, String> {
     let mut ok = vec![true; chosen.len()];
     if chosen.is_empty() {
-        return ok;
+        return Ok(ok);
     }
     let fine = walk(job, STATION / 2.0); // the same corners, twice as many stations
     debug_assert_eq!(fine.at.len(), w.at.len());
@@ -727,8 +803,8 @@ fn checked(
             .iter_mut()
             .for_each(|p| *p = n as u32);
     }
-    let index = Index::new(&fine.centre);
-    let bad: Vec<u32> = samples(job, 2, lo, hi)
+    let index = Index::new(&fine.centre)?;
+    let bad: Vec<u32> = samples(job, 2, lo, hi)?
         .par_iter()
         .with_min_len(256)
         .filter_map(|s| {
@@ -755,7 +831,7 @@ fn checked(
     for p in bad {
         ok[p as usize] = false;
     }
-    ok
+    Ok(ok)
 }
 
 #[cfg(test)]
@@ -837,5 +913,63 @@ mod tests {
             .unwrap()
             .install(|| run(&job).unwrap());
         assert_eq!(many, one);
+    }
+
+    /// The plate, then a rapid far away and 5 mm of feed there.
+    fn goes_far(to: f64) -> SparePassesJob {
+        let mut job = plate(true);
+        for (point, kind) in [
+            ([to, to, 10.0], RAPID),
+            ([to, to, 0.0], FEED),
+            ([to + 5.0, to, 0.0], FEED),
+        ] {
+            job.points.push(point);
+            job.kinds.push(kind);
+        }
+        job
+    }
+
+    #[test]
+    fn a_path_that_goes_far_away_is_refused() {
+        assert!(!run(&goes_far(60.0)).unwrap().is_empty());
+        // From 1000 mm on the samples beside the part are too many. (They were left out: then
+        // nothing kept the stretches beside the part.) Further out the index took 18 GB.
+        for to in [1e3, 2e4, 1e6, 1e9, 1e18, 1e300, -1.7e308] {
+            assert!(run(&goes_far(to)).is_err(), "{to}");
+        }
+        // Wide spacing: few samples, but the columns of the index stay 0.5 mm wide.
+        let mut job = goes_far(1e5);
+        job.spacing = 50.0;
+        assert!(run(&job).is_err());
+    }
+
+    #[test]
+    fn a_part_with_too_many_samples_is_refused() {
+        let mut job = plate(true);
+        job.spacing = 1e-3;
+        assert!(run(&job).is_err());
+        // A triangle whose area overflows: no number of samples, not "none needed".
+        let mut job = plate(true);
+        job.vertices.push([1e200, 1e200, 0.0]);
+        job.vertices.push([-1e200, 1e200, 1e200]);
+        job.triangles.push([0, 4, 5]);
+        assert!(run(&job).is_err());
+    }
+
+    #[test]
+    fn too_many_pairs_are_refused_on_any_number_of_threads() {
+        let job = plate(true);
+        let w = walk(&job, STATION);
+        let index = Index::new(&w.centre).unwrap();
+        let samples = samples(&job, 1, [2.0, 2.0], [38.0, 18.0]).unwrap();
+        let all = |limit| finishers(&samples, &index, &w, &job, limit);
+        let pairs: usize = all(MAX_PAIRS)
+            .unwrap()
+            .iter()
+            .map(|f| f.stations.len())
+            .sum();
+        assert!(pairs > samples.len());
+        assert!(all(pairs).is_ok());
+        assert!(all(pairs - 1).is_err());
     }
 }

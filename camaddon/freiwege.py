@@ -251,6 +251,7 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
     im_kern = _feld_im_kern(quader, _sehnenzahl(punkte) if strecken else len(punkte) - 1)
     teil = _teil_im_kern(quader) if strecken and im_kern is not None else None
     strecken = strecken and teil is not None
+    hoechstens = STRECKE_HOECHSTENS
     i = 0
     while i < len(punkte) - 1:
         _unten_bleiben(punkte, i, quader, weite)
@@ -258,7 +259,9 @@ def _abfahren(punkte, form, quader, weite, im_stueck=False):
         _eilgang_nicht_hinein(punkte, i, quader, form)
         _daneben_hinab(punkte, i, quader, form)
         if strecken and im_kern is not None and not punkte[i + 1].eilgang:
-            fertig = _strecke_im_kern(punkte, i, quader, im_kern, teil, form, weite)
+            fertig, hoechstens = _strecke_im_kern(
+                punkte, i, quader, im_kern, teil, form, weite, hoechstens
+            )
             if fertig is None:
                 im_kern = None  # das Feld im Kern ist nicht mehr verlässlich
             elif fertig:
@@ -311,6 +314,12 @@ def _in_frage(von, nach):
 # So viele Sätze gehen höchstens in einer Frage an den Kern (_strecke_im_kern): Dazwischen zeichnet
 # das Fenster neu.
 STRECKE_HOECHSTENS = 2000
+# Hört der Kern vorher auf, geht es mit doppelt so vielen Sätzen weiter, wie er entschieden hat,
+# mindestens mit so vielen; entscheidet er alle, dürfen es wieder doppelt so viele sein. Liegt eine
+# Wand genau an der Grenze neben der Bahn (R + RAND auf einer Schräge 3 : 4), hört er fast bei jedem
+# Satz auf: Mit immer 2000 Sätzen wurde die Bahn dafür tausende Male neu verpackt (5602 Sätze in 31
+# statt 0,6 s). Auf die Antworten hat es keinen Einfluss.
+STRECKE_MINDESTENS = 16
 
 
 def _sehnenzahl(punkte):
@@ -342,17 +351,19 @@ def _teil_im_kern(quader):
     return kern.feld_ablegen(quader.x, quader.y, quader._schritt, soll)
 
 
-def _strecke_im_kern(punkte, i, quader, schluessel, teil, form, weite):
+def _strecke_im_kern(punkte, i, quader, schluessel, teil, form, weite, hoechstens):
     """Die Sätze ab Punkt i, bis wieder einer der Helfer von _abfahren gefragt ist (nur Eilgänge
-    und Eintauchen – der erste Satz hat sie hinter sich), in einer Frage an den Kern: je Sehne
-    frei?, danach abgetragen. Ihre Einträge für _abfahren – leer, wenn der Kern schon den ersten
-    nicht entscheidet (kern.freie_wege); None, wenn es nicht ging."""
+    und Eintauchen – der erste Satz hat sie hinter sich), höchstens `hoechstens`, in einer Frage an
+    den Kern: je Sehne frei?, danach abgetragen. Dazu, wie viele es beim nächsten Mal sein dürfen.
+
+    (Einträge für _abfahren, höchstens) – leere Einträge, wenn der Kern schon den ersten Satz nicht
+    entscheidet (kern.freie_wege); None statt der Einträge, wenn es nicht ging."""
     from . import kern
     from . import restmaterial as rm
 
     saetze, zeilen, enden = [], [], []
     k = i
-    while k < len(punkte) - 1 and k - i < STRECKE_HOECHSTENS:
+    while k < len(punkte) - 1 and k - i < hoechstens:
         von, nach = punkte[k], punkte[k + 1]
         if nach.eilgang or (nach.eintauchen and k > i):
             break
@@ -372,8 +383,12 @@ def _strecke_im_kern(punkte, i, quader, schluessel, teil, form, weite):
         schluessel, teil, zeilen, enden, _schmaler(form), rm.TEILSCHRITT, GLEICH, RAND
     )
     if ergebnis is None:
-        return None
+        return None, hoechstens
     fertig, frei, i0, i1, j0, j1, hoehen = ergebnis
+    if fertig < len(saetze):
+        hoechstens = max(2 * fertig, STRECKE_MINDESTENS)
+    else:
+        hoechstens *= 2
     if i1 > i0 and j1 > j0:
         quader.h[i0:i1, j0:j1] = hoehen
     del saetze[fertig:]
@@ -381,7 +396,7 @@ def _strecke_im_kern(punkte, i, quader, schluessel, teil, form, weite):
     for _frage, eintraege in saetze:
         for e in eintraege:
             e[3] = next(antworten) or e[3]
-    return saetze
+    return saetze, min(hoechstens, STRECKE_HOECHSTENS)
 
 
 EINTAUCH_VERSATZ = (

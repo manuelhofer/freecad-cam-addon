@@ -3321,6 +3321,14 @@ if vom_kern(39, "entbehrliche Wege", stuecke_39):
         "Vorschub 0": (punkte_39, arten_39, raster_39, (3.0, 0.0, *zahlen_39[2:])),
         "zu fein": (punkte_39, arten_39, raster_39, (*zahlen_39[:-1], 1e-6)),
         "zu lang": (punkte_39 * 1e6, arten_39, raster_39, zahlen_39),
+        # Rapid 3 m away and 5 mm of feed there: too many samples beside the part. They were left
+        # out, and with them what keeps the stretches beside the part.
+        "weit weg": (
+            np.vstack((punkte_39, [(3e3, 3e3, 10.0), (3e3, 3e3, 0.0), (3e3 + 5.0, 3e3, 0.0)])),
+            np.r_[arten_39, 0, 1, 1],
+            raster_39,
+            zahlen_39,
+        ),
     }.items():
         antwort_39 = kern.entbehrlich(p_39, a_39, netz_39, r_39, z_39)
         pruefe(antwort_39 is None, f"Wege, {name_39}: müsste None geben")
@@ -3409,6 +3417,35 @@ if kennt(40):
     kern.freie_wege = alt_40
     pruefe(len(saetze_40) == len(weg_40) - 1, "freie Wege, letzte Stelle: Sätze fehlen")
     pruefe([a[0] for a in offen_40][:2] == [8, 0], f"letzte Stelle: {[a[0] for a in offen_40]}")
+    # Eine Wand längs einer Schräge 3 : 4, genau um die Grenze neben der Bahn: fast jeder Satz hängt an
+    # der letzten Stelle. Die Fragen werden dort kurz (vorher ging die Bahn hundertfach hin) und danach
+    # wieder lang; Bahn, Antworten und Feld bleiben gleich.
+    schraeg_40 = [bn.Punkt(False, 10.0, 10.0, 5.0)]
+    for zug_40 in range(4):
+        reihe_40 = range(1, 141) if zug_40 % 2 == 0 else range(139, -1, -1)
+        schraeg_40 += [bn.Punkt(False, 10 + 0.8 * k, 10 + 0.6 * k, 5.0) for k in reihe_40]
+    schraeg_40 += [bn.Punkt(False, 10.0 + 0.1 * k, 5.0, 5.0) for k in range(1, 1001)]
+    laeufe_40, laengen_40 = [], []
+    for kennt_s in (kern.kennt_freie_wege, lambda: False):
+        q_40 = rm.Quader(0, 160, 0, 160, 0, 20)
+        links_40 = (4 * (q_40.y[None, :] - 10) - 3 * (q_40.x[:, None] - 10)) / 5
+        q_40.h = np.where(links_40 >= 5 - 1e-9, 20.0, 0.0)
+        kennt_alt, kern.kennt_freie_wege = kern.kennt_freie_wege, kennt_s
+        kern.freie_wege = lambda *a: laengen_40.append(len(a[3])) or alt_40(*a)
+        punkte_s = list(schraeg_40)
+        saetze_s = fw._abfahren(punkte_s, ff.scheibe(4.0), q_40, 4.0 + fw.RAND, im_stueck=True)
+        kern.kennt_freie_wege, kern.freie_wege = kennt_alt, alt_40
+        laeufe_40.append((punkte_s, saetze_s, q_40.h))
+    pruefe(laeufe_40[0][:2] == laeufe_40[1][:2], "freie Wege, Wand an der Grenze: andere Bahn")
+    pruefe(np.array_equal(laeufe_40[0][2], laeufe_40[1][2]), "Wand an der Grenze: anderes Feld")
+    print(
+        f"Wand an der Grenze: {len(schraeg_40)} Sätze, {sum(laengen_40)} in {len(laengen_40)} Fragen"
+    )
+    pruefe(
+        len(laengen_40) > 100, f"Wand an der Grenze: nur {len(laengen_40)} Fragen – prüft nichts"
+    )
+    pruefe(sum(laengen_40) < 20 * len(schraeg_40), f"zu oft verpackt: {sum(laengen_40)} Sätze")
+    pruefe(max(laengen_40[-3:]) > 200, f"danach bleiben die Fragen kurz: {laengen_40[-5:]}")
     feld_40 = rm.Quader(0, 20, 0, 20, 0, 10)
     ort_40 = kern.feld_ablegen(feld_40.x, feld_40.y, feld_40._schritt, feld_40.h)
     zeile_40 = [1.0, 1.0, 5.0, 9.0, 1.0, 5.0, 5.0, 5.0, 4.0]

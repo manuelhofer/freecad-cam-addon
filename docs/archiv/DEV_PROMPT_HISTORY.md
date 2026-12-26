@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-119 Rechenkern: Speicher bei weiten Wegen begrenzt, freie Wege auch an der Grenze schnell (0.475.7)
+
+- Doppelte Wege auslassen (Rechnung 39): Ein Eilgang weit weg vom Teil ließ den Kern Speicher für die ganze
+  Fläche dazwischen anlegen (nach X = Y = 20.000 mm: 18,3 GB). Schon ab etwa 900 mm fielen dabei die Proben
+  neben dem Teil still weg. Das ist die unsichere Richtung, denn diese Proben schützen nötige Bahnstücke.
+- Zu große Anfragen lehnt der Kern jetzt ganz ab, die Bahn bleibt, wie sie ist. Grenzen: 20 Mio. Stationen,
+  Proben oder Spalten, 100 Mio. Paare daraus. Auch Überlauf und unendliche Werte enden so.
+- Die Liste der Paare liegt am Stück statt in Millionen kleiner Listen, und was die Endprüfung nicht mehr
+  braucht, wird vorher frei. Größter gemessener Fall (Platte 700 x 700 mm, Zeilen 0,5 mm): 1,8 GB.
+- Die Spalten werden nicht verbreitert: So weite Wege haben ohnehin zu viele Proben, und breitere Spalten
+  könnten die Auswahl ändern. Acht Freiformbahnen kommen auf das Bit gleich heraus.
+- Freie Wege (Rechnung 40): Liegt eine Wand genau an der Grenze neben der Bahn auf einer Schräge 3 : 4, hört
+  der Kern fast bei jedem Satz auf, und danach wurden jedes Mal bis zu 2.000 Sätze neu verpackt. Jetzt wird
+  die nächste Frage nach einem Abbruch klein und bei Erfolg wieder doppelt so groß: 5.602 Sätze 31,5 -> 0,9 s.
+- Bahn, Antworten und Feld sind auf das Bit gleich (140 Zufallsbahnen, 229.753 Sehnen). Platte 300 x 200 mit
+  123.504 Punkten: 1,5 s wie vorher.
+- Neue Prüfungen, davor rot: Rust a_path_that_goes_far_away_is_refused; test_kern "weit weg" und "zu oft
+  verpackt" (285.440 -> 6.272 verpackte Sätze bei 1.561 Sätzen).
+- Geprüft im Wochen-Build mit dem musl-Bau: test_kern, test_freiwege, test_schlichten3d, test_raeumen,
+  test_goldene_bahnen; mit dem beiliegenden Kern test_kern, test_freiwege. Rust-Eigentests, clippy, fmt sauber.
+- Wirkt erst mit dem nächsten Kern-Bau. Der beiliegende Kern kennt beide Rechnungen nicht.
+- Nicht geprüft: Windows, der auf GitHub gebaute Kern, das Release von FreeCAD, die Oberfläche.
+
 ## P-2026-12-26-118 Rechenkern: Abstand des Fräsers gegenüber einer Fläche nie mehr zu groß (Rechnung 41) (0.475.6)
 
 - Steht die Stirn eines Fräsers oder Halters genau gegenüber einer Fläche, sagte Rechnung 41 manchmal mehr
