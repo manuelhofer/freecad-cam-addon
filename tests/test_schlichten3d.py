@@ -36,6 +36,7 @@ from Path.Tool.camassets import user_asset_store
 from camaddon import fraeserform as ff
 from camaddon import hoehenfeld as hf
 from camaddon import job_schnittwerte as js
+from camaddon import kern
 from camaddon import restmaterial as rm
 from camaddon import schlichten3d as s3op
 from camaddon import schlichten3d_bahn as s3
@@ -420,6 +421,83 @@ im_teil = saetze_im_teil(
 print(ascii(f"Kavität: {im_teil} Sätze tiefer als {TIEF} im Teil"))
 pruefe(im_teil == 0, f"Kavität: {im_teil} Sätze tiefer als {TIEF} mm im Teil")
 
+# --- Leaving out what other rings finish anyway (Schlichtwerte.entbehrlich) ------------------------
+# At the steep flanks of the tower the rings lie hundredths of a millimetre side by side. Checked
+# with samples of its own on the exact surfaces (not those of the kernel): what stays along the
+# normal, against stations every 0.05 mm on both paths. Without a kernel that knows operation 39,
+# with a torus cutter or for rows: the path as it is.
+
+
+def rest_auf_der_flanke(proben, normalen, bahn_, radius):
+    """What the ball leaves on each sample along its normal (0.3: it never came near)."""
+    enden = np.array([(p.x, p.y, p.z + radius) for p in bahn_.punkte])
+    vorschub = np.array([not p.eilgang for p in bahn_.punkte[1:]])
+    von, nach = enden[:-1][vorschub], enden[1:][vorschub]
+    n = np.maximum(1, np.ceil(np.linalg.norm(nach - von, axis=1) / 0.05)).astype(int) + 1
+    wer = np.repeat(np.arange(len(von)), n)
+    t = (np.arange(len(wer)) - np.repeat(np.cumsum(n) - n, n)) / (n - 1)[wer]
+    mitten = von[wer] + t[:, None] * (nach - von)[wer]
+    mitten = mitten[np.argsort(mitten[:, 2])]
+    rest = np.full(len(proben), 0.3)
+    for i, (p, normale) in enumerate(zip(proben, normalen, strict=True)):
+        a, b = np.searchsorted(mitten[:, 2], (p[2] - 0.1, p[2] + radius + 0.3))
+        d = mitten[a:b] - p
+        d = d[(np.abs(d[:, 0]) < radius + 0.3) & (np.abs(d[:, 1]) < radius + 0.3)]
+        laengs = d @ normale
+        quer = np.einsum("ij,ij->i", d, d) - laengs**2
+        gut = (quer < radius**2) & (laengs > 0)
+        if gut.any():
+            rest[i] = min(0.3, float(np.min(laengs[gut] - np.sqrt(radius**2 - quer[gut]))))
+    return rest
+
+
+w_ohne = werte(form=ff.kugel(3.0), oben=50.0, sicher=55.0, richtung="aequidistant")
+ringe = s3.planen(teil_t, flanke_t, w_ohne)
+pruefe(ringe.entbehrlich == 0.0, "ohne Haken etwas ausgelassen")
+t0 = time.time()
+kurz = s3.planen(teil_t, flanke_t, replace(w_ohne, entbehrlich=True))
+dauer = time.time() - t0
+if kern.kennt_entbehrlich():
+    zufall = np.random.default_rng(1226)
+    proben, normalen = [], []
+    for name in flanke_t:
+        f = teil_t.getElement(name)
+        u0, u1, v0, v1 = f.ParameterRange
+        for u, v in zufall.uniform((u0, v0), (u1, v1), (3000, 2)):
+            n = f.normalAt(u, v)
+            if n.z > 0.0:
+                proben.append(tuple(f.valueAt(u, v)))
+                normalen.append(tuple(n))
+    proben, normalen = np.array(proben), np.array(normalen)
+    vorher = rest_auf_der_flanke(proben, normalen, ringe, 3.0)
+    nachher = rest_auf_der_flanke(proben, normalen, kurz, 3.0)
+    mehr = nachher - vorher
+    im_teil = saetze_im_teil(netz_t, kurz, ff.kugel(3.0 - TIEF), TIEF)
+    print(ascii(f"Doppelte Wege: {ringe.zeit:.2f} → {kurz.zeit:.2f} min, gerechnet in {dauer:.1f} s, "
+                f"{len(proben)} Proben, höchstens {mehr.max():.4f} mm mehr, {im_teil} im Teil"))  # fmt: skip
+    pruefe(
+        len(proben) > 2000 and np.median(vorher) < 0.02, "Doppelte Wege: die Proben taugen nichts"
+    )
+    pruefe(kurz.zeit < 0.9 * ringe.zeit, f"Doppelte Wege: {ringe.zeit:.2f} → {kurz.zeit:.2f} min")
+    pruefe(
+        abs(kurz.entbehrlich - (ringe.zeit - kurz.zeit)) < 1e-9, "Doppelte Wege: falsche Minuten"
+    )
+    pruefe(mehr.max() < 0.01, f"Doppelte Wege: {mehr.max():.4f} mm mehr Rest")
+    pruefe(im_teil == 0, f"Doppelte Wege: {im_teil} Sätze im Teil")
+else:
+    print("Doppelte Wege: der Kern kennt Rechnung 39 nicht – nur der Rückfall geprüft")
+    pruefe(kurz.punkte == ringe.punkte, "Doppelte Wege ohne Kern: eine andere Bahn")
+for was, weiter in (
+    ("Zeilen", {"richtung": "x"}),
+    ("Torus", {"form": ff.torus(3.0, 1.0), "grathoehe": 0.05}),
+):
+    w_wie = replace(w_ohne, **weiter)
+    pruefe(
+        s3.planen(teil_t, flanke_t, replace(w_wie, entbehrlich=True)).punkte
+        == s3.planen(teil_t, flanke_t, w_wie).punkte,
+        f"Doppelte Wege, {was}: nicht dieselbe Bahn",
+    )
+
 # Eine Tasche 60 × 40 × 15 mit senkrechten Wänden, unten eine Rundung R 3 (gewählt), der scharfe
 # Schaftfräser Ø 12: Fällt die Stelle hinter dem Zeilenende genau auf die Wand, war ihre Höhe die
 # Oberkante der Tasche – jede Zeile fuhr 13 mm an der fertigen Wand hoch und wieder hinab
@@ -631,6 +709,7 @@ pruefe(
     "Runde: auf der Platte nicht dieselbe Bahn",
 )
 pruefe(op.Bodenrunde is False, "Operation: Runde auf dem Teilboden nicht vorbelegt aus")
+pruefe(op.Entbehrlich is False, "Operation: doppelte Wege nicht vorbelegt behalten")
 # The round along its whole way, not only at its points: a wavy, twisted tower without a plate (STL,
 # rounded head, 3° wall down to the floor of the part). The corners of the round were interpolated
 # between two raster nodes – the straight moves cut up to 0.15 mm into the wall, and where the wall

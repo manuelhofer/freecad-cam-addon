@@ -600,6 +600,29 @@
 //! Reply: grid `na × nphi`: the lowest radius of the tip at which the tool, standing over that
 //! cell, does not cut into the rest; `-inf` where nothing is under it. Limits as for op 36.
 //!
+//! **op 39 – stretches of a ball path that other stretches make up for** (`src/spare_passes.rs`).
+//! flags: 0.
+//! ```text
+//! n_points   u64
+//! n_vertices u64
+//! n_tris     u64
+//! nx         u64
+//! ny         u64
+//! numbers    f64 × 16   grid x0, y0, sx, sy; ball radius; feed, plunge feed, rapid (mm/s),
+//!                       acceleration (mm/s²); least gain (s); longest link (mm); height of a
+//!                       link above the envelope; tolerance and allowance (mm); spacing of the
+//!                       samples (mm); 0
+//! points     f64 × 3 × n_points   the tip
+//! kinds      u8 × n_points        how the tool gets there: 0 rapid, 1 feed, 2 plunge feed
+//! vertices   f64 × 3 × n_vertices the part
+//! triangles  u32 × 3 × n_tris     either way round
+//! envelope   f64 × nx × ny        height of the tip over the grid, finite
+//! ```
+//! Reply: grid `n × 6`, one row per stretch, in path order, not overlapping: index of the point
+//! whose move it begins on, share of that move (0 … 1), the same for its end, tip height at
+//! which the link crosses, seconds saved.
+//! An error for more than `spare_passes::MAX_ITEMS` stations or samples.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -654,6 +677,7 @@ use crate::profile::{Profile, Segment};
 use crate::raster::MeshHeightsJob;
 use crate::section::SectionJob;
 use crate::simplify::{self, SimplifyJob};
+use crate::spare_passes::{self, SparePassesJob};
 use crate::stencil::{self, StencilCountJob};
 use crate::stock::{HeightField, Move};
 use crate::surface_foot::{self, FootJob};
@@ -703,6 +727,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_BAR_REST, "bar-rest"),
     (OP_CROSS_CHAIN, "cross-axis-chain"),
     (OP_BAR_LOWEST, "bar-lowest-tip"),
+    (OP_SPARE_PASSES, "spare-passes"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -742,6 +767,7 @@ const OP_STOCK_PROBED: u32 = 35;
 const OP_BAR_REST: u32 = 36;
 const OP_CROSS_CHAIN: u32 = 37;
 const OP_BAR_LOWEST: u32 = 38;
+const OP_SPARE_PASSES: u32 = 39;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -781,6 +807,7 @@ pub enum Request {
     BarRest(RestJob, u32),
     CrossChain(CrossChainJob, u32),
     BarLowest(LowestJob, u32),
+    SparePasses(SparePassesJob, u32),
 }
 
 struct Reader<'a> {
@@ -978,6 +1005,9 @@ impl Request {
                 parse_cross_chain(&mut r).map(|job| Request::CrossChain(job, threads))
             }
             OP_BAR_LOWEST => parse_bar_lowest(&mut r).map(|job| Request::BarLowest(job, threads)),
+            OP_SPARE_PASSES => {
+                parse_spare_passes(&mut r).map(|job| Request::SparePasses(job, threads))
+            }
             OP_STORE_FIELD
             | OP_CUT_STORED
             | OP_STORE_MESH
@@ -1275,6 +1305,68 @@ fn parse_surface_distance(r: &mut Reader) -> Result<SurfaceDistanceJob, String> 
         z,
         mask,
         rounds,
+    })
+}
+
+fn parse_spare_passes(r: &mut Reader) -> Result<SparePassesJob, String> {
+    let n_points = r.count()?;
+    let n_vertices = r.count()?;
+    let n_tris = r.count()?;
+    let nx = r.count()?;
+    let ny = r.count()?;
+    let cells = nx.checked_mul(ny).ok_or("request too large")?;
+    let numbers = r.f64s(16)?;
+    let points = r.f64_arrays::<3>(n_points)?;
+    let kinds = r.take(n_points)?.to_vec();
+    let (vertices, triangles) = r.mesh(n_vertices, n_tris)?;
+    let hull = r.f64s(cells)?;
+    let [x0, y0, sx, sy, radius, feed, plunge, rapid, accel, min_gain, max_link, lift, tolerance, allowance, spacing, reserved] =
+        numbers[..]
+    else {
+        return Err("sixteen numbers expected".into());
+    };
+    if numbers.iter().any(|v| !v.is_finite())
+        || [sx, sy, radius, feed, plunge, rapid, accel, spacing]
+            .iter()
+            .any(|&v| !(v > 0.0))
+        || [min_gain, max_link, lift, tolerance, allowance]
+            .iter()
+            .any(|&v| !(v >= 0.0))
+        || reserved != 0.0
+    {
+        return Err("steps, speeds, radius and spacing must be positive and finite".into());
+    }
+    if nx == 0
+        || ny == 0
+        || points.iter().flatten().any(|v| !v.is_finite())
+        || hull.iter().any(|v| !v.is_finite())
+        || kinds.iter().any(|&k| k > spare_passes::PLUNGE)
+    {
+        return Err("path and envelope must be finite, kinds 0 to 2".into());
+    }
+    Ok(SparePassesJob {
+        points,
+        kinds,
+        vertices,
+        triangles,
+        nx,
+        ny,
+        x0,
+        y0,
+        sx,
+        sy,
+        hull,
+        radius,
+        feed,
+        plunge,
+        rapid,
+        accel,
+        min_gain,
+        max_link,
+        lift,
+        tolerance,
+        allowance,
+        spacing,
     })
 }
 

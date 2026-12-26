@@ -470,7 +470,16 @@ eben). Kein OCL.
    `freiwege` die Wege im Freien: Bis 2026-12-26 durfte ein neuer Weg dort bis 0,05 mm unter dem
    Fertigteil liegen (Geist, oben am Kopf: 0,045 und 0,013 mm), seither höchstens 0,005 mm
    (`FERTIG_GLEICH`). Rechenzeit ohne Rechenkern am Geist: Ringe 5,9 → 21,6 s, Zeilen 1,9 → 25,2 s
-   (mit Kern 0,6 → 1,1 und 0,5 → 1,1 s). Gemessen (Kugel Ø 6, Grathöhe 0,01, 796 mm/min): Kuppel – 51
+   (mit Kern 0,6 → 1,1 und 0,5 → 1,1 s). **Doppelte Wege auslassen
+   (2026-12-26, Haken, neu vorbelegt an):** An fast senkrechten Wänden liegen die Ringe oft nur
+   Hundertstel nebeneinander – Höhenlinien eines Abstandsfelds im Raster –, und jeder fährt die
+   ganze Wand hinauf und hinab. `_ohne_entbehrliches` lässt Stücke weg, deren Fläche andere
+   Ringe auf höchstens 0,003 mm gleich fertig machen, je mindestens 1 s Gewinn, die Verbindung
+   höchstens 12 mm; geprüft mit anderen Proben als gewählt (0,005 mm). Geist, Kugel Ø 6: 55,9 →
+   48,5 min (nach `freiwege` und mit 637 statt 955 mm/min 62,1 → 55,6), an 859 000 Proben
+   höchstens 0,007 mm mehr Rest; ein erfundener Turm mit gewellter Wand 19,6 → 17,8, eine Mulde
+   15,9 → 14,5 min, dort höchstens 0,009 mm. Nur Kugelfräser, nur mit einem Kern, der
+   Rechnung 39 kennt; auf die Wahl des Musters hat es keinen Einfluss. Gemessen (Kugel Ø 6, Grathöhe 0,01, 796 mm/min): Kuppel – 51
    Ringe, 5,07 min (Fläche entlang 4,29 bleibt), auf der Kuppel höchstens 0,017 statt 0,020;
    Halbkugel 4,91 min, an der Flanke 0,021 mm (Höhenlinien mit Zeilen 0,026, Fläche entlang
    0,034; seit 2026-12-26 0,029, 0,029 und 0,043 – die Spitze lag dort bis 0,017 mm zu tief); Welle 6,7 min (Zeilen 6,41 bleiben). Ecken unter 90° ohne eigenen Gang:

@@ -45,6 +45,7 @@ the clearing yet):
 | 36 | what a roughing path around the rotary axis leaves on the bar | `src/bar_rest.rs` (`rest`) | `vierachs_schlichten.rest_nach` (rest that finishing and flat levels have to deal with) |
 | 37 | points of a spiral with the cross axis that stay when it is written as few straight moves | `src/cross_chain.rs` | `vierachs_bahn._zusammen_quer` |
 | 38 | how deep a tip may go over that rest | `src/bar_rest.rs` (`lowest`) | `vierachs_bahn.tiefste_stueck` (finishing never cuts into the rest it was not made for) |
+| 39 | stretches of a ball path that other stretches make up for | `src/spare_passes.rs` | nothing: `schlichten3d_bahn._ohne_entbehrliches` leaves the path as it is without it (equidistant finishing, rings side by side on steep walls) |
 
 `cam-kernel --operations` lists what a given build knows.
 

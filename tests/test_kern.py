@@ -3286,6 +3286,46 @@ if sys.platform == "linux" and kennt(36):
     pruefe(zeit_h < 2.5, f"Stellungen, großes Netz: der Kern rechnet {zeit_h:.1f} s")
     print(f"Stellungen, 72000 Dreiecke rundum: der Kern rechnet {zeit_h:.2f} s")
 
+# Operation 39: stretches that others make up for (kernel/src/spare_passes.rs) – a plate, a ball R 3 in
+# lines 0.5 mm apart, every line driven three times: two of three passes go. Broken questions: None.
+punkte_39 = [(0.0, 5.0, 10.0)]
+for k_39 in range(60):
+    x_39 = (5.0, 35.0) if k_39 % 2 == 0 else (35.0, 5.0)
+    punkte_39 += [(x, 5.0 + 0.5 * (k_39 // 3), 0.0) for x in x_39]
+punkte_39 = np.array(punkte_39)
+arten_39 = np.array([0] + [1] * 120)
+netz_39 = vh.Netz(
+    np.array([(0.0, 0.0, 0.0), (40.0, 0.0, 0.0), (40.0, 20.0, 0.0), (0.0, 20.0, 0.0)]),
+    np.array([(0, 1, 2), (0, 2, 3)]),
+    0.01,
+)
+raster_39 = (0.0, 0.0, 1.0, 1.0, np.zeros((41, 21)))
+zahlen_39 = (3.0, 10.0, 3.0, 160.0, 1000.0, 1.0, 12.0, 0.1, 0.002, 0.005, 0.2)
+stuecke_39 = kern.entbehrlich(punkte_39, arten_39, netz_39, raster_39, zahlen_39)
+if vom_kern(39, "entbehrliche Wege", stuecke_39):
+    ab_39 = stuecke_39[:, 0] + stuecke_39[:, 1]
+    bis_39 = stuecke_39[:, 2] + stuecke_39[:, 3]
+    pruefe(np.all(ab_39 < bis_39) and np.all(bis_39[:-1] <= ab_39[1:]), "Wege: Reihenfolge")
+    pruefe(80.0 < stuecke_39[:, 5].sum() < 125.0, f"Wege: {stuecke_39[:, 5].sum():.0f} s von 120")
+    # The link crosses 0.1 mm above the plate – except from the way down at the start.
+    pruefe(np.allclose(stuecke_39[stuecke_39[:, 0] > 1, 4], 0.1), "Wege: Höhe der Verbindung")
+    einfach_39 = np.r_[0, np.flatnonzero(np.arange(120) // 2 % 3 == 0) + 1]
+    antwort_39 = kern.entbehrlich(
+        punkte_39[einfach_39], arten_39[einfach_39], netz_39, raster_39, zahlen_39
+    )
+    pruefe(antwort_39 is not None and len(antwort_39) == 0, "Wege: Einfache Zeilen ausgelassen")
+    for name_39, (p_39, a_39, r_39, z_39) in {
+        "nan": (np.where(punkte_39 == 35.0, np.nan, punkte_39), arten_39, raster_39, zahlen_39),
+        "Art": (punkte_39, arten_39 + 5, raster_39, zahlen_39),
+        "Höhen": (punkte_39, arten_39, (*raster_39[:4], raster_39[4] - np.inf), zahlen_39),
+        "Vorschub 0": (punkte_39, arten_39, raster_39, (3.0, 0.0, *zahlen_39[2:])),
+        "zu fein": (punkte_39, arten_39, raster_39, (*zahlen_39[:-1], 1e-6)),
+        "zu lang": (punkte_39 * 1e6, arten_39, raster_39, zahlen_39),
+    }.items():
+        antwort_39 = kern.entbehrlich(p_39, a_39, netz_39, r_39, z_39)
+        pruefe(antwort_39 is None, f"Wege, {name_39}: müsste None geben")
+    print(f"Rechnung 39: {len(stuecke_39)} Stücke, {stuecke_39[:, 5].sum():.0f} s")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

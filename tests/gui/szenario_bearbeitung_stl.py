@@ -5,7 +5,8 @@
 # Zeile je Dreieck eine („Teil aus STL: … Dreiecke Freiform – 3D-Schruppen, 3D-Schlichten, bis Z
 # 0,1“), was nicht geht, steht rot darunter; angehakt nur 3D-Schruppen (T1 Schaftfräser Ø 12) und 3D-Schlichten (T2 Kugel Ø 6),
 # die anderen Blöcke sagen, dass ein STL nur Dreiecke hat. Beide Vorschauen rechnen, „Anlegen“: zwei
-# Operationen mit Bahnen. Das Fenster steht dabei nie lange (pausen.txt).
+# Operationen mit Bahnen. „Doppelte Wege auslassen“ ist beim 3D-Schlichten zu sehen und angehakt, mit
+# den Minuten daneben – nur mit einem Kern, der Rechnung 39 kennt, sonst nicht da. Das Fenster steht dabei nie lange (pausen.txt).
 import os
 
 import FreeCAD
@@ -32,7 +33,7 @@ def schritte(h):
         erster.accept()
     yield 500
 
-    from camaddon import gui_bearbeitung, gui_stl
+    from camaddon import gui_bearbeitung, gui_stl, kern
     from camaddon import maschinenspeicher as ms
     from camaddon import werkzeuge as wz
 
@@ -101,6 +102,16 @@ def schritte(h):
             h.pruefe(b.ergebnis.text().startswith("→ "), f"{b.s.kennung}: {b.ergebnis.text()!r}")
             h.pruefe(not b.hinweis.text(), f"{b.s.kennung} rot: {b.hinweis.text()!r}")
     h.bild("1_alles_aus_der_aufspannung", panel.form)
+    doppelt = schlichten.haken_felder["entbehrlich"]
+    kann = kern.kennt_entbehrlich()
+    h.pruefe(doppelt.isHidden() != kann, f"doppelte Wege: Haken verborgen {doppelt.isHidden()}")
+    h.pruefe(doppelt.isChecked() == kann, f"doppelte Wege: angehakt {doppelt.isChecked()}")
+    if kann:
+        h.pruefe("spart bis zu" in doppelt.text(), f"doppelte Wege: {doppelt.text()!r}")
+        panel.knopf_weiter.click()
+        yield 1500
+        h.bild("1b_doppelte_wege", panel.form)
+        h.bild("1c_doppelte_wege_block", doppelt.parentWidget())
     Gui.activeDocument().activeView().viewIsometric()
     Gui.SendMsgToActiveView("ViewFit")
     yield 500
@@ -115,6 +126,8 @@ def schritte(h):
         namen.append(op.Label)
         h.pruefe(saetze > 1000, f"{op.Label}: {saetze} Sätze")
     h.pruefe(namen == ["3D-Schruppen T1", "3D-Schlichten T2"], f"Operationen: {namen}")
+    fertig = job.Operations.Group[-1]
+    h.pruefe(fertig.Entbehrlich is kann, f"Operation: doppelte Wege auslassen {fertig.Entbehrlich}")
     Gui.Selection.clearSelection()
     Gui.SendMsgToActiveView("ViewFit")
     yield 500

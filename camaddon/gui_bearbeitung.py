@@ -4992,6 +4992,9 @@ class _Schlichten3D(_Strategie):
             # _bodenrunde) – verborgen, bis die Vorschau zeigt, dass sie etwas wegnimmt; dann
             # von selbst an, mit der Mehrzeit am Haken (_haken_nach_vorschau; Manuel, 2026-11-21).
             ("bodenrunde", tr("ba.s3.bodenrunde"), tr("ba.s3.bodenrunde.tooltip"), False),
+            # Leave out what other rings finish anyway (schlichten3d_bahn._ohne_entbehrliches):
+            # on for new operations, the minutes it saves next to it (_haken_nach_vorschau).
+            ("entbehrlich", tr("ba.s3.entbehrlich"), tr("ba.s3.entbehrlich.tooltip"), True),
             # Entlang fahren, in Zustellungen, statt in Höhenlagen vorzuschruppen – nur zu sehen,
             # wo alles Gewählte gerade in einer Richtung durchläuft (Manuel, 2026-11-28: „es gibt
             # keinerlei grund die werkzeugbahn so aufzubauen … einfach entlang der schräge
@@ -5035,6 +5038,8 @@ class _Schlichten3D(_Strategie):
             )
             an = kasten is not None and kasten.isChecked()
             return self.kennung != "schlichten3d" or not (unten or an)
+        if feld == "entbehrlich":
+            return self.kennung != "schlichten3d" or not s3op.entbehrlich_moeglich(block.fraeser())
         return feld in KIPPHAKEN and not block.panel._fuenfachs()
 
     def haken_gesperrt(self, feld, block):
@@ -5094,6 +5099,8 @@ class _Schlichten3D(_Strategie):
         weiter.update(self._unter_dem_rand(werkzeug, werte, form))
         if werte.get("bodenrunde"):  # ohne Haken die Bahn wie vorher, ohne neues Argument
             weiter["bodenrunde"] = True
+        if werte.get("entbehrlich"):
+            weiter["entbehrlich"] = True
         if self.entlang_moeglich and werte.get("entlang", True) and not self._ohne_stufen(werte):
             weiter["stufen"] = self.stufe(werkzeug)
         if werte.get("rinne_rest"):  # vorgefräst bis so weit über dem Grund der Kehlnut
@@ -5263,6 +5270,7 @@ class _Schlichten3D(_Strategie):
         s3op.unter_dem_rand(op, werte.get("hinterschnitt", False), werte.get("spirale", True))
         s3op.vorschlichten(op, _vorschlichten_bis(werte))
         s3op.bodenrunde(op, werte.get("bodenrunde", False))
+        s3op.entbehrlich(op, werte.get("entbehrlich", False))
         self._stufen_setzen(op, tc, werte)
         return op
 
@@ -5291,6 +5299,7 @@ class _Schlichten3D(_Strategie):
         s3op.unter_dem_rand(op, werte.get("hinterschnitt", False), werte.get("spirale", True))
         s3op.vorschlichten(op, _vorschlichten_bis(werte))
         s3op.bodenrunde(op, werte.get("bodenrunde", False))
+        s3op.entbehrlich(op, werte.get("entbehrlich", False))
         self._stufen_setzen(op, tc, werte)
 
     def ist(self, op):
@@ -5305,6 +5314,7 @@ class _Schlichten3D(_Strategie):
             "hinterschnitt": str(getattr(op, "Richtung", "")) == s3op.hb.HINTERSCHNITT,
             "spirale": bool(getattr(op, "UnterRandSpirale", False)),
             "bodenrunde": bool(getattr(op, "Bodenrunde", False)),
+            "entbehrlich": bool(getattr(op, "Entbehrlich", False)),
             "entlang": float(getattr(op, "Stufen", 0.0) or 0.0) > 0,
         }
 
@@ -6430,6 +6440,17 @@ class _Block:
                 # der Bodenrunde unten): Sichtbar stand er grau mit „… – works“ da.
                 entlang.setText(self._haken_texte["entlang"][0])
                 entlang.setEnabled(True)
+        kasten = getattr(self, "haken_felder", {}).get("entbehrlich")
+        if kasten is not None and not self.s.haken_verborgen("entbehrlich", self):
+            # Only rings run side by side like that: with any other pattern it would be noise. The
+            # tick stays – it counts again when another cutter leads to rings.
+            kasten.setVisible(bool(getattr(self.vorschau, "aequidistant", False)))
+            text = self._haken_texte["entbehrlich"][0]
+            spart = float(getattr(self.vorschau, "entbehrlich", 0.0) or 0.0)
+            if kasten.isChecked() and spart >= 0.05:
+                minuten = f"{spart:.1f}".replace(".", tr("zahl.komma"))
+                text = tr("ba.s3.entbehrlich.spart", text=text, minuten=minuten)
+            kasten.setText(text)
         kasten = getattr(self, "haken_felder", {}).get("bodenrunde")
         if kasten is not None:
             sichtbar = not self.s.haken_verborgen("bodenrunde", self)

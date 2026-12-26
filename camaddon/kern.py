@@ -62,6 +62,7 @@ _OP_ABTRAG_GRUPPEN = 35
 _OP_STANGENREST = 36
 _OP_QUER_KETTE = 37
 _OP_STANGENREST_TIEFSTE = 38
+_OP_ENTBEHRLICH = 39
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1762,6 +1763,39 @@ def quer_kette(x, q, psi, normale, fest, hoechstens, radius, toleranz, innen, se
     )
     ergebnis = _antwort_feld(dauer.rufen_teile(teile))
     return None if ergebnis is None else ergebnis[:, 0].astype(np.int64).tolist()
+
+
+def kennt_entbehrlich():
+    """Kennt der Kern Rechnung 39 (entbehrliche Wegstücke)? Ein älteres Programm nicht."""
+    return _dauer_fuer(_OP_ENTBEHRLICH) is not None
+
+
+def entbehrlich(punkte, arten, netz, raster, zahlen):
+    """The stretches of a ball path that other stretches make up for (operation 39,
+    kernel/src/spare_passes.rs): (n, 6) – from: index of the point its move goes to, share of the
+    move; to: the same; tip height of the link across; seconds saved. `punkte` (n, 3) the tip,
+    `arten` 0 rapid, 1 feed, 2 plunge; `raster` (x0, y0, sx, sy, z) the finite envelope; `zahlen`
+    the numbers after the grid as in wire.rs. None without a kernel that knows it."""
+    dauer = _dauer_fuer(_OP_ENTBEHRLICH)
+    if dauer is None:
+        return None
+    x0, y0, sx, sy, z = raster
+    punkte = np.ascontiguousarray(punkte, dtype="<f8")
+    ecken = np.ascontiguousarray(netz.punkte, dtype="<f8")
+    dreiecke = np.ascontiguousarray(netz.dreiecke, dtype="<u4")
+    teile = (
+        _MAGIC_HIN,
+        struct.pack("<4I", _OP_ENTBEHRLICH, 0, 0, 0),
+        struct.pack("<5Q", len(punkte), len(ecken), len(dreiecke), *z.shape),
+        struct.pack("<16d", x0, y0, sx, sy, *zahlen, 0.0),
+        punkte,
+        np.ascontiguousarray(arten, dtype=np.uint8),
+        ecken,
+        dreiecke,
+        np.ascontiguousarray(z, dtype="<f8"),
+    )
+    ergebnis = _antwort_feld(dauer.rufen_teile(teile))
+    return ergebnis if ergebnis is not None and ergebnis.shape[1] == 6 else None
 
 
 # math.hypot liegt seit Python 3.10 höchstens eine Stelle (ulp) neben der wahren Länge; darauf baut

@@ -75,6 +75,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 36 | `kernel/src/bar_rest.rs`, `rest` | Was eine Schruppbahn rund um die Stange stehen lässt, je Strahl der kleinste Radius – `vierachs_schlichten.rest_nach` (immer, wenn der Kern sie kennt; Brücke `kern.stangenrest`) |
 | Rechnung 37 | `kernel/src/cross_chain.rs` | Welche Punkte einer Spirale mit der Querachse bleiben – `vierachs_bahn._zusammen_quer` (Brücke `kern.quer_kette`); dieselben Punkte wie Python |
 | Rechnung 38 | `kernel/src/bar_rest.rs`, `lowest` | Wie tief die Spitze über diesem Rest höchstens darf – `vierachs_bahn._tiefste` (Brücke `kern.tiefste`) |
+| Rechnung 39 | `kernel/src/spare_passes.rs` | Welche Stücke einer Kugelbahn wegfallen können, weil andere Stücke dieselbe Fläche ohnehin fertig machen – `schlichten3d_bahn._ohne_entbehrliches` (Brücke `kern.entbehrlich`); ohne sie bleibt die Bahn, wie sie ist (in Python dauerte es Minuten) |
 | Einhängung Adaptiv | `camaddon/raeumen_bahn.py`, `adaptiv_kern` → `_adaptiv_im_rechenkern` | immer, wenn der Kern Rechnung 33 kennt; sonst FreeCADs Kern (`_adaptiv_in_freecad`); `CAMADDON_ADAPTIV=freecad` erzwingt ihn (P-2026-12-19-03) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
@@ -213,6 +214,9 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 ---
 
 ## 7. Was als Nächstes in den Kern soll
+
+**Nachtrag 2026-12-26: Rechnung 39 neu – nur im Quelltext.** Der beiliegende Kern (`camaddon/bin`) kennt
+sie noch nicht: Der Haken „Doppelte Wege auslassen“ erscheint erst mit dem nächsten Kern-Bau.
 
 **Nachtrag 2026-12-23: vorhandene Rechnungen schneller und sparsamer, Rechnung 36–38 neu** (Manuel:
 „eigenen Rechenkern so weit wie möglich optimieren“; Speicher sparen). Gemessen an Mitschnitten echter

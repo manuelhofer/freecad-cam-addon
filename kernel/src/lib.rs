@@ -49,6 +49,7 @@ pub mod raster;
 pub mod section;
 pub mod service;
 pub mod simplify;
+pub mod spare_passes;
 pub mod stencil;
 pub mod stock;
 pub mod surface_foot;

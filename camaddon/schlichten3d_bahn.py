@@ -137,6 +137,11 @@ ANLAUF_LAENGS = 0.2  # mm – a straight move is probed this densely along its l
 ANLAUF_QUER = 0.005  # mm – … and, where it cuts in, this densely in the plane
 ANLAUF_STELLEN = 4000  # at most so many places per move
 ANLAUF_BLOCK = 500_000  # places asked for at once
+ENTBEHRLICH_MINDEST = 1.0  # s – a stretch left out saves at least this (_ohne_entbehrliches)
+ENTBEHRLICH_WEIT = 12.0  # mm – the link across is at most this long
+ENTBEHRLICH_GLEICH = 0.003  # mm – a ring finishes a place if it leaves at most this much more
+ENTBEHRLICH_MEHR = 0.005  # mm – more than this at any sample of the check: the stretch stays
+ENTBEHRLICH_PROBEN = 0.2  # mm – distance of the samples on the surface
 HOEHENLINIE_HALBIERUNGEN = 6  # raster 0.25 mm / 2^6: contour corners to 0.004 mm (_auf_hoehe)
 GRAT_STEIGUNG = 0.5  # so flach muss ein Grat des Abstandsfelds längs laufen, damit er eine Bahn
 # bekommt – an der Ecke eines Rechtecks steigt er mit 0,71 und die Ringe laufen um ihn herum
@@ -173,6 +178,9 @@ class Schlichtwerte:
     boden: float = -math.inf
     # Zum Schluss eine Runde mit der Spitze auf dem Teilboden (_bodenrunde) – nur auf Wahl.
     bodenrunde: bool = False
+    # Von den Ringen (äquidistant) auslassen, was andere Ringe ohnehin fertig machen
+    # (_ohne_entbehrliches) – nur auf Wahl, nur mit einer Kugel und einem Kern, der es rechnet.
+    entbehrlich: bool = False
     # Die Zeilen als Umlauf im Gleichlauf (_im_umlauf): eine Seite hin, um das Ende, die andere
     # zurück – mit `rohteil` (x_von, x_bis, y_von, y_bis) ohne Abheben (_ums_ende).
     umlauf: bool = False
@@ -254,6 +262,7 @@ class Schlichtbahn:
     unterkante: object = None  # Unterkante: der Rest, den der Teilboden stehen lässt; None: keiner
     bodenrunden: int = 0  # die Runden mit der Spitze auf dem Teilboden am Schluss (_bodenrunde)
     bodenrunde_minuten: float = 0.0  # so viel länger dauert die Bahn mit diesen Runden
+    entbehrlich: float = 0.0  # so viele Minuten sparen ausgelassene Stücke (_ohne_entbehrliches)
     # Die gewählten Flächen reichen bis an den Teilboden (dort nahm er ihnen Lagen): Dann kann eine
     # Runde auf dem Boden etwas wegnehmen, auch wenn das grobe Raster der Vorschau keinen Rest an
     # der Unterkante sieht (Rippe mit 80° Schräge: in der Vorschau keiner, fertig 0,22 mm).
@@ -1480,6 +1489,84 @@ def _ohne_einschnitt(bahn, genau, w):
             ergebnis.append(replace(punkt, x=x, y=y, z=z, notiz=None))
         ergebnis.append(replace(punkt, z=float(p[i, 2])) if p[i, 2] != punkt.z else punkt)
     return _mit_punkten(bahn, ergebnis, w)
+
+
+def _ohne_entbehrliches(bahn, raster, netz, genau, w):
+    """The equidistant path without the stretches whose surface other rings bring to the same size
+    anyway (Schlichtwerte.entbehrlich; kern.entbehrlich says which). At nearly vertical walls the
+    rings lie hundredths of a millimetre side by side – they are contours of a field on a raster –
+    and every one climbs the wall and comes down again.
+
+    Only for a ball cutter, and only with a kernel that knows the calculation: in Python it would
+    take minutes. Anything else: the path as it is."""
+    from . import fahrzeit as fz
+    from . import kern
+
+    if (
+        not (w.entbehrlich and bahn.aequidistant and raster is not None)
+        or not w.form.nur_kugel
+        or any(q.bogen is not None for q in bahn.punkte)
+        or not kern.kennt_entbehrlich()
+    ):
+        return bahn
+    # The ball with its stock allowance: the same centre, a larger radius, a lower tip.
+    a = max(w.aufmass, 0.0)
+    punkte = bahn.punkte
+    p = np.array([(q.x, q.y, q.z - a) for q in punkte])
+    arten = np.array([0 if q.eilgang else 2 if q.eintauchen else 1 for q in punkte])
+    vorschub = w.vorschub if w.vorschub > 0 else 1000.0
+    huelle = np.where(np.isfinite(raster.z), raster.z - a, _TIEF)
+    x, y = raster.xs, raster.ys
+    stuecke = kern.entbehrlich(
+        p,
+        arten,
+        netz,
+        (float(x[0]), float(y[0]), float(x[1] - x[0]), float(y[1] - y[0]), huelle),
+        (
+            w.form.radius + a,
+            vorschub / 60.0,
+            (w.eintauchen or vorschub) / 60.0,
+            fz.EILGANG / 60.0,
+            fz.BESCHLEUNIGUNG,
+            ENTBEHRLICH_MINDEST,
+            ENTBEHRLICH_WEIT,
+            LUFT,
+            ENTBEHRLICH_GLEICH,
+            ENTBEHRLICH_MEHR,
+            ENTBEHRLICH_PROBEN,
+        ),
+    )
+    if stuecke is None or not len(stuecke):
+        return bahn
+
+    def stelle(i, t):
+        """The place at the share t of the move to point i."""
+        if t >= 1.0:
+            return punkte[i]
+        von, nach = punkte[i - 1], punkte[i]
+        x, y, z = (u + t * (v - u) for u, v in zip(_xyz(von), _xyz(nach), strict=True))
+        return replace(nach, x=x, y=y, z=z, notiz=None)
+
+    neu, i = [], 0
+    for von, von_t, bis, bis_t, hoch, _s in stuecke.tolist():
+        von, bis, hoch = int(von), int(bis), hoch + a
+        neu += punkte[i:von]
+        ab, an = stelle(von, von_t), stelle(bis, bis_t)
+        # As _verbinden: just above the envelope across, high up as a rapid.
+        neu.append(ab)
+        neu.append(bn.Punkt(hoch - ab.z > HEBEN_EILGANG, ab.x, ab.y, hoch))
+        neu.append(bn.Punkt(False, an.x, an.y, hoch))
+        if hoch - an.z > 2 * HEBEN_EILGANG:
+            neu.append(bn.Punkt(True, an.x, an.y, an.z + HEBEN_EILGANG))
+        neu.append(bn.Punkt(False, an.x, an.y, an.z))
+        i = bis + 1 if bis_t >= 1.0 else bis
+    neu += punkte[i:]
+    kurz = _ohne_einschnitt(_mit_punkten(bahn, neu, w), genau, w)
+    return replace(kurz, entbehrlich=bahn.zeit - kurz.zeit) if kurz.zeit < bahn.zeit else bahn
+
+
+def _xyz(punkt):
+    return punkt.x, punkt.y, punkt.z
 
 
 def _mit_punkten(bahn, punkte, w):
@@ -3975,6 +4062,8 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         # der Kette der Ebenen am Geist ging „Anlegen“ sonst nicht (die 16 Dreiecke von hinten
         # verdeckt).
         raise mst.SchonWeg(tr("s3.fehler.nichts"))
+    # After the choice: leaving out never changes which pattern is taken.
+    beste = _ohne_entbehrliches(beste, raster, netz_alle, genau, w)
     # Was an der Unterkante stehen bleibt, sagt der Assistent – gezeigt im Teil (B-033).
     if raster is None and math.isfinite(w.boden) and w.unterkante:
         raster = _raster(netz_alle, netz_rest, geformt, box, w, netz_gewaehlt)

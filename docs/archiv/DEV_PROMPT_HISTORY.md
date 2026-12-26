@@ -12,6 +12,39 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-112 3D-Schlichten: doppelte Wege der äquidistanten Ringe auslassen (0.475.0)
+
+- An fast senkrechten Wänden liegen die Ringe im gleichen Abstand oft nur Hundertstel nebeneinander
+  (es sind Höhenlinien eines Abstandsfelds im Raster), und jeder fährt die ganze Wand hinauf und
+  hinab. Neuer Haken „Doppelte Wege auslassen“ beim 3D-Schlichten: Stücke, deren Fläche andere Ringe
+  ohnehin fertig machen, fallen weg; daneben steht, wie viele Minuten das höchstens spart.
+- So wird ausgewählt: Ein Stück fällt weg, wenn jede Stelle der Fläche noch einen anderen Ring hat,
+  der sie auf 0,003 mm gleich fertig macht, und es mindestens 1 s spart; hinüber höchstens 12 mm,
+  knapp über der Hüllfläche. Geprüft wird mit anderen Proben als ausgewählt; bleibt irgendwo mehr als
+  0,005 mm mehr stehen, bleibt das Stück. Danach läuft die Prüfung auf Einschnitte noch einmal.
+- Rechenkern: neue Rechnung 39 (kernel/src/spare_passes.rs). Der beiliegende Kern kennt sie noch
+  nicht: Bis zum nächsten Kern-Bau ist der Haken nicht zu sehen, und die Bahnen bleiben, wie sie
+  sind. In Python gibt es dafür keinen Ersatz (zu langsam). Nur für Kugelfräser. Auf die Wahl des
+  Musters hat der Schritt keinen Einfluss, er kommt erst danach.
+- Für neue Bearbeitungen an, gespeicherte bleiben ohne. Zwei erfundene Teile mit hohen Freiformwänden
+  (gewellter Turm, organische Mulde) wurden ebenfalls gleich gut.
+- Gemessen, Kugel Ø 6, 955 mm/min, vorher → nachher: Geist 55,86 → 48,51 min, Turm 19,56 → 17,80,
+  Mulde 15,94 → 14,45. Mit dem Schnellfahren im Freien ist es weniger: Turm 18,51 → 17,24, Mulde
+  14,09 → 13,11 min. Das fertige Programm vom Geist aus dem Szenario (637 mm/min, mit der Runde auf
+  dem Teilboden): 61,63 → 55,50 min, Eilgangsätze 380 → 448. Eilgänge im Material: keine.
+- Mehr Rest gegenüber der ganzen Bahn: Geist höchstens 0,0065 mm (0,0008 % der Proben über 0,005 mm),
+  Turm 0,0086, Mulde 0,0063 mm. Kein Satz tiefer als 0,01 mm im Teil. Stellen mit mehr als 0,05 mm
+  Rest am Geist: 40581 → 40586 von 859000 – sie lagen knapp unter der Grenze.
+- Rechenzeit der Bahn mit Haken: am Geist etwa 0,7 s mehr.
+- Prüfungen: test_kern (Rechnung 39, kaputte Anfragen), test_schlichten3d (Turm: 66,08 → 30,89 min,
+  höchstens 0,0045 mm mehr Rest; ohne passenden Kern dieselbe Bahn), szenario_bearbeitung_stl (Haken
+  da und an, ohne passenden Kern nicht da). Am alten Stand gibt es den Haken nicht.
+- Geprüft im Wochen-Build, mit dem neu gebauten Kern: test_kern, test_schlichten3d,
+  szenario_bearbeitung_stl; mit dem beiliegenden Kern: test_schlichten3d, test_kern, test_entlang,
+  test_goldene_bahnen, test_sprache, szenario_bearbeitung_stl. Rust-Eigentests grün.
+- Nicht geprüft: an der Maschine; ob man die neuen Ansatzstellen an der Wand sieht; der Kern unter
+  Windows; das Release von FreeCAD.
+
 ## P-2026-12-26-111 Jede Rundung bekommt ihren Zug – auch in der schmalen Nut, im Sackloch und schräg (0.474.3)
 
 - Beanstandet (Zweifler zu 72fa20aa), alles nachgestellt und bestätigt: Kugel Ø 6 in einer Nut

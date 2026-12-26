@@ -21,7 +21,7 @@ use crate::surface_foot::{self, FootBase};
 use crate::{
     adaptive, arcfit, bar_rest, bar_stock, capsules, contour, coverage, cross_chain, distance,
     dropcutter, envelope, geodesic, harmonic, height_mesh, load_window, poses, raster, section,
-    simplify, stencil, sweep, tilted_stock, voxelbar, wire,
+    simplify, spare_passes, stencil, sweep, tilted_stock, voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -269,6 +269,29 @@ fn answer_unguarded(input: &[u8]) -> Vec<u8> {
             threads(count);
             match bar_rest::lowest(&job) {
                 Ok(tips) => wire::reply_grid(job.na, job.nphi, &tips),
+                Err(message) => wire::reply_error(&message),
+            }
+        }
+        Ok(wire::Request::SparePasses(job, count)) => {
+            threads(count);
+            match spare_passes::run(&job) {
+                Ok(spare) => {
+                    let flat: Vec<f64> = spare
+                        .iter()
+                        .flat_map(|s| {
+                            let (from, to) = (s.from, s.to);
+                            [
+                                from.0 as f64,
+                                from.1,
+                                to.0 as f64,
+                                to.1,
+                                s.height,
+                                s.seconds,
+                            ]
+                        })
+                        .collect();
+                    wire::reply_grid(spare.len(), 6, &flat)
+                }
                 Err(message) => wire::reply_error(&message),
             }
         }

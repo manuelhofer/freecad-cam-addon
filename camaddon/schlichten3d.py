@@ -80,6 +80,7 @@ class Schlichten3D(Operation):
         obj.Winkel = sb.WINKEL_VORGABE
         obj.Einseitig = False
         obj.Bodenrunde = False  # zum Schluss eine Runde auf dem Teilboden – nur auf Wahl
+        obj.Entbehrlich = False  # doppelte Wege auslassen – der Assistent setzt es
         obj.Randgang = False
         obj.Sicherheitsabstand = vb.SICHERHEIT
         obj.DurchmesserDavor = 0.0  # 0: ganz schlichten; sonst Restschlichten
@@ -127,6 +128,8 @@ class Schlichten3D(Operation):
             obj.Grenzwinkel = 0.0  # gespeichert vor Steil/Flach: wie damals nur Zeilen
         if "Bodenrunde" in neu:
             obj.Bodenrunde = False  # gespeichert vor der Runde auf dem Teilboden: ohne, wie damals
+        if "Entbehrlich" in neu:
+            obj.Entbehrlich = False  # gespeichert davor: jeder Ring ganz, wie damals
         if "Winkel" in neu:
             obj.Winkel = sb.WINKEL_VORGABE  # gilt nur mit der Richtung „winkel“
         if set(RICHTUNGEN) - set(obj.getEnumerationsOfProperty("Richtung")):
@@ -154,6 +157,7 @@ class Schlichten3D(Operation):
             ("App::PropertyAngle", "Winkel", tr("s3.eigenschaft.winkel")),
             ("App::PropertyBool", "Einseitig", tr("s3.eigenschaft.einseitig")),
             ("App::PropertyBool", "Bodenrunde", tr("s3.eigenschaft.bodenrunde")),
+            ("App::PropertyBool", "Entbehrlich", tr("s3.eigenschaft.entbehrlich")),
             ("App::PropertyLength", "Stufen", tr("s3.eigenschaft.stufen")),
             ("App::PropertyLength", "RinneRest", tr("s3.eigenschaft.rinne_rest")),
             ("App::PropertyBool", "Randgang", tr("s5p.eigenschaft.randgang")),
@@ -394,6 +398,7 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         winkel=float(obj.Winkel),
         einseitig=bool(obj.Einseitig),
         bodenrunde=bool(getattr(obj, "Bodenrunde", False)),
+        entbehrlich=bool(getattr(obj, "Entbehrlich", False)),
         grenzwinkel=float(obj.Grenzwinkel),
         oben=min(float(obj.StartDepth), pf.rohteil_von_oben(job)[4]),
         sicher=float(obj.SafeHeight),
@@ -518,6 +523,7 @@ def bahn_fuer(
     winkel=sb.WINKEL_VORGABE,
     einseitig=False,
     bodenrunde=False,
+    entbehrlich=False,
     sicher=None,
     sicherheit=vb.SICHERHEIT,
     vorschub=0.0,
@@ -546,6 +552,8 @@ def bahn_fuer(
     vorschlichten (VORSCHLICHTEN_AB), dann fertig (hinterschnitt_bahn.hintereinander);
     `nur_vorschlichten`: nur dieses (für einen eigenen Nebenrechner); `bodenrunde`: zum Schluss
     je Insel eine Runde mit der Spitze auf dem Teilboden (schlichten3d_bahn._bodenrunde);
+    `entbehrlich`: von den Ringen auslassen, was andere ohnehin fertig machen
+    (schlichten3d_bahn._ohne_entbehrliches);
     `rinne_rest` (mm): In einer Kehlnut hat ein Schaftfräser bis so weit über dem Grund
     vorgefräst – die Kugel mit ihrem Radius fährt nur darunter (schlichten3d_bahn.durchfahren).
     ValueError mit einem Satz, wenn es nicht geht."""
@@ -621,6 +629,7 @@ def bahn_fuer(
         winkel=winkel,
         einseitig=einseitig,
         bodenrunde=bool(bodenrunde),
+        entbehrlich=bool(entbehrlich),
         grenzwinkel=grenzwinkel,
         sicherheit=sicherheit,
         schritt=schritt,
@@ -894,6 +903,22 @@ def bodenrunde(obj, an_):
     eigene Transaktion."""
     if "Bodenrunde" in obj.PropertiesList:
         obj.Bodenrunde = bool(an_)
+
+
+def entbehrlich_moeglich(werkzeug):
+    """Can stretches that other rings make up for be left out with this tool
+    (schlichten3d_bahn._ohne_entbehrliches)? A ball cutter, and a kernel that knows how."""
+    from . import kern
+    from . import werkzeuge as wz
+
+    return werkzeug is not None and werkzeug.art == wz.KUGELFRAESER and kern.kennt_entbehrlich()
+
+
+def entbehrlich(obj, an_):
+    """Sets „Doppelte Wege auslassen“ (schlichten3d_bahn._ohne_entbehrliches). Without its own
+    transaction."""
+    if "Entbehrlich" in obj.PropertiesList:
+        obj.Entbehrlich = bool(an_)
 
 
 def stelle_an(obj, anstellen, kippachse=None):

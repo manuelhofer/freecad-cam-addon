@@ -87,6 +87,7 @@ FELDNAMEN = {
     "BahnGrathoehe": lambda: tr("op_panel.feld.bahngrathoehe"),
     "BahnenJeSeite": lambda: tr("op_panel.feld.bahnenjeseite"),
     "Bodenrunde": lambda: tr("op_panel.feld.bodenrunde"),
+    "Entbehrlich": lambda: tr("op_panel.feld.entbehrlich"),
     "Breite": lambda: tr("op_panel.feld.breite"),
     "Drehsinn": lambda: tr("op_panel.feld.drehsinn"),
     "Durchgaenge": lambda: tr("op_panel.feld.durchgaenge"),
