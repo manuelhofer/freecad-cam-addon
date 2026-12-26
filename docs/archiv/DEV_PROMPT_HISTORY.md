@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-120 Rechenkern: Programme mit Rechnung 39 bis 42 liegen bei (0.476.0)
+
+- Programme aus dem GitHub-Lauf 51985387443 (Commit 6e403614, Linux und Windows) über `scripts/kern_ausliefern.sh` eingelegt; beide melden die Rechnungen 1–42 (Windows unter Wine).
+- Damit wirken P-2026-12-26-112 bis -119: Doppelte Wege auslassen (39, der Haken erscheint jetzt), freie Wege in einem Zug (40), Abstand flacher Zylinder in „Auf der Maschine prüfen“ (41), Punkte auf Flächen beim Schlichten entlang der Fläche (42).
+- Geprüft im Wochen-Build mit den beiliegenden Programmen (ohne CAMADDON_KERN): test_kern, test_freiwege, test_kontur, test_goldene_bahnen, test_kollision, test_schlichten3d, test_raeumen, test_testteil, test_pruefstand, szenario_kollision, szenario_schlichten3d – grün. Nicht geprüft: echtes Windows, die stabile Version 26.3, an der Maschine.
+
 ## P-2026-12-26-119 Rechenkern: Speicher bei weiten Wegen begrenzt, freie Wege auch an der Grenze schnell (0.475.7)
 
 - Doppelte Wege auslassen (Rechnung 39): Ein Eilgang weit weg vom Teil ließ den Kern Speicher für die ganze

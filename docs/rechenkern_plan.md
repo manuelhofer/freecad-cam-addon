@@ -218,8 +218,8 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 
 ## 7. Was als Nächstes in den Kern soll
 
-**Nachtrag 2026-12-26: Rechnung 40, 41 und 42 neu – nur im Quelltext.** Sie wirken erst mit dem nächsten
-Kern-Bau; mit dem beiliegenden Kern rechnet das Addon wie bisher. Gemessen in einem Prozess, ohne Profil.
+**Nachtrag 2026-12-26: Rechnung 40, 41 und 42 neu.** Die beiliegenden Programme kennen sie seit 0.476.0;
+mit einem älteren Kern rechnet das Addon wie davor. Gemessen in einem Prozess, ohne Profil.
 - **Auf der Maschine prüfen (Rechnung 41, `NETZ_WEIT`)**: Neben einer Schräge gab die Netzschranke des
   flachen Fräsers bis zu 0, wo er 0,9 mm weg war; dann rechnete OpenCascade. Dazu suchte sie nur 2 mm
   über den Warnabstand hinaus, und für einen längeren Schritt rechnete wieder OpenCascade. Jetzt gibt der
@@ -254,8 +254,8 @@ Kern-Bau; mit dem beiliegenden Kern rechnet das Addon wie bisher. Gemessen in ei
   `wegkippen.stoesst`, `raum_material.strahlen_stueck`, `vierachs_bahn._clear_of_rest` (1,5–2,5 s),
   `kontur_bahn._abstand_ohne_enden`; in der Kollision `_stelle` als Sammelfrage.
 
-**Nachtrag 2026-12-26: Rechnung 39 neu – nur im Quelltext.** Der beiliegende Kern (`camaddon/bin`) kennt
-sie noch nicht: Der Haken „Doppelte Wege auslassen“ erscheint erst mit dem nächsten Kern-Bau.
+**Nachtrag 2026-12-26: Rechnung 39 neu.** Die beiliegenden Programme (`camaddon/bin`) kennen sie seit
+0.476.0; erst damit erscheint der Haken „Doppelte Wege auslassen“.
 Zu große Anfragen lehnt sie ganz ab, und die Bahn bleibt, wie sie ist: mehr als 20 Mio. Proben, Stationen
 oder Spalten, oder zu viele Paare davon. Vorher belegte ein Eilgang nach X = Y = 20 000 mm 18 GB, und schon ab
 etwa 900 mm fielen die Proben neben dem Teil still weg. **Nie mit weniger Proben weiterrechnen:** Eine Probe
