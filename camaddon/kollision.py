@@ -1553,6 +1553,7 @@ def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
     from . import schraeg_abtrag
     from . import schwenken as sw
 
+    davor_fehlt = ""
     try:
         punkte = abfahrt.am_werkstueck()
         abtrag = rm.fuer(abfahrt, job, punkte)
@@ -1560,6 +1561,9 @@ def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
             # Slanted tools (3+2, 5 axes) on a box. Not for a plane checked alone: What the planes
             # before it took away is unknown then, and a rapid through their pockets would be red.
             abtrag = schraeg_abtrag.fuer(abfahrt, job, punkte)
+            if abtrag is not None and sw.ist_umspannen(job) and abtrag.quader.anfang is None:
+                abtrag = None  # what the setups before took away is unknown: the same
+                davor_fehlt = tr("lk.rohteil.aufspannung")
         tiefen = (
             abtrag.eilgaenge_ins_material([s.eilgang for s in abfahrt.stationen])
             if abtrag is not None
@@ -1569,7 +1573,7 @@ def _eilgaenge_ins_rohteil(abfahrt, job, ergebnis):
         FreeCAD.Console.PrintWarning(f"CAM-Addon: Eilgänge ins Rohteil: {fehler}\n")
         ergebnis.luecke(rw.Luecke(tr("lk.rohteil", grund=tr("lk.rohteil.fehler"))))
         return []
-    grund = rm.grund_ohne(abfahrt, job, abtrag)
+    grund = davor_fehlt or rm.grund_ohne(abfahrt, job, abtrag)
     if grund:
         # Not yellow: a stock from a body would always be (the removal cannot do it yet).
         ergebnis.luecke(rw.Luecke(tr("lk.rohteil", grund=grund), gelb=False))

@@ -7,14 +7,16 @@ Wie restmaterial.QuaderAbtrag ein Höhenfeld über (x, y) des Jobs: je Zelle, bi
 von oben weg ist. Steht das Werkzeug zwischen zwei Stationen senkrecht, trägt es mit seiner Form ab
 wie dort (Quader.fahre_stuecke); steht es schräg, mit seinem Körper über die Länge der Schneide –
 ein Zylinder, beim Kugelfräser eine Kapsel (Halbkugel unten) –, je Zelle der tiefste Punkt, den es
-dort erreicht (`tiefste`). Andere Formen (Torus, Fase, Bohrer) zählen schräg als Zylinder mit ihrem
-Radius. Zwischen zwei Stationen fährt es so fein, dass weder die Spitze noch das Ende der Schneide
-mehr als restmaterial.TEILSCHRITT springen.
+dort erreicht (`tiefste`). Andere Formen (Torus, Fase, Bohrer) zählen beim Abtragen schräg als
+Zylinder mit ihrem Radius, in einem Eilgang mit ihrer Form (`stufen`). Zwischen zwei Stationen
+fährt es so fein, dass weder die Spitze noch das Ende der Schneide mehr als
+restmaterial.TEILSCHRITT springen.
 
 Ein Höhenfeld kennt keine Hinterschnitte: Es zeigt, was von oben zu sehen ist. Kommt das Werkzeug
-im Material flacher als FLACHSTE_ACHSE von der Seite oder von unten, baut fuer() keinen Abtrag (der
-Abspieler zeigt das Rohteil dann wie bisher). Das Bild ersetzt nicht die Kollisionsprüfung: Was der
-Schaft oder der Halter trifft, meldet „Kollision prüfen“.
+im Material flacher als FLACHSTE_ACHSE von der Seite oder von unten – mit irgendeinem Teil seiner
+Schneide, nicht nur mit der Spitze –, baut fuer() keinen Abtrag (der Abspieler zeigt das Rohteil
+dann wie bisher). Das Bild ersetzt nicht die Kollisionsprüfung: Was der Schaft oder der Halter
+trifft, meldet „Kollision prüfen“.
 
 Läuft ohne Oberfläche.
 """
@@ -23,6 +25,7 @@ import math
 
 import numpy as np
 
+from . import fraeserform as ff
 from . import kern, uhren
 from . import restmaterial as rm
 from .job_operationen import operationen_von
@@ -36,6 +39,8 @@ STATIONEN_JE_SCHRITT = 500  # Stationen zwischen zwei yield in bis_station_schri
 # that well, and a slanted tool going back along it would otherwise „hit“ the wall at full height.
 EILGANG_SPIEL = 0.5  # mm on the radius
 DREHUNG_JE_STUECK = 2.0  # degrees: rapids that swivel come in steps of 1° (reichweite.DREH_SCHRITT)
+STUFEN = 8  # a rounded or conical piece of the tip as so many cylinders (stufen)
+KERN_AB_TEILSCHRITTE = 10  # a rapid this long goes to the kernel: one call costs about as much
 
 
 def tiefste(xs, ys, spitze, achse, radius, laenge, kugel=False):
@@ -77,18 +82,49 @@ def _zylinder(xs, ys, fuss, achse, radius, laenge):
     return np.where((diskriminante >= 0.0) & (unten <= oben), fuss[2] + unten, np.inf)
 
 
+def stufen(form, laenge):
+    """The tool with the tip `form` (fraeserform.Form), cutting up to `laenge`, as cylinders that
+    all fit into it: [(offset along the axis, radius, length, ball end?)]. A rapid must not „hit“
+    with a corner the tool does not have – a countersink taken as a cylinder of its full diameter
+    stood in the edge beside its own chamfer."""
+    if form.nur_kugel:
+        return [(0.0, form.radius, laenge, True)]
+    ergebnis = []
+    for s in form.stuecke:
+        radien = [s.rho_bis] if s.art == ff.EBEN else np.linspace(s.rho_von, s.rho_bis, STUFEN + 1)
+        for rho in radien:
+            hoehe = float(s.hoehe(rho))
+            if rho > 0.0 and hoehe <= laenge + 1e-9:
+                ergebnis.append((hoehe, float(rho), max(laenge - hoehe, 0.0), False))
+    return ergebnis
+
+
+def _schlank(koerper):
+    """The cylinders `koerper` (stufen) slimmer by EILGANG_SPIEL around the same axis – a ball end
+    keeps its centre, so its tip moves up."""
+    ergebnis = []
+    for versatz, radius, laenge, kugel in koerper:
+        schlank = max(radius - EILGANG_SPIEL, radius / 2)
+        hoch = radius - schlank if kugel else 0.0
+        ergebnis.append((versatz + hoch, schlank, max(laenge - hoch, 0.0), kugel))
+    return ergebnis
+
+
 class SchraegAbtrag(rm.QuaderAbtrag):
     """QuaderAbtrag mit der Achse des Werkzeugs je Station (`achsen`, Einheitsvektoren zur
     Spindel) und je Operation dem Werkzeug: `fraeser` wie dort (Form oder Radius, für senkrechte
-    Stücke), `koerper` (Radius, Schneidenlänge, Kugel?) für schräge."""
+    Stücke), `koerper` (Radius, Schneidenlänge, Kugel?) für schräge – beim Abtragen; `innen`
+    (stufen) für schräge Eilgänge, ohne: wie `koerper`."""
 
     def __init__(
-        self, quader, punkte, achsen, operation, gueltig, fraeser, koerper, aufmass, formen
-    ):
+        self, quader, punkte, achsen, operation, gueltig, fraeser, koerper, aufmass, formen,
+        innen=None,
+    ):  # fmt: skip
         super().__init__(quader, punkte, operation, gueltig, fraeser, aufmass, formen)
         self.achsen = np.asarray(achsen, dtype=float).reshape(-1, 3)
         self.koerper = koerper
-
+        innen = innen or {n: [(0.0, *k)] for n, k in koerper.items()}
+        self.innen = {n: _schlank(k) for n, k in innen.items()}
         self.ausgelassen = 0  # rapids eilgaenge_ins_material() cannot judge
 
     def bis_station(self, index):
@@ -100,9 +136,17 @@ class SchraegAbtrag(rm.QuaderAbtrag):
         """[(station, depth in mm)] – the rapids that would take away stock still standing there,
         each along its own slanted axis (the inherited one takes every tool as upright: a rapid
         under 45° through 5 mm of stock was free for it). In order over all planes, from the full
-        box. Feeds only ever take stock away, so a rapid that is clear of an older state is clear:
-        the feeds in between are driven only when one is not."""
+        box – after a setup by hand from what the ones before left. Feeds only ever take stock
+        away, so a rapid that is clear of an older state is clear: the feeds in between are driven
+        only when one is not."""
         q = rm.Quader(*self.quader.gitter())
+        q.anfang = self.quader.anfang
+        if hasattr(self.quader, "anfang_umgespannt"):
+            # What the setups before left is known a little too high (ANFANG_VORBEHALT).
+            q.anfang = np.where(
+                q.anfang < q.z_bis, np.maximum(q.anfang - rm.ANFANG_VORBEHALT, q.z_von), q.z_bis
+            )
+        q.zuruecksetzen()
         eilgang = np.asarray(eilgang, dtype=bool)
         faehrt = self.gueltig[1:] & self.gueltig[:-1]
         faehrt &= self.operation[1:] == self.operation[:-1]
@@ -122,6 +166,7 @@ class SchraegAbtrag(rm.QuaderAbtrag):
                           koerper, k)  # fmt: skip
 
         for k in np.flatnonzero(faehrt & eilgang[1:]) + 1:
+            uhren.atmen()  # only in uhren.atmend(): the window redraws
             tiefe = self._eilgang_tiefe(q, k)
             if tiefe is None:
                 self.ausgelassen += 1
@@ -141,39 +186,37 @@ class SchraegAbtrag(rm.QuaderAbtrag):
         """How deep the rapid to station `k` goes into the stock `q` (mm) – None if it cannot
         tell: the tool too flat for a height field, or a swivel in one large step."""
         nummer = int(self.operation[k])
-        radius, laenge, kugel = self.koerper[nummer]
+        koerper = self.innen[nummer]
         da, db = self.achsen[k - 1], self.achsen[k]
         a, b = self.punkte[k - 1], self.punkte[k]
+        radius = max(self.koerper[nummer][0], *(r for _v, r, _l, _k in koerper))
+        laenge = max(v + lang for v, _r, lang, _k in koerper)
         enden = np.array([a, b, a + laenge * da, b + laenge * db])
         unten, oben = enden.min(axis=0) - radius, enden.max(axis=0) + radius
         ix = slice(np.searchsorted(q.x, unten[0]), np.searchsorted(q.x, oben[0], "right"))
         iy = slice(np.searchsorted(q.y, unten[1]), np.searchsorted(q.y, oben[1], "right"))
-        if ix.start >= ix.stop or iy.start >= iy.stop or q.h[ix, iy].max() <= unten[2]:
-            return 0.0  # beside or above the stock
+        if ix.start >= ix.stop or iy.start >= iy.stop:
+            return 0.0  # beside the stock
+        hoch = q.h[ix, iy].max()
+        if hoch <= unten[2]:
+            return 0.0  # above it
+        # Only the cells it can reach; and further down, each step only those under the tool: With
+        # all of them for every step one diagonal rapid over a part 300 × 200 took 14 s.
+        probe = q._streifen(ix.start, ix.stop)
+        probe.y, probe.h = q.y[iy].copy(), probe.h[:, iy].copy()
         if min(da[2], db[2]) >= 1.0 - SENKRECHT:  # upright: with the shape of its tip
-            probe = rm.Quader(*q.gitter())
-            probe.h[...] = q.h
             probe.fahre_stuecke(a[None], b[None], self.fraeser[nummer])
-            return float((q.h[ix, iy] - probe.h[ix, iy]).max())
+            return float((q.h[ix, iy] - probe.h).max())
         winkel = math.degrees(math.acos(float(np.clip(np.dot(da, db), -1.0, 1.0))))
         if min(da[2], db[2]) < FLACHSTE_ACHSE or winkel > DREHUNG_JE_STUECK:
             return None
-        weg = max(np.linalg.norm(b - a), laenge * math.radians(winkel))
-        schritte = max(1, math.ceil(weg / rm.TEILSCHRITT))
-        schlank = max(radius - EILGANG_SPIEL, radius / 2)
-        xs, ys = np.meshgrid(q.x[ix], q.y[iy], indexing="ij")
-        h = q.h[ix, iy]
-        tiefste_ = np.full(h.shape, np.inf)
-        # Slimmer around the same axis: a ball end keeps its centre, its tip moves up.
-        fuss = radius - schlank if kugel else 0.0
-        for t in np.arange(1, schritte + 1) / schritte:
-            achse = da + t * (db - da)
-            achse = achse / np.linalg.norm(achse)
-            spitze = a + t * (b - a) + fuss * achse
-            np.minimum(
-                tiefste_, tiefste(xs, ys, spitze, achse, schlank, laenge, kugel), out=tiefste_
-            )
-        return float(np.maximum(h - np.maximum(tiefste_, q.z_von), 0.0).max())
+        for versatz, r, lang, kugel in koerper:
+            punkte, achsen = np.array([a + versatz * da, b + versatz * db]), np.array([da, db])
+            # The lowest point of the cylinder: the lower edge of its foot, or of the ball.
+            tief = punkte[:, 2] + r * (achsen[:, 2] - 1.0 if kugel else -_quer(achsen))
+            if hoch > tief.min():
+                _stueck_fahren(probe, punkte, achsen, (r, lang, kugel))
+        return float((q.h[ix, iy] - probe.h).max())
 
     def bis_station_schritte(self, index, je=STATIONEN_JE_SCHRITT):
         """bis_station() als Generator (der Abspieler rechnet im Takt): nach je `je` Stationen
@@ -266,6 +309,24 @@ def _abtragen(quader, punkte, achsen, operation, gueltig, fraeser, koerper, k, n
     return True
 
 
+def _quer(achsen):
+    """How far the unit vectors `achsen` lean: the length of their part across z."""
+    return np.hypot(achsen[:, 0], achsen[:, 1])
+
+
+def _stueck_fahren(q, punkte, achsen, koerper):
+    """One slanted piece from `punkte[0]` to `punkte[1]` on `q` – in the kernel if it is long."""
+    if np.linalg.norm(punkte[1] - punkte[0]) >= KERN_AB_TEILSCHRITTE * rm.TEILSCHRITT:
+        neu = kern.abtragen_schraeg(
+            q.x, q.y, q.h, q.z_von, rm.TEILSCHRITT, *koerper, punkte[:1], punkte[1:], achsen[:1],
+            achsen[1:],
+        ) if kern.bereit() else None  # fmt: skip
+        if neu is not None:
+            q.h[...] = neu
+            return
+    _schraeg(q, punkte, achsen, 1, koerper)
+
+
 def _schraeg(q, punkte, achsen, i, koerper):
     """Das Stück von Station i − 1 nach i mit schräger Achse, in Teilschritten."""
     radius, laenge, kugel = koerper
@@ -274,6 +335,7 @@ def _schraeg(q, punkte, achsen, i, koerper):
     winkel = math.acos(float(np.clip(np.dot(da, db), -1.0, 1.0)))
     schritte = max(1, math.ceil(max(np.linalg.norm(b - a), laenge * winkel) / rm.TEILSCHRITT))
     for t in np.arange(1, schritte + 1) / schritte:
+        uhren.atmen()
         spitze = a + t * (b - a)
         achse = da + t * (db - da)
         achse = achse / np.linalg.norm(achse)
@@ -305,10 +367,70 @@ def koerper_von(tc):
     return radius, laenge, bool(form is not None and form.nur_kugel)
 
 
+def innen_von(tc):
+    """Das Werkzeug am Controller für schräge Eilgänge: Zylinder, die ganz in ihm liegen
+    (stufen). Wo über der breitesten Stelle nur noch Hals oder Schaft ist – Scheibe, Kugel am
+    Hals, Taster, Schwalbenschwanz, Fase, Senker –, endet es dort; ein Gewindefräser zählt mit seinem
+    Kern."""
+    from . import werkzeuge as wz
+    from .werkzeuge_aus_cam import vom_controller
+
+    form = rm._fraeser(tc)
+    if not isinstance(form, ff.Form):
+        form = ff.scheibe(float(form))
+    laenge = koerper_von(tc)[1]
+    w = vom_controller(tc)
+    if w is None:
+        return stufen(form, laenge)
+    if w.schneidenlaenge > 0:
+        laenge = min(laenge, w.schneidenlaenge)
+    if w.art == wz.GEWINDEFRAESER:
+        form = ff.scheibe((w.hals_d or w.durchmesser / 2) / 2)
+    elif w.art == wz.NUTENFRAESER and w.schneidenbreite > 0:
+        laenge = min(laenge, w.schneidenbreite)
+    elif w.art == wz.SCHWALBENSCHWANZFRAESER:
+        laenge = 0.0
+    elif w.art == wz.BOHRER:
+        # CAM gives a drill only the height of its point; behind it the drill is as thick.
+        laenge = max(laenge, SCHNEIDE_ERSATZ * w.durchmesser)
+    elif w.art == wz.TASTER:
+        form = ff.kugel(w.durchmesser / 2)
+        laenge = form.hoehe_rand
+    elif w.art in (wz.LOLLIPOPFRAESER, wz.FASENFRAESER):
+        laenge = form.hoehe_rand
+    return stufen(form, laenge)
+
+
+def ist_kasten(form):
+    """Ist der Körper `form` ein Kasten längs der Achsen?"""
+    box = form.BoundBox
+    volumen = box.XLength * box.YLength * box.ZLength
+    return volumen > 0 and abs(form.Volume - volumen) <= 1e-6 * volumen
+
+
+def _von_der_seite(box, punkte, achsen, k, koerper, operation):
+    """Fährt ein Vorschub nach einer der Stationen `k` flacher als FLACHSTE_ACHSE oder von unten
+    mit seiner Schneide durch den Kasten – auch, wenn die Spitze neben ihm bleibt? Was er dort
+    wegnimmt, kann ein Höhenfeld nicht sagen: Eine Stufe, unter 90° quer durchgefräst (Spitze
+    4 mm hinter dem Teil), blieb in voller Höhe stehen."""
+    k = k[np.minimum(achsen[k - 1, 2], achsen[k, 2]) < FLACHSTE_ACHSE]
+    if not len(k):
+        return False
+    radius, laenge = (np.array([koerper[n][i] for n in operation[k]])[:, None] for i in (0, 1))
+    enden = np.stack([
+        punkte[k - 1], punkte[k], punkte[k - 1] + laenge * achsen[k - 1],
+        punkte[k] + laenge * achsen[k],
+    ])  # fmt: skip
+    unten, oben = enden.min(axis=0) - radius, enden.max(axis=0) + radius
+    kasten = np.array([[box.XMin, box.YMin, box.ZMin], [box.XMax, box.YMax, box.ZMax]])
+    return bool(np.any(np.all((oben > kasten[0] + 1e-6) & (unten < kasten[1] - 1e-6), axis=1)))
+
+
 def fuer(abfahrt, job, spitzen):
     """Der Abtrag für den Job, wenn sein Rohteil (im Grundjob) ein Kasten ist und jedes Werkzeug
-    im Material von oben kommt – senkrecht oder schräg; sonst None. `spitzen`: je Station die
-    Spitze am Werkstück (abfahren.Abfahrt.am_werkstueck)."""
+    im Material von oben kommt – senkrecht oder schräg; sonst None. Eine von Hand umgespannte
+    Aufspannung beginnt mit dem, was die davor übrig ließen (`quader.anfang`). `spitzen`: je
+    Station die Spitze am Werkstück (abfahren.Abfahrt.am_werkstueck)."""
     from . import reichweite as rw
     from .kinematik import Kinematik
 
@@ -317,10 +439,9 @@ def fuer(abfahrt, job, spitzen):
     form = getattr(rohteil, "Shape", None)
     if form is None or form.isNull() or hasattr(rohteil, "Radius"):
         return None
-    box = form.BoundBox
-    volumen = box.XLength * box.YLength * box.ZLength
-    if volumen <= 0 or abs(form.Volume - volumen) > 1e-6 * volumen:
+    if not ist_kasten(form):
         return None
+    box = form.BoundBox
     if not abfahrt.stationen or not abfahrt.operationen:
         return None
     formen = [
@@ -330,12 +451,13 @@ def fuer(abfahrt, job, spitzen):
     ]
     if not formen:
         return None
-    fraeser, koerper, laenger = {}, {}, {}
+    fraeser, koerper, innen, laenger = {}, {}, {}, {}
     for k, op in enumerate(abfahrt.operationen):
         if op.tc is None or getattr(op.tc, "Tool", None) is None:
             continue
         fraeser[k] = rm._fraeser(op.tc)
         koerper[k] = koerper_von(op.tc)
+        innen[k] = innen_von(op.tc)
         laenger[k] = Kinematik(
             abfahrt.pruefung,
             op.aufnahme,
@@ -372,6 +494,10 @@ def fuer(abfahrt, job, spitzen):
             return None  # von der Seite oder von unten: das zeigt kein Höhenfeld
         achsen[i] = achse
         gueltig[i] = True
+    eilgang = np.array([bool(s.eilgang) for s in abfahrt.stationen])
+    vorschub = gueltig[1:] & gueltig[:-1] & (operation[1:] == operation[:-1]) & ~eilgang[1:]
+    if _von_der_seite(box, punkte, achsen, np.flatnonzero(vorschub) + 1, koerper, operation):
+        return None
     # Auch alles senkrecht: Gerufen wird es erst, wenn restmaterial.fuer_quader nicht ging – in
     # einer Ebene (3+2: die Rundachse steht, das Rohteil ist das des Grundjobs) nie. An Manuels
     # tiefer Tasche zeigte „Räumen T1 – Ebene A−90“ geprüft keinen Abtrag (2026-10-30: „vorschau
@@ -385,6 +511,11 @@ def fuer(abfahrt, job, spitzen):
         0.0,
     )
     quader = rm.Quader(box.XMin, box.XMax, box.YMin, box.YMax, box.ZMin, box.ZMax)
+    anfang = rm._anfang_umgespannt(grund, quader)
+    if anfang is not None:
+        quader.anfang = anfang
+        quader.zuruecksetzen()
+        quader.anfang_umgespannt = anfang.copy()
     return SchraegAbtrag(
-        quader, punkte, achsen, operation, gueltig, fraeser, koerper, aufmass, formen
+        quader, punkte, achsen, operation, gueltig, fraeser, koerper, aufmass, formen, innen
     )

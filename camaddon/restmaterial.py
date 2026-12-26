@@ -879,7 +879,9 @@ def grund_ohne(abfahrt, job, abtrag):
     if form is None or form.isNull():
         return tr("lk.rohteil.fehlt")
     stange = hasattr(rohteil, "Radius") and hasattr(rohteil, "Height")
-    if not (stange or hasattr(rohteil, "ExtZpos") or hasattr(rohteil, "Length")):
+    from .schraeg_abtrag import ist_kasten
+
+    if not (stange or ist_kasten(form)):
         return tr("lk.rohteil.kein_kasten")
     if not any(
         not o.Shape.isNull() for o in getattr(job.Model, "Group", []) if hasattr(o, "Shape")
@@ -890,7 +892,8 @@ def grund_ohne(abfahrt, job, abtrag):
     if sw.ist_ebene(job):
         return tr("lk.rohteil.ebene")
     if any(any(s.rund.values()) for s in abfahrt.stationen):
-        return tr("lk.rohteil.rundachse")
+        # On a box a tool may lean (schraeg_abtrag) – as long as it does not come from the side.
+        return tr("lk.rohteil.rundachse") if stange else tr("lk.rohteil.von_der_seite")
     return tr("lk.rohteil.schraeg")
 
 

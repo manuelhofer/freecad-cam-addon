@@ -12,6 +12,30 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-95 Auf der Maschine prüfen: schräge Eilgänge ohne falsches Rot und ohne Wartezeit (0.472.1)
+
+- Falsches Rot: Eine Stufe mit waagrechtem Fräser quer durchgefräst (A90, Spitze 4 mm hinter dem Teil), danach senkrecht
+  im Eilgang hinein: gemeldet wurde „bis 15.00 mm tief … ein Crash“, obwohl dort nichts mehr steht. Ursache: Ob ein
+  Werkzeug von der Seite kommt, wurde nur an der Spitze gemessen. Jetzt zählt die ganze Schneide im Vorschub. Fährt sie von
+  der Seite oder von unten durchs Rohteil, heißt es „Nicht geprüft: … (ein Werkzeug kommt von der Seite)“, grün bleibt grün.
+  Auch der Abspieler zeigt dann keinen falschen Abtrag mehr.
+- Von Hand umgespannt: Die Rechnung begann mit dem vollen Kasten und meldete dort, wo die erste Aufspannung schon war,
+  „bis 16.00 mm tief“, senkrecht und unter A20. Jetzt beginnt sie mit dem Stand nach den Aufspannungen davor; ist der nicht
+  zu rechnen, steht das als Grund da.
+- Senker, Anbohrer, Torus-, Scheiben- und Gewindefräser galten schräg als Zylinder mit vollem Durchmesser: Ein Senker Ø 20,
+  1 mm neben einer Kante, stand rechnerisch 4 mm darin. In einem Eilgang zählt jetzt ihre Form.
+- Rechenzeit: Je Teilschritt nur noch die Zellen unter dem Werkzeug, lange Wege im Rechenkern, dazwischen zeichnet sich
+  das Fenster neu. Ein diagonaler Eilgang unter 45°, Fräser Ø 20, 2 bis 6 mm über dem Teil: 200 × 150 × 50 mm 4,1 s vorher,
+  0,01 s jetzt (ohne Rechenkern 0,10 s); 300 × 200 × 80 mm 14 s vorher, 0,02 s jetzt (ohne Rechenkern 0,17 s), dieselben
+  Tiefen. Vier lange Eilgänge in FreeCAD: 2,17 s vorher, 0,59 s jetzt, 0,57 s ganz ohne Rohteilprüfung.
+- Geprüft im Wochen-Build: test_schraeg_abtrag (neue Fälle am Stand davor rot), test_kollision, test_restmaterial,
+  test_abfahren, test_simultan_folge, test_simultan_planung, test_simultan_bereiche, test_sprache, test_hilfe;
+  szenario_schwenkteil (0 Befunde, weiter ganz geprüft), szenario_kollision, szenario_flanke, szenario_schwenken,
+  szenario_bearbeitung_n_eck, szenario_simultan_restbild.
+- Nicht geprüft: FreeCAD 1.1.3. Ein Job, in dem auch nur ein Werkzeug von der Seite fräst, bekommt weiterhin keine Prüfung
+  der Eilgänge durch stehendes Rohteil. Beim Abtragen zählen Senker und Torus schräg weiter als voller Zylinder; dort kann
+  ein Eilgang durch einen kleinen Rest unbemerkt bleiben.
+
 ## P-2026-12-26-94 Auf der Maschine prüfen: Eilgänge schräger Werkzeuge durch stehendes Rohteil (3+2) (0.472.0)
 
 - Was fehlte: Bei angestelltem Werkzeug wurden Eilgänge nicht gegen das stehende Rohteil geprüft. Die Rechnung für

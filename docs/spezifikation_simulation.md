@@ -232,8 +232,12 @@ Besprechung:
     die Stange eines 4-Achs-Jobs (`Abtrag.eilgaenge_ins_material`). Seit
     2026-12-26 auch schräge Werkzeuge am Kasten, 3+2 und 5 Achsen
     (`SchraegAbtrag.eilgaenge_ins_material`, jeder Eilgang längs seiner schrägen Achse, alle Ebenen
-    der Reihe nach); eine Ebene für sich allein nicht (was davor weg ist, fehlt dort), ein Werkzeug
-    von der Seite auch nicht, und was unter einem Überhang noch steht, kennt das Höhenfeld nicht. Am Testteil,
+    der Reihe nach); eine Ebene für sich allein nicht (was davor weg ist, fehlt dort), und was unter
+    einem Überhang noch steht, kennt das Höhenfeld nicht. Fährt ein Vorschub von der Seite oder von
+    unten mit irgendeinem Teil seiner Schneide durch das Rohteil, wird der ganze Job dort nicht
+    geprüft (`_von_der_seite`): Was er wegnimmt, kann das Höhenfeld nicht sagen. Von Hand
+    umgespannt beginnt die Rechnung mit dem, was die Aufspannungen davor übrig ließen. Schräge
+    Eilgänge zählen mit der Form des Werkzeugs (Senker, Torus, Scheibe: `stufen`). Am Testteil,
     am Schwenkteil und an der Welle (Rundum schruppen): keiner; ein eingeschleuster Eilgang quer
     durchs Rohteil, Schnitte in der Stange als Eilgang: gefunden.
   - **Am Anschlag (P-2026-10-04-19):** Müsste an der Stelle eines Befunds eine Achse über ihre

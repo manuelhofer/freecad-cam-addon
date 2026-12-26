@@ -638,14 +638,15 @@ pruefe(
     == {("Eilgänge durch stehendes Rohteil (das Rohteil ist kein Kasten)", False)},
     f"Körper als Rohteil: {rohteil_grund(koerper_als_rohteil)}",
 )
-# Ohne Abtrag für schräge Werkzeuge (schraeg_abtrag: von der Seite) heißt es, dass sich etwas dreht.
+# Ohne Abtrag für schräge Werkzeuge (schraeg_abtrag) kommt eines von der Seite.
 from camaddon import schraeg_abtrag  # noqa: E402
 
 for station in fahrt.stationen:
     station.rund = {"A": 90.0}
 schraeg_fuer, schraeg_abtrag.fuer = schraeg_abtrag.fuer, lambda *_a: None
 pruefe(
-    rohteil_grund() == {("Eilgänge durch stehendes Rohteil (eine Rundachse dreht)", False)},
+    rohteil_grund()
+    == {("Eilgänge durch stehendes Rohteil (ein Werkzeug kommt von der Seite)", False)},
     f"Rundachse: {rohteil_grund()}",
 )
 schraeg_abtrag.fuer = schraeg_fuer

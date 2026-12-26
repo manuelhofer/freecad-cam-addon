@@ -1848,6 +1848,8 @@
     "lk.rohteil.rundachse": "a rotary axis turns",
     "lk.rohteil.ebene": "only this plane checked, what is gone before it is unknown",
     "lk.rohteil.seite": "where the tool comes from the side",
+    "lk.rohteil.von_der_seite": "a tool comes from the side",
+    "lk.rohteil.aufspannung": "what is gone before it is unknown",
     "lk.rohteil.schraeg": "the tool does not come from above",
     "lk.rohteil.operationen": "in {operationen}",
     "lk.frei": "Clear as far as checked.",
