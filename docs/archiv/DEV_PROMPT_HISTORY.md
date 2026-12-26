@@ -12,6 +12,20 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-100 Fase: ineinander liegende Fasen gleicher Höhe werden alle gefahren (0.472.6)
+
+- Was war falsch: Am Flansch Ø 60 mit Bohrung Ø 20, beide Oberkanten gefast, fuhr eine Fase
+  doppelt und die an der Bohrung gar nicht – im Fenster standen beide als gefahren. Ebenso an der
+  Ringnut: vom Rand innen 0 von 75 mm gefahren.
+- Ursache: Zu jeder Lage sucht das Addon den Schnitt wieder heraus, der zu der Fase gehört, und nahm
+  den, dessen Mitte am nächsten liegt. Liegen zwei Fasen um dieselbe Mitte, ist das Zufall.
+- Geändert: Es zählt, aus welchen Fasen-Flächen der Schnitt stammt, bei mehreren der ähnlichste
+  Umriss (fase_bahn._naechste).
+- Gemessen vorher/nachher (gerechneter Abtrag gegen das Fertigteil, Fase 0,5 mit Ø 10): Flansch
+  74,5 → 100 % der Fasenfläche, Ringnut 8 breit 69 → 100 %.
+- Geprüft im Wochen-Build: test_fase_bahn (neuer Fall Flansch, am alten Stand rot), test_fase.
+- Nicht geprüft: an der Maschine.
+
 ## P-2026-12-26-99 Entgraten neben flacher Stufe: nicht mehr in den Boden (0.472.5)
 
 - Was war falsch: Neben einer flachen Einfräsung (0,5 bzw. 0,2 tief) fuhr die Spitze unter deren

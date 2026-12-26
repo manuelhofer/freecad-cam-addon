@@ -257,11 +257,11 @@ def _schnitte(form, gruppe, z):
         for draht in draehte:
             for kante in draht.Edges:
                 kanten.append(kante)
-                flaeche_der_kante[kb._schluessel(kante)] = flaeche
+                flaeche_der_kante[kb._schluessel(kante)] = (flaeche, f"Face{f.nummer + 1}")
     ergebnis = []
     for kette in Part.sortEdges(kanten) if kanten else []:
         laengste = max(kette, key=lambda k: k.Length)
-        flaeche = flaeche_der_kante.get(kb._schluessel(laengste))
+        flaeche, _name = flaeche_der_kante[kb._schluessel(laengste)]
         mitte = laengste.valueAt((laengste.FirstParameter + laengste.LastParameter) / 2)
         try:
             u, v = flaeche.Surface.parameter(mitte)
@@ -271,6 +271,7 @@ def _schnitte(form, gruppe, z):
             n = flaeche.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
         laenge = math.hypot(n.x, n.y) or 1.0
         draht = Part.Wire(kette)
+        beteiligt = (flaeche_der_kante.get(kb._schluessel(k)) for k in kette)
         ergebnis.append(
             kb.Kontur(
                 draht,
@@ -279,7 +280,7 @@ def _schnitte(form, gruppe, z):
                 draht.isClosed(),
                 (float(mitte.x), float(mitte.y)),
                 (float(n.x / laenge), float(n.y / laenge)),
-                (),
+                tuple(sorted({b[1] for b in beteiligt if b is not None})),
             )
         )
     return ergebnis
@@ -416,7 +417,6 @@ def planen(form, netz_nah, netz_fern, werte, fasen_, schritt=SCHRITT, stand=None
             st.ausgelassen += 1
             continue
         for kette_oben in oben_konturen:
-            mitte = _mitte(kette_oben)
             # Die Fase selbst fährt sie immer: Sie ist schmaler als das Raster des Materialstands
             # (am Messspitzenhalter zeigte er nach der Nut dort nichts mehr – die Fase stand noch).
             z_material = max(_material_oben(kette_oben, abstand + radius, stand, w.oben), f0.z_oben)
@@ -434,7 +434,7 @@ def planen(form, netz_nah, netz_fern, werte, fasen_, schritt=SCHRITT, stand=None
                 kontur = _naechste(
                     (unten_konturen if abs(z_schnitt - z_unten_schnitt) <= GLEICH else None)
                     or _schnitte(form, gruppe, z_schnitt),
-                    mitte,
+                    kette_oben,
                 )
                 if kontur is None:
                     continue
@@ -475,16 +475,19 @@ def _schnitthoehen(fase):
     return fase.z_oben - innen, fase.z_unten + innen
 
 
-def _mitte(kontur):
-    bb = kontur.draht.BoundBox
-    return ((bb.XMin + bb.XMax) / 2, (bb.YMin + bb.YMax) / 2)
+def _naechste(konturen, kette):
+    """The contour that belongs to `kette` (the same chamfers cut at another height): cut from the
+    same faces, of several the one with the most similar outline – None without any. The centre
+    alone mixed up concentric chamfers: on a flange with a bore the outside was milled twice and the
+    bore not at all, and both counted as done (2026-12-26)."""
 
+    def fremd(k):
+        a, b = k.draht.BoundBox, kette.draht.BoundBox
+        umriss = abs(a.XMin - b.XMin) + abs(a.XMax - b.XMax)
+        umriss += abs(a.YMin - b.YMin) + abs(a.YMax - b.YMax)
+        return (-len(set(k.waende) & set(kette.waende)), umriss)
 
-def _naechste(konturen, mitte):
-    """Die Kontur, deren Mitte `mitte` am nächsten liegt – None ohne."""
-    if not konturen:
-        return None
-    return min(konturen, key=lambda k: math.hypot(_mitte(k)[0] - mitte[0], _mitte(k)[1] - mitte[1]))
+    return min(konturen, key=fremd, default=None)
 
 
 def _material_oben(kontur, reichweite, stand, oben):

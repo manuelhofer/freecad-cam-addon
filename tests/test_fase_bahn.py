@@ -309,5 +309,21 @@ for breite_ in (5, 8):
             f"Nut {breite_}, Ø 10 Spitze Ø {spitze_}: {breiter:.2f} neben der Fase in der Oberseite",
         )
 
+# --- Zwei Fasen gleicher Höhe um dieselbe Mitte --------------------------------------------------
+# Flansch Ø 60 mit Bohrung Ø 20, beide Oberkanten 1 × 45° gefast: Bis 0.464.6 fuhr das Programm die
+# äußere zweimal und die Bohrung gar nicht, gemeldet waren beide als gefahren.
+flansch = Part.makeCylinder(30, 10, V(0, 0, -10)).cut(Part.makeCylinder(10, 12, V(0, 0, -11)))
+flansch = flansch.makeChamfer(
+    1.0, [k for k in flansch.Edges if len(k.Vertexes) == 1 and abs(k.Vertexes[0].Z) < 1e-6]
+)
+schraeg = [
+    f"Face{i + 1}" for i in range(len(flansch.Faces)) if fb.ist_fase(flansch, f"Face{i + 1}")
+]
+b_, stellen = achsen(flansch, schraeg, 1.0, 10.0, 0.5)
+radien = [math.hypot(x, y) for x, y in stellen]
+pruefe(len(schraeg) == 2 and b_.fasen == 2, f"Flansch: {schraeg}, {b_.fasen} gefahren")
+pruefe(any(abs(r - 30.25) < 0.01 for r in radien), "Flansch: die Fase außen fehlt")
+pruefe(any(abs(r - 9.75) < 0.01 for r in radien), "Flansch: die Fase an der Bohrung fehlt")
+
 assert not fehler, "\n".join(fehler)
 print("OK", os.path.basename(__file__))
