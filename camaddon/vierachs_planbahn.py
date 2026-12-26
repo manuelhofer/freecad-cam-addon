@@ -681,11 +681,13 @@ def _rand_aussen(flaechen, l_, u_, v_, toleranz):
     return aussen, r_aussen, r_innen
 
 
-def _mittellinie(a, s):
+def _mittellinie(a, s, r):
     """(Mittellinie (N, 2) in (a, s), halbe Breite, Schwankung der Breite) aus dem geschlossenen
-    Rand der Nut in der Abwicklung (a längs, s rundum in mm) – None, wenn es kein Band mit zwei
-    Enden ist. Jede Stelle des Rands um die halbe Breite nach innen: An den Seiten wandert sie
-    mit (die Mittellinie), an den runden Enden bleibt sie stehen (ihr Mittelpunkt)."""
+    Rand der Nut in der Abwicklung (a längs, s rundum in mm am Radius `r`) – None, wenn es kein
+    Band mit zwei Enden ist. Jede Stelle des Rands um die halbe Breite nach innen: An den Seiten
+    wandert sie mit (die Mittellinie), an den runden Enden bleibt sie stehen (ihr Mittelpunkt).
+    Die halbe Breite ist die gerade, die der Fräser quer fährt – nicht der Bogen am Umfang: Eine
+    Passfedernut 8 breit auf Ø 30 galt sonst als 8,10 breit und wurde es auch (VR-03)."""
     n = len(a)
     if n < 12:
         return None
@@ -717,8 +719,16 @@ def _mittellinie(a, s):
     endlich = np.isfinite(breiten)
     if endlich.sum() < n // 2:
         return None
+    # Arc on the unrolled mantle -> straight chord across the slot (only the part around the axis).
+    bogen = breiten[endlich]
+    breiten[endlich] = np.hypot(
+        bogen * innen[endlich, 0], 2 * r * np.sin(bogen * innen[endlich, 1] / (2 * r))
+    )
     halb = float(np.median(breiten[endlich])) / 2.0
-    mitten = p + halb * innen
+    # … and back: half the chord from the rim towards the centre line, unrolled again.
+    mitten = p + np.column_stack(
+        [halb * innen[:, 0], r * np.arcsin(np.clip(halb * innen[:, 1] / r, -1.0, 1.0))]
+    )
     schritt_rand = np.linalg.norm(nach - p, axis=1)
     schritt_mitte = np.linalg.norm(np.roll(mitten, -1, axis=0) - mitten, axis=1)
     wandert = schritt_mitte > 0.3 * np.maximum(schritt_rand, 1e-9)
@@ -874,7 +884,7 @@ def _kurvennuten_der_gruppe(form, wandartig, gruppe, l_, u_, v_, toleranz):
         phi = np.unwrap(np.arctan2(q_ @ v_, q_ @ u_))
         if abs(phi[-1] - phi[0]) > math.pi:
             continue  # der Rand läuft um die Achse: keine Nut mit zwei Enden
-        linie = _mittellinie(a, r_aussen * phi)
+        linie = _mittellinie(a, r_aussen * phi, r_aussen)
         if linie is None:
             continue
         mitte, halb, schwankung = linie
@@ -898,7 +908,7 @@ def _kurvennuten_der_gruppe(form, wandartig, gruppe, l_, u_, v_, toleranz):
         durch = r_probe <= 0 or not form.isInside(FreeCAD.Vector(*stelle), 1e-4, True)
         grad = np.degrees(mitte[:, 1] / r_aussen)
         rand_a = halb
-        rand_f = math.degrees(halb / r_aussen)
+        rand_f = math.degrees(math.asin(min(1.0, halb / r_aussen)))
         ergebnis.append(
             Kurvennut(
                 namen_[0],
@@ -1349,6 +1359,34 @@ def _als_nut(liste, radius):
     return [n for n in liste if nb.verfahren(n, radius, offen_breit=False) != "zu_breit"]
 
 
+DIESELBE_NUT = 0.2  # mm – so genau liegen Mittellinie und Enden derselben Nut aufeinander
+
+
+def _schon_als_nut(mantelnut, flaechen, nuten_, radius):
+    """Is this Kurvennut the same slot as one of the flat ones (`flaechen` with `nuten_`) that the
+    „Nut“ path mills anyway? A keyway picked by floor and walls came out as both and was milled
+    twice (VR-03)."""
+    if not isinstance(mantelnut, Kurvennut) or not nuten_:
+        return False
+    m = np.array(mantelnut.mitte, dtype=float)
+    for ebene in flaechen:
+        for nut in _als_nut(nuten_.get(ebene.name, []), radius):
+            if nut.bogen is not None or nut.offen:
+                continue
+            quer = mantelnut.r_aussen * np.sin(np.radians(m[:, 1] - ebene.phi))
+            vorn = np.cos(np.radians(m[:, 1] - ebene.phi)) > 0
+            enden = sorted((nut.a[0], nut.b[0]))
+            if (
+                vorn.all()
+                and np.all(np.abs(quer + nut.a[1]) < DIESELBE_NUT)
+                and np.all(np.abs(quer + nut.b[1]) < DIESELBE_NUT)
+                and abs(float(m[:, 0].min()) - enden[0]) < DIESELBE_NUT
+                and abs(float(m[:, 0].max()) - enden[1]) < DIESELBE_NUT
+            ):
+                return True
+    return False
+
+
 def _eingeengt(nut, radius):
     """Die Nut um NUT_LUFT kürzer an jedem geschlossenen Ende und, wo sie breiter ist als der
     Fräser `radius`, um so viel schmaler: Läge der Fräser genau an, sähe ihn der Abtrag auf der
@@ -1487,6 +1525,7 @@ def planen(
         gebohrt.add(ebene.name)
         r_min = min(r_min, z_min)
     mantel_gefraest = 0
+    mantelnuten_ = [n for n in mantelnuten_ if not _schon_als_nut(n, flaechen, nuten_, radius)]
     for nut in sorted(mantelnuten_, key=lambda n: n.phi_von):
         oben = _mantel_ueber(w, nut, radius)
         if oben <= nut.radius + w.aufmass + vb.GLEICH:

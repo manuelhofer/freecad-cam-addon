@@ -340,6 +340,25 @@ for r_f, erwartet in ((4.0, "voll"), (3.0, "boegen")):
     print(ascii(f"Passfedernut Ø {2 * r_f:g}: {b.lagen} Lagen, {b.zeilen} Bögen/Fahrten, "
                 f"{vb.dauer(b, 500.0):.2f} min"))  # fmt: skip
 
+# The same keyway picked by floor AND walls (VR-03): the walls also look like a Kurvennut. It is
+# milled once, not twice; and the Kurvennut is 8.00 wide – the straight chord, not the arc on the
+# mantle (8.10), which let the cutter 0.04 mm into each wall.
+kurven = vp.mantelnuten(nutwelle, LAENGS, RADIAL, nut_namen)
+pruefe(len(kurven) == 1, f"Wände der Passfedernut: {len(kurven)} Kurvennuten")
+pruefe(abs(kurven[0].breite - 8.0) < 0.005, f"Passfedernut als Kurvennut: {kurven[0].breite:.4f}")
+beide = vp.planen(nut_netz, LAENGS, RADIAL, w_nut, nut_ebenen, nuten_=gefunden, mantelnuten_=kurven)
+pruefe(
+    (beide.flaechen, beide.nuten, beide.mantelnuten) == (1, 1, 0) and beide.punkte == b.punkte,
+    f"Boden und Wände gewählt: {beide.flaechen} Flächen, {beide.mantelnuten} als Kurvennut",
+)
+nur_wand = vp.planen(vp.netz_ohne(nutwelle, []), LAENGS, RADIAL, w_nut, [], mantelnuten_=kurven)
+weit_q = max(abs(p.q) for p in nur_wand.punkte if not p.eilgang)
+pruefe(
+    0.95 < weit_q <= 1.0, f"nur die Wand gewählt: Fräser Ø 6 quer bis {weit_q:.4f} (höchstens 1)"
+)
+print(ascii(f"Passfedernut mit Wänden: {beide.flaechen} Nut, als Kurvennut {kurven[0].breite:.4f} "
+            f"breit, Fräser quer bis {weit_q:.4f}"))  # fmt: skip
+
 # --- Querbohrungen (P-2026-10-02-07): auf der Welle Ø 30 eine Sackbohrung Ø 10, 8 tief (oben),
 # eine Ø 10 um 3 quer versetzt (Y) und eine durchgehende Ø 8 quer (längs Y) ----------------------
 # Je Seite die Bahn „Bohrung fräsen“ im Rahmen der Bohrung: Helix hinab, die Wand rundum; die

@@ -12,6 +12,24 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-29 Passfedernut über Boden und Wände: einmal gefräst, nicht zu breit (0.466.10)
+
+- Falsch war: Waren an einer Passfedernut 8 breit auf Ø 30 Boden und Wände gewählt, fräste „Plan indexiert“
+  sie zweimal (0,89 statt 0,61 min, 68 % Luft) und rund 0,08 mm zu breit: Fräser Ø 6 quer ±1,039 statt
+  höchstens ±1,000, je Wand bis 0,047 mm ins Teil. Boden allein war richtig.
+- Ursache: Die Wände gelten zugleich als Kurvennut, und deren Breite wurde als Bogen auf dem Mantel gemessen
+  (8,098), aber als gerader Weg quer gefahren (8,000).
+- Geändert: Breite und Mittellinie der Kurvennut rechnen mit der geraden Breite. Ist dieselbe Nut schon über
+  ihren Boden dabei, fällt die Kurvennut weg.
+- Gemessen (eigene Nachrechnung gegen den Körper): Boden und Wände 0,61 min, Einschnitt 0,000, dieselbe Bahn
+  wie nur der Boden. Nur eine Wand gewählt: vorher 0,047 mm ins Teil, jetzt 0,004 mm an den Enden (die Nut ist
+  dort in Stücken beschrieben). 6 auf Ø 20, 10 auf Ø 30, 14 auf Ø 50: unverändert.
+- An der gewundenen Nut 12 breit bleiben 0,02 mm Einschnitt: Das Prüfteil ist mit einzelnen Fräserstellungen
+  geschnitten und hat selbst Riefen dieser Größe.
+- Geprüft im Wochen-Build: test_vierachs_plan (am alten Stand rot: 8,098 breit, zwei Nuten),
+  test_vierachs_kurvennut.
+- Nicht geprüft: an einer Maschine.
+
 ## P-2026-12-26-28 Absturz beim Schließen eines Fensters behoben: 4 Achsen, Bearbeitung und Schwenken (0.466.9)
 
 Unsere Fenster merkten sich FreeCADs Knopfleiste und hielten sie nach dem Schließen fest. PySide
