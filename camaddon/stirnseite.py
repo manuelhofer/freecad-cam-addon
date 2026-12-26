@@ -295,7 +295,8 @@ def bogen_punkte(von, nach, mitte, im_uhrzeigersinn):
     r = math.hypot(x0 - mx, y0 - my)
     a0 = math.atan2(y0 - my, x0 - mx)
     a1 = math.atan2(y1 - my, x1 - mx)
-    bogen = a1 - a0
+    # A start at -X: a rounding error puts a0 and a1 on either side of ±180° – no full turn apart.
+    bogen = math.remainder(a1 - a0, 2.0 * math.pi)
     if im_uhrzeigersinn and bogen >= -GENAU:
         bogen -= 2.0 * math.pi
     elif not im_uhrzeigersinn and bogen <= GENAU:

@@ -12,6 +12,23 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-90 Drehmaschine: Vollkreis an der Stirnseite geht bei −X nicht mehr verloren (0.471.3)
+
+- Begann ein Vollkreis links von seiner Mitte (−X-Seite) und lag Y am Ende um einen Rundungsrest
+  (1e-15 mm) auf der anderen Seite, fiel er ohne Meldung weg: ein einziger Satz statt des Kreises. An
+  einer Drehmaschine ohne Y-Achse macht die Umrechnung diesen Rest selbst; ab dem zweiten Kreis fuhr das
+  Werkzeug dann mit stehendem C quer durch die Drehmitte, also durch einen stehenden Zapfen.
+- Ursache: Der Winkel springt dort von +180° auf −180°. Aus dieser vollen Umdrehung Unterschied wurde mit
+  der zweiten eine Null. Gerechnet wird jetzt mit dem Unterschied ohne ganze Umdrehungen.
+- Gemessen (gestelltes FreeCAD): drei G3-Vollkreise untereinander, Radius 5 bis 39,5 mm, ohne Y-Achse:
+  vorher 70 von 70 Programmen durch die Mitte, jetzt keines; mit Y ±20 und ±51 vorher wie nachher
+  keines. 800 gewürfelte Stirnprogramme: höchstens 0,0033 mm neben der Bahn. 2225 Programme anderer Fälle
+  (701.597 Zeilen) und 66 Hobelprogramme Satz für Satz gleich.
+- Neue Prüfung in test_programm_pruefen: Vollkreise G2 und G3 mit Rundungsrest, und der Zapfen ohne Y;
+  am alten Stand fünfmal rot (gestelltes FreeCAD).
+- Geprüft im Wochen-Build: test_programm_pruefen, test_postprozessor, test_stirnseite.
+- Nicht geprüft: an einer Maschine.
+
 ## P-2026-12-26-89 Drehmaschine: Fräser ohne Werkzeugantrieb startet nicht mehr die Hauptspindel (0.471.2)
 
 - Saß ein Werkzeug auf einem Platz ohne eingetragene Spindel, schrieb das Programm an der Drehmaschine

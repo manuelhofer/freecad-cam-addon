@@ -6,7 +6,8 @@
 # Postprozessor für eine Tasche an jeder Steuerung und für eine Welle an der Drehmaschine
 # schreibt, liest sich sauber; an der LinuxCNC-Drehmaschine mit G43 im ersten Fahrsatz, an Fanuc
 # und Haas ohne G90 (dort der Längsdrehzyklus) und G49 im Kopf. Eine Kreistasche an der Stirnseite
-# der Drehmaschine ohne TRANSMIT: kein Bogen unter G18, die Geraden liegen auf der Bahn des Jobs.
+# der Drehmaschine ohne TRANSMIT: kein Bogen unter G18, die Geraden liegen auf der Bahn des Jobs, und
+# kein Vollkreis geht verloren, der bei −X beginnt.
 # Ausführen: freecadcmd tests/test_programm_pruefen.py
 
 import dataclasses
@@ -258,6 +259,57 @@ for y_weg in (51.0, 4.0):
                 punkte > 200 and weit < 0.004,
                 f"Stirn {kennung}, Y {y_weg}: {punkte} Geraden, {weit:.4f} mm neben der Bahn",
             )
+# Vollkreise, die bei −X beginnen (dort springt der Winkel von +180° auf −180°): Keiner geht verloren,
+# auch wenn Y am Ende um einen Rundungsrest neben dem Anfang liegt. Ohne Y-Achse dreht C mit, und den
+# Rest macht die Umrechnung selbst: drei Kreise untereinander um einen Zapfen bleiben auf ihrem Radius,
+# bei verlorenem Kreis führe das Werkzeug mit stehendem C quer durch die Drehmitte.
+for name in ("G2", "G3"):
+    for y_ende in (0.0, 1.2e-15, -1.2e-15):
+        punkte = st.bogen_punkte(
+            (-20.0, 0.0, -2.0), (-20.0, y_ende, -2.0), (0.0, 0.0), name == "G2"
+        )
+        weg = sum(math.dist(a, b) for a, b in zip(punkte, punkte[1:], strict=False))
+        unten = punkte[len(punkte) // 4][1] * (1.0 if name == "G2" else -1.0)
+        pruefe(
+            weg > 120.0 and unten > 19.9, f"Vollkreis {name}, Y am Ende {y_ende}: {weg:.1f} mm Weg"
+        )
+    for radius in (5.0, 12.5, 20.0, 39.5):
+        zapfen = [
+            C("G0", {"Z": 5.0}),
+            C("G0", {"X": -radius, "Y": 0.0}),
+            C("G1", {"X": -radius, "Y": 0.0, "Z": -1.0, "F": 5.0}),
+            *(
+                C(name, {"X": -radius, "Y": 0.0, "Z": z, "I": radius, "J": 0.0, "F": 10.0})
+                for z in (-2.0, -3.0, -4.0)
+            ),
+            C("G0", {"Z": 5.0}),
+        ]
+        ohne_y = dataclasses.replace(
+            stirn_info,
+            x_durchmesser=True,
+            linear={"X", "Z"},
+            stirn=st.Rahmen(-60.0, 200.0, 0.0, 0.0, (0.0, 0.0), 1, "C"),
+        )
+        abschnitt_z = pp.Abschnitt(
+            "Zapfen", 1, 3000.0, False, "None", zapfen, "Fräser", stirn=(st.MIT, 5.0)
+        )
+        zeilen_z = pp.programm([abschnitt_z], pp.steuerung("siemens"), ohne_y, "Z").zeilen
+        ort, naechste, gedreht = {}, 99.0, 0.0
+        for z in zeilen_z:
+            if z.split()[0] not in ("G0", "G1") or "SUPA" in z:
+                continue
+            vorher = dict(ort)
+            for wort in z.split()[1:]:
+                if wort[0] in "XZC" and wort[1:2] in "-0123456789":
+                    ort[wort[0]] = float(wort[1:])
+            if z.startswith("G1") and vorher.get("Z", 5.0) <= -1.0:
+                a, b = vorher["X"] / 2.0, ort["X"] / 2.0
+                naechste = min(naechste, 0.0 if a * b <= 0.0 else min(abs(a), abs(b)))
+                gedreht += abs(ort["C"] - vorher["C"])
+        pruefe(
+            radius - 0.01 < naechste < 99.0 and abs(gedreht - 3 * 360.0) < 0.1,
+            f"Zapfen {name} r {radius}: {naechste:.3f} mm an der Drehmitte, C dreht {gedreht:.1f}°",
+        )
 # Steht der Kopf der Drehmaschine auf G17 (selbst eingetragen), bleiben die Bögen und lesen sich gut.
 s = pp.steuerung("siemens", {"kopf_drehen": "G17"})
 p_17 = pp.programm(
