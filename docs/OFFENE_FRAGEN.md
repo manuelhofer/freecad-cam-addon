@@ -17,3 +17,12 @@ Je Frage: **die Frage** – *Warum nur Manuel* – *Was die Antwort ändert* –
    – *Warum nur Manuel:* Es ändert das Vorgehen, und ob die Kugel das im Werkstoff aushält, weiß nur die Werkstatt
    (zur Kehlnut sagte er: voll durchfahren nur, wenn die Werte der Kugel eine Vollnut erlauben; die letzten zwei
    Bahnen tun das heute schon). – *Was die Antwort ändert:* die Vorwahl in „Rundgewinde“. – Seit 2026-12-26.
+2. **Soll „Auf der Maschine prüfen“ auch melden, wenn Halter oder Schaft in noch stehendes Rohteil fahren?**
+   Bild: [heute wird links nichts gemeldet](bilder/frage_halter_im_rohteil.png). Beispiel: Nut 45 mm tief, Halter Ø 40.
+   Schaut der Fräser 40 mm heraus, steckt der Halter in der letzten Lage 5 mm im Rohteil; mit 50 mm ist er frei, in
+   einer breiten Tasche auch mit 40 mm. Schon Weggefrästes zählt als weg, im Beispiel gab es keinen Fehlalarm. Mein
+   Vorschlag: rot melden wie jede andere Kollision, mit dem Satz, wie weit der Fräser herausschauen müsste.
+   – *Warum nur Manuel:* Es ändert seine Entscheidung vom 2026-09-26 (Spezifikation Simulation, Abschnitt 9, Nr. 7:
+   nur gegen fertiges Teil, Spannmittel und Maschine, damit es in gefrästen Taschen keinen Fehlalarm gibt). Der
+   Grund von damals – das Addon trägt kein Material ab – gilt nicht mehr. – *Was die Antwort ändert:* die
+   Kollisionsprüfung; gerechnet ist bisher nur dieses Beispiel, nicht eingebaut. – Seit 2026-12-26.
