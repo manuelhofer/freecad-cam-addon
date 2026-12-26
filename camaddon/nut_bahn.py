@@ -72,7 +72,7 @@ import math
 from dataclasses import dataclass, replace
 
 from . import bahn as bn
-from . import einheiten
+from . import einheiten, shape_caches
 from . import formteile as ft
 from . import kontur_bahn as kb
 from . import vierachs_bahn as vb
@@ -993,6 +993,7 @@ def _ringnut(form, nummer, index):
 
 
 _GEMERKT = {}  # (Form, Fläche) → Nut oder None – der Assistent fragt oft dieselbe Fläche
+shape_caches.register(_GEMERKT)
 _GEMERKT_HOECHSTENS = 1024
 
 

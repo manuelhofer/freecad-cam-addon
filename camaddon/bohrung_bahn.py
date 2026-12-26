@@ -27,7 +27,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import bahn as bn
-from . import einheiten
+from . import einheiten, shape_caches
 from . import formteile as ft
 from . import vierachs_bahn as vb
 from .sprache import tr
@@ -49,6 +49,7 @@ HELIX_MIN = 0.2
 # Löchern 1102-mal je acht isInside, 2,4 s (P-2026-10-11-74). Je Form ihr hashCode ->
 # (die Form – festgehalten, damit OpenCascade ihren Speicher keiner anderen gibt –, {Fläche: …}).
 _UNTER = OrderedDict()
+shape_caches.register(_UNTER)
 UNTER_FORMEN = 8
 
 
@@ -249,6 +250,7 @@ def _teile_der_wand(form, flaeche, bogen):
 
 
 _ZYLINDER = []  # [(Form, {Schlüssel: Zahl})] – die letzte Form (_zylinder_zahl)
+shape_caches.register(_ZYLINDER)
 
 
 def _zylinder_schluessel(zyl, bb):
@@ -446,6 +448,7 @@ def bohrung_ueber_boden(form, name):
 
 _BODEN_MERK = {}
 _FLAECHEN = []  # [(Form, [Flächen])] – die zuletzt gefragte
+shape_caches.register(_BODEN_MERK, _FLAECHEN)
 
 
 def _flaechen_von(form):

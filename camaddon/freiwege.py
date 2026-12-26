@@ -41,6 +41,7 @@ import numpy as np
 from . import bahn as bn
 from . import fahrzeit as fz
 from . import fraeserform as ff
+from . import shape_caches
 
 FREIVORSCHUB = fz.EILGANG  # mm/min – ohne Maschine (oder ohne ihren Höchstvorschub)
 VORLAUF = 2.0  # mm vor dem Material bleibt der Schnittvorschub
@@ -1128,6 +1129,7 @@ def _machine_of(job):
 
 
 _SOLL = {}  # (Form, Raster) → Höhen des Fertigteils
+shape_caches.register(_SOLL)
 
 
 def fertigteil_hoehen(job, quader):

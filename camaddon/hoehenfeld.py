@@ -25,7 +25,7 @@ import FreeCAD
 import numpy as np
 
 from . import formteile as ft
-from . import kern
+from . import kern, shape_caches
 from . import vierachs_huelle as vh
 
 TOLERANZ = vh.TOLERANZ  # mm – so fein wird das Teil vernetzt
@@ -106,6 +106,7 @@ EINGESCHLOSSEN = 0.75
 WAND_HOCH = 0.5
 WAND_NIEDRIG = 0.05
 _EINGESCHLOSSEN = []  # [(Form, {Fläche: bool, („schnitt“, z): Drähte})] – die neueste vorn
+shape_caches.register(_EBENE, _EINGESCHLOSSEN)
 _EINGESCHLOSSEN_FORMEN = 4
 RAND_ABTASTEN = 0.005  # mm – so genau folgt das Vieleck dem Rand (in_draehten)
 
@@ -382,6 +383,7 @@ def netz_fuer(netz, ebene):
 # rechnete dieselbe bis zu neunmal: Der Wettbewerb rechnet Blöcke noch einmal, und jede neue
 # Vorschau alle (am Testteil 5,4 von 8,5 s in zwei Läufen, P-2026-10-03-28).
 _ZWISCHEN = OrderedDict()
+shape_caches.register(_ZWISCHEN)
 _ZWISCHEN_HOECHSTENS = 96
 
 

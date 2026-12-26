@@ -41,7 +41,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from . import formteile as ft
-from . import uhren
+from . import shape_caches, uhren
 from .sprache import tr
 
 SCHRITT = 0.5  # mm – so dicht liegen die Stellen auf der Kante
@@ -346,6 +346,7 @@ def _scharfe_kanten(form, namen):
 # (1,72 s), änderte aber an einer Fläche das Ergebnis – nahe der Kante geprobt, ist es nicht überall
 # dasselbe.
 _KANTE = {}
+shape_caches.register(_KANTE)
 KANTE_MERK = 20000
 
 

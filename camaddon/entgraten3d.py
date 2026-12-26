@@ -27,7 +27,7 @@ from . import aufloesung as au
 from . import entgrat3d_bahn as e3
 from . import formteile as ft
 from . import fraeserform as ff
-from . import namen, uhren
+from . import namen, shape_caches, uhren
 from . import planfraesen as pf
 from . import simultan as si
 from . import spindel as sp
@@ -334,6 +334,7 @@ def passt(form, name):
 
 
 _PASST = {}  # (Form, Fläche) → passt? (passt)
+shape_caches.register(_PASST)
 PASST_MERK = 512
 
 

@@ -44,6 +44,7 @@ import numpy as np
 from . import bahn as bn
 from . import formteile as ft
 from . import hoehenfeld as hf
+from . import shape_caches
 from . import vierachs_bahn as vb
 from . import vierachs_planbahn as vp
 from .sprache import tr
@@ -246,6 +247,7 @@ def _stufen(wand):
 
 
 _WAND = {}  # (Prüfsumme der Form, Nummer, Kasten der Fläche) → Wand oder None
+shape_caches.register(_WAND)
 _WAND_HOECHSTENS = 20000
 
 
@@ -558,6 +560,7 @@ ZUGANG_RAND = 0.9
 ZUGANG_UEBER = 0.05  # mm über der Unterkante wird gefragt
 
 _ZUGANG = {}  # (hashCode der Form, Wände, Radius) -> (Form, bool) – zugaenglich_gemerkt
+shape_caches.register(_ZUGANG)
 
 
 def zugaenglich(form, kontur, r, toleranz=hf.TOLERANZ, schritt=1.0):
@@ -595,6 +598,7 @@ def zugaenglich(form, kontur, r, toleranz=hf.TOLERANZ, schritt=1.0):
 
 
 _SCHNITT = {}  # (hashCode der Form, z) -> (Form, [(x, y)]) – _schnitt_polygone
+shape_caches.register(_SCHNITT)
 
 
 def _schnitt_polygone(form, z):

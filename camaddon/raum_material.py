@@ -16,7 +16,7 @@ import numpy as np
 import Part
 from FreeCAD import Vector
 
-from . import uhren
+from . import shape_caches, uhren
 from .sprache import tr
 
 MAX_STRAHLEN = 1000000
@@ -24,6 +24,7 @@ MAX_GRENZEN = 8000000
 BLOCK = 2048
 GENAU = 1e-9
 _GEMERKT = OrderedDict()
+shape_caches.register(_GEMERKT)
 
 
 def _vektor(wert):

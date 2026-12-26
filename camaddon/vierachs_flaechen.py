@@ -33,6 +33,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import formteile as ft
+from . import shape_caches
 from . import vierachs_huelle as vh
 from .sprache import tr
 
@@ -46,6 +47,7 @@ RAND = 1.0  # mm – so weit reicht das Raster von sicht_fuer() über die Enden 
 VERSATZ_A = vh.SCHRITT_A / 4
 _KLEIN = 1e-12
 _ZWISCHEN = {}  # sicht_fuer(): (Form, Sicht) der letzten – der Assistent fragt oft dasselbe
+shape_caches.register(_ZWISCHEN)
 _ZWISCHEN_HOECHSTENS = 4
 
 
@@ -60,6 +62,7 @@ class FlaechenNetz:
 
 VERNETZT_MERKEN = 3  # so viele Netze bleiben im Hauptprozess (je Form und Toleranz eins)
 _gemerkt = {}  # (kennung, toleranz) -> FlaechenNetz, in der Reihenfolge des Vernetzens
+shape_caches.register(_gemerkt)
 
 
 def kennung(form):

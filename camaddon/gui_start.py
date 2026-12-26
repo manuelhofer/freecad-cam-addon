@@ -45,6 +45,7 @@ from . import (
     gui_werkzeuge,
     job_zero,
     klone_speichern,
+    shape_caches,
     sprache,
     stl_anzeige,
     symbol,
@@ -165,6 +166,7 @@ def starten():
     gui_materialstand.beobachten()  # Operationen mit Materialstand rechnen nach (W-012)
     aufraeumen.beobachten()  # verwaiste Klone nach einem Rückgängig (B-016)
     job_zero.observe()  # ein verschobener Job-Nullpunkt: Teil und Rohteil ziehen nach
+    shape_caches.observe()  # the last document closed: nothing keeps its shapes any longer
     klone_speichern.beobachten()  # schwere Modellklone ohne ihre Form speichern (W-017)
     stl_anzeige.beobachten()  # ein Teil aus einem STL als Netz (W-017)
     gui_sprachwahl.beim_ersten_start_fragen()

@@ -833,6 +833,15 @@ class Nebenrechner:
                 with contextlib.suppress(OSError, EOFError):
                     arbeiter.verbindung.send(("vergiss", schluessel))
 
+    def forget_documents(self):
+        """No document is open any more: the shared data (shapes and meshes of the part) go, and
+        every idle worker closes its copies and empties its caches."""
+        for schluessel in list(self._gemeinsam):
+            self.vergessen(schluessel)
+        for arbeiter in self._arbeiter:
+            if arbeiter.verbindung is not None and not arbeiter.stapel:
+                self._leeren(arbeiter)
+
     def kopie(self, dokument, wiederverwenden=False):
         """Speichert eine Kopie des Dokuments für die Arbeiter; gibt Dokument(pfad) zurück. Je
         Dokument bleiben die letzten KOPIEN_JE_DOKUMENT liegen (ein Arbeiter hat die ältere
@@ -1494,6 +1503,11 @@ class Nebenrechner:
             if belegt is None or belegt < LEEREN_AB:
                 arbeiter.geleert = arbeiter.zuletzt  # nichts zu holen, bis er wieder gearbeitet hat
                 return False
+        return self._leeren(arbeiter)
+
+    def _leeren(self, arbeiter):
+        """Tells an idle worker to close its copies, to empty its caches (shape_caches) and to give
+        the memory back; True if it was told."""
         try:
             arbeiter.verbindung.send(("leeren",))
         except (OSError, EOFError):

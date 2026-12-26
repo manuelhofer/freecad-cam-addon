@@ -38,6 +38,7 @@ import FreeCAD
 import Part
 
 from . import formteile as ft
+from . import shape_caches
 from .job_operationen import operationen_von
 from .sprache import tr
 
@@ -414,6 +415,7 @@ def _vermesse_eben(form, flaeche, umgedreht):
 
 VERMESSEN_GEMERKT = 8  # so viele Vermessungen bleiben gemerkt
 _VERMESSEN = {}  # Schlüssel → (Form, Fläche, Vermessung), die älteste zuerst
+shape_caches.register(_VERMESSEN)
 HUELLE_STUECKE = 4096  # in so viele Winkelstücke rundum teilt _huelle die Punkte
 HUELLE_SPIEL = 1e-9  # so weit (mal die Größe) muss ein Punkt innen liegen, damit er wegfällt
 
@@ -759,6 +761,7 @@ def _netz_feld(form):
 
 
 _FELD = {}  # _netz_feld: "form" → (Form, Feld) – das zuletzt gerechnete
+shape_caches.register(_FELD)
 
 
 def _vermesse_rund(form, flaeche, rund, nahe, umgedreht):

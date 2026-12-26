@@ -36,7 +36,7 @@ import FreeCAD
 import numpy as np
 
 from . import bahn as bn
-from . import uhren
+from . import shape_caches, uhren
 from .sprache import tr
 
 SCHRITT = 0.5  # mm – so dicht liegen die Punkte einer Linie
@@ -166,6 +166,7 @@ def ueberdeckt(form, name, ecken=None):
 _OBEN = np.array([0.0, 0.0, 1.0])
 _SCHRAEG = np.array([0.1234, 0.0567, 1.0]) / np.linalg.norm([0.1234, 0.0567, 1.0])
 _DREIECKE = {}  # (Form) → Dreiecke des Netzes (m, 3, 3)
+shape_caches.register(_DREIECKE)
 
 
 def _dreiecke_von(form):
@@ -276,6 +277,7 @@ def ueberdeckte(form, namen):
 
 
 _UEBERDECKT = {}  # (Form, Wahl) → ueberdeckte()
+shape_caches.register(_UEBERDECKT)
 
 
 @dataclass
@@ -678,6 +680,7 @@ def _hoehen(flaechen, bb, abstand):
 
 
 _FLAECHEN = {}  # im Nebenrechner: (id der Form, Namen) → (Form, Flächen mit Vorzeichen, Verbund)
+shape_caches.register(_FLAECHEN)
 
 
 def schneiden_stueck(form, namen, hoehen, schritt):
@@ -1038,6 +1041,7 @@ def suchen_stueck_form(form, toleranz, zelle, mitten, richtungen, start, teile, 
 
 
 _NETZE = {}  # im Nebenrechner: (id der Form, Toleranz, Zelle) → (Form, Netz)
+shape_caches.register(_NETZE)
 
 
 def _netz_von(form, toleranz, zelle):

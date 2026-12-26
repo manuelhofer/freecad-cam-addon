@@ -32,6 +32,7 @@ import FreeCAD
 import numpy as np
 import Part
 
+from . import shape_caches
 from .sprache import tr
 
 EIGENSCHAFT_STL = "CamAddonAusStl"
@@ -425,10 +426,12 @@ def koerper_aus_netz(dokument, netzobjekt, massstab=1.0, gerechnet=None):
 
 
 _ARRAYS = {}  # (Dokument, Objekt, Dreiecke, Punkte) -> (Punkte (n, 3), Dreiecke (m, 3))
+shape_caches.register(_ARRAYS)
 _ARRAYS_HOECHSTENS = 4
 
 
 _ERKANNT = OrderedDict()  # hashCode der Form -> (die Form, netz_fuer, flaechennetz_fuer oder …)
+shape_caches.register(_ERKANNT)
 _ERKANNT_HOECHSTENS = 8
 _NOCH_NICHT = object()
 

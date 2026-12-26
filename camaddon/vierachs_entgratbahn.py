@@ -42,6 +42,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from . import shape_caches
 from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_entgratlage as vl
@@ -81,6 +82,7 @@ class Kante:
 
 
 _KANTEN = OrderedDict()  # (Form, Achsen, Namen, …) -> [Kante]
+shape_caches.register(_KANTEN)
 
 
 def kanten(form, laengs, radial, namen, schritt=SCHRITT, mindest_knick=MINDEST_KNICK):

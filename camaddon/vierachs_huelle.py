@@ -40,7 +40,7 @@ import numpy as np
 
 from . import formteile as ft
 from . import fraeserform as ff
-from . import uhren
+from . import shape_caches, uhren
 
 TOLERANZ = 0.02  # mm – so weit darf das Netz von der Oberfläche des Teils abweichen
 SCHRITT_A = 0.25  # mm – Raster längs der Achse
@@ -653,6 +653,7 @@ class _Vorrat:
 
 
 _VORRAETE = []  # (Netz, Rahmen, _Vorrat), der zuletzt gebrauchte vorn
+shape_caches.register(_VORRAETE)
 _VORRAETE_HOECHSTENS = 2
 
 

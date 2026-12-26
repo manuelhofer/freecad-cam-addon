@@ -1,6 +1,7 @@
 # A closed window leaves memory: open each window of the add-on a few times, let it work, close it,
 # collect – nothing may live on. A closed "4 axes" assistant used to stay for good with its preview
 # (10–15 MB each, about 160 MB with a large STL), held by its own timers.
+# At the end, with no document open any more, no cache of the add-on holds a shape either.
 # ZEITLIMIT: 400
 import gc
 import os
@@ -32,7 +33,9 @@ def schritte(h):
         gui_stl,
         gui_vierachs,
         gui_werkzeuge,
+        shape_caches,
     )
+    from camaddon import nebenrechner as nr
     from camaddon import vierachs_rohteil as vr
     from camaddon import werkzeuge as wz
 
@@ -169,3 +172,18 @@ def schritte(h):
         yield 700
     yield from check("Edit machine", windows)
     h.pruefe(not QtWidgets.QApplication.activeModalWidget(), "ein Fenster steht noch offen")
+
+    # The assistants have filled the caches; with the last document closed they are empty.
+    h.pruefe(shape_caches.still_held(), "kein Zwischenspeicher gefüllt – nichts zu prüfen")
+    assembly = None
+    FreeCAD.closeDocument(doc.Name)
+    doc = None
+    h.pause_marke()
+    yield 500
+    yield from h.warte_auf(lambda: not shape_caches.still_held(), 20000)
+    print(f"caches emptied, longest pause of the window {h.pause_seit_marke():.2f} s")
+    h.pruefe(not shape_caches.still_held(), f"halten noch Formen: {shape_caches.still_held()}")
+    h.pruefe(not nr.pool()._gemeinsam, "gemeinsame Daten der Nebenrechner sind noch da")
+    h.pruefe(
+        not any(a.dokumente for a in nr.pool()._arbeiter), "ein Nebenrechner hat noch Kopien offen"
+    )

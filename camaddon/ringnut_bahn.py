@@ -42,7 +42,7 @@ from dataclasses import dataclass, field, replace
 
 from . import bahn as bn
 from . import bohrung_bahn as bb
-from . import einheiten
+from . import einheiten, shape_caches
 from . import vierachs_bahn as vb
 from .sprache import tr
 
@@ -149,6 +149,7 @@ class Ringnut:
 
 _WAENDE = OrderedDict()  # hashCode → (Form, [Wand]) – die Form festgehalten (wie bohrung_bahn)
 _NUTEN = OrderedDict()  # hashCode → (Form, [Ringnut] mit gesperrten)
+shape_caches.register(_WAENDE, _NUTEN)
 FORMEN_GEMERKT = 8
 
 
@@ -519,6 +520,7 @@ def _gemeinsam(form, koerper):
 # --- Über der Oberkante ---------------------------------------------------------------------------
 
 _UEBER = OrderedDict()  # (hashCode, Achse, z_kante, ρ) → z
+shape_caches.register(_UEBER)
 UEBER_GEMERKT = 4096
 
 

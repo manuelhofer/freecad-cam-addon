@@ -30,7 +30,16 @@ import FreeCAD
 import FreeCADGui
 from PySide import QtCore, QtGui
 
-from . import PARAMETER_PFAD, einheiten, gui_zeigen, spannung, stl_anzeige, symbol, uhren
+from . import (
+    PARAMETER_PFAD,
+    einheiten,
+    gui_zeigen,
+    shape_caches,
+    spannung,
+    stl_anzeige,
+    symbol,
+    uhren,
+)
 from . import aufloesung as au
 from . import bahn as bn
 from . import bleistift as bst
@@ -702,6 +711,7 @@ def _durch_gebiete(form, waende, nur_offen=False):
 
 
 _DURCH_MERK = {}
+shape_caches.register(_DURCH_MERK)
 
 
 def _offene_tasche(form, gewaehlte):
@@ -721,6 +731,7 @@ def _waende_um(form, boeden):
 
 
 _BOEDEN_VOR = {}  # Kennung der Form → [(Wand, frozenset der Böden vor ihr)]
+shape_caches.register(_BOEDEN_VOR)
 
 
 def _boeden_vor_je_wand(form):
@@ -1598,6 +1609,7 @@ def wand_ohne_rohteil(form, name, rohteil, abstand=0.5):
 
 
 _VOLUMEN = []  # [(Form, Volumen)] – die zuletzt gefragten (_volumen)
+shape_caches.register(_VOLUMEN)
 
 
 def _volumen(form):
@@ -1709,10 +1721,12 @@ class _NurFlaechen:
 
 # Was passt(form, name) ergab, je Variante, Form und Fläche (_gemerkt_passt) – höchstens so viele.
 _PASST = OrderedDict()
+shape_caches.register(_PASST)
 PASST_HOECHSTENS = 20000
 
 
 _FORMEN = OrderedDict()  # id(Form) -> (Form, vierachs_huelle.form_kennung) – die Form festgehalten
+shape_caches.register(_FORMEN)
 
 
 def _form_kennung(form):

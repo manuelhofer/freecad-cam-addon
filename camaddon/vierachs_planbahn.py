@@ -96,7 +96,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import einheiten
+from . import einheiten, shape_caches
 from . import formteile as ft
 from . import fraeserform as ff
 from . import spindel as sp
@@ -159,6 +159,7 @@ class Ebene:
 
 
 _EBENEN = OrderedDict()  # (Form, Achsen, Namen, …) -> [Ebene] – der Assistent fragt oft dasselbe
+shape_caches.register(_EBENEN)
 
 
 def ebenen(form, laengs, radial, namen, toleranz=VORSCHAU_TOLERANZ, zur_achse=True):
@@ -478,6 +479,7 @@ def bohrungen(form, laengs, radial, namen):
 # bohrungen(): (hashCode, Flächen, Achsen) → (Form, ((Ebene, Bohrung), …)) – der 4-Achs-Assistent
 # fragt je Klick 12- bis 14-mal dasselbe (gemessen 2026-11-15 an der Kurvennut).
 _BOHRUNGEN = {}
+shape_caches.register(_BOHRUNGEN)
 
 
 def _bohrungen(form, laengs, radial, namen):
@@ -781,6 +783,7 @@ def _mittellinie(a, s, r):
 
 
 _KURVENNUTEN = {}  # (hashCode, Flächen, Achsen) → (Form, [Kurvennut])
+shape_caches.register(_KURVENNUTEN)
 
 
 def kurvennuten(form, laengs, radial, namen, toleranz=VORSCHAU_TOLERANZ):

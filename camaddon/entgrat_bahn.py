@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import bahn as bn
-from . import einheiten
+from . import einheiten, shape_caches
 from . import formteile as ft
 from . import hoehenfeld as hf
 from . import kontur_bahn as kb
@@ -264,6 +264,7 @@ def _rundung_radius(flaeche):
 
 
 _FASEN = OrderedDict()  # (Form, Nummer) → _fase(): Der Assistent fragt je angeklickter Fläche nach
+shape_caches.register(_FASEN)
 # allen Fasen an ihren Kanten, bei jeder Wahl von vorn (am Testteil stand das Fenster dafür 1 s).
 _FASEN_HOECHSTENS = 4096
 

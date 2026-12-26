@@ -42,6 +42,7 @@ from . import entgrat_bahn as eb
 from . import formteile as ft
 from . import hoehenfeld as hf
 from . import kontur_bahn as kb
+from . import shape_caches
 from . import vierachs_bahn as vb
 from .sprache import tr
 
@@ -191,6 +192,7 @@ def _fase(form, nummer, index=None, mit_nachbarn=True, gross=False):
 
 
 _IST_FASE = OrderedDict()  # (Form, Name) → ist_fase(); der Assistent fragt je Fläche oft
+shape_caches.register(_IST_FASE)
 
 
 def ist_fase(form, name):
@@ -287,6 +289,7 @@ PASST_HOEHE = 0.02  # mm – so hoch über dem Fuß schneidet fraeser_passt() da
 PASST_SPIEL = 0.05  # mm – so viel näher darf die Stirn dort dem Teil kommen (Raster, Sehnen)
 PASST_PROBEN = 24  # so viele Stellen je Kette prüft fraeser_passt()
 _PASST = OrderedDict()  # (Form, Fasen, Radius) → fraeser_passt()
+shape_caches.register(_PASST)
 
 
 def fraeser_passt(form, fasen_, radius):

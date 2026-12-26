@@ -11,14 +11,18 @@ Läuft ohne Oberfläche.
 from collections import OrderedDict
 from types import MappingProxyType
 
+from . import shape_caches
+
 # Je Form ihr hashCode -> (die Form – festgehalten, damit OpenCascade ihren Speicher keiner anderen
 # gibt –, {hashCode einer Fläche: ihre Nummer}) (nummern).
 _NUMMERN = OrderedDict()
+shape_caches.register(_NUMMERN)
 NUMMERN_FORMEN = 8
 
 
 # Je (hashCode, Toleranz) einer Form: (die Form – festgehalten wie oben –, ihr Netz) (vernetzt).
 _NETZE = OrderedDict()
+shape_caches.register(_NETZE)
 NETZE_GEMERKT = 128
 # Höchstens so viele Dreiecke in allen gemerkten Netzen zusammen: Die Formen bleiben gehalten, auch
 # wenn ihr Dokument zu ist – ein großes Teil (der Geist: 68.242 Dreiecke) soll nicht 128-mal bleiben.
@@ -118,6 +122,7 @@ def mit_namen(form, namen):
 
 # [(Form, Volumen)] – die zuletzt gefragten, die neueste vorn (volumen).
 _VOLUMEN = []
+shape_caches.register(_VOLUMEN)
 VOLUMEN_MERKEN = 4
 
 
@@ -164,6 +169,7 @@ def _netz_volumen(form):
 # countElement bei jedem Aufruf alle Flächen und Kanten, ohne die GIL freizugeben – beim Füllen
 # der Seite im 4-Achs-Assistenten stand das Fenster 5 s.
 _KENNUNGEN = OrderedDict()
+shape_caches.register(_KENNUNGEN)
 KENNUNGEN_GEMERKT = 8
 
 
@@ -200,6 +206,7 @@ def _kennung(form):
 # Die zuletzt gefragten Formen mit ihrer Prüfsumme (je Form, `isSame`): An einem Körper aus einem
 # STL (68 000 Dreiecke) kostet sie Sekunden, und der Assistent fragt bei jeder Vorschau.
 _PRUEFSUMMEN = OrderedDict()
+shape_caches.register(_PRUEFSUMMEN)
 PRUEFSUMMEN_GEMERKT = 8
 
 

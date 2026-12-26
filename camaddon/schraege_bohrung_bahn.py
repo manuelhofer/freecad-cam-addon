@@ -54,7 +54,7 @@ import numpy as np
 from . import bahn as bn
 from . import bohren as bh
 from . import bohrung_bahn as bb
-from . import einheiten
+from . import einheiten, shape_caches
 from . import formteile as ft
 from . import fraeserform as ff
 from . import vierachs_bahn as vb
@@ -87,6 +87,7 @@ ZUSTELLUNG_ANTEIL = 1.0  # × Schneidenlänge – höchstens so tief je Lage bei
 _FORMEN = 8  # so viele Formen merkt sich schraege_bohrungen
 
 _GEMERKT = OrderedDict()
+shape_caches.register(_GEMERKT)
 
 
 @dataclass(frozen=True)

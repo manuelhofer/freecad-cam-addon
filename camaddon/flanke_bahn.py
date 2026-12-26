@@ -44,6 +44,7 @@ from dataclasses import astuple, dataclass, field, replace
 import FreeCAD
 import numpy as np
 
+from . import shape_caches
 from .sprache import tr
 
 NEIGUNG_MIN = 0.5  # Grad – so weit muss eine Wand mindestens von der Senkrechten abweichen
@@ -252,6 +253,7 @@ def _zum_teil(form, flaeche):
 
 
 _ZUM_TEIL = {}  # (id der Form, Fläche) → _zum_teil
+shape_caches.register(_ZUM_TEIL)
 
 
 def _zum_teil_rechnen(form, flaeche):

@@ -12,6 +12,15 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-50 Ist das letzte Dokument zu, halten die Zwischenspeicher keine Formen mehr (0.467.3)
+
+- Was war: Rund 60 Zwischenspeicher in 29 Modulen merken sich, was zu einer Form gerechnet wurde. Keiner wusste, wann ihr Dokument geschlossen ist: Nach dem Schließen eines Teils aus einem STL (68.242 Flächen) blieben rund 220 MB bis zum Ende von FreeCAD belegt, dazu die offenen Kopien und gemeinsamen Daten in den Nebenrechnern.
+- Geändert: Neues Modul shape_caches. Jedes Modul meldet seinen Speicher dort an, gleich hinter der Definition; es gibt keine Namensliste, die veralten kann. Eine Sekunde nach dem Schließen des letzten Dokuments werden alle geleert, die Nebenrechner schließen ihre Kopien und leeren ihre Speicher, und der freie Speicher geht an das System zurück. Rechnet noch etwas, wartet das Leeren, bis es fertig ist.
+- Auch bei knappem Speicher (das gab es schon) leert ein Nebenrechner im Leerlauf jetzt seine Speicher mit, nicht nur die Kopien.
+- Gemessen: Nach „4 Achsen“, „Bearbeitung“ und „Maschine bearbeiten“ und dem Schließen aller Dokumente hielten vorher zwölf Speicher noch Formen, jetzt keiner; das Fenster steht dabei höchstens 0,04 s.
+- Geprüft im Wochen-Build: test_shape_caches (neu), szenario_closed_windows (erweitert, am alten Stand rot), test_nebenrechner, test_nebenrechner_takt, test_vorschau_merk, test_stl_teil, test_vierachs_flaechen, test_vierachs_halter, test_vierachs_rohteil, test_ringnut.
+- Nicht geprüft: stabile Version 1.1.3, Windows. test_nebenrechner_takt misst Zeiten und war bei voll ausgelastetem Rechner zweimal rot, einmal auch am alten Stand; danach dreimal grün.
+
 ## P-2026-12-26-49 Alte 840D: Im Hinweis zu CYCLE832 steht die Zahl statt eines Platzhalters (0.467.2)
 
 - Mit dem Haken CYCLE832 stand im Ausgabefenster „CYCLE832({toleranz}) ist an vielen Maschinen eine Option“.

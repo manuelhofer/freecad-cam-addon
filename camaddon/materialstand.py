@@ -45,6 +45,7 @@ from . import hoehenfeld as hf
 from . import maschinenzugang as mz
 from . import reichweite as rw
 from . import restmaterial as rm
+from . import shape_caches
 from .sprache import tr
 
 SCHRITT = rm.SCHRITT_XY  # mm – das Raster
@@ -246,6 +247,7 @@ def wer_text(namen):
 
 
 _GEMERKT = OrderedDict()  # Kennung → Materialstand
+shape_caches.register(_GEMERKT)
 
 
 def fuer(job, vor=None, dazu=()):

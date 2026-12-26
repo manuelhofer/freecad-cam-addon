@@ -179,13 +179,15 @@ def _verarbeiten(nachricht):
             nr._pool._gesendet.discard(nachricht[1])  # der Pool hat sie nicht mehr
     elif art == "auftrag":
         return _ausfuehren(nachricht)
-    elif art == "leeren":  # Leerlauf bei knappem Speicher (nebenrechner.LEERLAUF_KNAPP)
+    elif art == "leeren":  # knapper Speicher im Leerlauf (LEERLAUF_KNAPP) oder kein Dokument offen
         import gc
 
         from camaddon import nebenrechner as nr
+        from camaddon import shape_caches
 
         if _dokumente is not None:
             _dokumente.schliessen()
+        shape_caches.clear()  # they hold the shapes of the copies just closed
         gc.collect()
         nr.speicher_zurueckgeben(immer=True)
     elif art == "trim":  # nothing to calculate for a while (nebenrechner.MEMORY_BACK_MS)

@@ -26,6 +26,7 @@ from . import hoehenfeld as hf
 from . import job_schnittwerte as js
 from . import pruefstand as ps
 from . import restmaterial as rm
+from . import shape_caches
 from . import vierachs_flaechen as vf
 from . import vierachs_schlichten as vs
 from . import werkzeuge as wz
@@ -37,6 +38,7 @@ NETZ = 0.001  # mm, unabhängig von der Vernetzung der Bahn
 HOEHEN_MERKEN = 3  # so viele Soll-Höhenfelder bleiben gemerkt (Teil, Flächen, Raster)
 _netz_gemerkt = {}  # (Kennung des Teils, Flächen) -> (Toleranz, Netz, Auswahl, Dreiecke) – eins
 _hoehen_gemerkt = {}
+shape_caches.register(_netz_gemerkt, _hoehen_gemerkt)
 SEHNENFEHLER = 0.001  # mm, nur für konservative Zusammenfassung der Prüfkapseln
 # Ab so vielen Zellen rechnet deckung() im Rechenkern. Bis 0.447.0 ab 500 (aus der Zeit des
 # Programmstarts, ~2 ms). Gemessen 2026-12-11 (1600 Bahnpunkte): Schon bei 50 Zellen ist der Kern

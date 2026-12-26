@@ -48,6 +48,7 @@ from dataclasses import dataclass
 
 from . import bahn as bn
 from . import kontur_bahn as kb
+from . import shape_caches
 from .sprache import tr
 
 BREITE_GLEICH = 0.02  # mm – so gleich muss die Nut überall breit sein
@@ -118,6 +119,7 @@ class Hobelnut:
 # --- Erkennen ---------------------------------------------------------------------------------------
 
 _NUTEN = OrderedDict()  # hashCode → (Form, [Hobelnut])
+shape_caches.register(_NUTEN)
 
 
 def alle_hobelnuten(form):
@@ -1052,6 +1054,7 @@ WAND_SCHRITT = (
     0.25  # mm – so dicht liegen die Punkte der Wände in den Prüfungen der wechselnden Breite
 )
 _WAENDE = OrderedDict()
+shape_caches.register(_WAENDE)
 
 
 def _waende_gleichmaessig(nut):

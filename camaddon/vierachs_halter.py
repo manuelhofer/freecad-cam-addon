@@ -21,11 +21,13 @@ import hashlib
 import numpy as np
 
 from . import flanke_bahn as fb
+from . import shape_caches
 
 VERTEILT_AB = 400  # ausgewählte Stellen: ab so vielen auf den Nebenrechnern
 STELLEN_JE_STUECK = 300
 
 _NETZE = {}  # im Arbeiter: Schlüssel des Teils -> sein Netz (nur das letzte)
+shape_caches.register(_NETZE)
 
 
 def _rahmen(laengs, radial):

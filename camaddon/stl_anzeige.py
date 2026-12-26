@@ -21,6 +21,8 @@ import sys
 
 import FreeCAD
 
+from . import shape_caches
+
 EIGENSCHAFT = "CamAddonNetzAnzeige"
 KNOTEN = "CamAddonNetz"  # der Name des Coin-Knotens in der Anzeige des Objekts
 # Die Kinder des Knotens (_bauen): Stoff, Bindung, Hinweise, Punkte, Dreiecke, Marken.
@@ -29,6 +31,7 @@ AUSWAHL_FARBE = (0.11, 0.68, 0.11)
 VORAUSWAHL_FARBE = (0.88, 0.88, 0.21)
 NACHSEHEN_MS = 100
 _DATEN = {}  # (Dokument, Körper, Dreiecke, Punkte) -> (Punkte, Index) für Coin
+shape_caches.register(_DATEN)
 _DATEN_HOECHSTENS = 4
 _BEOBACHTER = []
 _gewaehlt = {}  # (Dokument, Objekt) -> {Nummer der Fläche (0 ist „Face1“)}

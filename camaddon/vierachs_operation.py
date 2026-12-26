@@ -30,7 +30,7 @@ import Path.Op.Base as PathOp
 from . import aufloesung as au
 from . import fraeserform as ff
 from . import freiwege as fw
-from . import namen, uhren
+from . import namen, shape_caches, uhren
 from . import reitstock as rs
 from . import spindel as sp
 from . import vierachs_achsen as va
@@ -532,6 +532,7 @@ def merke_bahn(bahn):
 
 
 _BAHNEN = OrderedDict()  # die zuletzt gerechneten Schruppbahnen (bahn_fuer)
+shape_caches.register(_BAHNEN)
 _BAHNEN_HOECHSTENS = 8
 
 

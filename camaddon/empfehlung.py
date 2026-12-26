@@ -33,6 +33,7 @@ import numpy as np
 
 from . import halter as hl
 from . import hinterschnitt_bahn as hb
+from . import shape_caches
 
 PAARE_HOECHSTENS = 40  # so viele Paare rechnet es höchstens
 HALTER_HOECHSTENS = 8  # so viele Halter der Werkzeugverwaltung fragt es
@@ -458,6 +459,7 @@ def flanke_paar_stueck(form, spitzen, achsen, masse, halter, radius, von, bis):
 
 
 _FLANKE_NETZ = {}
+shape_caches.register(_FLANKE_NETZ)
 
 
 def _flanke_netz(form):
