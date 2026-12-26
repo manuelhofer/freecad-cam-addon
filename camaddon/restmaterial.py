@@ -398,6 +398,9 @@ class Vergleich:
     # So viele Zellen sähen blau aus, liegen aber unter einem Überhang: Der Fräser kam von der Seite
     # in die Lücke zwischen Teil und Überhang, nicht ins Teil (vergleiche(..., im_teil)).
     unter_ueberhang: int = 0
+    # Keine einzige Zelle verglichen (das Teil liegt nirgends rund um die Achse, oder keine der
+    # gewählten Flächen ist zu sehen): kleinster und groesster sagen dann nichts – sie stehen auf 0.
+    nichts_verglichen: bool = False
 
 
 def teilradien(netz, laengs, radial, stange, radius=SCHRITT_A / 2):
@@ -468,9 +471,17 @@ def vergleiche(stange, teil, aufmass, genau=None, nur=None, erlaubt=None, im_tei
         farbe[blau] = BLAU
         tief = np.where(blau, tief, np.maximum(tief, -BLAU_AB))
     kleinster = float(np.nanmin(tief)) if np.isfinite(tief).any() else 0.0
-    groesster = float(np.nanmax(rest)) if da.any() and np.isfinite(rest).any() else 0.0
+    verglichen = bool(np.isfinite(rest).any())
+    groesster = float(np.nanmax(rest)) if verglichen else 0.0
     return Vergleich(
-        rest, farbe, kleinster, groesster, nur is not None, _bereiche(stange, halb), unter
+        rest,
+        farbe,
+        kleinster,
+        groesster,
+        nur is not None,
+        _bereiche(stange, halb),
+        unter,
+        not verglichen,
     )
 
 
@@ -1385,7 +1396,9 @@ def vergleiche_quader(quader, teil, aufmass, nur=None, erlaubt=None, vorbehalt=N
         tief = np.where(blau, tief, np.maximum(tief, -BLAU_AB))
     kleinster = float(np.nanmin(tief)) if np.isfinite(tief).any() else 0.0
     groesster = float(np.nanmax(rest)) if da.any() else 0.0
-    return Vergleich(rest, farbe, kleinster, groesster, nur is not None, ())
+    return Vergleich(
+        rest, farbe, kleinster, groesster, nur is not None, nichts_verglichen=not da.any()
+    )
 
 
 class QuaderAbtrag:

@@ -12,6 +12,20 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-32 Auf der Maschine prüfen: nichts verglichen heißt nicht „nirgends ins Teil“ (0.466.13)
+
+- Was war falsch: Liegt das Teil nirgends rund um die Achse, vergleicht die Simulation keine einzige
+  Stelle – das Fenster schrieb trotzdem „Am Ende bleiben 0,00 mm … 0,00 mm auf dem Teil, nirgends ins
+  Teil“ (Ring mit Sektoren, Aufmaß 0,30 mm).
+- Ursache: Eine leere Vergleichsmenge wurde zu 0,0, und 0,0 ist für den Satz ein gutes Ergebnis.
+- Änderung: Das Ergebnis trägt ein eigenes Merkmal „nichts verglichen“ (Stange und Quader); die Zahlen
+  bleiben Zahlen. Der Satz sagt dann, dass sich der Rest hier nicht vergleichen lässt, und nennt
+  „Kollision prüfen“. Ist nur ein Teil verglichen, heißt es „im verglichenen Bereich nirgends ins
+  Teil“.
+- Geprüft im Wochen-Build: test_restmaterial (am alten Stand rot: Merkmal fehlt), test_abfahren,
+  test_quader, test_vierachs_pruefen, test_sprache; szenario_ring_sektoren_y (Bild angesehen).
+- Nicht geprüft: die übrigen Szenarien mit „nirgends ins Teil“ – ihr Satz enthält die Worte weiter.
+
 ## P-2026-12-26-31 Rundum entgraten: Der Fräser steht neben der Kante, nicht auf ihr (0.466.12)
 
 - Was war falsch (VR-05): Der Fasenfräser stand mit der Spitze genau über der Kante. Mit ebener

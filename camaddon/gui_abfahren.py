@@ -657,8 +657,19 @@ def _rest_satz(vergleich, aufmass, quader=False, dazu=""):
         return RestSatz(tr("rm.laeuft_quader") if quader else tr("rm.laeuft"))
     mehr = []
     mm = rw.weg_text
-    if vergleich.kleinster < -rm.BLAU_AB:
+    if vergleich.kleinster < -rm.BLAU_AB and vergleich.nichts_verglichen:
+        satz = tr("rm.nichts.ins_teil", tief=mm(-vergleich.kleinster))
+    elif vergleich.kleinster < -rm.BLAU_AB:
         satz = tr("rm.ins_teil", bis=mm(vergleich.groesster), tief=mm(-vergleich.kleinster))
+    elif vergleich.nichts_verglichen:  # nie „0 mm, nirgends ins Teil“: das wüsste niemand
+        satz = tr("rm.nichts")
+    elif vergleich.ohne_vergleich or vergleich.unter_ueberhang:
+        satz = tr(
+            "rm.ergebnis.teilweise",
+            von=mm(max(vergleich.kleinster, 0.0)),
+            bis=mm(vergleich.groesster),
+            aufmass=mm(aufmass),
+        )
     else:
         satz = tr(
             "rm.ergebnis",
@@ -679,7 +690,7 @@ def _rest_satz(vergleich, aufmass, quader=False, dazu=""):
             stellen += " …"
         satz += " " + tr("rm.nicht_rundum.kurz", stellen=stellen)
         mehr.append(tr("rm.nicht_rundum", stellen=stellen))
-    if getattr(vergleich, "unter_ueberhang", 0):  # P-2026-10-12-160: am Geist unter den Armen
+    if vergleich.unter_ueberhang:  # P-2026-10-12-160: am Geist unter den Armen
         satz += " " + tr("rm.unter_ueberhang.kurz")
         mehr.append(tr("rm.unter_ueberhang"))
     if dazu:

@@ -449,6 +449,43 @@ pruefe(
 )
 print(ascii(f"Ueberhang: {mit_u.unter_ueberhang} Zellen nicht blau, {dauer_u:.3f} s"))
 
+# Liegt das Teil nirgends rund um die Achse, ist nichts verglichen (VR-07): Das Merkmal sagt es, und
+# der Satz im Fenster verspricht nicht „0,00 … 0,00 mm, nirgends ins Teil“ (Szenario
+# szenario_ring_sektoren_y). Zum Teil verglichen: der Satz gilt nur „im verglichenen Bereich“.
+from camaddon import gui_abfahren as ga  # noqa: E402
+
+st_n = rm.Stange(30.0, -20.0, 0.0)
+halb_n = np.full(st_n.r.shape, 20.0)
+halb_n[:, :90] = -np.inf  # nur ein Sektor
+nichts = rm.vergleiche(st_n, halb_n, 0.3, halb_n)
+pruefe(nichts.nichts_verglichen and len(nichts.ohne_vergleich) == 1, "nichts verglichen: Merkmal")
+satz_n = str(ga._rest_satz(nichts, 0.3))
+pruefe("nirgends ins Teil" not in satz_n and "nicht vergleichen" in satz_n, f"nichts: {satz_n!r}")
+halb_n[: len(st_n.a) // 2] = 20.0  # die eine Hälfte liegt rund um die Achse
+teils = rm.vergleiche(st_n, halb_n, 0.3, halb_n)
+satz_t = str(ga._rest_satz(teils, 0.3))
+pruefe(
+    not teils.nichts_verglichen and "im verglichenen Bereich nirgends ins Teil" in satz_t,
+    f"teils: {satz_t!r}",
+)
+halb_n[:] = 20.0
+alles = rm.vergleiche(st_n, halb_n, 0.3, halb_n)
+satz_a = str(ga._rest_satz(alles, 0.3))
+pruefe(
+    not alles.nichts_verglichen
+    and ", nirgends ins Teil" in satz_a
+    and "verglichenen Bereich" not in satz_a,
+    f"alles: {satz_a!r}",
+)
+# Im Kasten von oben: keine der gewählten Zellen zeigt das Teil – ebenso.
+kasten_n = rm.vergleiche_quader(
+    type("Kasten", (), {"h": np.full((5, 5), 3.0)})(),
+    np.full((5, 5), 1.0),
+    0.3,
+    nur=np.zeros((5, 5), dtype=bool),
+)
+pruefe(kasten_n.nichts_verglichen, "Kasten ohne Vergleich: Merkmal fehlt")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # FreeCADCmd 1.1.3 schreibt Fortschritt ohne Zeilenende davor

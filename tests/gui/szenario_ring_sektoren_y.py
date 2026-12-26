@@ -5,7 +5,8 @@
 # radial“, ap 3, ae 1. „Anlegen“ → die Operation fährt in den Schlitzen bei stehendem C mit Y, dort
 # in Bögen (Sätze mit stehendem C, deren Versatz quer hin und her läuft, ohne Eilgang dazwischen). „Auf der
 # Maschine prüfen“: „Alle Achsen bleiben in ihren Grenzen.“, „Kollision prüfen“ → „Nichts berührt
-# sich“ – der echte Halter gegen die Segmente –, der Abspieler am Ende „nirgends ins Teil“.
+# sich“ – der echte Halter gegen die Segmente –, der Abspieler am Ende: Der Rest lässt sich hier
+# nicht vergleichen, das Teil liegt nicht rund um die Achse (VR-07: nicht „nirgends ins Teil“).
 # ZEITLIMIT: 900
 import os
 import shutil
@@ -166,9 +167,11 @@ def schritte(h):
     )
     spieler = pruef.abspieler
     spieler.setze_zeit(spieler.abfahrt.dauer)
-    yield from h.warte_auf(lambda: spieler.rest.text().startswith("Am Ende"), 300000)
+    yield from h.warte_auf(lambda: "vergleichen" in spieler.rest.text(), 300000)
     rest = spieler.rest.text()
-    h.pruefe(rest.startswith("Am Ende bleiben") and "nirgends ins Teil" in rest, f"{rest!r}")
+    h.pruefe(
+        "lässt sich hier nicht vergleichen" in rest and "nirgends ins Teil" not in rest, f"{rest!r}"
+    )
     Gui.SendMsgToActiveView("ViewFit")
     yield 800
     h.bild("1_ring_y_am_ende")
