@@ -192,6 +192,28 @@ pruefe(
     f"Tasche, Auflösung 1: Achse {min(tasche_grob or [math.nan]):.2f} innen statt 0,5",
 )
 
+# Die Platte mit Eckenradius (0,4, Ø 16, Plateau Ø 6): Beide Kanten der Oberseite bekommen dieselbe
+# Fase 0,3 – bis 0.464.6 stand die Achse an der ersten 0,5 zu nah (Fase 0,8), an jeder weiteren die
+# Spitze auf der Höhe der Kante (nichts geschnitten, trotzdem als gefahren gezählt).
+rund_ecke = ff.kegel(3.0, 8.0, 5.0, 0.4)
+werte_rund = eb.Entgratwerte(rund_ecke, 90.0, 6.0, 0.3, 0.5, sicher=26.0)
+bahn_rund = eb.planen(netz_nah, werte_rund, oben, netz_fern=netz_fern)
+lagen_rund = {round(p.z, 3) for p in bahn_rund.punkte if not p.eilgang and p.z < 10.5}
+pruefe(
+    bahn_rund.ketten == 2 and lagen_rund == {9.2},
+    f"Eckenradius: {bahn_rund.ketten} Ketten auf z {sorted(lagen_rund)} statt 9,2",
+)
+for was, wo in (
+    ("außen", lambda p: abstand_rechteck(p.x, p.y, 0, 100, 0, 60) or None),
+    (
+        "Tasche",
+        lambda p: min(p.x - 55, 85 - p.x, p.y - 20, 40 - p.y) if 54 < p.x < 86 else None,
+    ),
+):
+    achse = [wo(p) for p in bahn_rund.punkte if not p.eilgang and abs(p.z - 9.2) < 1e-6]
+    achse = min([a for a in achse if a is not None and a > 0], default=math.nan)
+    pruefe(abs(achse - 3.5) < 1e-3, f"Eckenradius, {was}: Achse {achse:.2f} neben der Wand")
+
 # Zu niedrige Wand: Fase 6 mm an der Tasche (5 tief) mit einem Ø 20 – die Kette bleibt aus.
 gross = ff.kegel(0.0, 10.0, 10.0)
 werte_tief = eb.Entgratwerte(gross, 90.0, 0.0, 6.0, 0.5, sicher=26.0)

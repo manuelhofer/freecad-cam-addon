@@ -500,9 +500,9 @@ def planen(netz, werte, ketten_, schritt=SCHRITT, netz_fern=None):
             breite = k.breite if k.breite > 0 else w.breite
             # Die Platte mit Eckenradius: Die Fase liegt ganz auf der geraden Schneide, über dem
             # Ende des Bogens (fraeserform.kegel) – die Spitze mindestens so viel tiefer.
-            rund = next((st.z_von for st in w.form.stuecke if st.art == "gerade"), 0.0)
+            gerade_ab = next((s.z_von for s in w.form.stuecke if s.art == "gerade"), 0.0)
             fase, tiefer, _kegel = masse(
-                breite, max(w.tiefer, rund), w.spitzenwinkel, w.spitze, radius
+                breite, max(w.tiefer, gerade_ab), w.spitzenwinkel, w.spitze, radius
             )
         # Nie unter die Unterkante der Wand: Unter ihr liegt ein Boden, den die Hüllfläche nahe
         # der Kante nicht sieht.

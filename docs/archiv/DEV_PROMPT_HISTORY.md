@@ -12,6 +12,20 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-97 Entgraten mit Eckenradius: jede Kante gleich tief (0.472.3)
+
+- Was war falsch: Hat die Platte des Fasenfräsers einen Eckenradius, wurde die erste Kante zu tief
+  und jede weitere gar nicht entgratet: statt 0,3 bei Eckenradius 0,2 / 0,4 / 0,8 die erste Kante
+  0,8, die zweite 0,0 (gerechnet).
+- Ursache: In entgrat_bahn.planen hieß die Höhe, ab der die Schneide gerade ist, so wie eine
+  Hilfsgröße in der Schleife über die Kanten – nach der ersten Kante stand der falsche Wert darin.
+- Geändert: eigener Name für die Höhe, sonst nichts.
+- Gemessen vorher/nachher: beide Kanten 0,3 (vorher 0,8 und 0,0); gezeichnete Fase 1 mm: beide 1,0
+  (vorher 1,5 und 0,0).
+- Geprüft im Wochen-Build: test_entgraten (neuer Fall mit zwei Kanten, Eckenradius 0,4, am alten
+  Stand rot), test_vierachs_entgraten, szenario_entgraten.
+- Nicht geprüft: an der Maschine.
+
 ## P-2026-12-26-96 Fase und Entgraten innen: Fräser auf der richtigen Seite der Kante (0.472.2)
 
 - Was war falsch: Fase innen (Bohrung Ø 40, Tasche 40 × 20 R 4) um den Ø der Fräserspitze zu
