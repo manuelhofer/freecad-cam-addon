@@ -23,8 +23,10 @@ from . import aufloesung as au
 from . import bahn as bn
 from . import bleistift_bahn as bb
 from . import freiwege as fw
+from . import materialstand as mst
 from . import namen, uhren
 from . import planfraesen as pf
+from . import schruppen_fehlt as sf
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
 from . import vierachs_schlichten as vs
@@ -71,6 +73,8 @@ class Bleistift(PathOp.ObjectOp):
             if name not in obj.PropertiesList:
                 obj.addProperty(typ, name, GRUPPE, text)
                 neu.append(name)
+        if mst.add_key_property(obj):  # woraus die schnellen Wege gerechnet sind
+            neu.append(mst.PROPERTY)
         return neu
 
     @staticmethod
@@ -87,6 +91,7 @@ class Bleistift(PathOp.ObjectOp):
                 obj, self.job, self.model, self.horizFeed * 60.0, vo.eintauchvorschub(self)
             )
         except ValueError as fehler:
+            mst.remember_key(self.job, obj)  # sonst versuchte es jede Änderung davor noch einmal
             obj.Linien = 0
             obj.Laenge = 0.0
             FreeCAD.Console.PrintError(f"{obj.Label}: {fehler}\n")
@@ -96,7 +101,9 @@ class Bleistift(PathOp.ObjectOp):
         obj.Laenge = round(float(ergebnis.laenge), 1)
         # Im Freien mit dem Freivorschub, kurz vor dem Material langsam (freiwege, Manuel
         # 2026-10-04: „gib Gas bis kurz davor … bei allen Strategien“).
-        punkte, _schnell = fw.fuer_operation(self.job, obj, ergebnis.punkte, self.horizFeed * 60.0)
+        punkte, _schnell = fw.fuer_operation(
+            self.job, obj, ergebnis.punkte, self.horizFeed * 60.0, finishing=sf.SHARE_CORNERS
+        )
         self.commandlist.extend(
             bn.befehle(punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
         )

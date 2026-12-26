@@ -30,6 +30,7 @@ from . import postprozessor as pp
 from . import programm_rechnen as pr
 from . import reichweite as rw
 from .gui_hilfe import kopfzeile
+from .gui_meldungen import MessageBar
 from .gui_teile import (
     blaettere_zu,
     fenster_merken,
@@ -661,6 +662,10 @@ class ProgrammDialog(QtGui.QDialog):
         raster.addWidget(self.wahl_stirn, 3, 1)
         raster.setColumnStretch(1, 1)
         aufbau.addLayout(raster)
+        # What does not fit in the job, with the button that fixes it (gui_meldungen).
+        self.meldungen = MessageBar(self)
+        self.meldungen.changed.connect(self._job_geaendert)
+        aufbau.addWidget(self.meldungen)
 
         # Links die Einstellungen der Steuerung in Gruppen, rechts die Vorschau.
         teiler = QtGui.QSplitter(QtCore.Qt.Horizontal)
@@ -1350,6 +1355,7 @@ class ProgrammDialog(QtGui.QDialog):
     def vorschau_rechnen(self):
         if self.job is None:
             return
+        self.meldungen.show_for(self.job)
         self._nummer_zeigen()
         if self._gross() and self._im_hintergrund(
             "vorschau", VORSCHAU_SAETZE, False, self._vorschau_angekommen
@@ -1359,6 +1365,12 @@ class ProgrammDialog(QtGui.QDialog):
             return
         programm = self._programm(VORSCHAU_SAETZE)
         self._vorschau_zeigen(programm.text, programm.hinweise, programm.ohne_antrieb)
+
+    def _job_geaendert(self):
+        """A button of the messages changed the job: read it again."""
+        self._teile = None
+        self._gross_fuer = (None, False)
+        self.vorschau_rechnen()
 
     def _vorschau_angekommen(self, ergebnis):
         if ergebnis is None:  # der Nebenrechner scheiterte: hier

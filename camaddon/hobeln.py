@@ -33,6 +33,7 @@ import Path.Op.Base as PathOp
 from . import bahn as bn
 from . import hobeln_bahn as hb
 from . import hobeln_flaeche as hf
+from . import materialstand as mst
 from . import namen
 from . import planfraesen as pf
 from . import vierachs_bahn as vb
@@ -112,6 +113,7 @@ class DichtnutHobeln(PathOp.ObjectOp):
             if name not in obj.PropertiesList:
                 obj.addProperty(typ, name, GRUPPE, text)
         obj.setEditorMode("Nuten", 1)
+        mst.add_key_property(obj)  # woraus gerechnet: ist die Nut davor noch vorgefräst?
 
     def opExecute(self, obj):
         try:
@@ -216,7 +218,12 @@ def rechne(obj, job, modell, vorschub=0.0, eintauchen=0.0):
         raise ValueError(tr("ho.fehler.werkzeug"))
     form_teil = vs._teil(modell)
     skizze = getattr(obj, "Skizze", None)
-    if skizze is not None:
+    # Fällt das Fräsen davor weg oder wird es flacher, muss _nicht_vorgefraest neu gefragt werden –
+    # sonst tauchte die Klinge bei stehender Spindel in die volle Nut (gui_materialstand).
+    if skizze is None:
+        mst.remember_key(job, obj)
+    else:
+        mst.remember_independent(obj)  # die Fläche rechnet nur aus ihrer Skizze
         w = werte_fuer(
             werkzeug, float(obj.SafeHeight), vorschub or 1000.0, eintauchen,
             float(obj.Zustellung), float(obj.Rest), float(obj.Aufmass), int(obj.Leerumlaeufe),

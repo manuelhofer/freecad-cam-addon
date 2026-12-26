@@ -63,7 +63,7 @@ def nachrechnen(dokument):
         kennungen = []
         for k, op in enumerate(ops):
             ziel = mit_materialstand(op)
-            if ziel is None:
+            if ziel is None or ziel.Materialstand == mst.INDEPENDENT:
                 continue
             while len(kennungen) < k:
                 kennungen.append(mst._kennung_zugang(job, ops[len(kennungen)]))

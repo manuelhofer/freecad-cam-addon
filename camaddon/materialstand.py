@@ -446,6 +446,41 @@ def kennung_vor(job, vor):
     return "|".join([anfang] + [_kennung_zugang(job, op) for op in operationen_vor(job, vor)])
 
 
+PROPERTY = "Materialstand"  # the hidden property with the key an operation was calculated from
+INDEPENDENT = "-"  # …of an operation whose path does not depend on the stock left before it
+
+
+def remember_key(job, op, stand=None):
+    """Stores in `op` which stock its path was calculated from (kennung_vor), so that
+    gui_materialstand notices when it no longer holds. `stand`: the stock already calculated for
+    `op` – its key is the same and costs nothing. Adds the property if the operation lacks it."""
+    if PROPERTY not in op.PropertiesList:
+        add_key_property(op)
+    try:
+        key = "|".join(stand.kennung) if stand is not None else kennung_vor(job, op)
+    except ValueError:  # no stock: nothing to calculate from
+        key = ""
+    if getattr(op, PROPERTY) != key:
+        setattr(op, PROPERTY, key)
+
+
+def remember_independent(op):
+    """Stores in `op` that its path does not depend on the stock before it."""
+    if PROPERTY not in op.PropertiesList:
+        add_key_property(op)
+    if getattr(op, PROPERTY) != INDEPENDENT:
+        setattr(op, PROPERTY, INDEPENDENT)
+
+
+def add_key_property(op):
+    """Adds the hidden property to an operation that does not have it. True if it was added."""
+    if PROPERTY in op.PropertiesList:
+        return False
+    op.addProperty("App::PropertyString", PROPERTY, "Fräsen", tr("ms.eigenschaft.materialstand"))
+    op.setEditorMode(PROPERTY, 2)
+    return True
+
+
 def _kennung_zugang(job, op):
     return _kennung_op(op) + f" zugang {mz.operation_erreichbar(job, op)}"
 

@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-103 3D-Schlichten, Bleistift, Entgraten, Hobeln: rechnen neu, wenn davor etwas ausfällt (0.472.9)
+
+- Was war falsch: 3D-Schlichten, Bleistift, Entgraten und Dichtnut hobeln wussten nicht, aus welchem Material ihre
+  schnellen Wege gerechnet sind. Wurde das Schruppen davor gelöscht, abgeschaltet oder flacher gemacht, blieb die alte
+  Bahn stehen: Am Prüfteil (Kuppel in einer 20 mm tiefen Tasche) fuhr die Werkzeugmitte des Bleistifts im Eilgang bis
+  10,8 mm tief ins volle Material.
+- Ursache: Nur Räumen, Nut und andere merkten sich den Materialstand (Eigenschaft „Materialstand“). Die Schlichter
+  nutzten ihn für ihre schnellen Wege, merkten ihn sich aber nicht; der Beobachter ließ sie deshalb aus.
+- Jetzt: freiwege.fuer_operation merkt die Kennung für jede Strategie, die dort ihre schnellen Wege rechnet. Dichtnut
+  hobeln bekommt sie ebenso und hat ohne das Fräsen davor keine Bahn. Ein angestelltes 3D-Schlichten hängt nicht am
+  Material und wird nicht unnötig neu gerechnet.
+- Neu: Fehlt davor deutlich das Schruppen (tiefer als 5 mm und als der Fräserdurchmesser, auf mindestens einem Viertel des
+  Vorschubwegs, beim Bleistift auf der Hälfte), steht es rot in „Programm schreiben“ – mit einem Knopf, der das
+  abgeschaltete Schruppen einschaltet, das dahinter stehende davor setzt oder den Assistenten öffnet.
+- Gemessen am Prüfteil nach Abschalten, Flacher-Machen und Löschen des Schruppens: schnell im Material 10,8 -> 0,0 mm; nach
+  dem Wiedereinschalten Satz für Satz die Bahn von vorher.
+- Rechenzeit an einem STL-Teil mit 68.242 Flächen (3D-Schlichten, 18.234 Sätze): Kennung unter 0,001 s, Prüfung auf
+  fehlendes Schruppen 0,005 s; Nachsehen ohne Änderung 0,020 s; Neurechnen nach dem Abschalten des Schruppens 2,6 s.
+- Geprüft im Wochen-Build: test_schruppen_davor (neu, am Stand davor rot), test_bleistift, test_entgraten, test_schlichten3d,
+  test_hobeln, test_freiwege, test_materialstand, test_sprache, szenario_programm; am Stand aller sechs Commits test_goldene_bahnen
+  und test_pruefstand (Referenzen unverändert). test_hilfe ist schon am Stand davor rot (Suchmuster trifft einen Kommentar).
+- Nicht geprüft: an der Maschine; ob das Fenster während der 2,6 s am großen Teil flüssig bleibt.
+
 ## P-2026-12-26-102 Entgraten und Fase: nur teilweise Gefahrenes wird gemeldet (0.472.8)
 
 - Was war falsch: Kam der Fräser an einer Kante nur auf einem Stück vorbei, fehlte der Rest, ohne dass

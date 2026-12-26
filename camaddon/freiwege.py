@@ -1179,16 +1179,24 @@ def fertigteil_hoehen(job, quader):
         return None
 
 
-def fuer_operation(job, op, punkte, vorschub, form=None, freivorschub=None):
+def fuer_operation(job, op, punkte, vorschub, form=None, freivorschub=None, finishing=None):
     """schneller() für die Operation `op` im Job: das Material vor ihr (materialstand), ihr
     Fräser, der Freivorschub ihrer Maschine (`freivorschub`: höchstens so viel) – unverändert
-    ohne Rohteil im Quader oder ohne Form."""
+    ohne Rohteil im Quader oder ohne Form. Die Operation merkt sich dabei, woraus ihre schnellen
+    Wege gerechnet sind (materialstand.remember_key): Hier vergisst es keine Strategie.
+    `finishing`: Sie schlichtet – fehlt davor deutlich das Schruppen, wird es gesagt; der Anteil
+    des Wegs, ab dem es zählt (schruppen_fehlt.SHARE)."""
     from . import materialstand as mst
+    from . import schruppen_fehlt as sf
     from . import vierachs_schlichten as vs
 
     if form is None:
         form = vs.form_des_controllers(getattr(op, "ToolController", None))
     stand = mst.fuer(job, vor=op) if form is not None else None
+    if mst._echtes_objekt(op):
+        mst.remember_key(job, op, stand)
+        if finishing is not None:
+            sf.check(op, stand, punkte, 2 * float(getattr(form, "radius", 0.0)), finishing)
     if stand is None:
         return list(punkte), 0.0
     quader = mst._kopie(stand).quader

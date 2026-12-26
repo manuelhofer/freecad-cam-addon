@@ -26,8 +26,10 @@ from . import entgrat_bahn as eb
 from . import fraeserform as ff
 from . import freiwege as fw
 from . import hoehenfeld as hf
+from . import materialstand as mst
 from . import namen, uhren
 from . import planfraesen as pf
+from . import schruppen_fehlt as sf
 from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
@@ -80,6 +82,8 @@ class Entgraten(PathOp.ObjectOp):
             if name not in obj.PropertiesList:
                 obj.addProperty(typ, name, GRUPPE, text)
                 neu.append(name)
+        if mst.add_key_property(obj):  # woraus die schnellen Wege gerechnet sind
+            neu.append(mst.PROPERTY)
         return neu
 
     @staticmethod
@@ -94,6 +98,7 @@ class Entgraten(PathOp.ObjectOp):
                 raise ValueError(tr("vo.fehler.vorschub"))
             ergebnis = rechne(obj, self.job, self.model)
         except ValueError as fehler:
+            mst.remember_key(self.job, obj)  # sonst versuchte es jede Änderung davor noch einmal
             obj.Ketten = obj.Ausgelassen = obj.Fehlt = 0
             FreeCAD.Console.PrintError(f"{obj.Label}: {fehler}\n")
             self.commandlist.append(Path.Command(f"({vo._ascii(str(fehler))})"))
@@ -108,7 +113,9 @@ class Entgraten(PathOp.ObjectOp):
             FreeCAD.Console.PrintWarning(f"{obj.Label}: {teilweise_text(ergebnis)}\n")
         # Im Freien mit dem Freivorschub, kurz vor dem Material langsam (freiwege, Manuel
         # 2026-10-04: „gib Gas bis kurz davor … bei allen Strategien“).
-        punkte, _schnell = fw.fuer_operation(self.job, obj, ergebnis.punkte, self.horizFeed * 60.0)
+        punkte, _schnell = fw.fuer_operation(
+            self.job, obj, ergebnis.punkte, self.horizFeed * 60.0, finishing=sf.SHARE
+        )
         self.commandlist.extend(
             bn.befehle(punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
         )

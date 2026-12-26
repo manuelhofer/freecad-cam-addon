@@ -31,9 +31,11 @@ from . import formteile as ft
 from . import fraeserform as ff
 from . import freiwege as fw
 from . import hinterschnitt_bahn as hb
+from . import materialstand as mst
 from . import namen, uhren
 from . import planfraesen as pf
 from . import schlichten3d_bahn as sb
+from . import schruppen_fehlt as sf
 from . import spindel as sp
 from . import vierachs_bahn as vb
 from . import vierachs_operation as vo
@@ -106,6 +108,8 @@ class Schlichten3D(PathOp.ObjectOp):
 
     def opOnDocumentRestored(self, obj):
         neu = self._eigenschaften(obj)
+        if mst.PROPERTY in neu and not _uses_stock(obj):
+            mst.remember_independent(obj)  # sonst rechnete es nach der ersten Änderung unnötig neu
         if "Anstellen" in neu:
             self._anstellen_vorbelegen(obj)  # gespeichert vor dem Anstellen: senkrecht
         elif "Wegkippen" in neu:
@@ -186,6 +190,8 @@ class Schlichten3D(PathOp.ObjectOp):
             if name not in obj.PropertiesList:
                 obj.addProperty(typ, name, GRUPPE_5ACHS, text)
                 neu.append(name)
+        if mst.add_key_property(obj):  # woraus die schnellen Wege gerechnet sind
+            neu.append(mst.PROPERTY)
         return neu
 
     @staticmethod
@@ -276,6 +282,8 @@ class Schlichten3D(PathOp.ObjectOp):
                 obj, self.job, self.model, self.horizFeed * 60.0, vo.eintauchvorschub(self)
             )
         except ValueError as fehler:
+            if _uses_stock(obj):
+                mst.remember_key(self.job, obj)  # sonst versuchte es jede Änderung davor neu
             obj.Zeilen = obj.Hoehenlinien = obj.Umlaeufe = 0
             FreeCAD.Console.PrintError(f"{obj.Label}: {fehler}\n")
             self.commandlist.append(Path.Command(f"({vo._ascii(str(fehler))})"))
@@ -285,6 +293,8 @@ class Schlichten3D(PathOp.ObjectOp):
         obj.Abstand = round(float(ergebnis.abstand), 4)
         punkte = ergebnis.punkte
         self._unter_dem_rand = None
+        if not _uses_stock(obj):
+            mst.remember_independent(obj)
         if getattr(ergebnis, "hinterschnitt", False):
             # Unter dem Rand: die Achse je Punkt steht schon fest (hinterschnitt_bahn) – nach dem
             # Schreiben ordnet execute sie den Sätzen zu.
@@ -298,10 +308,21 @@ class Schlichten3D(PathOp.ObjectOp):
             return
         if _gekippt(obj):
             punkte = an.gerade(punkte)  # eine Achse je Satz: Bögen als Geraden, kurze Sätze
+            if _uses_stock(obj):
+                mst.remember_key(self.job, obj)
         else:
             # Im Freien mit dem Freivorschub, kurz vor dem Material langsam (freiwege, Manuel
             # 2026-10-04: „gib Gas bis kurz davor … bei allen Strategien“).
-            punkte, _schnell = fw.fuer_operation(self.job, obj, punkte, self.horizFeed * 60.0)
+            # Restschlichten fährt nur in den Ecken, die der Fräser davor nicht erreichte: Dort
+            # steht immer viel – für „das Schruppen fehlt“ kein Zeichen.
+            rest = float(getattr(obj, "DurchmesserDavor", 0.0) or 0.0) > 0
+            punkte, _schnell = fw.fuer_operation(
+                self.job,
+                obj,
+                punkte,
+                self.horizFeed * 60.0,
+                finishing=None if rest else sf.SHARE,
+            )
         self.commandlist.extend(
             bn.befehle(punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
         )
@@ -835,6 +856,15 @@ def aendere(obj, tc, grathoehe, aufmass=0.0, flaechen=None, davor=None):
 def _gekippt(obj):
     """Kippt die Achse – angestellt oder weggekippt?"""
     return bool(getattr(obj, "Anstellen", False) or getattr(obj, "Wegkippen", False))
+
+
+def _uses_stock(obj):
+    """Does the path depend on the stock left by the operations before – through its rapid moves
+    (vertical tool) or through the lead-in of the fine 5-axis path (schlicht_anlauf)? Below the
+    rim it does too, but keeps its own key (MaterialDavor)."""
+    if str(getattr(obj, "Richtung", "")) == hb.HINTERSCHNITT:
+        return False
+    return not _gekippt(obj) or float(getattr(obj, "BahnGrathoehe", 0.0) or 0.0) > 0
 
 
 def unter_dem_rand(obj, an_, spirale=None):
