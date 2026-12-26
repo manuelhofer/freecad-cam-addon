@@ -61,6 +61,7 @@ MINDEST_ABSTAND = 0.01  # mm – so nah höchstens fährt die Achse an der Wand 
 FREI_SCHRITT = 0.25  # mm – so dicht wird das Ein- und Ausfahren abgetastet
 SEITE_SCHRITT = 0.1  # mm – so dicht die Kante, deren freie Seite es nicht verlassen darf
 SEITE_SPIEL = 0.01  # mm – die Sehnen der abgetasteten Kante
+FEHLT_AB = 2.0  # mm – kürzere Lücken in einer Bahn meldet sie nicht (Ecken, Enden, das Raster)
 GLEICH = kb.GLEICH
 FASE_WINKEL = 1.0  # Grad – so genau muss der Kegel zu einer gezeichneten Fase passen
 RADIUS_GLEICH = 0.02  # mm – so genau muss der Radienfräser zu einer gezeichneten Rundung passen
@@ -125,6 +126,8 @@ class Entgratbahn:
     z_min: float  # die tiefste Spitze (mm)
     laenge: float  # mm im Vorschub
     modell: tuple = ()  # die gefahrenen gezeichneten: ((„fase“, Breite) oder („rundung“, R), …)
+    teilweise: int = 0  # so viele der Ketten nur zum Teil: Dort steht etwas im Weg
+    fehlt: float = 0.0  # mm – so viel fehlt an ihnen zusammen
 
 
 @dataclass
@@ -136,6 +139,8 @@ class _Stand:
     z_min: float = math.inf
     laenge: float = 0.0
     modell: set = field(default_factory=set)
+    teilweise: int = 0
+    fehlt: float = 0.0
 
 
 # --- Kanten und Ketten ------------------------------------------------------------------------
@@ -585,6 +590,8 @@ def planen(netz, werte, ketten_, schritt=SCHRITT, netz_fern=None):
         st.z_min,
         st.laenge,
         tuple(sorted(st.modell)),
+        st.teilweise,
+        st.fehlt,
     )
 
 
@@ -616,13 +623,51 @@ def _bahnen(st, k, segmente, proben, lage, huelle, abstand, r_ein, w):
     else:
         for von, bis in vb._stuecke(drin):
             laeufe.append(np.arange(von, bis + 1))
-    anzahl = 0
+    laeufe = [stellen for stellen in laeufe if len(stellen) >= 2]
     for stellen in laeufe:
-        if len(stellen) < 2:
-            continue
         _lauf(st, k, segmente, proben, stellen, lage, huelle, abstand, r_ein, w)
-        anzahl += 1
-    return anzahl
+    if laeufe:
+        teilweise_merken(st, luecken(proben, laeufe, k.kontur.geschlossen))
+    return len(laeufe)
+
+
+def luecken(proben, laeufe, geschlossen):
+    """How much (mm) of the path no run covers (`laeufe`: the spots of each, in order). A gap reaches
+    from the last spot of one run to the first of the next, on average one sampling step more than
+    the mill cannot reach: that step does not count, and neither do gaps up to FEHLT_AB."""
+    x, y = proben.x, proben.y
+    if geschlossen:
+        x, y = np.append(x, x[0]), np.append(y, y[0])
+    strecken = np.hypot(np.diff(x), np.diff(y))
+    offen = np.ones(len(strecken), dtype=bool)
+    for stellen in laeufe:
+        offen[stellen[:-1]] = False
+    if geschlossen and not offen.all():
+        erste = int(np.flatnonzero(~offen)[0])
+        offen, strecken = np.roll(offen, -erste), np.roll(strecken, -erste)
+    fehlt = 0.0
+    for von, bis in vb._stuecke(offen):
+        luecke = float(strecken[von : bis + 1].sum())
+        if von > 0:
+            luecke -= strecken[von] / 2
+        if bis < len(offen) - 1 or (geschlossen and not offen.all()):
+            luecke -= strecken[bis] / 2
+        if luecke > FEHLT_AB:
+            fehlt += luecke
+    return fehlt
+
+
+def teilweise_merken(st, fehlt):
+    """A run milled only in part counts, with what is missing on it (mm)."""
+    if fehlt > 0:
+        st.teilweise += 1
+        st.fehlt += fehlt
+
+
+def fehlt_text(bahn):
+    """What is missing on the runs milled only in part, with its unit („130 mm“)."""
+    laenge = einheiten.text(bahn.fehlt, einheiten.LAENGE, 0)
+    return f"{laenge} {einheiten.einheit(einheiten.LAENGE)}"
 
 
 def dicht(x, y, schritt=FREI_SCHRITT):

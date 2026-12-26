@@ -75,6 +75,7 @@ class Entgraten(PathOp.ObjectOp):
             ("App::PropertyLength", "Sicherheitsabstand", tr("pf.eigenschaft.sicherheit")),
             ("App::PropertyInteger", "Ketten", tr("eg.eigenschaft.ketten")),
             ("App::PropertyInteger", "Ausgelassen", tr("eg.eigenschaft.ausgelassen")),
+            ("App::PropertyLength", "Fehlt", tr("eg.eigenschaft.fehlt")),
         ):
             if name not in obj.PropertiesList:
                 obj.addProperty(typ, name, GRUPPE, text)
@@ -83,7 +84,7 @@ class Entgraten(PathOp.ObjectOp):
 
     @staticmethod
     def _editormodi(obj):
-        for name in ("Ketten", "Ausgelassen"):
+        for name in ("Ketten", "Ausgelassen", "Fehlt"):
             obj.setEditorMode(name, 1)  # nur lesen: das Ergebnis
 
     @uhren.atmend_rechnen
@@ -93,21 +94,33 @@ class Entgraten(PathOp.ObjectOp):
                 raise ValueError(tr("vo.fehler.vorschub"))
             ergebnis = rechne(obj, self.job, self.model)
         except ValueError as fehler:
-            obj.Ketten = obj.Ausgelassen = 0
+            obj.Ketten = obj.Ausgelassen = obj.Fehlt = 0
             FreeCAD.Console.PrintError(f"{obj.Label}: {fehler}\n")
             self.commandlist.append(Path.Command(f"({vo._ascii(str(fehler))})"))
             return
         obj.Ketten, obj.Ausgelassen = ergebnis.ketten, ergebnis.ausgelassen
+        obj.Fehlt = round(ergebnis.fehlt, 3)
         if ergebnis.ausgelassen:
             FreeCAD.Console.PrintWarning(
                 f"{obj.Label}: {tr('eg.ausgelassen', anzahl=ergebnis.ausgelassen)}\n"
             )
+        if ergebnis.teilweise:
+            FreeCAD.Console.PrintWarning(f"{obj.Label}: {teilweise_text(ergebnis)}\n")
         # Im Freien mit dem Freivorschub, kurz vor dem Material langsam (freiwege, Manuel
         # 2026-10-04: „gib Gas bis kurz davor … bei allen Strategien“).
         punkte, _schnell = fw.fuer_operation(self.job, obj, ergebnis.punkte, self.horizFeed * 60.0)
         self.commandlist.extend(
             bn.befehle(punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
         )
+
+
+def teilweise_text(bahn):
+    """What the path leaves out of its edges, in one sentence – empty when nothing."""
+    if not bahn.teilweise:
+        return ""
+    n = bahn.teilweise
+    zahl = tr("ba.zahl.kantenzug") if n == 1 else tr("ba.zahl.kantenzuege", n=n)
+    return tr("eg.teilweise", zahl=zahl, laenge=eb.fehlt_text(bahn))
 
 
 def schneide_des_werkzeugs(werkzeug):

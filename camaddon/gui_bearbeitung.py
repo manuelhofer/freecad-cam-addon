@@ -4134,14 +4134,16 @@ class _Fase(_Strategie):
 
         lagen = tr("ba.zahl.lage") if bahn.lagen == 1 else tr("ba.zahl.lagen", n=bahn.lagen)
         if bahn.ausgelassen:
-            return tr(
+            text = tr(
                 "ba.ergebnis_fase_ausgelassen",
                 fasen=fasen(bahn.fasen),
                 lagen=lagen,
                 zeit=zeit,
                 ausgelassen=fasen(bahn.ausgelassen),
             )
-        return tr("ba.ergebnis_fase", fasen=fasen(bahn.fasen), lagen=lagen, zeit=zeit)
+        else:
+            text = tr("ba.ergebnis_fase", fasen=fasen(bahn.fasen), lagen=lagen, zeit=zeit)
+        return "; ".join(t for t in (text, fa.teilweise_text(bahn)) if t)
 
     def lege_an(self, job, tc, werte, flaechen):
         gross = [n for n in flaechen if n in (werte.get("gross") or ())]
@@ -4229,6 +4231,7 @@ class _Entgraten(_Strategie):
             )
         else:
             text = tr("ba.ergebnis_entgraten", zuege=zuege(bahn.ketten), zeit=zeit)
+        text = "; ".join(t for t in (text, eg.teilweise_text(bahn)) if t)
         modell = getattr(bahn, "modell", ())
         einheit = einheiten.einheit(einheiten.LAENGE)
         fasen_ = [groesse_zeigen(b, einheiten.LAENGE, 2) or "0" for a, b in modell if a == "fase"]

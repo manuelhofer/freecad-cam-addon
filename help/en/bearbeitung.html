@@ -731,7 +731,8 @@ exactly as wide; <b>climb milling</b> (clockwise around a boss, counter-clockwis
 pocket), tangentially in and out, straight down in the air beside the wall. Outer corners
 become arcs. It stops before steps and walls higher than the edge – selected ones too. If a
 step is narrower than the cutter needs, its edge is left out: the line then says so, and a
-smaller chamfer mill helps. If a wall is lower than the chamfer, only its edge is left out – the
+smaller chamfer mill helps. If it only gets past part of the edge, the line also says how many
+millimetres are missing. If a wall is lower than the chamfer, only its edge is left out – the
 line then says so. Beside a shallow step the tip stands so high that it does not touch the floor of
 the step.</li>
 <li>Grey below: “→ 1 edge run, about 1 min”. Red says why it does not work (no chamfer
@@ -775,8 +776,8 @@ is only in the tool manager, the block asks: “The tool manager has T6 … – 
 smooth in one pass instead of in steps. Take it?” with the button <b>Take T6</b>.</li>
 <li>It does not run into the finished top, a wall or another chamfer: where there is no room, it
 goes in on a shorter way, straight down onto the chamfer, or leaves the piece out.</li>
-<li>Grey below: “→ 1 chamfer, 13 layers, about 1 min”. The operation is called “Chamfer T4” and
-comes after slot and clearing.</li>
+<li>Grey below: “→ 1 chamfer, 13 layers, about 1 min”; if a piece is missing, it also says how many
+millimetres. The operation is called “Chamfer T4” and comes after slot and clearing.</li>
 </ul>
 
 <h4>Deburr 3D</h4>

@@ -29,6 +29,7 @@ in der werkzeugverwaltung ein fasenfräser ist .. sollte man fragen .. hey wills
   darf die Stirn auf den Grund (die Unterkante der Fase ist das Ziel).
 - Was die Hüllfläche nahe der Fase auslässt, prüft _schneidet() am ganzen fertigen Teil: Weder die
   Bahn noch das Ein- und Ausfahren schneidet in eine Fase gegenüber oder in die fertige Oberseite.
+  Fehlt dadurch ein Stück, zählt es als „nur teilweise“ (Fasenbahn.fehlt).
 
 Gerechnet in x, y, z des Jobs (bahn.Punkt). Läuft ohne Oberfläche.
 """
@@ -123,6 +124,8 @@ class Fasenbahn:
     z_min: float  # die tiefste Spitze (mm)
     laenge: float  # mm im Vorschub
     winkel: tuple = ()  # die Winkel der gefahrenen Fasen (Grad zur Senkrechten)
+    teilweise: int = 0  # so viele der Ketten nur zum Teil: Dort steht etwas im Weg
+    fehlt: float = 0.0  # mm – so viel fehlt an ihnen zusammen (auf der untersten Lage)
 
 
 @dataclass
@@ -135,6 +138,8 @@ class _Stand:
     z_min: float = math.inf
     laenge: float = 0.0
     winkel: set = field(default_factory=set)
+    teilweise: int = 0
+    fehlt: float = 0.0
 
 
 # --- Fasen ------------------------------------------------------------------------------------
@@ -517,6 +522,8 @@ def planen(form, netz_nah, netz_fern, werte, fasen_, schritt=SCHRITT, stand=None
         st.z_min,
         st.laenge,
         tuple(sorted(st.winkel)),
+        st.teilweise,
+        st.fehlt,
     )
 
 
@@ -609,10 +616,12 @@ def _kette(st, zuege, huelle, schneidet, abstand, r_ein, fase, z_material, w):
     for lage, kontur, (segmente, proben) in zuege:
         drin = huelle.erlaubt(proben.x, proben.y, lage, ziel)
         drin &= ~schneidet(proben.x, proben.y, lage)
+        fehlt = eb.luecken(proben, [], kontur.geschlossen)
         if not drin.any():
             continue
         n = len(proben.x)
         if kontur.geschlossen and drin.all():
+            fehlt = 0.0
             laeufe.append([(None, lage, segmente, proben, kontur)])
             continue
         ganz = False
@@ -624,7 +633,9 @@ def _kette(st, zuege, huelle, schneidet, abstand, r_ein, fase, z_material, w):
         else:
             for von, bis in vb._stuecke(drin):
                 stuecke.append(np.arange(von, bis + 1))
-        laeufe.append([(s, lage, segmente, proben, kontur) for s in stuecke if len(s) >= 2])
+        stuecke = [s for s in stuecke if len(s) >= 2]
+        laeufe.append([(s, lage, segmente, proben, kontur) for s in stuecke])
+        fehlt = eb.luecken(proben, stuecke, kontur.geschlossen)
     if not any(laeufe):
         return False
     if ganz:
@@ -651,6 +662,7 @@ def _kette(st, zuege, huelle, schneidet, abstand, r_ein, fase, z_material, w):
                     kontur,
                 )
     st.lagen += len([z for z in laeufe if z])
+    eb.teilweise_merken(st, fehlt)  # auf der untersten Lage: Dort entsteht der Fuß der Fase
     return True
 
 

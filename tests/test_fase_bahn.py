@@ -416,8 +416,8 @@ for name_, loch, raender in faelle:
                 auf = sum(mm for x, y, mm in weg_ if abs(rand(x, y) - soll) < 0.002)
                 pruefe(auf > 0.9 * umfang, f"{fall}: Rand {i} nur {auf:.0f} von {umfang:.0f} mm")
             pruefe(
-                (b_.fasen, b_.ausgelassen) == (len(raender), 0),
-                f"{fall}: {b_.fasen} gefahren, {b_.ausgelassen} aus",
+                (b_.fasen, b_.ausgelassen, b_.teilweise) == (len(raender), 0, 0),
+                f"{fall}: {b_.fasen} gefahren, {b_.ausgelassen} aus, {b_.teilweise} teilweise",
             )
 
 assert not fehler, "\n".join(fehler)

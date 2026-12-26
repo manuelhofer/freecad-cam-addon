@@ -279,6 +279,40 @@ for name, x1, y0, y1, d_, soll in (
     )
     pruefe(tief < 0.01, f"{name}: der Kegel {tief:.2f} mm in der Wand des Zapfens")
 
+# Tasche 40 × 30 mit einer Insel, die 6 über den Rand steht, der Spalt 3 breit, beide Oberseiten
+# gewählt: Der Ø 6 kommt an den Rand der Tasche nur in den vier Ecken. In die Insel schneidet er nicht,
+# und das Fehlende steht als „nur teilweise“ da (rundum 140, je Ecke fährt er nur ein paar mm).
+insel = Part.makeBox(60, 40, 20, V(0, 0, -20)).cut(Part.makeBox(40, 30, 5, V(10, 5, -5)))
+insel = insel.fuse(Part.makeBox(34, 24, 11, V(13, 8, -5))).removeSplitter()
+beide = [
+    f"Face{i + 1}"
+    for i, f in enumerate(insel.Faces)
+    if f.BoundBox.ZMax - f.BoundBox.ZMin < 1e-6 and f.BoundBox.ZMin > -1e-6
+]
+for d_, soll in ((6.0, (3, 0, 1)), (10.0, (2, 1, 0))):
+    werte_ = eb.Entgratwerte(ff.kegel(0.0, d_ / 2, d_ / 2), 90.0, 0.0, 0.3, 0.5, sicher=26.0)
+    ketten_ = eb.ketten(insel, beide, werte_)
+    b_ = eb.planen(eb.netze_je_kette(insel, beide, ketten_), werte_, ketten_)
+    pruefe(
+        (b_.ketten, b_.ausgelassen, b_.teilweise) == soll,
+        f"hohe Insel, Ø {d_:g}: {b_.ketten} / {b_.ausgelassen} / {b_.teilweise} statt {soll}",
+    )
+    tief = max(
+        min(6.0 - z, d_ / 2) - abstand_rechteck(x, y, 13, 47, 8, 32)
+        for x, y, z in stellen(b_.punkte)
+        if z < -0.1
+    )
+    pruefe(tief < 0.01, f"hohe Insel, Ø {d_:g}: der Kegel {tief:.2f} mm in der Insel")
+    satz = eg.teilweise_text(b_)
+    pruefe(bool(satz) == (d_ == 6.0), f"hohe Insel, Ø {d_:g}: {satz!r}")
+    if d_ == 6.0:
+        pruefe(100 < b_.fehlt < 140 and "nur teilweise" in satz, f"fehlt {b_.fehlt}: {satz}")
+        print(ascii(satz))
+pruefe(
+    all(b.teilweise == 0 and b.fehlt == 0 for b in (bahn, bahn_oben, grob, bahn_rund)),
+    "Zapfen, Oberseite, Tasche: als nur teilweise gemeldet",
+)
+
 # --- Neben einer flachen Stufe ------------------------------------------------------------------
 # Block 60 × 40 × 20, ab x 45 eine offene Einfräsung: Die Spitze steht sonst 0,8 unter der Kante, an
 # drei Seiten geht die Wand 20 hinab. 0,5 tief: Sie fuhr 0,3 mm in den Boden der Einfräsung (bis

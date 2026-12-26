@@ -79,6 +79,7 @@ class Fase(PathOp.ObjectOp):
             ("App::PropertyInteger", "Fasen", tr("fa.eigenschaft.fasen")),
             ("App::PropertyInteger", "Lagen", tr("fa.eigenschaft.lagen")),
             ("App::PropertyInteger", "Ausgelassen", tr("fa.eigenschaft.ausgelassen")),
+            ("App::PropertyLength", "Fehlt", tr("fa.eigenschaft.fehlt")),
             ("App::PropertyString", "Materialstand", tr("ms.eigenschaft.materialstand")),
         ):
             if name not in obj.PropertiesList:
@@ -88,7 +89,7 @@ class Fase(PathOp.ObjectOp):
 
     @staticmethod
     def _editormodi(obj):
-        for name in ("Fasen", "Lagen", "Ausgelassen"):
+        for name in ("Fasen", "Lagen", "Ausgelassen", "Fehlt"):
             obj.setEditorMode(name, 1)  # nur lesen: das Ergebnis
         obj.setEditorMode("Materialstand", 2)  # woraus gerechnet (gui_materialstand)
 
@@ -99,21 +100,33 @@ class Fase(PathOp.ObjectOp):
                 raise ValueError(tr("vo.fehler.vorschub"))
             ergebnis = rechne(obj, self.job, self.model)
         except ValueError as fehler:
-            obj.Fasen = obj.Lagen = obj.Ausgelassen = 0
+            obj.Fasen = obj.Lagen = obj.Ausgelassen = obj.Fehlt = 0
             FreeCAD.Console.PrintError(f"{obj.Label}: {fehler}\n")
             self.commandlist.append(Path.Command(f"({vo._ascii(str(fehler))})"))
             return
         obj.Fasen, obj.Lagen, obj.Ausgelassen = ergebnis.fasen, ergebnis.lagen, ergebnis.ausgelassen
+        obj.Fehlt = round(ergebnis.fehlt, 3)
         if ergebnis.ausgelassen:
             FreeCAD.Console.PrintWarning(
                 f"{obj.Label}: {tr('fa.ausgelassen', anzahl=ergebnis.ausgelassen)}\n"
             )
+        if ergebnis.teilweise:
+            FreeCAD.Console.PrintWarning(f"{obj.Label}: {teilweise_text(ergebnis)}\n")
         # Im Freien mit dem Freivorschub, kurz vor dem Material langsam (freiwege, Manuel
         # 2026-10-04: „gib Gas bis kurz davor … bei allen Strategien“).
         punkte, _schnell = fw.fuer_operation(self.job, obj, ergebnis.punkte, self.horizFeed * 60.0)
         self.commandlist.extend(
             bn.befehle(punkte, self.horizFeed * 60.0, vo.eintauchvorschub(self))
         )
+
+
+def teilweise_text(bahn):
+    """What the path leaves out of its chamfers, in one sentence – empty when nothing."""
+    if not bahn.teilweise:
+        return ""
+    n = bahn.teilweise
+    zahl = tr("ba.zahl.fase") if n == 1 else tr("ba.zahl.fasen", n=n)
+    return tr("fa.teilweise", zahl=zahl, laenge=fb.eb.fehlt_text(bahn))
 
 
 def schneide_des_werkzeugs(werkzeug):

@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-102 Entgraten und Fase: nur teilweise Gefahrenes wird gemeldet (0.472.8)
+
+- Was war falsch: Kam der Fräser an einer Kante nur auf einem Stück vorbei, fehlte der Rest, ohne dass
+  es jemand sagte. Tasche 40 × 30 mit 6 mm höherer Insel, Spalt 3, Ø 6: „3 Kantenzüge“, am
+  Taschenrand fehlten aber 134 mm.
+- Ursache: Gezählt wurde ein Kantenzug schon, wenn ein einziges Stück davon gefahren wird.
+- Geändert: Die Vorschau im Fenster und die Warnung nennen „1 Kantenzug nur teilweise, es fehlen
+  zusammen 134 mm …“; dasselbe bei der Fase. Die Operation zeigt die Länge als „Fehlt“. Lücken bis
+  2 mm (Ecken, Enden offener Nuten) zählen nicht mit. Hilfe deutsch und englisch ergänzt.
+- Gemessen vorher/nachher: gemeldete Länge 0 → 134 mm; in die Insel schneidet der Fräser weder
+  vorher noch nachher. Die Bahnen ändern sich nicht: 140 Entgrat-Fälle gleich.
+- Berichtigung zu 5a51fdc0: Der Prüffall dort ist am alten Stand nur rot, weil es die Funktion
+  netze_je_kette noch nicht gab, nicht wegen der Tiefe. Den Fehler selbst (1,50 mm in der Wand) belegt
+  die Messung, nicht die Prüfung. Auch die neuen Fälle hier sind am Stand davor rot, weil es die
+  Meldung nicht gab.
+- Geprüft im Wochen-Build: test_entgraten, test_fase_bahn, test_fase, test_fase_op,
+  test_vierachs_entgraten, test_messen, test_sprache, szenario_fase, szenario_entgraten;
+  test_entgraten auch in FreeCAD 26.3.
+- Nicht geprüft: an der Maschine; die Zeile „nur teilweise“ im Fenster nicht als Bild gesehen
+  (nur der Satz selbst geprüft).
+
 ## P-2026-12-26-101 Fase: Ein- und Ausfahren nie in die fertige Oberseite (0.472.7)
 
 - Was war falsch: Der Fasenfräser tauchte beim Ein- und Ausfahren mit der vollen Fasentiefe in die
