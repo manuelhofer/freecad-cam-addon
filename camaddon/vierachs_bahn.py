@@ -1828,21 +1828,29 @@ def _schruppen_quer(
         else:
             schritte = int(k[-1])
         anfang_lage = len(punkte)
-        _quer_ausgeben(punkte, a_p, x, q_p, psi_p, fest, sicher, abstand, drehung, (
-            radius if kugelform else 0.0
-        ), toleranz=max(BAHN_TOLERANZ, spiel), innen=max(
-            QUER_INNEN, spiel
-        ),
-        # Frei auch, wo die Lagen davor schon alles genommen haben (P-2026-10-12-150).
-         frei=_quer_schrupp_frei(
+        _quer_ausgeben(
+            punkte,
             a_p,
             x,
             q_p,
             psi_p,
-            radius,
-            w.stange_radius,
-            rest.leer(a_p, x, psi_p, q_p, radius) if lage > 1 else None,
-            ),  # fmt: skip
+            fest,
+            sicher,
+            abstand,
+            drehung,
+            (radius if kugelform else 0.0),
+            toleranz=max(BAHN_TOLERANZ, spiel),
+            innen=max(QUER_INNEN, spiel),
+            # Frei auch, wo die Lagen davor schon alles genommen haben (P-2026-10-12-150).
+            frei=_quer_schrupp_frei(
+                a_p,
+                x,
+                q_p,
+                psi_p,
+                radius,
+                w.stange_radius,
+                rest.leer(a_p, x, psi_p, q_p, radius) if lage > 1 else None,
+            ),
             normale=normale,
             check=final_check(lage * w.zustellung),
         )
@@ -3993,7 +4001,8 @@ def _spirale_quer(
     zurück (_stetig). `ueber`: (a, x, q, ψ) → je Stellung die Höhe der Spitze und ob dort nichts
     mehr steht: x, oder höher, wo der Fräser nur Flächen berührt, die nicht gewählt sind
     (_ueber_anderen) – dort fährt er UEBERSPRINGEN höher und überall UEBERSPRINGEN_BESIDE vom Teil
-    weg, im Freivorschub, wo nichts mehr steht. `check`: die Schlussprüfung (_final_check). Gibt die tiefste Spitze zurück."""
+    weg, im Freivorschub, wo nichts mehr steht. `check`: die Schlussprüfung (_final_check). Gibt
+    die tiefste Spitze zurück."""
     neigung = math.copysign(float(anstellen), drehung) if kugel else 0.0
     a_p, x_p, q_p, psi_p, fest, normale = _quer_plan(
         a, r, winkel, radius, schritt_phi, neigung, stetig

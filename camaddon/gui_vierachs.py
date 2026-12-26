@@ -4098,6 +4098,7 @@ class VierachsPanel:
             vorschub,
             freivorschub=self._freivorschub(),
             fraeser_radius=_radius(werkzeug),
+            turning_speed=self._turning_speed(),
         )
         return _zeit_text(self._minuten[name])
 
@@ -6396,6 +6397,13 @@ class VierachsPanel:
                 + verweise
             )
         return f"{html.escape(satz, quote=False)} {verweise}"
+
+    def _turning_speed(self):
+        """How fast the machine's rotary axis turns at most (freiwege) – so the preview shows the
+        time the path will really take."""
+        from . import freiwege as fw
+
+        return fw.turning_speed_for(self.job, self.buchstabe())
 
     def _freivorschub(self):
         """Der Freivorschub der Maschine des Jobs (freiwege) – für die Zeit der Vorschau: Wo die

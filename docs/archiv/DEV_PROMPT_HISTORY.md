@@ -12,6 +12,13 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-41 4 Achsen: Die Zeit der Vorschau rechnet mit der Drehzahl der Rundachse (0.466.22)
+
+- Gehört zu „Wege durchs Freie drehen die Rundachse nie schneller, als die Maschine kann“: Die Bahn selbst hielt die
+  Drehzahl schon ein, die Vorschau in „4 Achsen“ und im Rundgewinde rechnete die Zeit aber noch ohne sie, also zu kurz.
+- Ohne Maschine oder ohne eingetragene Drehzahl bleibt die Zeit wie bisher.
+- Dazu Umbruch in vierachs_bahn.py und Reihenfolge der Importe in gui_abfahren.py, ohne Wirkung.
+
 ## P-2026-12-26-40 4 Achsen: Wege durchs Freie drehen die Rundachse nie schneller, als die Maschine kann (0.466.21)
 
 - Falsch war: Freie Wege beim Schruppen und Schlichten am Umfang rechneten nur mit dem Freivorschub der Linearachsen

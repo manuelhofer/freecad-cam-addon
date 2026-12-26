@@ -607,6 +607,7 @@ class Block:
             vorschub,
             freivorschub=self.panel._freivorschub(),
             fraeser_radius=werkzeug.durchmesser / 2,
+            turning_speed=self.panel._turning_speed(),
         )
 
     # --- Im Teil zeigen -----------------------------------------------------------------------
