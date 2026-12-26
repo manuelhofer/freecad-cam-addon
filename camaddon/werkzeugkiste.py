@@ -26,7 +26,9 @@ T-Nummer; was dort schon ist (gleicher Hersteller und Name), bleibt, wie es ist 
 Läuft ohne Oberfläche.
 """
 
+import json
 import math
+import zlib
 from dataclasses import dataclass, field
 from urllib.parse import quote_plus
 
@@ -131,12 +133,34 @@ class Reihe:
     # Aus dem Katalog des Herstellers: {Durchmesser: {Klasse: {Art: (vc, fz, ap, ae)}}}
     # (katalogwerte) – was fehlt, wird geschätzt.
     katalogwerte: dict = field(default_factory=dict)
+    # The same per size, for series from a file: two sizes of one diameter differ in neck length or
+    # corner radius and have different values. Packed (packe_werte): 1.9 MB for all catalogues.
+    werte_je_groesse: bytes = b""
     marke: str = ""  # „HOLEX“, „GARANT“ – aus einer eingelesenen Datei (werkzeugkiste_datei)
     datei: str = ""  # der Name der Datei, aus der die Reihe kommt; leer: eingebaut
 
     @property
     def anzahl(self):
         return len(self.groessen)
+
+
+def packe_werte(je_groesse):
+    """Reihe.werte_je_groesse from one {class: {use: (vc, fz, ap, ae, ae max)}} or None per size."""
+    if not any(je_groesse):
+        return b""
+    verschiedene = {}
+    nummern = [
+        verschiedene.setdefault(json.dumps(w, separators=(",", ":")), len(verschiedene))
+        for w in je_groesse
+    ]
+    text = f"[{nummern},[{','.join(verschiedene)}]]"
+    return zlib.compress(text.encode("ascii"))
+
+
+def werte_auspacken(gepackt):
+    """The list packe_werte() was given – sizes with equal values share them."""
+    nummern, verschiedene = json.loads(zlib.decompress(gepackt))
+    return [verschiedene[n] for n in nummern]
 
 
 def suche(*worte):
@@ -1022,7 +1046,10 @@ def werkzeuge(reihe, mit_werten=True):
     `mit_werten` nur mit den Maßen (zum Vergleichen und Zeigen: Die Schnittwerte aller Klassen zu
     schätzen kostete bei 12 000 Größen 7 s)."""
     ergebnis = []
-    for groesse in reihe.groessen:
+    je_groesse = None
+    if mit_werten and reihe.werte_je_groesse:
+        je_groesse = werte_auspacken(reihe.werte_je_groesse)
+    for i, groesse in enumerate(reihe.groessen):
         werte = dict(reihe.gemeinsam, **groesse)
         w = wz.Werkzeug(art=reihe.art)
         for feld, wert in werte.items():
@@ -1041,7 +1068,10 @@ def werkzeuge(reihe, mit_werten=True):
         w.link = werte.get("link") or reihe.link or suche(reihe.hersteller, w.artikel, w.name)
         w.katalog = werte.get("katalog") or reihe.katalog
         if reihe.schnittwerte and mit_werten:
-            katalog = reihe.katalogwerte.get(float(w.durchmesser))
+            if je_groesse is not None:
+                katalog = je_groesse[i]
+            else:
+                katalog = reihe.katalogwerte.get(float(w.durchmesser))
             for klasse in ws.KLASSEN:
                 w.schnittwerte[klasse] = einsaetze(w, klasse, katalog)
         ergebnis.append(w)
@@ -1182,10 +1212,18 @@ def _f_bohrer(d, punkte=F_BOHRER):
 
 def _runden(einsatz):
     einsatz.vc = float(max(round(einsatz.vc), 1)) if einsatz.vc else 0.0
-    einsatz.fz = max(round(einsatz.fz, 3), 0.001) if einsatz.fz else 0.0
-    einsatz.ae = round(einsatz.ae, 2)
-    einsatz.ap = round(einsatz.ap, 2)
+    einsatz.fz = _fein(einsatz.fz, 3)
+    einsatz.ae = _fein(einsatz.ae, 2)
+    einsatz.ap = _fein(einsatz.ap, 2)
     return einsatz
+
+
+def _fein(wert, stellen):
+    """Rounded to `stellen` decimals, small values to two significant digits: a micro cutter takes
+    0.00025 mm per tooth – with three decimals that became 0.001, four times as much."""
+    if wert <= 0:
+        return 0.0
+    return round(wert, max(stellen, 1 - math.floor(math.log10(wert))))
 
 
 # --- in die eigene Werkzeugkiste -------------------------------------------------------------
@@ -1195,6 +1233,9 @@ def _runden(einsatz):
 class Bericht:
     neu: list = field(default_factory=list)  # die hinzugefügten Werkzeuge
     schon_da: list = field(default_factory=list)  # die es schon gab (Name)
+    # Of those, the ones whose cutting data differ from the catalogue: changed by the user, or added
+    # before the catalogue was corrected. They stay as they are, the report names them.
+    andere_werte: list = field(default_factory=list)
 
 
 def hinzufuegen(bibliothek, kennungen):
@@ -1214,8 +1255,11 @@ def hinzufuegen(bibliothek, kennungen):
         if nummer is not None and not 0 <= nummer < len(alle):
             continue
         for werkzeug in alle if nummer is None else [alle[nummer]]:
-            if _schon_da(bibliothek, werkzeug):
+            vorhanden = _schon_da(bibliothek, werkzeug)
+            if vorhanden is not None:
                 bericht.schon_da.append(werkzeug.name)
+                if _gefuellt(vorhanden.schnittwerte) != _gefuellt(werkzeug.schnittwerte):
+                    bericht.andere_werte.append(vorhanden)
                 continue
             werkzeug.nummer = bibliothek.naechste_nummer()
             bibliothek.werkzeuge.append(werkzeug)
@@ -1223,19 +1267,27 @@ def hinzufuegen(bibliothek, kennungen):
     return bericht
 
 
+def _gefuellt(schnittwerte):
+    return {klasse: einsaetze for klasse, einsaetze in schnittwerte.items() if einsaetze}
+
+
 def _schon_da(bibliothek, werkzeug):
-    """Gibt es das Werkzeug schon: gleiche Art und gleicher Hersteller – und dazu derselbe Name,
+    """Das Werkzeug, wenn es das schon gibt, sonst None: gleiche Art und gleicher Hersteller – und dazu derselbe Name,
     dieselbe Artikelnummer oder exakt dieselben Maße (Manuel, 2026-10-10: „wenn jemand 3 mal den
     Schaftfräser 12 von Hoffmann einpflegen will, ist das unnötig … exakt verglichen“)."""
-    return any(
-        w.art == werkzeug.art
-        and w.hersteller == werkzeug.hersteller
-        and (
-            w.name == werkzeug.name
-            or (werkzeug.artikel and w.artikel == werkzeug.artikel)
-            or (not (w.artikel and werkzeug.artikel) and gleiche_masse(w, werkzeug))
-        )
-        for w in bibliothek.werkzeuge
+    return next(
+        (
+            w
+            for w in bibliothek.werkzeuge
+            if w.art == werkzeug.art
+            and w.hersteller == werkzeug.hersteller
+            and (
+                w.name == werkzeug.name
+                or (werkzeug.artikel and w.artikel == werkzeug.artikel)
+                or (not (w.artikel and werkzeug.artikel) and gleiche_masse(w, werkzeug))
+            )
+        ),
+        None,
     )
 
 

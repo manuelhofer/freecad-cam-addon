@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-73 Schnittwerte aus Katalogen je Größe statt je Durchmesser (0.469.1)
+
+- Das Addon merkte sich die Schnittwerte einer Katalogreihe je Durchmesser. Gibt es denselben
+  Durchmesser mit mehreren Halslängen oder Eckradien, galten für alle die Werte der letzten Größe.
+  Betroffen waren 5 390 der 132 296 Größen mit eigenen Werten, vor allem Union (Zecha/Union 3 777) und
+  Moldino (1 243); im Mittel lag der größte Unterschied je Größe beim 2,5-Fachen, bei 2 268 Größen über
+  dem Dreifachen.
+- Jetzt hat jede Größe ihre eigenen Werte. Nennt der Katalog für eine Größe keine (14 257 Größen in
+  Reihen, die sonst Werte haben), gelten Richtwerte, und die Bezeichnung sagt es; bisher fehlte der
+  Vermerk, und 286 davon bekamen die Werte einer Schwestergröße.
+- Kleine Werte werden auf zwei Stellen genau gerundet statt auf 0,001 mm fz und 0,01 mm ap: 0,00025 mm
+  je Zahn wurde zu 0,001, also viermal so viel. Bei 15 706 Größen wich fz um mehr als 5 % ab, bei 946
+  um mehr als das 1,5-Fache; bei 674 stand ap auf 0. Jetzt weicht keine mehr um über 5 % ab.
+- Werkzeuge, die schon in der eigenen Werkzeugtabelle stehen, ändern sich nicht. Fügt man sie noch
+  einmal aus der Werkzeugkiste hinzu, nennt die Meldung die, deren Schnittwerte vom Katalog abweichen.
+- Speicher: Die Werte liegen gepackt an der Reihe (alle Kataloge zusammen 1,9 MB). Alle Kataloge
+  geladen belegen damit 261 statt 448 MB, der Zwischenspeicher auf der Platte 58 statt 76 MB; geladen
+  ist er in 0,3 statt 0,6 s. Er wird nach dem Update einmal neu gebaut (rund 12 s).
+- Geprüft: `test_werkzeugkiste_datei` (neue Fälle, am Stand davor rot: Hals 12, Hals 40 und Eckradius 1
+  bekamen alle fz 0,02), `test_werkzeugkiste`, `test_kataloge`, `test_sprache` ohne FreeCAD mit
+  Ersatzmodulen; Zahlen über alle Kataloge gezählt.
+- Nicht geprüft: die neue Meldung im Bild.
+
 ## P-2026-12-26-72 Vorschub im Job auf den Höchstvorschub der Maschine begrenzen und das sagen (0.469.0)
 
 - Beim Übernehmen in den Job galt bisher nur die Höchstdrehzahl der Maschine, ihr Höchstvorschub

@@ -1445,11 +1445,14 @@ class WerkzeugDialog(QtGui.QDialog):
         return self.magazine
 
     def kiste_bericht_zeigen(self, bericht):
-        QtGui.QMessageBox.information(
-            self,
-            tr("wv.kiste.titel"),
-            tr("wv.kiste.bericht", neu=len(bericht.neu), schon=len(bericht.schon_da)),
-        )
+        text = tr("wv.kiste.bericht", neu=len(bericht.neu), schon=len(bericht.schon_da))
+        if bericht.andere_werte:
+            namen = ", ".join(wz.anzeigename(w) for w in bericht.andere_werte[:5])
+            if len(bericht.andere_werte) > 5:
+                namen += " …"
+            anzahl = len(bericht.andere_werte)
+            text += "\n\n" + tr("wv.kiste.andere_werte", anzahl=anzahl, namen=namen)
+        QtGui.QMessageBox.information(self, tr("wv.kiste.titel"), text)
 
     def accept(self):
         """OK: speichern und schließen – schließt nicht, wenn das Speichern scheitert."""

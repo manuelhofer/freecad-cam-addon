@@ -71,7 +71,7 @@ Alle Maße in **mm**, Winkel in **Grad**, Zahlen mit Punkt (`10.5`, nicht `10,5`
 | `name` | kurzer Name für die Liste (leer: aus Art, Marke und Ø gebildet) |
 | `link` | die Seite dieser Größe (zum Bestellen) |
 | `preis_netto` | Netto-Preis in Euro, wenn bekannt (nur zur Anzeige, mit Datum in `quelle`) |
-| `schnittwerte` | Schnittwerte nur dieser Größe (Abschnitt 5) |
+| `schnittwerte` | Schnittwerte nur dieser Größe (Abschnitt 5) – auch bei gleichem Ø hat jede Größe ihre eigenen (Halslänge, Eckradius) |
 
 Nur Felder angeben, die die Art hat (Abschnitt 4) und die die Quelle nennt.
 
@@ -244,7 +244,7 @@ Name, gleiche Artikelnummer oder (ohne Nummer) gleiche Maße –, bleibt, wie es
 
 Schnittwerte aus der Datei werden Katalogwerte: `f` wird fz je Schneide, `ap_d`/`ae_d` Vielfache
 von D; fehlt vc oder fz, steht der Richtwert ein – vc nie über der höchsten, die die Datei für die
-Klasse nennt. Eine Reihe ganz ohne Schnittwerte trägt „Richtwerte (geschätzt)“ in der Bezeichnung.
+Klasse nennt. Eine Größe ganz ohne Schnittwerte trägt „Richtwerte (geschätzt)“ in der Bezeichnung.
 
 Schnittwerte, die nicht stimmen können, lässt es weg (`camaddon/katalogpruefung.py`): fz oder f von 0,
 fz über 16 % von D (Hochvorschub und unter Ø 1: 60 %), bei Bohrern f über 20 % von D oder ab Ø 1 unter

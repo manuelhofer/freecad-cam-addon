@@ -250,7 +250,6 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
     if faehig:
         gemeinsam["faehigkeiten"] = {**faehig, **gemeinsam.get("faehigkeiten", {})}
     werte_reihe = _schnittwerte(daten.get("schnittwerte"), art, stelle, pruefung)
-    mit_werten = bool(werte_reihe)
     fertige = []
     for i, daten_groesse in enumerate(groessen, 1):
         stelle_g = _Spaeter(lambda i=i: tr("wd.stelle.groesse", stelle=stelle, nummer=i))
@@ -264,7 +263,6 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
             if wz.nennt_former(groesse.get("name"), eigene.get("einsatzzweck")):
                 groesse["faehigkeiten"] = {wz.FORMT: True, **eigene}
         werte_groesse = _schnittwerte(daten_groesse.get("schnittwerte"), art, stelle_g, pruefung)
-        mit_werten = mit_werten or bool(werte_groesse)
         preis = daten_groesse.get("preis_netto")
         groesse["_werte"] = _glaubhaft(
             kennung,
@@ -297,9 +295,7 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
         hersteller=hersteller,
         titel=titel,
         quelle=quelle,
-        groessen=tuple(
-            _groesse(g, gemeinsam, titel, marke, hersteller, mit_werten, art) for g in fertige
-        ),
+        groessen=tuple(_groesse(g, gemeinsam, titel, marke, hersteller, art) for g in fertige),
         gemeinsam=_gemeinsam(gemeinsam),
         bezeichnung=titel,
         link=str(daten.get("link") or "").strip(),
@@ -311,7 +307,7 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
     # Die Werkzeuge der Reihe – erst ohne Katalogwerte: Sie geben die Maße für den Vergleich und
     # die Richtwerte, mit denen fehlende vc oder fz einer Datei aufgefüllt werden.
     werkzeuge = wk.werkzeuge(reihe, mit_werten=False)
-    katalogwerte = {}
+    je_groesse = []  # the values of each size kept
     behalten = []
     for i, (groesse, werkzeug, daten_g) in enumerate(
         zip(reihe.groessen, werkzeuge, fertige, strict=True), 1
@@ -326,13 +322,13 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
             continue
         index.merke(reihe, groesse, werkzeug, masse)
         behalten.append(groesse)
-        if reihe.schnittwerte and daten_g["_werte"]:
-            katalogwerte[float(werkzeug.durchmesser)] = _katalog(werkzeug, daten_g["_werte"])
+        mit = reihe.schnittwerte and daten_g["_werte"]
+        je_groesse.append(_katalog(werkzeug, daten_g["_werte"]) if mit else None)
     if not behalten:
         pruefung.hinweise.append(tr("wd.doppelt.reihe", stelle=stelle))  # keine Größe: ein Hinweis
         return None
     index.kennungen[reihe.kennung] = reihe.datei  # die nächste Datei sieht die Kennung belegt
-    return replace(reihe, groessen=tuple(behalten), katalogwerte=katalogwerte)
+    return replace(reihe, groessen=tuple(behalten), werte_je_groesse=wk.packe_werte(je_groesse))
 
 
 class _Spaeter:
@@ -517,7 +513,7 @@ def _gemeinsam(felder):
     return ergebnis
 
 
-def _groesse(daten, gemeinsam, titel, marke, hersteller, mit_werten, art):
+def _groesse(daten, gemeinsam, titel, marke, hersteller, art):
     """Die Felder einer Größe, wie werkzeugkiste.werkzeuge() sie nimmt: Maße, Name, Artikel,
     Link, Bezeichnung (Titel, Beschichtung, Preis; ohne Schnittwerte in der Datei: Richtwerte);
     die Beschichtung dazu als „_beschichtung“ – nur zum Vergleichen."""
@@ -537,15 +533,15 @@ def _groesse(daten, gemeinsam, titel, marke, hersteller, mit_werten, art):
         zeichen = einheiten.gewaehltes_dezimalzeichen() or einheiten.PUNKT
         preis = ws.mit_dezimalzeichen(f"{daten['_preis']:.2f}", zeichen)
         teile.append(tr("wd.preis", preis=preis))
-    if not mit_werten and wz.einsatzarten(art) is not None:
-        teile.append(wk.RICHTWERTE)
-    elif daten.get("_verworfen"):  # what the catalogue says cannot be true: visible at the tool
+    if daten.get("_verworfen"):  # what the catalogue says cannot be true: visible at the tool
         klassen = ", ".join(daten["_verworfen"])
         teile.append(
             tr("wd.richtwerte.klassen", klassen=klassen)
             if daten["_werte"]
             else tr("wd.richtwerte.alle")
         )
+    elif not daten["_werte"] and wz.einsatzarten(art) is not None:
+        teile.append(wk.RICHTWERTE)
     # Die Größen einer Reihe haben meist dieselbe Bezeichnung: ein Text für alle statt einer je
     # Größe (320 000 Größen; der Zwischenspeicher behält das bei).
     bezeichnung = " · ".join(teile)

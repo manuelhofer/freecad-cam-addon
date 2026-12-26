@@ -99,8 +99,8 @@ pruefe(not wd.zwischenspeicher_aktuell(), "ohne Stand-Datei aktuell")
 pruefe(wd.vorbereiten() == len(mitgeliefert), "vorbereiten(): andere Zahl der Reihen")
 pruefe(not wd.bereit() and wd.zwischenspeicher_aktuell(), "vorbereiten(): behalten oder nicht da")
 pruefe(
-    [(r.kennung, r.groessen, r.katalogwerte) for r in wd.mitgelieferte()]
-    == [(r.kennung, r.groessen, r.katalogwerte) for r in mitgeliefert],
+    [(r.kennung, r.groessen, r.werte_je_groesse) for r in wd.mitgelieferte()]
+    == [(r.kennung, r.groessen, r.werte_je_groesse) for r in mitgeliefert],
     "nach vorbereiten() anders",
 )
 # Jede Datei fehlerfrei und ohne Dubletten gegen das, was vor ihr geladen ist.
@@ -469,6 +469,62 @@ for kennung, klasse, art, fz_echt, vc_echt in (
         f"{kennung}: vc {ist.vc}, fz {ist.fz} geändert",
     )
     pruefe("Richtwerte" not in teile[kennung].bezeichnung, f"{kennung}: Vermerk ohne Grund")
+
+# --- Values per size, not per diameter: two sizes of the same diameter keep their own (neck length,
+# corner radius); a size without any gets guide values and says so; micro values are not rounded up --
+
+
+def fz_groesse(artikel, fz, **masse):
+    werte = {"schnittwerte": {"P1": {"schruppen": {"vc": 100, "fz": fz, "ap": fz}}}} if fz else {}
+    felder = {"durchmesser": 6.0, "schneidenlaenge": 9.0, "gesamtlaenge": 60.0, **masse}
+    return {"artikel": artikel, **felder, **werte}
+
+
+je_groesse = [
+    {
+        **eine("t-je-groesse", "torusfraeser", 6.0, 4, {}),
+        "groessen": [
+            fz_groesse("hals 12", 0.06, eckradius=0.5, hals_laenge=12.0),
+            fz_groesse("hals 40", 0.03, eckradius=0.5, hals_laenge=40.0),
+            fz_groesse("r 1", 0.05, eckradius=1.0, hals_laenge=20.0),
+            fz_groesse("r 0.2", 0.02, eckradius=0.2, hals_laenge=20.0),
+            fz_groesse("ohne", 0, eckradius=0.3, hals_laenge=20.0),
+            fz_groesse("mikro", 0.00025, durchmesser=0.1, schneidenlaenge=0.2, eckradius=0.01),
+        ],
+    }
+]
+pfad_je_groesse = schreibe(os.path.join(tmp, "je_groesse.json"), je_groesse)
+p = wd.lesen(pfad_je_groesse, vorhandene=[])
+pruefe(not p.fehler, f"je Größe: {p.fehler}")
+teile = {w.artikel: w for w in wk.werkzeuge(p.reihen[0])}
+for artikel, soll in (
+    ("hals 12", 0.06),
+    ("hals 40", 0.03),
+    ("r 1", 0.05),
+    ("r 0.2", 0.02),
+    ("mikro", 0.00025),
+):
+    ist = next(e for e in teile[artikel].schnittwerte["P1"] if e.art == wz.SCHRUPPEN)
+    pruefe(nahe(ist.fz, soll) and nahe(ist.ap, soll), f"je Größe {artikel}: {ist.fz}, {ist.ap}")
+ohne = teile["ohne"]
+richt = wk.richtwert(ohne, wz.SCHRUPPEN, "P1")
+ist = next(e for e in ohne.schnittwerte["P1"] if e.art == wz.SCHRUPPEN)
+pruefe(nahe(ist.fz, richt.fz) and wk.RICHTWERTE in ohne.bezeichnung, f"ohne Werte: {ist.fz}")
+pruefe(wk.RICHTWERTE not in teile["r 1"].bezeichnung, "Richtwerte trotz Katalogwert")
+
+# Adding again: the tool in the own table stays, the report names those with other values.
+sammlung = wz.Bibliothek([])
+wd.einlesen(pfad_je_groesse)
+bericht = wk.hinzufuegen(sammlung, ["t-je-groesse"])
+pruefe(len(bericht.neu) == 6 and not bericht.andere_werte, f"hinzugefügt: {len(bericht.neu)}")
+eigenes = next(w for w in sammlung.werkzeuge if w.artikel == "hals 40")
+eigenes.schnittwerte["P1"][1].fz = 0.06
+bericht = wk.hinzufuegen(sammlung, ["t-je-groesse"])
+pruefe(
+    not bericht.neu and [w.artikel for w in bericht.andere_werte] == ["hals 40"],
+    f"andere Werte: {[w.artikel for w in bericht.andere_werte]}",
+)
+pruefe(eigenes.schnittwerte["P1"][1].fz == 0.06, "die eigenen Werte wurden geändert")
 
 shutil.rmtree(tmp, ignore_errors=True)
 wd.vergessen()

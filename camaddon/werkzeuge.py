@@ -564,11 +564,12 @@ def vorlage(werkzeug, art):
         # Der Schaftfräser plant mit großem ae bei kleinem ap (Manuel, 2026-10-02: „der Ø 12
         # darf bei kleinem ap ein größeres ae fahren“): 70 % des Ø, ein Zehntel des Ø tief.
         ae, ap = PLANEN_SCHAFT_AE * d, PLANEN_SCHAFT_AP * d
-    # Gerundet, wie es gezeigt wird: 0,01 mm, in inch 0,0001 in.
+    # Gerundet, wie es gezeigt wird: 0,01 mm, in inch 0,0001 in – unter Ø 1 feiner: 0,001 mm.
+    stellen = 2 if d >= 1.0 else 3
     return Einsatz(
         art=art,
-        ae=einheiten.runden(ae, einheiten.LAENGE, 2),
-        ap=einheiten.runden(ap, einheiten.LAENGE, 2),
+        ae=einheiten.runden(ae, einheiten.LAENGE, stellen),
+        ap=einheiten.runden(ap, einheiten.LAENGE, stellen),
     )
 
 

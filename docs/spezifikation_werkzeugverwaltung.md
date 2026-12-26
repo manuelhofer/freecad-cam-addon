@@ -898,7 +898,7 @@ Netz suchen und direkt mit anbieten, wenn jemand einen Fräser erstellen will.�
 - **Gebaut (P-2026-10-02-91, 0.127.1; Manuel, 2026-10-02 nachts: „kümmer dich auch um die
   werkzeugliste“):** Die Seiten der Hersteller sind jetzt erreichbar. `camaddon/katalogwerte.py`
   hält, was ihre Kataloge sagen; `werkzeugkiste` nimmt es, wo es da ist, und schätzt nur den Rest
-  (`Reihe.katalogwerte`, `_aus_katalog`).
+  (`Reihe.katalogwerte`, `_aus_katalog`; Reihen aus Dateien: `Reihe.werte_je_groesse`, je Größe).
   - **Jongen 494W:** Katalog „VHM 494W / 495W“ 11/2025 (PDF bei jongen.de/Downloads, als Katalog
     am Werkzeug). Bestell-Nr. (Manuels Ø 12: VU494M12B-HI06), Schneidenlänge, Nutzlänge, Hals,
     Schaft, Gesamtlänge; Schnittwerte je Ø und Werkstoffgruppe für Eckfräsen (→ Schruppen),
