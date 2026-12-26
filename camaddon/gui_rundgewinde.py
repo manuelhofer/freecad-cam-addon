@@ -478,7 +478,7 @@ class Block:
             panel.stange(), panel._stange_jetzt
         ):
             panel._anwenden()  # die Stange ragt so weit heraus, wie die Fräser hinten brauchen
-            panel.ausspannen.setText(panel._ausspannen_text())
+            panel._ausspannen_zeigen()
         try:
             argumente = (
                 self.gewinde,

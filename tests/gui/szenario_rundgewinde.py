@@ -284,7 +284,7 @@ def schritte(h):
     )
     h.pruefe(block.gelb.isHidden(), f"gelb: {block.gelb.text()!r}")
     # Hinten: der Überlauf zum Abstechen, der Halter und der Abstand zum Futter.
-    ausspannen = panel.ausspannen.text()
+    ausspannen = panel.ausspannen.toolTip()
     h.pruefe(
         "Überlauf 5,0 + Halter über die Werkzeugachse" in ausspannen,
         f"Ausspannen: {ausspannen!r}",

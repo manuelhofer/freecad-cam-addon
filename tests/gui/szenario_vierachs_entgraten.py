@@ -76,7 +76,7 @@ def schritte(h):
         panel.mit_entgraten.isEnabled() and panel.mit_entgraten.isChecked(), "Entgraten nicht an"
     )
     text = panel.entgrat_grund.text()
-    h.pruefe(text.startswith("Vorschlag: an – 6 Außenkanten"), f"Grund: {text!r}")
+    h.pruefe(text.startswith("Vorschlag: an – 6 Außenkanten am Teil"), f"Grund: {text!r}")
     h.pruefe(panel.entgratfraeser() is not None and panel.entgratfraeser().nummer == 3, "Fräser T3")
     einsatz = panel.entgrateinsatz()
     h.pruefe(einsatz is not None and einsatz.art == wz.FASEN, "Einsatz Fasen vorgewählt")
@@ -93,7 +93,10 @@ def schritte(h):
     yield 500
     h.pruefe(panel.flaechen() == [abflachung], f"gewählt: {panel.flaechen()}")
     text = panel.entgrat_grund.text()
-    h.pruefe(text.startswith("Vorschlag: an – 2 Außenkanten"), f"Grund: {text!r}")
+    h.pruefe(
+        text.startswith("Vorschlag: an – 2 Außenkanten an den gewählten Flächen"),
+        f"Grund: {text!r}",
+    )
     # „Plan indexiert“ (T1 mit Einsatz Schruppen könnte es) hier nicht – nur Schruppen und
     # Entgraten.
     panel.mit_plan.setChecked(False)

@@ -244,14 +244,14 @@ otherwise the first end mill. If there is none, a red line says so;
 <b>Tool manager …</b> opens it – once you save there, it is available. On the lathe,
 cutters in an axial holder are not in the lists – they point along the bar at its end face, all
 round only a radial one mills; grey says which, with the link “Open “Machining” from the front …”.
-<b>Ball and torus mills</b> are calculated like an end mill of the same
-diameter – the part stays safe; between the turns of the spiral ridges remain
+With <b>ball and torus mills</b>, between the turns of the spiral ridges remain
 at their roundings, and a grey sentence says how high (ball Ø 10 at 4 mm per
 revolution: 0.42 mm above the allowance). Less feed per revolution makes them
 flatter. If a machine is chosen at the top and the cutter would not sit radially
 to the bar on its station, a yellow sentence below says so – with the holder
-that is missing (such as “VDI30 driven radial”); how a tool stands is up to its
-holder in the tool manager. If the machine has a turret, each cutter starts
+that is missing (such as “VDI30 driven radial”). At a turret, <b>Assign a radial holder</b>
+gives it to the tool right away; if its length from the spindle nose has been measured already,
+choose the holder yourself in the tool manager and measure again. If the machine has a turret, each cutter starts
 with the station it sits in or gets in this job (“P3 · T1 End mill …”): its
 station in the job, otherwise the one of its number if free, otherwise the first
 free one. In the program it is called like its station (see
@@ -319,9 +319,9 @@ in front of the chuck. <b>Safety distance</b> – how far above and in front of
 the bar it moves in rapid (2 mm suggested).</li>
 </ul>
 <p><b>How far the bar sticks out of the chuck</b> follows from this – it is
-stated in grey: “The bar has to stick out 75.5 mm from the chuck: facing
-allowance 1.0 + part 60.0 + overrun 3.5 + cutter radius 6.0 + chuck distance
-5.0.” The wizard creates the bar that long (plus the clamping length in the
+stated in grey: “The bar has to stick out 75.5 mm from the chuck.” Hover over it to see what it
+adds up to: “stock to leave on the face 1.0 + part 60.0 + overrun 3.5 + cutter radius 6.0 + chuck
+distance 5.0”. The wizard creates the bar that long (plus the clamping length in the
 chuck); clamp it that way on the machine. The cutter that needs more room
 behind the part counts; if its holder reaches further than the cutter, it says
 “holder beyond the tool axis 27.5” instead of the cutter radius. Without an
@@ -458,10 +458,10 @@ roughing left (allowance, ridges and what its cutter could not reach) it takes i
 one pass. How much that is at most shows at the operation (“RestHoechstens”); if it
 is more than allowance + 1 mm, the report view says so – the roughing cutter did
 not get there.</p>
-<p><b>Stock left for the ball after roughing</b> – with roughing and finishing ticked, a helper
-process checks how much the ball takes at most at once after roughing (in the bar as cubes of
+<p><b>Stock left for the finishing cutter after roughing</b> – with roughing and finishing ticked, a
+helper process checks how much the finishing cutter takes at most at once after roughing (in the bar as cubes of
 1 mm: first the roughing path, then the finishing path; ap × ae, averaged over 5 mm of path).
-Grey: “it engages at most … mm²”. Yellow if in places it is more than twice what it takes
+Grey: little is left everywhere – hover over it for the number. Yellow if in places it is more than twice what it takes
 without leftover stock (allowance × diameter) – with the length and the place along the axis:
 its cutting data are not meant for that much; a smaller step-down when roughing helps. The model
 tends to leave more than the machine does.</p>

@@ -12,6 +12,33 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-21 4 Achsen: kürzere Sätze, ein Hinweis zum Halter mit Knopf, „ändern …“ bei n und vf (0.466.4)
+
+- Beim Ändern stand jedes Mal ein Absatz von fünf Zeilen im Fenster, dazu bis zu dreimal „Haken
+  setzen: …“, und unter „Plan indexiert“ zugleich „gibt es im Job schon“ und „Vorschlag: an“. Jetzt
+  ein Satz, die Erklärung der Haken im Tooltip, und kein Vorschlag für etwas, das schon da ist.
+- Neben „n … · vf …“ steht „ändern …“ und öffnet die Werkzeugverwaltung bei diesem Werkzeug: Dort
+  gehören Drehzahl und Vorschub hin.
+- Ohne radialen Halter stand derselbe gelbe Satz bis zu dreimal, nur mit „T1 öffnen …“. Jetzt
+  einmal je Werkzeug, mit „Radialen Halter zuweisen“ (am Revolver; an einem Sternrevolver „Ohne
+  Winkelhalter spannen“). Ist die Länge ab Spindelnase gemessen, fehlt der Knopf mit Absicht: In
+  einem anderen Halter wäre sie falsch.
+- Text falsch: Beim Kugel- und Torusfräser hieß es, „Rundum schruppen“ rechne wie mit einem
+  Schaftfräser – es rechnet mit der echten Form. Und „die Kugel“ stand auch da, wenn mit einem
+  Schaftfräser geschlichtet wird; jetzt „der Schlichtfräser“. „10 Außenkanten an den gewählten
+  Flächen“ ohne gewählte Fläche heißt „am Teil“.
+- Graue Rechensätze, wenn alles in Ordnung ist, sagen nur noch das Ergebnis („Die Stange muss
+  52,5 mm aus dem Futter ragen.“); woraus es folgt, zeigt die Maus darüber. „Abstände“ klappt zu wie
+  die anderen Werte, die Zeile nennt Überlauf, Futter und Sicherheit.
+- Hilfe deutsch und englisch nachgezogen.
+- Geprüft im Wochen-Build: test_sprache, test_hilfe, szenario_vierachs_aendern, _eingeklappt und
+  szenario_rundum_drehmaschine (alle drei am alten Stand rot), _vierachs_weg, _neu, _plan,
+  _schlichten, _schruppen, _vorschlichten, _entgraten, _nase, _wendel, _flaechen, szenario_
+  rundgewinde, _stirn_bund, _magazin_vierachs; Bilder deutsch hell und englisch dunkel angesehen.
+  Längste Pause beim Ändern 0,77 s, alter Stand 0,94 s.
+- Nicht geprüft: „Ohne Winkelhalter spannen“ an einer Maschine mit Sternrevolver, der Klick auf
+  „ändern …“ (öffnet denselben Weg wie „T3 öffnen …“).
+
 ## P-2026-12-26-20 Programm schreiben: Hinweis führt mit „Zum Feld“ zum gemeinten Befehl (0.466.3)
 
 - Falsch war: Der gelbe Hinweis im Programmfenster verwies auf „Befehle …“. Diesen Knopf gibt es

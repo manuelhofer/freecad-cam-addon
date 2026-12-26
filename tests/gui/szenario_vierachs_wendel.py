@@ -144,7 +144,7 @@ def schritte(h):
     )
     rest = panel.rest_schlichten.text()
     h.pruefe(
-        rest.startswith("Rest für die Kugel nach dem Schruppen")
+        rest.startswith("Nach dem Schruppen bleibt für den Schlichtfräser nirgends viel")
         and not panel.vorschlichten.isChecked(),
         f"Rest: {rest!r}",
     )

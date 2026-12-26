@@ -106,10 +106,14 @@ def schritte(h):
     h.pruefe(ergebnis.startswith("→ 5 Lagen (Ø 80,0 mm → Ø 60,"), f"Vorschau: {ergebnis!r}")
     h.pruefe(not panel.hinweis_bearbeitung.text(), f"Hinweis: {panel.hinweis_bearbeitung.text()!r}")
     soll = (
-        "Die Stange muss 137,0 mm aus dem Futter ragen: Planaufmaß 1,0 + Teil 100,0 + "
-        "Überlauf 3,5 + Halter über die Werkzeugachse 27,5 + Abstand zum Futter 5,0."
+        "Planaufmaß 1,0 + Teil 100,0 + "
+        "Überlauf 3,5 + Halter über die Werkzeugachse 27,5 + Abstand zum Futter 5,0"
     )
-    h.pruefe(panel.ausspannen.text() == soll, f"Ausspannen: {panel.ausspannen.text()!r}")
+    h.pruefe(
+        panel.ausspannen.text() == "Die Stange muss 137,0 mm aus dem Futter ragen."
+        and panel.ausspannen.toolTip() == soll,
+        f"Ausspannen: {panel.ausspannen.text()!r}, {panel.ausspannen.toolTip()!r}",
+    )
     # Unter Last rechnet die Vorschau noch nach (dann ist „Anlegen“ kurz gesperrt) – abwarten.
     yield from h.warte_auf(ok.isEnabled, 30000)
     h.pruefe(ok.isEnabled(), "„Anlegen“ gesperrt")
@@ -118,7 +122,7 @@ def schritte(h):
     # kurz und verweist für FreeCADs eigene Postprozessoren auf die Hilfe (Durchsicht 3, D-52).
     h.pruefe(
         panel.radius_hinweis.text().startswith("X steht im Programm als Durchmesser (Ø)")
-        and "Hilfe" in panel.radius_hinweis.text(),
+        and "Hilfe" in panel.radius_hinweis.toolTip(),
         f"Hinweis zu X: {panel.radius_hinweis.text()!r}",
     )
     h.bild("1_was_willst_du_machen", panel.form)

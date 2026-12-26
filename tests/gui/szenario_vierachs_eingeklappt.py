@@ -103,6 +103,14 @@ def schritte(h):
     yield 500
     h.pruefe(panel.gewaehlte == [abflachung], f"gewählt: {panel.gewaehlte}")
     h.pruefe(not Gui.Selection.getSelectionEx(), "Auswahl nach dem Klick nicht leer")
+    # „Abstände“ klappt zu wie die anderen – die Zeile nennt die Werte, die gelten.
+    kurz = panel.abstaende_kurz.text()
+    h.pruefe(
+        panel.abstaende_kurz.isVisible()
+        and not panel.abstandsfelder.isVisible()
+        and kurz == "Überlauf 3,5 · Futter 5 · Sicherheit 2 mm",
+        f"Abstände: {kurz!r}",
+    )
     h.pruefe(panel.flaechen_liste.count() == 1, f"Liste: {panel.flaechen_liste.count()}")
     if panel.flaechen_liste.count():
         eintrag = panel.flaechen_liste.item(0)

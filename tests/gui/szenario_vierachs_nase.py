@@ -110,7 +110,7 @@ def schritte(h):
     h.pruefe(kugel == sorted(schraeg, key=lambda n: int(n[4:])), f"für die Kugel: {kugel}")
     text = panel.erklaerung_schlichten.text()
     h.pruefe(
-        "Die Kugel fährt nur " in text and "macht „Plan indexiert“ fertig" in text,
+        "Der Schlichtfräser fährt nur " in text and "macht „Plan indexiert“ fertig" in text,
         f"Satz unter „Rundum schlichten“: {text!r}",
     )
     h.pruefe(panel.muster() == vb.LINIEN, f"Muster: {panel.muster()}")

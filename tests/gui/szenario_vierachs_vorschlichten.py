@@ -3,8 +3,8 @@
 # und schlichten“). Welle Ø 60 × 120 längs Z mit der Flosse der Nase (schräg oben und unten), Stange
 # Ø 90; T1 Schaftfräser Ø 12 schruppt in Lagen von 2 mm, T2 Kugelfräser Ø 6 schlichtet (Einsätze
 # „Schlichten“ und „Schruppen“). Nach dem Schruppen stehen an den schrägen Flächen Treppen: Der Satz
-# unter dem Schlichten ist gelb („greift die Kugel stellenweise …“) und sagt „Vorschlichten ist
-# darum angehakt.“, darunter grau „→ Kugel T2 auf 0,3 Aufmaß, Schrittweite …, X … mm: … Umdrehungen,
+# unter dem Schlichten ist gelb („greift der Schlichtfräser stellenweise …“) und sagt „Vorschlichten ist
+# darum angehakt.“, darunter grau „→ T2 auf 0,3 Aufmaß, Schrittweite …, X … mm: … Umdrehungen,
 # etwa … min“ und, was die Kugel danach beim Schlichten höchstens nimmt. „Anlegen“: „Rundum schruppen
 # T1“, „Rundum vorschlichten T2“ (nur das Stück längs, mit dem Einsatz „Schruppen“), „Rundum
 # schlichten T2“ – in dieser Reihenfolge.
@@ -92,7 +92,8 @@ def schritte(h):
     rest = panel.rest_schlichten.text()
     print("Rest:", rest)
     h.pruefe(
-        "greift die Kugel stellenweise" in rest and "Vorschlichten ist darum angehakt." in rest,
+        "greift der Schlichtfräser stellenweise" in rest
+        and "Vorschlichten ist darum angehakt." in rest,
         f"Rest: {rest!r}",
     )
     h.pruefe(panel.vorschlichten.isChecked(), "Vorschlichten nicht vorgeschlagen")
@@ -104,7 +105,7 @@ def schritte(h):
     vor = panel.ergebnis_vorschlichten.text()
     print("Vorschlichten:", vor)
     h.pruefe(
-        vor.startswith("→ Kugel T2 auf 0,3 Aufmaß, Schrittweite ")
+        vor.startswith("→ T2 auf 0,3 Aufmaß, Schrittweite ")
         and "X " in vor  # die Stange liegt im Job längs X
         and ("Umdrehungen" in vor or "Linien" in vor)
         and "beim Schlichten" in vor,

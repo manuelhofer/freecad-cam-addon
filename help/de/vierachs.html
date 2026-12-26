@@ -254,14 +254,14 @@ der zuletzt benutzte, sonst der erste Schaftfräser. Fehlt einer, sagt es eine
 rote Zeile; <b>Werkzeugverwaltung …</b> öffnet sie – speicherst du dort,
 steht er gleich zur Wahl. An der Drehmaschine stehen Fräser im axialen Halter nicht in den
 Listen – sie zeigen längs der Stange auf ihre Stirn, rundum fräst nur ein radialer; grau steht,
-welche, mit dem Verweis „„Bearbeitung“ von vorn öffnen …“. <b>Kugel- und Torusfräser</b> rechnet die Bahn wie
-einen Schaftfräser gleichen Durchmessers – das Teil bleibt sicher; zwischen den
-Bahnen der Spirale bleiben an ihren Rundungen Rillen stehen, und ein grauer Satz
+welche, mit dem Verweis „„Bearbeitung“ von vorn öffnen …“. Bei <b>Kugel- und Torusfräsern</b> bleiben zwischen den
+Bahnen der Spirale an ihren Rundungen Rillen stehen, und ein grauer Satz
 sagt, wie hoch (Kugel Ø 10 mit 4 mm je Umdrehung: 0,42 mm über dem Aufmaß).
 Weniger Vorschub je Umdrehung macht sie flacher. Ist oben eine Maschine gewählt
 und säße der Fräser auf seinem Platz nicht radial zur Stange, steht das gelb
-darunter – mit dem Halter, der fehlt (etwa „VDI30 angetrieben radial“); wie ein
-Werkzeug steht, sagt sein Halter in der Werkzeugverwaltung. Hat die Maschine
+darunter – mit dem Halter, der fehlt (etwa „VDI30 angetrieben radial“). Am Revolver gibt
+<b>Radialen Halter zuweisen</b> ihn dem Werkzeug gleich; ist seine Länge ab Spindelnase schon
+gemessen, wählst du den Halter selbst in der Werkzeugverwaltung und misst danach neu. Hat die Maschine
 einen Revolver, steht vor jedem Fräser der Platz, auf dem er in diesem Job steckt
 oder den er bekommt („P3 · T1 Schaftfräser …“): seinen Platz im Job, sonst den
 seiner Nummer, wenn der frei ist, sonst den ersten freien. Im Programm heißt er
@@ -329,8 +329,8 @@ vor dem Futter. <b>Sicherheitsabstand</b> – so weit über und vor der Stange
 fährt er im Eilgang (Vorschlag 2 mm).</li>
 </ul>
 <p><b>Wie weit die Stange aus dem Futter ragt,</b> folgt daraus – grau steht es
-als Satz da: „Die Stange muss 75,5 mm aus dem Futter ragen: Planaufmaß 1,0 +
-Teil 60,0 + Überlauf 3,5 + Fräserradius 6,0 + Abstand zum Futter 5,0.“ So lang
+als Satz da: „Die Stange muss 75,5 mm aus dem Futter ragen.“ Die Maus darüber zeigt, woraus:
+„Planaufmaß 1,0 + Teil 60,0 + Überlauf 3,5 + Fräserradius 6,0 + Abstand zum Futter 5,0“. So lang
 legt der Assistent die Stange an (dazu die Spannlänge im Futter); so weit
 spannst du sie an der Maschine aus. Es zählt der Fräser, der hinten mehr Platz
 braucht; reicht sein Halter weiter als er, steht statt des Fräserradius „Halter
@@ -470,12 +470,12 @@ was das Schruppen stehen ließ (Aufmaß, Rillen und was sein Fräser nicht errei
 nimmt sie in einem Zug. Wie viel das höchstens ist, steht an der Operation
 („Rest höchstens“); ist es mehr als Aufmaß + 1 mm, sagt es das Ausgabefenster –
 dort kam der Schruppfräser nicht hin.</p>
-<p><b>Rest für die Kugel nach dem Schruppen</b> – sind Schruppen und Schlichten angehakt, rechnet
-ein Nebenrechner nach, wie viel die Kugel nach dem Schruppen höchstens auf einmal nimmt (in der
+<p><b>Rest für den Schlichtfräser nach dem Schruppen</b> – sind Schruppen und Schlichten angehakt,
+rechnet ein Nebenrechner nach, wie viel der Schlichtfräser nach dem Schruppen höchstens auf einmal nimmt (in der
 Stange als Würfel von 1 mm: erst die Schruppbahn, dann die Schlichtbahn; ap × ae, über 5 mm Weg
-gemittelt). Grau: „Sie greift höchstens mit … mm² ein“. Gelb, wenn es stellenweise mehr als
-doppelt so viel ist, wie sie ohne Rest nimmt (Aufmaß × Durchmesser) – mit der Strecke und der
-Stelle längs: Für so viel sind ihre Schnittwerte nicht gedacht; dann hilft eine kleinere
+gemittelt). Grau: Es bleibt nirgends viel stehen – die Zahl zeigt die Maus darüber. Gelb, wenn es stellenweise
+mehr als doppelt so viel ist, wie er ohne Rest nimmt (Aufmaß × Durchmesser) – mit der Strecke und
+der Stelle längs: Für so viel sind seine Schnittwerte nicht gedacht; dann hilft eine kleinere
 Zustellung beim Schruppen. Das Modell lässt eher mehr stehen als die Maschine.</p>
 
 <p><b>Auflösung rundum</b> – so viele Grad liegen zwischen zwei Punkten der Schlichtspirale (Vorschlag 0,5): feiner ist genauer und dauert länger zu rechnen, gröber geht schneller; leer gilt der Vorschlag. Der Wert steht an der Operation als <b>RasterRundum</b>.</p>
@@ -643,7 +643,8 @@ Assistent heraus, wenn ihn keine Operation mehr benutzt. Name und Werkzeug der
 Operation folgen: „Rundum schruppen T1“ wird „… T2“ (einen eigenen Namen lässt
 er stehen).</li>
 <li><b>Drehzahl und Vorschub</b> stehen am Einsatz in der Werkzeugverwaltung:
-<b>Werkzeugverwaltung …</b>, dort ändern und speichern, dann <b>Übernehmen</b>.</li>
+<b>ändern …</b> neben „n … · vf …“ öffnet sie beim Werkzeug, dort ändern und speichern, dann
+<b>Übernehmen</b>.</li>
 <li><b>Zurück</b> führt zu Schritt 1: Stange, Mitte, Drehlage, Planaufmaß,
 Abstechbreite, Spannlänge und Rundachse, wie sie im Job stehen. Was du dort
 änderst, zeigt die 3D-Ansicht sofort; <b>Weiter</b> und <b>Übernehmen</b> legen

@@ -125,7 +125,7 @@ def schritte(h):
     yield from h.warte_auf(
         lambda: panel.vorschau is not None and panel.vorschau_schlichten is not None, 30000
     )
-    ausspannen = panel.ausspannen.text()
+    ausspannen = panel.ausspannen.toolTip()
     h.pruefe(
         "Überlauf 3,5 + Halter über die Werkzeugachse 27,5 + Abstand zum Futter 5,0" in ausspannen,
         f"Ausspannen: {ausspannen!r}",
@@ -148,6 +148,8 @@ def schritte(h):
         f"gelb bei T3: {gelb!r}",
     )
     h.pruefe('href="werkzeug:3">T3 öffnen\u00a0…</a>' in gelb, f"Verweis zu T3: {gelb!r}")
+    # In einem anderen Halter stimmte die gemessene Länge nicht mehr: nicht mit einem Klick.
+    h.pruefe("radial:" not in gelb, f"Halter tauschen trotz gemessener Länge: {gelb!r}")
     h.bild("1b_t3_ohne_halter", panel.form)
     # „T3 öffnen …“ (D-41): die Werkzeugverwaltung bei T3, Halter wählen, OK – der Assistent
     # liest neu, der gelbe Satz geht weg.
@@ -168,6 +170,35 @@ def schritte(h):
         panel.fraeser().nummer == 3 and panel.lage_schruppen.isHidden(),
         f"T3 mit Halter: {panel.fraeser().nummer} {panel.lage_schruppen.text()!r}",
     )
+    # T3 schruppt und schlichtet, wieder ohne Halter: ein gelber Satz statt zwei, und „Radialen
+    # Halter zuweisen“ macht es mit einem Klick.
+    bib = wz.Bibliothek.laden()
+    t3_neu = next(w for w in bib.werkzeuge if w.nummer == 3)
+    t3_neu.halter, gemessen = "", t3_neu.laenge_spindelnase
+    t3_neu.laenge_spindelnase = 0.0
+    bib.speichern()
+    panel._bearbeitung_fuellen()
+    panel.wahl_schlichtfraeser.setCurrentIndex([w.nummer for w in panel._schlichtfraeser].index(3))
+    yield from h.warte_auf(lambda: not panel.rechnet_noch(), 120000)
+    gelb = panel.lage_schruppen.text()
+    h.pruefe(
+        panel.schlichtfraeser().nummer == 3 and bool(gelb) and not panel.lage_schlichten.text(),
+        f"zweimal: {gelb!r} / {panel.lage_schlichten.text()!r}",
+    )
+    ziel = f"radial:{t3_neu.kennung}"
+    h.pruefe(f'href="{ziel}">Radialen Halter zuweisen</a>' in gelb, f"ohne Knopf: {gelb!r}")
+    h.bild("1c_ein_satz_mit_knopf", panel.form)
+    if ziel in gelb:
+        panel.lage_schruppen.linkActivated.emit(ziel)
+        yield from h.warte_auf(lambda: not panel.rechnet_noch(), 120000)
+        bib = wz.Bibliothek.laden()
+        t3_neu = next(w for w in bib.werkzeuge if w.nummer == 3)
+        neu = bib.halter_von(t3_neu)
+        h.pruefe(neu is not None and not panel.lage_schruppen.text(), f"zugewiesen: {neu}")
+        t3_neu.halter, t3_neu.laenge_spindelnase = halter.kennung, gemessen
+        bib.speichern()
+        panel._bearbeitung_fuellen()
+    panel.wahl_schlichtfraeser.setCurrentIndex([w.nummer for w in panel._schlichtfraeser].index(2))
     panel.wahl_fraeser.setCurrentIndex([w.nummer for w in panel._fraeser].index(1))
     yield from h.warte_auf(lambda: panel.vorschau is not None, 30000)
     h.pruefe(panel.lage_schruppen.isHidden(), f"gelb bei T1: {panel.lage_schruppen.text()!r}")

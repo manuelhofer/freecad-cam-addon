@@ -694,6 +694,11 @@ class _Erklaerung(QtGui.QLabel):
         super().setText(text)
         self._sichtbarkeit()
 
+    def nur_tooltip(self, text):
+        """Sets a sentence that only says how the tick box works: its tooltip, not in the window."""
+        self._standard = text
+        self.setText(text)
+
     def setVisible(self, an):  # noqa: N802 – Qt-Name
         self._soll = bool(an)
         self._sichtbarkeit()
@@ -1055,31 +1060,34 @@ class VierachsPanel:
             schon = [o for o in js.operationen(self.job) if vs.ist_schlichten(o)]
             self.mit_schlichten.setChecked(False)
             self.mit_schlichten.setEnabled(not schon)
-            self.erklaerung_schlichten.setText(
-                tr("va.schlichten.schon", name=schon[0].Label)
-                if schon
-                else tr("va.schlichten.dazu")
-            )
+            if schon:
+                self.erklaerung_schlichten.setText(tr("va.schlichten.schon", name=schon[0].Label))
+            else:
+                self.erklaerung_schlichten.nur_tooltip(tr("va.schlichten.dazu"))
             schon_plan = [o for o in js.operationen(self.job) if vplan.ist_plan(o)]
             self.mit_plan.setChecked(False)
             self._plan_erlaubt = self._plan_dazu = not schon_plan
-            self.erklaerung_plan.setText(
-                tr("va.plan.schon", name=schon_plan[0].Label) if schon_plan else tr("va.plan.dazu")
-            )
+            if schon_plan:  # no suggestion below for what is not on offer
+                self.erklaerung_plan.setText(tr("va.plan.schon", name=schon_plan[0].Label))
+                self.plan_grund.hide()
+            else:
+                self.erklaerung_plan.nur_tooltip(tr("va.plan.dazu"))
             schon_entgraten = [o for o in js.operationen(self.job) if vent.ist_entgraten(o)]
             self.mit_entgraten.setChecked(False)
             self._entgraten_erlaubt = self._entgraten_dazu = not schon_entgraten
-            self.erklaerung_entgraten.setText(
-                tr("va.entgraten.schon", name=schon_entgraten[0].Label)
-                if schon_entgraten
-                else tr("va.entgraten.dazu")
-            )
+            if schon_entgraten:
+                self.erklaerung_entgraten.setText(
+                    tr("va.entgraten.schon", name=schon_entgraten[0].Label)
+                )
+                self.entgrat_grund.hide()
+            else:
+                self.erklaerung_entgraten.nur_tooltip(tr("va.entgraten.dazu"))
             erklaerung = self.erklaerung_schruppen
         text = tr("va.aendern.text")
         einstellung = vr.einstellung(self.job) if self.job is not None else None
         if einstellung is not None and gleich(einstellung.laengs, self._achse_fest.laengs):
             self._schritt1_aus(einstellung)
-            text += " " + tr("va.aendern.zurueck")
+            self.knopf_zurueck.setToolTip(tr("va.aendern.zurueck"))
         else:
             self.knopf_zurueck.hide()
             text += " " + tr("va.aendern.rohteil_fest")
@@ -1793,13 +1801,14 @@ class VierachsPanel:
             Einstellungen wie früher: die Felder offen."""
             if werte_offen():
                 ziel.addWidget(felder)
-                return
+                return None
             zeile = QtGui.QWidget()
             reihe = QtGui.QHBoxLayout(zeile)
             reihe.setContentsMargins(22, 0, 0, 0)
             kurz = self._grau()
-            kurz.setText(wahl.currentText())
-            wahl.currentTextChanged.connect(kurz.setText)
+            if wahl is not None:  # else the caller writes what the closed row says
+                kurz.setText(wahl.currentText())
+                wahl.currentTextChanged.connect(kurz.setText)
             reihe.addWidget(kurz, 1)
             taste = QtGui.QToolButton()
             taste.setText(tr("beta.werte"))
@@ -1823,6 +1832,7 @@ class VierachsPanel:
             ziel.addWidget(huelle)
             _Mitgehen(felder, zeile)
             self._klappknoepfe.append(taste)
+            return kurz
 
         def gelb():
             """Ein Satz in Gelb, bis er etwas sagt ausgeblendet (_lage_zeigen) – mit dem
@@ -2009,7 +2019,7 @@ class VierachsPanel:
         klappbar(self.schruppfelder, self.wahl_fraeser)
         self.ergebnis = grau()
         self.halter_schruppen = gelb()  # Halter oder Schaft stoßen ans Teil (Frage 7)
-        self.hinweis_rund = grau()  # Kugel- und Torusfräser: wie ein Schaftfräser
+        self.hinweis_rund = grau()  # Kugel- und Torusfräser: die Rillen
         self.lage_schruppen = gelb()  # der Fräser säße auf der Maschine nicht radial
 
         # --- Rundum schlichten (V5d) ---
@@ -2313,12 +2323,20 @@ class VierachsPanel:
         ):
             zahlenfeld(self.felder_schruppen, feld, text, tooltip, abstaende)
         self.abstandsfelder = abstaende.widget
-        ziel.addWidget(self.abstandsfelder)
+        self.abstaende_kurz = klappbar(self.abstandsfelder, None)
         # Die Beschriftungen aller Blöcke gleich breit: die Felder stehen untereinander.
         bloecke = (oben, self.rundgewinde.reihen, schruppen, schlichten, plan, entgraten, abstaende)
         breite = max(r.breite_beschriftung() for r in bloecke)
         for reihen in bloecke:
             reihen.raster.setColumnMinimumWidth(0, breite)
+
+        for etikett in (
+            self.schnittwerte,
+            self.schnittwerte_schlichten,
+            self.schnittwerte_plan,
+            self.schnittwerte_entgraten,
+        ):
+            etikett.linkActivated.connect(self._werkzeug_oeffnen)
 
         self.ausspannen = grau()  # wie weit die Stange aus dem Futter ragen muss
         self.radius_hinweis = grau(tr("va.radius"))
@@ -2897,8 +2915,10 @@ class VierachsPanel:
         wahl = self.maschinenwahl()
         if isinstance(wahl, va.Maschinenwahl) and m.x_im_durchmesser(wahl.maschine):
             self.radius_hinweis.setText(tr("va.radius_durchmesser"))
+            self.radius_hinweis.setToolTip(tr("va.radius_durchmesser.tooltip"))
         else:
             self.radius_hinweis.setText(tr("va.radius"))
+            self.radius_hinweis.setToolTip("")
         self.radius_hinweis.setVisible(self.buchstabe() == "C")
         self.beispiel_box.setVisible(self._ohne_fraeser())
         self._fraeser_fuellen()
@@ -3066,11 +3086,16 @@ class VierachsPanel:
         self._vorschau_starten()
 
     def _schnittwerte_text(self, werkzeug, einsatz):
-        """„n 3979 1/min · vf 955 mm/min“ – leer ohne Fräser oder Einsatz."""
+        """„n 3979 1/min · vf 955 mm/min  ändern …“ – leer ohne Fräser oder Einsatz. The link opens
+        the tool in the tool manager: that is where speed and feed are kept."""
         if werkzeug is None or einsatz is None:
             return ""
         n, vf, _senkrecht = js.werte_im_job(werkzeug, einsatz, self.job)
-        return tr("va.schnittwerte", n=f"{n:.0f}", vf=groesse_fest(vf, einheiten.VORSCHUB, 0))
+        text = tr("va.schnittwerte", n=f"{n:.0f}", vf=groesse_fest(vf, einheiten.VORSCHUB, 0))
+        if werkzeug.nummer <= 0:  # the link finds a tool by its number
+            return text
+        verweis = _verweis(f"werkzeug:{werkzeug.nummer}", tr("va.schnittwerte.aendern"))
+        return f"{html.escape(text, quote=False)}&nbsp; {verweis}"
 
     # --- Flächen (V4) ---------------------------------------------------------------------
 
@@ -5019,6 +5044,7 @@ class VierachsPanel:
             return
         werkzeug = self.entgratfraeser()
         kanten = self._entgrat_kanten() if werkzeug is not None else []
+        wo = tr("va.entgraten.wo.gewaehlt") if self.flaechen() else tr("va.entgraten.wo.teil")
         if werkzeug is None:
             # Der nächste Schritt als Knopf, an Ort und Stelle (Arbeitsregeln): der Verweis öffnet
             # die Werkzeugverwaltung.
@@ -5029,22 +5055,22 @@ class VierachsPanel:
         elif not kanten and stl_teil.aus_stl(self.teil):
             geht, vorschlag, grund = False, False, tr("va.entgraten.stl")
         elif not kanten:
-            geht, vorschlag, grund = False, False, tr("va.entgraten.keine_kanten")
+            geht, vorschlag, grund = False, False, tr("va.entgraten.keine_kanten", wo=wo)
         elif werkzeug.art in wz.FASEND:
             geht, vorschlag = True, True
             genannt = mg.genannt(werkzeug, self._magazin())
             grund = (
-                tr("va.entgraten.vorschlag.eins", werkzeug=genannt)
+                tr("va.entgraten.vorschlag.eins", wo=wo, werkzeug=genannt)
                 if len(kanten) == 1
-                else tr("va.entgraten.vorschlag", kanten=len(kanten), werkzeug=genannt)
+                else tr("va.entgraten.vorschlag", kanten=len(kanten), wo=wo, werkzeug=genannt)
             )
         else:
             geht, vorschlag = True, False
             genannt = mg.genannt(werkzeug, self._magazin())
             grund = (
-                tr("va.entgraten.kugel.eins", werkzeug=genannt)
+                tr("va.entgraten.kugel.eins", wo=wo, werkzeug=genannt)
                 if len(kanten) == 1
-                else tr("va.entgraten.kugel", kanten=len(kanten), werkzeug=genannt)
+                else tr("va.entgraten.kugel", kanten=len(kanten), wo=wo, werkzeug=genannt)
             )
         geht = geht and self._entgraten_erlaubt
         self.entgrat_grund.setText(grund)
@@ -5529,7 +5555,7 @@ class VierachsPanel:
         elif self.vermessung is not None:  # ohne Fräser reicht die Abstechbreite hinten
             if not _gleiche_stange(self.stange(), self._stange_jetzt):
                 self._anwenden()
-            self.ausspannen.setText(self._ausspannen_text())
+            self._ausspannen_zeigen()
         self._knoepfe_beschriften()
 
     def messstopp(self):
@@ -5612,7 +5638,7 @@ class VierachsPanel:
             return
         if self.vermessung is not None and not _gleiche_stange(self.stange(), self._stange_jetzt):
             self._anwenden()  # die Stange ragt so weit heraus, wie die Fräser hinten brauchen
-        self.ausspannen.setText(self._ausspannen_text())
+        self._ausspannen_zeigen()
         # Je Bearbeitung die Argumente (vierachs_vorschau: Funktion nach Dokument und Job) – ein
         # ValueError dabei ist schon ein Grund, ohne zu rechnen.
         self._vorschau_ergebnisse, self._vorschau_gruende = {}, {}
@@ -6184,6 +6210,7 @@ class VierachsPanel:
         self._rest_auftrag = auftrag
         self.rest_schlichten.setStyleSheet(f"color: {GRAU_TEXT};")
         self.rest_schlichten.setText(tr("va.rest.rechnet"))
+        self.rest_schlichten.setToolTip(tr("va.rest.tooltip"))
         self.rest_schlichten.show()
 
     def _rest_angekommen(self, nummer, auftrag, soll):
@@ -6231,9 +6258,9 @@ class VierachsPanel:
             self._vorschlichten_starten()
         if e["a_von"] is None:
             self.rest_schlichten.setStyleSheet(f"color: {GRAU_TEXT};")
-            self.rest_schlichten.setText(
-                tr("va.rest.wenig", menge=flaeche(e["hoechstens"]), soll=flaeche(soll))
-            )
+            self.rest_schlichten.setText(tr("va.rest.wenig"))
+            zahlen = tr("va.rest.wenig.zahlen", menge=flaeche(e["hoechstens"]), soll=flaeche(soll))
+            self.rest_schlichten.setToolTip(f"{zahlen}\n\n{tr('va.rest.tooltip')}")
         else:
             richtung = va.achsbuchstabe(FreeCAD.Vector(*self.achse().laengs)) or tr(
                 "va.rest.laengs"
@@ -6262,15 +6289,21 @@ class VierachsPanel:
 
     def _lage_zeigen(self):
         """Unter jedem angehakten Fräser ein gelber Satz, wenn er auf der gewählten Maschine
-        nicht radial zur Stange säße – mit dem Halter, der fehlt (W-002 Stufe E5)."""
+        nicht radial zur Stange säße – mit dem Halter, der fehlt (W-002 Stufe E5). A cutter ticked
+        for several strategies says it once, at the first."""
         schruppen, schlichten = self._gewaehlt()
+        gesagt = set()
         for etikett, an, werkzeug in (
             (self.lage_schruppen, schruppen, self.fraeser()),
             (self.lage_schlichten, schlichten, self.schlichtfraeser()),
             (self.lage_plan, self.plan_an(), self.planfraeser()),
             (self.lage_entgraten, self.entgraten_an(), self.entgratfraeser()),
         ):
+            if werkzeug is None or werkzeug.kennung in gesagt:
+                an = False
             text = self._lage_text(werkzeug) if an else ""
+            if text:
+                gesagt.add(werkzeug.kennung)
             etikett.setText(text)
             etikett.setVisible(bool(text))
 
@@ -6329,9 +6362,17 @@ class VierachsPanel:
         if werkzeug.nummer <= 0:  # ohne Nummer findet der Verweis es nicht
             return html.escape(satz, quote=False)
         verweis = html.escape(tr("rw.werkzeug_oeffnen", werkzeug=name), quote=False)
-        return f"{html.escape(satz, quote=False)} " + _verweis(
-            f"werkzeug:{werkzeug.nummer}", verweis
-        )
+        verweise = _verweis(f"werkzeug:{werkzeug.nummer}", verweis)
+        # At a turret one click does it – not with a length measured in the present holder, that
+        # one would be wrong in another holder.
+        if self._revolver() and not werkzeug.laenge_spindelnase:
+            zuweisen = tr("va.lage.gerade_spannen") if gerade else tr("va.lage.radial_spannen")
+            verweise = (
+                _verweis(f"radial:{werkzeug.kennung}", html.escape(zuweisen, quote=False))
+                + " · "
+                + verweise
+            )
+        return f"{html.escape(satz, quote=False)} {verweise}"
 
     def _freivorschub(self):
         """Der Freivorschub der Maschine des Jobs (freiwege) – für die Zeit der Vorschau: Wo die
@@ -6548,9 +6589,8 @@ class VierachsPanel:
         return self._pruefung[1]
 
     def _rund_text(self, werkzeug):
-        """Bei Kugel- und Torusfräsern ein Satz: Gerechnet wird wie mit einem Schaftfräser,
-        das Teil bleibt sicher – und wie hoch Rillen zwischen den Bahnen stehen bleiben
-        (Manuel testete 2026-09-29 einen Rundfräser)."""
+        """Bei Kugel- und Torusfräsern ein Satz: wie hoch Rillen zwischen den Bahnen stehen
+        bleiben (Manuel testete 2026-09-29 einen Rundfräser) – leer, wo keine bleiben."""
         if werkzeug.art == wz.KUGELFRAESER:
             eckradius = werkzeug.durchmesser / 2
         elif werkzeug.art == wz.TORUSFRAESER:
@@ -6558,9 +6598,9 @@ class VierachsPanel:
         else:
             return ""
         rille = vb.rillenhoehe(werkzeug.durchmesser / 2, eckradius, self._wert("steigung"))
-        art = wz.art_text(werkzeug.art)
         if rille < 0.005:
-            return tr("va.rund.ohne_rillen", art=art)
+            return ""
+        art = wz.art_text(werkzeug.art)
         return tr("va.rund", art=art, rille=groesse_fest(rille, einheiten.LAENGE, 2))
 
     def _abstaende(self):
@@ -6641,12 +6681,26 @@ class VierachsPanel:
         Fräser."""
         return max((self._hinten(b) for b in self._bedarf_hinten()), default=0.0)
 
+    def _ausspannen_zeigen(self):
+        """„Die Stange muss 78,5 mm aus dem Futter ragen.“, in the tooltip what it adds up to –
+        and the closed row of the distances."""
+        text, teile = self._ausspannen_text()
+        self.ausspannen.setText(text)
+        self.ausspannen.setToolTip(teile)
+        if self.abstaende_kurz is not None:
+            sicherheit, ueberlauf, futter = (
+                groesse_zeigen(wert, einheiten.LAENGE) or "0" for wert in self._abstaende()
+            )
+            self.abstaende_kurz.setText(
+                tr("va.abstaende.kurz", ueberlauf=ueberlauf, futter=futter, sicherheit=sicherheit)
+            )
+
     def _ausspannen_text(self):
-        """„Die Stange muss 78,5 mm aus dem Futter ragen: Planaufmaß 1,0 + Teil 60,0 + …“ –
+        """(„Die Stange muss 78,5 mm aus dem Futter ragen.“, „Planaufmaß 1,0 + Teil 60,0 + …“) –
         mit dem Fräser, der hinten am meisten braucht; leer, solange das Teil nicht vermessen
         ist."""
         if self.vermessung is None:
-            return ""
+            return "", ""
         stange = self.stange()
 
         def mm(wert):
@@ -6672,12 +6726,12 @@ class VierachsPanel:
             ]
         else:
             teile.append(tr("va.ausspannen.abstechbreite", wert=mm(stange.abstechbreite)))
-        return tr(
+        text = tr(
             "va.ausspannen",
             laenge=mm(vr.ausspannlaenge(self.vermessung, stange)),
             einheit=einheiten.einheit(einheiten.LAENGE),
-            teile=" + ".join(teile),
         )
+        return text, " + ".join(teile)
 
     def _lagen_text(self, bahn):
         """„→ 5 Lagen (Ø 80 → Ø 60,6)“ – und was hinten nicht erreicht wird."""
@@ -6755,6 +6809,8 @@ class VierachsPanel:
             self.zur_bearbeitung([n for n in wert.split(",") if n])
         elif art == "magazin":
             self.ins_magazin(wert)
+        elif art == "radial":
+            self.radial_spannen(wert)
         elif art == "ausspannen":
             from . import reichweite as rw
 
@@ -6762,6 +6818,18 @@ class VierachsPanel:
             self.werkzeug_ausspannen(nummer, laenge, int(heraus), platz)
         else:
             self.werkzeugverwaltung(int(wert) or None)  # „werkzeug:0“: ohne ein bestimmtes
+
+    def radial_spannen(self, kennung):
+        """The link in the yellow sentence: gives the tool the holder that points it radially at
+        the bar, saves the tool manager and calculates again."""
+        bibliothek = wz.Bibliothek.laden()
+        werkzeug = bibliothek.werkzeug_mit_kennung(kennung)
+        if werkzeug is None:
+            return
+        self._radial_spannen(bibliothek, werkzeug)
+        bibliothek.speichern()
+        self._bearbeitung_fuellen()
+        self._vorschau_starten()
 
     def ins_magazin(self, kennung):
         """„Ins Magazin übernehmen“ (W-002 Stufe H2, E3 a): das Werkzeug ins Magazin der

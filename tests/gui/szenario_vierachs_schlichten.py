@@ -94,7 +94,7 @@ def schritte(h):
         ergebnis.startswith("→ ") and "Umdrehungen, etwa" in ergebnis and "min" in ergebnis,
         f"Ergebnis Schlichten: {ergebnis!r}",
     )
-    ausspannen = panel.ausspannen.text()
+    ausspannen = panel.ausspannen.toolTip()
     h.pruefe(
         "Überlauf 3,5 + Fräserradius 6,0 + Abstand zum Futter 5,0" in ausspannen,
         f"Ausspannen: {ausspannen!r}",
@@ -106,8 +106,9 @@ def schritte(h):
     rest = panel.rest_schlichten.text()
     h.pruefe(
         panel.rest_schlichten.isVisible()
-        and rest.startswith("Rest für die Kugel nach dem Schruppen: Sie greift höchstens"),
-        f"Rest: {rest!r}",
+        and rest == "Nach dem Schruppen bleibt für den Schlichtfräser nirgends viel stehen."
+        and panel.rest_schlichten.toolTip().startswith("Er greift höchstens mit "),
+        f"Rest: {rest!r}, {panel.rest_schlichten.toolTip()!r}",
     )
     # Mit der Querachse (V5e): ohne Maschine gilt die Achse quer als da, T2 ist eine Kugel –
     # der Haken ist frei und vorgeschlagen, der Grund steht grau darunter.
@@ -169,7 +170,10 @@ def schritte(h):
         "„Rundum schlichten“ nicht frei",
     )
     text = panel.erklaerung_schlichten.text()
-    h.pruefe(text.startswith("Haken setzen:"), f"Satz beim Schlichten: {text!r}")
+    h.pruefe(
+        text.startswith("Haken setzen:") and panel.erklaerung_schlichten.isHidden(),
+        f"Satz beim Schlichten: {text!r}",
+    )
     panel.mit_schlichten.setChecked(True)
     yield from h.warte_auf(
         lambda: panel.vorschau is not None and panel.vorschau_schlichten is not None, 30000
