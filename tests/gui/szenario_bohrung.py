@@ -67,7 +67,7 @@ def schritte(h):
     eintraege = [panel.flaechen_liste.item(i).text() for i in range(panel.flaechen_liste.count())]
     h.pruefe(
         any("Bohrung Ø 20, durchgehend" in t for t in eintraege)
-        and any("Bohrung Ø 34, Grund 10" in t for t in eintraege),
+        and any("Bohrung Ø 34, Grund 10\xa0mm" in t for t in eintraege),
         f"Liste: {eintraege}",
     )
     bohrung, kontur, plan, raeumen = panel.bohrung, panel.kontur, panel.plan, panel.raeumen

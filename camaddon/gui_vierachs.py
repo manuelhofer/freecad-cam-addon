@@ -227,6 +227,26 @@ def gewaehlte_flaeche(dokument):
     return None
 
 
+def _namen_kurz(namen):
+    """„Face3, Face4, Face5 and 198 more“ – the walls of one curved slot alone are 200 faces."""
+    namen = list(dict.fromkeys(namen))
+    if len(namen) <= NAMEN_HOECHSTENS + 1:
+        return ", ".join(namen)
+    vorn = ", ".join(namen[:NAMEN_HOECHSTENS])
+    return tr("va.flaechen.weitere", namen=vorn, anzahl=len(namen) - NAMEN_HOECHSTENS)
+
+
+def _anzahl_text(ebenen, nuten, bohrungen):
+    """„3 flat faces, 1 slot, 2 cross holes“ – what "Indexed facing" mills, in words."""
+    e, n, b = (len({d.name for d in dinge}) for dinge in (ebenen, nuten, bohrungen))
+    teile = (
+        (e, tr("va.anzahl.eben.eins") if e == 1 else tr("va.anzahl.eben", n=e)),
+        (n, tr("va.anzahl.nut.eins") if n == 1 else tr("va.anzahl.nut", n=n)),
+        (b, tr("va.anzahl.bohrung.eins") if b == 1 else tr("va.anzahl.bohrung", n=b)),
+    )
+    return ", ".join(text for anzahl, text in teile if anzahl)
+
+
 def einziges_teil(dokument):
     """The part of the document if there is just one: a body with volume that belongs to nothing
     else (no feature of a body, no stock or clone of a job) – else None."""
@@ -743,6 +763,7 @@ def _zeit_text(minuten):
     return tr("va.zeit.h", h=gesamt // 60, min=gesamt % 60)
 
 
+NAMEN_HOECHSTENS = 3  # so many face names in a sentence, then "and N more"
 FLAECHEN_HOECHSTENS = 180  # Pixel: höher wird die Liste der Flächen nicht, dann rollt sie
 
 
@@ -1872,7 +1893,7 @@ class VierachsPanel:
         self.flaechen_liste.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         self.flaechen_liste.setToolTip(tr("va.flaechen.liste.tooltip"))
         self.flaechen_liste.itemDoubleClicked.connect(
-            lambda eintrag: self.flaeche_umschalten(eintrag.data(QtCore.Qt.UserRole))
+            lambda eintrag: self.flaechen_heraus(eintrag.data(QtCore.Qt.UserRole).split(","))
         )
         self.flaechen_liste.hide()  # erst, wenn eine Fläche gewählt ist
         ziel.addWidget(self.flaechen_liste)
@@ -2155,6 +2176,7 @@ class VierachsPanel:
         zahlenfeld(  # eine Anzahl, kein Maß: ohne „mm“ dahinter
             self.felder_plan, "leer_plan", tr("va.leer_plan"), tr("va.leer_plan.tooltip"), plan, ""
         )
+        self._leer_zeile = (plan._beschriftungen[-1], self.felder_plan["leer_plan"].parentWidget())
         zahlenfeld(  # die Auflösung (T-009): so fein wird das Teil vernetzt, leer der Vorschlag
             self.felder_plan,
             "aufloesung_plan",
@@ -3105,6 +3127,11 @@ class VierachsPanel:
             self.gewaehlte.append(name)
         self._flaechen_geaendert()
 
+    def flaechen_heraus(self, namen):
+        """A double click in the list: takes the faces of that row out again."""
+        self.gewaehlte = [n for n in self.gewaehlte if n not in namen]
+        self._flaechen_geaendert()
+
     def alle_mantelflaechen(self):
         """Jede Fläche, die nach außen schaut – das ist rundum."""
         if self.job is None:
@@ -3746,24 +3773,47 @@ class VierachsPanel:
         # ihre Öffnung erreichbar; das steht jetzt da.
         try:
             bohrungen = set(self._bohrnamen())
+            nuten = self._nuten()
         except Exception:  # noqa: BLE001 – die Liste darf an der Erkennung nicht scheitern
-            bohrungen = set()
+            bohrungen, nuten = set(), []
+        # The walls of a curved slot – hundreds of narrow faces – are one row: "not reachable" from
+        # outside is true for each of them, yet "Indexed facing" mills the slot.
+        in_nut = {}
+        for nut in nuten:
+            if isinstance(nut, vp.Kurvennut):
+                waende = [n for n in nut.namen if n in self.gewaehlte]
+                in_nut.update(dict.fromkeys(waende[1:]))
+                if waende:
+                    in_nut[waende[0]] = (nut, waende)
+        gruende = {n.name for n in nuten if not isinstance(n, vp.Kurvennut)}
+
+        def zeile(text, farbe, namen):
+            eintrag = QtGui.QListWidgetItem(dezimal(text))
+            eintrag.setForeground(QtGui.QBrush(QtGui.QColor(farbe)))
+            eintrag.setData(QtCore.Qt.UserRole, ",".join(namen))
+            self.flaechen_liste.addItem(eintrag)
+
         for name in self.gewaehlte:
+            if name in in_nut:
+                if in_nut[name] is not None:
+                    nut, waende = in_nut[name]
+                    breite = groesse_fest(nut.breite, einheiten.LAENGE, 1)
+                    text = tr("va.flaeche.kurvennut", breite=breite, anzahl=len(waende))
+                    zeile(text, GRUEN, waende)
+                    farben.update({i: _im_3d(GRUEN) for i in vf.nummern(waende)})
+                continue
             nummer = vf.nummern([name])
             if not nummer or nummer[0] >= ft.anzahl(form):
                 art, (erreichbar, farbe) = "?", (tr("va.flaeche.fehlt"), ROT)
             else:
                 art = vf.beschreibung(ft.flaeche(form, nummer[0]), laengs)
+                if name in gruende:
+                    art = tr("va.flaeche.nut", art=art)
                 erreichbar, farbe = self._erreichbar(sicht, nummer[0])
                 if name in bohrungen and farbe == ROT:
                     erreichbar, farbe = tr("va.flaeche.bohrung"), GRUEN
                 farben[nummer[0]] = _im_3d(farbe)
-            eintrag = QtGui.QListWidgetItem(
-                dezimal(tr("va.flaeche.zeile", name=name, art=art, erreichbar=erreichbar))
-            )
-            eintrag.setForeground(QtGui.QBrush(QtGui.QColor(farbe)))
-            eintrag.setData(QtCore.Qt.UserRole, name)
-            self.flaechen_liste.addItem(eintrag)
+            zeile(tr("va.flaeche.zeile", name=name, art=art, erreichbar=erreichbar), farbe, [name])
         self.flaechen_liste.hoehe_anpassen()
         rundum = not self.flaechen()
         self.flaechen_text.setText(tr("va.flaechen.alle") if rundum else tr("va.flaechen.nur"))
@@ -4236,7 +4286,8 @@ class VierachsPanel:
         flaechen = self.flaechen()
         if not flaechen or not self.plan_an() or self.job is None:
             return flaechen
-        fertig = {e.name for e in self._plan_ebenen()}
+        # A curved slot goes by the name of its first wall, but all its walls are finished with it.
+        fertig = {n for e in self._plan_ebenen() for n in getattr(e, "namen", (e.name,))}
         return [f for f in flaechen if f not in fertig]
 
     def _schlichten_vorschlagen(self):
@@ -4253,11 +4304,13 @@ class VierachsPanel:
             text, an = tr("va.schlichten.fertigmass"), False
         elif flaechen and self.plan_an():
             uebrig = self._kugel_uebrig()
-            fertig = ", ".join(f for f in flaechen if f not in uebrig)
+            fertig = _namen_kurz(f for f in flaechen if f not in uebrig)
             if fertig and uebrig:
-                text += " " + tr("va.schlichten.ohne_plan", uebrig=", ".join(uebrig), fertig=fertig)
+                text += " " + tr(
+                    "va.schlichten.ohne_plan", uebrig=_namen_kurz(uebrig), fertig=fertig
+                )
             elif fertig:
-                text, an = tr("va.schlichten.plan_alles", flaechen=fertig), False
+                text, an = tr("va.schlichten.plan_alles"), False
         self.erklaerung_schlichten.setText(text)
         if not self._schlichten_von_hand and self.mit_schlichten.isEnabled():
             self._schlichten_setzen(an)
@@ -4468,14 +4521,26 @@ class VierachsPanel:
         bohrungen = [e for e, _b in vp.bohrungen(form, laengs, radial, flaechen)]
         return ebenen + bohrungen + vp.mantelnuten(form, laengs, radial, flaechen)
 
+    def _nuten(self):
+        """The slots on the mantle among the chosen faces (Mantelnut, Kurvennut)."""
+        if self.job is None or not self.achse().quer:
+            return []
+        form, achse = vr.modell(self.job).Shape, self.achse()
+        return vp.mantelnuten(form, achse.laengs, va.radial(achse), self._plan_namen())
+
     def _plan_vorschlagen(self):
         """Ob „Plan indexiert“ geht – gewählte ebene Flächen längs der Stange und an der
         Maschine eine Achse quer dazu (bei C das Y) – und der Vorschlag mit Grund (W-006 E5):
         angehakt, wenn es geht und man es nicht von Hand abgewählt hat; der Satz darunter sagt,
         warum – oder warum nicht. Beim Ändern bleibt der Haken, wie er ist."""
-        if self.job is None or self._art == PLAN:
+        if self.job is None:
             return
+        # Spring passes only exist along the walls of a curved slot (vierachs_planbahn).
         ebenen = self._plan_ebenen()
+        for teil in self._leer_zeile:
+            teil.setVisible(any(isinstance(e, vp.Kurvennut) for e in ebenen))
+        if self._art == PLAN:
+            return
         achse = self.achse()
         self._planbohrer_dazu([], False)  # der Bohrer daneben nur, wenn es unten passt
         if not ebenen and stl_teil.aus_stl(self.teil):
@@ -4485,17 +4550,17 @@ class VierachsPanel:
         elif not achse.quer:
             geht, grund = False, tr("va.plan.keine_querachse", maschine=achse.maschine)
         elif not self._planfraeser:
-            namen = ", ".join(e.name for e in ebenen)
+            namen = _namen_kurz(e.name for e in ebenen)
             satz = "" if self._ohne_fraeser() else tr("va.plan.kein_fraeser", flaechen=namen)
             geht, grund = True, satz
         else:
-            namen = ", ".join(dict.fromkeys(e.name for e in ebenen))
             form = vr.modell(self.job).Shape
             laengs, radial = achse.laengs, va.radial(achse)
             namen_plan = self._plan_namen()
             eben = vp.ebenen(form, laengs, radial, namen_plan)
             mantel = vp.mantelnuten(form, laengs, radial, namen_plan)
             paare = vp.bohrungen(form, laengs, radial, namen_plan)
+            namen = _anzahl_text(eben, mantel, [e for e, _b in paare])
             nur_bohrungen = bool(paare) and not eben and not mantel
             bohrer = self._planbohrer_vorschlagen(paare, nur_bohrungen)
             self._planbohrer_dazu(paare, bool(eben or mantel))
@@ -4525,6 +4590,7 @@ class VierachsPanel:
                 geht, grund = True, tr("va.plan.vorschlag", flaechen=namen)
         geht = geht and self._plan_erlaubt
         self.plan_grund.setText(grund)
+        self.plan_grund.setToolTip(_namen_kurz(e.name for e in ebenen))  # which ones: in the list
         war = self.plan_an()
         vorher = self._fuellt
         self._fuellt = True

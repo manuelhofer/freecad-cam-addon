@@ -4,7 +4,8 @@
 # („Planen“), T2 ein Bohrer Ø 8 (118°, „Bohren“), beide im Halter „VDI30 angetrieben radial“.
 # Die Stirnfläche angeklickt, Stange Ø 32, „Weiter“; „Rundum schruppen“ und „Rundum schlichten“
 # aus. Ein Klick auf beide Bohrungen: „Plan indexiert“ geht an, vorgewählt T2, der Bohrer
-# („Vorschlag: an – radial bohren mit … T2 …“), Zustellung und Zeilenabstand grau; die Vorschau
+# („Vorschlag: an – 2 Querbohrungen mit … T2 … radial bohren“),
+# Zustellung und Zeilenabstand grau; die Vorschau
 # sagt „→ 2 Bohrungen gebohrt (von 3 Seiten), 3 Hübe, etwa …“. „Anlegen“: „Radial bohren T2“,
 # die Sätze mit festem C je Seite. „Auf der Maschine prüfen“: „Alle Achsen bleiben in ihren
 # Grenzen.“, am Ende „nirgends ins Teil“. Ein Doppelklick auf die Operation öffnet den
@@ -107,7 +108,10 @@ def schritte(h):
     h.pruefe(panel.mit_plan.isChecked(), "„Plan indexiert“ mit den Bohrungen aus")
     h.pruefe(panel.planfraeser() is not None and panel.planfraeser().nummer == 2, "nicht T2")
     grund = panel.plan_grund.text()
-    h.pruefe(grund.startswith("Vorschlag: an – radial bohren mit "), f"Grund: {grund!r}")
+    h.pruefe(
+        grund.startswith("Vorschlag: an – 2 Querbohrungen mit ") and "radial bohren" in grund,
+        f"Grund: {grund!r}",
+    )
     h.pruefe(
         not panel.felder_plan["zustellung_plan"].isEnabled(), "Zustellung beim Bohrer nicht grau"
     )

@@ -96,7 +96,7 @@ def schritte(h):
     )
     h.pruefe(not nut_block.hinweis.text(), f"rot: {nut_block.hinweis.text()!r}")
     liste = panel.flaechen_liste.item(0).text() if panel.flaechen_liste.count() else ""
-    h.pruefe(liste.endswith("Nut 20 × 50, Grund 10"), f"Liste: {liste!r}")
+    h.pruefe(liste.endswith("Nut 20 × 50\xa0mm, Grund 10\xa0mm"), f"Liste: {liste!r}")
     h.bild("1_grund", panel.form)
 
     # Der lange Satz am Räumen steht kurz da; die Begründung erst auf „Warum?“ (Aufklapptext):

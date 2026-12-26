@@ -4,7 +4,7 @@
 # ist offen, T1 ein Schaftfräser Ø 8 („Planen“) im Halter „VDI30 angetrieben radial“. Die
 # Stirnfläche angeklickt, Stange Ø 32, „Weiter“; „Rundum schruppen“ und „Rundum schlichten“ aus
 # („Rundum schruppen“ kam mit Ø 8 gar nicht in die Nut). Ein Klick auf den Grund der Nut: „Plan
-# indexiert“ geht an mit „Vorschlag: an – Nut auf dem Mantel: …“, die Vorschau sagt „– davon 1
+# indexiert“ geht an mit „Vorschlag: an – 1 Nut auf dem Mantel …“, die Vorschau sagt „– davon 1
 # als Nut auf dem Mantel …“. „Anlegen“: „Plan indexiert T1“, die Rundachse dreht in den Sätzen.
 # „Auf der Maschine prüfen“: „Alle Achsen bleiben in ihren Grenzen.“, „Nichts berührt sich“, am
 # Ende „nirgends ins Teil“.
@@ -95,7 +95,9 @@ def schritte(h):
     h.pruefe(panel.flaechen() == grund, f"gewählt: {panel.flaechen()}")
     h.pruefe(panel.mit_plan.isChecked(), "„Plan indexiert“ mit dem Nutgrund aus")
     vorschlag = panel.plan_grund.text()
-    h.pruefe(vorschlag.startswith("Vorschlag: an – Nut auf dem Mantel: "), f"Grund: {vorschlag!r}")
+    h.pruefe(vorschlag.startswith("Vorschlag: an – 1 Nut auf dem Mantel"), f"Grund: {vorschlag!r}")
+    eintrag = panel.flaechen_liste.item(0).text()
+    h.pruefe(eintrag.startswith("Nut auf dem Mantel, Grund "), f"Liste: {eintrag!r}")
     h.pruefe(panel.planfraeser() is not None and panel.planfraeser().nummer == 1, "nicht T1")
     yield from h.warte_auf(lambda: panel.vorschau_plan is not None, 60000)
     text = panel.ergebnis_plan.text()

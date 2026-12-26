@@ -119,7 +119,9 @@ def schritte(h):
     yield from h.warte_auf(lambda: bohren.vorschau is not None, 60000)
     yield 1500
     zeilen = [panel.flaechen_liste.item(i).text() for i in range(panel.flaechen_liste.count())]
-    h.pruefe(any("Bohrung Ø 8,5, Grund 5, Spitze 118°" in z for z in zeilen), f"Liste: {zeilen}")
+    h.pruefe(
+        any("Bohrung Ø 8,5, Grund 5\xa0mm, Spitze 118°" in z for z in zeilen), f"Liste: {zeilen}"
+    )
     h.pruefe(bohren.aktiv() and bohren.fraeser().nummer == 2, "Bohren: nicht an oder nicht T2")
     h.pruefe(fraesen.moeglich and not fraesen.aktiv(), "Gewinde fräsen: nicht möglich oder an")
     fraesen.haken.setChecked(True)

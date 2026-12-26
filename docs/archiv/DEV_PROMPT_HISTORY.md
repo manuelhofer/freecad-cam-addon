@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-19 4 Achsen: Kurvennut als eine Zeile, Vorschläge in Worten, Maße mit Einheit (0.466.2)
+
+- Falsch war: Eine angeklickte Kurvennut stand als 201 rote Zeilen „nicht erreichbar – unter einem
+  Überhang“ in der Liste, obwohl „Plan indexiert“ sie fräst, und unter „Rundum schlichten“ stand ein
+  Absatz mit rund 200 Flächennamen (1978 Zeichen).
+- Ursache: Als fertig galt nur die erste Wand der Nut, nicht alle ihre Wände; die Liste prüft jede
+  Wand einzeln von außen.
+- Geändert: Alle Wände einer Kurvennut zählen als fertig („Rundum schlichten“ schlägt dann „aus“ vor),
+  in der Liste stehen sie als eine grüne Zeile „Kurvennut, 12,0 mm breit (201 Flächen)“; Doppelklick
+  nimmt sie zusammen heraus. Aufzählungen von Flächennamen enden nach drei mit „und N weitere“.
+- Die Vorschläge bei „Plan indexiert“ nennen, was gefräst wird („1 ebene Fläche, 1 Nut,
+  1 Querbohrung“) statt „Face3, Face11“; die Namen stehen im Tooltip. In der Liste steht die Art
+  vorn, der Name in Klammern; der Grund einer Nut auf dem Mantel ist als solcher benannt.
+- „Leerdurchfahrten“ erscheint nur noch bei einer Kurvennut, nur dort wirkt das Feld.
+- „Bearbeitung“: Höhe, Grund und Länge in der Flächenliste mit Einheit und echtem Minus.
+- Hilfe deutsch und englisch nachgezogen. szenario_nut_offen war schon vorher rot (suchte „langsamer
+  als Nut“, das Fenster sagt „2,5-mal so lang wie Nut“) und ist berichtigt.
+- Geprüft im Wochen-Build: test_sprache, test_hilfe, szenario_vierachs_vierte_achse (am alten Stand
+  rot), _plan, _mantelnut, _nase, _querbohrung, _radialbohren, _flaechen, _eingeklappt, _drehteil,
+  _stl, szenario_fase_quader, _bohrung, _kontur, _nut, _nut_offen, _nut_durch, _formplatte,
+  _schlichten3d, _sackgewinde, _absatz, _bearbeitung. Bilder auf Deutsch angesehen.
+- Nicht geprüft: Doppelklick auf die Zeile der Kurvennut; eine Fläche mit negativer Höhe im Fenster.
+
 ## P-2026-12-26-18 Abgeschnittene Texte: CAM-Begleiter, Spannmittel, Schruppen, 4 Achsen (0.466.1)
 
 - CAM-Begleiter: Der Satz der Karte „Nächster Schritt“ war in einem schmalen Fenster oben und unten

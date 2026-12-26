@@ -89,7 +89,7 @@ def schritte(h):
     liste = panel.flaechen_liste
     eintraege = [liste.item(i).text() for i in range(liste.count())]
     h.pruefe(  # die Oberseite auf 0 – vorher „Höhe -5,60364933565e-18“
-        f"{oben}  eben nach oben, Höhe 0" in eintraege
+        f"{oben}  eben nach oben, Höhe 0\xa0mm" in eintraege
         and not any(re.search(r"\de-\d", t) for t in eintraege),
         f"Flächenliste: {eintraege}",
     )

@@ -81,7 +81,7 @@ def schritte(h):
         panel.mit_plan.isEnabled() and panel.mit_plan.isChecked(), "Plan rundum nicht vorbelegt"
     )
     text = panel.plan_grund.text()
-    h.pruefe(text.startswith("Vorschlag: an – Face"), f"Grund: {text!r}")
+    h.pruefe(text.startswith("Vorschlag: an – 1 ebene Fläche mit dem Fräser"), f"Grund: {text!r}")
     h.pruefe(
         panel.planfraeser() is not None and panel.planfraeser() is panel.fraeser(),
         "Plan rundum: nicht der Fräser des Schruppens",
@@ -116,14 +116,20 @@ def schritte(h):
     text = panel.erklaerung_schlichten.text()
     h.pruefe(
         text
-        == "Vorschlag: aus – „Plan indexiert“ macht alle gewählten Flächen fertig ("
-        + abflachung
-        + "); „Rundum schlichten“ führe sie nur noch einmal.",
+        == "Vorschlag: aus – „Plan indexiert“ macht alle gewählten Flächen fertig; "
+        "„Rundum schlichten“ führe sie nur noch einmal.",
         f"Satz unter „Rundum schlichten“: {text!r}",
     )
     text = panel.plan_grund.text()
     h.pruefe(
-        text.startswith("Vorschlag: an – eben längs der Stange: " + abflachung), f"Grund: {text!r}"
+        text.startswith("Vorschlag: an – 1 ebene Fläche längs der Stange")
+        and panel.plan_grund.toolTip() == abflachung,
+        f"Grund: {text!r}, {panel.plan_grund.toolTip()!r}",
+    )
+    # „Leerdurchfahrten“ zählen nur an den Wänden einer Kurvennut (szenario_vierachs_vierte_achse).
+    h.pruefe(
+        not panel.felder_plan["leer_plan"].isVisibleTo(panel.planfelder),
+        "„Leerdurchfahrten“ bei einer ebenen Fläche",
     )
     h.pruefe(panel.planfraeser() is not None and panel.planfraeser().nummer == 1, "Fräser für Plan")
     einsatz = panel.planeinsatz()

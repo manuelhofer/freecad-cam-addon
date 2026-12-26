@@ -11906,6 +11906,10 @@ class BearbeitungPanel:
             for r in (self._schraege_gruppen(form) if geschwenkt else [])
             for f in r.flaechen
         }
+
+        def hoehe(z):
+            return (groesse_zeigen(z, einheiten.LAENGE, 2) or "0").replace("-", "−")
+
         for name in self.gewaehlte:
             nummer = int(name[4:]) - 1 if name.startswith("Face") and name[4:].isdigit() else -1
             if nummer < 0 or nummer >= ft.anzahl(form):
@@ -11938,7 +11942,7 @@ class BearbeitungPanel:
                     name=name,
                     winkel=f"{90.0 - fase.winkel:.0f}",
                     breite=groesse_zeigen(fase.breite, einheiten.LAENGE, 2) or "0",
-                    z=groesse_zeigen(fase.z_unten, einheiten.LAENGE, 2) or "0",
+                    z=hoehe(fase.z_unten),
                 )
                 farbe = GRUEN
             elif self.nut.s.passt(form, name):
@@ -11946,7 +11950,7 @@ class BearbeitungPanel:
                 breite = groesse_zeigen(2 * n.radius, einheiten.LAENGE, 2) or "0"
                 laenge = groesse_zeigen(n.gesamtlaenge, einheiten.LAENGE, 2) or "0"
                 if n.ring:
-                    z = groesse_zeigen(n.z_unten, einheiten.LAENGE, 2) or "0"
+                    z = hoehe(n.z_unten)
                     innen = groesse_zeigen(2 * (n.bogen[2] - n.radius), einheiten.LAENGE, 2) or "0"
                     aussen = groesse_zeigen(2 * (n.bogen[2] + n.radius), einheiten.LAENGE, 2) or "0"
                     text = tr(
@@ -11958,16 +11962,16 @@ class BearbeitungPanel:
                         z=z,
                     )
                 elif n.offen:
-                    z = groesse_zeigen(n.z_unten, einheiten.LAENGE, 2) or "0"
+                    z = hoehe(n.z_unten)
                     text = tr("ba.flaeche.nut_offen", name=name, breite=breite, laenge=laenge, z=z)
                 elif n.durch:
                     text = tr("ba.flaeche.nut_durch", name=name, breite=breite, laenge=laenge)
                 else:
-                    z = groesse_zeigen(n.z_unten, einheiten.LAENGE, 2) or "0"
+                    z = hoehe(n.z_unten)
                     text = tr("ba.flaeche.nut_grund", name=name, breite=breite, laenge=laenge, z=z)
                 farbe = GRUEN
             elif self.plan.s.passt(form, name):
-                z = groesse_zeigen(hf.ebenen_oben(form, [name])[0].z, einheiten.LAENGE, 2) or "0"
+                z = hoehe(hf.ebenen_oben(form, [name])[0].z)
                 text, farbe = tr("ba.flaeche.eben", name=name, z=z), GRUEN
             elif self.bohrung.s.passt(form, name):
                 b = bb.bohrungen(form, [bb.bohrung_ueber_boden(form, name) or name])[0]
@@ -11975,16 +11979,16 @@ class BearbeitungPanel:
                 if b.durch:
                     text = tr("ba.flaeche.bohrung_durch", name=name, d=d)
                 elif b.spitze > 0:
-                    z = groesse_zeigen(b.z_unten, einheiten.LAENGE, 2) or "0"
+                    z = hoehe(b.z_unten)
                     text = tr(
                         "ba.flaeche.bohrung_spitze", name=name, d=d, z=z, winkel=f"{b.spitze:.0f}"
                     )
                 else:
-                    z = groesse_zeigen(b.z_unten, einheiten.LAENGE, 2) or "0"
+                    z = hoehe(b.z_unten)
                     text = tr("ba.flaeche.bohrung_sack", name=name, d=d, z=z)
                 farbe = GRUEN
             elif self.kontur.s.passt(form, name):
-                z = groesse_zeigen(kb.waende(form, [name])[0].z_unten, einheiten.LAENGE, 2) or "0"
+                z = hoehe(kb.waende(form, [name])[0].z_unten)
                 text, farbe = tr("ba.flaeche.wand", name=name, z=z), GRUEN
             elif self.senken.s.passt(form, name):
                 senkung = sk.senkungen(form, [name])[0]
@@ -11992,16 +11996,10 @@ class BearbeitungPanel:
                 winkel = f"{round(senkung.winkel, 1):g}"
                 text, farbe = tr("ba.flaeche.senkung", name=name, d=d, winkel=winkel), GRUEN
             elif self._fuenfachs() and self.flanke.s.passt(form, name):
-                z = (
-                    groesse_zeigen(ft.flaeche(form, nummer).BoundBox.ZMin, einheiten.LAENGE, 2)
-                    or "0"
-                )
+                z = hoehe(ft.flaeche(form, nummer).BoundBox.ZMin)
                 text, farbe = tr("ba.flaeche.flanke", name=name, z=z), GRUEN
             elif self.schlichten3d.s.passt(form, name):
-                z = (
-                    groesse_zeigen(ft.flaeche(form, nummer).BoundBox.ZMin, einheiten.LAENGE, 2)
-                    or "0"
-                )
+                z = hoehe(ft.flaeche(form, nummer).BoundBox.ZMin)
                 text, farbe = tr("ba.flaeche.freiform", name=name, z=z), GRUEN
             elif eb.ist_fase(form, name):
                 text, farbe = tr("ba.flaeche.fase", name=name), GRUEN
@@ -12011,7 +12009,7 @@ class BearbeitungPanel:
             elif hf.ebenen_oben(form, [name]):
                 # Der Boden einer Tasche, einer Nut oder eines Absatzes: Das Planfräsen nimmt ihn
                 # nicht (es bringt nur rundum offene Flächen auf Maß), das Räumen schon.
-                z = groesse_zeigen(hf.ebenen_oben(form, [name])[0].z, einheiten.LAENGE, 2) or "0"
+                z = hoehe(hf.ebenen_oben(form, [name])[0].z)
                 if hf.eingeschlossen(form, name):
                     text = tr("ba.flaeche.boden", name=name, z=z)
                 else:

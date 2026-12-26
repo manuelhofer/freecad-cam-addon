@@ -170,6 +170,19 @@ def schritte(h):
     yield 3000
     h.pruefe(len(panel.flaechen()) > 50, f"gewählt: {len(panel.flaechen())} Flächen")
     h.pruefe(panel.mit_plan.isChecked(), "„Plan indexiert“ mit der Randkante aus")
+    # Die Wände der Nut sind eine grüne Zeile, und „Rundum schlichten“ zählt sie als fertig (vorher
+    # über 200 rote Zeilen und ein Absatz mit ihren Namen).
+    liste = [panel.flaechen_liste.item(i).text() for i in range(panel.flaechen_liste.count())]
+    h.pruefe(
+        len(liste) == 1 and liste[0].startswith("Kurvennut, 12,0 mm breit ("), f"Liste: {liste[:3]}"
+    )
+    satz = panel.erklaerung_schlichten.text()
+    h.pruefe(
+        satz.startswith("Vorschlag: aus – ") and len(satz) < 220,
+        f"Satz unter „Rundum schlichten“, {len(satz)} Zeichen: {satz[:200]!r}",
+    )
+    leer = panel.felder_plan["leer_plan"]
+    h.pruefe(leer.isVisibleTo(panel.planfelder), "„Leerdurchfahrten“ fehlt bei der Kurvennut")
     yield from h.warte_auf(lambda: panel.vorschau_plan is not None, 120000)
     yield 2000
     h.pruefe(panel.planfraeser() is not None and panel.planfraeser().nummer == 1, "nicht T1")

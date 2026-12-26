@@ -98,7 +98,7 @@ def schritte(h):
     )
     h.pruefe(not nut_block.hinweis.text(), f"rot: {nut_block.hinweis.text()!r}")
     liste = panel.flaechen_liste.item(0).text() if panel.flaechen_liste.count() else ""
-    h.pruefe(liste.endswith("offene Nut 16 × 60, Grund 12"), f"Liste: {liste!r}")
+    h.pruefe(liste.endswith("offene Nut 16 × 60\xa0mm, Grund 12\xa0mm"), f"Liste: {liste!r}")
     h.bild("1_wand", panel.form)
 
     # --- Der Grund statt der Wand: Räumen tritt nicht an ---------------------------------------
@@ -113,7 +113,7 @@ def schritte(h):
     # Seit P-2026-10-02-89 tritt das Räumen am Grund der offenen Nut adaptiv an (kein
     # Vollschnitt mehr) und verliert nach der Zeit gegen die Nut.
     h.pruefe(
-        "adaptiv" in raeumen.ergebnis.text() and "langsamer als Nut" in raeumen.ergebnis.text(),
+        "adaptiv" in raeumen.ergebnis.text() and "so lang wie Nut" in raeumen.ergebnis.text(),
         f"Räumen am Grund: {raeumen.ergebnis.text()!r}",
     )
     h.bild("2_grund", panel.form)

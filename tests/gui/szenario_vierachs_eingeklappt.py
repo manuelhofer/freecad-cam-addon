@@ -107,7 +107,7 @@ def schritte(h):
     if panel.flaechen_liste.count():
         eintrag = panel.flaechen_liste.item(0)
         h.pruefe(
-            eintrag.text() == f"{abflachung}  Ebene – erreichbar", f"Eintrag: {eintrag.text()!r}"
+            eintrag.text() == f"Ebene ({abflachung}) – erreichbar", f"Eintrag: {eintrag.text()!r}"
         )
         farbe = eintrag.foreground().color().name()
         h.pruefe(farbe == gui_vierachs.GRUEN, f"Farbe in der Liste: {farbe}")

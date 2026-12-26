@@ -79,7 +79,7 @@ def schritte(h):
     yield from h.warte_auf(lambda: block.vorschau is not None, 180000)
     yield 800
     liste = panel.flaechen_liste.item(0).text() if panel.flaechen_liste.count() else ""
-    h.pruefe(liste.endswith("Freiform, unten 10"), f"Liste: {liste!r}")
+    h.pruefe(liste.endswith("Freiform, unten 10\xa0mm"), f"Liste: {liste!r}")
     h.pruefe(block.aktiv(), "3D-Schlichten ohne Haken")
     h.pruefe(block.fraeser() is not None and block.fraeser().nummer == 3, "nicht T3")
     h.pruefe(not panel.plan.aktiv() and not panel.raeumen.aktiv(), "Planfräsen/Räumen angehakt")

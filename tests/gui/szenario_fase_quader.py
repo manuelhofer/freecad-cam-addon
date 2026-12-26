@@ -84,7 +84,8 @@ def schritte(h):
     yield from h.warte_auf(lambda: not panel.vorschau_laeuft(), 120000)
     liste = [panel.flaechen_liste.item(i).text() for i in range(panel.flaechen_liste.count())]
     h.pruefe(
-        len(liste) == 4 and all("Fase 45°, 1 breit, Fuß 19" in z for z in liste), f"Liste: {liste}"
+        len(liste) == 4 and all("Fase 45°, 1 breit, Fuß 19\xa0mm" in z for z in liste),
+        f"Liste: {liste}",
     )
     fase = panel.fase
     h.pruefe(fase.aktiv() and fase.fraeser().nummer == 1, f"Fase: {fase.aktiv()}, {fase.fraeser()}")

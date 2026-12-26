@@ -3,7 +3,7 @@
 # Beispiel-Drehmaschine ist offen, T1 ein Schaftfräser Ø 6 (Einsätze „Planen“ und „Schruppen“) im
 # Halter „VDI30 angetrieben radial“. Die Stirnfläche angeklickt, Stange Ø 32, „Weiter“; „Rundum
 # schruppen“ und „Rundum schlichten“ aus. Ein Klick auf beide Bohrungen: „Plan indexiert“ geht an
-# mit „Vorschlag: an – quer zur Stange gebohrt: …“, die Vorschau sagt „– davon 2 als Bohrung quer
+# mit „Vorschlag: an – 2 Querbohrungen …“, die Vorschau sagt „– davon 2 als Bohrung quer
 # zur Stange …“ (die durchgehende von beiden Seiten). „Anlegen“: „Plan indexiert T1“. „Auf der
 # Maschine prüfen“: „Alle Achsen bleiben in ihren Grenzen.“, am Ende „nirgends ins Teil“.
 import FreeCAD
@@ -97,7 +97,7 @@ def schritte(h):
     h.pruefe(sorted(panel.flaechen()) == sorted(bohrungen), f"gewählt: {panel.flaechen()}")
     h.pruefe(panel.mit_plan.isChecked(), "„Plan indexiert“ mit den Bohrungen aus")
     grund = panel.plan_grund.text()
-    h.pruefe(grund.startswith("Vorschlag: an – quer zur Stange gebohrt: "), f"Grund: {grund!r}")
+    h.pruefe(grund.startswith("Vorschlag: an – 2 Querbohrungen. "), f"Grund: {grund!r}")
     h.pruefe(panel.planfraeser() is not None and panel.planfraeser().nummer == 1, "nicht T1")
     yield from h.warte_auf(lambda: panel.vorschau_plan is not None, 60000)
     text = panel.ergebnis_plan.text()

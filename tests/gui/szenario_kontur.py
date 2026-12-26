@@ -76,7 +76,7 @@ def schritte(h):
     job = panel.job
     h.pruefe(panel.flaechen() == [erste], f"Flächen: {panel.flaechen()}")
     zeile = panel.flaechen_liste.item(0).text() if panel.flaechen_liste.count() else ""
-    h.pruefe(zeile.startswith(erste) and "Wand, unten 5" in zeile, f"Liste: {zeile!r}")
+    h.pruefe(zeile.startswith(erste) and "Wand, unten 5\xa0mm" in zeile, f"Liste: {zeile!r}")
     kontur, plan = panel.kontur, panel.plan
     h.pruefe(kontur.aktiv() and not plan.aktiv(), "Haken: Kontur an, Planfräsen aus")
     h.pruefe(kontur.fraeser() is not None and kontur.fraeser().nummer == 1, "Kontur: Fräser T1")

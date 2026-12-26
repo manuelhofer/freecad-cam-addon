@@ -72,7 +72,7 @@ def schritte(h):
     h.pruefe(not nut_block.hinweis.text(), f"rot: {nut_block.hinweis.text()!r}")
     h.pruefe(re.match(r"→ 1 Nut, 1 Lage, \d+ Bögen, etwa ", text), f"Nut: {text!r}")
     liste = panel.flaechen_liste.item(0).text() if panel.flaechen_liste.count() else ""
-    h.pruefe(liste.endswith("offene Nut 30 × 80, Grund 18"), f"Liste: {liste!r}")
+    h.pruefe(liste.endswith("offene Nut 30 × 80\xa0mm, Grund 18\xa0mm"), f"Liste: {liste!r}")
     # Außer der Nut nur „Schlichten danach“ (mit Messstopp, P-2026-10-17-41).
     andere = [
         (b.s.kennung, b.ergebnis.text())

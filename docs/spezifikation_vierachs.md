@@ -830,8 +830,8 @@ bauen“):*
   - *Wie gebaut* (P-2026-09-30-27): Ohne Wahl steht grau „Rundum – alle
     Mantelflächen …“. Ein Klick auf eine Fläche des Teils im Job nimmt sie dazu,
     ein zweiter heraus; danach ist FreeCADs Auswahl wieder leer, die gewählten
-    Flächen stehen im 3D grün, gelb oder rot (nur die Anzeige). Die Liste: „Face3
-    Ebene – erreichbar“ in derselben Farbe, Doppelklick nimmt heraus. „Alle
+    Flächen stehen im 3D grün, gelb oder rot (nur die Anzeige). Die Liste: „Ebene
+    (Face3) – erreichbar“ in derselben Farbe, Doppelklick nimmt heraus. „Alle
     Mantelflächen“ und „Auswahl leeren“ – alle gewählt ist rundum, wie keine. Die
     Operationen merken sich die Namen („Flaechen“, Liste von „FaceN“ des Modells im
     Job); die Vorschau rechnet mit ihnen, beim Ändern stehen sie wieder in der
