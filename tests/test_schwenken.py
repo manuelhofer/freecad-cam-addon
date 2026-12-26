@@ -595,6 +595,89 @@ if g682:
     )
     befunde_f = pp.nachlesen(programm_f, pp.steuerung("fanuc", {"schwenkzyklus": True}), oben_f)[0]
     pruefe(not befunde_f, f"Fanuc G68.2 nachgelesen: {[(b.art, b.satz) for b in befunde_f[:4]]}")
+# --- Nach dem Schwenkzyklus am Schwenktisch erst X/Y, dann Z ------------------------------------
+# X/Y stehen noch, wo die letzte Bearbeitung aufhörte, und nach dem Schwenken steht dort vielleicht
+# das Spannmittel: „G0 Z6“ vor „G0 X-20 Y0“ ging gerechnet 26,5 mm in einen 125 breiten Schraubstock
+# (Teil 60). Mit den Abschnitten aus dem echten Job – am gestellten lag Issue 6 schon einmal.
+
+
+def anfahrten(teile_, s_, info_):
+    """Nach jedem Schwenkzyklus die Adressen der ersten zwei Fahrten: „XY“, „Z“."""
+    ergebnis_, offen = [], None
+    for zeile_ in pp.programm(teile_, s_, info_, "Block").zeilen:
+        satz_ = re.sub(r"^\d+ ", "", zeile_)
+        if re.match(r"CYCLE800\(1|PLANE SPATIAL|G53\.1", satz_):
+            offen = []
+            ergebnis_.append(offen)
+        elif re.search(r"SUPA|G53|M91| [AC][-+]?\d", satz_) or offen is None or len(offen) > 1:
+            continue
+        elif re.match(r"(G0|G1|L) ", satz_):
+            offen.append("".join(a for a in "XYZ" if re.search(rf" {a}[-+]?\d", satz_)))
+    return ergebnis_
+
+
+nur_oben = pp.Maschineninfo("5-Achs", wechselpunkt={"Z": 150.0})
+je_op = nc_je_op(op)
+seite_e = sw.ebene(V(1, 0, 0), V(40, 0, 0))
+seite_r = next(r for r in je_op.loese(V(1, 0, 0)) if all(a.erlaubt(r[a.buchstabe]) for a in je_op.rundachsen))  # fmt: skip
+seite_s = sw.Schwenkung(seite_e, seite_r, je_op.abbildung(seite_r), hoehe=200.0)
+zwei = [teile[0], dataclasses.replace(teile[0], name="Seite", schwenkung=seite_s)]
+pruefe(seite_s.in_xy() and teile[0].schwenkung.in_xy(), "Tisch/Tisch nicht in XY")
+erste_bahn = [set(c.Parameters) - {"F"} for c in teile[0].befehle if c.Name in ("G0", "G00")][:2]
+pruefe(erste_bahn == [{"Z"}, {"X", "Y"}], f"die Bahn beginnt anders: {erste_bahn}")
+for kennung, mehr in (
+    ("siemens", {}), ("siemens_alt", {}), ("heidenhain", {}), ("heidenhain_tnc640", {}),
+    ("fanuc", {"schwenkzyklus": True}),
+):  # fmt: skip
+    for marken_ in (True, False):
+        s_a = pp.steuerung(kennung, {"marken": marken_, **mehr})
+        wege = anfahrten(zwei, s_a, nur_oben)
+        pruefe(wege == [["XY", "Z"]] * 2, f"{kennung}, Marken {marken_}: nach dem Schwenken {wege}")
+    # Ohne Wechselpunkt: CYCLE800 und PLANE … MB MAX ziehen selbst frei, G53.1 nicht.
+    wege = anfahrten(zwei, pp.steuerung(kennung, mehr), pp.Maschineninfo("5-Achs"))
+    soll_w = [["Z", "XY"]] * 2 if kennung == "fanuc" else [["XY", "Z"]] * 2
+    pruefe(wege == soll_w, f"{kennung} ohne Wechselpunkt: {wege}")
+# Ein eigener Schwenkbefehl, der nicht freifährt, und kein Wechselpunkt: bleibt „erst Z“.
+ohne_frei = pp.STEUERUNGEN["siemens"].schwenken.replace("CYCLE800(1,", "CYCLE800(0,")
+wege = [
+    z_
+    for z_ in pp.programm(
+        zwei, pp.steuerung("siemens", {"schwenken": ohne_frei}), pp.Maschineninfo("5-Achs"), "B"
+    ).zeilen
+    if z_.startswith("G0 ")
+][:2]
+pruefe(" Z" in wege[0] and " X" in wege[1], f"ohne Freifahren: {wege}")
+# Aus der Ebene heraus mit demselben Werkzeug, ohne Marken: ebenso.
+weiter = dataclasses.replace(teile[0], name="Weiter", schwenkung=None, von_oben=True)
+for kennung in ("siemens", "heidenhain"):
+    s_a = pp.steuerung(kennung, {"marken": False})
+    text_w = pp.programm([teile[0], weiter], s_a, nur_oben, "Block").zeilen
+    ab_w = max(i for i, z_ in enumerate(text_w) if "Weiter" in z_)
+    ziele = [
+        z_
+        for z_ in (re.sub(r"^\d+ ", "", z_) for z_ in text_w[ab_w:])
+        if re.match(r"(G0|L) ", z_) and not re.search(r"SUPA|M91| [AC][-+]?\d", z_)
+    ]
+    pruefe(" X" in ziele[0] and " Z" in ziele[1], f"{kennung} aus der Ebene: {ziele[:3]}")
+# Am Schwenkkopf liegt X/Y der Ebene schräg im Raum: dort bleibt „erst Z, dann X/Y“ – bei 30° und 90°.
+kopf_asm, kopf_ma = beispielmaschine.fuenfachs_kopf_kopf()
+kopf_p = rw.Pruefung(kopf_asm, kopf_ma)
+FreeCAD.setActiveDocument(doc.Name)
+kopf_m = sw.Maschine(
+    kopf_p, kopf_p.werkzeugaufnahme(op.ToolController.ToolNumber),
+    rw.einspannung(op.ToolController, None), rw.nullpunkt(grundjob),
+)  # fmt: skip
+am_kopf = []
+for lage_k in (teile[0].schwenkung.ebene, seite_e):
+    r_k = kopf_m.loese(sw.normale_der(lage_k))[0]
+    schwenk_k = sw.Schwenkung(lage_k, r_k, kopf_m.abbildung(r_k), hoehe=200.0)
+    am_kopf.append(dataclasses.replace(teile[0], name=f"Kopf {r_k}", schwenkung=schwenk_k))
+for kennung in ("siemens", "heidenhain"):
+    for marken_ in (True, False):
+        wege = anfahrten(am_kopf, pp.steuerung(kennung, {"marken": marken_}), nur_oben)
+        pruefe(wege == [["Z", "XY"]] * 2, f"Schwenkkopf {kennung}, Marken {marken_}: {wege}")
+FreeCAD.closeDocument(kopf_asm.Document.Name)
+FreeCAD.setActiveDocument(doc.Name)
 # Heidenhain (iTNC 530, TNC 640): PLANE SPATIAL – der Nullpunkt auf den Ursprung der Ebene
 # (Zyklus 7), die Raumwinkel SPA/SPB/SPC um X, Y, Z maschinenfest; Rz(SPC)·Ry(SPB)·Rx(SPA)·Z ist
 # die Normale der Ebene. Am Ende PLANE RESET und der Nullpunkt zurück; nachgelesen ohne Befund.

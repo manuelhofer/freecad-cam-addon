@@ -405,6 +405,9 @@ Ebene „CYCLE800(1,"",0,27,X0,Y0,Z0,A,B,C,0,0,0,-1,0,1)“: Freifahren in Z, de
 (zwischen den Anführungszeichen; leer, wenn die Maschine nur einen hat), neu, achsweise um Z, Y,
 X, der Ursprung der Ebene im Grundjob, Richtung −1. Danach stehen die Sätze in Koordinaten der
 Ebene; die Steuerung rechnet Rundachsen und Werkzeuglänge selbst, der Nullpunkt bleibt am Teil.
+Am Schwenktisch fährt das Programm dann erst über den ersten Punkt (X, Y) und danach hinab – wo die
+letzte Bearbeitung aufhörte, kann jetzt das Spannmittel stehen –, wenn Z sicher oben steht
+(Wechselpunkt in Z oder Freifahren des Zyklus). Am Schwenkkopf erst Z, dann X, Y.
 Zurück mit „CYCLE800()“ – es löscht nur die Schwenkframes, die Rundachsen bleiben stehen: Geht es
 ohne Ebene weiter (oder ist das Programm zu Ende), fährt es erst zum Wechselpunkt, dann
 „CYCLE800()“ und die Rundachsen auf 0. Quelle: Siemens-Programmierhandbuch Arbeitsvorbereitung

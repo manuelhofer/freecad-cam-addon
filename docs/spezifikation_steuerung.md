@@ -870,6 +870,14 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
 - Die Beispielmaschine GROB G550 hat 2 s Hochlaufzeit (bis hier 0: LinuxCNC wartete nicht, ein
   Hinweis bei jedem Programm).
 
+- **Hinein am Schwenktisch: erst X/Y, dann Z (2026-12-26):** Nach dem Schwenkzyklus stehen X/Y noch
+  über dem Ende der letzten Bearbeitung; dort steht nach dem Drehen vielleicht das Spannmittel. „Erst
+  über den Punkt, dann hinab“ gilt deshalb auch in der Ebene, nach einem Werkzeugwechsel wie mit
+  demselben Werkzeug, mit und ohne Sprungmarken – wenn Z oben steht (Wechselpunkt in Z an der
+  Maschine, `CYCLE800` mit _FR 1, 2 oder 4, `PLANE … MB MAX`: `_faehrt_frei`) und das Werkzeug im
+  Programm längs Z steht (`_laengs_z`). Am Schwenkkopf liegt X/Y der Ebene schräg im Raum: dort
+  bleibt „erst Z, dann X/Y“. Ohne Zyklus unverändert (Schwenkhöhe, über den Punkt, hinunter).
+
 ## 23. Programmnummer je Job (P-2026-10-25-79)
 
 - Fanuc und Mazak „O{nummer:04d}“, Haas „O{nummer:05d}“ im Kopf (auch an der Drehmaschine);

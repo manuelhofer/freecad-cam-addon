@@ -2779,6 +2779,8 @@ def programm(
                     hinweise.append(hinweis)
             nullpunkt_aktiv = register
         gewechselt = False
+        geschwenkt_neu = False  # the swivel cycle was written for this operation, on or off …
+        z_oben = False  # … and Z stands at the top of its travel
         if abschnitt.werkzeug and (abschnitt.werkzeug != werkzeug or einstieg):
             if spindel_an is not None:
                 zeilen.extend(_spindel_aus(s, spindel_an))
@@ -2790,6 +2792,7 @@ def programm(
             zeilen.extend(nullpunkt)
             nullpunkt = []
             zeilen.extend(_zum_wechselpunkt(s, info))
+            z_oben = _wechselpunkt_oben(s, info)
             if zurueck is not None:  # die Rundachsen oben auf 0
                 zeilen.extend(_schwenken_aus(s, zurueck, False, _wechselpunkt_oben(s, info), info))
             if geschwenkt is not None and not sw.gleiche(geschwenkt, abschnitt.schwenkung):
@@ -2856,6 +2859,7 @@ def programm(
                     zurueck, geschwenkt = geschwenkt, None
                 weg = _zum_wechselpunkt(s, info)
                 zeilen.extend(weg)
+                z_oben = bool(weg) and _wechselpunkt_oben(s, info)
                 if zurueck is not None:
                     oben = _wechselpunkt_oben(s, info)
                     zeilen.extend(_schwenken_aus(s, zurueck, False, oben, info))
@@ -2873,12 +2877,16 @@ def programm(
                 notiz(tr("pp.ebene", rundachsen=rund))
                 if zyklus:
                     zeilen.extend(_schwenken_ein(s, abschnitt.schwenkung, info, umgekehrt))
+                    z_oben = z_oben or _faehrt_frei(s.schwenken)
                     if (
                         s.kennung == "siemens_alt"
                         and tr("pp.hinweis.schwenken_alt") not in hinweise
                     ):
                         hinweise.append(tr("pp.hinweis.schwenken_alt"))
+            elif zyklus and s.schwenken_aus_dreht:
+                z_oben = z_oben or _faehrt_frei(s.schwenken_aus)
             geschwenkt = abschnitt.schwenkung
+            geschwenkt_neu = zyklus
         mit_rundachse = any(set(p) & set(ROTATION) for _n, p in befehle)
         if info.drehmaschine and (mit_rundachse or transmit) and not c_an and s.c_achse:
             # Auch ohne Befehl der Hinweis: Gerade dann muss ihn jemand eintragen (Fanuc).
@@ -2985,11 +2993,21 @@ def programm(
             and not info.drehmaschine
             and not (abschnitt.stirn and info.stirn is not None)
         )
+        if zyklus and z_oben and not info.drehmaschine and not abschnitt.messstopp:
+            # The same after the swivel cycle: X/Y still stand where the last operation ended, and
+            # on a swivel table the clamping may be there now. Only where the tool stands along
+            # machine Z again (_laengs_z) – at a swivel head X/Y of the plane run obliquely through
+            # the room, “first Z, then X/Y” is the safe way there.
+            if abschnitt.schwenkung is not None:
+                erst_oben = (gewechselt or geschwenkt_neu) and _laengs_z(abschnitt.schwenkung)
+            elif geschwenkt_neu and abschnitt.von_oben:  # back from the plane, same tool
+                erst_oben = True
         if erst_oben:
             # Nach jedem Werkzeugwechsel erst X/Y, dann Z – auch ohne Wechselpunkt an der Maschine
             # (GitHub-Issue 6, 2026-11-30: „Problem besteht weiterhin“ – seine Fräse hatte keinen).
             # Mit der Rundachse im Satz nur, wenn Z sicher ganz oben steht (_wechselpunkt_oben).
-            befehle = _erst_ueber_den_punkt(befehle, oben=_wechselpunkt_oben(s, info))
+            oben = _wechselpunkt_oben(s, info) or (geschwenkt_neu and z_oben)
+            befehle = _erst_ueber_den_punkt(befehle, oben=oben)
         folge = befehle
         if boegen_fassbar(s, abschnitt, info) and not any(
             n.startswith("(" + ROHZEILE) for n, _p in befehle  # mit Radiuskorrektur: die Kontur
@@ -3934,6 +3952,20 @@ def _wechselpunkt_oben(s, info):
     if "{achsen}" not in vorlage:
         return bool(info.name)
     return not info.wechsel_wks and "Z" in info.wechselpunkt
+
+
+def _faehrt_frei(befehl):
+    """Does the swivel cycle retract Z to the top before it turns the axes? Siemens CYCLE800 with
+    _FR 1 (Z), 2 (Z, then X/Y) or 4 (along the tool, as far as it goes), Heidenhain PLANE … MB MAX.
+    Anything else (G53.1, a changed command): not known, so no."""
+    return bool(re.search(r"CYCLE800\(\s*[124]\s*,|\bPLANE\b.*\bMB\s*MAX\b", befehl or "", re.I))
+
+
+def _laengs_z(schwenkung):
+    """Does the tool stand along machine Z in this plane, pointing down (a swivel table)?"""
+    if getattr(schwenkung, "abbildung", None) is None or not schwenkung.in_xy():
+        return False
+    return schwenkung.gesamt().richtung((0.0, 0.0, 1.0))[2] > 0
 
 
 def _erst_ueber_den_punkt(befehle, oben=True):

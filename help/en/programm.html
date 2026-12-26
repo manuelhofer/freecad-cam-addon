@@ -393,7 +393,10 @@ plane swivelled once, back at the end.</p>
 “CYCLE800(1,"",0,27,X0,Y0,Z0,A,B,C,0,0,0,-1,0,1)”: retract in Z, the swivel data set (between
 the quotes; empty if the machine has only one), new, axis by axis about Z, Y, X, the plane's
 origin in the base job, direction −1. Then the blocks are in plane coordinates; the control
-computes rotary axes and tool length itself, the zero point stays on the part. Back with
+computes rotary axes and tool length itself, the zero point stays on the part. On a swivel table
+the program then goes over the first point (X, Y) first and down after that – where the last
+operation ended the clamping may be now –, if Z is surely at the top (change point in Z or the
+cycle's retract). With a swivel head first Z, then X, Y. Back with
 “CYCLE800()” – it only deletes the swivel frames, the rotary axes stay: if it continues without a
 plane (or the program ends), it first goes to the change point, then “CYCLE800()” and the rotary
 axes to 0. Source: Siemens programming manual job planning 10/2015, pp. 678–681.<br>

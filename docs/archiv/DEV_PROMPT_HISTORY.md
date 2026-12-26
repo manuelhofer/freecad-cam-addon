@@ -12,6 +12,31 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-78 Mit Schwenkzyklus am Schwenktisch: nach dem Schwenken erst X/Y, dann Z (0.469.6)
+
+- Nach CYCLE800, PLANE SPATIAL oder G53.1 fuhr das Programm erst Z hinab und dann nach X/Y. X/Y stehen
+  da noch über dem Ende der letzten Bearbeitung, und nach dem Drehen kann dort das Spannmittel sein:
+  gerechnet am Schwenktisch (Würfel 60, Seite bei A90, Schraubstock 130 hoch und 125 breit) endete
+  „G0 Z6“ 26,5 mm im Spannmittel. „Auf der Maschine prüfen“ meldete nichts, weil es anders anfährt.
+- Ursache: „Nach dem Wechsel erst X/Y, dann Z“ galt nur für Bearbeitungen ohne Ebene.
+- Jetzt gilt es auch nach dem Schwenkzyklus, mit und ohne Sprungmarken, mit neuem wie mit gleichem
+  Werkzeug – aber nur, wenn Z oben steht (Wechselpunkt in Z an der Maschine, CYCLE800 mit Freifahren
+  oder PLANE … MB MAX) und das Werkzeug im Programm längs Z steht. Am Schwenkkopf bleibt „erst Z, dann
+  X/Y“: dort läuft X/Y der Ebene schräg durch den Raum. Fanuc G53.1 fährt nicht frei – ohne
+  Wechselpunkt bleibt es dort beim Alten.
+- Mitgenommen: Geht es mit demselben Werkzeug aus der Ebene heraus weiter (Siemens, Heidenhain, ohne
+  Sprungmarken), fährt es ebenso erst über den Punkt.
+- Verglichen mit dem Stand davor: 7680 Programme ohne 3+2 (480 aus den gespeicherten Jobs der
+  Beispiele, 7200 mit zufälligen Bahnen; alle Steuerungen, mit und ohne Marken, fünf Einstellungen der Maschine)
+  Zeichen für Zeichen gleich, ebenso 384 mit 3+2 ohne Schwenkzyklus und 96 mit Schwenkzyklus am
+  Schwenkkopf. Am Schwenktisch mit Zyklus ändern sich alle 96, nur in der Reihenfolge X/Y und Z.
+- Geprüft im Wochen-Build: `test_schwenken` (Siemens, Siemens alt, zwei Heidenhain, Fanuc mit G68.2;
+  mit und ohne Marken, zwei Ebenen mit einem Werkzeug, Schwenkkopf) – die neuen Fälle am alten Stand
+  rot; alle `test_postprozessor*`, `test_programmkopf`, `test_schwenken_maschinen`,
+  `test_vierachs_geschwenkt`, `test_ebenen_auslassen`, `test_rundachsen_din`, `test_programm_pruefen`,
+  `szenario_schwenkteil`.
+- Nicht geprüft: an einer Maschine oder in der Simulation einer Steuerung.
+
 ## P-2026-12-26-77 Auf der Maschine prüfen: „nirgends ins Teil“ steht wieder da, wo es geprüft ist (0.469.5)
 
 - Falsch war: Sieht die Simulation nur die gewählten Flächen nicht (die Wand einer Radialbohrung), schrieb das
