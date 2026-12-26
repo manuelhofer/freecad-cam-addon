@@ -2358,7 +2358,7 @@ def _nachholen(st, r):
         offene, st.offen = sorted(st.offen, key=lambda o: -o.lage), []
         for offen in offene:
             stuecke = [offen]
-            if not offen.schlichtzug:
+            if not offen.schlichtzug and st.feld is not None:
                 ganz = offen.stellen
                 da = st.feld.voll(offen.x[ganz], offen.y[ganz], offen.lage, r - 2 * FELD_RAND)
                 stuecke = [
@@ -2636,6 +2636,19 @@ def _lauf(
             return False
         st.ausgelassen.append((x, y, lage))
         return True
+    # So viele Male fährt die Rampe (vb._rampe) höchstens hin und her, dann ginge es senkrecht hinab.
+    pendelt = vb.RAMPE_HOECHSTENS * len(stellen) / (len(stellen) - 1)
+    if (
+        material
+        and nachsehen
+        and helix is None
+        and not geschlossen
+        and not _rampe_reicht(ein, x, y, (vorige - lage - REST_BODEN) / pendelt, w)
+        and st.feld.hoch(start[0], start[1], r / 2) > lage + MATERIAL
+    ):
+        # Ein Lauf, der kaum mehr als ein Punkt ist (0,08 mm neben der Ecke einer Insel): Die Rampe
+        # pendelte 400-mal und ging dann doch senkrecht hinab, 8 mm ins Volle (2026-12-26).
+        return False
     if (
         material
         and geschlossen
@@ -2659,13 +2672,6 @@ def _lauf(
     st.gefahren.append((np.asarray(x, dtype=float), np.asarray(y, dtype=float)))
     if st.schlichtzug:
         st.geschlichtet.append((lage, st.gefahren[-1]))
-    hinab = neben if neben is not None else start
-    punkte = st.punkte
-    punkte.append(bn.Punkt(True, hinab[0], hinab[1], w.sicher))
-    knapp = min(w.sicher, oben_hier + w.sicherheit)
-    if knapp < w.sicher - GLEICH:
-        punkte.append(bn.Punkt(True, hinab[0], hinab[1], knapp))
-    laenge = 0.0
     mitte = start
     if helix is not None and not _haelt_last(
         _einfahrweg(mitte, start, ein, (x, y), 2 * r),
@@ -2679,7 +2685,31 @@ def _lauf(
         # das durch Material, das sie nicht gebohrt hat, schnitte sie dort in voller Breite
         # (Prüfstand, Tasche: 12 mm, seit P-2026-10-12-162) – dann die Rampe längs der Bahn
         # (Manuel: „wenns irgendwie geht auf eine Helix“; Grundsatz: nie in voller Breite).
-        helix, mitte = None, start
+        bisher, helix = helix, None
+        if (
+            geschlossen
+            and _wendel_senkrecht(proben, stellen)
+            and (st.feld is None or st.feld.hoch(p0[0], p0[1], r / 2) > lage + MATERIAL)
+        ):
+            # Der innerste Ring einer runden oder quadratischen Tasche ist oft nur ein Punkt: Längs
+            # der Bahn ginge es senkrecht hinab, mit Ø 12 in der Tasche 43 × 43 14 mm ins Volle
+            # (2026-12-26). Dann die Helix gleich auf der Bahn, ohne Einfahren: Ihr Loch deckt den
+            # Ring. Ist dort kein Platz, bleibt sie am Anfang des Einfahrens.
+            helix = _helix_radius(p0, r, frei)
+            if helix is None:
+                helix = bisher
+            else:
+                start, mitte, ein = p0, p0, None
+                if st.feld is not None:
+                    vorige = max(vorige, st.feld.hoch(start[0], start[1], helix + r / 2))
+                    oben_hier = max(oben_hier, vorige)
+    hinab = neben if neben is not None else start
+    punkte = st.punkte
+    punkte.append(bn.Punkt(True, hinab[0], hinab[1], w.sicher))
+    knapp = min(w.sicher, oben_hier + w.sicherheit)
+    if knapp < w.sicher - GLEICH:
+        punkte.append(bn.Punkt(True, hinab[0], hinab[1], knapp))
+    laenge = 0.0
     if helix is not None:
         # Eine Helix statt der Rampe im Zickzack (Manuel, 2026-10-12: „selbst da würde ich wenns
         # irgendwie geht auf eine helix setzten“; Spezifikation Strategien, Abschnitt 5) – ab dem

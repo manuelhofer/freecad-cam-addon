@@ -145,6 +145,10 @@ for name, (insel, hoechstens) in inseln.items():
         pruefe("kommt dieser Fräser" in satz, f"{was}: says {satz!r}")
         print(was, f"not finished {fehlt:.0%}", "passes", bahn.bahnen, "left out", bahn.ausgelassen)
 
+# --- With a width but without the material state: until 2026-12-26 it crashed where it had no room -------
+bahn = kontur(job, namen, None, breite=5.0)
+pruefe(bahn.bahnen > 0, f"width 5, no material state: {bahn.bahnen} passes")
+
 # --- Without an island nothing is said ------------------------------------------------------------------
 job, shape = job_mit(Part.makeBox(140, 90, OBEN).cut(kasten(X, Y, L, B, Z)))
 bahn = kontur(job, waende(shape, Z), mst.fuer(job))

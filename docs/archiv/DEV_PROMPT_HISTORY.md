@@ -12,6 +12,32 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-127 Kontur taucht auch in runden und quadratischen Taschen nicht mehr senkrecht ins Volle (0.476.7)
+
+- Innerster Ring: In einer runden oder quadratischen Tasche ist er oft fast nur ein Punkt. Die
+  geplante Helix fiel weg, weil der Weg von ihr zum Ring in voller Breite geschnitten hätte, und die
+  Wendel längs des Rings ging senkrecht hinab: Tasche 43 × 43 × 14 mit Ø 12 14 mm, ebenso rund
+  Ø 37 mit Ø 12 und Ø 30 mit Ø 8. Jetzt läuft die Helix direkt auf dem Ring, ohne Einfahren: Ihr
+  Loch deckt ihn, danach geht es Ring für Ring nach außen. Ist die Mitte vorgebohrt, geht es weiter
+  gerade durch das Loch.
+- Läufe, die kaum länger als ein Punkt sind (0,08 mm neben der Ecke einer Insel): Die Rampe pendelte
+  400-mal und ging dann doch 8 mm senkrecht hinab. Ein solcher Lauf fällt weg, wenn die Rampe
+  unten nicht ankäme.
+- Absturz seit der letzten Korrektur: mit Breite, aber ohne Materialstand, wo zum Eintauchen kein
+  Platz ist.
+- Gemessen an 1319 Folgen (47 runde und quadratische Taschen, gewöhnliche Teile, 100 Zufallsteile):
+  senkrecht ins Material 31 → 1. 1289 Folgen sind Satz für Satz gleich, kein Einschnitt und kein
+  Rest kommt dazu. In den 47 Taschen fährt der Fräser rund 16 % weniger Weg in voller Breite.
+- Bleibt (z62_bohr, Ø 10 in einer Bohrung Ø 11, vorher wie nachher): Dort geht es senkrecht hinab, die
+  Mitte und 84 % der Stirn sind frei, am Rand steht ein Streifen.
+- Die Programme von szenario_kontur und szenario_rest sind Byte für Byte dieselben, goldene Bahnen
+  und Bestmarken unverändert.
+- Geprüft im Wochen-Build: test_kontur_eintauchen und test_kontur_anfang (neue Fälle, am Stand davor
+  rot), test_kontur, _korrektur, _inselecke, _wendel, test_rest, test_rest_kanal, test_fase_bahn,
+  test_goldene_bahnen, test_pruefstand, test_testteil, test_sprache, szenario_kontur, _rest,
+  _rest_kanal.
+- Nicht geprüft: stabile FreeCAD-Version, an der Maschine.
+
 ## P-2026-12-26-126 Kontur lässt neben Inseln keine Wand mehr aus und schneidet nicht mehr in Nachbarwände (0.476.6)
 
 - Weggefallene Schlichtbahn: War am Anfang einer Bahn kein Platz zum Eintauchen (dicht neben einer
