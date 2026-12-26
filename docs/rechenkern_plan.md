@@ -77,6 +77,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 38 | `kernel/src/bar_rest.rs`, `lowest` | Wie tief die Spitze über diesem Rest höchstens darf – `vierachs_bahn._tiefste` (Brücke `kern.tiefste`) |
 | Rechnung 39 | `kernel/src/spare_passes.rs` | Welche Stücke einer Kugelbahn wegfallen können, weil andere Stücke dieselbe Fläche ohnehin fertig machen – `schlichten3d_bahn._ohne_entbehrliches` (Brücke `kern.entbehrlich`); ohne sie bleibt die Bahn, wie sie ist (in Python dauerte es Minuten) |
 | Rechnung 40 | `kernel/src/free_moves.rs` | Freie Sehnen über ganze Strecken von Sätzen am abgelegten Höhenfeld: je Satz erst urteilen, dann abtragen – `freiwege._abfahren` über `_strecke_im_kern` (Brücke `kern.freie_wege`); hängt eine Antwort an der letzten Stelle von `hypot`, hört der Kern vor dem Satz auf, und Python beurteilt ihn. Ein älterer Kern: Rechnung 9/10, Satz für Satz |
+| Rechnung 41 | `kernel/src/capsules.rs`, `cylinder_triangle` | Abstand flacher Zylinder zum abgelegten Netz selbst, wo Rechnung 14 nur eine Schranke gibt – `netzabstand.Netz.kapseln` mit `strecken` und `Netz.kapseln_weit` (beide nur in `kollision._netzschranke`); ein älterer Kern gibt die Schranke |
 | Einhängung Adaptiv | `camaddon/raeumen_bahn.py`, `adaptiv_kern` → `_adaptiv_im_rechenkern` | immer, wenn der Kern Rechnung 33 kennt; sonst FreeCADs Kern (`_adaptiv_in_freecad`); `CAMADDON_ADAPTIV=freecad` erzwingt ihn (P-2026-12-19-03) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
@@ -216,7 +217,19 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 
 ## 7. Was als Nächstes in den Kern soll
 
-**Nachtrag 2026-12-26: Rechnung 40 neu – nur im Quelltext.** Sie wirkt erst mit dem nächsten Kern-Bau; der beiliegende Kern rechnet wie bisher.
+**Nachtrag 2026-12-26: Rechnung 40 und 41 neu – nur im Quelltext.** Beide wirken erst mit dem nächsten
+Kern-Bau; der beiliegende Kern rechnet wie bisher.
+- **Auf der Maschine prüfen (Rechnung 41, `NETZ_WEIT`)**: Neben einer Schräge gab die Netzschranke des
+  flachen Fräsers bis zu 0, wo er 0,9 mm weg war; dann rechnete OpenCascade. Dazu suchte sie nur 2 mm
+  über den Warnabstand hinaus, und für einen längeren Schritt rechnete wieder OpenCascade. Jetzt gibt der
+  Kern den Abstand und sucht bis 50 mm. Freiform 160 × 110, 3D-Schruppen Ø 12, 27 665 Stationen: vorher
+  in 70 s 2,5 % der Bahn (hochgerechnet 47 min), jetzt die ganze in 23 s. Die weite Suche wirkt schon mit
+  dem beiliegenden Kern (16 % in 70 s). Acht Stücke der Bahn, bis 12 mm tiefer gelegt: dieselben Befunde.
+  Nebenbei: Ein Paar, das sich berührt, ist fertig, auch wenn OpenCascade 6e-14 statt 0 sagt
+  (`NICHT_SCHLIMMER`) – vorher rechnete es danach manchmal jede Stelle genau (22 statt 2 s).
+- **Achtung beim Vergleichen**: Ein mit glibc gebauter Kern gibt beim 3D-Schruppen an einzelnen Stellen
+  eine andere von gleich guten Anfahrseiten als der ausgelieferte (musl) – auch ohne jede Änderung im
+  Quelltext. Bahnen alt gegen neu nur mit einem musl-Bau vergleichen; damit waren sie auf das Bit gleich.
 - **Freie Wege (Rechnung 40)**: Schlichtbahn mit 50 000 Sätzen 3,96 → 0,46 s, Räumbahn mit 11 500 Sätzen
   1,76 → 0,19 s, Bahn und Feld auf das Bit gleich. Mit diesem Kern laufen dafür keine Nebenrechner mehr.
 

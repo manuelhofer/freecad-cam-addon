@@ -90,6 +90,10 @@ from .sprache import tr
 WARNABSTAND = 1.0  # mm, Vorgabe
 MIN_SCHRITT = 0.5  # mm: so fein wird es, wo es eng ist
 BERUEHRT = 1e-3  # mm: näher gilt als Berührung
+# mm: Schlimmer als das wird ein Befund nicht mehr (_merke) – das Paar ist für die Operation fertig.
+# OpenCascade gibt auch mitten im Teil manchmal 6e-14 statt 0; an „≤ 0“ gemessen rechnete ein solches
+# Paar danach jede Stelle genau (150 Stationen an einer Freiform: 22 statt 2 s, derselbe Befund).
+NICHT_SCHLIMMER = 1e-9
 # mm: so weit um einen Körper herum nimmt der genaue Abstand die Flächen eines Teils aus einem STL
 # (Koerper.ausschnitt) – liegt keine so nah, gilt dieser Abstand (weniger als der wahre).
 AUSSCHNITT_RAND = 10.0
@@ -151,6 +155,12 @@ NETZ_TOLERANZ = {"teil": 0.01, "schraubstock": 0.02, "maschine": 0.05}
 # Abfrage sucht dort um große Radien (Halter) herum, und die Suchweite wächst mit dem Radius.
 NETZ_TOLERANZ_GROB = {"teil": 0.3, "schraubstock": 0.3}
 NETZ_SCHRITT = 2.0  # mm – so weit über den Warnabstand hinaus sucht die Netzschranke (Schritt)
+# mm – so weit sucht sie im Rechenkern, wenn sie bis dahin nichts fand und der Schritt mehr braucht
+# (_netzschranke, `weit`): Der Kern geht den Quaderbaum vom nächsten Kasten aus, weit zu suchen
+# kostet ihn nicht mehr. Vorher rechnete OpenCascade dann genau, nur für den Schritt: an einer
+# Freiform (3D-Schruppen, Ø 12) 0,15 s je Frage, 444 Fragen für 2,5 % der Prüfung – ohne Befund.
+# Neben einer Schräge gibt der Kern dazu den wahren Abstand des flachen Zylinders (Rechnung 41).
+NETZ_WEIT = 50.0
 # So oft darf die Netzschranke je Paar nichts entscheiden, was der genaue Abstand dann doch
 # entscheidet (Kapsel zu grob: der flache Halter von unten, der Kern eines Schaftfräsers am
 # Boden) – danach fragt das Paar nur noch OpenCascade.
@@ -1742,7 +1752,7 @@ class _Welt:
             return
         for k, paar in enumerate(feld.paare):
             schluessel = (operation, paar.a.name, paar.b.name, paar.kern)
-            if self.bekannt.get(schluessel, math.inf) <= 0.0:
+            if self.bekannt.get(schluessel, math.inf) <= NICHT_SCHLIMMER:
                 feld.schon[k] = True
 
     def vorlauf(self, bis):
@@ -2145,7 +2155,7 @@ class _Welt:
                     befund = self.schlimmste.get(
                         (ziel.operation, paar.a.name, paar.b.name, paar.kern)
                     )
-                    feld.schon[k] = befund is not None and befund.abstand <= 0.0
+                    feld.schon[k] = befund is not None and befund.abstand <= NICHT_SCHLIMMER
         if anfang is not None and s == 0.0:
             for k in np.flatnonzero(aktiv & feld.nur_eilgang):
                 anfang[int(k)] = float(abstand[k])
@@ -2157,12 +2167,15 @@ class _Welt:
         # immer EINDRINGEN von der Oberfläche, ein genauer Abstand machte den Schritt nicht
         # größer). Befunde gibt es dabei keine mehr: Der genaue Abstand ist nie kleiner als
         # die Schranke.
+        # Sah die Netzschranke auf ihrer kurzen Reichweite nichts, sucht sie noch einmal weit
+        # (NETZ_WEIT, nur im Rechenkern) – auch dann ohne OpenCascade.
         kandidaten = np.flatnonzero(aktiv & (paarwege > 1e-9))
         if not len(kandidaten):
             return math.inf
         weg = paarwege[kandidaten]
         anteile = np.maximum(abstand[kandidaten] - feld.abzug[kandidaten], MIN_SCHRITT) / weg
         fertig = genau[kandidaten] | knapp[kandidaten]
+        weit_gefragt = np.zeros(len(kandidaten), dtype=bool)
         while True:
             j = int(np.argmin(anteile))
             k = int(kandidaten[j])
@@ -2177,6 +2190,16 @@ class _Welt:
                         abstand[k] = netz[0]
                         anteile[j] = max(netz[0] - feld.abzug[k], MIN_SCHRITT) / weg[j]
                     fertig[j] = netz[1]
+                    continue
+            if not weit_gefragt[j]:
+                weit_gefragt[j] = True
+                netz = self._netzschranke(feld.paare[k], platz, reicht[k], weit=NETZ_WEIT)
+                if netz is not None and max(netz[0], abstand[k]) - feld.abzug[k] > MIN_SCHRITT:
+                    if netz[0] > abstand[k]:
+                        schranke[k], genau[k] = netz[0], False
+                        abstand[k] = netz[0]
+                        anteile[j] = (netz[0] - feld.abzug[k]) / weg[j]
+                    fertig[j] = True
                     continue
             wert, _stelle = rechne_genau(k)
             abstand[k] = wert
@@ -2206,18 +2229,19 @@ class _Welt:
         k = (id(paar.a), id(paar.b))
         self._netz_fehl[k] = self._netz_fehl.get(k, 0) + 1 if umsonst else 0
 
-    def _netzschranke(self, paar, platzierung, reicht):
+    def _netzschranke(self, paar, platzierung, reicht, weit=None):
         """(Wie weit die beiden mindestens auseinander sind, knapp?) aus den Kapseln des
         Werkzeugteils gegen das Netz des anderen (netzabstand) – höchstens eine Zellenbreite
         des Netzes; `knapp`: das Netz hat die Oberfläche näher als eine Zelle gesehen, die
         Schranke ist dann fast der Abstand (beim Kugelfräser bis auf die Toleranz). None, wenn
-        das Paar keine Kapseln oder kein Netz hat."""
+        das Paar keine Kapseln oder kein Netz hat. `weit` (mm): so weit suchen, für den Schritt –
+        nur mit Kapseln und im Rechenkern, sonst None."""
         if paar.a.kapseln:
             werkzeug, anderer = paar.a, paar.b
         elif paar.b.kapseln:
             werkzeug, anderer = paar.b, paar.a
         else:
-            return self._netzschranke_stl(paar, platzierung, reicht)
+            return self._netzschranke_stl(paar, platzierung, reicht) if weit is None else None
         if self._netz_fehl.get((id(paar.a), id(paar.b)), 0) >= NETZ_FEHLVERSUCHE:
             return None
         netz = anderer.netz(fein=reicht < 0.1)  # Berührung: fein; Warnabstand: grob reicht
@@ -2237,6 +2261,9 @@ class _Welt:
         strecken[:, :3] = von
         strecken[:, 3:6] = nach
         # So weit suchen, dass die Schranke über `reicht` hinaus noch einen Schritt erlaubt.
+        if weit is not None:
+            werte = netz.kapseln_weit(strecken, float(radius.max()) + weit)
+            return None if werte is None else (float(werte.min()), True)
         reichweite = float(radius.max()) + reicht + NETZ_SCHRITT
         werte = netz.kapseln(von, nach, reichweite, radius, flach, strecken)
         if werte.min() <= reicht and reicht >= 0.1:
@@ -2441,7 +2468,7 @@ class _Welt:
         station = abfahrt.stationen[i]
         schluessel = (ziel.operation, paar.a.name, paar.b.name, paar.kern)
         bisher = self.schlimmste.get(schluessel)
-        if bisher is not None and bisher.abstand <= abstand + 1e-9:
+        if bisher is not None and bisher.abstand <= abstand + NICHT_SCHLIMMER:
             return
         punkt = tuple(p + s * (q - p) for p, q in zip(station.punkt, ziel.punkt, strict=True))
         wechsel = ""

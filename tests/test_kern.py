@@ -3428,6 +3428,54 @@ if kennt(40):
 else:
     pruefe(not kern.kennt_freie_wege(), "Rechnung 40 ohne Kern")
 
+# Rechnung 41 (Netz.kapseln_weit, scharf): ein flacher Zylinder neben einer Schräge und einer Kugel
+# bekommt seinen wahren Abstand – gegen OpenCascade: nie mehr, höchstens die Netztoleranz weniger;
+# die Schranke der Rechnung 14 liegt dort um Millimeter darunter. Andere Fragen: wie bisher.
+V_41 = FreeCAD.Vector
+schraeg_41 = Part.makeWedge(0, 0, 0, 0, 20, 40, 60, 12, 20, 40)
+schraeg_41 = schraeg_41.fuse(Part.makeSphere(14.0, V_41(75, 0, 12)))
+netz_41 = na.Netz(schraeg_41, 0.01)
+zufall_41 = np.random.default_rng(41)
+fragen_41 = []
+for _ in range(160):
+    ab_41 = [float(zufall_41.uniform(a, b)) for a, b in ((-5, 95), (-15, 45), (12, 40))]
+    hin_41 = [0.0, 0.0, 30.0] if len(fragen_41) % 2 else zufall_41.normal(size=3) * 10.0
+    fragen_41.append([*ab_41, *(np.array(ab_41) + hin_41), float(zufall_41.uniform(1, 8)), 1.0])
+fragen_41 = np.array(fragen_41)
+weit_41 = netz_41.kapseln_weit(fragen_41, 80.0)
+if kennt(41) and vom_kern(41, "Zylinder", weit_41):
+    wahr_41 = []
+    for *ab_41, x_41, y_41, z_41, r_41, _flach in fragen_41.tolist():
+        achse_41 = V_41(x_41, y_41, z_41) - V_41(*ab_41)
+        stange_41 = Part.makeCylinder(r_41, achse_41.Length, V_41(*ab_41), achse_41)
+        wahr_41.append(schraeg_41.distToShape(stange_41)[0])
+    wahr_41 = np.array(wahr_41)
+    frei_41 = wahr_41 > 0.05
+    pruefe(80 < frei_41.sum() < 160, f"Zylinder: {frei_41.sum()} frei")
+    fehlt_41 = (wahr_41 - weit_41)[frei_41]
+    pruefe(fehlt_41.min() >= -1e-6, f"Zylinder: {-fehlt_41.min():.6f} mm zu viel")
+    pruefe(fehlt_41.max() <= 0.025, f"Zylinder: {fehlt_41.max():.4f} mm zu wenig")
+    pruefe(weit_41[~frei_41].max() <= 0.05, "Zylinder: berührt, aber frei gemeldet")
+    alt_41 = netz_41._strecken_im_kern(fragen_41, 80.0) - netz_41.toleranz
+    pruefe((alt_41 <= weit_41 + 1e-6).all(), "Zylinder: die Schranke liegt über dem Abstand")
+    pruefe((wahr_41 - alt_41)[frei_41].max() > 1.0, "Zylinder: Probe zeigt den Unterschied nicht")
+    rund_41 = np.concatenate([fragen_41[:, :7], np.zeros((len(fragen_41), 1))], axis=1)
+    pruefe(
+        np.array_equal(
+            netz_41._strecken_im_kern(rund_41, 80.0),
+            netz_41._strecken_im_kern(rund_41, 80.0, scharf=True),
+        ),
+        "Kapseln: scharf ändert die Antwort",
+    )
+    print(f"Rechnung 41: höchstens {fehlt_41.max():.4f} mm unter OpenCascade")
+os.environ["CAMADDON_KERN"] = "aus"
+try:
+    pruefe(netz_41.kapseln_weit(fragen_41, 80.0) is None, "Zylinder ohne Kern: nicht None")
+finally:
+    os.environ.pop("CAMADDON_KERN")
+    if KERN_VORHER is not None:
+        os.environ["CAMADDON_KERN"] = KERN_VORHER
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

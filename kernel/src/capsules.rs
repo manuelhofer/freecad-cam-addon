@@ -19,7 +19,12 @@
 //! (`cylinder_bound`) proves the triangle stays clear of the true cylinder, that bound is
 //! taken instead – even when the capsule said "inside".
 //!
-//! This mirrors the addon's `netzabstand.Netz.kapseln` with `zylinder_schranke`. Unlike
+//! `cylinder_bound` looks along one direction per triangle only. Beside a slope it can be far
+//! below the distance (0 instead of 0.9 mm at an end mill Ø 12 over a free-form face). With
+//! `sharp` (op 41) a flat-ended cylinder gets its distance to the triangle itself, found by
+//! approaching with the closest points of two convex bodies (`cylinder_triangle`).
+//!
+//! Without `sharp` this mirrors the addon's `netzabstand.Netz.kapseln` with `zylinder_schranke`. Unlike
 //! the addon, the kernel never gives up on a crowded query – it keeps no table of all
 //! pairs, only a tree of boxes over the triangles (`box_tree.rs`). The search follows the
 //! box that can lie deepest in the body first; one that cannot lie deeper than what is
@@ -286,6 +291,144 @@ fn cylinder_bound(start: V, axis: V, length: f64, radius: f64, tri: [V; 3]) -> f
     best
 }
 
+/// Rounds of `cylinder_triangle` at most; it needs a handful.
+const ROUNDS: usize = 64;
+/// It ends when the distance is known this closely (mm).
+const CLOSE_ENOUGH: f64 = 1e-7;
+
+/// The weights of the point of triangle (a, b, c) closest to the origin (the same regions as
+/// `closest_on_triangle`).
+fn closest_weights(a: V, b: V, c: V) -> V {
+    let (ab, ac) = (sub(b, a), sub(c, a));
+    let (d1, d2) = (-dot(ab, a), -dot(ac, a));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return [1.0, 0.0, 0.0];
+    }
+    let (d3, d4) = (-dot(ab, b), -dot(ac, b));
+    if d3 >= 0.0 && d4 <= d3 {
+        return [0.0, 1.0, 0.0];
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let w = d1 / (d1 - d3);
+        return [1.0 - w, w, 0.0];
+    }
+    let (d5, d6) = (-dot(ab, c), -dot(ac, c));
+    if d6 >= 0.0 && d5 <= d6 {
+        return [0.0, 0.0, 1.0];
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        return [1.0 - w, 0.0, w];
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return [0.0, 1.0 - w, w];
+    }
+    let sum = va + vb + vc;
+    [va / sum, vb / sum, vc / sum]
+}
+
+/// The distance between a flat-ended cylinder and a triangle, never more than the true one and
+/// normally within `CLOSE_ENOUGH` below it; 0 where they touch. `enough`: once the distance is
+/// known to be at least this, it need not be known better.
+///
+/// Both bodies are convex, so all differences "point of the triangle − point of the cylinder"
+/// form a convex body too, and the distance is how far that body is from the origin. The search
+/// (Gilbert, Johnson, Keerthi 1988) holds up to four points of it, takes the point v closest to
+/// the origin between them, and adds the point farthest from there towards the origin. What
+/// makes it safe: for **any** direction n the plane across n through that farthest point has the
+/// whole body behind it, so `n · w` is a lower bound of the distance however well the search
+/// goes. The greatest of these bounds is the answer, a nanometre taken off for rounding.
+fn cylinder_triangle(start: V, axis: V, length: f64, radius: f64, tri: [V; 3], enough: f64) -> f64 {
+    let rel = tri.map(|c| sub(c, start));
+    // The point of (triangle − cylinder) farthest against n.
+    let farthest = |n: V| {
+        let corner = rel
+            .into_iter()
+            .min_by(|p, q| dot(*p, n).total_cmp(&dot(*q, n)))
+            .unwrap_or(rel[0]);
+        let along = dot(n, axis);
+        let across = sub(n, scale(axis, along));
+        let size = norm(across);
+        let end = if along > 0.0 { length } else { 0.0 };
+        let mut body = scale(axis, end);
+        if size > 1e-12 {
+            body = add(body, scale(across, radius / size));
+        }
+        sub(corner, body)
+    };
+    let mut points: Vec4 = [[0.0; 3]; 4];
+    points[0] = farthest(sub(rel[0], scale(axis, 0.5 * length)));
+    let mut count = 1;
+    let mut v = points[0];
+    let mut low = 0.0f64;
+    for _ in 0..ROUNDS {
+        let size = norm(v);
+        if size < CLOSE_ENOUGH {
+            break; // touching, as far as can be told
+        }
+        let w = farthest(v);
+        low = low.max(dot(v, w) / size);
+        if size - low < CLOSE_ENOUGH || low - 1e-9 >= enough || points[..count].contains(&w) {
+            break;
+        }
+        points[count] = w;
+        count += 1;
+        // The closest point among the faces of what is held; its corners stay.
+        let mut best = (f64::INFINITY, [0usize; 3], [0.0; 3]);
+        let faces: &[[usize; 3]] = match count {
+            2 => &[[0, 1, 1]],
+            3 => &[[0, 1, 2]],
+            _ => &[[0, 1, 3], [0, 2, 3], [1, 2, 3], [0, 1, 2]],
+        };
+        for face in faces {
+            let [a, b, c] = face.map(|k| points[k]);
+            let weights = closest_weights(a, b, c);
+            let at = add(
+                scale(a, weights[0]),
+                add(scale(b, weights[1]), scale(c, weights[2])),
+            );
+            let d = dot(at, at);
+            if d < best.0 {
+                best = (d, *face, weights);
+                v = at;
+            }
+        }
+        if !best.0.is_finite() {
+            break; // a face without area gave no answer: what is known so far holds
+        }
+        if count == 4 && encloses_origin(&points) {
+            return 0.0;
+        }
+        let old = points;
+        count = 0;
+        for (k, weight) in best.1.into_iter().zip(best.2) {
+            if weight > 0.0 {
+                points[count] = old[k];
+                count += 1;
+            }
+        }
+    }
+    (low - 1e-9).max(0.0)
+}
+
+type Vec4 = [V; 4];
+
+/// Does the tetrahedron hold the origin? For every face the origin must be on the side of the
+/// fourth corner.
+fn encloses_origin(p: &Vec4) -> bool {
+    [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 3, 1], [1, 2, 3, 0]]
+        .iter()
+        .all(|&[a, b, c, d]| {
+            let n = cross(sub(p[b], p[a]), sub(p[c], p[a]));
+            let (fourth, origin) = (dot(n, sub(p[d], p[a])), -dot(n, p[a]));
+            fourth * origin > 0.0
+        })
+}
+
 /// A triangle mesh prepared for capsule queries. Owned, so that the server mode can keep it
 /// between requests (op 13, `service.rs`) – the collision check asks a few bodies per tool
 /// position, many positions in a row.
@@ -317,15 +460,26 @@ pub fn run(job: &CapsulesJob) -> Vec<f64> {
         &job.segments,
         job.reach,
         job.stop,
+        false,
     )
 }
 
-/// One value per segment, on a base that may be kept between requests.
-pub fn run_on(base: &CapsuleBase, segments: &[[f64; 8]], reach: f64, stop: f64) -> Vec<f64> {
+/// One value per segment, on a base that may be kept between requests. `sharp`: the distance
+/// of flat-ended cylinders to the triangles themselves (head of this file).
+pub fn run_on(
+    base: &CapsuleBase,
+    segments: &[[f64; 8]],
+    reach: f64,
+    stop: f64,
+    sharp: bool,
+) -> Vec<f64> {
     segments
         .par_iter()
         .map(|s| {
-            let body = Body::new(s);
+            let body = Body {
+                sharp,
+                ..Body::new(s)
+            };
             let nothing = reach - body.radius;
             let Some(tree) = &base.tree else {
                 return nothing;
@@ -349,6 +503,7 @@ struct Body {
     p1: V,
     radius: f64,
     flat: bool,
+    sharp: bool,
     /// Unit vector along the segment; 0 for a point.
     unit: V,
     length: f64,
@@ -367,6 +522,7 @@ impl Body {
             p1,
             radius: s[6],
             flat: s[7] != 0.0,
+            sharp: false,
             unit: if length > 1e-12 {
                 scale(axis, 1.0 / length)
             } else {
@@ -413,6 +569,11 @@ impl Body {
             0.0
         };
         let end = beyond.max(0.0);
+        if self.flat && self.sharp && across > self.radius && end > 0.0 {
+            // Beside and beyond the end at once: the nearest place is the edge of the end.
+            let beside = across - self.radius;
+            return (beside * beside + end * end).sqrt().max(gap - self.radius) - 1e-9;
+        }
         let d = (across * across + end * end).sqrt().max(gap) - self.radius;
         (if self.flat { d.max(beyond) } else { d }) - 1e-9
     }
@@ -442,6 +603,13 @@ impl Body {
             let sharper = cylinder_bound(self.p0, self.unit, self.length, self.radius, corners);
             if sharper > 0.0 {
                 d = d.max(sharper);
+            }
+            if self.sharp && d < best {
+                let own =
+                    cylinder_triangle(self.p0, self.unit, self.length, self.radius, corners, best);
+                if own > 0.0 {
+                    d = d.max(own);
+                }
             }
         }
         best.min(d)
@@ -527,9 +695,12 @@ mod tests {
                 (base.corners.iter()).fold(reach - s[6], |best, &c| body.triangle(c, reach, best))
             })
             .collect();
-        assert_eq!(run_on(&base, &segments, reach, f64::NEG_INFINITY), plain);
+        assert_eq!(
+            run_on(&base, &segments, reach, f64::NEG_INFINITY, false),
+            plain
+        );
         for stop in [0.0, 1.5] {
-            let quick = run_on(&base, &segments, reach, stop);
+            let quick = run_on(&base, &segments, reach, stop, false);
             let below = plain.iter().filter(|&&d| d < stop).count();
             assert!(below > 50 && below < 550, "{below} below {stop}");
             for (q, d) in quick.iter().zip(&plain) {
@@ -539,6 +710,127 @@ mod tests {
                     q == d
                 });
             }
+        }
+    }
+
+    /// The distance of a cylinder and a triangle, against a dull search: the function "distance
+    /// of a point to the cylinder" over a grid on the triangle, drawn tighter around the best.
+    #[test]
+    fn the_sharp_distance_is_the_distance() {
+        let mut state = 11u64;
+        let mut random = |scale: f64| {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((state >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0) * scale
+        };
+        let (mut apart, mut raised, mut touching, mut loose) = (0, 0, 0, 0);
+        for case in 0..4000 {
+            let at = [random(12.0), random(12.0), random(12.0)];
+            let wide = [0.3, 3.0, 40.0][case % 3];
+            let tri = [0; 3].map(|_| at.map(|v| v + random(wide)));
+            let p = [random(3.0), random(3.0), random(3.0)];
+            let q = if case % 2 == 0 {
+                [p[0], p[1], p[2] + 1.0 + random(1.0).abs() * 20.0]
+            } else {
+                p.map(|v| v + random(9.0))
+            };
+            let radius = 0.2 + random(6.0).abs();
+            let segment = [p[0], p[1], p[2], q[0], q[1], q[2], radius, 1.0];
+            let body = Body::new(&segment);
+            let to_cylinder = |x: V| {
+                let r = sub(x, p);
+                let t = dot(r, body.unit);
+                let rho = norm(sub(r, scale(body.unit, t)));
+                let (beside, beyond) = (rho - radius, (-t).max(t - body.length));
+                (beside.max(0.0).powi(2) + beyond.max(0.0).powi(2)).sqrt()
+            };
+            let place = |u: f64, v: f64| {
+                let (u, v) = (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
+                let (u, v) = if u + v > 1.0 {
+                    (u / (u + v), v / (u + v))
+                } else {
+                    (u, v)
+                };
+                (
+                    u,
+                    v,
+                    add(
+                        tri[0],
+                        add(scale(sub(tri[1], tri[0]), u), scale(sub(tri[2], tri[0]), v)),
+                    ),
+                )
+            };
+            let (mut best, mut centre, mut width) = (f64::INFINITY, (0.33, 0.33), 1.0);
+            for _ in 0..140 {
+                let from = centre;
+                for i in -8..=8 {
+                    for j in -8..=8 {
+                        let (u, v, x) = place(
+                            from.0 + width * i as f64 / 8.0,
+                            from.1 + width * j as f64 / 8.0,
+                        );
+                        let d = to_cylinder(x);
+                        if d < best {
+                            best = d;
+                            centre = (u, v);
+                        }
+                    }
+                }
+                width *= 0.85;
+            }
+            let got = cylinder_triangle(p, body.unit, body.length, radius, tri, f64::INFINITY);
+            assert!(got <= best + 1e-9, "case {case}: {got} above {best}");
+            if best > 1e-5 {
+                apart += 1;
+                assert!(got > best - 1e-3, "case {case}: {got} far below {best}");
+                // The search can stall on a needle of a simplex: rare, and on the safe side.
+                loose += usize::from(got < best - 1e-6);
+            } else {
+                touching += 1;
+            }
+            // Through the tree: never below what is said without `sharp`, never above the truth.
+            let one = base(&tri, &[[0, 1, 2]]);
+            let plain = run_on(&one, &[segment], 100.0, f64::NEG_INFINITY, false)[0];
+            let sharp = run_on(&one, &[segment], 100.0, f64::NEG_INFINITY, true)[0];
+            assert!(sharp >= plain && (sharp <= best + 1e-9 || best == 0.0));
+            raised += usize::from(sharp > plain + 0.01);
+        }
+        assert!(
+            apart > 1500 && touching > 200 && raised > 100 && loose < 8,
+            "{apart} {touching} {raised} {loose}"
+        );
+    }
+
+    /// Many triangles at once: the tree gives the smallest of the single answers.
+    #[test]
+    fn the_tree_is_sharp_too() {
+        let points: Vec<V> = (0..1200)
+            .map(|k| {
+                let (i, j) = ((k / 30) as f64, (k % 30) as f64);
+                [i, j, 3.0 * (i * 0.3).sin() * (j * 0.4).cos()]
+            })
+            .collect();
+        let mut triangles = Vec::new();
+        for i in 0..39u32 {
+            for j in 0..29u32 {
+                let a = i * 30 + j;
+                triangles.push([a, a + 1, a + 30]);
+                triangles.push([a + 1, a + 31, a + 30]);
+            }
+        }
+        let base = base(&points, &triangles);
+        for k in 0..400 {
+            let (x, y) = ((k % 37) as f64 + 0.3, (k % 23) as f64 + 0.7);
+            let z = 1.0 + (k % 7) as f64;
+            let s = [x, y, z, x, y, z + 20.0, 5.0, 1.0];
+            let body = Body {
+                sharp: true,
+                ..Body::new(&s)
+            };
+            let plain = (base.corners.iter()).fold(25.0, |best, &c| body.triangle(c, 30.0, best));
+            let tree = run_on(&base, &[s], 30.0, f64::NEG_INFINITY, true)[0];
+            assert!((tree - plain).abs() < 2e-7, "{k}: {tree} and {plain}");
         }
     }
 

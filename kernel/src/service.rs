@@ -480,10 +480,11 @@ impl Server {
                 segments,
                 reach,
                 stop,
+                sharp,
             })) => match self.capsule_meshes.get(&key) {
                 None => wire::reply_error("unknown mesh"),
                 Some(b) => {
-                    let distances = capsules::run_on(b, &segments, reach, stop);
+                    let distances = capsules::run_on(b, &segments, reach, stop, sharp);
                     wire::reply_grid(segments.len(), 1, &distances)
                 }
             },

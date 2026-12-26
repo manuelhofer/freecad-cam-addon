@@ -12,6 +12,30 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-116 Rechenkern: "Auf der Maschine prüfen" an Freiformteilen in 23 s ganz fertig (Rechnung 41) (0.475.4)
+
+- An Freiformflächen brach die Kollisionsprüfung oft am Zeitdeckel ab. Neben einer Schräge gab der Kern
+  für den flachen Fräser nur eine Schranke, die 0 sein konnte, wo er 0,9 mm weg war; dann maß
+  OpenCascade, rund 0,15 s je Frage. Rechnung 41 (kernel/src/capsules.rs) misst den Abstand zwischen
+  Zylinder und Dreieck selbst. Der Wert ist nie größer als der wahre: Eine Kollision wird nicht übersehen.
+- Dazu sucht der Kern jetzt bis 50 mm weit (NETZ_WEIT) statt 2 mm über den Warnabstand hinaus.
+- Ein Paar, das sich berührt, ist jetzt auch fertig, wenn OpenCascade 6e-14 mm statt 0 meldet
+  (NICHT_SCHLIMMER). Vorher maß es danach manchmal jede Stelle genau: 22,4 → 2,0 s, derselbe Befund.
+- Gemessen, Freiform 160 × 110, 3D-Schruppen Ø 12, 27 665 Stationen, ein Prozess: vorher 2,5 % der Bahn in
+  70 s, 458 Fragen an OpenCascade, Spitze 754 MB; jetzt die ganze Bahn in 23,3 s, 84 Fragen, 713 MB.
+  Mit Nebenrechnern: vorher 3,7 % in 100 s, jetzt ganz in 22,8 s.
+- Mit dem beiliegenden Kern wirkt nur die weite Suche: 16 % in 70 s. Der volle Gewinn kommt erst mit dem
+  nächsten Kern-Bau. Warnabstand, Zeitdeckel und Meldungen sind unverändert.
+- Befunde: acht Stücke der Bahn mit 0,3 bis 12 mm zu tief gelegtem Werkzeug geben vorher und jetzt
+  dieselben Befunde. Je Stück 4,3 bis 31,3 s → 1,9 bis 2,1 s.
+- Mit einem musl-Bau, wie er ausgeliefert wird: dieselben 27 665 Stationen, Bahn auf das Bit wie vorher,
+  ganze Prüfung ebenfalls 23,3 s. (Ein glibc-Bau wählt schon mit main an einzelnen Stellen eine andere
+  von gleich guten Anfahrseiten; zum Vergleichen taugt nur der musl-Bau.)
+- Geprüft im Wochen-Build mit neuem und mit beiliegendem Kern: test_kern (höchstens 0,01 mm unter
+  OpenCascade), test_kollision, test_kollision_verteilt, test_netzabstand, szenario_kollision; mit neuem
+  Kern auch test_stl_teil; test_kern und test_kollision auch mit dem musl-Bau. Rust-Eigentests grün.
+- Nicht geprüft: Windows, der auf GitHub gebaute Kern, das Release von FreeCAD, an der Maschine.
+
 ## P-2026-12-26-115 Kontur: Abstand zu den Wänden schneller, Bahn unverändert (0.475.3)
 
 - Kontur-Restmaterial und Fase messen an vielen Stellen den Abstand zu den Strecken der Wand. Bisher

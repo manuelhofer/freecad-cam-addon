@@ -169,9 +169,12 @@ class Netz:
             schluessel = self._kern_schluessel = int.from_bytes(h.digest(), "little")
         return schluessel
 
-    def _strecken_im_kern(self, strecken, reichweite, ab=KERN_AB_DREIECKE_KAPSELN, stop=-np.inf):
+    def _strecken_im_kern(
+        self, strecken, reichweite, ab=KERN_AB_DREIECKE_KAPSELN, stop=-np.inf, scharf=False
+    ):
         """Wie _kapseln_im_kern, für Kapseln, die schon als ein Feld (k, 8) vorliegen. `stop`:
-        Unter diesem Abstand darf eine Kapsel aufhören zu suchen (ja/nein-Fragen)."""
+        Unter diesem Abstand darf eine Kapsel aufhören zu suchen (ja/nein-Fragen). `scharf`:
+        kern.kapsel_strecken_abgelegt."""
         if not len(strecken) or len(self.ecken) < ab:
             return None
         from . import kern
@@ -179,8 +182,14 @@ class Netz:
         if not kern.bereit():
             return None
         return kern.kapsel_strecken_abgelegt(
-            self._schluessel_im_kern(), self.ecken, strecken, reichweite, stop
+            self._schluessel_im_kern(), self.ecken, strecken, reichweite, stop, scharf
         )
+
+    def kapseln_weit(self, strecken, reichweite):
+        """Wie kapseln() mit fertigen `strecken`, nur im Rechenkern – für Reichweiten, bei denen
+        das Gitter hier zu viele Dreiecke läse; None ohne Kern."""
+        im_kern = self._strecken_im_kern(strecken, float(reichweite), scharf=True)
+        return None if im_kern is None else im_kern - self.toleranz
 
     def kapseln(self, von, nach, reichweite=None, radien=None, flach=None, strecken=None):
         """Je Strecke (von, nach: (k, 3)): so weit ist sie mindestens von der Oberfläche
@@ -193,11 +202,13 @@ class Netz:
 
         `strecken`: dieselben Kapseln schon als ein Feld (k, 8) für den Kern (von, nach, Radius,
         flach als 0/1; kern.kapsel_strecken_abgelegt) – wer viele kleine Fragen stellt (die
-        Kollisionsprüfung je Stelle), spart damit das Zusammensetzen je Ruf. Die Werte sind
-        dieselben; ohne Kern rechnet es wie sonst aus von, nach, radien, flach."""
+        Kollisionsprüfung je Stelle), spart damit das Zusammensetzen je Ruf. Ohne
+        Kern rechnet es wie sonst aus von, nach, radien, flach. Mit ihm bekommt ein Zylinder neben
+        dem Netz seinen wahren Abstand (Rechnung 41) statt der Schranke – nie mehr als der, aber an
+        einer Schräge oft viel mehr als sie."""
         im_kern_gefragt = strecken is not None and reichweite is not None
         if im_kern_gefragt:
-            im_kern = self._strecken_im_kern(strecken, float(reichweite))
+            im_kern = self._strecken_im_kern(strecken, float(reichweite), scharf=True)
             if im_kern is not None:
                 return im_kern - self.toleranz
         von = np.asarray(von, dtype=np.float64).reshape(-1, 3)

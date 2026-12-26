@@ -64,6 +64,7 @@ _OP_QUER_KETTE = 37
 _OP_STANGENREST_TIEFSTE = 38
 _OP_ENTBEHRLICH = 39
 _OP_FREIE_WEGE = 40
+_OP_ZYLINDER_ABGELEGT = 41
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1064,25 +1065,32 @@ def kapsel_abstaende_abgelegt(schluessel, ecken, von, nach, radien, flach, reich
     return _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite)
 
 
-def kapsel_strecken_abgelegt(schluessel, ecken, strecken, reichweite, stop=-np.inf):
+def kapsel_strecken_abgelegt(schluessel, ecken, strecken, reichweite, stop=-np.inf, scharf=False):
     """Wie kapsel_abstaende_abgelegt(), aber mit den Kapseln schon so, wie sie zum Kern gehen:
     `strecken` (k, 8) Fließkomma, zusammenhängend – je Kapsel (von, nach, Radius, flach als 0/1).
     Für die Kollisionsprüfung, die je Stelle dieselben wenigen Kapseln an neuer Lage fragt: Das
     Zusammensetzen je Ruf war dort so teuer wie die Antwort des Kerns (2026-12-19). Dieselben
-    Bytes zum Kern, dieselbe Antwort. `stop`: wie in kapsel_abstaende()."""
+    Bytes zum Kern, dieselbe Antwort. `stop`: wie in kapsel_abstaende(). `scharf`: flache Zylinder
+    neben dem Netz mit ihrem wahren Abstand statt einer Schranke (Rechnung 41; ein älterer Kern
+    gibt die Schranke)."""
     dauer = _dauerlaeufer()
     if dauer is None:
         return None
-    return _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite, stop)
+    rechnung = _OP_KAPSELN_ABGELEGT
+    if scharf and _OP_ZYLINDER_ABGELEGT in _rechnungen(dauer.programm):
+        rechnung = _OP_ZYLINDER_ABGELEGT
+    return _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite, stop, rechnung)
 
 
-def _kapseln_fragen(dauer, schluessel, ecken, strecken, reichweite, stop=-np.inf):
-    """Rechnung 14 (und 13, wenn das Netz noch nicht liegt) für fertige `strecken` (k, 8)."""
+def _kapseln_fragen(
+    dauer, schluessel, ecken, strecken, reichweite, stop=-np.inf, rechnung=_OP_KAPSELN_ABGELEGT
+):
+    """Rechnung 14 oder 41 (und 13, wenn das Netz noch nicht liegt) für fertige `strecken` (k, 8)."""
     if not np.isfinite(strecken).all() or not reichweite > 0:
         return None
     frage_teile = (
         _MAGIC_HIN,
-        struct.pack("<4I", _OP_KAPSELN_ABGELEGT, 0, 0, 0),
+        struct.pack("<4I", rechnung, 0, 0, 0),
         struct.pack("<2Q2d", schluessel, len(strecken), float(reichweite), float(stop)),
         strecken,
     )

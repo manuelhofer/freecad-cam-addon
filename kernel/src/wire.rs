@@ -645,6 +645,11 @@
 //! asked: the next one hangs on the last bit of a distance, the caller judges it itself. An error
 //! for more than `free_moves::MAX_LOOKS` cells to look at or `stock::MAX_SUBSTEPS` positions.
 //!
+//! **op 41 – distance of flat-ended cylinders from a stored mesh** (server mode,
+//! `src/capsules.rs`, `sharp`). Body and reply as op 14. Capsules get the same answer as there;
+//! a flat-ended cylinder that is clear of the mesh gets its distance to it, where op 14 gives a
+//! bound that can be far below.
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -752,6 +757,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_BAR_LOWEST, "bar-lowest-tip"),
     (OP_SPARE_PASSES, "spare-passes"),
     (OP_FREE_MOVES, "free-moves-stored"),
+    (OP_CYLINDERS_STORED, "cylinder-distance-stored"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -793,6 +799,7 @@ const OP_CROSS_CHAIN: u32 = 37;
 const OP_BAR_LOWEST: u32 = 38;
 const OP_SPARE_PASSES: u32 = 39;
 const OP_FREE_MOVES: u32 = 40;
+const OP_CYLINDERS_STORED: u32 = 41;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -1040,6 +1047,7 @@ impl Request {
             | OP_POSES_STORED
             | OP_STORE_CAPSULE_MESH
             | OP_CAPSULES_STORED
+            | OP_CYLINDERS_STORED
             | OP_STORE_SURFACES
             | OP_STORE_SURFACES_EDGES
             | OP_FOOT_STORED
@@ -1886,6 +1894,8 @@ pub enum StateRequest {
         segments: Vec<[f64; 8]>,
         reach: f64,
         stop: f64,
+        /// Op 41: flat-ended cylinders get their distance, not a bound.
+        sharp: bool,
     },
     StoreSurfaces {
         key: u64,
@@ -1921,6 +1931,7 @@ impl StateRequest {
             OP_POSES_STORED,
             OP_STORE_CAPSULE_MESH,
             OP_CAPSULES_STORED,
+            OP_CYLINDERS_STORED,
             OP_STORE_SURFACES,
             OP_STORE_SURFACES_EDGES,
             OP_FOOT_STORED,
@@ -1954,7 +1965,7 @@ impl StateRequest {
             OP_STORE_SURFACES_EDGES => parse_store_surfaces_edges(&mut r),
             OP_FOOT_STORED => parse_foot_stored(&mut r),
             OP_SEGMENTS_STORED => parse_segments_stored(&mut r, flags),
-            _ => parse_capsules_stored(&mut r),
+            _ => parse_capsules_stored(&mut r, op == OP_CYLINDERS_STORED),
         })
     }
 }
@@ -2012,7 +2023,7 @@ fn parse_poses_stored(r: &mut Reader) -> Result<StateRequest, String> {
     })
 }
 
-fn parse_capsules_stored(r: &mut Reader) -> Result<StateRequest, String> {
+fn parse_capsules_stored(r: &mut Reader, sharp: bool) -> Result<StateRequest, String> {
     let key = r.u64()?;
     let n_segments = r.count()?;
     let reach = r.f64()?;
@@ -2026,6 +2037,7 @@ fn parse_capsules_stored(r: &mut Reader) -> Result<StateRequest, String> {
         segments,
         reach,
         stop,
+        sharp,
     })
 }
 
