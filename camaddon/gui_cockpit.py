@@ -1295,6 +1295,9 @@ class CockpitDock(QtGui.QDockWidget):
                 if self._leere_ops == 1
                 else tr("cp.ampel.leere_ops", n=self._leere_ops)
             )
+        meldung = self._teil_meldung(job)
+        if meldung is not None:
+            warnungen.insert(0, meldung.text)
         self._ampel_aktion = None
         if not warnungen:
             self._ampel_zeile.setStyleSheet(_ampel_stil(bereit=True))
@@ -1304,13 +1307,33 @@ class CockpitDock(QtGui.QDockWidget):
             self._ampel_zeile.setStyleSheet(_ampel_stil(bereit=False))
             self.lbl_ampel.setStyleSheet(f"color: {farben.GELB}; font-weight: bold;")
             self.lbl_ampel.setText("⚠ " + " · ".join(warnungen))
-            if ohne_maschine:
+            if meldung is not None:
+                self.knopf_ampel_aktion.setText(meldung.button)
+                self._ampel_aktion = lambda: self._meldung_beheben(meldung)
+            elif ohne_maschine:
                 self.knopf_ampel_aktion.setText(tr("cp.ampel.maschine_waehlen"))
                 self._ampel_aktion = lambda: self._werkstatt_oeffnen("maschinen")
             elif self._leere_ops:
                 self.knopf_ampel_aktion.setText(tr("cp.aktion.neu_rechnen"))
                 self._ampel_aktion = self.job_neu_berechnen
         self.knopf_ampel_aktion.setVisible(self._ampel_aktion is not None)
+
+    @staticmethod
+    def _teil_meldung(job):
+        """Die erste Meldung über Bearbeitungen, die nicht mehr zum Teil oder Rohteil passen
+        (gui_meldungen) – None, wenn alles passt."""
+        from . import gui_meldungen
+
+        try:
+            meldungen = gui_meldungen.part_messages(job)
+        except Exception as fehler:  # noqa: BLE001 – die Ampel darf daran nicht scheitern
+            FreeCAD.Console.PrintWarning(f"CAM-Addon: {fehler}\n")
+            return None
+        return next((m for m in meldungen if not m.quiet), None)
+
+    def _meldung_beheben(self, meldung):
+        meldung.action()
+        self._ansicht_fuellen()
 
     def _erklaerung_aktualisieren(self, zeile=None):
         """Ein Satz zur gewählten Zeile und „Schritt 2 von 5“ zwischen den Pfeilknöpfen."""

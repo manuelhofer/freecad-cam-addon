@@ -5,7 +5,8 @@
 # geht bis z 6. Platte 6 dicker, Ecken verrundet (alle Flächennummern anders): Räumen und Bohren
 # finden ihre Flächen, die Bohrtiefe geht mit. Tasche weg: nach „Neu rechnen“ hat das Räumen keine
 # Bahn, die Zeile bietet „Flächen neu wählen …“, das öffnet den Assistenten mit dieser Bearbeitung.
-# Strg+Z nimmt „Neu rechnen“ in einem Schritt zurück.
+# Im CAM-Begleiter steht dieselbe Meldung in der Ampel, sobald das Teil geändert ist. Strg+Z nimmt
+# „Neu rechnen“ in einem Schritt zurück.
 import math
 
 import FreeCAD
@@ -26,7 +27,7 @@ def schritte(h):
     import Path.Main.Job as PathJob
 
     from camaddon import bohren as bh
-    from camaddon import gui_programm
+    from camaddon import gui_cockpit, gui_programm
     from camaddon import job_schnittwerte as js
     from camaddon import raeumen as ra
     from camaddon import uebergabe_werkzeuge as ue
@@ -203,3 +204,21 @@ def schritte(h):
     h.bild("7_assistent")
     Gui.Control.closeDialog()
     yield 500
+
+    # 5. Im CAM-Begleiter: die Tasche ist wieder da
+    def wieder():
+        tasche.Placement.Base = V(20, 30, 8)
+
+    dock = gui_cockpit.CockpitDock()
+    Gui.getMainWindow().addDockWidget(gui_cockpit.QtCore.Qt.RightDockWidgetArea, dock)
+    dock.show()
+    yield 1500
+    aendere("Tasche wieder da", wieder)
+    yield 1500
+    text = dock.lbl_ampel.text()
+    h.pruefe("geändert" in text and dock.knopf_ampel_aktion.isVisible(), f"Ampel: {text!r}")
+    h.bild("8_begleiter")
+    dock.knopf_ampel_aktion.click()
+    yield 1500
+    h.bild("9_begleiter_danach")
+    dock.close()

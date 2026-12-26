@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-108 CAM-Begleiter: sagt „Teil geändert“ sofort, nicht erst beim Programmschreiben (0.474.0)
+
+- Der CAM-Begleiter (Beta) zeigt in seiner Ampel dieselbe Meldung wie „Programm schreiben“, sobald FreeCAD nach der
+  Änderung am Teil neu berechnet hat, mit demselben Knopf („Neu rechnen“, „Flächen neu wählen …“).
+- Kein eigener Beobachter: Er füllt sich ohnehin nach jedem Neuberechnen. Am STL-Teil mit 68.242 Flächen kostet das Nachsehen
+  unter 0,001 s, wenn sich nichts geändert hat, sonst einmal 0,13 s für die Prüfsumme.
+- Ein grauer Hinweis („aus einer älteren Datei“) steht dort nicht, nur in „Programm schreiben“.
+- Geprüft im Wochen-Build: szenario_teil_geaendert (Begleiter dazu, Bilder angesehen), szenario_cockpit.
+- Nicht geprüft: Ohne offenen CAM-Begleiter kommt die Meldung weiterhin erst in „Programm schreiben“.
+
 ## P-2026-12-26-107 Teil oder Rohteil geändert: „Programm schreiben“ meldet es, „Neu rechnen“ bringt alles nach (0.473.0)
 
 - Was war falsch: Nach einer Änderung am Teil rechnet FreeCAD die Fräsoperationen nicht neu, und nichts sagte es. Am Prüfteil
