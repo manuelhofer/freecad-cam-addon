@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """„Gewinde bohren“ aus dem Assistenten (W-006 S3g): FreeCADs Gewinde-Operation (Path.Op.Tapping)
-mit einem Gewindebohrer aus der Werkzeugverwaltung – in Bohrungen mit seinem Kernloch
-(Gewinde-Ø − Steigung, wie bei metrischen Gewinden üblich: M10 × 1,5 → Ø 8,5). Das Kernloch
-macht vorher „Bohren“ oder „Bohrung fräsen“; das Gewinde kommt danach, es tritt gegen keine
+mit einem Gewindebohrer aus der Werkzeugverwaltung – in Bohrungen mit seinem Kernloch: bei
+metrischen Gewinden der ganze erlaubte Bereich des Kerndurchmessers D1 (6H, dieselbe Tabelle wie
+„Gewinde fräsen“: M8 → Ø 6,65 bis 6,91, also auch der übliche Bohrer Ø 6,8), bei allen anderen
+(Zoll, Rohr) Gewinde-Ø − Steigung. Das Kernloch macht vorher „Bohren“ oder „Bohrung fräsen“; das Gewinde kommt danach, es tritt gegen keine
 Strategie an.
 
 Tiefe: Durch eine durchgehende Bohrung geht der Gewindebohrer um seinen Anschnitt (2 ×
@@ -20,9 +21,16 @@ from . import bahn as bn
 from . import bohren as bh
 from . import bohrung_bahn as bb
 from . import einheiten, namen
+from . import gewinde_bahn as gfb
 from .sprache import tr
 
-GLEICH_D = 0.02  # mm – so genau muss das Kernloch passen
+GLEICH_D = 0.02  # mm – so weit darf das Kernloch neben seinem Bereich liegen
+# Das metrische Regelgewinde (ISO 261): Nenn-Ø → Steigung.
+REGELGEWINDE = {
+    1.6: 0.35, 2: 0.4, 2.5: 0.45, 3: 0.5, 3.5: 0.6, 4: 0.7, 5: 0.8, 6: 1, 7: 1, 8: 1.25, 10: 1.5,
+    12: 1.75, 14: 2, 16: 2, 18: 2.5, 20: 2.5, 22: 2.5, 24: 3, 27: 3, 30: 3.5, 33: 3.5, 36: 4,
+    39: 4, 42: 4.5, 45: 4.5, 48: 5, 52: 5, 56: 5.5, 60: 5.5, 64: 6,
+}  # fmt: skip
 ANSCHNITT = 2.0  # × Steigung: so weit geht er durch eine durchgehende Bohrung hinaus
 ABSTAND_GRUND = 1.0  # × Steigung: so weit bleibt er über dem Grund einer Sackbohrung
 UEBER_R = 3.0  # mm über dem Rohteil: die Ebene R (wie beim Bohren)
@@ -40,28 +48,63 @@ class Gewindebahn:
 
 
 def kernloch(durchmesser, steigung):
-    """Der Durchmesser des Kernlochs (mm): Gewinde-Ø − Steigung."""
+    """Der Durchmesser des Kernlochs (mm), nach der Faustregel: Gewinde-Ø − Steigung."""
     return durchmesser - steigung
 
 
-def passende(form, namen, durchmesser, steigung):
-    """[Bohrung] – die Bohrungen `namen` von `form` mit dem Kernloch eines Gewindebohrers
-    `durchmesser` × `steigung`. ValueError mit einem Satz, wenn eine nicht passt."""
+_bereiche = {}  # (Ø, Steigung) → (D1 min, D1 max) der Tabelle 6H
+
+
+def kernbereich(durchmesser, steigung):
+    """(von, bis) – so groß darf das Kernloch sein (mm): der Kerndurchmesser D1 aus der Tabelle 6H
+    (gewinde_bahn.tabelle); steht das Gewinde nicht darin (Zoll, Rohr), zweimal Gewinde-Ø −
+    Steigung."""
+    if not _bereiche:
+        for g in gfb.tabelle():
+            _bereiche[(round(g.nenn, 2), round(g.steigung, 3))] = (g.kern_min, g.kern_max)
+    kern = kernloch(durchmesser, steigung)
+    return _bereiche.get((round(durchmesser, 2), round(steigung, 3)), (kern, kern))
+
+
+def kernloch_passt(werkzeug, bohrung_d):
+    """Ist eine Bohrung Ø `bohrung_d` das Kernloch des Gewindebohrers `werkzeug`? Die eine Stelle,
+    die das entscheidet – für die Vorschau, die Wahl im Assistenten und den Katalog. Bis 0.464.2
+    galt überall nur Gewinde-Ø − Steigung auf 0,02 mm: M8 in Ø 6,8 und M12 in Ø 10,2 – so bohrt
+    man sie – gingen nicht."""
+    von, bis = kernbereich(float(werkzeug.durchmesser), float(werkzeug.steigung))
+    return von - GLEICH_D <= bohrung_d <= bis + GLEICH_D
+
+
+def rang(werkzeug, bohrung_d):
+    """Zum Sortieren, wenn mehrere Gewinde in eine Bohrung Ø `bohrung_d` passen: das metrische
+    Regelgewinde zuerst (Ø 14: M16 × 2 vor M15 × 1), dann das nächste an Gewinde-Ø − Steigung,
+    dann das gröbere."""
+    d, p = float(werkzeug.durchmesser), float(werkzeug.steigung)
+    regel = abs(REGELGEWINDE.get(round(d, 2), 0.0) - p) <= 1e-3
+    return (not regel, round(abs(kernloch(d, p) - bohrung_d), 2), -p)
+
+
+def passende(form, namen, werkzeug):
+    """[Bohrung] – die Bohrungen `namen` von `form` mit dem Kernloch des Gewindebohrers
+    `werkzeug`. ValueError mit einem Satz, wenn eine nicht passt."""
     liste = bb.bohrungen(form, list(namen) or None)
     if not liste:
         raise ValueError(tr("gw.fehler.keine"))
-    kern = kernloch(durchmesser, steigung)
     for b in liste:
-        if abs(2 * b.radius - kern) > GLEICH_D:
-            raise ValueError(
-                tr(
-                    "gw.fehler.kernloch",
-                    gewinde=gewinde_name(durchmesser, steigung),
-                    kern=einheiten.text(kern, einheiten.LAENGE),
-                    durchmesser=einheiten.text(2 * b.radius, einheiten.LAENGE),
-                )
-            )
+        if not kernloch_passt(werkzeug, 2 * b.radius):
+            raise ValueError(_kernloch_satz(werkzeug, 2 * b.radius))
     return liste
+
+
+def _kernloch_satz(werkzeug, bohrung_d):
+    """„Für M8x1.25 braucht es ein Kernloch Ø 6,65 bis 6,91 – die Bohrung hat Ø 7.“"""
+    d, p = float(werkzeug.durchmesser), float(werkzeug.steigung)
+    von, bis = (einheiten.text(k, einheiten.LAENGE) for k in kernbereich(d, p))
+    durchmesser = einheiten.text(bohrung_d, einheiten.LAENGE)
+    name = gewinde_name(d, p)
+    if von == bis:
+        return tr("gw.fehler.kernloch", gewinde=name, kern=von, durchmesser=durchmesser)
+    return tr("gw.fehler.kernbereich", gewinde=name, von=von, bis=bis, durchmesser=durchmesser)
 
 
 def gewinde_name(durchmesser, steigung):
@@ -116,7 +159,7 @@ def vorschau(job, werkzeug, flaechen, drehzahl):
     if steigung <= 0:
         raise ValueError(tr("gw.fehler.steigung"))
     form_teil = vs._teil(job.Model.Group)
-    liste = passende(form_teil, flaechen, float(werkzeug.durchmesser), steigung)
+    liste = passende(form_teil, flaechen, werkzeug)
     *_rohteil, oben = pf.rohteil_von_oben(job)
     bahn = planen(liste, steigung, drehzahl, oben, oben + 5.0)
     bahn.name = gewinde_name(float(werkzeug.durchmesser), steigung)

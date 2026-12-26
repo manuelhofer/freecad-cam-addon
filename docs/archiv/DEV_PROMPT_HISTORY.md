@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-42 Gewinde bohren: M8 in Ø 6,8 und M12 in Ø 10,2 gehen jetzt (0.466.23)
+
+- Falsch war: „Gewinde bohren“ lehnte M8 im Kernloch Ø 6,8 und M12 in Ø 10,2 ab, obwohl man sie genau so
+  vorbohrt; auch der Katalog nannte dafür keinen Gewindebohrer M8.
+- Ursache: Fünf Stellen verglichen jede für sich mit Gewinde-Ø − Steigung auf 0,02 mm (M8 → 6,75, M12 → 10,25).
+- Geändert: Eine gemeinsame Funktion entscheidet überall. Für metrische Gewinde gilt der ganze erlaubte
+  Kerndurchmesser nach 6H – dieselbe Tabelle wie beim Gewindefräsen: M8 Ø 6,65 bis 6,91, M12 Ø 10,11 bis 10,44.
+  Was nicht darin steht (Zoll, Rohr, einige Feingewinde), rechnet wie bisher.
+- Passen mehrere Gewinde, kommt das metrische Regelgewinde zuerst (Ø 14: M16 × 2, nicht M15 × 1). Das
+  Prüffenster rechnet den Gewindebohrer mit seinem kleinsten Kernloch; sonst stünde M12 in Ø 10,2 „im Teil“.
+- Gemessen: 41 Regel- und Feingewinde M2 bis M30 im üblichen Bohrer-Ø: vorher 33 angenommen, nachher 38, alle
+  Regelgewinde. Offen bleiben M6 × 0,75 in Ø 5,2, M8 × 0,75 in Ø 7,2 und M14 × 1,25 in Ø 12,8 – sie fehlen in
+  der Tabelle.
+- Das Szenario szenario_katalog_bohrung war schon vor dieser Änderung rot: Es klickte das Original an statt das
+  Teil im Job. Berichtigt.
+- Geprüft im Wochen-Build: test_gewinde (am alten Stand rot), test_restmaterial, test_kollision, test_sprache,
+  test_werkzeugwahl, test_gewindefraesen, szenario_gewinde (jetzt M12 in Ø 10,2: im Prüffenster 0 Zellen im
+  Teil), szenario_katalog_bohrung (M8 × 1,25 steht bei Ø 6,8 zuerst); Bilder angesehen.
+- Nicht geprüft: an der Maschine, in der stabilen FreeCAD-Version.
+
 ## P-2026-12-26-41 4 Achsen: Die Zeit der Vorschau rechnet mit der Drehzahl der Rundachse (0.466.22)
 
 - Gehört zu „Wege durchs Freie drehen die Rundachse nie schneller, als die Maschine kann“: Die Bahn selbst hielt die

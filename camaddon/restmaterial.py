@@ -969,9 +969,10 @@ def _boeden(job, operationen, laengs, radial):
 
 def _fraeser(tc):
     """Der Fräser eines Controllers zum Abtragen: seine Form (fraeserform) – kennt das Addon
-    sie nicht, ein Schaftfräser mit seinem Durchmesser; ein Gewindebohrer mit dem Kernloch
-    (Ø − Steigung): Das Gewinde steht nicht im Modell, die Bohrung hat dort ihr Kernloch – mit
-    dem Nenn-Ø wäre jedes Gewinde „im Teil“."""
+    sie nicht, ein Schaftfräser mit seinem Durchmesser; ein Gewindebohrer mit dem kleinsten
+    Kernloch, in das er darf (gewinde.kernbereich): Das Gewinde steht nicht im Modell, die Bohrung
+    hat dort ihr Kernloch – mit dem Nenn-Ø wäre jedes Gewinde „im Teil“, mit Ø − Steigung (10,25)
+    noch M12 im üblichen Kernloch Ø 10,2."""
     from .vierachs_schlichten import form_des_controllers
 
     form = form_des_controllers(tc)
@@ -983,7 +984,9 @@ def _fraeser(tc):
     durchmesser = float(tc.Tool.Diameter.getValueAs("mm"))
     steigung = float(getattr(tc.Tool, "Pitch", 0.0) or 0.0)
     if 0 < steigung < durchmesser:
-        return (durchmesser - steigung) / 2
+        from .gewinde import kernbereich
+
+        return min(durchmesser - steigung, kernbereich(durchmesser, steigung)[0]) / 2
     return durchmesser / 2
 
 

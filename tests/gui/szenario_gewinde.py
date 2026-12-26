@@ -1,10 +1,11 @@
 # „Bearbeitung (Fräsen)“ mit „Gewinde bohren“ (W-006 S3g): Block 100 × 60 × 20 mit einem
-# durchgehenden Kernloch Ø 8,5 bei (25, 30); T1 der Standardfräser Ø 12, T2 ein Bohrer Ø 8,5, T3
-# ein Gewindebohrer M10 × 1,5. Die Wand des Kernlochs anklicken: Bohren mit T2 bekommt den Haken;
+# durchgehenden Kernloch Ø 10,2 bei (25, 30); T1 der Standardfräser Ø 12, T2 ein Bohrer Ø 10,2, T3
+# ein Gewindebohrer M12 × 1,75 (12 − 1,75 wäre 10,25). Die Wand des Kernlochs anklicken: Bohren
+# mit T2 bekommt den Haken;
 # Bohrung fräsen und Kontur gehen nicht (der Fräser Ø 12 passt nicht hinein) – sie verlieren ihren
 # Haken, sonst ginge „Anlegen“ nicht. Gewinde bohren ist möglich (T3 – sein Kernloch hat die
-# Bohrung), den Haken setzt man selbst: „→ 1 × M10x1.5, etwa 1 min“. „Anlegen“: „Bohren T2“, dann
-# „Gewinde M10x1.5 T3“ (G81, G84). „Auf der Maschine prüfen“: am Ende nirgends ins Teil – das
+# Bohrung), den Haken setzt man selbst: „→ 1 × M12x1.75, etwa 1 min“. „Anlegen“: „Bohren T2“, dann
+# „Gewinde M12x1.75 T3“ (G81, G84). „Auf der Maschine prüfen“: am Ende nirgends ins Teil – das
 # Gewinde zählt mit seinem Kernloch.
 import FreeCAD
 import FreeCADGui as Gui
@@ -32,9 +33,9 @@ def schritte(h):
     t1 = wz.standardwerkzeug()
     t2 = wz.Werkzeug(
         nummer=2,
-        name="HSS 8.5",
+        name="HSS 10.2",
         art=wz.BOHRER,
-        durchmesser=8.5,
+        durchmesser=10.2,
         schneiden=2,
         schneidenlaenge=60.0,
         spitzenwinkel=118.0,
@@ -43,10 +44,10 @@ def schritte(h):
     t2.schnittwerte[wz.ALLE] = [wz.Einsatz(art=wz.BOHREN, vc=25.0, fz=0.08)]
     t3 = wz.Werkzeug(
         nummer=3,
-        name="M10",
+        name="M12",
         art=wz.GEWINDEBOHRER_RECHTS,
-        durchmesser=10.0,
-        steigung=1.5,
+        durchmesser=12.0,
+        steigung=1.75,
         schneiden=3,
         schneidenlaenge=20.0,
         schneidstoff=wz.HSS,
@@ -57,7 +58,7 @@ def schritte(h):
     doc = FreeCAD.newDocument("Gewinde")
     doc.UndoMode = 1
     teil = doc.addObject("Part::Feature", "Block")
-    teil.Shape = Part.makeBox(100, 60, 20).cut(Part.makeCylinder(4.25, 20, V(25, 30, 0)))
+    teil.Shape = Part.makeBox(100, 60, 20).cut(Part.makeCylinder(5.1, 20, V(25, 30, 0)))
     doc.recompute()
     kern = next((b.name for b in bb.bohrungen(teil.Shape)), None)
     if kern is None:
@@ -91,7 +92,7 @@ def schritte(h):
     yield from h.warte_auf(lambda: gewinde.vorschau is not None, 60000)
     yield 300
     text = gewinde.ergebnis.text()
-    h.pruefe(text.startswith("→ 1 × M10x1.5, etwa "), f"Gewinde: {text!r}")
+    h.pruefe(text.startswith("→ 1 × M12x1.75, etwa "), f"Gewinde: {text!r}")
     h.pruefe(not gewinde.hinweis.text(), f"Gewinde rot: {gewinde.hinweis.text()!r}")
     h.bild("1_gewinde", panel.form)
 
@@ -106,7 +107,7 @@ def schritte(h):
     if len(ops) < 2:
         return
     h.pruefe(
-        (ops[0].Label, ops[1].Label) == ("Bohren T2", "Gewinde M10x1.5 T3"),
+        (ops[0].Label, ops[1].Label) == ("Bohren T2", "Gewinde M12x1.75 T3"),
         f"Namen: {[o.Label for o in ops]}",
     )
     namen = [[c.Name for c in o.Path.Commands if c.Name in ("G81", "G83", "G84")] for o in ops]

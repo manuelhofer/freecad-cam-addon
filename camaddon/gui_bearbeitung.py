@@ -16051,26 +16051,24 @@ class BearbeitungPanel:
         """Hat die Werkzeugverwaltung einen Gewindebohrer, dessen Kernloch alle gewählten
         Bohrungen haben?"""
         d = self._bohrungs_durchmesser(form)
-        return d is not None and any(
-            abs(gw.kernloch(w.durchmesser, w.steigung) - d) <= gw.GLEICH_D
-            for w in self.gewinde._fraeser
-        )
+        return d is not None and any(gw.kernloch_passt(w, d) for w in self.gewinde._fraeser)
 
     def _gewindebohrer_waehlen(self, form):
         """Wählt im Block Gewinde den Gewindebohrer, dessen Kernloch die gewählten Bohrungen
-        haben – wenn der gewählte nicht passt."""
+        haben – wenn der gewählte nicht passt; das metrische Regelgewinde zuerst (gewinde.rang)."""
         d = self._bohrungs_durchmesser(form)
         if d is None:
             return
         jetzt = self.gewinde.fraeser()
-        if jetzt is not None and abs(gw.kernloch(jetzt.durchmesser, jetzt.steigung) - d) <= (
-            gw.GLEICH_D
-        ):
+        if jetzt is not None and gw.kernloch_passt(jetzt, d):
             return
-        for i, w in enumerate(self.gewinde._fraeser):
-            if abs(gw.kernloch(w.durchmesser, w.steigung) - d) <= gw.GLEICH_D:
-                self.gewinde.wahl_fraeser.setCurrentIndex(i)
-                return
+        passend = [
+            (gw.rang(w, d), i)
+            for i, w in enumerate(self.gewinde._fraeser)
+            if gw.kernloch_passt(w, d)
+        ]
+        if passend:
+            self.gewinde.wahl_fraeser.setCurrentIndex(min(passend)[1])
 
     def _gewindefraeser_passt(self, werkzeug, liste):
         """Fräst `werkzeug` in alle Bohrungen `liste` ein Gewinde (gewinde_bahn.stelle)?"""

@@ -1237,9 +1237,12 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   Prüfung `test_bohren`, Szenario `szenario_bohren`.
   Dann **Gewinde bohren** (P-2026-10-01-31, 0.48.0): FreeCADs
   Gewinde-Operation (Path.Op.Tapping) aus dem Assistenten mit einem
-  Gewindebohrer aus der Werkzeugverwaltung – in Bohrungen mit seinem Kernloch
-  (Gewinde-Ø − Steigung: M10 × 1,5 → Ø 8,5). `gewinde.py`: `passende`
-  (Kernloch auf 0,02 mm), `tiefe_fuer` (durchgehend um den Anschnitt 2 ×
+  Gewindebohrer aus der Werkzeugverwaltung – in Bohrungen mit seinem Kernloch:
+  metrisch der Bereich D1 der Tabelle 6H (M8 → Ø 6,647 bis 6,912, also auch der
+  übliche Bohrer Ø 6,8), sonst Gewinde-Ø − Steigung, je ± 0,02 mm. `gewinde.py`:
+  `kernloch_passt` entscheidet das für Vorschau, Vorwahl und Katalog, `rang` die
+  Folge, wenn mehrere passen (das metrische Regelgewinde zuerst), `passende`,
+  `tiefe_fuer` (durchgehend um den Anschnitt 2 ×
   Steigung hinaus, in der Sackbohrung eine Steigung über dem Grund),
   `planen` (hinein und heraus mit Steigung · Drehzahl, für die Zeit),
   `lege_an` – **je Tiefe eine Operation** (`je_tiefe`): FreeCAD fährt alle
@@ -1253,7 +1256,7 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   Wettbewerb Bohren / Bohrung fräsen / Kontur in derselben Bohrung. Dabei:
   Ein Block, der rot ist, verliert seinen Haken, wenn eine andere Strategie
   seiner Gruppe die Flächen kann (`_haken_setzen`) – sonst hielt er „Anlegen“
-  auf; das Prüffenster rechnet einen Gewindebohrer mit seinem Kernradius
+  auf; das Prüffenster rechnet einen Gewindebohrer mit seinem kleinsten Kernradius
   (er schneidet nur das Gewinde, nicht das Kernloch). Prüfung
   `test_gewinde`, Szenario `szenario_gewinde` (Bohren T2 G81, dann Gewinde
   T3 G84; im Prüffenster nirgends ins Teil).

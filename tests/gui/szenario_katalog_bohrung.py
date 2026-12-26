@@ -1,11 +1,11 @@
 # Fehlt das Werkzeug für eine Bohrung, nennt der Block eins aus dem Katalog der Hersteller
 # (Gedächtnis „Empfehlen über das Magazin hinaus“). Ein Klotz 80 × 60 × 30 mit einer Sackbohrung
-# Ø 6,75, 20 tief (das Kernloch von M8 nach gewinde.kernloch: 8 − 1,25); in der
-# Werkzeugverwaltung nur der Standardfräser. Die Bohrung wählen, „Weiter“: „Gewinde bohren“ und
-# „Bohren“ passen nicht – darunter „Im Katalog der Hersteller …“ mit Gewindebohrern M8 × 1,25 bzw.
-# Bohrern Ø 6,75 als Links (der Katalog wird im Faden gelesen, die Sätze kommen danach). Dann die
-# durchgehende Bohrung Ø 8 gewählt: „Reiben“ nennt Reibahlen Ø 8 aus dem Katalog. „Gewinde fräsen“
-# nennt für Ø 6,75 Gewindefräser, deren Steigung ein M8 daraus macht.
+# Ø 6,8, 20 tief (so bohrt man M8 vor); in der Werkzeugverwaltung nur der Standardfräser. Die
+# Bohrung wählen, „Weiter“: „Gewinde bohren“ und „Bohren“ passen nicht – darunter „Im Katalog der
+# Hersteller …“ mit Gewindebohrern M8 × 1,25 bzw. Bohrern Ø 6,8 als Links (der Katalog wird im Faden
+# gelesen, die Sätze kommen danach). Dann die durchgehende Bohrung Ø 8 gewählt: „Reiben“ nennt
+# Reibahlen Ø 8 aus dem Katalog. „Gewinde fräsen“ nennt für Ø 6,8 Gewindefräser, deren Steigung ein
+# M8 daraus macht.
 import FreeCAD
 import FreeCADGui as Gui
 import Part
@@ -28,7 +28,7 @@ def schritte(h):
     wz.Bibliothek([wz.standardwerkzeug()]).speichern()
     doc = FreeCAD.newDocument("Klotz")
     teil = doc.addObject("Part::Feature", "Klotz")
-    loch = Part.makeCylinder(3.375, 20, V(0, 0, -20))
+    loch = Part.makeCylinder(3.4, 20, V(0, 0, -20))
     durch = Part.makeCylinder(4.0, 40, V(25, 0, -35))  # Ø 8 durchgehend: zum Reiben
     teil.Shape = Part.makeBox(80, 60, 30, V(-40, -30, -30)).cut(loch).cut(durch).removeSplitter()
     doc.recompute()
@@ -40,7 +40,7 @@ def schritte(h):
             if f.Surface.__class__.__name__ == "Cylinder" and abs(f.Surface.Radius - radius) < 1e-6
         )
 
-    wand = zylinder(3.375)
+    wand = zylinder(3.4)
     Gui.activateWorkbench("CAMWorkbench")
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(doc.Name, teil.Name, wand)
@@ -65,9 +65,9 @@ def schritte(h):
     print(ascii(f"Bohren: {bohren}"))
     h.pruefe(not panel.gewinde.moeglich and not panel.bohren.moeglich, "passt doch")
     h.pruefe("Im Katalog" in gewinde and "M8 × 1,25" in gewinde and "href=" in gewinde, gewinde)
-    h.pruefe("Im Katalog" in bohren and "6,75" in bohren, bohren)
+    h.pruefe("Im Katalog" in bohren and "6,8" in bohren, bohren)
     h.pruefe("Im Katalog" in panel.gewinde.kurz.text(), panel.gewinde.kurz.text())
-    # „Bohrung fräsen“ mit T1 Ø 12 in Ø 6,75: rot, dazu Fräser aus dem Katalog (Ø 3,4 … 5,4).
+    # „Bohrung fräsen“ mit T1 Ø 12 in Ø 6,8: rot, dazu Fräser aus dem Katalog (Ø 3,4 … 5,4).
     yield from h.warte_auf(lambda: "Im Katalog" in panel.bohrung.hinweis.text(), 30000)
     rot = panel.bohrung.hinweis.text()
     print(ascii(f"Bohrung fraesen: {rot}"))
@@ -83,7 +83,9 @@ def schritte(h):
     panel.flaechen_leeren()  # ein Klick auf eine Fläche nimmt sie sonst dazu
     yield 500
     Gui.Selection.clearSelection()
-    Gui.Selection.addSelection(doc.Name, teil.Name, zylinder(4.0))
+    # Mit Job nimmt der Assistent nur Klicks auf das Teil im Job an, nicht auf das Original.
+    klon = panel.job.Model.Group[0].Name
+    Gui.Selection.addSelection(doc.Name, klon, zylinder(4.0))
     yield 1500
     yield from h.warte_auf(lambda: not panel.vorschau_laeuft(), 300000)
     yield from h.warte_auf(lambda: zeile(panel.reiben), 60000)

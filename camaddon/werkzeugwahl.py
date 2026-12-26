@@ -315,9 +315,9 @@ def _je_mass_einer(werkzeuge, schluessel, hoechstens):
 
 
 def gewindebohrer_im_katalog(kernloch_d, katalog, hoechstens=3):
-    """Gewindebohrer (rechts) des Katalogs, deren Kernloch `kernloch_d` ist (gewinde.GLEICH_D) –
-    je Gewinde (Ø × Steigung) einer, das am besten passende zuerst (Gedächtnis „Empfehlen über das
-    Magazin hinaus“)."""
+    """Gewindebohrer (rechts) des Katalogs, deren Kernloch `kernloch_d` ist
+    (gewinde.kernloch_passt) – je Gewinde (Ø × Steigung) einer, das metrische Regelgewinde zuerst,
+    dann das am besten passende (gewinde.rang; Gedächtnis „Empfehlen über das Magazin hinaus“)."""
     from . import gewinde as gw
 
     gut = [
@@ -325,11 +325,9 @@ def gewindebohrer_im_katalog(kernloch_d, katalog, hoechstens=3):
         for w in katalog
         if w.art == wz.GEWINDEBOHRER_RECHTS
         and (w.steigung or 0) > 0
-        and abs(gw.kernloch(w.durchmesser, w.steigung) - kernloch_d) <= gw.GLEICH_D
+        and gw.kernloch_passt(w, kernloch_d)
     ]
-    # Das Kernloch am nächsten zuerst (M8 × 1,25 vor 5/16-18 UNC bei Ø 6,8), dann das gröbere.
-    gut.sort(key=lambda w: (round(abs(gw.kernloch(w.durchmesser, w.steigung) - kernloch_d), 2),
-                            -w.steigung))  # fmt: skip
+    gut.sort(key=lambda w: gw.rang(w, kernloch_d))
     return _je_mass_einer(
         gut, lambda w: (round(w.durchmesser, 2), round(w.steigung, 3)), hoechstens
     )
