@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-98 Entgraten am Absatz: eine nahe Wand bleibt eine Wand (0.472.4)
+
+- Was war falsch: Waren alle Wände gewählt, fuhr der Kegel neben der unteren Kante in die Wand des
+  Absatzes: Platte mit Zapfen 3 mm hinter der Kante, Fasenfräser Ø 10 – 1,50 mm tief in der Wand.
+- Ursache: Für die Prüfung „kommt der Fräser hin“ nahm das Addon alle gewählten Wände auf einmal
+  aus dem Modell – auch die, die neben dieser Kante hoch steht.
+- Geändert: je Kante eigene Netze (entgrat_bahn.netze_je_kette): Heraus kommt nur, was an der Kante
+  selbst liegt; höhere gewählte Wände bleiben stehen. Kommt der Fräser nicht hin, bleibt die Kante
+  stehen und steht als ausgelassen im Fenster; der Satz nennt jetzt den kleineren Fasenfräser.
+- Gemessen vorher/nachher: 1,50 → 0,00 mm in der Wand mit dem Ø 10; der Ø 6 kommt hin und
+  entgratet beide Kanten.
+- Geprüft im Wochen-Build: test_entgraten (neuer Fall, am alten Stand rot), test_sprache,
+  szenario_entgraten.
+- Nicht geprüft: an der Maschine. Offen: Kommt der Fräser an einer Kante nur auf einem Stück nicht
+  hin, fehlt das Stück, ohne dass das Fenster es sagt (wie bisher bei nicht gewählten Wänden).
+
 ## P-2026-12-26-97 Entgraten mit Eckenradius: jede Kante gleich tief (0.472.3)
 
 - Was war falsch: Hat die Platte des Fasenfräsers einen Eckenradius, wurde die erste Kante zu tief

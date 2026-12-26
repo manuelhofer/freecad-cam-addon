@@ -190,8 +190,8 @@ def bahn_fuer(
         profilradius=profilradius,
         gleichlauf=gleichlauf,
     )
-    netz_nah, netz_fern = eb.netze(form_teil, list(flaechen), toleranz)
-    return eb.planen(netz_nah, werte, ketten, schritt, netz_fern)
+    netze = eb.netze_je_kette(form_teil, list(flaechen), ketten, toleranz)
+    return eb.planen(netze, werte, ketten, schritt)
 
 
 def vorschau(job, werkzeug, breite, tiefer, flaechen):

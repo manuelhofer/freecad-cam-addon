@@ -25,6 +25,7 @@ from camaddon import entgrat_bahn as eb
 from camaddon import entgraten as eg
 from camaddon import fraeserform as ff
 from camaddon import job_schnittwerte as js
+from camaddon import materialstand as mst
 from camaddon import restmaterial as rm
 from camaddon import sprache
 from camaddon import uebergabe_werkzeuge as ue
@@ -224,6 +225,47 @@ except ValueError as grund:
     pruefe("niedriger als die Fase" in str(grund), f"zu niedrig: {grund}")
 else:
     pruefe(False, "zu niedrig: keine Fehlermeldung")
+
+# --- Ein schmaler Absatz, beide Oberseiten gewählt ----------------------------------------------
+# Platte 60 × 40 × 10, darauf ein Zapfen 5 hoch, 3 mm hinter der Kante (und einmal nur links, sonst
+# weit weg). Der Kegel wird nach oben breiter: Mit Ø 10 schnitt er an der unteren Kante bis 1,5 mm in
+# die ebenfalls gewählte Wand des Zapfens (bis 0.464.6). Jetzt bleibt diese Kante aus bzw. hört die
+# Bahn davor auf; mit Ø 6 kommt er vorbei.
+
+
+def oberseiten(koerper):
+    return [
+        f"Face{i + 1}"
+        for i, f in enumerate(koerper.Faces)
+        if f.BoundBox.ZMax - f.BoundBox.ZMin < 1e-6 and f.BoundBox.ZMin > 5.0
+    ]
+
+
+for name, x1, y0, y1, d_, soll in (
+    ("rundum 3 mm, Ø 10", 57, 3, 37, 10.0, (1, 1)),
+    ("rundum 3 mm, Ø 6", 57, 3, 37, 6.0, (2, 0)),
+    ("nur links 3 mm, Ø 10", 30, 12, 28, 10.0, (2, 0)),
+):
+    absatz = Part.makeBox(60, 40, 10).fuse(Part.makeBox(x1 - 3, y1 - y0, 5, V(3, y0, 10)))
+    absatz = absatz.removeSplitter()
+    beide = oberseiten(absatz)
+    ketten_ = eb.ketten(absatz, beide)
+    pruefe((len(beide), len(ketten_)) == (2, 2), f"{name}: {beide}, {len(ketten_)} Ketten")
+    b_ = eb.planen(
+        eb.netze_je_kette(absatz, beide, ketten_),
+        eb.Entgratwerte(ff.kegel(0.0, d_ / 2, d_ / 2), 90.0, 0.0, 0.3, 0.5, sicher=26.0),
+        ketten_,
+    )
+    pruefe((b_.ketten, b_.ausgelassen) == soll, f"{name}: {b_.ketten} / {b_.ausgelassen}")
+    tief = 0.0
+    for p, q in zip(b_.punkte, b_.punkte[1:], strict=False):
+        if q.eilgang or q.z > 9.9:
+            continue
+        for von, nach in mst.sehnen(p, q, 0.1):
+            for x, y in (von[:2], nach[:2]):
+                frei_ = abstand_rechteck(x, y, 3, x1, y0, y1)
+                tief = max(tief, min(15.0 - q.z, d_ / 2) - frei_)
+    pruefe(tief < 0.01, f"{name}: der Kegel {tief:.2f} mm in der Wand des Zapfens")
 
 # --- Im Quader: der Kegel trägt an der Kante genau die Fase ab ----------------------------------
 quader = rm.Quader(0, 100, 0, 60, 0, 20, schritt=0.1)

@@ -1291,7 +1291,9 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   b / tan(α/2), die Spitze `tiefer` darunter, die Achse d/2 + tiefer ·
   tan(α/2) neben der Wand – so schneidet der Kegel genau die Fase); die Bahn
   als Versatz der Kette (kontur_bahn), senkrecht hinab in der Luft,
-  tangential hinein und heraus, vor Absätzen angehalten; nie unter die
+  tangential hinein und heraus, vor Absätzen angehalten – auch vor gewählten
+  Wänden, die über die Kante hinausragen (`netze_je_kette`, 26.12.2026: Der
+  Kegel fräste sonst am schmalen Absatz in die Stufe dahinter); nie unter die
   Unterkante der Wand – ist sie niedriger als die Fase, bleibt die Kette aus
   und die Zeile sagt es. Operation `entgraten.Entgraten` („Entgraten T3“),
   Einsatz „Fasen“; im Assistenten der Block „Entgraten“ (nur Fasenfräser,

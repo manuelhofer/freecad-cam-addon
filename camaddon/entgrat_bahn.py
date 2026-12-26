@@ -458,7 +458,8 @@ def planen(netz, werte, ketten_, schritt=SCHRITT, netz_fern=None):
     """Die Bahn „Entgraten“ (Entgratbahn) an den Ketten `ketten_` ([Kette]) mit den Werten
     `werte`; `netz` ist das Teil ohne die Wände und ihre Nachbarn an waagerechten Kanten
     (hoehenfeld.netz_ohne mit kontur_bahn.ohne_flaechen()), `netz_fern` das Teil nur ohne die
-    Wände – es zählt weiter weg von der Kante. ValueError mit einem Satz, wenn es nicht geht."""
+    Wände – es zählt weiter weg von der Kante. Oder `netz` ist eine Liste, je Kette ihr Paar
+    (netze_je_kette()). ValueError mit einem Satz, wenn es nicht geht."""
     w = werte
     if not ketten_:
         raise ValueError(tr("eg.fehler.keine"))
@@ -484,13 +485,14 @@ def planen(netz, werte, ketten_, schritt=SCHRITT, netz_fern=None):
                 )
             )
     r_ein = w.einfahrradius if w.einfahrradius and w.einfahrradius > 0 else EINFAHRT
-    zugabe = netz.toleranz + vb.RAND
-    geformt = w.form.mit_aufmass(netz.toleranz)
-    toleranz = netz.toleranz
+    netze_ = netz if isinstance(netz, list) else [(netz, netz_fern)] * len(ketten_)
+    toleranz = netze_[0][0].toleranz
+    zugabe = toleranz + vb.RAND
+    geformt = w.form.mit_aufmass(toleranz)
     mit_kette = [(k, kb._kette(k.kontur, toleranz, 2 * schritt)) for k in ketten_]
     alle_waende = [(kx, ky, k.kontur.geschlossen, k.z_kante) for k, (kx, ky) in mit_kette]
     st = _Stand()
-    for k, kette in mit_kette:
+    for (k, kette), (netz_nah, fern) in zip(mit_kette, netze_, strict=True):
         if rund:
             # Die Spitze genau einen Radius unter der Kante, die Achse die halbe Führung neben der
             # Wand: Die Hohlkehle liegt dann auf dem Viertelkreis der Rundung.
@@ -522,8 +524,8 @@ def planen(netz, werte, ketten_, schritt=SCHRITT, netz_fern=None):
         segmente, proben = versatz
         rand = 2 * r_ein + abstand + radius + schritt
         huelle = kb._Huelle(
-            netz,
-            netz_fern,
+            netz_nah,
+            fern,
             geformt,
             zugabe,
             float(proben.x.min()) - rand,
@@ -694,13 +696,39 @@ def _lauf(st, k, segmente, proben, stellen, lage, huelle, abstand, r_ein, w):
 def netze(form, flaechen, toleranz=hf.TOLERANZ):
     """(netz_nah, netz_fern) für planen(): das Teil ohne die Wände und ihre Nachbarn an
     waagerechten Kanten, und nur ohne die Wände."""
-    waende_ = waende(form, flaechen)
-    fasen_ = _gewaehlte_fasen(form, flaechen)
+    ohne = _ohne(form, waende(form, flaechen), _gewaehlte_fasen(form, flaechen))
+    return hf.netze_ohne(form, ohne, toleranz)
+
+
+def netze_je_kette(form, flaechen, ketten_, toleranz=hf.TOLERANZ):
+    """[(netz_nah, netz_fern)] für planen(), je Kette eigene: Eine gewählte Wand, die über die
+    Kante der Kette hinausragt, bleibt darin stehen. Sonst sah die Kette am Rand eines schmalen
+    Absatzes die ebenfalls gewählte Stufe dahinter nicht, und der Kegel, oben breiter als an der
+    Spitze, fräste bis 3,3 mm in ihre Wand (2026-12-26)."""
+    waende_, fasen_ = waende(form, flaechen), _gewaehlte_fasen(form, flaechen)
+    je_hoehe, namen_je = {}, []
+    for k in ketten_:
+        z = round(k.z_kante, 4)
+        if z not in je_hoehe:
+            je_hoehe[z] = len(namen_je)
+            bis = k.z_kante + kb.NAH
+            namen_je += _ohne(
+                form,
+                [w for w in waende_ if w.z_oben <= bis],
+                [f for f in fasen_ if f.z_oben <= bis],
+            )
+    netze_ = hf.netze_ohne(form, namen_je, toleranz)
+    stellen = [je_hoehe[round(k.z_kante, 4)] for k in ketten_]
+    return [(netze_[i], netze_[i + 1]) for i in stellen]
+
+
+def _ohne(form, waende_, fasen_):
+    """[near, far]: the names of the faces the near and the far mesh leave out."""
     schraeg = {f"Face{f.nummer + 1}" for f in fasen_}
     oben = {f"Face{i + 1}" for f in fasen_ for i in f.oben}
     nah = set(kb.ohne_flaechen(form, waende_)) | schraeg | oben
     fern = {w.name for w in waende_} | schraeg
-    return hf.netze_ohne(form, [_sortiert(nah), _sortiert(fern)], toleranz)
+    return [_sortiert(nah), _sortiert(fern)]
 
 
 def _sortiert(namen):
