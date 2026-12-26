@@ -2302,6 +2302,11 @@ def _rundum_satz(s, info, achse, radial):
     return tr("pp.kommentar.rundum", achse=achse, radial=radial, vorschub=vorschub)
 
 
+# How far the angle may count on over the operations where the largest number the control reads is
+# not on record (Steuerung.zahl_max 0) – a cautious guess, without it the angle grew without end.
+WEITERZAEHLEN_MAX = 99999.999
+
+
 def _weiterzaehlen(befehle, buchstabe, davor, zahl_max=0.0):
     """Lets the angles of an all-round operation go on from where the rotary axis stands (`davor`),
     shifted by whole turns, in place: every path counts from about 0, but the operation before may
@@ -2309,16 +2314,17 @@ def _weiterzaehlen(befehle, buchstabe, davor, zahl_max=0.0):
     axis has gone more than one turn: an axis with stops (±360°) keeps its angles. Not for a modulo
     axis – there the program says the position and the direction (_modulo_wort).
 
-    At most up to the largest number the control reads (`zahl_max`): then the axis turns back only
-    as far as this operation needs."""
+    At most up to the largest number the control reads (`zahl_max`; 0, not on record:
+    WEITERZAEHLEN_MAX): then the axis turns back only as far as this operation needs. An operation
+    that goes beyond on its own keeps its angles."""
     winkel = [float(werte[buchstabe]) for _name, werte in befehle if buchstabe in werte]
     if not winkel or davor is None or abs(davor) <= 360.0:
         return
     runden = round((davor - winkel[0]) / 360.0)
-    if zahl_max:
-        tiefste = math.ceil((-zahl_max - min(winkel)) / 360.0)
-        hoechste = math.floor((zahl_max - max(winkel)) / 360.0)
-        runden = min(max(runden, tiefste), hoechste) if tiefste <= hoechste else 0
+    grenze = zahl_max or WEITERZAEHLEN_MAX
+    tiefste = math.ceil((-grenze - min(winkel)) / 360.0)
+    hoechste = math.floor((grenze - max(winkel)) / 360.0)
+    runden = min(max(runden, tiefste), hoechste) if tiefste <= hoechste else 0
     if runden:
         for _name, werte in befehle:
             if buchstabe in werte:

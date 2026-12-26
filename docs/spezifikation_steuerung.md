@@ -1117,6 +1117,9 @@ Kühlart ein M-Befehl einstellbar sein und die Standard-M-Befehle, die es so gib
   einer geschwenkten Lage (danach steht die Achse auf 0).
 - **Grenze** (`Steuerung.zahl_max`, Fanuc und Mazak ±99999,999): Die Operation wird nur so weit
   verschoben, dass alle ihre Winkel lesbar sind; dann dreht die Achse einmal so weit wie nötig
-  zurück. Die Bahn im Job bleibt, wie sie ist. Wer hinter einer Marke einsteigt, findet dort
-  denselben Winkel – die Achse dreht vom Stand der Maschine dorthin.
+  zurück. Ist für die Steuerung keine größte Zahl belegt, zählt der Winkel ebenfalls höchstens bis
+  ±99999,999 weiter (`WEITERZAEHLEN_MAX`) – sonst wüchse er mit jeder Operation. Eine Operation, die
+  allein darüber hinausgeht, behält ihre Winkel. Die Bahn im Job bleibt, wie sie ist. Wer hinter
+  einer Marke einsteigt, findet dort denselben Winkel – die Achse dreht vom Stand der Maschine
+  dorthin.
 - **Geprüft:** `test_postprozessor`, `test_postprozessor_nachfahren`.

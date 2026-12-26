@@ -436,6 +436,32 @@ pruefe(
     ist == ["C0.000", "C0.000", "C90.000", "C540.000"],
     f"nach geschwenkter Lage (Achse auf 0): {ist}",
 )
+# Auch ohne belegte größte Zahl der Steuerung wächst der Winkel nicht ohne Ende: drei Operationen zu
+# je 60000° zählten bis 180240. Nie über 99999,999, und das Teil steht in jedem Satz gleich.
+drei = [
+    dataclasses.replace(
+        spirale,
+        drehsinn=("C", -1),
+        befehle=[C("G0", {"X": 42.0, "Z": 3.0, "C": 0.0})]
+        + [C("G1", {"X": 38.0 - i, "C": 15000.0 * i + 30.0 * (i % 4), "F": 5.0}) for i in range(5)],
+    )
+    for _ in range(3)
+]
+lagen_c = [0.0] + [(15000.0 * i + 30.0 * (i % 4)) % 360.0 for i in range(5)]
+for kennung in ("heidenhain", "haas", "linuxcnc", "siemens", "fanuc"):
+    text = "\n".join(pp.programm(drei, pp.steuerung(kennung), manuel, "Welle").zeilen)
+    winkel = [
+        float(w)
+        for w in re.findall(r"(?m)^(?:\d+ )?(?:G[01]|L) .*?\bC(?:4=)?([+-]?\d+\.\d+)", text)
+    ]
+    pruefe(len(winkel) >= 15, f"{kennung}: nur {len(winkel)} Winkel im Programm")
+    groesster = max(map(abs, winkel), default=0.0)
+    pruefe(groesster <= 99999.999, f"{kennung}: C {groesster} nach drei Rundum-Operationen")
+    print(ascii(f"{kennung}: {len(winkel)} Winkel, C hoechstens {groesster}"))
+    pruefe(
+        {round(w % 360.0, 3) for w in winkel} == set(lagen_c),
+        f"{kennung}: andere Stellungen {sorted({round(w % 360.0, 3) for w in winkel})}",
+    )
 # B04: „Radius in X“ stand direkt über „X64.000“, obwohl das Programm X im Durchmesser schreibt.
 satz_1 = C("(4-Achs rundum: C dreht das Teil, Radius in X, Vorschub G93)")
 mit_satz = dataclasses.replace(spirale, befehle=[satz_1, *spirale.befehle])

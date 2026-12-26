@@ -12,6 +12,20 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-62 Programm: Der Winkel der Rundachse wächst nicht mehr ohne Grenze (0.467.15)
+
+- Nachbesserung zu 96990df3 (die Rundachse zählt über die Operationen weiter).
+- Falsch war: Ist für die Steuerung keine größte Zahl belegt (alle außer Fanuc und Mazak), wuchs der Winkel mit jeder
+  Rundum-Operation. Drei Operationen zu je 60000° endeten bei C 180240, ohne Hinweis; vor 96990df3 waren es höchstens 60000.
+- Jetzt gilt dort dieselbe Grenze wie bei Fanuc, ±99999,999 (`WEITERZAEHLEN_MAX`): Reicht sie nicht, dreht die Achse einmal so weit
+  zurück, dass alle Winkel der Operation darunter bleiben. Eine Operation, die allein darüber hinausgeht, behält ihre Winkel.
+  Die Grenze ist Vorsicht, keine belegte Angabe der Hersteller; der Deckel für F gilt deshalb weiter nur für Fanuc und Mazak.
+- Gemessen (drei Operationen zu je 60000° an Heidenhain, Haas, LinuxCNC und Siemens ohne Moduloachse): größter Winkel 180240 auf
+  99960, das Teil steht in jedem Satz gleich. Siemens mit Moduloachse (ACP/ACN) läuft nicht durch diese Stelle.
+- Geprüft im Wochen-Build vom 23.12.: test_postprozessor (neuer Fall, am alten Stand an allen vier Steuerungen rot),
+  test_postprozessor_nachfahren, test_postprozessor_zufall, test_programm_pruefen, test_programmkopf, test_rundachsen_din.
+- Nicht geprüft: an einer Maschine.
+
 ## P-2026-12-26-61 Programm: „X im Durchmesser“ statt „Radius in X“ über der Rundum-Bahn (0.467.14)
 
 - An einer Drehmaschine, die X im Durchmesser schreibt, stand über jeder Rundum-Bahn der Kommentar „… C dreht das Teil,
