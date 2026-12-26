@@ -108,6 +108,21 @@ def schritte(h):
         d.hinweise.isVisible() and "Maschinenhersteller" in d.hinweise.text(),
         f"Fanuc-Hinweis: {d.hinweise.text()!r}",
     )
+    # Der Hinweis führt mit einem Klick zu dem Feld, das er meint.
+    h.pruefe(
+        "Befehle …" not in d.hinweise.text()
+        and 'href="feld:c_ein">Zum Feld</a>' in d.hinweise.text(),
+        f"Verweis zum Feld: {d.hinweise.text()!r}",
+    )
+    if hasattr(d, "feld_zeigen"):
+        d.hinweise.linkActivated.emit("feld:c_ein")
+        yield 300
+        eingabe = d.felder["c_ein"][1]
+        h.pruefe(
+            eingabe.hasFocus() and not eingabe.visibleRegion().isEmpty(),
+            "„Zum Feld“ zeigt es nicht",
+        )
+        h.bild("1b_fanuc_zum_feld", d)
     h.pruefe("T0101" in d.vorschau.toPlainText(), "Fanuc: T0101 fehlt")
     haken = {"kommentare", "satznummern", "wechselpunkt", "kuehlung", "c_achse", "g93"}
     h.pruefe(haken <= set(d.haken), f"Haken: {sorted(d.haken)}")

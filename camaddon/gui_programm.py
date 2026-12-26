@@ -13,6 +13,7 @@ die gemerkten (Manuel, 2026-10-03: seine neue Drehmaschine war offen, aber nicht
 und das Fenster schrieb „Keine Maschine am Job“).
 """
 
+import html
 import json
 import os
 import re
@@ -30,11 +31,13 @@ from . import programm_rechnen as pr
 from . import reichweite as rw
 from .gui_hilfe import kopfzeile
 from .gui_teile import (
+    blaettere_zu,
     fenster_merken,
     knopf,
     knopfleiste_beschriften,
     primaer_knopf_stil,
     ruhiges_mausrad,
+    verweis,
 )
 from .gui_zahlen import zahlenformat
 from .job_operationen import operationen_von
@@ -689,6 +692,8 @@ class ProgrammDialog(QtGui.QDialog):
         self.hinweise = QtGui.QLabel()
         self.hinweise.setWordWrap(True)
         self.hinweise.setStyleSheet(f"color: {GELB};")
+        self.hinweise.setTextFormat(QtCore.Qt.RichText)
+        self.hinweise.linkActivated.connect(lambda ziel: self.feld_zeigen(ziel.split(":", 1)[1]))
         banner_aufbau.addWidget(self.hinweise)
         self._hinweis_banner.hide()
         rechts_aufbau.addWidget(self._hinweis_banner)
@@ -1346,10 +1351,37 @@ class ProgrammDialog(QtGui.QDialog):
         self.vorschau.setPlainText(text)
         self._vorschau_text = text
         self._aenderung_markieren(vorher, text)
-        self.hinweise.setText("\n".join(hinweise))
+        self.hinweise.setText("<br>".join(self._hinweis_html(h) for h in hinweise))
         self._hinweis_banner.setVisible(bool(hinweise))
         self.hinweise.setVisible(bool(hinweise))
         self.ergebnis.setText("")
+
+    def _hinweis_html(self, hinweis):
+        """A note – with a link to the setting it asks for: a command the machine builder decides, or
+        the missing one for the coolant."""
+        from . import werkzeuge as wz
+
+        s = self.steuerung()
+        satz = html.escape(hinweis, quote=False).replace("\n", "<br>")
+        for feld in self.felder:
+            name = pp.feld_text(feld)[0]
+            gemeint = feld in s.vom_hersteller and hinweis == tr(
+                "pp.hinweis.hersteller", befehl=name, steuerung=s.name
+            )
+            if feld in ("kuehlung_innen", "kuehlung_luft"):
+                art = wz.kuehlart_text(feld.split("_")[1])
+                gemeint = gemeint or hinweis == tr(
+                    "pp.hinweis.kuehlung_fehlt", art=art, feld=name, steuerung=s.name
+                )
+            if gemeint:
+                return f"{satz} {verweis(f'feld:{feld}', html.escape(tr('pp.feld.zeigen')))}"
+        return satz
+
+    def feld_zeigen(self, feld):
+        """Scrolls the settings on the left to `feld` and puts the cursor into it."""
+        titel, eingabe = self.felder[feld]
+        blaettere_zu(titel)
+        eingabe.setFocus()
 
     def vorschau_kopieren(self):
         """Kopiert die gezeigte NC-Vorschau in die Zwischenablage und bestätigt kurz am Knopf."""

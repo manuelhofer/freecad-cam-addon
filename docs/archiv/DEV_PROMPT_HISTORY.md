@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-20 Programm schreiben: Hinweis führt mit „Zum Feld“ zum gemeinten Befehl (0.466.3)
+
+- Falsch war: Der gelbe Hinweis im Programmfenster verwies auf „Befehle …“. Diesen Knopf gibt es
+  nicht mehr, die Befehle stehen im selben Fenster links. Betroffen waren der Hinweis zu Befehlen,
+  die der Maschinenhersteller festlegt, der zur fehlenden Kühlung und die beiden zum Hobeln.
+- Geändert: Die Texte nennen das Feld beim Namen („links bei „C-Achse ein““). Bei Befehlen vom
+  Hersteller und bei der Kühlung steht dahinter „Zum Feld“: Ein Klick blättert links dorthin und
+  setzt den Schreibzeiger hinein.
+- Geprüft im Wochen-Build: szenario_programm (am alten Stand rot: „Befehle …“, kein Verweis),
+  test_sprache, test_hilfe; Bilder deutsch hell angesehen. Längste Pause 0,57 s, vorher 0,55 s.
+- Nicht geprüft: der Klick bei der fehlenden Kühlung; die Hinweise zum Hobeln nur gelesen (sie haben
+  keinen Verweis).
+
 ## P-2026-12-26-19 4 Achsen: Kurvennut als eine Zeile, Vorschläge in Worten, Maße mit Einheit (0.466.2)
 
 - Falsch war: Eine angeklickte Kurvennut stand als 201 rote Zeilen „nicht erreichbar – unter einem
