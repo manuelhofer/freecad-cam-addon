@@ -982,14 +982,7 @@ def _kurvennut_punkte(nut, w, oben, sicher):
     # Mit Aufmaß bleibt es an den Wänden stehen – dafür muss der Fräser schmaler sein als die Nut
     # weniger zweimal das Aufmaß (vorarbeiten auf 0,3, dann ein zweiter Gang auf 0).
     aufmass_wand = max(float(w.aufmass), 0.0)
-    if aufmass_wand > vb.GLEICH and 2 * radius > nut.breite - 2 * aufmass_wand + bh_gleich():
-        raise ValueError(
-            tr(
-                "vp.fehler.kurve_aufmass",
-                aufmass=einheiten.text(aufmass_wand, einheiten.LAENGE),
-                hoechstens=einheiten.text(nut.breite - 2 * aufmass_wand, einheiten.LAENGE),
-            )
-        )
+    _passt_mit_aufmass(nut.breite, w)
     mitte = _kurve_versetzt(nut, 0.0)
     m = np.array(nut.mitte, dtype=float)
     schritte = np.hypot(np.diff(m[:, 0]), np.radians(np.diff(m[:, 1])) * nut.r_aussen)
@@ -1087,12 +1080,14 @@ def _mantelnut_punkte(nut, w, oben, sicher):
     if 2 * radius > breite + 2 * NUT_LUFT + bh_gleich():
         fraeser = einheiten.text(2 * radius, einheiten.LAENGE)
         raise ValueError(tr("vp.fehler.mantel_breit", fraeser=fraeser, breite=breit_text))
-    halb = math.degrees(math.asin(min(1.0, (radius + NUT_LUFT) / nut.radius)))
+    _passt_mit_aufmass(breite, w)
+    aufmass = max(float(w.aufmass), 0.0)  # bleibt am Grund und an den Wänden (VR-06)
+    halb = math.degrees(math.asin(min(1.0, (radius + NUT_LUFT + aufmass) / nut.radius)))
     f_von, f_bis = nut.phi_von + halb, nut.phi_bis - halb
     if f_bis < f_von:
         raise ValueError(tr("vp.fehler.mantel_kurz", breite=breit_text))
     a_mitte = (nut.a_von + nut.a_bis) / 2
-    frei = max(breite / 2 - radius - NUT_LUFT, 0.0)
+    frei = max(breite / 2 - radius - NUT_LUFT - aufmass, 0.0)
     zeilen = []
     if frei > vb.GLEICH:
         anzahl = max(1, int(math.ceil(frei / max(w.zeilenabstand, vb.GLEICH) - 1e-9)))
@@ -1205,12 +1200,32 @@ def boden_der_bohrung(laengs, radial, ebene, bohrung, bohrer=None, durch=False):
     return ebene, Part.Face(Part.Wire(kreis))
 
 
-def _bohrung_punkte(bohrung, ebene, w, oben, sicher):
+def _passt_mit_aufmass(breite, w):
+    """ValueError with a sentence when the cutter fits between walls `breite` apart, but not with
+    the allowance left on both of them – the same one as for the Kurvennut."""
+    aufmass = max(float(w.aufmass), 0.0)
+    durchmesser = 2 * float(w.form.radius)
+    if aufmass <= vb.GLEICH or durchmesser > breite + bh_gleich():
+        return  # nothing to leave, or too wide anyway: that has its own sentence
+    if durchmesser > breite - 2 * aufmass + bh_gleich():
+        raise ValueError(
+            tr(
+                "vp.fehler.kurve_aufmass",
+                aufmass=einheiten.text(aufmass, einheiten.LAENGE),
+                hoechstens=einheiten.text(breite - 2 * aufmass, einheiten.LAENGE),
+            )
+        )
+
+
+def _bohrung_punkte(bohrung, ebene, w, oben, sicher, durch=False):
     """([vierachs_bahn.Punkt], bohrung_bahn.Bohrbahn) – die Bohrung mit der Bahn „Bohrung
-    fräsen“ (Helix, Ringe, die Wand rundum), zurück in den Rahmen der Stange wie die Nut."""
+    fräsen“ (Helix, Ringe, die Wand rundum), zurück in den Rahmen der Stange wie die Nut. Das
+    Aufmaß (Planwerte.aufmass) bleibt an der Wand und auf dem Grund stehen – `durch`: die Seite
+    einer durchgehenden, die hat in der Mitte keinen."""
     from . import bohrung_bahn as bb
 
     radius = float(w.form.radius)
+    _passt_mit_aufmass(2 * bohrung.radius, w)
     werte = bb.Bohrwerte(
         fraeser_radius=radius,
         zustellung=w.zustellung,
@@ -1223,16 +1238,19 @@ def _bohrung_punkte(bohrung, ebene, w, oben, sicher):
         gleichlauf=w.gleichlauf,
         helix_min=0.0,
     )
-    bahn = bb.planen(werte, [_bohrung_eingeengt(bohrung, radius)])
+    bahn = bb.planen(werte, [_bohrung_eingeengt(bohrung, radius, w.aufmass, durch)])
     return _zurueck(bahn.punkte, ebene), bahn
 
 
-def _bohrung_eingeengt(bohrung, radius):
-    """Die Bohrung um NUT_LUFT enger, wo sie breiter ist als der Fräser – wie bei der Nut."""
+def _bohrung_eingeengt(bohrung, radius, aufmass=0.0, durch=False):
+    """Die Bohrung um NUT_LUFT enger, wo sie breiter ist als der Fräser – wie bei der Nut –, und
+    um das Aufmaß enger und (nicht `durch`) flacher."""
     import dataclasses
 
-    enger = min(NUT_LUFT, max(bohrung.radius - radius, 0.0))
-    return dataclasses.replace(bohrung, radius=bohrung.radius - enger)
+    aufmass = max(float(aufmass), 0.0)
+    enger = min(NUT_LUFT + aufmass, max(bohrung.radius - radius, 0.0))
+    grund = bohrung.z_unten + (0.0 if durch else aufmass)
+    return dataclasses.replace(bohrung, radius=bohrung.radius - enger, z_unten=grund)
 
 
 def bohrer_passt(paare, bohrer):
@@ -1387,12 +1405,15 @@ def _schon_als_nut(mantelnut, flaechen, nuten_, radius):
     return False
 
 
-def _eingeengt(nut, radius):
+def _eingeengt(nut, radius, aufmass=0.0):
     """Die Nut um NUT_LUFT kürzer an jedem geschlossenen Ende und, wo sie breiter ist als der
     Fräser `radius`, um so viel schmaler: Läge der Fräser genau an, sähe ihn der Abtrag auf der
-    Stange (Raster 0,5 mm × 1°), wo ein Punkt genau auf dem Ende liegt, 4 mm in der Wand."""
+    Stange (Raster 0,5 mm × 1°), wo ein Punkt genau auf dem Ende liegt, 4 mm in der Wand. Das
+    Aufmaß bleibt am Grund und an den Wänden stehen: so viel flacher und schmaler (VR-06)."""
     import dataclasses
 
+    aufmass = max(float(aufmass), 0.0)
+    nut = dataclasses.replace(nut, z_unten=nut.z_unten + aufmass, radius=nut.radius - aufmass)
     ux, uy = nut.b[0] - nut.a[0], nut.b[1] - nut.a[1]
     laenge = math.hypot(ux, uy)
     if laenge <= 2 * NUT_LUFT:
@@ -1422,7 +1443,9 @@ def _nut_punkte(liste, ebene, w, oben, sicher):
         sicherheit=w.sicherheit,
         gleichlauf=w.gleichlauf,
     )
-    bahn = nb.planen(werte, [_eingeengt(n, radius) for n in liste])
+    for nut in liste:
+        _passt_mit_aufmass(2 * nut.radius, w)
+    bahn = nb.planen(werte, [_eingeengt(n, radius, w.aufmass) for n in liste])
     return _zurueck(bahn.punkte, ebene), bahn
 
 
@@ -1497,17 +1520,17 @@ def planen(
     huebe = seiten_gebohrt = 0
     for ebene, bohrung in sorted(bohrungen_, key=lambda eb: eb[0].phi):
         oben = _material_ueber(w, ebene, radius)
-        if oben <= bohrung.z_unten + vb.GLEICH:
+        durch = seiten[ebene.name] > 1
+        grund = bohrung.z_unten + (0.0 if w.bohrer is not None or durch else w.aufmass)
+        if oben <= grund + vb.GLEICH:
             continue  # steht nichts mehr drüber
         if w.bohrer is not None:
             # von beiden Seiten: eine durchgehende – jede Seite bis über die Mitte
-            stueck, hub_zahl, z_min = gebohrt_punkte(
-                bohrung, ebene, w, oben, sicher, seiten[ebene.name] > 1
-            )
+            stueck, hub_zahl, z_min = gebohrt_punkte(bohrung, ebene, w, oben, sicher, durch)
             huebe += hub_zahl
             seiten_gebohrt += 1
         else:
-            stueck, bohrbahn = _bohrung_punkte(bohrung, ebene, w, oben, sicher)
+            stueck, bohrbahn = _bohrung_punkte(bohrung, ebene, w, oben, sicher, durch)
             lagen_gesamt += bohrbahn.lagen
             zeilen_gesamt += max(1, int(math.ceil(bohrbahn.umlaeufe)))
             z_min = bohrbahn.z_min

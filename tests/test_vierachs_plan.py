@@ -359,6 +359,26 @@ pruefe(
 print(ascii(f"Passfedernut mit Wänden: {beide.flaechen} Nut, als Kurvennut {kurven[0].breite:.4f} "
             f"breit, Fräser quer bis {weit_q:.4f}"))  # fmt: skip
 
+# With an allowance (VR-06) it stays on the floor and on the walls; before, the slot was finished
+# without a word. No room for it beside the cutter: a sentence instead of a path.
+auf_nut = vp.planen(
+    nut_netz, LAENGS, RADIAL, dataclasses.replace(w_nut, aufmass=0.3), nut_ebenen, nuten_=gefunden
+)
+tief_n = min(p.r for p in auf_nut.punkte if not p.eilgang)
+weit_n = max(abs(p.q) for p in auf_nut.punkte if not p.eilgang)
+pruefe(abs(tief_n - 11.3) < 1e-6, f"Nut mit Aufmaß 0,3: Spitze auf {tief_n:.3f} statt 11,3")
+pruefe(
+    0.65 < weit_n < 0.7 + 1e-6, f"Nut mit Aufmaß 0,3: Fräser Ø 6 quer bis {weit_n:.3f} statt 0,7"
+)
+try:
+    vp.planen(
+        nut_netz, LAENGS, RADIAL, dataclasses.replace(w_nut, form=ff.scheibe(4.0), aufmass=0.3),
+        nut_ebenen, nuten_=gefunden,
+    )  # fmt: skip
+    pruefe(False, "Ø 8 mit Aufmaß 0,3 in der Nut 8")
+except ValueError as e:
+    pruefe("7,4" in str(e) or "7.4" in str(e), f"Ø 8 mit Aufmaß in der Nut 8: {e}")
+
 # --- Querbohrungen (P-2026-10-02-07): auf der Welle Ø 30 eine Sackbohrung Ø 10, 8 tief (oben),
 # eine Ø 10 um 3 quer versetzt (Y) und eine durchgehende Ø 8 quer (längs Y) ----------------------
 # Je Seite die Bahn „Bohrung fräsen“ im Rahmen der Bohrung: Helix hinab, die Wand rundum; die
@@ -435,6 +455,27 @@ pruefe(vergleich_b.kleinster >= -rm.BLAU_AB, f"Querbohrungen: ins Teil {vergleic
 print(ascii(f"Querbohrungen: {bohr_bahn.bohrungen} Bohrungen von {len(paare)} Seiten, "
             f"{bohr_bahn.lagen} Lagen, {vb.dauer(bohr_bahn, 500.0):.2f} min, "
             f"ins Teil {vergleich_b.kleinster:.3f}"))  # fmt: skip
+
+# With an allowance (VR-06): it stays on the wall and on the floor of the two blind bores; the
+# through bore has no floor.
+auf_bohr = vp.planen(
+    vp.netz_ohne(bohrwelle, []), LAENGS, RADIAL, dataclasses.replace(w_bohr, aufmass=0.3), [],
+    bohrungen_=paare,
+)  # fmt: skip
+for ebene, b in paare:
+    mitte_q = -b.mitte[1]
+    orte = [
+        (p.r, math.hypot(p.a - b.mitte[0], p.q - mitte_q))
+        for p in auf_bohr.punkte
+        if not p.eilgang and abs(p.phi - ebene.phi) < 1e-6
+        and math.hypot(p.a - b.mitte[0], p.q - mitte_q) < 6.0
+    ]  # fmt: skip
+    grund, weit = min(o[0] for o in orte), max(o[1] for o in orte)
+    soll = b.z_unten + (0.3 if b.z_unten > 0 else 0.0)
+    pruefe(
+        abs(grund - soll) < 1e-6 and abs(weit - (b.radius - 3.0 - 0.3)) < 0.02,
+        f"Bohrung mit Aufmaß 0,3, Grund {b.z_unten}: Spitze {grund:.3f}, Mitte bis {weit:.3f}",
+    )
 
 # --- Radial bohren (P-2026-10-02-08): mit dem Bohrer Ø 8 (118°) statt dem Fräser – eine
 # durchgehende Ø 8 quer (von beiden Seiten, je mit der Spitze über die Mitte), eine Sackbohrung
@@ -686,6 +727,19 @@ try:
     pruefe(False, "Fräser Ø 9 in der Nut 8: keine Meldung")
 except ValueError as meldung:
     pruefe("Ø 9" in str(meldung) and "8" in str(meldung), f"Fräser Ø 9: {meldung}")
+
+# The allowance stays on the walls of a slot on the mantle, too, not only on its floor (VR-06).
+auf_mantel = vp.planen(
+    vp.netz_ohne(mantelwelle, []), LAENGS, RADIAL,
+    dataclasses.replace(w_mantel, form=ff.scheibe(3.0), aufmass=0.3), [], mantelnuten_=mantel,
+)  # fmt: skip
+for nut in mantel:
+    orte = [p for p in auf_mantel.punkte if not p.eilgang and nut.a_von < p.a < nut.a_bis]
+    an_wand = min(min(p.a for p in orte) - nut.a_von, nut.a_bis - max(p.a for p in orte)) - 3.0
+    pruefe(
+        abs(an_wand - 0.31) < 1e-6 and abs(min(p.r for p in orte) - nut.radius - 0.3) < 1e-6,
+        f"Mantelnut mit Aufmaß 0,3: {an_wand:.3f} mm vor der Wand",
+    )
 
 # Ohne ebene Fläche, ohne ebene Stirn, Zeilenabstand zu groß: ein Satz.
 for werte_falsch, flaechen_falsch, text in (

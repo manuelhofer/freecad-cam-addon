@@ -12,6 +12,22 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-30 Plan indexiert: das Aufmaß gilt auch in Nuten und Querbohrungen (0.466.11)
+
+- Falsch war: Bei Schlüsselflächen zwischen zwei Wänden, Passfedernuten und Querbohrungen blieb das
+  eingetragene Aufmaß ohne Hinweis unbeachtet. Mit 0,3 fuhr „Plan indexiert“ dieselbe Bahn wie mit 0, die Fläche
+  war schon auf Fertigmaß.
+- Ursache: Die Bahnen „Nut“ und „Bohrung fräsen“ bekamen das Aufmaß nicht (bei der Bohrung stand fest 0).
+- Geändert: Grund um das Aufmaß höher, Nut und Bohrung um das Aufmaß enger. Eine durchgehende Bohrung hat keinen
+  Grund, dort gilt es nur an der Wand. Die Nut auf dem Mantel ließ es nur am Grund stehen, jetzt auch an den
+  Wänden. Ist der Fräser dafür zu groß, kommt derselbe Satz wie bei der Kurvennut (welcher Durchmesser
+  höchstens geht). Tooltip und Hilfe sagen es dazu.
+- Gemessen (eigene Nachrechnung): Schlüsselflächen mit Aufmaß 0,3 – Rest in der Mitte vorher 0,000, jetzt
+  0,300 mm, kleinster Abstand zum Teil 0,300 mm. Mit Aufmaß 0 unverändert.
+- Geprüft im Wochen-Build: test_vierachs_plan (am alten Stand rot: Spitze 11,000 statt 11,3; Bohrung 7,000
+  statt 7,3), test_vierachs_kurvennut, test_goldene_bahnen, test_pruefstand, test_sprache.
+- Nicht geprüft: Fenster (nur ein Tooltip geändert). Beim Bohren mit einem Bohrer gibt es weiter kein Aufmaß.
+
 ## P-2026-12-26-29 Passfedernut über Boden und Wände: einmal gefräst, nicht zu breit (0.466.10)
 
 - Falsch war: Waren an einer Passfedernut 8 breit auf Ø 30 Boden und Wände gewählt, fräste „Plan indexiert“
