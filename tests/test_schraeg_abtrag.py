@@ -536,13 +536,13 @@ halter40 = hl.Halter(abschnitte=[hl.Abschnitt(60.0, 40.0, 40.0)])
 masse10 = rw.Werkzeugmasse(10.0, 22.0, 0.0, 0.0, 10.0, 120.0)
 
 
-def halter_schraeg(bahn, achsen, heraus):
+def halter_schraeg(bahn, achsen, heraus, halter=halter40):
     n = len(bahn)
     abtrag = sa.SchraegAbtrag(
         rm.Quader(0.0, 120.0, 0.0, 80.0, 0.0, 60.0), bahn, achsen, np.zeros(n, dtype=int),
         np.ones(n, dtype=bool), {0: ff.scheibe(5.0)}, {0: (5.0, 22.0, False)}, 0.0, [],
     )  # fmt: skip
-    return hr.pruefen(abtrag, {0: (masse10, heraus + 60.0, halter40)})
+    return hr.pruefen(abtrag, {0: (masse10, heraus + halter.laenge, halter)})
 
 
 frei_ab = 45.0 + 20.0 * math.tan(math.radians(30))
@@ -554,6 +554,26 @@ for heraus in (40.0, 50.0, 58.0):
         pruefe(soll - 0.4 < ist <= soll, f"30°, {heraus:g} heraus: {ist:.2f} statt {soll:.2f}")
         pruefe(soll <= mehr < soll + 0.5, f"30°, {heraus:g} heraus: {mehr:.2f} mehr, {soll:.2f}")
     pruefe(bool(funde) == (soll > 0) and nicht == {}, f"30°, {heraus:g} heraus: {funde} {nicht}")
+# Halter mit Kegel und Stufen: Die genannte Ausspannung reicht, 3 mm weniger reichen nicht. (Je Stufe
+# allein gerechnet hieß es bei 45° „mindestens 40“, frei war er erst ab 52.)
+for vorlage, grad, tief, heraus in (
+    ("schrumpf_12", 30, 30, 20), ("schrumpf_12", 45, 40, 25), ("schrumpf_12", 60, 30, 20),
+    ("er16", 30, 40, 25), ("er16_lang", 45, 30, 20),
+):  # fmt: skip
+    achse = np.array((math.sin(math.radians(grad)), 0.0, math.cos(math.radians(grad))))
+    bahn = [np.array((60.0, -30.0, 60.0)) + 40 * achse]
+    for t in range(5, tief + 1, 5):
+        ende = np.array((60.0, 0.0, 60.0)) - t * achse
+        bahn += [ende + (0, y, 0) for y in ((-30, 110) if t % 2 else (110, -30))]
+    achsen, form = [achse] * len(bahn), hl.aus_vorlage(vorlage)
+    funde, nicht = halter_schraeg(bahn, achsen, heraus, form)
+    pruefe(set(funde) == {0} and nicht == {}, f"{vorlage}, {grad}°: {funde} {nicht}")
+    if funde:
+        genug = math.ceil(heraus + funde[0].mehr)
+        dort, knapper = (halter_schraeg(bahn, achsen, w, form)[0] for w in (genug, genug - 3))
+        pruefe(funde[0].mehr_hilft is True, f"{vorlage}, {grad}°: hilft {funde[0].mehr_hilft}")
+        pruefe(dort == {}, f"{vorlage}, {grad}°, {genug} heraus: noch {dort}")
+        pruefe(set(knapper) == {0}, f"{vorlage}, {grad}°: {genug} genannt, frei schon 3 mm davor")
 # Waagrecht im Rohteil: Was da schon weg ist, zeigt kein Höhenfeld – nicht geprüft statt rot.
 funde, nicht = halter_schraeg([(60.0, 40.0, 30.0)], [(1.0, 0.0, 0.0)], 20.0)
 pruefe(funde == {} and nicht == {0: hr.SEITE}, f"waagrecht: {funde} {nicht}")

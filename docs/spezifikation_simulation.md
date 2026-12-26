@@ -252,13 +252,25 @@ Besprechung:
       Rohteil (Bohrer, Reibahle, Scheibenfräser, Wendeln); ein Hals dicker als die Nut dagegen
       wirklich. Toleranz: 0,25 mm am Radius – eine halbe Rasterzelle, so ungenau ist der Rand der
       eigenen Nut – und 0,1 mm in der Tiefe wie bei den Eilgängen. Für die nötige Ausspannung zählt
-      der Halter umgekehrt 0,5 mm dicker, damit die Zahl reicht.
+      der Halter umgekehrt etwas tiefer (so weit, wie 0,75 mm quer an einem Kegel oder einer schrägen
+      Unterkante ausmachen), damit die Zahl reicht – aber nicht dicker: Neben einer Wand mit 0,3 mm
+      Luft hieß es sonst „mindestens 46“ statt 16. Danach rechnet es mit der neuen Länge nach, bis
+      der Halter frei ist.
+    - *Ein Schaft kaum dicker als die Schneide* (9,7 mit Schaft 10) liegt unter der Toleranz des
+      Rasters. Senkrecht am Kasten rechnet ihn `_in_eigener_nut` ohne Raster aus den Bahnen, ab
+      0,1 mm mehr Durchmesser – gegen das, was nach der Operation noch steht. Schräg und an der
+      Stange bleibt er ungemeldet; die Hilfe sagt es.
+    - *Die Nase der Spindel* (seit der ersten Durchsicht): die runden Flächen um die Werkzeugachse an
+      dem Bauteil, in dem die Aufnahme sitzt (`kollision.spindelnase`), zählen wie der Halter. Nicht
+      der Spindelkopf daneben, nicht über einem gewinkelten Halter und nicht ohne Halter (dann ist die
+      Länge nur angenommen); die Hilfe sagt es.
     - *Kasten, Stange, schräge Werkzeuge, nach dem Umspannen:* wie die Eilgänge. Wo der Abtrag
       fehlt, schließt der graue Satz „Nicht geprüft“ Halter und Schaft ein. Dazu nicht geprüft und
       so genannt: an der Stange die Operationen nach einer, die der Abtrag dort nicht kennt (was
       davor weg ist, fehlt); Stellen, an denen das Werkzeug fast waagrecht im Rohteil steht; eine
       Operation, für die die Rechnung zu groß würde.
-    - *Gewinkelte Halter* rechnet es mit ihrer Lage an der Maschine, auch den Kopf.
+    - *Gewinkelte Halter* rechnet es mit ihrer Lage an der Maschine, auch den Kopf. Scheitert die
+      Rechnung an einer Operation, steht nur sie unter „Nicht geprüft“.
     - *Übersehen kann es* Rohteil unter einem Überhang (über einer Scheibe oder Kugel): Das
       Höhenfeld nimmt über dem Fräser alles weg.
     - *Nicht zweimal:* Steckt der Halter in derselben Operation schon im fertigen Teil, bleibt es bei
@@ -480,7 +492,7 @@ Bereiche dazu.
    (vorbelegt 1 mm, einstellbar) gelb.
 6. **Reihenfolge** – *Entschieden:* 4a zuerst.
 7. **Wogegen prüft 4c?** – *Entschieden (Manuel, 2026-12-26):* gegen das fertige Teil, die
-   Spannmittel, die Maschine **und das Rohteil, das noch steht** – für Halter, Schaft und Hals im
+   Spannmittel, die Maschine **und das Rohteil, das noch steht** – für Halter, Schaft, Hals und Spindelnase im
    Vorschub wie im Eilgang („ja kollisions prüfung ist schon sehr wichtig !! also muss dabei sein
    ja“). Das ändert seine Entscheidung vom 2026-09-26 (nur Teil, Spannmittel, Maschine – kein
    Fehlalarm, wenn der Schaft in eine gefräste Tasche taucht): Sie galt, weil das Addon damals kein

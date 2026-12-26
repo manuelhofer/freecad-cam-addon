@@ -7,9 +7,9 @@ Was noch steht, weiß der Abtrag, den es schon gibt (restmaterial.QuaderAbtrag u
 schraeg_abtrag.SchraegAbtrag); hier fährt eine eigene Kopie davon die Bahn der Reihe nach mit. Je
 Zelle steht das Material auf einem Strahl: im Kasten senkrecht vom Boden bis zur Höhe h, in der
 Stange aus der Drehmitte bis zum Radius r. Das Werkzeug über der Schneide ist eine Reihe Zylinder
-(kollision.werkzeugkapseln); steckt ein Stück Strahl in einem, ist das eine Berührung, und wie weit
-der Zylinder längs der Werkzeugachse zurück müsste, um frei zu sein, ist ihre Tiefe. Beim Halter ist
-das genau die Ausspannung, die fehlt.
+(kollision.werkzeugkapseln), dazu die runde Nase der Spindel (kollision.spindelnase); steckt ein
+Stück Strahl in einem, ist das eine Berührung, und wie weit der Zylinder längs der Werkzeugachse
+zurück müsste, um frei zu sein, ist ihre Tiefe. Beim Halter ist das die Ausspannung, die fehlt.
 
 Keine Fehlalarme:
 - Gezählt wird gegen den Stand, *nachdem* der Fräser an der Stelle war: Seine eigene Nut ist weg,
@@ -17,7 +17,9 @@ Keine Fehlalarme:
   wird gar nicht erst gerechnet (Schaft wie Schneide, Bohrer, Hals eines Scheibenfräsers).
 - SPIEL: Jeder Zylinder zählt 0,25 mm dünner, eine halbe Zelle des Rasters. Die Bahn wird in
   Schritten von 0,5 mm gefahren und aus geraden Stücken gerechnet; am Rand der eigenen Nut kann
-  deshalb eine Zelle stehen bleiben, die der Fräser in Wirklichkeit wegnimmt.
+  deshalb eine Zelle stehen bleiben, die der Fräser in Wirklichkeit wegnimmt. Einen Schaft, der nur
+  so wenig dicker ist als die Schneide (9,7 mit Schaft 10), sieht das Raster darum nicht: Senkrecht am
+  Kasten rechnet ihn _in_eigener_nut ohne Raster.
 - TOLERANZ: 0,1 mm Tiefe, wie bei den Eilgängen (restmaterial.EILGANG_SCHWELLE).
 - Das Höhenfeld nimmt alles weg, was über dem Fräser liegt, auch unter einem Überhang: Es steht nie
   mehr da als in Wirklichkeit. Dort kann etwas übersehen werden, aber nichts zu viel gemeldet.
@@ -43,9 +45,13 @@ from . import vierachs_huelle as vh
 
 TOLERANZ = rm.EILGANG_SCHWELLE  # mm Tiefe
 SPIEL = rm.SCHRITT_XY / 2  # mm am Radius
-# mm am Radius: So viel dicker rechnet es den Halter für die nötige Ausspannung. Mit SPIEL dünner und
-# einer halben Zelle daneben hieße ein Kegel sonst 2 mm zu früh frei, ein schräger Halter 0,3 mm.
+# mm quer: So ungenau kennt das Raster den Rand des Materials. Für die nötige Ausspannung zählt der
+# Halter entsprechend tiefer (_vorsichtig) – sonst hieße ein Kegel 2 mm zu früh frei, ein schräger
+# Halter 0,3 mm. Dicker zählt er nicht: Neben einer Wand mit 0,3 mm Luft verlangte er sonst deren Höhe.
 WEITER = rm.SCHRITT_XY
+AUSSPANNEN_MAL = 12  # so oft rückt _ausspannung höchstens nach, bis der Halter frei ist
+KNAPP = 0.05  # mm am Radius: so viel dicker als die Schneide darf der Schaft sein (_in_eigener_nut)
+KNAPP_STELLEN = 200  # so viele Stellen rechnet _in_eigener_nut höchstens
 GLEICH = 0.01  # mm: So viel tiefer muss eine Stelle sein, um die schlimmste zu werden
 GROB = 4  # Zellen je Seite einer groben Zelle
 FEIN_AB = 300  # so viele Stellen, die das grobe Raster offen lässt: erst noch das feine (hoechstes)
@@ -60,8 +66,15 @@ HOECHSTENS = 300.0  # mm: weiter heraus schlägt es nicht vor (kollision.AUSSPAN
 DREHUNG = 2.0  # Grad: ein größerer Schwenk in einem Stück ist keine Gerade (schraeg_abtrag)
 FLACH = 0.2  # flacher (Richtung z) sagt ein Höhenfeld nichts mehr (schraeg_abtrag.FLACHSTE_ACHSE)
 
-ZU_VIEL, SEITE, GEWINKELT = "zu_viel", "seite", "gewinkelt"  # warum nicht (ganz) geprüft
-HALTER, SCHAFT = "halter", "schaft"  # was zusammen gemeldet wird: der Hals beim Schaft
+LAGEN_HOECHSTENS = (
+    1000  # so viele Stellungen eines gewinkelten Halters (kollision._aufnahme_im_teil)
+)
+
+# Warum nicht (ganz) geprüft:
+ZU_VIEL, SEITE, GEWINKELT, FEHLER = "zu_viel", "seite", "gewinkelt", "fehler"
+# Was zusammen gemeldet wird: der Hals beim Schaft, die Nase der Spindel beim Halter – beide rücken
+# mit, wenn das Werkzeug weiter ausgespannt wird.
+HALTER, SCHAFT = "halter", "schaft"
 
 
 @dataclass
@@ -71,13 +84,14 @@ class Zylinder:
     `p1`, in den Richtungen der Aufnahme."""
 
     gruppe: str
-    art: str  # kollision.HALS, SCHAFT oder HALTER
+    art: str  # kollision.HALS, SCHAFT oder HALTER; bei der Spindel ihr Name
     radius: float
     laengs: bool
     von: float = 0.0
     bis: float = 0.0
     p0: tuple = ()
     p1: tuple = ()
+    achse: tuple = (0.0, 0.0, 1.0)  # die Werkzeugachse, in den Richtungen der Aufnahme
 
 
 @dataclass
@@ -91,15 +105,16 @@ class Fund:
     t: float
     stelle: tuple  # im Job
     auch: str = ""  # auch dieses Stück (kollision.SCHAFT … HALTER) steckt in der Operation darin
-    # Halter: um so viel (mm) weiter ausgespannt ist er überall frei, mit Reserve (WEITER) …
+    # Halter: um so viel (mm) weiter ausgespannt ist er überall frei (_ausspannung) …
     mehr: float = 0.0
     mehr_hilft: bool | None = None  # … und der Schaft dann auch; None: unbekannt
 
 
-def zylinder(masse, laenge, halter, schneidradius, spiel=SPIEL):
-    """[Zylinder] – Hals, Schaft und Halter, soweit sie dicker sind als die Schneide (`laenge`: von
-    der Aufnahme bis zur Spitze), je um `spiel` dünner. Ein Kegel des Halters in Stufen, die
-    höchstens SPIEL zu dick sind: Mit SPIEL dünner gerechnet liegt jede im Halter."""
+def zylinder(masse, laenge, halter, schneidradius, spiel=SPIEL, nase=(), dicker=SPIEL):
+    """[Zylinder] – Hals, Schaft und Halter, soweit sie dicker sind als die Schneide (um mehr als
+    `dicker`; `laenge`: von der Aufnahme bis zur Spitze), je um `spiel` dünner. Ein Kegel des Halters
+    in Stufen, die höchstens SPIEL zu dick sind: Mit SPIEL dünner gerechnet liegt jede im Halter.
+    `nase`: ((Name, von, bis, Radius), …) – die Spindel, ab der Ebene der Aufnahme."""
     from . import halter as hl
     from . import kollision as kb
 
@@ -120,14 +135,68 @@ def zylinder(masse, laenge, halter, schneidradius, spiel=SPIEL):
             continue
         gruppe = HALTER if art == kb.HALTER else SCHAFT
         for p0, p1, r, _flach in teile:
-            if r <= schneidradius + SPIEL:
+            if r <= schneidradius + dicker:
                 continue
             v0, v1 = np.array(p0, dtype=float) - spitze, np.array(p1, dtype=float) - spitze
             quer = max(np.linalg.norm(np.cross(v0, achse)), np.linalg.norm(np.cross(v1, achse)))
             von, bis = sorted((float(v0 @ achse), float(v1 @ achse)))
             ergebnis.append(
-                Zylinder(gruppe, art, r - spiel, bool(quer < 1e-6), von, bis, tuple(v0), tuple(v1))
+                Zylinder(
+                    gruppe, art, r - spiel, bool(quer < 1e-6), von, bis, tuple(v0), tuple(v1),
+                    tuple(achse),
+                )
+            )  # fmt: skip
+    for name, von, bis, r in nase if lage is None else ():
+        if r > schneidradius + dicker:
+            ergebnis.append(Zylinder(HALTER, name, r - spiel, True, laenge + von, laenge + bis))
+    return _bis_oben(ergebnis)
+
+
+def _bis_oben(teile):
+    """Dieselben Körper, aber jedes Stück reicht hinauf, soweit alles darüber mindestens so dick ist.
+    Zusammen sind sie gleich groß. Für sich allein aber sagte eine Stufe zu wenig: Was schräg gesehen
+    erst die Stufe über ihr berührt, trifft sie selbst, sobald der Halter zurückgeht."""
+    for z in teile:
+        weiter = z.laengs
+        while weiter:
+            oben = max(
+                (
+                    o.bis
+                    for o in teile
+                    if o.laengs
+                    and o.gruppe == z.gruppe
+                    and o.von <= z.bis + 1e-6
+                    and o.radius >= z.radius - 1e-9
+                ),
+                default=z.bis,
             )
+            weiter = oben > z.bis + 1e-9
+            z.bis = max(z.bis, oben)
+    return teile
+
+
+def _vorsichtig(teile, stand, block):
+    """Die Stücke des Halters für die nötige Ausspannung: so weit die Achse hinab verlängert, wie der
+    Rand des Materials ungenau ist (WEITER und SPIEL, quer). Ein Kegel ist unten so dick wie sonst
+    erst weiter oben; schräg reicht die Unterkante tiefer. Dicker als der Halter wird keins."""
+    laengs = sorted((z for z in teile if z.laengs), key=lambda z: z.von)
+    ergebnis, schraege = [], stand.schraege(block)
+    for z in teile:
+        neu, tan = copy.copy(z), schraege(z.radius)
+        tiefer = SPIEL * tan + WEITER * tan / math.hypot(1.0, tan)
+        if z.laengs:
+            for o in reversed([o for o in laengs if o.von < z.von]):
+                if o.radius < z.radius - WEITER - SPIEL or o.bis < neu.von - 1e-6:
+                    break
+                neu.von = o.von
+            neu.von -= tiefer
+        else:
+            p0, p1, achse = (np.array(p) for p in (z.p0, z.p1, z.achse))
+            cos = abs(float((p1 - p0) @ achse)) / max(float(np.linalg.norm(p1 - p0)), 1e-9)
+            sin = max(math.sqrt(max(1.0 - cos * cos, 0.0)), FLACH)
+            tiefer += (SPIEL + WEITER * cos) / sin
+            neu.p0, neu.p1 = tuple(p0 - tiefer * achse), tuple(p1 - tiefer * achse)
+        ergebnis.append(neu)
     return ergebnis
 
 
@@ -264,6 +333,17 @@ class _Kasten(_Stand):
         """Wie viel der Werkzeugachse aus dem Material heraus zeigt."""
         return achse[:, 2]
 
+    def schraege(self, block):
+        """Je Radius eines Zylinders (hier gleich): der Tangens der größten Neigung des Werkzeugs im
+        Block, soweit das Feld sie kennt."""
+        if not self.schraeg:
+            return lambda _radius: 0.0
+        steil = self.lage(np.vstack([block.von, block.nach]))[1][:, 2]
+        steil = steil[steil >= FLACH]
+        flachste = float(steil.min()) if len(steil) else 1.0
+        tan = math.sqrt(max(1.0 - flachste * flachste, 0.0)) / flachste
+        return lambda _radius: tan
+
     def enger(self, c0, radius, grob):
         """Mindestens so hoch wie das höchste Material unter der Kreisscheibe eines senkrechten
         Zylinders: Neben der Wand einer Tasche liegt im Rechteck um ihn noch Rohteil, das er nicht
@@ -367,6 +447,17 @@ class _Rund(_Stand):
 
     def steigung(self, achse):
         return np.ones(len(achse))
+
+    def schraege(self, block):
+        """Je Radius eines Zylinders: der Tangens, unter dem die Stange neben ihm abfällt – steht er
+        quer versetzt (Y), berührt sie ihn an seiner Seite."""
+        quer = float(np.abs(np.concatenate([block.von[:, 3], block.nach[:, 3]])).max())
+
+        def tan(radius):
+            neben = min(max(quer - radius, 0.0) / max(self.koerper.radius, 1e-9), 0.95)
+            return neben / math.sqrt(1.0 - neben * neben)
+
+        return tan
 
     def kasten(self, c0, c1, radius, achse):
         """Wie im Kasten, gemessen längs der Werkzeugachse `achse`, die von der Drehmitte weg zeigt:
@@ -686,74 +777,235 @@ def stand_von(abtrag):
 def pruefen(abtrag, werkzeuge, richtungen=None, auslassen=()):
     """({Nummer: Fund}, {Nummer: Grund}) – je Operation die Stelle, an der Halter, Schaft oder Hals
     am tiefsten im Rohteil stecken, das dort noch steht; dazu die Operationen, die es nicht (ganz)
-    prüfen konnte: ZU_VIEL, SEITE oder GEWINKELT.
+    prüfen konnte: ZU_VIEL, SEITE, GEWINKELT oder FEHLER.
 
-    `werkzeuge`: {Nummer der Operation: (Maße, Länge, Halter)}; `richtungen(nummer)` für gewinkelte
-    Halter: eine Funktion Stationen → Drehung der Aufnahme im Job (n, 3, 3), oder None, wenn das
-    nicht geht; `auslassen`: Operationen, die nur abtragen."""
-    stand = stand_von(abtrag)
-    operation, gueltig = stand.operation, np.asarray(abtrag.gueltig)
-    funde, ungeprueft = {}, {}
-    offen = []
+    `werkzeuge`: {Nummer der Operation: (Maße, Länge, Halter)}, dazu als Viertes die Nase der Spindel
+    (zylinder); `richtungen(nummer)` für gewinkelte Halter: eine Funktion Stationen → Drehung der
+    Aufnahme im Job (n, 3, 3), oder None, wenn das nicht geht; `auslassen`: Operationen, die nur
+    abtragen."""
+    lauf = _Lauf(abtrag, werkzeuge, richtungen, auslassen)
+    operation, gueltig = lauf.stand.operation, np.asarray(abtrag.gueltig)
     for nummer in dict.fromkeys(operation.tolist()):
         k = np.flatnonzero((operation == nummer) & gueltig)
         if nummer not in abtrag.fraeser or not len(k):
             continue
-        block = _bahn(stand, k)
-        werkzeug = werkzeuge.get(nummer) if nummer not in auslassen else None
-        fund, davor = None, None
-        if werkzeug is not None:
-            teile = _teile(abtrag, nummer, werkzeug)
-            drehung = None
-            if any(not z.laengs for z in teile):
-                drehung = richtungen(nummer) if richtungen is not None else None
-                if drehung is None:
-                    ungeprueft[nummer] = GEWINKELT
-                    teile = []
-            if teile and _reicht_hinein(stand, block, teile):
-                for n, stueck in offen:
-                    stand.fahre(stueck.von, stueck.nach, np.full(len(stueck), n))
-                offen = []
-                if _reicht_hinein(stand, block, teile):
-                    davor = stand.kopie()
+        block = _bahn(lauf.stand, k)
+        lauf.bloecke.append((nummer, block))
+        try:
+            lauf.operation(nummer, block)
+        except Exception as fehler:  # noqa: BLE001 – die anderen Operationen zählen trotzdem
+            import FreeCAD
+
+            FreeCAD.Console.PrintWarning(
+                f"CAM-Addon: Halter im Rohteil, Operation {nummer}: {type(fehler).__name__}: {fehler}\n"
+            )
+            lauf.funde.pop(nummer, None)
+            lauf.ungeprueft[nummer] = FEHLER
+            lauf.offen.append((nummer, block))  # zweimal gefahren ändert nichts
+    return lauf.funde, lauf.ungeprueft
+
+
+class _Lauf:
+    """pruefen(): das Rohteil, das von Operation zu Operation mitfährt, und was es fand."""
+
+    def __init__(self, abtrag, werkzeuge, richtungen, auslassen):
+        self.abtrag, self.werkzeuge = abtrag, werkzeuge
+        self.richtungen, self.auslassen = richtungen, auslassen
+        self.stand = stand_von(abtrag)
+        self.offen = []  # (Nummer, Block), die der Stand noch nicht gefahren ist
+        self.bloecke = []  # (Nummer, Block) aller Operationen bis hierher
+        self.funde, self.ungeprueft = {}, {}
+
+    def nachfahren(self):
+        for n, stueck in self.offen:
+            self.stand.fahre(stueck.von, stueck.nach, np.full(len(stueck), n))
+        self.offen = []
+
+    def operation(self, nummer, block):
+        """Prüft eine Operation; danach ist ihr Block gefahren oder steht in `offen`."""
+        werkzeug = self.werkzeuge.get(nummer) if nummer not in self.auslassen else None
+        if werkzeug is None:
+            self.offen.append((nummer, block))
+            return
+        teile, drehung, davor = _teile(self.abtrag, nummer, werkzeug), None, None
+        if any(not z.laengs for z in teile):
+            drehung = self.richtungen(nummer) if self.richtungen is not None else None
+            if drehung is None:
+                self.ungeprueft[nummer] = GEWINKELT
+                self.offen.append((nummer, block))
+                return
+        if teile and _reicht_hinein(self.stand, block, teile):
+            self.nachfahren()
+            if _reicht_hinein(self.stand, block, teile):
+                davor = self.stand.kopie()
+        tiefste = {}
         if davor is None:
-            offen.append((nummer, block))
-            continue
-        op = _laufen(stand, block, nummer, teile, drehung)
-        if op.seite:
-            ungeprueft[nummer] = SEITE
-        if op.zu_viel:
-            ungeprueft[nummer] = ZU_VIEL
-        fund = _schlimmste(op.tiefste)
-        stand, offen = op.stand, op.offen
-        if fund is None:
-            continue
-        funde[nummer] = fund
-        if fund is op.tiefste.get(HALTER) and SCHAFT not in op.tiefste:
-            _ausspannung(fund, abtrag, davor, block, nummer, werkzeug, drehung)
+            self.offen.append((nummer, block))
         else:
-            fund.mehr_hilft = False
-    return funde, ungeprueft
-
-
-def _ausspannung(fund, abtrag, davor, block, nummer, werkzeug, drehung):
-    """Trägt in den Fund am Halter ein, wie viel weiter das Werkzeug für die ganze Operation heraus
-    müsste (`davor`: das Rohteil vor ihr) – und ob dann auch der Schaft frei ist, der dort steht, wo
-    jetzt der Halter steckt."""
-    masse, laenge, halter = werkzeug
-    dicker = [z for z in _teile(abtrag, nummer, werkzeug, -WEITER) if z.gruppe == HALTER]
-    op = _laufen(davor.kopie(), block, nummer, dicker, drehung, {HALTER: fund})
-    fund.mehr = op.tiefste[HALTER].tiefe
-    if op.zu_viel:
-        return
-    if fund.mehr > HOECHSTENS:
+            op = _laufen(self.stand, block, nummer, teile, drehung)
+            if op.seite:
+                self.ungeprueft[nummer] = SEITE
+            if op.zu_viel:
+                self.ungeprueft[nummer] = ZU_VIEL
+            tiefste = op.tiefste
+            self.stand, self.offen = op.stand, op.offen
+        self.schmaler_schaft(nummer, block, werkzeug, tiefste)
+        fund = _schlimmste(tiefste)
+        if fund is None:
+            return
         fund.mehr_hilft = False
-        return
-    weiter = _teile(abtrag, nummer, (masse, laenge + fund.mehr, halter))
-    schaft = [z for z in weiter if z.gruppe == SCHAFT]
-    if schaft:
-        op = _laufen(davor, block, nummer, schaft, drehung)
-    fund.mehr_hilft = None if op.zu_viel else SCHAFT not in op.tiefste
+        if SCHAFT not in tiefste:
+            self.ausspannung(fund, davor, block, nummer, werkzeug, drehung)
+        self.funde[nummer] = fund
+
+    def schmaler_schaft(self, nummer, block, werkzeug, tiefste):
+        """Ein Schaft, kaum dicker als die Schneide, in der eigenen Nut (_in_eigener_nut) – trägt ihn
+        in `tiefste` ein, wenn er tiefer steckt als das, was dort schon steht."""
+        stand = self.stand
+        if stand.FELD != "h" or stand.schraeg:
+            return
+        radius = _schneidradius(self.abtrag, nummer, werkzeug)
+        teile = [
+            z
+            for z in zylinder(*werkzeug[:3], radius, 0.0, dicker=KNAPP)
+            if z.gruppe == SCHAFT and z.laengs and z.radius <= radius + SPIEL + WEITER
+        ]
+        if not teile or not _reicht_hinein(stand, block, teile):
+            return
+        self.nachfahren()
+        for z in teile:
+            grenze = tiefste[SCHAFT].tiefe + GLEICH if SCHAFT in tiefste else TOLERANZ
+            fund = _in_eigener_nut(stand, self.abtrag, self.bloecke, block, z, radius, grenze)
+            if fund is not None:
+                tiefste[SCHAFT] = fund
+
+    def ausspannung(self, fund, davor, block, nummer, werkzeug, drehung):
+        """Trägt in den Fund am Halter ein, wie viel weiter das Werkzeug für die ganze Operation
+        heraus müsste (`davor`: das Rohteil vor ihr) – und ob dann auch der Schaft frei ist, der dort
+        steht, wo jetzt der Halter steckt. Es rückt nach, bis die Prüfung mit der neuen Länge frei ist:
+        Hat der Halter oben eine dünnere Stelle, kann nach der ersten eine zweite Stufe anstoßen."""
+        masse, laenge, halter, *nase = werkzeug
+        fund.mehr_hilft, fund.mehr, bekannt = None, 0.0, {HALTER: fund}
+        for _ in range(AUSSPANNEN_MAL):
+            weiter = _teile(self.abtrag, nummer, (masse, laenge + fund.mehr, halter, *nase))
+            teile = _vorsichtig([z for z in weiter if z.gruppe == HALTER], davor, block)
+            op = _laufen(davor.kopie(), block, nummer, teile, drehung, bekannt)
+            if op.zu_viel:
+                return
+            if HALTER not in op.tiefste:
+                break
+            fund.mehr += op.tiefste[HALTER].tiefe
+            bekannt = None
+            if fund.mehr > HOECHSTENS:
+                fund.mehr_hilft = False
+                return
+        else:
+            return
+        schaft = [z for z in weiter if z.gruppe == SCHAFT]
+        tiefste = {}
+        if schaft:
+            op = _laufen(davor, block, nummer, schaft, drehung)
+            if op.zu_viel:
+                return
+            tiefste = op.tiefste
+        self.schmaler_schaft(nummer, block, (masse, laenge + fund.mehr, halter), tiefste)
+        fund.mehr_hilft = SCHAFT not in tiefste
+
+
+def _in_eigener_nut(stand, abtrag, bloecke, block, z, schneidradius, grenze):
+    """Der Fund, wenn der Schaft `z` (kaum dicker als die Schneide) tiefer als `grenze` in Material
+    steckt, das nach der Operation noch steht – sonst None. Nur senkrecht am Kasten. Das Raster ist
+    dafür zu grob: Es nennt nur die Stellen, an denen neben der Schneide noch etwas höher steht. Dort
+    rechnet es auf einem Kreis knapp innerhalb des Schafts (KNAPP) aus den Bahnen selbst, wie hoch das
+    Material ist; mit einer Wand, die um das Aufmaß weiter weg steht, ist er frei."""
+    ring = z.radius - min(KNAPP, (z.radius - schneidradius) / 2)
+    reicht = z.radius + WEITER
+    orte = []
+    for stueck in _bloecke(block, stand):
+        uhren.atmen()
+        spitze, _achse, nr, t = _Operation(stand, [z], None).stellen(stueck)
+        c0 = spitze + (0.0, 0.0, z.von)
+        kann = np.full(len(c0), np.inf)
+        for grob in (GROB, 1):
+            k = np.flatnonzero(kann > grenze)
+            kann[k] = stand.enger(c0[k], reicht, grob) - c0[k, 2]
+        k = np.flatnonzero(kann > grenze)
+        anteil = stueck.t0[nr] + t * (stueck.t1[nr] - stueck.t0[nr])
+        orte.append(np.column_stack([kann[k], c0[k], stueck.station[nr[k]], anteil[k]]))
+        # Die tiefsten zuerst, je Millimeter eine: Nebeneinander sehen sie dieselbe Wand.
+        alle = np.vstack(orte)
+        alle = alle[np.argsort(-alle[:, 0], kind="stable")]
+        erste = np.unique(np.rint(alle[:, 1:4]).astype(np.int64), axis=0, return_index=True)[1]
+        orte = [alle[np.sort(erste)[:KNAPP_STELLEN]]]
+    fund = None
+    winkel = np.linspace(0.0, 2 * math.pi, max(24, math.ceil(4 * math.pi * ring)), endpoint=False)
+    kreis = ring * np.stack([np.cos(winkel), np.sin(winkel)], axis=1)
+    for kann, x, y, unten, station, t in orte[0] if orte else ():
+        if kann <= grenze:
+            break
+        uhren.atmen()
+        punkte = kreis + (x, y)
+        hoehen = _hoehen(stand.koerper, abtrag, bloecke, punkte, unten + grenze)
+        n = int(np.argmax(hoehen))
+        if hoehen[n] - unten > grenze:
+            tiefe = float(hoehen[n] - unten)
+            stelle = (float(punkte[n, 0]), float(punkte[n, 1]), float(hoehen[n]))
+            fund = Fund(tiefe, z.art, int(station), float(t), stelle)
+            grenze = tiefe + GLEICH
+    return fund
+
+
+def _hoehen(quader, abtrag, bloecke, punkte, ueber):
+    """Wie hoch das Material an den `punkte` (n, 2) nach allen `bloecke` noch steht, ohne Raster: Je
+    Stück der Bahn zählt der Abstand zu ihm, nicht der einer Zelle. Vom Anfang (umgespannt, ein
+    rundes Rohteil) kennt es nur die Zellen: die niedrigste der vier um den Punkt. Was nicht höher
+    als `ueber` steht, rechnet es nicht zu Ende."""
+    hoehen = np.full(len(punkte), quader.z_bis)
+    x = (punkte[:, 0] - quader.x[0]) / quader._schritt
+    y = (punkte[:, 1] - quader.y[0]) / quader._schritt
+    n_x, n_y = quader.h.shape
+    if quader.anfang is not None:
+        i = np.clip(np.floor(x).astype(np.int64), 0, n_x - 2)
+        j = np.clip(np.floor(y).astype(np.int64), 0, n_y - 2)
+        ecken = [quader.anfang[i + a, j + b] for a in (0, 1) for b in (0, 1)]
+        hoehen = np.minimum(hoehen, np.min(ecken, axis=0))
+    # In der letzten Zelle endet das Rohteil irgendwo: Dort zählt es nicht.
+    hoehen[(x < 0) | (y < 0) | (x > n_x - 2) | (y > n_y - 2)] = -np.inf
+    links, rechts = punkte.min(axis=0), punkte.max(axis=0)
+    for nummer, block in bloecke:
+        fraeser = abtrag.fraeser[nummer]
+        form = fraeser if hasattr(fraeser, "radius") else None
+        radius = float(fraeser.radius if form is not None else fraeser)
+        von, nach = block.von[:, :3], block.nach[:, :3]
+        nah = np.minimum(von[:, 2], nach[:, 2]) < hoehen.max()
+        for a in (0, 1):
+            nah &= np.minimum(von[:, a], nach[:, a]) <= rechts[a] + radius
+            nah &= np.maximum(von[:, a], nach[:, a]) >= links[a] - radius
+        von, nach = von[nah], nach[nah]
+        if not len(von):
+            continue
+        teile = np.maximum(1, np.ceil(np.linalg.norm(nach - von, axis=1) / rm.TEILSCHRITT))
+        teile = teile.astype(np.int64)
+        stueck = np.repeat(np.arange(len(von)), teile)
+        t = np.arange(len(stueck)) - np.repeat(np.cumsum(teile) - teile, teile)
+        weg = (nach - von)[stueck] / teile[stueck][:, None]
+        anfang = von[stueck] + t[:, None] * weg
+        lang2 = np.maximum(np.einsum("ij,ij->i", weg[:, :2], weg[:, :2]), 1e-18)
+        tiefst = np.minimum(anfang[:, 2], anfang[:, 2] + weg[:, 2])
+        je = max(1, rm.ZELLEN_JE_BLOCK // len(punkte))
+        for a in range(0, len(stueck), je):
+            s = slice(a, a + je)
+            zu = punkte[:, None, :] - anfang[None, s, :2]
+            anteil = np.clip(np.einsum("ijk,jk->ij", zu, weg[s, :2]) / lang2[s], 0.0, 1.0)
+            quer = np.linalg.norm(zu - anteil[:, :, None] * weg[None, s, :2], axis=2)
+            if form is None or form.eben:
+                stirn = np.where(quer <= radius + 1e-9, 0.0, np.inf)
+            else:
+                stirn = rm._hoehe(form, quer)[0]
+            hoehen = np.minimum(hoehen, (tiefst[None, s] + stirn).min(axis=1))
+            if hoehen.max() <= ueber:
+                return hoehen
+    return hoehen
 
 
 def um_die_stange(abtrag, station, drehung):
@@ -806,10 +1058,15 @@ def _bahn(stand, k):
     return _Block(von, bahn[k], k, np.where(weiter, 0.0, 1.0), np.ones(len(k)))
 
 
-def _teile(abtrag, nummer, werkzeug, spiel=SPIEL):
+def _schneidradius(abtrag, nummer, werkzeug):
     fraeser = abtrag.fraeser[nummer]
-    radius = float(getattr(fraeser, "radius", fraeser))
-    return zylinder(*werkzeug, max(radius, werkzeug[0].durchmesser / 2), spiel)
+    return max(float(getattr(fraeser, "radius", fraeser)), werkzeug[0].durchmesser / 2)
+
+
+def _teile(abtrag, nummer, werkzeug):
+    masse, laenge, halter, *nase = werkzeug
+    radius = _schneidradius(abtrag, nummer, werkzeug)
+    return zylinder(masse, laenge, halter, radius, nase=nase[0] if nase else ())
 
 
 def _reicht_hinein(stand, block, teile):

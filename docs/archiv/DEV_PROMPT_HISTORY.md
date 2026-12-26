@@ -12,6 +12,39 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-130 Halter im stehenden Rohteil: Winkelkopf ohne Absturz, Ausspannung stimmt, Spindelnase und knapper Schaft zählen mit (0.477.1)
+
+Alle fünf Beanstandungen der Durchsicht von fb0571c1 stimmten. Behoben:
+
+1. Winkelkopf am Kasten: Die Rechnung stürzte ab (eine Konstante fehlte) und nahm die Halterbefunde
+   aller Operationen mit. Jetzt: Nut 5,00 mm wie allein, Winkelkopf 45° dazu mit eigenem Befund. Scheitert
+   die Rechnung an einer Operation, steht nur sie unter „Nicht geprüft“ (gelb), die anderen zählen.
+2. Die genannte Ausspannung war bei schrägem Werkzeug und Halter mit Kegel oder Stufen zu klein. Jetzt
+   rechnet es mit der neuen Länge nach, bis der Halter frei ist. Schrumpffutter 12, vorher / jetzt / frei
+   ab: 30° 34 / 38 / 37, 45° (aus 25 heraus) 37 / 54 / 52, 60° 28 / 53 / 51; ER16 30° 47 / 49 / 48.
+3. Neben einer stehenden Wand (0,3 mm Luft) war sie viel zu groß: 45 statt 16. Der Halter zählt für die
+   Zahl nicht mehr dicker, sondern an Kegel und schräger Unterkante etwas tiefer.
+4. Die runde Nase der Spindel zählt am stehenden Rohteil jetzt mit, samt nötiger Ausspannung. Ø 90 über
+   einer Tasche 76 × 64: vorher frei, jetzt 13,00 mm tief, mindestens 18 mm.
+5. Ein Schaft 0,1 bis 0,5 mm dicker als die Schneide (9,7 mit Schaft 10) wird senkrecht am Kasten jetzt
+   gemeldet, ohne Raster aus den Bahnen gerechnet: Nut 45 tief, Schneide 22: vorher frei, jetzt 23 mm.
+
+Was es weiter nicht sieht, steht jetzt in Hilfe und Spezifikation: eckiger Spindelkopf, die Nase über
+einem gewinkelten Halter oder ohne Halter, Rohteil unter einem Überhang, der knappe Schaft schräg und an
+der Stange.
+
+Gegengerechnet mit eigenen Skripten: 18 zufällige schräge Nuten mit sechs Haltern, die Zahl lag 0 bis
+1,9 mm über der wirklich nötigen, nie darunter; knapper Schaft in 194 zufälligen Operationen, 126 rot,
+68 frei, keine Abweichung (Toleranz 0,05 mm am Radius). Der knappe Schaft bei 200.000 Stationen: 0,4 s.
+
+Geprüft: Die neuen Prüfungen sind am Stand davor rot. test_kollision, _schraeg_abtrag,
+_kollision_verteilt, _restmaterial, _abfahren, _simultan_planung, _simultan_bereiche, _vierachs_pruefen,
+_sprache, _hilfe; szenario_kollision_rohteil, _kollision, _schwenkteil, _vierachs_radialbohren,
+_ring_sektoren_y, _pruefen_ausspannen, _flanke, _rundum_drehmaschine, _vierachs_nocke: grün, dieselben
+Befunde wie davor. szenario_schraeg_g550 bleibt rot wie vorher: ein Hinweis beim Programm schreiben,
+nicht die Kollision.
+Nicht geprüft: Windows, FreeCAD 1.1.3, die Spindelnase an eigenen Maschinen aus STEP.
+
 ## P-2026-12-26-129 „Auf der Maschine prüfen“ meldet Halter, Schaft und Hals im Rohteil, das noch steht (0.477.0)
 
 Manuel, 2026-12-26: „ja kollisions prüfung ist schon sehr wichtig !! also muss dabei sein ja“. Bisher

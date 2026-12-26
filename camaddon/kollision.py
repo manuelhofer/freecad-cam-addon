@@ -704,8 +704,9 @@ class Befund:
     wechsel: str = ""
     # Ein Eilgang durch Rohteil, das dort noch steht (_eilgaenge_ins_rohteil): so tief (mm).
     ins_rohteil: float = 0.0
-    # Halter, Schaft oder Hals (`a`) im Rohteil, das dort noch steht (_werkzeug_im_rohteil): so tief
-    # (mm längs der Werkzeugachse); steckt in der Operation auch ein anderes der drei darin, sein Name.
+    # Halter, Schaft, Hals oder Spindelnase (`a`) im Rohteil, das dort noch steht
+    # (_werkzeug_im_rohteil): so tief (mm längs der Werkzeugachse); steckt in der Operation auch ein
+    # anderes davon darin, sein Name.
     im_rohteil: float = 0.0
     auch_im_rohteil: str = ""
     nicht_weiter: bool = False  # weiter ausspannen allein hilft nicht: Dann stößt der Schaft an
@@ -1158,6 +1159,10 @@ def _beruehrt_das_teil(befund, abfahrt, bibliothek, netz):
         for art, teile in werkzeugkapseln(masse, op.laenge, halter).items()
         if art in (HALS, SCHAFT, HALTER) and _werkzeug_name(art, nr, halter) == befund.a
         for kapsel in teile
+    ] or [
+        ((0.0, 0.0, von), (0.0, 0.0, bis), r, True)
+        for name, von, bis, r in spindelnase(abfahrt.pruefung, op.aufnahme)
+        if name == befund.a
     ]
     pruefung = abfahrt.pruefung
     lage = _halter_im_teil(
@@ -1721,21 +1726,27 @@ def _eilgaenge_ins_rohteil(abfahrt, job, abtrag):
 
 
 def _werkzeug_im_rohteil(abfahrt, job, ergebnis, abtrag, bibliothek):
-    """[Befund] – je Operation die Stelle, an der Halter, Schaft oder Hals am tiefsten in Rohteil
-    stecken, das dort noch steht (halter_rohteil); Manuel, 2026-12-26: „ja kollisions prüfung ist schon
-    sehr wichtig !! also muss dabei sein ja“. Was es nicht prüfen kann, nennt `ergebnis`."""
+    """[Befund] – je Operation die Stelle, an der Halter, Schaft, Hals oder Spindelnase am tiefsten in
+    Rohteil stecken, das dort noch steht (halter_rohteil); Manuel, 2026-12-26: „ja kollisions prüfung ist
+    schon sehr wichtig !! also muss dabei sein ja“. Was es nicht prüfen kann, nennt `ergebnis` – auch
+    eine Operation mit einem Rechenfehler: Die anderen zählen trotzdem."""
     from . import halter_rohteil as hr
     from . import restmaterial as rm
 
-    pruefung = abfahrt.pruefung
-    werkzeuge = {}
-    for nummer in abtrag.fraeser:
-        op = abfahrt.operationen[nummer]
-        werkzeuge[nummer] = (
-            rw.werkzeugmasse(op.tc, bibliothek, op.laenge),
-            op.laenge,
-            rw.werkzeughalter(op.tc, bibliothek),
+    werkzeuge, fehler = {}, set()
+    nasen = {}  # Aufnahme -> ihre Spindelnase
+
+    def gescheitert(nummer, was):
+        FreeCAD.Console.PrintWarning(
+            f"CAM-Addon: Halter im Rohteil, „{abfahrt.operationen[nummer].name}“: {was}\n"
         )
+        fehler.add(nummer)
+
+    for nummer in abtrag.fraeser:
+        try:
+            werkzeuge[nummer] = _werkzeug_fuer_rohteil(abfahrt, nummer, bibliothek, nasen)
+        except Exception as was:  # noqa: BLE001 – steht im Urteil als nicht geprüft
+            gescheitert(nummer, was)
     # Unter dem Rand fräst eine Ringnut: Das zeigt kein Höhenfeld, ihre Bahn prüft Scheibe, Hals,
     # Schaft und Halter selbst (ringnut_bahn.pruefen).
     auslassen = {k for k in abtrag.fraeser if rm._ist_ringnut(job, abfahrt.operationen[k].name)}
@@ -1749,64 +1760,157 @@ def _werkzeug_im_rohteil(abfahrt, job, ergebnis, abtrag, bibliothek):
         lambda k: _aufnahme_im_teil(abfahrt, k, abtrag, werkzeuge[k][2]),
         auslassen | danach,
     )
-    gruende = {k: tr("lk.rohteil.aufspannung") for k in sorted(danach - auslassen)}
+    befunde = []
+    for nummer, fund in funde.items():
+        try:
+            befunde.append(_befund_im_rohteil(abfahrt, nummer, fund, werkzeuge[nummer]))
+        except Exception as was:  # noqa: BLE001 – steht im Urteil als nicht geprüft
+            gescheitert(nummer, was)
+    gruende = {k: tr("lk.rohteil.fehler") for k in sorted(fehler - auslassen)}
+    gruende |= {k: tr("lk.rohteil.aufspannung") for k in sorted(danach - auslassen)}
     for k, grund in ungeprueft.items():
         if grund == hr.ZU_VIEL:
             gruende[k] = tr("lk.rohteil.zu_viel")
         elif grund == hr.GEWINKELT:
             gruende[k] = tr("lk.rohteil.gewinkelt")
+        elif grund == hr.FEHLER:
+            gruende[k] = tr("lk.rohteil.fehler")
         elif not getattr(abtrag, "ausgelassen", 0):  # sonst steht es schon da
             gruende[k] = tr("lk.rohteil.seite")
     for grund in dict.fromkeys(gruende.values()):
         namen = _namen([abfahrt.operationen[k].name for k in gruende if gruende[k] == grund])
         ergebnis.luecke(
-            rw.Luecke(tr("lk.rohteil.halter", operationen=namen, grund=grund), gelb=False)
-        )
-    werkstueck_glied = pruefung._glied(pruefung.werkstueckaufnahme)
-    am_nullpunkt = _am_nullpunkt(abfahrt)
-    befunde = []
-    for nummer, fund in funde.items():
-        op = abfahrt.operationen[nummer]
-        masse, laenge, halter = werkzeuge[nummer]
-        ziel = abfahrt.stationen[fund.station]
-        davor = abfahrt.stationen[max(fund.station - 1, 0)] if fund.t < 1.0 else ziel
-        zeit = davor.zeit + fund.t * (ziel.zeit - davor.zeit)
-        punkt = tuple(p + fund.t * (q - p) for p, q in zip(davor.punkt, ziel.punkt, strict=True))
-        # Die Stelle in Koordinaten der Assembly, wo das Teil dann steht (die rote Kugel).
-        wege = {
-            achse: pruefung.verfahren.weg_bei(achse, w)
-            for achse, w in abfahrt.stellungen_bei(zeit).items()
-        }
-        teil = pruefung._glied_lage(werkstueck_glied, wege).multiply(am_nullpunkt)
-        nr = getattr(op.tc, "ToolNumber", 0)
-        befund = Befund(
-            beruehrung=True,
-            eilgang=ziel.eilgang,
-            operation=op.name,
-            a=_werkzeug_name(fund.art, nr, halter),
-            b=tr("kb.rohteil"),
-            abstand=0.0,
-            zeit=zeit,
-            station=fund.station,
-            satz=ziel.satz,
-            punkt=rw._programmpunkt(punkt, ziel.rund),
-            stelle=teil.multVec(FreeCAD.Vector(*fund.stelle)),
-            x_durchmesser=pruefung.x_durchmesser,
-            umgekehrt=pruefung.umgekehrt,
-            im_rohteil=fund.tiefe,
-            auch_im_rohteil=_werkzeug_name(fund.auch, nr, halter) if fund.auch else "",
-        )
-        if fund.art == HALTER:
-            befund.werkzeug = f"T{nr}"
-            befund.heraus = max(
-                float(laenge - halter.laenge if halter.laenge else masse.gesamt), 0.0
+            rw.Luecke(
+                tr("lk.rohteil.halter", operationen=namen, grund=grund),
+                gelb=grund == tr("lk.rohteil.fehler"),
             )
-            befund.nicht_weiter = fund.mehr_hilft is False
-            if fund.mehr_hilft:
-                befund.halter_am_teil = nummer
-                befund.mindestens = round(befund.heraus + fund.mehr, 3)
-        befunde.append(befund)
+        )
     return befunde
+
+
+def _werkzeug_fuer_rohteil(abfahrt, nummer, bibliothek, nasen):
+    """(Maße, Länge, Halter, Spindelnase) einer Operation für halter_rohteil.pruefen; `nasen`:
+    {Aufnahme: spindelnase()}, einmal je Aufnahme gerechnet."""
+    op = abfahrt.operationen[nummer]
+    halter = rw.werkzeughalter(op.tc, bibliothek)
+    masse = rw.werkzeugmasse(op.tc, bibliothek, op.laenge)
+    if halter is None:  # dann ist die Länge nur angenommen: Auch die Spindel sagt nichts
+        return masse, op.laenge, None, ()
+    if op.aufnahme not in nasen:
+        nasen[op.aufnahme] = spindelnase(abfahrt.pruefung, op.aufnahme)
+    return masse, op.laenge, halter, nasen[op.aufnahme]
+
+
+def _befund_im_rohteil(abfahrt, nummer, fund, werkzeug):
+    """Der Befund zu einem Fund von halter_rohteil."""
+    pruefung, op = abfahrt.pruefung, abfahrt.operationen[nummer]
+    masse, laenge, halter, _nase = werkzeug
+    ziel = abfahrt.stationen[fund.station]
+    davor = abfahrt.stationen[max(fund.station - 1, 0)] if fund.t < 1.0 else ziel
+    zeit = davor.zeit + fund.t * (ziel.zeit - davor.zeit)
+    punkt = tuple(p + fund.t * (q - p) for p, q in zip(davor.punkt, ziel.punkt, strict=True))
+    # Die Stelle in Koordinaten der Assembly, wo das Teil dann steht (die rote Kugel).
+    wege = {
+        achse: pruefung.verfahren.weg_bei(achse, w)
+        for achse, w in abfahrt.stellungen_bei(zeit).items()
+    }
+    werkstueck_glied = pruefung._glied(pruefung.werkstueckaufnahme)
+    teil = pruefung._glied_lage(werkstueck_glied, wege).multiply(_am_nullpunkt(abfahrt))
+    nr = getattr(op.tc, "ToolNumber", 0)
+    befund = Befund(
+        beruehrung=True,
+        eilgang=ziel.eilgang,
+        operation=op.name,
+        a=_name_im_rohteil(fund.art, nr, halter),
+        b=tr("kb.rohteil"),
+        abstand=0.0,
+        zeit=zeit,
+        station=fund.station,
+        satz=ziel.satz,
+        punkt=rw._programmpunkt(punkt, ziel.rund),
+        stelle=teil.multVec(FreeCAD.Vector(*fund.stelle)),
+        x_durchmesser=pruefung.x_durchmesser,
+        umgekehrt=pruefung.umgekehrt,
+        im_rohteil=fund.tiefe,
+        auch_im_rohteil=_name_im_rohteil(fund.auch, nr, halter) if fund.auch else "",
+    )
+    if fund.art not in (HALS, SCHAFT):  # der Halter oder die Nase der Spindel
+        befund.werkzeug = f"T{nr}"
+        befund.heraus = max(float(laenge - halter.laenge if halter.laenge else masse.gesamt), 0.0)
+        befund.nicht_weiter = fund.mehr_hilft is False
+        if fund.mehr_hilft:
+            befund.halter_am_teil = nummer
+            befund.mindestens = round(befund.heraus + fund.mehr, 3)
+    return befund
+
+
+def _name_im_rohteil(art, nummer, halter):
+    """Der Körper im Satz: ein Teil des Werkzeugs – oder die Spindel, die ihren Namen schon trägt."""
+    return _werkzeug_name(art, nummer, halter) if art in WERKZEUG else art
+
+
+NASE_VOLL = 0.95  # so viel vom vollen Umlauf muss die Fläche haben, um rund zu zählen
+
+
+def spindelnase(pruefung, aufnahme):
+    """((Name, von, bis, Radius), …) – die runden Flächen der Spindel um die Werkzeugachse, von der
+    Ebene der Aufnahme an nach oben: Zylinder und Kegel (in Stufen, höchstens 0,25 mm zu dick) der
+    Bauteile, die mit der Aufnahme fest verbunden sind. Nur was ganz herum geht, zählt – ein eckiger
+    Spindelkopf daneben ist kein Kreis, und wo er steht, sagt dieser Ausschnitt nicht."""
+    glied = pruefung._glied(aufnahme)
+    if glied is None:
+        return ()
+    zurueck = pruefung._lage(aufnahme).inverse()
+    flaechen = {}  # (Name, unten, oben, Radius unten, Radius oben) -> Fläche in mm²
+    for bauteil in glied.bauteile:
+        form = _lokale_form(bauteil)
+        if form is None:
+            continue
+        form = form.transformed(
+            zurueck.multiply(FreeCAD.Placement(pruefung.verfahren.ausgang[bauteil])).toMatrix(),
+            True,
+        )
+        for flaeche in form.Faces:
+            stueck = _rund_um_z(flaeche)
+            if stueck is not None:
+                schluessel = (f"„{bauteil.Label}“", *stueck)
+                flaechen[schluessel] = flaechen.get(schluessel, 0.0) + flaeche.Area
+    nase = []
+    for (name, von, bis, r_von, r_bis), flaeche in flaechen.items():
+        voll = math.pi * (r_von + r_bis) * math.hypot(bis - von, r_bis - r_von)
+        if flaeche < NASE_VOLL * voll:
+            continue
+        n = max(1, math.ceil(abs(r_bis - r_von) / 0.25 - 1e-9))
+        for i in range(n):
+            a, b = i / n, (i + 1) / n
+            r = max(r_von + a * (r_bis - r_von), r_von + b * (r_bis - r_von))
+            nase.append((name, von + a * (bis - von), von + b * (bis - von), r))
+    return tuple(nase)
+
+
+def _rund_um_z(flaeche):
+    """(unten, oben, Radius unten, Radius oben) einer Außenfläche – Zylinder oder Kegel – um die
+    Z-Achse, die über der Ebene Z = 0 beginnt; sonst None (auch für eine Bohrung)."""
+    art = type(flaeche.Surface).__name__
+    if art not in ("Cylinder", "Cone"):
+        return None
+    achse, mitte = flaeche.Surface.Axis, flaeche.Surface.Center
+    if abs(abs(achse.z) - 1.0) > 1e-6 or math.hypot(mitte.x, mitte.y) > 1e-3:
+        return None
+    punkte = [v.Point for v in flaeche.Vertexes]
+    if not punkte:
+        return None
+    unten, oben = min(punkte, key=lambda p: p.z), max(punkte, key=lambda p: p.z)
+    if oben.z - unten.z < 1e-3 or unten.z < -1e-3:
+        return None
+    u0, u1, v0, v1 = flaeche.ParameterRange
+    punkt, normale = flaeche.valueAt((u0 + u1) / 2, (v0 + v1) / 2), flaeche.normalAt(
+        (u0 + u1) / 2, (v0 + v1) / 2
+    )
+    if punkt.x * normale.x + punkt.y * normale.y <= 0:
+        return None
+    werte = (max(unten.z, 0.0), oben.z, math.hypot(unten.x, unten.y), math.hypot(oben.x, oben.y))
+    return tuple(round(w, 4) for w in werte)
 
 
 def _aufnahme_im_teil(abfahrt, nummer, abtrag, halter):

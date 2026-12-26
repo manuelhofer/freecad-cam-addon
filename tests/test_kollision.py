@@ -11,7 +11,9 @@
 #   ein Befund mit der Tiefe; im Vorschub hinab nicht; steht eine Achse am Anschlag, sagt der
 #   Befund es dazu;
 # - Halter, Schaft oder Hals im Rohteil, das noch steht (Nut 45 tief, Halter Ø 40): 40 mm heraus 5 mm
-#   darin, 50 mm und in einer breiten Tasche frei; ein Hals dicker als die Nut; an der Stange;
+#   darin, 50 mm und in einer breiten Tasche frei; ein Hals dicker als die Nut; an der Stange; knapp
+#   neben einer Wand die richtige Ausspannung; die Nase der Spindel; ein Schaft 0,3 mm dicker als die
+#   Schneide; ein Winkelkopf daneben, und ein Rechenfehler dort lässt die anderen Befunde stehen;
 # - Halter ER16 (Mutter Ø 28) bei 80 mm Länge ab Spindelnase, 1 mm zu tief neben
 #   der Tasche: Der Halter berührt das Teil;
 # - kurzes Werkzeug (25 mm) neben dem rechten Spanneisen (die Schraube 60 mm hoch, oben bei
@@ -911,6 +913,134 @@ if befunde:
     genug = math.ceil(befunde[0].mindestens)
     befunde, e = im_rohteil(nut(), genug, form=kegel)
     pruefe(genug == 45 and befunde == [], f"Kegel {genug} mm: {[b.text() for b in e.befunde]}")
+# Ein Schaft, kaum dicker als die Schneide (9,7 mit Schaft 10, Schneide 22): In der eigenen Nut, 45 tief,
+# steckt er 23 mm in der Wand. Das Raster (0,5 mm) sieht das nicht. Frei ist er, wo die Wand
+# weiter weg steht, wo die Schneide bis oben reicht und bei gleichem Durchmesser bis auf 0,05 mm.
+umlauf = []
+for z in LAGEN:
+    umlauf += ["G0 X30 Y40 Z80", f"G1 Z{z} F500"]
+    for versatz in (0.0, 0.3):  # die Nut rundum 0,3 mm breiter, je Lage
+        ecken = [(30, 40 - versatz), (90, 40 - versatz), (90, 40 + versatz), (30, 40 + versatz)]
+        umlauf += linie(
+            [(x + (versatz if x > 60 else -versatz), y, z) for x, y in ecken + ecken[:1]]
+        )
+    umlauf += ["G0 Z80"]
+schraege_nut = []  # quer zum Raster
+for z in LAGEN:
+    schraege_nut += ["G0 X30.13 Y20.21 Z80", f"G1 Z{z} F500", "G1 X91.4 Y57.8 F500", "G0 Z80"]
+for name, d, schneide, bahn, tief in (
+    ("9,7 / 10", 9.7, 22.0, nut(), 23.0),
+    ("9,7 / 10, schräg", 9.7, 22.0, schraege_nut, 23.0),
+    ("9,8 / 10", 9.8, 22.0, nut(), 23.0),
+    ("9,5 / 10", 9.5, 22.0, nut(), 23.0),
+    ("9 / 10", 9.0, 22.0, nut(), 23.0),
+    ("9,7 / 10, Bohrung", 9.7, 22.0, ["G0 X60 Y40 Z65", "G1 Z15 F100", "G0 Z65"], 23.0),
+    ("9,7 / 10, Schneide lang genug", 9.7, 46.0, nut(), None),
+    ("9,7 / 10, Nut breiter", 9.7, 22.0, umlauf, None),
+    ("9,95 / 10", 9.95, 22.0, nut(), None),
+):
+    op.ToolController.Tool.Diameter = d
+    befunde, e = im_rohteil(bahn, 50.0, durchmesser=d, schneidenlaenge=schneide)
+    ist = [(b.a, round(b.im_rohteil, 2)) for b in befunde]
+    pruefe(ist == ([("der Schaft von T1", tief)] if tief else []), f"Schaft {name}: {ist}")
+op.ToolController.Tool.Diameter = 10.0
+
+# Zwei Operationen: T1 räumt weit ausgespannt, T2 fährt danach hinein.
+from Path.Tool import Controller  # noqa: E402
+
+tc2 = Controller.Create("T2", tool=op.ToolController.Tool, toolNumber=2)
+block_job.Proxy.addToolController(tc2)
+zweite = PathCustom.Create("Zweite")
+zweite.ToolController = tc2
+gerader = hl.Halter(kennung="gerade", abschnitte=[hl.Abschnitt(50.0, 40.0, 40.0)])
+
+
+def zu_zweit(erste_bahn, heraus_1, zweite_bahn, halter, laenge):
+    """({Operation: Befund an Halter oder Spindel im Rohteil}, das Ergebnis) – T1 im geraden Halter
+    `heraus_1` heraus, T2 in `halter`, `laenge` ab der Spindelnase."""
+    op.Gcode, zweite.Gcode = erste_bahn, zweite_bahn
+    block.recompute()
+    masse = {"durchmesser": 10.0, "schneidenlaenge": 22.0, "gesamtlaenge": 140.0, "schaft": 10.0}
+    bibliothek = wz.Bibliothek(
+        [
+            t1(laenge_spindelnase=50.0 + heraus_1, halter="gerade", **masse),
+            t1(nummer=2, laenge_spindelnase=laenge, halter=halter.kennung, **masse),
+        ]
+    )
+    bibliothek.halter += [gerader, halter]
+    fahrt = ab.abfahrt(p, block_job, block_null, bibliothek)
+    pruefe(all(s.stellungen is not None for s in fahrt.stationen), "zu zweit: nicht erreichbar")
+    e = kb.kollision(fahrt, block_job, block_null, bibliothek, rohteil=True)
+    return {b.operation: b for b in e.befunde if b.im_rohteil}, e
+
+
+# Neben einer stehenden Wand: T1 räumt 40,6 mm breit bis Z 31. T2 fährt darin eine Nut bis Z 15, sein
+# Halter Ø 40 läuft mit 0,3 mm Luft an den Wänden. 15 mm heraus steckt er 1 mm im Boden: 16 mm reichen,
+# nicht die Höhe der Wand (bis dahin „mindestens 46“).
+breit = []
+for z in (55, 49, 43, 37, 31):
+    for i, y in enumerate((24.7, 32.0, 40.0, 48.0, 55.3)):
+        x0, x1 = (-10, 130) if i % 2 else (130, -10)
+        breit += [f"G0 X{x0} Y{y} Z80", f"G1 Z{z} F500", f"G1 X{x1} F500", "G0 Z80"]
+rund40 = hl.Halter(kennung="rund40", abschnitte=[hl.Abschnitt(50.0, 40.0, 40.0)])
+for heraus, soll in ((15.0, {"Zweite": (1.0, 16)}), (16.0, {})):
+    ist, e = zu_zweit(breit, 60.0, nut((25, 20, 15)), rund40, 50.0 + heraus)
+    ist = {k: (round(b.im_rohteil, 2), math.ceil(b.mindestens)) for k, b in ist.items()}
+    pruefe(ist == soll, f"knapp an der Wand, {heraus:g} heraus: {ist}")
+
+# Die Nase der Spindel (Ø 90 an der Beispiel-Fräse): T1 räumt eine Tasche 76 × 64 bis Z 12. In ihrer Mitte
+# passt der Halter Ø 30 × 30 von T2 hinein, die Nase nicht: 20 mm heraus steht sie auf Z 62, über dem
+# Rohteil; 5 mm heraus auf Z 47, 13 mm darin.
+tasche = []
+for z in (54, 48, 42, 36, 30, 24, 18, 12):
+    tasche += ["G0 X27 Y13 Z80", f"G1 Z{z} F500"]
+    for i in range(8):
+        y = 13 + i * 54 / 7
+        tasche += linie([((27, 93)[i % 2], y, z), ((93, 27)[i % 2], y, z)])
+    tasche += ["G0 Z80"]
+kurz = hl.Halter(kennung="kurz", abschnitte=[hl.Abschnitt(30.0, 30.0, 30.0)])
+for heraus, soll in ((20.0, {}), (5.0, {"Zweite": ("„Spindel“", 13.0, 18)})):
+    bahn = ["G0 X60 Y40 Z100", "G1 Z12 F500", "G0 Z100"]
+    ist, e = zu_zweit(tasche, 60.0, bahn, kurz, 30.0 + heraus)
+    ist = {k: (b.a, round(b.im_rohteil, 2), math.ceil(b.mindestens)) for k, b in ist.items()}
+    pruefe(ist == soll, f"Spindelnase, {heraus:g} heraus: {ist}")
+nase = kb.spindelnase(p, p.werkzeugaufnahme(1))
+pruefe(nase == (("„Spindel“", 0.0, 140.0, 45.0),), f"Nase der Beispiel-Fräse: {nase}")
+
+# Ein Winkelkopf unter 45° in der zweiten Operation: Die Unterkante seines Halters Ø 40 reicht
+# 20 · sin 45° unter ihre Mitte, 8,3 mm ins Rohteil, längs der Werkzeugachse. Die Nut davor behält ihren
+# Befund – auch wenn die Rechnung für den Winkelkopf scheitert: Dann steht nur er unter „Nicht geprüft“.
+grad45 = hl.Halter(kennung="grad45", richtung=hl.GEWINKELT, winkel=45.0, versatz=70.0, kopf_d=60.0,
+                   abschnitte=[hl.Abschnitt(40.0, 40.0, 40.0)])  # fmt: skip
+schraeg_bahn = ["G0 X40 Y20 Z90", "G1 Z40 F500", "G1 X80 F500", "G0 Z90"]
+ist, e = zu_zweit(nut(), 40.0, schraeg_bahn, grad45, 80.0)
+pruefe(set(ist) == {"Nut", "Zweite"}, f"Winkelkopf: {[b.text() for b in e.befunde]}")
+pruefe(not any("Rechenfehler" in k for k, _g in luecken(e)), f"Winkelkopf: {luecken(e)}")
+if len(ist) == 2:
+    pruefe(abs(ist["Nut"].im_rohteil - 5.0) < 0.01, f"Nut vor dem Winkelkopf: {ist['Nut']}")
+    pruefe(7.5 < ist["Zweite"].im_rohteil <= 8.3, f"Winkelkopf: {ist['Zweite']}")
+    genug = math.ceil(ist["Zweite"].mindestens)
+    pruefe(genug == 49, f"Winkelkopf, mindestens {genug}")
+    wieder = zu_zweit(nut(), 40.0, schraeg_bahn, grad45, 40.0 + genug)[0]
+    pruefe(set(wieder) == {"Nut"}, f"Winkelkopf, {genug} heraus: {wieder}")
+
+
+def scheitert(*_a):
+    raise ValueError("nur zur Probe")
+
+
+echt, kb._aufnahme_im_teil = kb._aufnahme_im_teil, scheitert
+ist, e = zu_zweit(nut(), 40.0, schraeg_bahn, grad45, 80.0)
+kb._aufnahme_im_teil = echt
+satz = "Halter und Schaft gegen stehendes Rohteil in „Zweite“ (Rechenfehler, siehe Report-Fenster)"
+pruefe(
+    set(ist) == {"Nut"} and (satz, True) in luecken(e),
+    f"Rechenfehler am Winkelkopf: {[b.text() for b in e.befunde]} {luecken(e)}",
+)
+block.removeObject(zweite.Name)
+op.Gcode = nut()
+block.recompute()
+
 # Ein gewinkelter Halter, das Werkzeug wieder senkrecht: Die Operation kennt die Lage aus der
 # Maschine. Der Kopf (Ø 60) liegt quer über dem Werkzeug.
 from camaddon import halter_rohteil as hr  # noqa: E402
