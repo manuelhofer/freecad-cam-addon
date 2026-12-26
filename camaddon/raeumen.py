@@ -712,6 +712,7 @@ def vorschau(
     nur_eng=0.0,
     boden_rest=(),
     voll_ap=0.0,
+    eintauchwinkel=vb.EINTAUCHWINKEL,
 ):
     """Die Bahn grob – für Lagen, Ringe, Zeit und ob es geht, im Assistenten: gröber vernetzt,
     gröberes Raster. ValueError wie bahn_fuer()."""
@@ -737,6 +738,7 @@ def vorschau(
         nur_eng=nur_eng,
         boden_rest=boden_rest,
         voll_ap=voll_ap,
+        eintauchwinkel=eintauchwinkel,
     )
 
 
@@ -887,6 +889,7 @@ def lege_an(
     nur_eng=0.0,
     boden_rest=(),
     voll_ap=0.0,
+    eintauchwinkel=None,
 ):
     """Legt „Räumen“ im Job an – ohne eigene Transaktion, die hält der Aufrufer. Tiefen und
     Höhen wie FreeCADs Operationen (planfraesen._hoehen); die Endtiefe ist die tiefste Fläche
@@ -914,6 +917,8 @@ def lege_an(
     obj.EngLassen = bool(eng_lassen)
     obj.NurEngVon = float(nur_eng or 0.0)
     obj.VollnutAp = float(voll_ap or 0.0)
+    if eintauchwinkel:  # der Winkel am Fräser, wie in der Vorschau des Assistenten
+        obj.Eintauchwinkel = float(eintauchwinkel)
     _rest_setzen(obj, boden_rest)
     obj.Flaechen = list(flaechen)
     _endtiefe(obj, job)
@@ -960,6 +965,7 @@ def aendere(
     nur_eng=None,
     boden_rest=None,
     voll_ap=None,
+    eintauchwinkel=None,
 ):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und neue Werte – ohne eigene
     Transaktion; `flaechen` und `boden_rest` ohne bleiben. Der Name folgt dem Werkzeug, solange
@@ -987,6 +993,8 @@ def aendere(
         if "VollnutAp" not in obj.PropertiesList:
             Raeumen._eigenschaften(obj)
         obj.VollnutAp = float(voll_ap)
+    if eintauchwinkel:
+        obj.Eintauchwinkel = float(eintauchwinkel)
     choose_faces(obj, flaechen)
     job = getattr(obj.Proxy, "job", None)
     if job is not None:

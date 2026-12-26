@@ -323,6 +323,7 @@ def vorschau(
     rest=0.0,
     waende_rest=(),
     voll_ap=0.0,
+    eintauchwinkel=vb.EINTAUCHWINKEL,
 ):
     """Die Bahn grob – für Lagen, Bahnen, Zeit und ob es geht, im Assistenten: gröber vernetzt,
     weiter abgetastet. ValueError wie bahn_fuer()."""
@@ -344,6 +345,7 @@ def vorschau(
         rest=rest,
         waende_rest=waende_rest,
         voll_ap=voll_ap,
+        eintauchwinkel=eintauchwinkel,
     )
 
 
@@ -362,6 +364,7 @@ def lege_an(
     rest=0.0,
     waende_rest=(),
     voll_ap=0.0,
+    eintauchwinkel=None,
 ):
     """Legt „Kontur“ im Job an – mit `radius_davor` > 0 als „Restmaterial“ – ohne eigene
     Transaktion, die hält der Aufrufer. Tiefen und Höhen wie FreeCADs Operationen
@@ -389,6 +392,8 @@ def lege_an(
     obj.Radiuskorrektur = bool(korrektur)
     obj.Schlichtrest = float(rest)
     obj.VollnutAp = float(voll_ap or 0.0)
+    if eintauchwinkel:  # der Winkel am Fräser, wie in der Vorschau des Assistenten
+        obj.Eintauchwinkel = float(eintauchwinkel)
     _rest_setzen(obj, waende_rest)
     obj.Flaechen = list(flaechen)
     _endtiefe(obj, job)
@@ -432,10 +437,11 @@ def aendere(
     radius_davor=None,
     korrektur=None,
     voll_ap=None,
+    eintauchwinkel=None,
 ):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und neue Werte – ohne eigene
-    Transaktion; `flaechen`, `radius_davor` und `korrektur` ohne bleiben. Der Name folgt dem Werkzeug,
-    solange es der vorgeschlagene ist."""
+    Transaktion; `flaechen`, `radius_davor`, `korrektur` und `eintauchwinkel` ohne bleiben. Der
+    Name folgt dem Werkzeug, solange es der vorgeschlagene ist."""
     if radius_davor is not None:
         obj.RadiusDavor = radius_davor
     if _vorgeschlagener_name(obj.Label):
@@ -453,6 +459,8 @@ def aendere(
         if "VollnutAp" not in obj.PropertiesList:
             Kontur._eigenschaften(obj)
         obj.VollnutAp = float(voll_ap)
+    if eintauchwinkel:
+        obj.Eintauchwinkel = float(eintauchwinkel)
     choose_faces(obj, flaechen)
     job = getattr(obj.Proxy, "job", None)
     if job is not None:

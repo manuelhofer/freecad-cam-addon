@@ -383,6 +383,7 @@ def lege_an(
     nur_ueber=False,
     von_unten=sr.VON_UNTEN,
     strategie=None,
+    eintauchwinkel=None,
 ):
     """Legt „3D-Schruppen“ im Job an – mit `davor` (Ø, Eckenradius des Fräsers davor; Ø > 0)
     als „Restschruppen“, mit `nur_ueber` nur über den Flächen, mit `von_unten` die Zwischenlagen
@@ -404,6 +405,8 @@ def lege_an(
     pf._hoehen(obj, proxy, job)
     _werte(obj, zustellung, zeilenabstand, aufmass, zwischen, gleichlauf)
     obj.DurchmesserDavor, obj.EckenradiusDavor = (float(davor[0]), float(davor[1]))
+    if eintauchwinkel:  # der Winkel am Fräser, wie in der Vorschau des Assistenten
+        obj.Eintauchwinkel = float(eintauchwinkel)
     obj.Flaechen = list(flaechen)
     obj.NurUeber = bool(nur_ueber)
     obj.ZwischenlagenVonUnten = bool(von_unten)
@@ -450,6 +453,7 @@ def aendere(
     nur_ueber=None,
     von_unten=None,
     strategie=None,
+    eintauchwinkel=None,
 ):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und neue Werte – ohne eigene
     Transaktion; `flaechen`, `davor`, `nur_ueber`, `von_unten` und `strategie` ohne bleiben. Der
@@ -461,6 +465,8 @@ def aendere(
     obj.ToolController = tc
     obj.OpToolDiameter = tc.Tool.Diameter
     _werte(obj, zustellung, zeilenabstand, aufmass, zwischen, gleichlauf)
+    if eintauchwinkel:
+        obj.Eintauchwinkel = float(eintauchwinkel)
     choose_faces(obj, flaechen)
     if nur_ueber is not None and "NurUeber" in obj.PropertiesList:
         obj.NurUeber = bool(nur_ueber)

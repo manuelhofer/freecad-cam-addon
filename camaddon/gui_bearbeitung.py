@@ -2028,6 +2028,7 @@ class _Planfraesen(_Strategie):
         ), {
             "vorschub": werte.get("vorschub", 0.0),
             "eintauchen": werte.get("eintauchen", 0.0),
+            "eintauchwinkel": _eintauchwinkel(werkzeug),
             "nur_gleichlauf": werte.get("nur_gleichlauf", False),
             "beidseitig": werte.get("von_beiden", True),
             "stand": werte.get("materialstand"),
@@ -2080,6 +2081,7 @@ class _Planfraesen(_Strategie):
             flaechen=flaechen,
             nur_gleichlauf=werte.get("nur_gleichlauf", False),
             beidseitig=werte.get("von_beiden", True),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -2092,6 +2094,7 @@ class _Planfraesen(_Strategie):
             flaechen=flaechen,
             nur_gleichlauf=werte.get("nur_gleichlauf", False),
             beidseitig=werte.get("von_beiden", True),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def ist(self, op):
@@ -2229,6 +2232,7 @@ class _Raeumen(_Strategie):
             "schneidenlaenge": float(werkzeug.schneidenlaenge or 0.0),
             "vorschub": werte.get("vorschub", 0.0),
             "eintauchen": werte.get("eintauchen", 0.0),
+            "eintauchwinkel": _eintauchwinkel(werkzeug),
             "stand": werte.get("materialstand"),
             "variante": werte.get("variante"),
             "freivorschub": werte.get("freivorschub", ra.FREIVORSCHUB),
@@ -2336,6 +2340,7 @@ class _Raeumen(_Strategie):
             nur_eng=float(werte.get("nur_eng", 0.0)),
             boden_rest=tuple(werte.get("boden_rest") or ()),
             voll_ap=float(werte.get("voll_ap", 0.0) or 0.0),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -2353,6 +2358,7 @@ class _Raeumen(_Strategie):
             eng_lassen=werte.get("eng_lassen"),
             nur_eng=werte.get("nur_eng"),
             voll_ap=float(werte.get("voll_ap", 0.0) or 0.0),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def ist(self, op):
@@ -2777,6 +2783,7 @@ class _SchlichtenDanach(_Strategie):
         form = ff.von_werkzeug(werkzeug)
         stand = werte.get("materialstand")
         schneide = float(werkzeug.schneidenlaenge or 0.0)
+        winkel = _eintauchwinkel(werkzeug)  # _schlichten_danach_anlegen nimmt denselben
         aufmass_boden = float(werte.get("aufmass_boden", 0.0))
         aufmass_wand = float(werte.get("aufmass_wand", 0.0))
         gang_rest = max(float(werte.get("aufmass", 0.0) or 0.0), 0.0)  # bleibt nach diesem Gang
@@ -2792,7 +2799,7 @@ class _SchlichtenDanach(_Strategie):
                 vor = ko.vorschau(
                     job, job.Model.Group, form, werte["zustellung"],
                     werte["zeilenabstand"] or float(form.radius), aufmass_wand, False, waende,
-                    breite=breite, schneidenlaenge=schneide, stand=stand,
+                    breite=breite, schneidenlaenge=schneide, stand=stand, eintauchwinkel=winkel,
                 )  # fmt: skip
             except ValueError:  # mst.SchonWeg: nichts mehr da – dann wie ohne Haken
                 vor = None
@@ -2820,7 +2827,7 @@ class _SchlichtenDanach(_Strategie):
                 leer = ko.vorschau(
                     job, job.Model.Group, form, werte["zustellung"], aufmass_wand, aufmass_wand,
                     True, leer_waende, breite=aufmass_wand, schneidenlaenge=schneide, stand=stand,
-                    rest=aufmass_wand,
+                    rest=aufmass_wand, eintauchwinkel=winkel,
                 )  # fmt: skip
             except ValueError:  # mst.SchonWeg: an den Wänden steht nichts mehr
                 leer = None
@@ -2833,7 +2840,7 @@ class _SchlichtenDanach(_Strategie):
                     aufmass_wand, boeden, aufmass_boden=gang_rest, gleichlauf=werte["gleichlauf"],
                     schneidenlaenge=schneide, vorschub=werte.get("vorschub", 0.0),
                     eintauchen=werte.get("eintauchen", 0.0), stand=stand,
-                    boden_rest=tuple(werte.get("boden_rest") or ()),
+                    boden_rest=tuple(werte.get("boden_rest") or ()), eintauchwinkel=winkel,
                 )  # fmt: skip
             except mst.SchonWeg:
                 boden = None
@@ -2843,6 +2850,7 @@ class _SchlichtenDanach(_Strategie):
                     job, job.Model.Group, form, werte["zustellung"], aufmass_wand, aufmass_wand,
                     True, waende, breite=aufmass_wand, schneidenlaenge=schneide, stand=stand,
                     rest=gang_rest, waende_rest=tuple(werte.get("waende_rest") or ()),
+                    eintauchwinkel=winkel,
                 )  # fmt: skip
             except mst.SchonWeg:
                 wand = None
@@ -2855,7 +2863,7 @@ class _SchlichtenDanach(_Strategie):
                     werte["zeilenabstand"] or float(form.radius), 0.0, ringe, schlichten=True,
                     nur_schlichten=True, gleichlauf=werte["gleichlauf"], schneidenlaenge=schneide,
                     vorschub=werte.get("vorschub", 0.0), eintauchen=werte.get("eintauchen", 0.0),
-                    stand=stand, schlichtrest=gang_rest,
+                    stand=stand, schlichtrest=gang_rest, eintauchwinkel=winkel,
                 )  # fmt: skip
             except mst.SchonWeg:
                 ring = None
@@ -2869,6 +2877,7 @@ class _SchlichtenDanach(_Strategie):
                     schlichten=True, nur_schlichten=True, gleichlauf=werte["gleichlauf"],
                     schneidenlaenge=float(werte.get("nut_eng_schneide") or 0.0),
                     vorschub=werte.get("vorschub", 0.0), stand=stand, schlichtrest=gang_rest,
+                    eintauchwinkel=float(werte.get("nut_eng_winkel") or vb.EINTAUCHWINKEL),
                 )  # fmt: skip
             except mst.SchonWeg:
                 eng = None
@@ -3218,6 +3227,7 @@ class _Kontur(_Strategie):
             "schneidenlaenge": float(werkzeug.schneidenlaenge or 0.0),
             "stand": werte.get("materialstand"),
             "voll_ap": float(werte.get("voll_ap", 0.0) or 0.0),
+            "eintauchwinkel": _eintauchwinkel(werkzeug),
         }
 
     def vorschau(self, job, werkzeug, werte, flaechen):
@@ -3250,6 +3260,7 @@ class _Kontur(_Strategie):
             flaechen=flaechen,
             korrektur=bool(werte.get("korrektur")),
             voll_ap=float(werte.get("voll_ap", 0.0) or 0.0),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -3264,6 +3275,7 @@ class _Kontur(_Strategie):
             flaechen=flaechen,
             korrektur=bool(werte.get("korrektur")),
             voll_ap=float(werte.get("voll_ap", 0.0) or 0.0),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def ist(self, op):
@@ -4478,6 +4490,7 @@ class _Rest(_Strategie):
             REST_BREITE,
             schneidenlaenge=float(werkzeug.schneidenlaenge or 0.0),
             radius_davor=davor / 2,
+            eintauchwinkel=_eintauchwinkel(werkzeug),
         )
 
     def ergebnis_text(self, bahn, zeit):
@@ -4498,6 +4511,7 @@ class _Rest(_Strategie):
             REST_BREITE,
             flaechen=flaechen,
             radius_davor=float(werte["davor"]) / 2,
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -4512,6 +4526,7 @@ class _Rest(_Strategie):
             REST_BREITE,
             flaechen=flaechen,
             radius_davor=float(werte["davor"]) / 2,
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def ist(self, op):
@@ -4629,6 +4644,7 @@ class _Schruppen3D(_Strategie):
             "schneidenlaenge": float(werkzeug.schneidenlaenge or 0.0),
             "vorschub": werte.get("vorschub", 0.0),
             "eintauchen": werte.get("eintauchen", 0.0),
+            "eintauchwinkel": _eintauchwinkel(werkzeug),
             "stand": werte.get("materialstand"),
             "nur_ueber": bool(werte.get("nur_ueber", False)),
             "von_unten": bool(werte.get("von_unten", r3b.VON_UNTEN)),
@@ -4697,6 +4713,7 @@ class _Schruppen3D(_Strategie):
             nur_ueber=bool(werte.get("nur_ueber", False)),
             von_unten=bool(werte.get("von_unten", r3b.VON_UNTEN)),
             strategie=werte.get("strategie"),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -4712,6 +4729,7 @@ class _Schruppen3D(_Strategie):
             nur_ueber=bool(werte.get("nur_ueber", False)),
             von_unten=bool(werte.get("von_unten", r3b.VON_UNTEN)),
             strategie=werte.get("strategie"),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def ist(self, op):
@@ -4819,6 +4837,7 @@ class _Restschruppen(_Schruppen3D):
             "schneidenlaenge": float(werkzeug.schneidenlaenge or 0.0),
             "vorschub": werte.get("vorschub", 0.0),
             "eintauchen": werte.get("eintauchen", 0.0),
+            "eintauchwinkel": _eintauchwinkel(werkzeug),
             "davor": ff.torus(durchmesser / 2, min(eckenradius, durchmesser / 2)),
         }
 
@@ -4841,6 +4860,7 @@ class _Restschruppen(_Schruppen3D):
             werte["gleichlauf"],
             flaechen=flaechen,
             davor=self.davor(werte),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def aendere(self, op, tc, werte, flaechen):
@@ -4854,6 +4874,7 @@ class _Restschruppen(_Schruppen3D):
             werte["gleichlauf"],
             flaechen=flaechen,
             davor=self.davor(werte),
+            eintauchwinkel=werte.get("eintauchwinkel"),
         )
 
     def ist(self, op):
@@ -11605,6 +11626,7 @@ class BearbeitungPanel:
                     self.job, self.job.Model.Group, ff.von_werkzeug(werkzeug),
                     schneide or self._nut_tiefe(nut), aufmass, aufmass, True, flaechen,
                     breite=aufmass, schneidenlaenge=schneide,
+                    eintauchwinkel=_eintauchwinkel(werkzeug),
                 )  # fmt: skip
             except ValueError:
                 wand = None
@@ -13952,6 +13974,7 @@ class BearbeitungPanel:
             ),
             {
                 "schneidenlaenge": float(werkzeug.schneidenlaenge or 0.0),
+                "eintauchwinkel": _eintauchwinkel(werkzeug),
                 "eng_lassen": bequem,
                 "nur_eng": (self._nur_eng() or {}).get("nur_eng", 0.0),
             },
@@ -14156,6 +14179,7 @@ class BearbeitungPanel:
                 nut_eng_waende=enge_waende,
                 nut_eng_radius=float(nf.durchmesser) / 2,
                 nut_eng_schneide=float(getattr(nf, "schneidenlaenge", 0.0) or 0.0),
+                nut_eng_winkel=_eintauchwinkel(nf),
             )
         if not raeumen.aktiv() or getattr(self, "_raeumen_bei_nut", False):
             if not nut_waende and not ringe and not enge:
@@ -15428,7 +15452,7 @@ class BearbeitungPanel:
                 aufmass = max(aufmass, float(block.werte().get("aufmass", 0.0) or 0.0))
         return aufmass
 
-    def _hobeln_wand_unten(self, tc, werte, gruende):
+    def _hobeln_wand_unten(self, tc, werte, gruende, eintauchwinkel=None):
         """[Kontur] nach dem Hobeln: die Wände der gehobelten Nuten unten, im Rest – bis
         ho.WAND_UNTEN über den Grund. Die Klinge kommt nicht ganz an die Wand (SPIEL, ihr Schwenk
         in der Kurve, WINKEL_FEHLER): Am Deckel blieb je Seite ein Streifen bis 0,05 breit und
@@ -15449,6 +15473,7 @@ class BearbeitungPanel:
             self.job, tc, rest + hop.WAND_UNTEN, hop.WAND_UNTEN_BREITE, 0.0, True,
             hop.WAND_UNTEN_BREITE, tr("ho.wand_unten_name", werkzeug=f"T{tc.ToolNumber}"),
             flaechen=waende, waende_rest=tuple((w, hop.WAND_UNTEN) for w in waende),
+            eintauchwinkel=eintauchwinkel,
         )  # fmt: skip
         op.setExpression("StartDepth", None)
         op.StartDepth = z_boden + rest + hop.WAND_UNTEN
@@ -17292,7 +17317,8 @@ class BearbeitungPanel:
                     fremde = js.unbenutzte_fremde_controller(self.job, self.bibliothek)
                     js.controller_weg(self.doc, fremde)
                 tc_davor = None
-                tc_wand = None  # der Fräser an den Wänden der Dichtnut (_hobeln_wand_unten)
+                # Der Fräser an den Wänden der Dichtnut (_hobeln_wand_unten) und sein Eintauchwinkel
+                tc_wand = winkel_wand = None
                 # Derselbe Fräser mit demselben Einsatz: ein Controller (am C-Ring legten Räumen T3
                 # und Nut T3 je einen „T3 VHM 6 – Schruppen“ an).
                 controller = {}
@@ -17347,12 +17373,14 @@ class BearbeitungPanel:
                             folge.extend(self._nebenbohrer_anlegen(werte))
                         if block is self.hobeln and tc_wand is not None and werte.get("vorfraesen"):
                             self.doc.recompute()
-                            folge.extend(self._hobeln_wand_unten(tc_wand, werte, flaechen))
+                            folge.extend(
+                                self._hobeln_wand_unten(tc_wand, werte, flaechen, winkel_wand)
+                            )
                     if block is self.schlichten_danach or (
                         block in (self.raeumen, self.restraeumen)
                         and not self.schlichten_danach.aktiv()
                     ):
-                        tc_wand = tc
+                        tc_wand, winkel_wand = tc, werte["eintauchwinkel"]
                     tc_davor = tc
                     uhren.atmen()
                     # Gleich rechnen: Die nächste rechnet mit dem Material, das diese lässt
@@ -17637,6 +17665,7 @@ class BearbeitungPanel:
         fand. In der Transaktion von _anlegen; gibt die neuen Operationen zurück."""
         bahn = self.schlichten_danach.vorschau
         werkzeug = f"T{tc.ToolNumber}"
+        winkel = werte.get("eintauchwinkel")
         gang_rest = max(float(werte.get("aufmass", 0.0) or 0.0), 0.0)  # bleibt nach diesem Gang
         ops = []
         if getattr(bahn, "vor", None) is not None and getattr(bahn, "kontur_waende", None):
@@ -17651,7 +17680,7 @@ class BearbeitungPanel:
                     werte["zeilenabstand"] or float(tc.Tool.Diameter) / 2,
                     aufmass, False, bahn.vor_breite,
                     tr("ba.schlichten_danach.vor_name", werkzeug=werkzeug),
-                    flaechen=bahn.kontur_waende,
+                    flaechen=bahn.kontur_waende, eintauchwinkel=winkel,
                 )  # fmt: skip
             )
             self.doc.recompute()  # Boden und Wände rechnen mit dem, was es lässt
@@ -17665,7 +17694,7 @@ class BearbeitungPanel:
                     tr("ba.schlichten_danach.leergang_name", werkzeug=werkzeug),
                     korrektur=bool(werte.get("korrektur")),
                     flaechen=getattr(bahn, "leergang_waende", None) or bahn.kontur_waende,
-                    rest=aufmass,
+                    rest=aufmass, eintauchwinkel=winkel,
                 )  # fmt: skip
             )
             self.doc.recompute()
@@ -17688,7 +17717,7 @@ class BearbeitungPanel:
                     werte["aufmass_wand"], gang_rest, werte["gleichlauf"],
                     name=tr("ba.schlichten_danach.boden_name", werkzeug=werkzeug),
                     flaechen=werte["boden_flaechen"],
-                    boden_rest=tuple(werte.get("boden_rest") or ()),
+                    boden_rest=tuple(werte.get("boden_rest") or ()), eintauchwinkel=winkel,
                 )  # fmt: skip
             )
             self.doc.recompute()  # die Wände rechnen mit dem fertigen Boden
@@ -17704,6 +17733,7 @@ class BearbeitungPanel:
                     self.job, tc, werte["zustellung"], aufmass, aufmass, True, aufmass, name,
                     flaechen=bahn.kontur_waende, korrektur=bool(werte.get("korrektur")),
                     rest=gang_rest, waende_rest=tuple(werte.get("waende_rest") or ()),
+                    eintauchwinkel=winkel,
                 )  # fmt: skip
             )
         if getattr(bahn, "ring", None) is not None:
@@ -17714,6 +17744,7 @@ class BearbeitungPanel:
                     gleichlauf=werte["gleichlauf"],
                     name=tr("ba.nut.schlichten_name", werkzeug=werkzeug),
                     flaechen=bahn.ringe, nur_schlichten=True, schlichtrest=gang_rest,
+                    eintauchwinkel=winkel,
                 )  # fmt: skip
             )
         if getattr(bahn, "eng", None) is not None:
@@ -17724,6 +17755,7 @@ class BearbeitungPanel:
                     schlichten=True, gleichlauf=werte["gleichlauf"],
                     name=tr("ba.nut.schlichten_name", werkzeug=f"T{tc_eng.ToolNumber}"),
                     flaechen=bahn.enge, nur_schlichten=True, schlichtrest=gang_rest,
+                    eintauchwinkel=_eintauchwinkel(self.nut.fraeser()),
                 )  # fmt: skip
             )
         if not ops or (len(ops) == 1 and werte.get("messstopp") and ms.ist_messstopp(ops[0])):

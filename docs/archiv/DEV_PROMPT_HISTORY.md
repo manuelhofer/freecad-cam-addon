@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-121 Eintauchwinkel des Fräsers gilt für alle Strategien (0.476.1)
+
+- Am Fräser stehen 3°, gefahren wurden 5°: Kontur, Räumen, Rest räumen, Restmaterial, Planfräsen,
+  3D-Schruppen und Restschruppen tauchten im Assistenten immer mit der Vorgabe 5° ein. Nur Nut und
+  Bohrung hielten sich an den Winkel des Fräsers.
+- Ursache: Der Assistent kannte den Winkel, gab ihn an diese Strategien aber weder in der Vorschau
+  noch beim Anlegen oder Ändern weiter; die Operationen setzten 5° und änderten es nie.
+- Jetzt geht der Winkel durch: Vorschau, Anlegen, Ändern, „Schlichten danach“, die Wände beim
+  Hobeln und der Vergleich der Wege einer Nut. Ein Fräser ohne Angabe behält 5°, eine
+  gespeicherte Operation ihren Wert, bis man sie ändert.
+- Gemessen an der Kontur in einer Tasche 40 × 30 × 14 mit dem Standardfräser Ø 12: steilste Rampe
+  vorher 5,00°, jetzt 3,00°, in Vorschau und Operation gleich. Der Preis: 1390 → 1852 mm im
+  Vorschub, bei 902 mm/min 1,54 → 2,05 min. Mit fertig geräumter Mitte taucht die Kontur nicht ein
+  und bleibt gleich.
+- Geprüft im Wochen-Build: `test_eintauchwinkel` (neu, am alten Stand rot), `test_kontur`,
+  `test_rest`, `test_messen`, `test_goldene_bahnen`, `test_pruefstand`, `test_testteil`.
+- Nicht geprüft: die Zeit eines ganzen Alltagsteils vorher und nachher und die Zahl der Läufe, die
+  bei 3° an Engpässen wegfallen; an der Maschine.
+
 ## P-2026-12-26-120 Rechenkern: Programme mit Rechnung 39 bis 42 liegen bei (0.476.0)
 
 - Programme aus dem GitHub-Lauf 51985387443 (Commit 6e403614, Linux und Windows) über `scripts/kern_ausliefern.sh` eingelegt; beide melden die Rechnungen 1–42 (Windows unter Wine).

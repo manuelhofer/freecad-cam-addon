@@ -259,6 +259,7 @@ def vorschau(
     nur_gleichlauf=False,
     stand=None,
     beidseitig=False,
+    eintauchwinkel=vb.EINTAUCHWINKEL,
 ):
     """Die Bahn grob – für Lagen, Zeilen, Zeit und ob es geht, im Assistenten: gröber vernetzt,
     weniger Stellen je Zeile. ValueError wie bahn_fuer()."""
@@ -278,6 +279,7 @@ def vorschau(
         nur_gleichlauf=nur_gleichlauf,
         stand=stand,
         beidseitig=beidseitig,
+        eintauchwinkel=eintauchwinkel,
     )
 
 
@@ -291,6 +293,7 @@ def lege_an(
     flaechen=(),
     nur_gleichlauf=False,
     beidseitig=False,
+    eintauchwinkel=None,
 ):
     """Legt „Planfräsen“ im Job an – ohne eigene Transaktion, die hält der Aufrufer. Tiefen
     und Höhen wie FreeCADs Operationen: die Starttiefe folgt dem Rohteil, die sichere Höhe und
@@ -313,6 +316,8 @@ def lege_an(
     obj.Zustellung = zustellung
     obj.Zeilenabstand = zeilenabstand
     obj.Aufmass = aufmass
+    if eintauchwinkel:  # der Winkel am Fräser, wie in der Vorschau des Assistenten
+        obj.Eintauchwinkel = float(eintauchwinkel)
     obj.Flaechen = list(flaechen)
     obj.NurGleichlauf = bool(nur_gleichlauf)
     obj.VonBeidenSeiten = bool(beidseitig)
@@ -361,7 +366,15 @@ def _endtiefe(obj, job):
 
 
 def aendere(
-    obj, tc, zustellung, zeilenabstand, aufmass, flaechen=None, nur_gleichlauf=None, beidseitig=None
+    obj,
+    tc,
+    zustellung,
+    zeilenabstand,
+    aufmass,
+    flaechen=None,
+    nur_gleichlauf=None,
+    beidseitig=None,
+    eintauchwinkel=None,
 ):
     """Gibt der Operation einen (anderen) Werkzeug-Controller und neue Werte – ohne eigene
     Transaktion; `flaechen` und `nur_gleichlauf` ohne bleiben. Der Name folgt dem Werkzeug,
@@ -373,6 +386,8 @@ def aendere(
     obj.Zustellung = zustellung
     obj.Zeilenabstand = zeilenabstand
     obj.Aufmass = aufmass
+    if eintauchwinkel:
+        obj.Eintauchwinkel = float(eintauchwinkel)
     choose_faces(obj, flaechen)
     if nur_gleichlauf is not None:
         obj.NurGleichlauf = bool(nur_gleichlauf)
