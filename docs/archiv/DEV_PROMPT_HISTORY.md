@@ -12,6 +12,28 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-70 Gewindeformer: auch am Einsatzzweck und an üblichen Namen erkannt (0.468.2)
+
+- Falsch war: 76 Größen von OSG („HY-PRO NRT“) nennt der Katalog nur im Einsatzzweck „Gewindeformen“. Sie
+  galten als schneidend und wurden für das zu enge Loch vorgeschlagen, M6 für Ø 5,0. Auch selbst vergebene Namen
+  wie „Gewindeformen M8“, „M8 form tap“ und „Roll tap M8“ galten als schneidend.
+- Ursache: Ausgewertet wurde nur der Titel, und die Wortliste kannte diese Wörter nicht.
+- Geändert: Der Einsatzzweck zählt mit, an der Reihe, an der einzelnen Größe und bei schon übernommenen
+  Werkzeugen. Neu erkannt werden „Gewindeformen“, „formend“, „form tap“, „roll tap“, „spanlos“ und „chipless“.
+  „Form C“, „Thread form: Metric“, „Performer“ und „Formenbau“ treffen weiter nicht. Was in der Datei oder von
+  Hand eingetragen ist, geht vor.
+- Passen Bohrer und Former in dasselbe Loch, steht nur noch das Regelgewinde zum Schneiden immer vorn; sonst
+  entscheidet, wessen Kernloch näher liegt, bei Gleichstand der Bohrer. Ø 13: M14 × 1 vor dem Former M14 × 2,
+  Ø 19: M20 × 1 vor dem Former M20 × 2,5. Der Bohrer steht nicht grundsätzlich vorn, sonst stünde in Ø 9,3
+  M10 × 0,75 vor dem Former M10, für den man dieses Loch bohrt.
+- Gemessen über alle Kataloge (37601 Größen): Former vorher 4098, nachher 4174, dazu kamen nur die 76 von OSG.
+  Reihenfolge in 39 üblichen Kernlöchern zum Schneiden: alle richtig, vorher 6 falsch. In 19 zum Formen: 18
+  richtig, vorher 16; in Ø 19,3 steht M22 × 2,5 weiter vor dem Former M20 × 1,5.
+- Geprüft im Wochen-Build: test_faehigkeiten und test_gewinde (beide am alten Stand rot), test_werkzeuge,
+  test_werkzeugkiste_datei, test_werkzeugwahl, test_sprache, szenario_gewinde, szenario_katalog_bohrung,
+  szenario_werkzeugverwaltung (Bilder der letzten beiden angesehen).
+- Nicht geprüft: an der Maschine, in der stabilen FreeCAD-Version, ein Former im Assistenten als Szenario.
+
 ## P-2026-12-26-69 Zentrieren: verrundete oder in zwei Hälften gefaste Bohrung wird nicht mehr abgelehnt (0.468.1)
 
 - Falsch war: Seit der Prüfung gegen die Wand lehnte „Zentrieren“ eine Bohrung mit verrundeter Kante ab

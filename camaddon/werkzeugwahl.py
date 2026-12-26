@@ -152,7 +152,8 @@ class _Katalogwerkzeug:
 
     @property
     def formt(self):
-        """Gewindeformer? Steht beim Lesen des Katalogs in den Fähigkeiten (aus dem Titel)."""
+        """Gewindeformer? Steht beim Lesen des Katalogs in den Fähigkeiten (aus dem
+        Titel oder dem Einsatzzweck)."""
         return bool(self.faehigkeiten.get(wz.FORMT))
 
     @staticmethod

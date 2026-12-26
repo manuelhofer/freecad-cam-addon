@@ -30,7 +30,11 @@ GEWINDE = [
     (RECHTS, "Cutting tap with spiral point – Thread form: UNC", {}, False),
     (RECHTS, "TC115 Perform – Maschinen-Gewindebohrer", {}, False),
     (LINKS, "Maschinen-Gewindebohrer links", {}, False),
-    (RECHTS, "Spanlos M8", {"formt": True}, True),
+    (RECHTS, "Innengewinde M8", {"formt": True}, True),
+    (RECHTS, "HY-PRO NRT", {"einsatzzweck": "Gewindeformen"}, True),
+    (LINKS, "NRT links", {"einsatzzweck": "Gewindeformen; Für langspanende Werkstoffe"}, True),
+    (RECHTS, "HY-PRO", {"einsatzzweck": "Form C (2 - 3 Gänge)"}, False),
+    (RECHTS, "NRT schneidend", {"einsatzzweck": "Gewindeformen", "formt": False}, False),
     (RECHTS, "Bohrer statt Gewindeformer", {"formt": False}, False),
 ]
 daten = {
@@ -138,12 +142,64 @@ for i, (_art, titel, _gemeinsam, formt) in enumerate(GEWINDE):
     aus_katalog = ww._Katalogwerkzeug.gebaut(ww._katalog_daten([reihe]))[0]
     if (wk.werkzeuge(reihe)[0].formt, aus_katalog.formt) != (formt, formt):
         fehler.append(f"{titel}: formt {wk.werkzeuge(reihe)[0].formt}, {aus_katalog.formt}")
+# Nur an der Größe genannt: im Einsatzzweck oder im Namen; die andere Größe schneidet.
+je_groesse = dict(
+    daten["reihen"][-1],
+    kennung="probe-gewinde-je-groesse",
+    titel="Maschinengewinde M8",
+    gemeinsam={},
+    groessen=[
+        {"durchmesser": 8, "steigung": 1.25, "artikel": "A", "einsatzzweck": "Gewindeformen"},
+        {"durchmesser": 10, "steigung": 1.5, "artikel": "B", "name": "Roll tap M10"},
+        {"durchmesser": 12, "steigung": 1.75, "artikel": "C", "einsatzzweck": "Gewindebohren"},
+    ],
+)
+with open(pfad, "w", encoding="utf-8") as datei:
+    json.dump(dict(daten, reihen=[je_groesse]), datei)
+reihe = wd.lesen(pfad, vorhandene=[]).reihen[0]
+for woher, liste in (
+    ("Werkzeug", wk.werkzeuge(reihe)),
+    ("Katalog", ww._Katalogwerkzeug.gebaut(ww._katalog_daten([reihe]))),
+):
+    if [w.formt for w in liste] != [True, True, False]:
+        fehler.append(f"je Größe, {woher}: {[w.formt for w in liste]}")
+# Selbst vergebene Namen.
+for name, formt in {
+    "Gewindeformen M8": True, "M8 formend": True, "M8 form tap": True, "Roll tap M8": True,
+    "M8 spanlos": True, "Roll form tap": True, "M8 Form C": False, "Thread form: Metric": False,
+    "Performer M8": False, "M8 Form C Tap": False, "Gewindebohrer Formenbau": False,
+}.items():  # fmt: skip
+    if wz.Werkzeug(art=RECHTS, durchmesser=8.0, steigung=1.25, name=name).formt != formt:
+        fehler.append(f"Name „{name}“: formt {not formt}")
+# Die mitgelieferten Kataloge: Was der Hersteller „Gewindeformen“ nennt, formt auch (76 Größen
+# von OSG, „HY-PRO NRT“, sagen es nur dort).
+ordner, formen = wd.mitgeliefert_ordner(), 0
+for datei_name in sorted(os.listdir(ordner)):
+    with open(os.path.join(ordner, datei_name), encoding="utf-8") as datei:
+        roh = json.load(datei).get("reihen", [])
+    for r in roh:
+        zweck = (r.get("gemeinsam") or {}).get("einsatzzweck") or ""
+        if not wz.gewindebohrer(r["art"]) or "Gewindeformen" not in zweck:
+            continue
+        formen += len(r["groessen"])
+        if not (wz.nennt_former(r["titel"]) or wz.nennt_former(zweck)):
+            fehler.append(f"{datei_name}, {r['kennung']}: formt nicht erkannt")
+if formen < 3000:
+    fehler.append(f"Kataloge: nur {formen} Größen mit „Gewindeformen“")
+osg = wd.lesen(os.path.join(ordner, "osg_yg1.json"), vorhandene=[])
+nrt = [r for r in osg.reihen if r.kennung in ("osg-285", "osg-286", "osg-14001")]
+if not nrt or not all(w.formt for r in nrt for w in wk.werkzeuge(r, mit_werten=False)):
+    fehler.append(f"OSG NRT formt nicht: {[r.kennung for r in nrt]}")
 # Vor dem Feld gespeichert (ohne Eintrag): Name oder Bezeichnung sagen es; von Hand gewählt bleibt.
 alt = wz.Werkzeug(art=RECHTS, durchmesser=8.0, steigung=1.25, name="M8 A").als_dict()
 alt["bezeichnung"] = "Maschinen-Gewindeformer InnoForm"
 former = wz.Werkzeug.aus_dict(alt)
 if "faehigkeiten" in alt or not former.formt or "formt spanlos" not in wz.zeile(former):
     fehler.append(f"alte Datei: {alt}, {former.formt}, {wz.zeile(former)}")
+alt = wz.Werkzeug(art=RECHTS, durchmesser=8.0, steigung=1.25, name="OSG 1").als_dict()
+alt["faehigkeiten"] = {"einsatzzweck": "Gewindeformen"}
+if not wz.Werkzeug.aus_dict(alt).formt:
+    fehler.append("gespeichert mit Einsatzzweck „Gewindeformen“: formt nicht")
 former.formt = False
 wieder = wz.Werkzeug.aus_dict(json.loads(json.dumps(former.als_dict())))
 if wieder.formt or "formt" in wz.zeile(wieder):

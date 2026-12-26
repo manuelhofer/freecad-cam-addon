@@ -347,14 +347,18 @@ def formt_text(formt):
     return tr("wv.formt.ja") if formt else tr("wv.formt.nein")
 
 
-# „Gewindeformer“, „Thread Forming Tap“, „Gewindefurcher“, „Fluteless Tap“ – nicht „Thread form:
-# Metric“ und nicht „Performer“.
-_FORMER = re.compile(r"(?<!per)form(?:er|ing)|furch|fluteless", re.IGNORECASE)
+# „Gewindeformer“, „Gewindeformen“, „formend“, „Thread Forming Tap“, „Form Tap“, „Roll Tap“,
+# „Gewindefurcher“, „Fluteless Tap“, „spanlos“ – nicht „Form C“, „Thread form: Metric“, „Performer“.
+_FORMER = re.compile(
+    r"(?<!per)form(?:er|ing)|formend|gewinde[ -]?formen\b|\b(?:thread|cold|roll)?form[ -]?taps?\b"
+    r"|\broll(?:ing)?[ -]?taps?\b|furch|fluteless|chipless|spanlos",
+    re.IGNORECASE,
+)
 
 
-def nennt_former(text):
-    """Sagt der Titel oder Name eines Gewindebohrers, dass er das Gewinde formt?"""
-    return bool(_FORMER.search(text or ""))
+def nennt_former(*texte):
+    """Sagt einer der `texte` eines Gewindebohrers (Titel, Name, Einsatzzweck), dass er formt?"""
+    return any(_FORMER.search(text) for text in texte if text)
 
 
 def dreht_links(werkzeug):
@@ -670,13 +674,14 @@ class Werkzeug:
     @property
     def formt(self):
         """Formt der Gewindebohrer das Gewinde spanlos (Gewindeformer)? Wie eingetragen, sonst was
-        Name oder Bezeichnung sagen – so gilt es auch für Werkzeuge, die vor dem Feld gespeichert
-        wurden."""
+        Name, Bezeichnung oder Einsatzzweck sagen – so gilt es auch für Werkzeuge, die vor dem Feld
+        gespeichert wurden."""
         if not gewindebohrer(self.art):
             return False
         eingetragen = self.faehigkeiten.get(FORMT)
         if eingetragen is None:
-            return nennt_former(f"{self.name} {self.bezeichnung}")
+            zweck = self.faehigkeiten.get("einsatzzweck")
+            return nennt_former(self.name, self.bezeichnung, zweck)
         return eingetragen
 
     @formt.setter

@@ -1214,7 +1214,8 @@ class WerkzeugDialog(QtGui.QDialog):
         self._geaendert()
 
     def _formt_zeigen(self):
-        """Ob der Gewindebohrer formt – nicht eingetragen, sagen es Name und Bezeichnung."""
+        """Ob der Gewindebohrer formt – nicht eingetragen, sagen es Name, Bezeichnung und
+        Einsatzzweck."""
         fuellt, self._fuellt = self._fuellt, True
         self.feld_formt.setCurrentIndex(int(self.werkzeug.formt))
         self._fuellt = fuellt

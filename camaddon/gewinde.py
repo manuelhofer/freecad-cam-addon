@@ -85,11 +85,14 @@ def kernloch_passt(werkzeug, bohrung_d):
 
 def rang(werkzeug, bohrung_d):
     """Zum Sortieren, wenn mehrere Gewinde in eine Bohrung Ø `bohrung_d` passen: das metrische
-    Regelgewinde zuerst (Ø 14: M16 × 2 vor M15 × 1), dann das nächste an kernloch(),
-    dann das gröbere."""
+    Regelgewinde zum Schneiden zuerst (Ø 14: M16 × 2 vor M15 × 1), dann das nächste an kernloch(),
+    dann schneiden vor formen, dann das gröbere. Ein Gewindeformer hat keinen Vorrang als
+    Regelgewinde: Ø 13 bohrt man für M14 × 1, nicht um M14 × 2 zu formen (dafür Ø 13,1); Ø 9,3 aber
+    für den Former M10 × 1,5, nicht für M10 × 0,75."""
     d, p = float(werkzeug.durchmesser), float(werkzeug.steigung)
-    regel = abs(REGELGEWINDE.get(round(d, 2), 0.0) - p) <= 1e-3
-    return (not regel, round(abs(kernloch(d, p, werkzeug.formt) - bohrung_d), 2), -p)
+    formt = werkzeug.formt
+    regel = not formt and abs(REGELGEWINDE.get(round(d, 2), 0.0) - p) <= 1e-3
+    return (not regel, round(abs(kernloch(d, p, formt) - bohrung_d), 2), formt, -p)
 
 
 def passende(form, namen, werkzeug):

@@ -1234,7 +1234,7 @@
     "wv.formt": "Gewinde",
     "wv.formt.nein": "schneidet",
     "wv.formt.ja": "formt spanlos",
-    "wv.formt.tooltip": "Gewindebohrer schneiden das Gewinde, Gewindeformer (Gewindefurcher) drücken es ohne Späne hinein. Ein Former braucht ein größeres Kernloch: M8 Ø 7,38 bis 7,5 statt Ø 6,65 bis 6,91 – genau gilt die Angabe des Herstellers. Vorbelegt nach Name und Bezeichnung.",
+    "wv.formt.tooltip": "Gewindebohrer schneiden das Gewinde, Gewindeformer (Gewindefurcher) drücken es ohne Späne hinein. Ein Former braucht ein größeres Kernloch: M8 Ø 7,38 bis 7,5 statt Ø 6,65 bis 6,91 – genau gilt die Angabe des Herstellers. Vorbelegt nach Name, Bezeichnung und Einsatzzweck.",
     "wv.ausfuehrung": "Ausführung",
     "wv.ausfuehrung.tooltip": "Rechts, links oder neutral – wie der Halter die Schneide trägt. Beim Stoßwerkzeug: auf welcher Seite die runde Seite der Klinge liegt, in Schnittrichtung von oben gesehen – an der Klinge nachsehen, das L/R im Artikel des Herstellers heißt nicht dasselbe.",
     "wv.ausfuehrung.rechts": "rechts",

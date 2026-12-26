@@ -1234,7 +1234,7 @@
     "wv.formt": "Thread",
     "wv.formt.nein": "cuts",
     "wv.formt.ja": "forms (chipless)",
-    "wv.formt.tooltip": "Cutting taps cut the thread, form taps (roll taps) press it in without chips. A form tap needs a larger hole: M8 Ø 7.38 to 7.5 instead of Ø 6.65 to 6.91 – the manufacturer's figure is the exact one. Preset from name and description.",
+    "wv.formt.tooltip": "Cutting taps cut the thread, form taps (roll taps) press it in without chips. A form tap needs a larger hole: M8 Ø 7.38 to 7.5 instead of Ø 6.65 to 6.91 – the manufacturer's figure is the exact one. Preset from name, description and application.",
     "wv.ausfuehrung": "Hand",
     "wv.ausfuehrung.tooltip": "Right, left or neutral – how the holder carries the cutting edge. Shaping tool: which side of the blade is the round one, in cutting direction seen from above – check the blade itself, the L/R in the manufacturer's article number does not mean the same.",
     "wv.ausfuehrung.rechts": "right",

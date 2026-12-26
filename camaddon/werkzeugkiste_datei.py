@@ -243,7 +243,8 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
             tr("wd.hinweis.fremde_form", stelle=stelle, wort=fremd, art=wz.art_text(art))
         )
     gemeinsam = _felder(daten.get("gemeinsam") or {}, stelle, pruefung)
-    if wz.gewindebohrer(art) and wz.nennt_former(titel):
+    zweck = gemeinsam.get("faehigkeiten", {}).get("einsatzzweck")
+    if wz.gewindebohrer(art) and wz.nennt_former(titel, zweck):
         faehig = {**faehig, wz.FORMT: True}
     if faehig:
         gemeinsam["faehigkeiten"] = {**faehig, **gemeinsam.get("faehigkeiten", {})}
@@ -256,6 +257,11 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
         for feld in _TEXTE:
             if daten_groesse.get(feld) is not None and feld not in groesse:
                 groesse[feld] = str(daten_groesse[feld]).strip()
+        if wz.gewindebohrer(art) and wz.FORMT not in gemeinsam.get("faehigkeiten", {}):
+            # Nur an der Größe genannt.
+            eigene = groesse.get("faehigkeiten", {})
+            if wz.nennt_former(groesse.get("name"), eigene.get("einsatzzweck")):
+                groesse["faehigkeiten"] = {wz.FORMT: True, **eigene}
         werte_groesse = _schnittwerte(daten_groesse.get("schnittwerte"), art, stelle_g, pruefung)
         mit_werten = mit_werten or bool(werte_groesse)
         preis = daten_groesse.get("preis_netto")

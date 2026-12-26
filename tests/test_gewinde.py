@@ -143,6 +143,19 @@ for loch, soll in (
 ):
     gefunden = [(w.durchmesser, w.formt) for w in ww.gewindebohrer_im_katalog(loch, katalog)]
     pruefe(gefunden == soll, f"Katalog Ø {loch}: {gefunden}")
+# Passen ein Bohrer und ein Former: Ø 13 und Ø 19 bohrt man für das Feingewinde zum Schneiden, Ø 9,3
+# und Ø 18,85 zum Formen des Regelgewindes.
+for loch, soll in (
+    (13.0, (14, 1, False)),
+    (19.0, (20, 1, False)),
+    (9.3, (10, 1.5, True)),
+    (18.85, (20, 2.5, True)),
+):
+    katalog = [former(*g) for g in {**REGEL, **FEIN}]
+    katalog += [bohrer(*g) for g in {**REGEL, **FEIN, (20, 1): 19.0}]
+    erster = ww.gewindebohrer_im_katalog(loch, katalog)[0]
+    gefunden = (erster.durchmesser, erster.steigung, erster.formt)
+    pruefe(gefunden == soll, f"Ø {loch}: zuerst {gefunden}")
 try:
     gw.passende(teil, kern, former(10, 1.5))
 except ValueError as grund:

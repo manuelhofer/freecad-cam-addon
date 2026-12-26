@@ -1255,10 +1255,11 @@ Wettbewerb gegen das Planfräsen (P-25; 0.44.0) gebaut.
   Gewindebohrer aus der Werkzeugverwaltung – in Bohrungen mit seinem Kernloch:
   metrisch der Bereich D1 der Tabelle 6H (M8 → Ø 6,647 bis 6,912, also auch der
   übliche Bohrer Ø 6,8), sonst Gewinde-Ø − Steigung, je ± 0,02 mm; für einen
-  Gewindeformer (`Werkzeug.formt`: eingetragen, sonst nach Titel, Name oder
-  Bezeichnung) Gewinde-Ø − 0,5 bis 0,4 × Steigung. `gewinde.py`:
+  Gewindeformer (`Werkzeug.formt`: eingetragen, sonst nach Titel, Name,
+  Bezeichnung oder Einsatzzweck) Gewinde-Ø − 0,5 bis 0,4 × Steigung. `gewinde.py`:
   `kernloch_passt` entscheidet das für Vorschau, Vorwahl und Katalog, `rang` die
-  Folge, wenn mehrere passen (das metrische Regelgewinde zuerst), `passende`,
+  Folge, wenn mehrere passen (das metrische Regelgewinde zum Schneiden zuerst; ein
+  Former hat diesen Vorrang nicht: Ø 13 ist M14 × 1, Ø 9,3 der Former M10 × 1,5), `passende`,
   `tiefe_fuer` (durchgehend um den Anschnitt 2 ×
   Steigung hinaus, in der Sackbohrung eine Steigung über dem Grund),
   `planen` (hinein und heraus mit Steigung · Drehzahl, für die Zeit),
