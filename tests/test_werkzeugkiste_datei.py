@@ -572,17 +572,87 @@ for artikel, soll in (
 ):
     ist = next(e for e in teile[artikel].schnittwerte["P1"] if e.art == wz.SCHRUPPEN)
     pruefe(nahe(ist.fz, soll) and nahe(ist.ap, soll), f"je Größe {artikel}: {ist.fz}, {ist.ap}")
-ohne = teile["ohne"]
-richt = wk.richtwert(ohne, wz.SCHRUPPEN, "P1")
-ist = next(e for e in ohne.schnittwerte["P1"] if e.art == wz.SCHRUPPEN)
-pruefe(nahe(ist.fz, richt.fz) and wk.RICHTWERTE in ohne.bezeichnung, f"ohne Werte: {ist.fz}")
+pruefe(wk.RICHTWERTE in teile["ohne"].bezeichnung, "ohne Werte: kein Vermerk")
 pruefe(wk.RICHTWERTE not in teile["r 1"].bezeichnung, "Richtwerte trotz Katalogwert")
+
+# A size without values is not driven harder than its sister sizes: vc at most what the series names for
+# the class, vc, fz, ap and ae at most what the sizes of the same diameter name; otherwise guide values.
+
+
+def grenz_groesse(artikel, d, werte=None, **masse):
+    felder = {"durchmesser": d, "schneidenlaenge": 12.0, "gesamtlaenge": 60.0, **masse}
+    return {"artikel": artikel, **felder, **({"schnittwerte": werte} if werte else {})}
+
+
+grenzfall = [
+    {
+        **eine("t-grenze", "schaftfraeser", 6.0, 4, {}),
+        "groessen": [
+            grenz_groesse("kurz", 6.0, {
+                "P2": {
+                    "vollnut": {"vc": 30, "fz": 0.01, "ap": 0.3},
+                    "schruppen": {"vc": 25, "fz": 0.012, "ap_d": 0.05, "ae_d": 0.1},
+                },
+                "M": {"schruppen": {"vc": 20, "fz": 0.01}},
+            }, hals_laenge=10.0),
+            grenz_groesse("lang", 6.0, {"P2": {"vollnut": {"vc": 20, "fz": 0.008, "ap": 0.1}}}, hals_laenge=30.0),
+            grenz_groesse("ohne", 6.0, hals_laenge=40.0),
+            grenz_groesse("ohne 8", 8.0),
+            grenz_groesse("nur fz", 10.0, {"K": {"schruppen": {"fz": 0.02}}}),
+        ],
+    }
+]  # fmt: skip
+p = wd.lesen(schreibe(os.path.join(tmp, "grenze.json"), grenzfall), vorhandene=[])
+pruefe(not p.fehler, f"Grenze: {p.fehler}")
+teile = {w.artikel: w for w in wk.werkzeuge(p.reihen[0])}
+
+
+def zeile(artikel, klasse, art):
+    e = next(e for e in teile[artikel].schnittwerte[klasse] if e.art == art)
+    return e.vc, e.fz, e.ap, e.ae
+
+
+def richt_zeile(artikel, klasse, art):
+    e = wk.richtwert(teile[artikel], art, klasse)
+    return e.vc, e.fz, e.ap, e.ae
+
+
+for artikel, klasse, art, soll in (
+    ("ohne", "P2", wz.VOLLNUT, (30, 0.01, 0.3, 6.0)),
+    ("ohne", "P2", wz.SCHRUPPEN, (25, 0.012, 0.3, 0.6)),
+    # Finishing is not named: vc and fz of roughing, as the sister size has them.
+    ("ohne", "P2", wz.SCHLICHTEN, (25, 0.012, *richt_zeile("ohne", "P2", wz.SCHLICHTEN)[2:])),
+    ("ohne", "M", wz.VOLLNUT, (20, *richt_zeile("ohne", "M", wz.VOLLNUT)[1:])),
+    # Another diameter: only the vc of the series counts.
+    ("ohne 8", "P2", wz.VOLLNUT, (30, *richt_zeile("ohne 8", "P2", wz.VOLLNUT)[1:])),
+    # A class nobody names, and one without vc: guide values.
+    ("ohne", "N1", wz.SCHRUPPEN, richt_zeile("ohne", "N1", wz.SCHRUPPEN)),
+    ("ohne", "K", wz.SCHRUPPEN, richt_zeile("ohne", "K", wz.SCHRUPPEN)),
+    # One class of its own, the other from the sister sizes; own values stay.
+    ("lang", "P2", wz.VOLLNUT, (20, 0.008, 0.1, 6.0)),
+    ("lang", "M", wz.SCHRUPPEN, (20, 0.01, 3.0, 3.0)),
+):
+    ist = zeile(artikel, klasse, art)
+    pruefe(
+        all(nahe(a, b) for a, b in zip(ist, soll, strict=True)),
+        f"Grenze {artikel} {klasse} {art}: {ist} statt {soll}",
+    )
+pruefe(wk.RICHTWERTE in teile["ohne"].bezeichnung, "Grenze: kein Vermerk")
 
 # Adding again: the tool in the own table stays, the report names those with other values.
 sammlung = wz.Bibliothek([])
 wd.einlesen(pfad_je_groesse)
 bericht = wk.hinzufuegen(sammlung, ["t-je-groesse"])
 pruefe(len(bericht.neu) == 6 and not bericht.andere_werte, f"hinzugefügt: {len(bericht.neu)}")
+for w in sammlung.werkzeuge:  # as they were rounded until 2026-12-26
+    for e in w.schnittwerte["P1"]:
+        e.fz = max(round(e.fz * 1.01, 3), 0.001)
+bericht = wk.hinzufuegen(sammlung, ["t-je-groesse"])
+# 0.00025 had become 0.001: four times as much is worth a word.
+gemeldet = [w.artikel for w in bericht.andere_werte]
+pruefe(gemeldet == ["mikro"], f"nur gerundet, trotzdem gemeldet: {gemeldet}")
+sammlung = wz.Bibliothek([])
+wk.hinzufuegen(sammlung, ["t-je-groesse"])
 eigenes = next(w for w in sammlung.werkzeuge if w.artikel == "hals 40")
 eigenes.schnittwerte["P1"][1].fz = 0.06
 bericht = wk.hinzufuegen(sammlung, ["t-je-groesse"])
@@ -591,6 +661,30 @@ pruefe(
     f"andere Werte: {[w.artikel for w in bericht.andere_werte]}",
 )
 pruefe(eigenes.schnittwerte["P1"][1].fz == 0.06, "die eigenen Werte wurden geändert")
+# Rounding is not another value (until 2026-12-26 fz had three decimals, ap and ae two), nor is a use
+# or a class that only one side has.
+for feld, eigener, katalog, anders in (
+    ("fz", 0.009, 0.0091, False),
+    ("fz", 0.001, 0.0014, False),
+    ("fz", 0.02, 0.03, True),
+    ("fz", 0.001, 0.00025, True),
+    ("vc", 100.0, 108.0, False),
+    ("vc", 100.0, 120.0, True),
+    ("ap", 0.02, 0.016, False),
+    ("ap", 3.0, 0.3, True),
+    ("ae", 0.5, 1.0, True),
+    ("ae_max", 0.0, 0.3, True),
+):
+    alle = {"vc": 100.0, "fz": 0.05, "ap": 1.0, "ae": 1.0}
+    dort = wz.Einsatz(art=wz.SCHRUPPEN, **{**alle, feld: katalog})
+    hier = wz.Einsatz(art=wz.SCHRUPPEN, **{**alle, feld: eigener})
+    ist = wk._weicht_ab({"P1": [hier]}, {"P1": [dort]})
+    pruefe(ist == anders, f"{feld} {eigener} gegen {katalog}: {ist}")
+hier, dort = (wz.Einsatz(art=art, vc=100.0) for art in (wz.SCHRUPPEN, wz.SCHLICHTEN))
+pruefe(
+    not wk._weicht_ab({"P1": [hier], "M": []}, {"P1": [hier, dort], "M": [hier]}),
+    "gelöschte Zeile gemeldet",
+)
 
 shutil.rmtree(tmp, ignore_errors=True)
 wd.vergessen()

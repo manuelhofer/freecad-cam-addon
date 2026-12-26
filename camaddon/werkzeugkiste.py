@@ -144,6 +144,12 @@ class Reihe:
         return len(self.groessen)
 
 
+# Instead of a use, in a class for which a size has no values of its own: what its sister sizes name.
+# (highest vc of the series in this class or None, {use: (vc, fz, ap, ae)} – the highest of the
+# sizes of the same diameter, 0: not named). The guide values stay below that (_begrenzen).
+GRENZE = "<="
+
+
 def packe_werte(je_groesse):
     """Reihe.werte_je_groesse from one {class: {use: (vc, fz, ap, ae, ae max)}} or None per size."""
     if not any(je_groesse):
@@ -1157,8 +1163,28 @@ def _einsatz(werkzeug, art, klasse, katalog=None):
     if einsatz is not None and katalog:
         # Geschätzt nie schneller, als der Hersteller für diese Klasse angibt: Der HOLEX-
         # Kugelfräser nennt in Stahl < 750 N/mm² vc 140 – geschätzt wäre das Schruppen 180.
-        einsatz.vc = min(einsatz.vc, max(werte[0] for werte in katalog.values()))
+        hoechste = [werte[0] for werte in katalog.values() if werte[0] is not None]
+        if hoechste:
+            einsatz.vc = min(einsatz.vc, max(hoechste))
+        if GRENZE in katalog:
+            _begrenzen(einsatz, katalog[GRENZE][1])
     return einsatz
+
+
+def _begrenzen(einsatz, je_art):
+    """Keeps a guide value at or below the highest values the sister sizes name: the guide value only
+    knows the diameter, not that all cutters of the series have a long neck (Union HGLRS, 6 mm: ap
+    0.08 mm, the guide value says 3)."""
+    grenzen = je_art.get(einsatz.art)
+    if grenzen is None:  # not named: vc and fz as the sister sizes themselves get them (_einsatz)
+        if einsatz.art in (wz.SCHLICHTEN, wz.PLANEN) and wz.SCHRUPPEN in je_art:
+            grenzen = (*je_art[wz.SCHRUPPEN][:2], 0, 0)
+        else:
+            grenzen = (max((werte[0] for werte in je_art.values()), default=0), 0, 0, 0)
+    for feld, hoechstens in zip(("vc", "fz", "ap", "ae"), grenzen, strict=True):
+        if hoechstens:
+            setattr(einsatz, feld, min(getattr(einsatz, feld), hoechstens))
+    _runden(einsatz)
 
 
 def _geschaetzt(werkzeug, art, klasse):
@@ -1258,7 +1284,7 @@ def hinzufuegen(bibliothek, kennungen):
             vorhanden = _schon_da(bibliothek, werkzeug)
             if vorhanden is not None:
                 bericht.schon_da.append(werkzeug.name)
-                if _gefuellt(vorhanden.schnittwerte) != _gefuellt(werkzeug.schnittwerte):
+                if _weicht_ab(vorhanden.schnittwerte, werkzeug.schnittwerte):
                     bericht.andere_werte.append(vorhanden)
                 continue
             werkzeug.nummer = bibliothek.naechste_nummer()
@@ -1267,8 +1293,29 @@ def hinzufuegen(bibliothek, kennungen):
     return bericht
 
 
-def _gefuellt(schnittwerte):
-    return {klasse: einsaetze for klasse, einsaetze in schnittwerte.items() if einsaetze}
+# How far a value may be from the catalogue without being another one: up to 10 %, and what rounding to
+# 0.001 mm (fz) and 0.01 mm (ap, ae) made of it – until 2026-12-26 values were rounded that way.
+ABWEICHUNG = 0.1
+_GERUNDET = {"vc": 0.5, "fz": 0.0005, "ap": 0.005, "ae": 0.005, "ae_max": 0.005}
+
+
+def _weicht_ab(eigene, katalog):
+    """Does a use that both have ({class: [Einsatz]}) carry clearly different values? Classes and uses
+    that only one side has do not count: added or removed by the user."""
+    for klasse, einsaetze in katalog.items():
+        for soll in einsaetze:
+            gleiche = [e for e in eigene.get(klasse) or () if e.art == soll.art]
+            if gleiche and not any(_gleiche_werte(e, soll) for e in gleiche):
+                return True
+    return False
+
+
+def _gleiche_werte(ist, soll):
+    for feld, gerundet in _GERUNDET.items():
+        a, b = getattr(ist, feld), getattr(soll, feld)
+        if abs(a - b) > max(ABWEICHUNG * max(a, b), gerundet + 1e-9):
+            return False
+    return True
 
 
 def _schon_da(bibliothek, werkzeug):

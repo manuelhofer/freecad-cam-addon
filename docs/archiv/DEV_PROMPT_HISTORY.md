@@ -12,6 +12,32 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-76 Richtwerte aus Katalogen nie höher als bei den Schwestergrößen, Rundung nicht mehr als Abweichung melden (0.469.4)
+
+- Ergänzung zu „Schnittwerte je Größe statt je Durchmesser“: Nennt der Katalog für eine Größe keine
+  Werte, wohl aber für andere derselben Reihe, galt danach der ungebremste Richtwert. Er kennt nur den
+  Durchmesser, nicht den langen Hals: Beim Union HGLRS 4060 (Ø 6) wurden in P2 beim Schruppen aus ap
+  0,08 mm 3 mm, beim HMS 6060 in der Vollnut aus ap 0,3 mm 3 mm und aus vc 30 vc 94.
+- Was für solche Größen jetzt gilt: Richtwerte mit dem Vermerk „Richtwerte (geschätzt)“, begrenzt durch
+  die Reihe. vc ist je Klasse höchstens die höchste, die die Reihe für die Klasse nennt; vc, fz, ap und
+  ae sind je Klasse und Einsatz höchstens der größte Wert, den eine Größe mit gleichem Durchmesser nennt.
+  Gibt es keine mit gleichem Durchmesser, begrenzt die Reihe nur vc. Dasselbe gilt für eine einzelne
+  Klasse, die einer Größe fehlt.
+- Gezählt über alle Kataloge (320 194 Größen): 9 836 der 14 290 Größen ohne eigene Werte ändern sich und
+  122 der 416, denen einzelne Klassen fehlen. Gesenkt werden vc bei 9 914, ap bei 240, ae bei 97, fz bei
+  62 Größen, angehoben keiner. Größen und Klassen mit eigenen Werten bleiben alle gleich.
+- Der Hinweis „andere Schnittwerte als im Katalog“ meldete auch bloße Rundung (fz 0,009 gegen 0,0091):
+  12 der 120 eingebauten Werkzeuge, jetzt keines. Gemeldet wird nur, was um mehr als 10 % und um mehr als
+  den Rundungsfehler abweicht (fz 0,0005; ap, ae und ae max 0,005 mm; vc 0,5). Zeilen oder Klassen, die
+  nur eine Seite hat, zählen nicht mehr.
+- Speicher unverändert: alle Kataloge 262 MB (vorher 261), Zwischenspeicher 57,8 MB, geladen in 0,3 s. Er
+  wird nach dem Update einmal neu gebaut (11 s).
+- Geprüft im Wochen-Build: `test_werkzeugkiste_datei` (neue Fälle, am Stand davor rot), `test_werkzeugkiste`,
+  `test_werkzeugwahl`, `test_empfehlung`, `test_sprache`, `szenario_werkzeugkiste`.
+- Nicht geprüft: die Werte am Schnitt; der Hinweis im Bild. Bei 517 Größen ohne Schwester gleichen
+  Durchmessers (vor allem Moldino EPDRE/EPDREH/EPDSE) ist ap im Verhältnis zum Durchmesser weiter mehr als
+  viermal so groß wie bei den anderen Größen der Reihe.
+
 ## P-2026-12-26-75 Bohrung fräsen: Schlichtring mit kleinerem Vorschub, weil die Schneide schneller läuft als die Mitte (0.469.3)
 
 - War falsch: Der Schlichtring und seine Halbkreise fuhren mit vollem Vorschub der Fräsermitte. In der

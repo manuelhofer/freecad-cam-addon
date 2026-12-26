@@ -320,6 +320,7 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
     # Die Werkzeuge der Reihe – erst ohne Katalogwerte: Sie geben die Maße für den Vergleich und
     # die Richtwerte, mit denen fehlende vc oder fz einer Datei aufgefüllt werden.
     werkzeuge = wk.werkzeuge(reihe, mit_werten=False)
+    grenzen = _grenzen(werkzeuge, fertige) if reihe.schnittwerte else {}
     je_groesse = []  # the values of each size kept
     behalten = []
     for i, (groesse, werkzeug, daten_g) in enumerate(
@@ -335,8 +336,12 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
             continue
         index.merke(reihe, groesse, werkzeug, masse)
         behalten.append(groesse)
-        mit = reihe.schnittwerte and daten_g["_werte"]
-        je_groesse.append(_katalog(werkzeug, daten_g["_werte"]) if mit else None)
+        werte = {}
+        if reihe.schnittwerte:
+            werte = _katalog(werkzeug, daten_g["_werte"])
+            for klasse, grenze in grenzen.get(werkzeug.durchmesser, grenzen.get(None, {})).items():
+                werte.setdefault(klasse, {wk.GRENZE: grenze})
+        je_groesse.append(werte or None)
     if not behalten:
         pruefung.hinweise.append(tr("wd.doppelt.reihe", stelle=stelle))  # keine Größe: ein Hinweis
         return None
@@ -594,11 +599,46 @@ def _katalog(werkzeug, werte):
                     vc = min(vc, hoechste)
             if fz is None:
                 fz = richtwert.fz if richtwert is not None else 0.0
-            ap = w.get("ap") if "ap" in w else (w["ap_d"] * d if "ap_d" in w else None)
-            ae = w.get("ae") if "ae" in w else (w["ae_d"] * d if "ae_d" in w else None)
+            ap, ae = _ap_ae(w, d)
             ae_max = w.get("ae_max") if "ae_max" in w else w.get("ae_max_d", 0.0) * d
             ergebnis.setdefault(klasse, {})[einsatz] = (vc, fz, ap, ae, ae_max or None)
     return ergebnis
+
+
+def _grenzen(werkzeuge, fertige):
+    """{diameter: {class: (vc, {use: (vc, fz, ap, ae)})}} for werkzeugkiste.GRENZE: the highest values
+    the sizes of a series name – vc of the whole series, the values per use of the sizes with this
+    diameter. Under None the classes for diameters that name nothing."""
+    klassen = {klasse for daten in fertige for klasse in daten["_werte"]}
+    if all(len(daten["_werte"]) == len(klassen) for daten in fertige):
+        return {}  # the usual case: every size names every class
+    vc_reihe, je_d = {}, {}
+    for werkzeug, daten in zip(werkzeuge, fertige, strict=True):
+        d = float(werkzeug.durchmesser)
+        for klasse, einsaetze in daten["_werte"].items():
+            vc_reihe.setdefault(klasse, None)
+            je_art = je_d.setdefault(d, {}).setdefault(klasse, {})
+            for einsatz, w in einsaetze.items():
+                vc = w.get("vc") or 0.0
+                fz = w.get("fz") or w.get("f", 0.0) / max(werkzeug.schneiden, 1)
+                werte = (vc, fz, *_ap_ae(w, d))
+                if vc:
+                    vc_reihe[klasse] = max(vc, vc_reihe[klasse] or 0.0)
+                bisher = je_art.get(einsatz, (0.0,) * 4)
+                je_art[einsatz] = tuple(
+                    max(a, b or 0.0) for a, b in zip(bisher, werte, strict=True)
+                )
+    return {
+        d: {klasse: (vc, je_d.get(d, {}).get(klasse, {})) for klasse, vc in vc_reihe.items()}
+        for d in (*je_d, None)
+    }
+
+
+def _ap_ae(w, d):
+    """ap and ae of one use as the file has them, mm or multiples of `d` – None: not named."""
+    ap = w.get("ap") if "ap" in w else (w["ap_d"] * d if "ap_d" in w else None)
+    ae = w.get("ae") if "ae" in w else (w["ae_d"] * d if "ae_d" in w else None)
+    return ap, ae
 
 
 def _name(werkzeug):

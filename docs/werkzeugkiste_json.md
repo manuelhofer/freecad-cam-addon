@@ -245,6 +245,9 @@ Name, gleiche Artikelnummer oder (ohne Nummer) gleiche Maße –, bleibt, wie es
 Schnittwerte aus der Datei werden Katalogwerte: `f` wird fz je Schneide, `ap_d`/`ae_d` Vielfache
 von D; fehlt vc oder fz, steht der Richtwert ein – vc nie über der höchsten, die die Datei für die
 Klasse nennt. Eine Größe ganz ohne Schnittwerte trägt „Richtwerte (geschätzt)“ in der Bezeichnung.
+Nennt die Reihe für eine Klasse Werte, eine Größe aber keine, begrenzt die Reihe ihren Richtwert: vc
+höchstens die höchste, die die Reihe für die Klasse nennt; vc, fz, ap und ae je Einsatz höchstens der
+größte Wert, den eine Größe mit gleichem Ø nennt. Gibt es keine mit gleichem Ø, gilt nur die Grenze für vc.
 
 Schnittwerte, die nicht stimmen können, lässt es weg (`camaddon/katalogpruefung.py`): fz oder f von 0,
 fz über 16 % von D (Hochvorschub und unter Ø 1: 60 %), bei Bohrern f über 20 % von D oder ab Ø 1 unter
