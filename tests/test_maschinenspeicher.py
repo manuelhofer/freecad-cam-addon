@@ -45,7 +45,13 @@ def gespeichert(baue, name):
 # --- Die Art aus den Achsen -----------------------------------------------------------------
 pruefe(ms.laden(liste) == [], "Liste am Anfang nicht leer")
 asm, ma, dreh = gespeichert(bm.drehmaschine, "dreh")
+# The C axis of the driven tools does not turn the part: its speed does not count.
+for ba in m.betriebsarten(ma):
+    if m.spindeln(ma).ist_antrieb_c(ba):
+        ba.Geschwindigkeit = 7.0
 eintrag = ms.merken(asm, ma, liste)
+pruefe(eintrag.turning_speeds == {"C": 100.0}, f"C turns: {eintrag.turning_speeds}")
+pruefe(ms.laden(liste)[0].turning_speeds == {"C": 100.0}, "turning speeds not kept in the list")
 pruefe(
     eintrag is not None
     and eintrag.art == ms.DREHMASCHINE
@@ -76,6 +82,7 @@ for baue, name, art, rund, text in faelle:
     pruefe(ms.art_text(eintrag) == text, f"{name}: {ms.art_text(eintrag)!r}")
     pruefe(eintrag.drehzahl > 0 and eintrag.plaetze >= 1, f"{name}: {eintrag}")
     pruefe(eintrag.spindel_quer is False, f"{name}: Spindel quer? {eintrag}")
+    pruefe(sorted(eintrag.turning_speeds) == rund, f"{name}: {eintrag.turning_speeds}")
 
 # 4-Achs: die 5-Achs-Fräse Tisch/Tisch ohne ihre Achse A.
 asm, ma, vier = gespeichert(bm.fuenfachs_tisch_tisch, "vier")

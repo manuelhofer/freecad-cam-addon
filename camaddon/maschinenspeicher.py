@@ -65,6 +65,9 @@ class Eintrag:
     # kleinste Beschleunigung (m/s²) der Linearachsen – die langsamste Achse bremst; 0: unbekannt.
     eilgang: float = 0.0
     beschleunigung: float = 0.0
+    # How fast the rotary axes turn at most (rev/min), by their letter in the program – only those
+    # with a speed in the machine; the rotary paths need it (freiwege.turning_speed_for).
+    turning_speeds: dict = field(default_factory=dict)
     # Steht die Spindel in der Grundstellung (alle Rundachsen 0) quer zu Z der Werkstückaufnahme
     # – eine waagerechte Spindel wie an der GROB G550? Dann fräst ein Job „von oben“ nur in einer
     # geschwenkten Ebene (Manuel, 2026-10-17: „Automatisch Ebene A−90“). None: noch nicht
@@ -184,6 +187,7 @@ def beschreibe(assembly, maschine):
     try:
         eintrag.werkzeugdrehzahl, eintrag.vorschub = schruppwerte.grenzen_der_maschine(maschine)
         eintrag.leistung = schruppwerte.leistung_der_maschine(maschine)
+        eintrag.turning_speeds = _turning_speeds(maschine, arten)
     except Exception as fehler:  # wie oben: eine halb gebaute Maschine stört die Liste nicht
         FreeCAD.Console.PrintLog(f"CAM-Addon: Grenzen von {maschine.Label}: {fehler}\n")
     if rollen is None:
@@ -195,6 +199,19 @@ def beschreibe(assembly, maschine):
         eintrag.art = {0: FRAESE_3, 1: FRAESE_4}.get(len(eintrag.rundachsen), FRAESE_5)
     eintrag.spindel_quer = eintrag.art == FRAESE_5 and _spindel_quer(assembly, maschine)
     return eintrag
+
+
+def _turning_speeds(maschine, arten):
+    """{letter: rev/min} of the rotary axes that turn the part or the head – not the C axis of a
+    driven tool. Two with one letter (a second spindle): the slower one."""
+    spindles = m.spindeln(maschine)
+    speeds = {}
+    for ba in arten:
+        speed = float(getattr(ba, "Geschwindigkeit", 0.0) or 0.0)
+        letter = m.programmname(ba).upper()[:1]
+        if ba.Art == m.ART_POSITIONIEREN and speed > 0 and not spindles.ist_antrieb_c(ba):
+            speeds[letter] = min(speed, speeds.get(letter, speed))
+    return speeds
 
 
 def _spindel_quer(assembly, maschine):

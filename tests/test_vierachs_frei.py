@@ -21,11 +21,13 @@ import numpy as np
 import Part
 from Path.Tool.camassets import user_asset_store
 
+from camaddon import PARAMETER_PFAD, sprache
 from camaddon import beispielmaschine as bm
 from camaddon import fraeserform as ff
 from camaddon import job_schnittwerte as js
+from camaddon import maschinenspeicher as msp
+from camaddon import reichweite as rw
 from camaddon import restmaterial as rm
-from camaddon import sprache
 from camaddon import uebergabe_werkzeuge as ue
 from camaddon import vierachs_achsen as va
 from camaddon import vierachs_bahn as vb
@@ -352,6 +354,30 @@ schneiden = int(np.sum(frei & (weg > 0)))
 print(f"Absatz, nur der dicke Zylinder: {int(frei.sum())} freie Saetze, {schneiden} im Material")
 pruefe(bahn.querachse and frei.any(), "Absatz: keine Spirale mit Querachse oder nichts frei")
 pruefe(schneiden == 0, f"Absatz: {schneiden} freie Sätze über den anderen Flächen schneiden")
+
+
+# The free moves turn C no faster than the machine of the job can.
+def fastest_turn(op):
+    """The highest speed of C in the program of the operation (rev/min)."""
+    angle, fastest = 0.0, 0.0
+    for befehl in op.Path.Commands:
+        to = befehl.Parameters.get("C", angle)
+        if befehl.Name == "G1":  # F with G93: one over the time, per second
+            fastest = max(fastest, abs(to - angle) / 360.0 * befehl.Parameters["F"] * 60.0)
+        angle = to
+    return fastest
+
+
+turns = [fastest_turn(schlichten)]
+slow = os.path.join(os.path.dirname(msp.datei_pfad()), "slow.FCStd")
+msp.speichern([msp.Eintrag("Langsam", slow, turning_speeds={"C": 60.0})])
+FreeCAD.ParamGet(PARAMETER_PFAD).SetString(rw.ZULETZT_MASCHINE, slow)
+schlichten.touch()
+doc.recompute()
+turns.append(fastest_turn(schlichten))
+FreeCAD.ParamGet(PARAMETER_PFAD).SetString(rw.ZULETZT_MASCHINE, "")
+print(f"C turns at most {turns[0]:.0f} rev/min, with a machine of 60: {turns[1]:.1f}")
+pruefe(turns[0] > 100.0 and turns[1] < 60.1, f"C turns {turns} rev/min")
 FreeCAD.closeDocument(doc.Name)
 
 FreeCAD.closeDocument(asm.Document.Name)

@@ -296,6 +296,11 @@ for hoechst, soll in ((6000.0, 6000.0), (0.0, fw.FREIVORSCHUB)):
         fw.freivorschub_fuer(None) == soll,
         f"Freivorschub {fw.freivorschub_fuer(None)} statt {soll}",
     )
+# How fast its rotary axes turn (0: not entered, or a list from before).
+pruefe(fw.turning_speed_for(None, "C") == 0.0, "turning speed out of nothing")
+msp.speichern([msp.Eintrag("Fräse", datei, turning_speeds={"C": 50.0})])
+speeds = [fw.turning_speed_for(None, letter) for letter in "CA"]
+pruefe(speeds == [50.0, 0.0], f"turning speeds C, A: {speeds}")
 FreeCAD.ParamGet(PARAMETER_PFAD).SetString(rw.ZULETZT_MASCHINE, "")
 
 # --- Hin, zurück, wieder hin auf einer Geraden: ein Zug (_ohne_rueckweg, B-027) --------------------

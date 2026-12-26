@@ -127,6 +127,7 @@ class Rundgewinde(PathOp.ObjectOp):
                 vo.eintauchvorschub(self),
                 fw.freivorschub_fuer(self.job),
                 fraeser_radius=float(obj.OpToolDiameter) / 2,
+                turning_speed=fw.turning_speed_for(self.job, obj.Rundachse),
             )
         )
 

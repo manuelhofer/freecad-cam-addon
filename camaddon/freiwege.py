@@ -1104,16 +1104,27 @@ def freivorschub_fuer(job):
     ohne Maschine oder ohne eingetragenen Höchstvorschub FREIVORSCHUB (Manuel, 2026-10-04: „die
     Eilganggeschwindigkeit sollte ja in der Maschine stehen … wenn nichts drinnen steht, dann
     halt 10 m/min“)."""
+    vorschub = float(getattr(_machine_of(job), "vorschub", 0.0) or 0.0)
+    return vorschub if vorschub > 0 else FREIVORSCHUB
+
+
+def turning_speed_for(job, letter):
+    """How fast the rotary axis `letter` of the job's machine turns at most (rev/min); 0 without a
+    machine or without a speed entered. Near the axis the free feed alone asked for up to
+    530 rev/min."""
+    return float((getattr(_machine_of(job), "turning_speeds", None) or {}).get(letter, 0.0))
+
+
+def _machine_of(job):
+    """The entry of the job's machine in the list (maschinenspeicher) – None without."""
     from . import maschinenspeicher as msp
     from . import reichweite as rw
 
     try:
         pfad = rw.gemerkte_maschine(job)
-        eintrag = msp.finde(msp.laden(), pfad) if pfad else None
+        return msp.finde(msp.laden(), pfad) if pfad else None
     except Exception:
-        eintrag = None
-    vorschub = float(getattr(eintrag, "vorschub", 0.0) or 0.0)
-    return vorschub if vorschub > 0 else FREIVORSCHUB
+        return None
 
 
 _SOLL = {}  # (Form, Raster) → Höhen des Fertigteils

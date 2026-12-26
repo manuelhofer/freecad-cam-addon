@@ -280,6 +280,28 @@ pruefe(
     abs(vb.dauer(senkrecht, 1500.0, 300.0) - (4 / 300.0 + weg / 1500.0)) < 1e-12,
     "Dauer mit Eintauchen",
 )
+# A free move turns the rotary axis no faster than the machine can: half a turn close to the axis
+# at 10 m/min would ask for 318 rev/min. In the cut and without a known speed all stays as it was.
+nah = [vb.Punkt(True, 9.0, 5.0, 0.0), vb.Punkt(False, 9.0, 5.0, 180.0, frei=True)]
+nah.append(vb.Punkt(False, 9.0, 5.0, 360.0))
+nah = vb.Bahn(nah, 1, 5.0)
+for speed, soll in (
+    (0.0, 10000.0 / (5.0 * math.pi)),
+    (50.0, 100.0),
+    (400.0, 10000.0 / (5.0 * math.pi)),
+):
+    f_frei, f_schnitt = (
+        b.Parameters["F"] * 60
+        for b in vb.befehle(
+            nah, C_LAENGS, C_RADIAL, "C", 1, 1500.0, freivorschub=10000.0, turning_speed=speed
+        )[4:6]
+    )
+    pruefe(abs(f_frei - soll) < F_GENAU, f"free, {speed} rev/min: F {f_frei} instead of {soll}")
+    pruefe(
+        abs(f_schnitt - 1500.0 / (5.0 * math.pi)) < F_GENAU, f"cut, {speed} rev/min: {f_schnitt}"
+    )
+    zeit = vb.dauer(nah, 1500.0, freivorschub=10000.0, turning_speed=speed)
+    pruefe(abs(zeit - 1 / soll - 5.0 * math.pi / 1500.0) < 1e-12, f"time, {speed} rev/min: {zeit}")
 
 # --- Was nicht geht ------------------------------------------------------------------------------
 for name, werte in (

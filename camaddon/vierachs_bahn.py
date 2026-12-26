@@ -4959,6 +4959,7 @@ def befehle(
     eintauchen=None,
     freivorschub=None,
     fraeser_radius=0.0,
+    turning_speed=0.0,
 ):
     """Die Bahn als Path-Befehle.
 
@@ -4975,6 +4976,7 @@ def befehle(
     `freivorschub` (mm/min): zu freien Punkten (Punkt.frei); ohne: wie die anderen.
     `fraeser_radius`: Kippt der Fräser um eine Kante, läuft seine Stirn höchstens mit dem
     Vorschub (_weg_im_vorschub).
+    `turning_speed` (rev/min; 0: unknown): free moves turn the rotary axis no faster than that.
     """
     import Path
 
@@ -5049,8 +5051,10 @@ def befehle(
             if weg < 1e-6:
                 continue
             werte = lage(k)
-            f = _vorschub_zu(punkt, vorschub, eintauchen, freivorschub)
-            werte["F"] = f_vorher = _anderes_f(f / weg / 60.0, f_vorher)
+            f = _vorschub_zu(punkt, vorschub, eintauchen, freivorschub) / weg
+            if punkt.frei:
+                f = min(f, _turns_allowed(vorher, punkt, turning_speed))
+            werte["F"] = f_vorher = _anderes_f(f / 60.0, f_vorher)
             ergebnis.append(Path.Command("G1", werte))
         vorher, cs_vorher = punkt, cs
     ergebnis.append(Path.Command("G94"))
@@ -5124,12 +5128,24 @@ def _vorschub_zu(punkt, vorschub, eintauchen=None, freivorschub=None):
     return (eintauchen if punkt.eintauchen and eintauchen else vorschub) * punkt.anteil
 
 
-def dauer(bahn, vorschub, eintauchen=None, freivorschub=None, fraeser_radius=0.0):
+def _turns_allowed(start, end, turning_speed):
+    """How often per minute the rotary axis can make the move at `turning_speed` (rev/min) – the
+    highest F with G93; without a speed or without turning: any."""
+    degrees = abs(end.phi - start.phi)
+    return 360.0 * turning_speed / degrees if turning_speed > 0 and degrees > 0 else math.inf
+
+
+def dauer(
+    bahn, vorschub, eintauchen=None, freivorschub=None, fraeser_radius=0.0, turning_speed=0.0
+):
     """So lange fährt die Bahn im Vorschub (Minuten) – ohne Eilgänge; `eintauchen`,
-    `freivorschub` und `fraeser_radius` wie bei befehle()."""
+    `freivorschub`, `fraeser_radius` und `turning_speed` wie bei befehle()."""
     zeit = 0.0
     for von, nach in zip(bahn.punkte, bahn.punkte[1:], strict=False):
         if not nach.eilgang:
             weg = _weg_im_vorschub(von, nach, fraeser_radius)
-            zeit += weg / _vorschub_zu(nach, vorschub, eintauchen, freivorschub)
+            minutes = weg / _vorschub_zu(nach, vorschub, eintauchen, freivorschub)
+            if nach.frei:
+                minutes = max(minutes, 1.0 / _turns_allowed(von, nach, turning_speed))
+            zeit += minutes
     return zeit

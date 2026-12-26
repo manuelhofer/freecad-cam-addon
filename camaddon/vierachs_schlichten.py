@@ -180,6 +180,7 @@ class RundumSchlichten(PathOp.ObjectOp):
                 vo.eintauchvorschub(self),
                 fw.freivorschub_fuer(self.job),  # im Freien schnell (vierachs_bahn._frei)
                 fraeser_radius=float(obj.OpToolDiameter) / 2,
+                turning_speed=fw.turning_speed_for(self.job, obj.Rundachse),
             )
         )
 

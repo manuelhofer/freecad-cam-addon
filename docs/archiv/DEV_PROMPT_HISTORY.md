@@ -12,6 +12,30 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-40 4 Achsen: Wege durchs Freie drehen die Rundachse nie schneller, als die Maschine kann (0.466.21)
+
+- Falsch war: Freie Wege beim Schruppen und Schlichten am Umfang rechneten nur mit dem Freivorschub der Linearachsen
+  (10000 mm/min ohne Angabe). Nahe der Drehmitte verlangte das Programm von der Rundachse bis 531 U/min; die Laufzeit
+  daraus war zu kurz.
+- Ursache: Die „Geschwindigkeit“ der Rundachse aus der Maschine ging in den Freivorschub nicht ein.
+- Jetzt merkt sich die Maschinenliste die Höchstdrehzahl je Rundachse (die C-Achse eines angetriebenen Werkzeugs zählt nicht;
+  zwei gleichnamige: die langsamere). Ein freier Satz unter G93 bekommt mindestens die Zeit, die die Rundachse für den Winkel
+  braucht. Gilt für Rundum schruppen, Rundum schlichten und Rundgewinde. Schnittsätze bleiben unverändert, und ohne
+  Maschine oder ohne eingetragene Geschwindigkeit ändert sich nichts.
+- Eine Maschine, die schon in der Liste steht, bekommt den Wert beim nächsten Speichern, Prüfen oder Benutzen, wenn ihre Datei
+  offen ist. Bis dahin rechnet es wie bisher.
+- Gemessen, Schlichten gewählter Flächen mit Y, Kugel Ø 6, höchste Drehzahl von C und Zeit: Absatzwelle ohne Angabe
+  531 U/min und 19,43 min, Maschine mit 100 U/min 100 und 19,43, mit 50 U/min 50 und 19,93. Teil mit vielen Ebenen
+  531 und 6,76, mit 100 U/min 100 und 6,84, mit 50 U/min 51 (Schnittsatz) und 6,96. Schruppen dort 265 U/min und 16,33 min,
+  mit 50 U/min 50 und 16,43 min.
+- Bleibt: Die Zeit in der Vorschau des Assistenten rechnet noch ohne diese Grenze (höchstens die paar Prozent oben). vb.dauer
+  kann es schon (`turning_speed`); das Fenster baut gerade die Spur „bedienung“ um.
+- Hilfe (deutsch und englisch, Seite Achsen) und docs/aufbau.md nachgezogen.
+- Geprüft im Wochen-Build: test_vierachs_bahn, test_freiwege, test_maschinenspeicher und test_vierachs_frei (je neuer Teil; am
+  alten Stand rot, weil es die Grenze dort nicht gibt), test_vierachs_operation, _schlichten_op, _eilgang, _quer,
+  test_pruefstand, test_goldene_bahnen, szenario_vierachs_schruppen. test_hilfe ist rot wie am Vergleichsstand („ziel“).
+- Nicht geprüft: Rundgewinde einzeln; ob eine Steuerung einen zu schnellen Satz bremst oder mit Alarm hält; FreeCAD 1.1.3.
+
 ## P-2026-12-26-39 Umfang schruppen mit Y: Y pendelt nicht mehr an Schultern und Stirnkanten (0.466.20)
 
 - Falsch war: Beim Schruppen am Umfang mit Y schwang Y an jeder Schulter und an der vorderen Stirnkante hin und her, C ruckte
