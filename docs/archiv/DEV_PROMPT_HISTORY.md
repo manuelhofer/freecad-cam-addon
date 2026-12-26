@@ -12,6 +12,19 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-61 Programm: „X im Durchmesser“ statt „Radius in X“ über der Rundum-Bahn (0.467.14)
+
+- An einer Drehmaschine, die X im Durchmesser schreibt, stand über jeder Rundum-Bahn der Kommentar „… C dreht das Teil,
+  Radius in X, Vorschub G93“ und direkt darunter „G0 X64.000“ für Radius 32. Die Zahlen stimmten, der Kommentar war
+  missverständlich.
+- Der Satz stammt aus der Bahn im Job (dort steht X im Radius). Das Programm schreibt ihn jetzt so, wie es selbst zählt:
+  „X im Durchmesser“, wo X im Durchmesser steht, sonst weiter „Radius in X“ bzw. „Radius in Z“. In der englischen
+  Oberfläche kommt er auf Englisch; bisher war er dort deutsch.
+- 418 NC-Programme vorher/nachher verglichen: Es ändert sich nur diese Kommentarzeile, und nur an der Drehmaschine mit X
+  im Durchmesser.
+- Geprüft im Wochen-Build: test_postprozessor (neu, am alten Stand rot), test_sprache.
+- Nicht geprüft: das Programmfenster selbst (szenario_programm).
+
 ## P-2026-12-26-60 Programm: Die Rundachse dreht zwischen zwei Rundum-Operationen nicht mehr zurück (0.467.13)
 
 - Falsch war: Jede Rundum-Bahn zählt ihren Winkel ab 0. Endete die Operation davor weit oben, begann die nächste mit

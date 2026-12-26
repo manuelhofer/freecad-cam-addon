@@ -2289,6 +2289,19 @@ def _rund_umdrehen(abschnitt, info):
     return set()
 
 
+# The first line of every all-round path (vierachs_bahn.befehle).
+RUNDUM_SATZ = re.compile(r"4-Achs rundum: (\w+) dreht das Teil, Radius in (\w+), Vorschub G93")
+
+
+def _rundum_satz(s, info, achse, radial):
+    """The first line of an all-round path as this program is written, not as the path in the job:
+    X as a diameter on a lathe (B04), F in mm/min where the control has no G93 (S5)."""
+    vorschub = "G93" if s.g93 else "mm/min"
+    if radial == "X" and info.drehmaschine and info.x_durchmesser:
+        return tr("pp.kommentar.rundum_durchmesser", achse=achse, vorschub=vorschub)
+    return tr("pp.kommentar.rundum", achse=achse, radial=radial, vorschub=vorschub)
+
+
 def _weiterzaehlen(befehle, buchstabe, davor, zahl_max=0.0):
     """Lets the angles of an all-round operation go on from where the rotary axis stands (`davor`),
     shifted by whole turns, in place: every path counts from about 0, but the operation before may
@@ -2981,10 +2994,9 @@ def programm(
         for name_, parameter in folge:
             if name_.startswith("("):
                 text_ = name_.strip("()")
-                if not s.g93 and text_.endswith("Vorschub G93"):
-                    # Ohne G93 steht F in mm/min, so dass die Zeit stimmt (S5) – nicht, was die
-                    # Bahn im Job sagt (4-Achs rundum).
-                    text_ = text_[: -len("G93")] + "mm/min"
+                rundum_satz = RUNDUM_SATZ.fullmatch(text_)
+                if rundum_satz:
+                    text_ = _rundum_satz(s, info, *rundum_satz.groups())
                 if text_.startswith(ROHZEILE):  # Radiuskorrektur ein/aus (_mit_korrektur)
                     zeilen.extend(_zeilen(text_[len(ROHZEILE) :]))
                     continue

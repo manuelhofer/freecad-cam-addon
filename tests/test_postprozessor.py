@@ -436,6 +436,22 @@ pruefe(
     ist == ["C0.000", "C0.000", "C90.000", "C540.000"],
     f"nach geschwenkter Lage (Achse auf 0): {ist}",
 )
+# B04: „Radius in X“ stand direkt über „X64.000“, obwohl das Programm X im Durchmesser schreibt.
+satz_1 = C("(4-Achs rundum: C dreht das Teil, Radius in X, Vorschub G93)")
+mit_satz = dataclasses.replace(spirale, befehle=[satz_1, *spirale.befehle])
+im_radius = dataclasses.replace(manuel, x_durchmesser=False)
+for kennung, maschine, sprache_, soll in (
+    ("siemens", manuel, "de", "; 4-Achs rundum: C dreht das Teil, X im Durchmesser, Vorschub G93"),
+    ("siemens", im_radius, "de", "; 4-Achs rundum: C dreht das Teil, Radius in X, Vorschub G93"),
+    ("fanuc", manuel, "en", "4-AXIS ALL-ROUND: C TURNS THE PART, X AS DIAMETER, FEED G93"),
+):
+    sprache.setze_sprache(sprache_)
+    zeilen_s = pp.programm([mit_satz], pp.steuerung(kennung), maschine, "Welle").zeilen
+    sprache.setze_sprache("de")
+    pruefe(
+        any(soll.upper() in z.upper() for z in zeilen_s),
+        f"{kennung} {sprache_}: {[z for z in zeilen_s if '4-' in z]} statt {soll}",
+    )
 # Das Rohteil für die Simulation (Manuel, 2026-10-05: „WORKPIECE muss doch mit rein!“): an der
 # Fräse ein Quader, an der Drehmaschine die Stange – aus dem Rohteil des Jobs; Haken aus oder eine
 # andere Steuerung: keins; an der Fräse mit Bahnen um eine Rundachse auch keins.
