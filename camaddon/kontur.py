@@ -262,15 +262,21 @@ def bahn_fuer(
         nur_wo = kb.nur_wo_der_grosse_nicht_hinkam(
             radius_davor, float(form.radius), toleranz, schritt
         )
+    wendel_ap = 0.0
     if radius_davor <= 0 and (breite <= 0 or breite > aufmass + kb.GLEICH):
         # In einer Nut, schmaler als zwei Fräserbreiten, schneidet der erste Zug in voller Breite
         # (der Hals der T-Nut 12 × 14 mit Ø 12: eine Rampe 14 mm hinab, 449 mm voll, Bahn-
         # Durchsicht 2026-11-28) – je Lage nie tiefer, als der Fräser als Vollnut darf.
         d = 2.0 * float(form.radius)
+        voll_ap = nb.voll_ap(d, voll_ap, schneidenlaenge)
         if nb.schmal(form_teil, list(flaechen), d):
-            voll_ap = nb.voll_ap(d, voll_ap, schneidenlaenge)
             zustellung = min(float(zustellung), voll_ap)
         else:
+            # Eine Tasche mit eckigen oder kleinen Eckradien ist keine Nut: Die Kontur allein
+            # taucht dort als Wendel ein – je Umlauf höchstens so tief. Steht daneben laut
+            # „Breite“ nicht mehr als ae, schneidet sie nie in voller Breite.
+            if breite <= 0 or breite > zeilenabstand + kb.GLEICH:
+                wendel_ap = voll_ap
             voll_ap = 0.0
     else:
         voll_ap = 0.0
@@ -296,6 +302,7 @@ def bahn_fuer(
         rest=rest,
         waende_rest=tuple((str(n), float(r)) for n, r in waende_rest or ()),
         voll_ap=voll_ap,
+        wendel_ap=wendel_ap,
     )
     waende = kb.waende(form_teil, list(flaechen))
     netz_nah, netz_fern = hf.netze_ohne(

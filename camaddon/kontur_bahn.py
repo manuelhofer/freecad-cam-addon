@@ -118,6 +118,11 @@ class Konturwerte:
     # 14 mm hinab, 449 mm voll, Bahn-Durchsicht 2026-11-28). Dann geht er in Lagen von höchstens
     # so viel hinab (_ein_zug).
     voll_ap: float = 0.0
+    # So tief geht die Wendel (_wendel) in einer Tasche je Umlauf höchstens hinab, solange dort
+    # noch nichts geräumt ist (0: ohne Grenze): Jeder Umlauf schneidet die Stufe des vorigen in
+    # voller Breite, und die wächst mit der Länge – in einer Tasche 100 × 12 × 14 waren es mit
+    # Ø 12 und 5° 11,5 mm (2026-12-25).
+    wendel_ap: float = 0.0
 
 
 @dataclass
@@ -1363,6 +1368,7 @@ class _Stand:
     # geräumten Band nur, wo in der Nähe auch geschruppt wurde (B-030; None: nicht prüfen).
     gefahren: list = field(default_factory=list)
     nur_gefahren: object = None
+    wendel_ap: float = 0.0  # Konturwerte.wendel_ap, nur an einer Kontur mit der freien Seite innen
 
 
 @dataclass(frozen=True)
@@ -1607,6 +1613,7 @@ def _kontur(
         waende,
     )
     st.konturen += 1
+    st.wendel_ap = w.wendel_ap if w.wendel_ap > 0 and _freie_seite_innen(k) else 0.0
     bahnen_vorher = st.bahnen
     mit_stand, oben_schruppen, oben_schlichten = None, oben, oben
     if stand is not None:
@@ -1697,11 +1704,16 @@ def _kontur(
                 st, k, w, r, r_ein, gerade, schritt, schleife[0], schleife, oben_schlichten, ziel,
                 huelle, mit_stand,
             )  # fmt: skip
-    # Hat keine Schruppbahn geräumt und steht noch das ganze Rohteil (kein Materialstand, der
-    # etwas anderes sagt), schneidet der Schlichtzug in voller Breite: in Lagen
-    # (Konturwerte.voll_ap).
-    voll = w.voll_ap > 0 and not geschruppt and mit_stand is None
+    # Hat keine Schruppbahn geräumt und steht dort noch Material in voller Breite, schneidet der
+    # Schlichtzug es weg: in Lagen (Konturwerte.voll_ap). Bis 0.464.0 nur ohne Materialstand –
+    # nach einem Planfräsen davor ging er in einer Nut wieder in einem Zug hinab.
     for zug in ([schlicht] if schlicht is not None else []) + schlichte_weitere:
+        voll = w.voll_ap > 0 and not geschruppt
+        if voll and mit_stand is not None:
+            dort = huelle.erlaubt(zug[2].x, zug[2].y, ziel, ziel)
+            voll = _steht_breit(
+                mit_stand, ziel + w.voll_ap, zug[2].x[dort], zug[2].y[dort], r, w.zeilenabstand
+            )
         # Ohne Schruppen davor (nichts mehr zu schruppen) bleibt das Band, wie es war.
         if len(lagen):
             band = [b for b in _schleife_zu(zug, schrupp, weitere) if id(b[2]) in geschruppt]
@@ -1717,6 +1729,28 @@ def _kontur(
         st.schlichtzug = False
     if mit_stand is not None and st.bahnen == bahnen_vorher:
         st.konturen -= 1  # hier war nichts mehr zu tun
+
+
+def _freie_seite_innen(k):
+    """Liegt die freie Seite der geschlossenen Kontur innen – eine Tasche oder ein Loch, keine
+    Insel und keine Außenkontur? Auch ohne Boden: Es zählt nur die Umrissfläche."""
+    from . import raeumen_bahn as rb  # erst hier: es braucht dieses Modul
+
+    flaeche = rb.kontur_flaeche(k)
+    return flaeche is not None and rb.ist_tasche(k, flaeche)
+
+
+def _steht_breit(mit_stand, hoehe, x, y, r, ae):
+    """Steht längs der Bahn (x, y) über `hoehe` Material, das weiter in die Stirn reicht als `ae`
+    – schneidet sie dort breiter, als sie soll? Ohne Materialstand steht das ganze Rohteil. Die
+    Wand und das Aufmaß an ihr, das ein Räumen davor ließ, zählen nicht: Sie liegen im äußeren Ring
+    der Stirn (am Anfang des Laufs allein, eine Zelle weiter gefragt, träfe man in einer Tasche in
+    Fräserbreite immer die Wand)."""
+    if mit_stand is None:
+        return True
+    stand = mit_stand.stand
+    innen = max(r - max(ae, stand.schritt), stand.schritt)
+    return bool(stand.trifft(hoehe, innen, x, y).any())
 
 
 def _ein_zug(
@@ -2111,7 +2145,17 @@ def _lauf(
         if ein is not None:
             laenge += _anfahrt_punkte(punkte, ein, vorige, hinein=True)
             ein = None  # schon auf der Kontur
-        laenge += _wendel(punkte, segmente, proben, stellen, lage, vorige, w, r)
+        # Räumt dieser Umlauf die Tasche erst, je Umlauf nicht tiefer, als der Fräser in voller
+        # Breite darf – nicht, wo Bahnen auf dieser Lage oder ein Räumen davor die Mitte schon
+        # frei gemacht haben: Dort ginge es unnötig flach durch die Luft.
+        je_umlauf = 0.0
+        if (
+            0 < st.wendel_ap < vorige - lage - GLEICH
+            and geraeumt == (math.inf, 0.0)
+            and _steht_breit(mit_stand, lage + st.wendel_ap, x, y, r, w.zeilenabstand)
+        ):
+            je_umlauf = st.wendel_ap
+        laenge += _wendel(punkte, segmente, proben, stellen, lage, vorige, w, r, je_umlauf)
     elif material:
         punkte.append(bn.Punkt(False, start[0], start[1], vorige, True))  # bis ans Material
         laenge += _rampe(punkte, ein, x, y, lage, vorige, w, schritt)
@@ -2518,12 +2562,13 @@ def _wendel_senkrecht(proben, stellen):
     return umfang < WENDEL_MIN_RADIUS * 2.0 * math.pi
 
 
-def _wendel(punkte, segmente, proben, stellen, lage, vorige, w, r):
+def _wendel(punkte, segmente, proben, stellen, lage, vorige, w, r, je_umlauf=0.0):
     """Hinab längs der geschlossenen Kontur (der Lauf `stellen`; die letzte Stelle ist die erste)
     in ihrer Fahrtrichtung, mit dem Eintauchwinkel, rundum, bis die Lage erreicht ist – dann auf
     ihr weiter bis zum Anfang. Nie zurück. Je Segmentgrenze ein Satz wie in _bahnpunkte, ein Bogen
     als Bogen mit fallendem Z (eine Wendel): Über die Abtastpunkte als Geraden hielt die Maschine
-    in einer kleinen Bohrung an jeder Ecke (am Prüfstand 2185 Halte). Gibt die Länge zurück."""
+    in einer kleinen Bohrung an jeder Ecke (am Prüfstand 2185 Halte). `je_umlauf` > 0: höchstens
+    so tief je Umlauf, dafür flacher (Konturwerte.wendel_ap). Gibt die Länge zurück."""
     steil = math.tan(math.radians(w.eintauchwinkel if w.eintauchwinkel > 0 else vb.EINTAUCHWINKEL))
     x, y, seg = proben.x, proben.y, proben.segment
     idx = [int(i) for i in stellen]
@@ -2535,6 +2580,8 @@ def _wendel(punkte, segmente, proben, stellen, lage, vorige, w, r):
         laenge += bn.weg(punkte[-1], punkt)
         punkte.append(punkt)
         return laenge
+    if je_umlauf > 0:
+        steil = min(steil, je_umlauf / float(stuecke.sum()))
     hoehe = vorige
     unten = False
     pos = 0

@@ -12,6 +12,38 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-122 Kontur allein in schmaler Tasche: je Umlauf höchstens Vollnut-Tiefe (0.476.2)
+
+- Wer nur die Wände einer langen, schmalen Tasche wählt und nichts davor räumt, dessen Kontur
+  taucht als Wendel an der Wand ein und schneidet dabei in voller Breite. Die Stufe je Umlauf wuchs
+  mit der Länge der Tasche: in 100 × 12 × 14 mit dem Standardfräser Ø 12 waren es 11,7 mm bei 5°
+  und 9,2 mm bei 3° – er darf als Vollnut 6 mm.
+- Ursache: Begrenzt war nur der Winkel der Wendel, nicht wie tief ein ganzer Umlauf kommt; die
+  Grenze für Vollnuten galt nur in erkannten Nuten, nicht in Taschen mit eckigen Enden.
+- Jetzt ist die Wendel so flach, dass ein Umlauf höchstens die Vollnut-Tiefe des Fräsers nimmt –
+  nur in Taschen und Löchern (die freie Seite innen), nur im ersten Umlauf einer Lage und nur, wenn
+  die Mitte laut Materialstand noch voll ist. Nach einem Räumen bleibt die Bahn wie bisher.
+- Im selben Zug: In einer erkannten Nut hielt die Grenze nur, solange das ganze Rohteil dastand;
+  nach einem Planfräsen ging der Schlichtzug wieder in einem Stück hinab (14 mm). Jetzt auch dort
+  in Lagen (4,5 mm).
+- Gemessen (14 tief, Ø 12, 902 mm/min, vorher → jetzt; Stufe in voller Breite und Zeit im Vorschub):
+  - 40 × 12: 5° 4,9 mm und 0,25 min, 3° 2,9 mm und 0,37 min – unverändert.
+  - 100 × 12: 5° 11,7 → 6,0 mm, 0,39 → 0,78 min; 3° 9,2 → 6,0 mm, 0,59 → 0,78 min.
+  - 100 × 13: 5° 11,7 → 6,0 mm, 0,79 → 1,17 min; 3° 9,2 → 6,0 mm, 1,18 → 1,37 min.
+  - 100 × 30: Weg tiefer als 6 mm in voller Breite 5° 83 → 3 mm, 2,61 → 2,77 min; 3° 37 → 3 mm,
+    3,12 → 3,29 min.
+  - 160 × 60: ebenso 5° 115 → 7 mm, 7,25 → 7,71 min; 3° 97 → 7 mm, 7,84 → 8,07 min.
+  - Ins Teil überall 0, im Eilgang durch Material 0. Die 3 bis 7 mm in den breiten Taschen sind der
+    Übergang zum nächsten Umlauf in den eckigen Ecken; den gab es vorher auch.
+  - Zeiten und Einschnitt mit dem Prüfstand im Wochen-Build, die Wege in voller Breite der
+    breiten Taschen mit einem Abtragsraster von 0,25 mm außerhalb von FreeCAD.
+- Geprüft im Wochen-Build: `test_kontur_wendel` (neu, am alten Stand rot), `test_kontur`,
+  `test_kontur_korrektur`, `test_materialstand`, `test_rest`, `test_goldene_bahnen`,
+  `test_pruefstand` (keine Bestmarke geändert), `test_testteil` – gelaufen am Baum mit der
+  folgenden Änderung am Restmaterial.
+- Nicht geprüft: an der Maschine. Der Vorschub in voller Breite ist nicht gesenkt (eigenes Thema),
+  und Konturen um eine Insel in einer engen Tasche haben die Grenze nicht.
+
 ## P-2026-12-26-121 Eintauchwinkel des Fräsers gilt für alle Strategien (0.476.1)
 
 - Am Fräser stehen 3°, gefahren wurden 5°: Kontur, Räumen, Rest räumen, Restmaterial, Planfräsen,
