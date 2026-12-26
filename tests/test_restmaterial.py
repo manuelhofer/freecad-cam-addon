@@ -485,6 +485,24 @@ kasten_n = rm.vergleiche_quader(
     nur=np.zeros((5, 5), dtype=bool),
 )
 pruefe(kasten_n.nichts_verglichen, "Kasten ohne Vergleich: Merkmal fehlt")
+# Nur die gewählten Flächen sieht der Vergleich nicht, das übrige Teil schon: Dann sagt der Satz,
+# dass es nirgends ins Teil geht – oder wie tief (Szenario szenario_vierachs_radialbohren).
+keine = np.zeros(st_n.r.shape, dtype=bool)
+nur_tief = rm.vergleiche(st_n, halb_n, 0.3, halb_n, nur=keine)
+pruefe(not nichts.tief_verglichen and nur_tief.tief_verglichen, "Merkmal tief_verglichen")
+for v_n in (nur_tief, kasten_n):
+    satz_k = str(ga._rest_satz(v_n, 0.3))
+    pruefe(
+        v_n.nichts_verglichen
+        and satz_k.startswith("Am Ende nirgends ins Teil.")
+        and "nicht vergleichen" in satz_k
+        and "0.00" not in satz_k.replace(",", ".")
+        and "Verglichen auf" not in satz_k,
+        f"nur Tiefe: {satz_k!r}",
+    )
+st_n.r[3, 4] = 18.0  # 2 mm im Teil
+satz_i = str(ga._rest_satz(rm.vergleiche(st_n, halb_n, 0.3, halb_n, nur=keine), 0.3))
+pruefe("fehlen bis 2.00 mm im Teil" in satz_i.replace(",", "."), f"ins Teil: {satz_i!r}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

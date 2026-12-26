@@ -175,7 +175,7 @@ def schritte(h):
     spieler.setze_zeit(spieler.abfahrt.dauer)
     yield from h.warte_auf(lambda: spieler.rest.text().startswith("Am Ende"), 300000)
     rest = spieler.rest.text()
-    h.pruefe(rest.startswith("Am Ende bleiben") and "nirgends ins Teil" in rest, f"{rest!r}")
+    h.pruefe(rest.startswith("Am Ende") and "nirgends ins Teil" in rest, f"{rest!r}")
     Gui.SendMsgToActiveView("ViewFit")
     spieler.knopf_hinsehen.click()
     yield 800

@@ -661,6 +661,12 @@ def _rest_satz(vergleich, aufmass, quader=False, dazu=""):
         satz = tr("rm.nichts.ins_teil", tief=mm(-vergleich.kleinster))
     elif vergleich.kleinster < -rm.BLAU_AB:
         satz = tr("rm.ins_teil", bis=mm(vergleich.groesster), tief=mm(-vergleich.kleinster))
+    elif vergleich.nichts_verglichen and vergleich.tief_verglichen:
+        # Nur die gewählten Flächen sind nicht zu sehen; am übrigen Teil wurde verglichen.
+        if vergleich.ohne_vergleich or vergleich.unter_ueberhang:
+            satz = tr("rm.nur_tief.teilweise")
+        else:
+            satz = tr("rm.nur_tief")
     elif vergleich.nichts_verglichen:  # nie „0 mm, nirgends ins Teil“: das wüsste niemand
         satz = tr("rm.nichts")
     elif vergleich.ohne_vergleich or vergleich.unter_ueberhang:
@@ -679,7 +685,9 @@ def _rest_satz(vergleich, aufmass, quader=False, dazu=""):
         )
     if vergleich.groesster >= aufmass + rm.ROT_AB:
         satz += " " + tr("rm.zu_viel", grenze=mm(aufmass + rm.ROT_AB))
-    if vergleich.nur_gewaehlte:  # V4: der Rest ist Stange (oder Kasten), mit Absicht
+    if (
+        vergleich.nur_gewaehlte and not vergleich.nichts_verglichen
+    ):  # V4: der Rest ist Stange (oder Kasten), mit Absicht
         satz += " " + tr("rm.nur_gewaehlte.kurz")
         mehr.append(tr("rm.nur_gewaehlte_quader") if quader else tr("rm.nur_gewaehlte"))
     if vergleich.ohne_vergleich:  # P-2026-09-30-44: das Teil liegt dort nicht rund um die Achse

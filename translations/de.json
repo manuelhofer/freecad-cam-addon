@@ -1643,6 +1643,8 @@
     "rm.ergebnis": "Am Ende bleiben {von} … {bis} auf dem Teil (Aufmaß {aufmass}), nirgends ins Teil.",
     "rm.ergebnis.teilweise": "Am Ende bleiben {von} … {bis} auf dem Teil (Aufmaß {aufmass}), im verglichenen Bereich nirgends ins Teil.",
     "rm.nichts": "Wie viel am Ende stehen bleibt und ob es ins Teil geht, lässt sich hier nicht vergleichen – „Kollision prüfen“ zeigt, ob ein Fräser ins Teil fährt.",
+    "rm.nur_tief": "Am Ende nirgends ins Teil. Wie viel auf den gewählten Flächen stehen bleibt, lässt sich hier nicht vergleichen.",
+    "rm.nur_tief.teilweise": "Am Ende im verglichenen Bereich nirgends ins Teil. Wie viel auf den gewählten Flächen stehen bleibt, lässt sich hier nicht vergleichen.",
     "rm.nichts.ins_teil": "An manchen Stellen fehlen bis {tief} im Teil (blau)! Wie viel stehen bleibt, lässt sich hier nicht vergleichen.",
     "rm.ins_teil": "Am Ende bleiben bis {bis} auf dem Teil – an manchen Stellen fehlen bis {tief} im Teil (blau)!",
     "rm.zu_viel": "Rot: mehr als {grenze} stehen geblieben – dort kam der Fräser nicht hin.",

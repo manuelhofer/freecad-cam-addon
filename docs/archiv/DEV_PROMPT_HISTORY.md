@@ -12,6 +12,18 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-77 Auf der Maschine prüfen: „nirgends ins Teil“ steht wieder da, wo es geprüft ist (0.469.5)
+
+- Falsch war: Sieht die Simulation nur die gewählten Flächen nicht (die Wand einer Radialbohrung), schrieb das
+  Fenster seit 0.466.13, auch ob es ins Teil geht, lasse sich nicht vergleichen. Das stimmt nicht: Ob etwas im
+  Teil fehlt, wird am ganzen Teil verglichen, nicht nur auf den gewählten Flächen.
+- Ursache: Ein Merkmal stand für beides, für den Rest auf den gewählten Flächen und für die Tiefe am Teil.
+- Geändert: Ein zweites Merkmal sagt, ob die Tiefe verglichen ist. Dann heißt es „Am Ende nirgends ins Teil. Wie
+  viel auf den gewählten Flächen stehen bleibt, lässt sich hier nicht vergleichen.“ (oder „im verglichenen
+  Bereich nirgends“). Der Zusatz „Verglichen auf den gewählten Flächen“ entfällt dort. Liegt das Teil nirgends
+  rund um die Achse, bleibt der vorsichtige Satz.
+- Die Szenarien radialbohren, geschwenkt und vierte_achse erwarten den Satz wieder; sie waren seit 0.466.13 rot.
+
 ## P-2026-12-26-76 Richtwerte aus Katalogen nie höher als bei den Schwestergrößen, Rundung nicht mehr als Abweichung melden (0.469.4)
 
 - Ergänzung zu „Schnittwerte je Größe statt je Durchmesser“: Nennt der Katalog für eine Größe keine

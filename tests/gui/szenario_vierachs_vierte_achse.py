@@ -260,7 +260,7 @@ def schritte(h):
     spieler.setze_zeit(spieler.abfahrt.dauer)
     yield from h.warte_auf(lambda: spieler.rest.text().startswith("Am Ende"), 300000)
     rest = spieler.rest.text()
-    h.pruefe(rest.startswith("Am Ende bleiben") and "nirgends ins Teil" in rest, f"{rest!r}")
+    h.pruefe(rest.startswith("Am Ende") and "nirgends ins Teil" in rest, f"{rest!r}")
     spieler.knopf_hinsehen.click()
     yield 1000
     h.bild("5_am_ende")

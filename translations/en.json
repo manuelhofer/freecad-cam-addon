@@ -1643,6 +1643,8 @@
     "rm.ergebnis": "At the end {von} … {bis} remain on the part (stock to leave {aufmass}), nowhere into the part.",
     "rm.ergebnis.teilweise": "At the end {von} … {bis} remain on the part (stock to leave {aufmass}), nowhere into the part where it was compared.",
     "rm.nichts": "How much remains at the end and whether it goes into the part cannot be compared here – “Check for collisions” shows whether a cutter runs into the part.",
+    "rm.nur_tief": "At the end nowhere into the part. How much remains on the selected faces cannot be compared here.",
+    "rm.nur_tief.teilweise": "At the end nowhere into the part where it was compared. How much remains on the selected faces cannot be compared here.",
     "rm.nichts.ins_teil": "In places up to {tief} are missing from the part (blue)! How much remains cannot be compared here.",
     "rm.ins_teil": "At the end up to {bis} remain on the part – in places up to {tief} are missing from the part (blue)!",
     "rm.zu_viel": "Red: more than {grenze} left – the cutter did not get there.",

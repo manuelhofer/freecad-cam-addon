@@ -401,6 +401,9 @@ class Vergleich:
     # Keine einzige Zelle verglichen (das Teil liegt nirgends rund um die Achse, oder keine der
     # gewählten Flächen ist zu sehen): kleinster und groesster sagen dann nichts – sie stehen auf 0.
     nichts_verglichen: bool = False
+    # Ob es ins Teil geht, ist trotzdem bekannt: Das prüft vergleiche() am ganzen Teil, nicht nur auf
+    # den gewählten Flächen (Radialbohrung: ihre Wand sieht kein Strahl aus der Achse).
+    tief_verglichen: bool = True
 
 
 def teilradien(netz, laengs, radial, stange, radius=SCHRITT_A / 2):
@@ -482,6 +485,7 @@ def vergleiche(stange, teil, aufmass, genau=None, nur=None, erlaubt=None, im_tei
         _bereiche(stange, halb),
         unter,
         not verglichen,
+        bool(np.isfinite(tief).any()),
     )
 
 
@@ -1400,7 +1404,13 @@ def vergleiche_quader(quader, teil, aufmass, nur=None, erlaubt=None, vorbehalt=N
     kleinster = float(np.nanmin(tief)) if np.isfinite(tief).any() else 0.0
     groesster = float(np.nanmax(rest)) if da.any() else 0.0
     return Vergleich(
-        rest, farbe, kleinster, groesster, nur is not None, nichts_verglichen=not da.any()
+        rest,
+        farbe,
+        kleinster,
+        groesster,
+        nur is not None,
+        nichts_verglichen=not da.any(),
+        tief_verglichen=bool(np.isfinite(tief).any()),
     )
 
 
