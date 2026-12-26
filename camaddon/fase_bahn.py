@@ -578,9 +578,20 @@ def _kette(st, zuege, huelle, abstand, r_ein, fase, z_material, w):
     return True
 
 
-def _frei(huelle, lage, ziel, mindest, kontur):
+def _frei(huelle, lage, ziel, abstand, kontur, fasenfraeser):
     """Für kontur_bahn._anfahrt: frei, wo die Hüllfläche es erlaubt und die Fase (ihr Schnitt auf
-    der Lage) nicht näher kommt als die Bahn."""
+    der Lage) nicht näher kommt als die Bahn. Beim Fasenfräser liegt die Bahn fast auf der Kante:
+    Da zählt, dass der Weg auf ihrer freien Seite bleibt – in einer Nut, schmaler als der Fräser,
+    tauchte er sonst jenseits der Fase gegenüber in die fertige Oberseite (2026-12-26)."""
+    if fasenfraeser:
+        richtige_seite = eb.auf_der_freien_seite(kontur, abstand)
+
+        def frei_daneben(qx, qy):
+            qx, qy = eb.dicht(qx, qy)
+            return richtige_seite(qx, qy) and bool(huelle.erlaubt(qx, qy, lage, ziel).all())
+
+        return frei_daneben
+    mindest = abstand - kb.WAND_SPIEL
     kx, ky = kb._kette(kontur, 0.01, 0.25)
 
     def frei(qx, qy):
@@ -605,7 +616,6 @@ def _in_einem_zug(st, zuege, huelle, abstand, r_ein, knapp, ziel, w):
     """Geschlossene Ketten: tangential hinein auf der obersten Lage, rundum, zur nächsten Lage an
     der nächsten Stelle ein kleiner Schritt hinab, wieder rundum – am Ende tangential heraus."""
     punkte = st.punkte
-    mindest = abstand - kb.WAND_SPIEL
     erster = True
     for _stellen, lage, segmente, proben, kontur in zuege:
         n = len(proben.x)
@@ -618,7 +628,7 @@ def _in_einem_zug(st, zuege, huelle, abstand, r_ein, knapp, ziel, w):
         p0 = (float(proben.x[start]), float(proben.y[start]))
         if erster:
             t0 = kb._einheit(proben.x[(start + 1) % n] - p0[0], proben.y[(start + 1) % n] - p0[1])
-            frei = _frei(huelle, lage, ziel, mindest, kontur)
+            frei = _frei(huelle, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
             ein = kb._anfahrt(p0, t0, r_ein, r_ein, frei, hinein=True, frei_rechts=not w.gleichlauf)
             _hinab(st, ein.aussen if ein is not None else p0, knapp, lage, w)
             if ein is not None:
@@ -641,7 +651,7 @@ def _in_einem_zug(st, zuege, huelle, abstand, r_ein, knapp, ziel, w):
         i = int(np.argmin(np.hypot(proben.x - letzter.x, proben.y - letzter.y)))
         n = len(proben.x)
         t1 = kb._einheit(proben.x[i] - proben.x[(i - 1) % n], proben.y[i] - proben.y[(i - 1) % n])
-        frei = _frei(huelle, lage, ziel, mindest, kontur)
+        frei = _frei(huelle, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
         aus = kb._anfahrt(
             (letzter.x, letzter.y),
             t1,
@@ -681,7 +691,7 @@ def _lauf(st, segmente, proben, stellen, lage, huelle, abstand, r_ein, knapp, zi
     p1 = (float(x[-1]), float(y[-1]))
     t0 = kb._einheit(x[1] - x[0], y[1] - y[0])
     t1 = kb._einheit(x[-1] - x[-2], y[-1] - y[-2])
-    frei = _frei(huelle, lage, ziel, abstand - kb.WAND_SPIEL, kontur)
+    frei = _frei(huelle, lage, ziel, abstand, kontur, w.spitzenwinkel > 0)
     ein = kb._anfahrt(p0, t0, r_ein, r_ein, frei, hinein=True, frei_rechts=not w.gleichlauf)
     aus = kb._anfahrt(p1, t1, r_ein, r_ein, frei, hinein=False, frei_rechts=not w.gleichlauf)
     vor = nach = None

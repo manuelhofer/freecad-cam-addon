@@ -835,43 +835,24 @@ def _versaetze(kontur, d, toleranz, schritt, material_rechts=True):
     der Kontur (_versatz) zuerst. Verengt sich die freie Seite (am C-Ring der Schlitz, schmaler
     als der Fräser), zerfällt der Versatz: Außen um den Ring eine Schleife, in der Bohrung eine
     zweite – bis P-2026-10-16-15 fiel die zweite still weg, und die Bohrung blieb voll."""
-    import FreeCAD
-
-    erste = _versatz(kontur, d, toleranz, schritt, material_rechts)
-    if erste is None or not kontur.geschlossen:
-        return [] if erste is None else [erste]
-    ziel = (kontur.stelle[0] + kontur.normale[0] * d, kontur.stelle[1] + kontur.normale[1] * d)
-    draht = kontur.draht.copy()
-    draht.translate(FreeCAD.Vector(0, 0, -kontur.z_unten))
-    ergebnis = [erste]
-    for vorzeichen in (1.0, -1.0):
-        try:
-            gerechnet = _versatz_draehte(draht, vorzeichen * d, False)
-        except Exception:  # OCC: „offset result has no wires“
-            continue
-        schleifen = []
-        for teil in gerechnet:
-            segmente = _segmente(teil, toleranz)
-            if segmente:
-                schleifen.append((segmente, _abtasten(segmente, schritt, True)))
-        if not any(
-            np.hypot(p.x - ziel[0], p.y - ziel[1]).min() <= max(schritt, 0.01 * d)
-            for _s, p in schleifen
-        ):
-            continue  # die andere Seite
-        for segmente, proben in schleifen:
-            if np.hypot(proben.x - ziel[0], proben.y - ziel[1]).min() <= max(schritt, 0.01 * d):
-                continue  # die erste
-            weg = _kette_abstand(kontur, proben)
-            if weg is None or abs(weg - d) > max(2 * schritt, 0.02 * d):
-                continue  # keine Bahn im Abstand d von der Kontur
-            ergebnis.append(
-                _in_fahrtrichtung(
-                    segmente, proben, 0, _normale_bei(kontur, proben, 0), schritt, True,
-                    material_rechts,
-                )
-            )  # fmt: skip
-        break
+    schleifen, erste = _versatz_frei(kontur, d, toleranz, schritt)
+    if erste is None:
+        return []
+    ergebnis = [_erste_in_fahrtrichtung(kontur, d, schleifen[erste], schritt, material_rechts)]
+    if not kontur.geschlossen:
+        return ergebnis
+    for segmente, proben in schleifen:
+        if _abstand_zum_ziel(kontur, d, proben).min() <= max(schritt, 0.01 * d):
+            continue  # die erste
+        weg = _kette_abstand(kontur, proben)
+        if weg is None or abs(weg - d) > max(2 * schritt, 0.02 * d):
+            continue  # keine Bahn im Abstand d von der Kontur
+        ergebnis.append(
+            _in_fahrtrichtung(
+                segmente, proben, 0, _normale_bei(kontur, proben, 0), schritt, True,
+                material_rechts,
+            )
+        )  # fmt: skip
     return ergebnis
 
 
@@ -958,39 +939,87 @@ def _versatz(kontur, d, toleranz, schritt, material_rechts=True):
     """(Segmente, Proben) des Versatzes um `d` auf der freien Seite der Kontur, in Fahrtrichtung
     (Material rechts, `material_rechts` False: links); None, wenn es ihn nicht gibt (zu groß für
     die Tasche)."""
+    schleifen, erste = _versatz_frei(kontur, d, toleranz, schritt)
+    if erste is None:
+        return None
+    return _erste_in_fahrtrichtung(kontur, d, schleifen[erste], schritt, material_rechts)
+
+
+def _ziel(kontur, d):
+    """The point at distance `d` from the remembered spot of the contour, on its free side."""
+    return (kontur.stelle[0] + kontur.normale[0] * d, kontur.stelle[1] + kontur.normale[1] * d)
+
+
+def _abstand_zum_ziel(kontur, d, proben):
+    """Distance of every sample to _ziel()."""
+    ziel = _ziel(kontur, d)
+    return np.hypot(proben.x - ziel[0], proben.y - ziel[1])
+
+
+def _erste_in_fahrtrichtung(kontur, d, schleife, schritt, material_rechts):
+    """The loop next to _ziel(), turned into the direction of travel."""
+    segmente, proben = schleife
+    nahe = int(_abstand_zum_ziel(kontur, d, proben).argmin())
+    return _in_fahrtrichtung(
+        segmente, proben, nahe, kontur.normale, schritt, kontur.geschlossen, material_rechts
+    )
+
+
+def _versatz_frei(kontur, d, toleranz, schritt):
+    """([(segments, samples)], index): all loops of the offset by `d` on the free side, and which
+    of them runs past _ziel() – ([], None) when there is none.
+
+    Both sides are offset, and the loop closest to the target wins, measured to the segments and
+    not to the samples. The first one within the sampling step used to win, and outside is tried
+    first: with a small `d` (the tip of a chamfer mill, Ø 0.5 or less) the wrong side lies only
+    2 · d away. In pockets and bores the axis then ran inside the material, the chamfer came out
+    up to 0.5 mm too wide per side (2026-12-26)."""
     import FreeCAD
 
-    ziel = (kontur.stelle[0] + kontur.normale[0] * d, kontur.stelle[1] + kontur.normale[1] * d)
+    ziel = _ziel(kontur, d)
     draht = kontur.draht.copy()
     draht.translate(FreeCAD.Vector(0, 0, -kontur.z_unten))  # makeOffset2D will z = 0
     einzeln = _einzelne_strecke(draht)  # eine Gerade allein spannt keine Ebene auf
-    kandidaten = []
+    beste = None  # (distance, loops of that side, index)
     for vorzeichen in (1.0, -1.0):
         if einzeln is not None:
-            kandidaten.append([_parallel(einzeln, vorzeichen * d)])
-            continue
-        try:
-            draehte = _versatz_draehte(draht, vorzeichen * d, not kontur.geschlossen)
-        except Exception:  # OCC: „offset result has no wires“
-            continue
-        for teil in draehte:
-            segmente = _segmente(teil, toleranz)
-            if segmente:
-                kandidaten.append(segmente)
-    for segmente in kandidaten:
-        proben = _abtasten(segmente, schritt, kontur.geschlossen)
-        abstand = np.hypot(proben.x - ziel[0], proben.y - ziel[1])
-        if abstand.min() <= max(schritt, 0.01 * d):
-            return _in_fahrtrichtung(
-                segmente,
-                proben,
-                int(abstand.argmin()),
-                kontur.normale,
-                schritt,
-                kontur.geschlossen,
-                material_rechts,
-            )
-    return None
+            teile = [[_parallel(einzeln, vorzeichen * d)]]
+        else:
+            try:
+                draehte = _versatz_draehte(draht, vorzeichen * d, not kontur.geschlossen)
+            except Exception:  # OCC: „offset result has no wires“
+                continue
+            teile = [segmente for segmente in (_segmente(t, toleranz) for t in draehte) if segmente]
+        schleifen = [(s, _abtasten(s, schritt, kontur.geschlossen)) for s in teile]
+        for i, (segmente, proben) in enumerate(schleifen):
+            if _abstand_zum_ziel(kontur, d, proben).min() > max(schritt, 0.01 * d):
+                continue
+            abstand = _abstand_segmente(ziel, segmente)
+            if abstand > d + 2 * toleranz:
+                continue  # only the wrong side exists: the pocket is too small
+            if beste is None or abstand < beste[0] - 1e-6:
+                beste = (abstand, schleifen, i)
+    return ([], None) if beste is None else (beste[1], beste[2])
+
+
+def _abstand_segmente(p, segmente):
+    """The exact distance from the point `p` to lines and arcs."""
+    kleinster = math.inf
+    for s in segmente:
+        kandidaten = [s.von, s.nach]
+        if s.bogen is None:
+            dx, dy = s.nach[0] - s.von[0], s.nach[1] - s.von[1]
+            t = ((p[0] - s.von[0]) * dx + (p[1] - s.von[1]) * dy) / max(dx * dx + dy * dy, 1e-18)
+            if 0.0 < t < 1.0:
+                kandidaten.append(s.bei(t))
+        else:
+            von = math.atan2(s.von[1] - s.mitte[1], s.von[0] - s.mitte[0])
+            hin = math.atan2(p[1] - s.mitte[1], p[0] - s.mitte[0])
+            t = ((von - hin) if s.uhr else (hin - von)) % (2 * math.pi) / max(s.winkel, 1e-12)
+            if t < 1.0:
+                kandidaten.append(s.bei(t))
+        kleinster = min(kleinster, *(math.hypot(p[0] - q[0], p[1] - q[1]) for q in kandidaten))
+    return kleinster
 
 
 def _in_fahrtrichtung(segmente, proben, nahe, normale, schritt, geschlossen, material_rechts=True):

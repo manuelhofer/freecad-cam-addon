@@ -179,6 +179,19 @@ pruefe(innen and min(innen) > 0.5 - 1e-3, f"Tasche: {min(innen) if innen else No
 auf_rand = [p for p, d in zip(tasche, innen, strict=True) if d < 0.5 + 1e-3]
 pruefe(len(auf_rand) >= 4 and flaeche(auf_rand) > 0, "Tasche: nicht gegen den Uhrzeigersinn")
 
+# Mit der Auflösung 1 mm: Bis 0.464.6 gewann der Versatz auf der Materialseite (die Achse 0,5 im
+# Teil, die Fase 1,3 statt 0,3 breit) – jetzt genauso 0,5 innen.
+grob = eb.planen(netz_nah, werte_oben, oben, 1.0, netz_fern)
+tasche_grob = [
+    min(p.x - 55, 85 - p.x, p.y - 20, 40 - p.y)
+    for p in grob.punkte
+    if not p.eilgang and abs(p.z - 9.0) < 1e-6 and 54 < p.x < 86 and 19 < p.y < 41
+]
+pruefe(
+    tasche_grob and abs(min(tasche_grob) - 0.5) < 1e-3,
+    f"Tasche, Auflösung 1: Achse {min(tasche_grob or [math.nan]):.2f} innen statt 0,5",
+)
+
 # Zu niedrige Wand: Fase 6 mm an der Tasche (5 tief) mit einem Ø 20 – die Kette bleibt aus.
 gross = ff.kegel(0.0, 10.0, 10.0)
 werte_tief = eb.Entgratwerte(gross, 90.0, 0.0, 6.0, 0.5, sicher=26.0)

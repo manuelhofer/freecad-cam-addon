@@ -57,6 +57,9 @@ EINFAHRT = 2.0  # mm – der Viertelkreis hinein und heraus, wenn nichts anderes
 SCHRITT = kb.SCHRITT  # mm – Raster längs der Bahn und für die Hüllfläche
 VORSCHAU_SCHRITT = kb.VORSCHAU_SCHRITT
 MINDEST_ABSTAND = 0.01  # mm – so nah höchstens fährt die Achse an der Wand (spitzer Fräser)
+FREI_SCHRITT = 0.25  # mm – so dicht wird das Ein- und Ausfahren abgetastet
+SEITE_SCHRITT = 0.1  # mm – so dicht die Kante, deren freie Seite es nicht verlassen darf
+SEITE_SPIEL = 0.01  # mm – die Sehnen der abgetasteten Kante
 GLEICH = kb.GLEICH
 FASE_WINKEL = 1.0  # Grad – so genau muss der Kegel zu einer gezeichneten Fase passen
 RADIUS_GLEICH = 0.02  # mm – so genau muss der Radienfräser zu einer gezeichneten Rundung passen
@@ -591,6 +594,63 @@ def _bahnen(st, k, segmente, proben, lage, huelle, abstand, r_ein, w):
     return anzahl
 
 
+def dicht(x, y, schritt=FREI_SCHRITT):
+    """The path (x, y) as a polyline with samples at most `schritt` apart. _anfahrt gives 5 points
+    on the straight and 9 on the arc: with a big radius they jump over a narrow wall."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    a = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
+    if len(x) < 2 or a[-1] <= 0:
+        return x, y
+    stellen = np.union1d(a, np.linspace(0.0, a[-1], int(math.ceil(a[-1] / schritt)) + 1))
+    return np.interp(stellen, a, x), np.interp(stellen, a, y)
+
+
+def auf_der_freien_seite(kontur, abstand):
+    """f(x, y) for a way in or out that ends (x[-1], y[-1]) on the path: does it stay on the free
+    side of `kontur`, nowhere nearer to it than `abstand` or than its end already is? With a
+    chamfer mill the axis runs next to the edge; the distance alone does not tell the side, and
+    in a slot narrower than the mill the way in began beyond the opposite chamfer."""
+    kx, ky = kb._kette(kontur, SEITE_SPIEL, SEITE_SCHRITT)
+    ax, ay = np.asarray(kx, dtype=float), np.asarray(ky, dtype=float)
+    if kontur.geschlossen:
+        ax, ay = np.append(ax, ax[0]), np.append(ay, ay[0])
+    dx, dy = np.diff(ax), np.diff(ay)
+    laenge = np.hypot(dx, dy)
+    gut = laenge > 1e-9
+    ax, ay, dx, dy, laenge = ax[:-1][gut], ay[:-1][gut], dx[gut], dy[gut], laenge[gut]
+    if not len(ax):
+        return lambda x, y: True
+    tx, ty = dx / laenge, dy / laenge
+    # At a corner the side comes from both segments (the sum of their normals).
+    vor_x, vor_y, nach_x, nach_y = np.roll(tx, 1), np.roll(ty, 1), np.roll(tx, -1), np.roll(ty, -1)
+    if not kontur.geschlossen:
+        vor_x[0], vor_y[0], nach_x[-1], nach_y[-1] = tx[0], ty[0], tx[-1], ty[-1]
+
+    def links(x, y):
+        """Signed distance to the edge, positive on the left of its direction."""
+        x, y = np.asarray(x, dtype=float)[:, None], np.asarray(y, dtype=float)[:, None]
+        t = np.clip((x - ax) * tx + (y - ay) * ty, 0.0, laenge)
+        rx, ry = x - (ax + t * tx), y - (ay + t * ty)
+        d = np.hypot(rx, ry)
+        i = d.argmin(axis=1)
+        zeile = np.arange(len(i))
+        t, rx, ry, d = t[zeile, i], rx[zeile, i], ry[zeile, i], d[zeile, i]
+        ux = tx[i] + np.where(t <= 1e-9, vor_x[i], np.where(t >= laenge[i] - 1e-9, nach_x[i], 0.0))
+        uy = ty[i] + np.where(t <= 1e-9, vor_y[i], np.where(t >= laenge[i] - 1e-9, nach_y[i], 0.0))
+        return np.where(ux * ry - uy * rx >= 0, d, -d)
+
+    stelle, normale = kontur.stelle, kontur.normale
+    probe = 2 * SEITE_SPIEL
+    seite = links([stelle[0] + probe * normale[0]], [stelle[1] + probe * normale[1]])[0]
+    vorzeichen = 1.0 if seite >= 0 else -1.0
+
+    def frei(x, y):
+        weg = vorzeichen * links(x, y)
+        return bool((weg >= min(abstand, float(weg[-1])) - SEITE_SPIEL).all())
+
+    return frei
+
+
 def _lauf(st, k, segmente, proben, stellen, lage, huelle, abstand, r_ein, w):
     """Ein Lauf: Eilgang über den Anfang, knapp über die Kante, senkrecht hinab in der Luft
     neben der Wand, tangential hinein, die Kante entlang, tangential heraus, hinauf."""
@@ -600,10 +660,14 @@ def _lauf(st, k, segmente, proben, stellen, lage, huelle, abstand, r_ein, w):
     t0 = kb._einheit(x[1] - x[0], y[1] - y[0])
     t1 = kb._einheit(x[-1] - x[-2], y[-1] - y[-2])
     mindest = abstand - kb.WAND_SPIEL
+    richtige_seite = auf_der_freien_seite(k.kontur, abstand)
 
     def frei(qx, qy):
-        return bool(_erlaubt(huelle, qx, qy, lage).all()) and bool(
-            (huelle.abstand_zur_wand(qx, qy, lage) >= mindest).all()
+        qx, qy = dicht(qx, qy)
+        return (
+            richtige_seite(qx, qy)
+            and bool(_erlaubt(huelle, qx, qy, lage).all())
+            and bool((huelle.abstand_zur_wand(qx, qy, lage) >= mindest).all())
         )
 
     ein = kb._anfahrt(p0, t0, r_ein, r_ein, frei, hinein=True, frei_rechts=not w.gleichlauf)

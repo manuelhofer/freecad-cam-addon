@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-96 Fase und Entgraten innen: Fräser auf der richtigen Seite der Kante (0.472.2)
+
+- Was war falsch: Fase innen (Bohrung Ø 40, Tasche 40 × 20 R 4) um den Ø der Fräserspitze zu
+  breit: +0,20 / +0,40 / +0,50 mm bei Spitze Ø 0,2 / 0,4 / 0,5. Fase in schmaler Nut (5 und 8
+  breit, Fasenfräser Ø 10): neben der Fase bis 4,99 mm in die Oberseite getaucht. Entgraten einer
+  Tasche mit Auflösung 1 mm: Achse 0,5 auf der falschen Seite der Kante.
+- Ursache: FreeCADs Versatz liefert bei kleinem Abstand je nach Fall die Schleife der anderen
+  Seite; genommen wurde sie, solange sie nur nah genug lag. Und die Prüfung, ob der Fräser dort
+  frei steht, sah nur, ob ein Punkt im Teil liegt – nicht, auf welcher Seite der Kante er steht.
+  Der eine Fehler verdeckte den anderen, deshalb ein Commit.
+- Geändert: kontur_bahn rechnet beide Seiten und nimmt die Schleife, die der gewollten Seite am
+  nächsten liegt (gemessen zu den Strecken und Bögen, nicht zu Stützpunkten); gibt es nur die
+  falsche, gilt „kein Versatz“. fase_bahn und entgrat_bahn prüfen am Kegel, ob seine Achse auf der
+  freien Seite der Kette steht und die Bahn dazwischen dicht genug abgetastet ist.
+- Gemessen vorher/nachher: Fase innen +0,20 bis +0,50 → 0,00 (Spitze Ø 0: −0,01); Einschnitt neben
+  der Fase bis 4,99 → 0,00 mm; Entgraten der flachen Tasche (gerechnet) 0,44 / 0,64 / 1,3 → 0,3.
+- Geprüft im Wochen-Build: test_fase, test_fase_bahn, test_fase_op, test_rundung, test_entgraten,
+  test_vierachs_entgraten, test_kontur, test_goldene_bahnen (unverändert), test_pruefstand,
+  szenario_fase, szenario_entgraten. Die neuen Fälle sind am alten Stand rot.
+- Nicht geprüft: an der Maschine.
+
 ## P-2026-12-26-95 Auf der Maschine prüfen: schräge Eilgänge ohne falsches Rot und ohne Wartezeit (0.472.1)
 
 - Falsches Rot: Eine Stufe mit waagrechtem Fräser quer durchgefräst (A90, Spitze 4 mm hinter dem Teil), danach senkrecht

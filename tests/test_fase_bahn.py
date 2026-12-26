@@ -225,5 +225,89 @@ platte = platte.cut(bohrung)
 spitze = [f"Face{i + 1}" for i, f in enumerate(platte.Faces) if isinstance(f.Surface, Part.Cone)]
 pruefe(spitze and not any(fb.ist_fase(platte, n) for n in spitze), f"Bohrspitze als Fase: {spitze}")
 
+# --- Innen: die Achse auf der freien Seite, das Ein- und Ausfahren in der Tasche -----------------
+# Mit kleinem Plateau (Achse 0,1 … 0,25 neben der Kante) gewann der Versatz auf der falschen Seite:
+# die Fase bis 0,5 mm je Seite zu breit. Und in einer Nut, schmaler als der Fasenfräser, begann das
+# Einfahren jenseits der Fase gegenüber – er tauchte dort in die fertige Oberseite. Der eine Fehler
+# verdeckte den anderen, darum beides zusammen (2026-12-26).
+
+
+def tasche(laenge, breite, r, fase_b):
+    """(Teil, [Name der Fase …], f(x, y) = Abstand zur Wand der Tasche, innen negativ): Platte mit
+    Tasche laenge × breite (Eckenradius r) um (0, 0), 5 tief, oben mit einer Fase fase_b × 45°."""
+    hx, hy = laenge / 2 - r, breite / 2 - r
+
+    def umriss(z, mehr):
+        rr = r + mehr
+        if hx < 1e-9 and hy < 1e-9:
+            return Part.Wire([Part.makeCircle(rr, V(0, 0, z))])
+        ecken = [(hx, -hy, -90), (hx, hy, 0), (-hx, hy, 90), (-hx, -hy, 180)]
+        bogen = [Part.makeCircle(rr, V(x, y, z), V(0, 0, 1), w, w + 90) for x, y, w in ecken]
+        kanten = []
+        for i, b in enumerate(bogen):
+            kanten.append(b)
+            von, nach = b.valueAt(b.LastParameter), bogen[(i + 1) % 4].valueAt(
+                bogen[(i + 1) % 4].FirstParameter
+            )
+            if von.distanceToPoint(nach) > 1e-6:
+                kanten.append(Part.makeLine(von, nach))
+        return Part.Wire(Part.__sortEdges__(kanten))
+
+    platte_ = Part.makeBox(laenge + 40, breite + 40, 10, V(-laenge / 2 - 20, -breite / 2 - 20, -10))
+    unten = Part.Face(umriss(-5, 0.0)).extrude(V(0, 0, 5))
+    oben_ = Part.makeLoft([umriss(-fase_b, 0.0), umriss(0.0, fase_b)], True, True)
+    koerper = platte_.cut(unten).cut(oben_)
+    schraeg = [
+        f"Face{i + 1}" for i in range(len(koerper.Faces)) if fb.ist_fase(koerper, f"Face{i + 1}")
+    ]
+
+    def abstand(x, y):
+        a, b = abs(x) - hx, abs(y) - hy
+        return math.hypot(max(a, 0.0), max(b, 0.0)) + min(max(a, b), 0.0) - r
+
+    return koerper, schraeg, abstand
+
+
+def achsen(koerper, schraeg, fase_b, d, spitze):
+    """Die Stellen im Vorschub auf der Lage, Bögen in Sehnen."""
+    f_ = fb.fasen(koerper, schraeg)
+    b_ = fb.planen(
+        koerper,
+        *fb.netze(koerper, f_),
+        fb.Fasenwerte(
+            form=ff.kegel(spitze / 2, d / 2, (d - spitze) / 2),
+            sicher=5.0,
+            oben=0.0,
+            spitzenwinkel=90.0,
+            spitze=spitze,
+            einfahrradius=d / 2,
+        ),
+        f_,
+    )
+    stellen = []
+    for a, b in zip(b_.punkte, b_.punkte[1:], strict=False):
+        if b.eilgang or b.z > -fase_b + 1e-6:
+            continue
+        for von, nach in mst.sehnen(a, b, 0.05):
+            stellen += [(von[0], von[1]), (nach[0], nach[1])]
+    return b_, stellen
+
+
+for name_, masse_ in (("Bohrung Ø 40", (40, 40, 20)), ("Tasche 40 × 20 R 4", (40, 20, 4))):
+    koerper, schraeg, weg = tasche(*masse_, 1.0)
+    for spitze_ in (0.2, 0.4, 0.5, 1.0):
+        _b, stellen = achsen(koerper, schraeg, 1.0, 10.0, spitze_)
+        breiter = max(weg(x, y) for x, y in stellen) + spitze_ / 2
+        pruefe(abs(breiter) < 0.02, f"{name_}, Spitze Ø {spitze_}: Fase {breiter:+.2f} zu breit")
+for breite_ in (5, 8):
+    koerper, schraeg, weg = tasche(40, breite_, breite_ / 2, 0.5)
+    for spitze_ in (0.0, 0.5, 1.0):
+        b_, stellen = achsen(koerper, schraeg, 0.5, 10.0, spitze_)
+        breiter = max(weg(x, y) for x, y in stellen) + spitze_ / 2
+        pruefe(
+            b_.fasen == 1 and abs(breiter) < 0.02,
+            f"Nut {breite_}, Ø 10 Spitze Ø {spitze_}: {breiter:.2f} neben der Fase in der Oberseite",
+        )
+
 assert not fehler, "\n".join(fehler)
 print("OK", os.path.basename(__file__))
