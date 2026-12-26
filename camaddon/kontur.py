@@ -316,7 +316,17 @@ def bahn_fuer(
         form_teil, [kb.ohne_flaechen(form_teil, waende), [w.name for w in waende]], toleranz
     )
     unerreicht = [k for k in alle if not any(k is da for da in konturen)]
-    bahn = kb.planen(netz_nah, werte, konturen, schritt, netz_fern, stand, stand_davor, unerreicht)
+    bahn = kb.planen(
+        netz_nah,
+        werte,
+        konturen,
+        schritt,
+        netz_fern,
+        stand,
+        stand_davor,
+        unerreicht,
+        kb.schutz(form_teil, waende, unerreicht),
+    )
     if nur_wo is not None and bahn.bahnen == 0:
         raise _ohne_lauf(bahn, radius_davor)
     return bahn

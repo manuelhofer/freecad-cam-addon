@@ -12,6 +12,40 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-126 Kontur lässt neben Inseln keine Wand mehr aus und schneidet nicht mehr in Nachbarwände (0.476.6)
+
+- Weggefallene Schlichtbahn: War am Anfang einer Bahn kein Platz zum Eintauchen (dicht neben einer
+  Insel), fiel sie ganz weg. Jetzt beginnt sie an der nächsten freien Stelle oder zuletzt, wenn die
+  Bahnen um die Insel dort Platz gemacht haben. Tasche 86 × 36 × 14 mit Ø 12, Taschenwand ohne
+  Schlichtzug: Zapfen Ø 18 100 → 32 %, Dreieck 100 → 39 %, Block 16 × 12 100 → 37 %, allein und nach
+  dem Räumen. Mehr erreicht der Fräser neben der Insel und in den Ecken nicht (die Fassung, die dafür
+  noch senkrecht ins Volle tauchte: 32, 39 und 36 %).
+- Einschnitt ins Fertigteil: Wände, an die der Fräser nicht herankommt, nicht gewählte Nachbarn und
+  die Kanten dazwischen fehlten in dem, wovon die Bahn Abstand hält. 3-mm-Nut längs der Taschenwand:
+  vorher 3 mm in die Wand. Tasche mit Absatz, nur die Wände links und rechts gewählt: vorher 5,9 mm
+  in eine nicht gewählte. 580 Bahnfolgen an 170 Zufallsteilen: tiefer als 0,1 mm vorher bei 32, jetzt
+  bei keiner; senkrecht oder im Eilgang ins Volle weiter bei keiner.
+- Falsche Meldung: „Hier ist nichts mehr zu tun“ kommt nur noch, wo nichts mehr steht. Steht noch
+  etwas und der Fräser kann nirgends eintauchen, heißt es jetzt so, mit dem Rat zu räumen oder einen
+  kleineren zu nehmen.
+- Was ungeschlichtet bleibt, sagt die Kontur nun auch nach dem Räumen („Material neben der Wand“).
+  90 Zufallsteile, Räumen und Kontur: mehr als 25 mm² blieben ohne ein Wort vorher an 25 stehen,
+  jetzt an keinem. Dafür steht der Hinweis dort auch, wenn nur ein Rest bleibt, den dieser Fräser gar
+  nicht erreichen kann – wie bisher schon bei der Kontur allein.
+- Die Programme der Szenarien (Testteil, Kontur, Restmaterial, Passung, Zapfen) sind Byte für Byte
+  dieselben, goldene Bahnen und Bestmarken unverändert.
+- Geprüft im Wochen-Build: test_kontur_anfang (neu, am Stand davor in jedem der Punkte rot),
+  test_kontur, _korrektur, _inselecke, _wendel, _eintauchen, test_rest, test_rest_kanal,
+  test_eintauchwinkel, test_gangfolge, test_fase, test_fase_bahn, test_entgraten,
+  test_teil_geaendert, test_goldene_bahnen, test_pruefstand, test_testteil, test_materialstand,
+  test_hobeln, test_umspannen_rest, test_schruppen_davor, test_messen, test_sprache, test_hilfe,
+  test_simultan_planung, test_simultan_folge, szenario_rest, _rest_kanal, _bearbeitung, _kontur,
+  _kontur_materialstand, _raeumen_schlichten, _wand_passung, _testteil.
+- Nicht geprüft: stabile FreeCAD-Version, die neue Fehlermeldung im Fenster, an der Maschine.
+- Bleibt: Ist der Spalt neben einer runden Insel höchstens 0,2 mm schmaler als der Fräser, fährt er
+  hindurch und nimmt bis 0,1 mm von ihr weg (schon vorher so). Und wo das Räumen neben einer Insel
+  einen Bereich voll stehen ließ, holt ihn die Kontur nicht, sie sagt es.
+
 ## P-2026-12-26-125 Kontur und Restmaterial sehen vor jedem Eintauchen nach, ob dort noch etwas steht (0.476.5)
 
 - Vor jedem senkrechten Eintauchen fragt die Kontur jetzt den Materialstand, abzüglich dessen, was sie

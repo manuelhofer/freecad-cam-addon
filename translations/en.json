@@ -2363,6 +2363,7 @@
     "ko.fehler.keine_wand": "None of the selected faces is a wall – a vertical face with a horizontal bottom edge. Contour follows such faces.",
     "ko.fehler.nichts": "Nothing stands beside the selected walls, or the cutter does not fit in – the stock does not reach past them, or the pocket is narrower than the cutter.",
     "ko.kommt_nicht_hin": "Not everywhere: at some places this cutter cannot get to the wall – material stays there until it is cleared.",
+    "ko.fehler.zu_eng": "There is still material in front of the selected walls, but this cutter cannot plunge anywhere there – it is too narrow. Clear the area first or choose a smaller cutter.",
     "ra.name": "Clearing {werkzeug}",
     "ra.eigenschaft.flaechen": "The selected flat upward faces (“Face6” …): each is cleared – the top from the outside inwards, a pocket floor from the inside outwards. Empty: the top of the part.",
     "ra.eigenschaft.zustellung": "Stepdown: at most this deep per layer – for clearing the full cutting edge length.",

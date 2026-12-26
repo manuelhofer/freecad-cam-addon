@@ -22,8 +22,11 @@ Ausfahren, Schruppen in Lagen mit Aufmaß und Schlichten in einem Zug.
 - Die Hüllfläche (hoehenfeld.je_zeile im Raster – das Teil ohne die Wände, ohne die Flächen
   an ihren waagerechten Kanten und ohne die, die an einer senkrechten Kante eine Außenecke
   bilden, ohne_flaechen()) hält jede Bahn vor Absätzen und anderen Wänden an, die zur Bahn hin
-  abknicken; wo kein Rohteil liegt, fährt keine Bahn (Grundsatz 5); beim Austritt aus dem Rohteil
-  langsamer.
+  abknicken; was ihr dadurch fehlt und trotzdem im Weg steht, hält schutz() frei. Wo kein Rohteil
+  liegt, fährt keine Bahn (Grundsatz 5); beim Austritt aus dem Rohteil langsamer.
+- Ist am Anfang eines Laufs kein Platz zum Eintauchen (neben einer Insel im Vollen), beginnt er an
+  der nächsten freien Stelle (_anders_anfangen) – oder zuletzt, wenn die Bahnen um die Insel dort
+  Platz gemacht haben (_nachholen). Was dann noch fehlt, sagt nicht_ueberall (kontur).
 - Mit Materialstand (W-012, materialstand): Was die Operationen davor schon weggenommen haben,
   fräst sie nicht noch einmal. Zeigt er dort, wohin die Stirn kommt, nicht überall das ganze
   Rohteil, fährt jede Schruppbahn je Lage nur, wo ihre Stirn (eine Zelle kleiner) Material über
@@ -37,7 +40,7 @@ Gerechnet in x, y, z des Jobs (bahn.Punkt). Läuft ohne Oberfläche.
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -74,7 +77,9 @@ REST_ECKE = 3.0
 REST_BODEN = 0.5
 REST_RAND = 0.6  # mm – so breit darf am Rand der Stirn etwas stehen: das Aufmaß an der Wand
 REST_SCHEIBE = 0.3  # · Radius – die Scheibe, mit der _kommt_nicht_hin vor der Wand nachsieht
-ANFAENGE = 40  # so viele Stellen einer Bahn versucht das Restmaterial höchstens als Anfang
+UNGESCHLICHTET = 1.6  # · Radius – so lang darf der Schlichtzug in einer Ecke fehlen (65° und mehr)
+ANFAENGE = 40  # so viele Stellen einer Bahn versucht _bahnen höchstens als Anfang
+ANFANG_SCHRITT = 1.0  # mm – so dicht liegen sie an der Kontur, dort wo der Lauf eigentlich beginnt
 LUFT_SPIEL = 0.3  # mm – so knapp neben einer Bahn (in ihrer Ecke) gilt ein Punkt noch als geräumt
 FELD_RAND = 0.1  # mm – so viel weniger als der Radius sieht _lauf vor dem Eintauchen nach (_Feld)
 GLEICH = vb.GLEICH
@@ -331,6 +336,35 @@ def ohne_flaechen(form, waende_):
     return sorted(ergebnis, key=lambda n: int(n[4:]))
 
 
+def schutz(form, waende_, unerreicht=()):
+    """[(x, y, False, z_oben)] – was die Hüllfläche nicht sieht, aber im Weg steht: ohne_flaechen
+    nimmt ihr mit den gewählten Wänden auch deren Nachbarn, und zwar im ganzen Teil, nicht nur an der
+    Ecke, um die es geht. An einer Tasche mit Absatz fuhr der Ø 12 so 5,9 mm in eine nicht gewählte
+    Taschenwand (2026-12-26). Deshalb hier als Linien von oben: die Nachbarn, die selbst senkrecht
+    stehen, die Konturen, an die der Fräser nicht herankommt (`unerreicht`; die Nut am Taschenrand,
+    schmaler als er: 3 mm in die Wand über ihr) – und jede senkrechte Kante all dieser Wände als
+    Punkt, so hoch wie sie ist: An den Enden einer Wand misst _abstand_ohne_enden nicht."""
+    gewaehlt = {w.name for w in waende_}
+    nachbarn = waende(form, [n for n in ohne_flaechen(form, waende_) if n not in gewaehlt])
+    ergebnis = [(x, y, False, z) for k in unerreicht for x, y, z in k.wandkanten or ()]
+    for wand in nachbarn:
+        for kante in wand.kanten:
+            ergebnis += [(x, y, False, z) for x, y, z in _stuecke_der(wand, kante)]
+    ecken = {}
+    for wand in (*waende_, *nachbarn):
+        for kante in wand.flaeche.Edges:
+            punkte = [v.Point for v in kante.Vertexes]
+            unten, oben = min(p.z for p in punkte), max(p.z for p in punkte)
+            if oben - unten <= NAH or any(
+                math.hypot(p.x - punkte[0].x, p.y - punkte[0].y) > NAH for p in punkte
+            ):
+                continue
+            ort = (round(float(punkte[0].x), 4), round(float(punkte[0].y), 4))
+            ecken[ort] = max(ecken.get(ort, -math.inf), float(oben))
+    ergebnis += [(np.array([x]), np.array([y]), False, z) for (x, y), z in ecken.items()]
+    return ergebnis
+
+
 def _aussenecke(wand, nachbar, kante):
     """Bilden `wand` und `nachbar` an der (senkrechten) `kante` eine Außenecke – geht der Nachbar
     von der Kante weg hinter die Wand, weg von ihrer freien Seite? Dann berührt der Fräser, der
@@ -523,6 +557,14 @@ def _wandkanten(wand, kante):
     return stuecke
 
 
+def _stuecke_der(wand, kante):
+    """_wandkanten, einmal je Wand und Unterkante gerechnet (Wand.stuecke)."""
+    schluessel = _schluessel(kante)
+    if schluessel not in wand.stuecke:
+        wand.stuecke[schluessel] = _wandkanten(wand, kante)
+    return wand.stuecke[schluessel]
+
+
 def konturen(form, namen):
     """[Kontur] – die Unterkanten der Wände `namen` zu Ketten verbunden: Wände mit derselben
     Unterkante, soweit ihre Unterkanten zusammenhängen (Part.sortEdges); die tiefsten zuletzt.
@@ -558,10 +600,7 @@ def konturen(form, namen):
             for kante in kette:
                 w_ = wand_der_kante.get(_schluessel(kante))
                 if w_ is not None:
-                    k_ = _schluessel(kante)
-                    if k_ not in w_.stuecke:
-                        w_.stuecke[k_] = _wandkanten(w_, kante)
-                    wandkanten += w_.stuecke[k_]
+                    wandkanten += _stuecke_der(w_, kante)
             ergebnis.append(
                 Kontur(
                     draht,
@@ -1128,11 +1167,15 @@ class _Huelle:
         kette=None,
         band=0.0,
         waende=(),
+        schutz=(),
     ):
         self.schritt = schritt
         self.zugabe = zugabe
         self.waende = list(waende)  # [(x, y, geschlossen, z_oben)] der Unterkanten der Konturen
         self._strecken = None  # ihre _Strecken, sobald jemand nach dem Abstand fragt
+        # Ebenso, was außer ihnen im Weg steht und im Netz fehlt (schutz()): Dort darf der Fräser
+        # nicht hinein, aber „neben der Wand geräumt“ misst sich nur an den Konturen.
+        self.schutz = list(schutz)
         self.x0 = x0 - schritt
         self.y0 = y0 - schritt
         self.nx = max(2, int(math.ceil((x1 - self.x0) / schritt)) + 2)
@@ -1179,17 +1222,18 @@ class _Huelle:
         roh = self.roh_bei(x, y)
         return (roh + self.zugabe <= lage + GLEICH) | (roh <= ziel + GLEICH)
 
-    def zu_nah(self, x, y, lage, mindest, mindest_gerade=None):
+    def zu_nah(self, x, y, lage, mindest, mindest_gerade=None, wovon=None):
         """Je Stelle: liegt sie näher als `mindest` an einer Wand der Konturen, die über die Lage
         hinaufreicht – quer zu ihr oder an einer ihrer inneren Ecken (_abstand_ohne_enden)? Mit
         `mindest_gerade` gilt für die geraden Strecken der Wand dieser (größere) Abstand: Dort
-        hat die Kette keinen Sehnenpfeil, das Spiel dafür wäre ein Schnitt ins Teil.
+        hat die Kette keinen Sehnenpfeil, das Spiel dafür wäre ein Schnitt ins Teil. `wovon`: nur
+        diese Wände (self.waende oder self.schutz), sonst beide.
         Gerechnet nur nahe der Wand (ihr Umriss plus `mindest`) und in Stücken – eine lange
         Kontur gäbe sonst eine Matrix aus Stellen mal Ecken."""
         x = np.asarray(x, dtype=float)
         y = np.asarray(y, dtype=float)
         nah = np.zeros(len(x), dtype=bool)
-        for kx, ky, geschlossen, z_oben in self.waende:
+        for kx, ky, geschlossen, z_oben in self.waende + self.schutz if wovon is None else wovon:
             if z_oben <= lage + GLEICH or not len(kx):
                 continue
             kx = np.asarray(kx, dtype=float)
@@ -1409,6 +1453,13 @@ class _Stand:
     # G41/G42 (_lauf), also those that leave a rest: that cut is the one being measured.
     schlichtzug: bool = False
     ausgelassen: list = field(default_factory=list)  # (x, y, Lage) der Läufe ohne Platz (_lauf)
+    # Das Schlichten: [(x, y, Lage, geschlossen, wo die Bahn hingehört)] – und die Läufe, die es fuhr.
+    soll: list = field(default_factory=list)
+    geschlichtet: list = field(default_factory=list)
+    offen: list = field(
+        default_factory=list
+    )  # [_Offen]: die Kontur versucht sie am Ende noch einmal
+    aufmass_davor: bool = False  # Konturwerte.breite: Neben der Wand steht nur das Aufmaß
     # Die Stellen (x, y) der Läufe, die auf der laufenden Lage wirklich gefahren sind – und, fürs
     # Schlichten danach, die der tiefsten Schrupplage als Strecken (Anfänge, Enden): „Luft“ ist im
     # geräumten Band nur, wo in der Nähe auch geschruppt wurde (B-030; None: nicht prüfen).
@@ -1416,6 +1467,20 @@ class _Stand:
     nur_gefahren: object = None
     schruppt: bool = False  # gerade läuft eine Schrupplage: Luft nur an `gefahren` (luft_bei)
     wendel_ap: float = 0.0  # Konturwerte.wendel_ap, nur an einer Kontur mit der freien Seite innen
+
+
+@dataclass
+class _Offen:
+    """Ein Lauf der Kontur, für den am Anfang kein Platz zum Eintauchen war (_nachholen)."""
+
+    lage: float
+    x: object
+    y: object
+    schlichtzug: bool
+    fahre: object  # (Stellen, wie weit unter der Mitte frei sein muss) → gefahren?
+    schritt: float  # mm längs der Bahn je Stelle
+    stellen: object  # was noch fehlt
+    bis: int  # davor muss er beginnen: Dahinter ist er schon gefahren, das Stück dort überlappt nur
 
 
 class _Feld:
@@ -1433,6 +1498,11 @@ class _Feld:
         self._nachfuehren()
         return min(self.eigen.hoechste_bei(x, y, radius), self.w.oben)
 
+    def voll(self, x, y, lage, radius):
+        """Je Stelle: steht unter der Scheibe mit `radius` noch etwas über der Lage?"""
+        self._nachfuehren()
+        return self.eigen.trifft(lage, radius, x, y)
+
     def steht(self, x, y, lage):
         """Steht irgendwo auf dem Lauf (x, y) die Mitte des Fräsers noch im Vollen?"""
         self._nachfuehren()
@@ -1443,10 +1513,20 @@ class _Feld:
         Material über der Tiefe und über dem Teil (`netz`)?"""
         self._nachfuehren()
         if self.eigen.trifft(tiefe + REST_BODEN, 0.0, x, y).any():
-            if self.boden is None:
-                self.boden = hf.hoehen(netz, self.eigen.quader.x, self.eigen.quader.y)
-            return bool(self.eigen.ganz_voll(tiefe, self.boden, radius, x, y).any())
+            return bool(self.eigen.ganz_voll(tiefe, self._teil(netz), radius, x, y).any())
         return False
+
+    def ueber_teil(self, x, y, lage, radius, netz):
+        """Je Stelle: steht unter der Scheibe mit `radius` etwas, das weder Teil ist (`netz`) noch
+        unter der Lage liegt?"""
+        self._nachfuehren()
+        return self.eigen.trifft_ueber(np.maximum(self._teil(netz), lage), radius, x, y)
+
+    def _teil(self, netz):
+        """Je Zelle die Höhe des Teils von oben."""
+        if self.boden is None:
+            self.boden = hf.hoehen(netz, self.eigen.quader.x, self.eigen.quader.y)
+        return self.boden
 
     def _nachfuehren(self):
         if self.eigen is None:
@@ -1507,7 +1587,7 @@ class _Grosser:
     („daneben ist frei“); das stimmt nur, wo er war. `stand`: der Materialstand davor – was ein
     Räumen mit einem kleineren Fräser schon freigemacht hat, darf gefahren werden."""
 
-    def __init__(self, w, r, ketten, waende, netz, netz_fern, zugabe, schritt, stand):
+    def __init__(self, w, r, ketten, waende, netz, netz_fern, zugabe, schritt, stand, schutz=()):
         gross = float(w.radius_davor)
         self.r, self.gross, self.unterschied = r, gross, gross - r
         self.schritt, self.stand, self.rohteil = schritt, stand, w.rohteil
@@ -1530,6 +1610,7 @@ class _Grosser:
                     kette,
                     gross + 2 * schritt,
                     waende,
+                    schutz,
                 )
                 da = huelle.erlaubt(p.x, p.y, ziel, ziel)
                 da &= ~huelle.zu_nah(p.x, p.y, ziel, gross - spiel, gross - GERADE_SPIEL)
@@ -1611,6 +1692,7 @@ def planen(
     stand=None,
     stand_davor=None,
     unerreicht=(),
+    schutz=(),
 ):
     """Die Bahn „Kontur“ (Konturbahn) an den Konturen `konturen_` ([Kontur]) mit den Werten
     `werte`; `netz` ist das Teil ohne die Wände und ihre Nachbarn (hoehenfeld.netz_ohne mit
@@ -1618,7 +1700,8 @@ def planen(
     (_Huelle). Mit `stand` (materialstand, W-012) nur, was die Operationen davor übrig ließen.
     `stand_davor`: der Materialstand fürs Restmaterial – es fragt ihn nur dort, wo der große Fräser
     nicht hineinkam (_Grosser). `unerreicht`: die Konturen, an die der Fräser nirgends herankommt –
-    nur um zu sagen, ob dort etwas stehen bleibt. ValueError mit einem Satz, wenn es nicht geht."""
+    nur um zu sagen, ob dort etwas stehen bleibt. `schutz`: was dem Netz fehlt und trotzdem im Weg
+    steht (schutz()). ValueError mit einem Satz, wenn es nicht geht."""
     w = werte
     form = w.form
     r = float(form.radius)
@@ -1646,9 +1729,11 @@ def planen(
             waende += _wandecken(k.wandkanten)
         else:
             waende.append((kx, ky, k.geschlossen, k.z_oben))
-    st = _Stand()
+    st = _Stand(aufmass_davor=w.breite > 0)
     if w.radius_davor > 0:
-        st.grosser = _Grosser(w, r, ketten, waende, netz, netz_fern, zugabe, schritt, stand_davor)
+        st.grosser = _Grosser(
+            w, r, ketten, waende, netz, netz_fern, zugabe, schritt, stand_davor, schutz
+        )
     if stand_davor is not None or (w.radius_davor <= 0 and (w.breite <= 0 or stand is not None)):
         unten = min(k.z_unten for k in konturen_) - max(w.tiefer, 0.0) - 1.0
         st.feld = _Feld(stand_davor if w.radius_davor > 0 else stand, w, unten, st.punkte)
@@ -1674,9 +1759,11 @@ def planen(
             kette,
             waende,
             eigen,
+            schutz,
         )
         if eigen is not stand and nummer < len(ketten) - 1:
             _abtragen(eigen, st.punkte[max(bis_hier - 1, 0) :], form)
+    _nachholen(st, r)
     noch, weg, davor = 0.0, 0.0, []
     if stand is not None and st.bereich is not None:
         # Über dem Teil: An der Wand trifft die Stirn auch Zellen im Teil – sie zählen nicht.
@@ -1685,9 +1772,14 @@ def planen(
         )
         noch, weg = stand.volumen(st.bereich, st.ziel, boden)
         davor = stand.wer(st.bereich)
+    nicht_hin = _ungeschlichtet(st, r, netz_fern or netz) or _kommt_nicht_hin(
+        st, w, r, konturen_, unerreicht, netz_fern or netz, schritt
+    )
     if st.mit_material and st.bahnen == 0 and davor:
         from . import materialstand as mst  # erst hier: es bringt den Job mit
 
+        if _ausgelassen(st, w) or nicht_hin:
+            raise ValueError(tr("ko.fehler.zu_eng"))
         raise mst.schon_weg(davor)
     if st.konturen == 0:
         raise ValueError(tr("ko.fehler.nichts"))
@@ -1704,7 +1796,7 @@ def planen(
         st.nicht_da,
         _ausgelassen(st, w),
         st.daneben,
-        _kommt_nicht_hin(st, w, r, [*konturen_, *unerreicht], netz_fern or netz, schritt),
+        nicht_hin,
     )
 
 
@@ -1719,15 +1811,40 @@ def _ausgelassen(st, w):
     return sum(st.feld.steht(x, y, lage) for x, y, lage in st.ausgelassen)
 
 
-def _kommt_nicht_hin(st, w, r, konturen_, netz, schritt):
+def _ungeschlichtet(st, r, netz):
+    """Blieb ein Stück einer Wand ohne Schlichtzug (Konturbahn.kommt_nicht_hin), länger als in einer
+    Ecke? Nach einem Räumen steht dort nur das Aufmaß: Als Rest vor der Wand (_kommt_nicht_hin) ist
+    das zu schmal, die Wand ist trotzdem nicht fertig."""
+    if st.feld is None:
+        return False
+    for x, y, lage, geschlossen, soll in st.soll:
+        gefahren = _strecken([lauf for z, lauf in st.geschlichtet if abs(z - lage) < GLEICH])
+        fehlt = soll & ~_nah_an(x, y, gefahren, GLEICH)
+        if not fehlt.any():
+            continue
+        ab = int(np.flatnonzero(~fehlt)[0]) if geschlossen and not fehlt.all() else 0
+        gx, gy = np.roll(x, -ab), np.roll(y, -ab)
+        weg = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(gx), np.diff(gy)))])
+        for von, bis in vb._stuecke(np.roll(fehlt, -ab)):
+            if weg[bis] - weg[von] <= UNGESCHLICHTET * r:
+                continue
+            mitte = slice(von, bis + 1)
+            if st.feld.ueber_teil(gx[mitte], gy[mitte], lage, r, netz).any():
+                return True
+    return False
+
+
+def _kommt_nicht_hin(st, w, r, konturen_, unerreicht, netz, schritt):
     """Steht vor einer der Wände am Ende noch Material, breiter als in einer Ecke
     (Konturbahn.kommt_nicht_hin)? Gefragt dicht vor ihr mit einer Scheibe, die in den Rest einer
-    rechten Ecke nicht passt: Den holt das Restmaterial, das ist nichts Besonderes. Mit einer Breite
-    fährt sie nur an den Wänden entlang – was daneben steht, ist Sache des Räumens."""
-    if st.feld is None or st.grosser is not None or w.breite > 0:
+    rechten Ecke nicht passt: Den holt das Restmaterial, das ist nichts Besonderes. An einer Kontur,
+    an die er gar nicht herankommt (`unerreicht`), genügt eine schmale – die Nut kann schmal sein.
+    """
+    if st.feld is None or st.grosser is not None:
         return False
-    scheibe = REST_SCHEIBE * r
-    for k in konturen_:
+    alle = [(k, REST_SCHEIBE * r) for k in konturen_]
+    alle += [(k, min(REST_SCHEIBE * r, SCHRITT)) for k in unerreicht]
+    for k, scheibe in alle:
         tiefe = k.z_unten + max([0.0, *(float(h) for n, h in w.waende_rest or () if n in k.waende)])
         weg = scheibe + max(w.aufmass, w.rest, 0.0) + SCHRITT
         try:
@@ -1780,8 +1897,9 @@ def _abtragen(stand, punkte, form):
 
 
 def _kontur(
-    st, k, w, r, r_ein, gerade, netz, netz_fern, geformt, zugabe, schritt, kette, waende, stand=None
-):
+    st, k, w, r, r_ein, gerade, netz, netz_fern, geformt, zugabe, schritt, kette, waende, stand=None,
+    schutz=(),
+):  # fmt: skip
     """Eine Kontur: die Versätze fürs Schruppen (so viele, wie Rohteil neben der Wand steht),
     der fürs Schlichten, die Hüllfläche über allem, dann die Lagen – mit `stand` (W-012) nur,
     wo noch Material steht."""
@@ -1858,6 +1976,7 @@ def _kontur(
         kette,
         r + aufmass + 2 * schritt,
         waende,
+        schutz,
     )
     st.konturen += 1
     st.wendel_ap = w.wendel_ap if w.wendel_ap > 0 and _freie_seite_innen(k) else 0.0
@@ -2113,10 +2232,13 @@ def _bahnen(
     # An geraden Wänden gibt es keinen Sehnenpfeil: dort kein Spiel (bis 0.367.1 kam der
     # Schlichtkreis einer Insel 0,06 mm in die gerade Taschenwand daneben – B-031).
     spiel = WAND_SPIEL + (2 * schritt) ** 2 / (8 * r)
-    eng = huelle.zu_nah(x, y, lage, r - spiel, r - GERADE_SPIEL)
-    erlaubt &= ~eng
+    eng = huelle.zu_nah(x, y, lage, r - spiel, r - GERADE_SPIEL, huelle.waende)
+    im_weg = huelle.zu_nah(x, y, lage, r - spiel, r - GERADE_SPIEL, huelle.schutz)
+    erlaubt &= ~(eng | im_weg)
     im_rohteil = _im_rohteil(x, y, w.rohteil, r)
     drin = erlaubt & im_rohteil
+    if st.schlichtzug and st.grosser is None:
+        st.soll.append((x, y, lage, k.geschlossen, im_rohteil & (erlaubt | eng | im_weg)))
     if w.nur_wo is not None:
         wo = np.asarray(w.nur_wo(k, x, y), dtype=bool)
         dort = drin & ~wo
@@ -2163,36 +2285,31 @@ def _bahnen(
         if st.grosser is not None and st.grosser.am_anfang_voll(x[ganz], y[ganz]):
             st.nicht_da += 1
             continue
-        for stellen, frei_um in (
-            _anfaenge(ganz, r, schritt) if st.grosser is not None else ((ganz, 0.0),)
-        ):
+
+        def fahre(stellen, frei_um=0.0, anders=None, hinten=hinten, ende=int(ganz[-1])):
             # Grenzt der Lauf an eine Stelle, an der der Fräser nicht weiter passt (eng)?
             vorn, danach = int(stellen[0]) - 1, int(stellen[-1]) + 1
             if k.geschlossen:
                 vorn, danach = vorn % n, danach % n
             am_engpass = bool((0 <= vorn < n and eng[vorn]) or (0 <= danach < n and eng[danach]))
-            if _lauf(
-                st,
-                d,
-                segmente,
-                proben,
-                stellen,
-                hinten,
-                lage,
-                vorige,
-                geraeumt,
-                huelle,
-                ziel,
-                w,
-                r,
-                r_ein,
-                gerade,
-                schritt,
-                mit_stand,
-                am_engpass,
-                k,
-                frei_um,
-            ):
+            return _lauf(
+                st, d, segmente, proben, stellen, hinten and int(stellen[-1]) == ende, lage, vorige,
+                geraeumt, huelle, ziel, w, r, r_ein, gerade, schritt, mit_stand, am_engpass, k,
+                frei_um, anders,
+            )  # fmt: skip
+
+        if st.grosser is None:
+            anzahl += 1
+            if not fahre(ganz):
+                offen = _Offen(
+                    lage, x, y, st.schlichtzug, lambda s, a, f=fahre: f(s, anders=a), schritt, ganz,
+                    len(ganz) - 1,
+                )  # fmt: skip
+                if not _anders_anfangen(st, offen, r):
+                    st.offen.append(offen)
+            continue
+        for stellen, frei_um in _anfaenge(ganz, r, schritt):
+            if fahre(stellen, frei_um):
                 anzahl += 1
                 if len(stellen) < len(ganz):
                     st.nicht_da += 1  # der Anfang blieb stehen
@@ -2200,6 +2317,63 @@ def _bahnen(
         else:
             st.nicht_da += 1
     return anzahl
+
+
+def _anders_anfangen(st, offen, r, zuletzt=False):
+    """An der Kontur: Am Anfang des Laufs ist kein Platz zum Eintauchen (neben einer Insel, wo nichts
+    geräumt ist) – dann an der ersten Stelle danach, an der unter dem Fräser nichts mehr steht. Das
+    Stück davor bleibt offen (st.offen). Falsch, wenn es keine solche Stelle gibt."""
+    ganz, schritt = offen.stellen, offen.schritt
+    if st.feld is None or int(ganz[0]) == int(ganz[-1]):
+        return False
+    x, y = offen.x[ganz], offen.y[ganz]
+    frei = [int(i) for i in np.flatnonzero(~st.feld.voll(x, y, offen.lage, r / 2))]
+    frei = [i for i in frei if i < offen.bis]
+    if not frei:
+        return False
+    fein = max(1, int(round(ANFANG_SCHRITT / schritt)))
+    grob = max(fein, int(r / schritt), len(ganz) // ANFAENGE)
+    nah = frei[0] + int(2 * r / schritt)
+    versuche = [i for i in frei if (i - frei[0]) % (fein if i <= nah else grob) == 0]
+    # Nach dem Räumen steht am Rand der Stirn sein Aufmaß, sonst darf dort nichts stehen – außer es
+    # ist der letzte Versuch (_nachholen): lieber diesen Rand mitnehmen als die Wand auslassen.
+    knapp = (max(r - REST_RAND, r / 2),) if zuletzt or st.aufmass_davor else ()
+    for frei_um in (r + FELD_RAND, r - FELD_RAND, *knapp):
+        for ab in versuche:
+            if offen.fahre(ganz[ab:], frei_um):
+                if ab >= 2 * fein:
+                    weiter = min(ab + int(r / 2 / schritt) + 1, len(ganz))
+                    st.offen.append(replace(offen, stellen=ganz[:weiter], bis=ab - fein))
+                return True
+    return False
+
+
+def _nachholen(st, r):
+    """Die Läufe und Stücke, für die kein Platz zum Eintauchen war, noch einmal, wenn alle Konturen
+    gefahren sind: Die Bahnen um die Insel haben ihnen vielleicht Platz gemacht. Ein Schrupplauf nur,
+    wo noch etwas steht. Was dann noch fehlt, ist ausgelassen (Konturbahn.ausgelassen)."""
+    vorher, gefahren = st.bahnen, -1
+    while st.offen and st.bahnen > gefahren:
+        gefahren = st.bahnen
+        offene, st.offen = sorted(st.offen, key=lambda o: -o.lage), []
+        for offen in offene:
+            stuecke = [offen]
+            if not offen.schlichtzug:
+                ganz = offen.stellen
+                da = st.feld.voll(offen.x[ganz], offen.y[ganz], offen.lage, r - 2 * FELD_RAND)
+                stuecke = [
+                    replace(offen, stellen=ganz[von : bis + 1], bis=min(offen.bis, bis) - von)
+                    for von, bis in vb._stuecke(da)
+                    if min(offen.bis, bis) > von
+                ]
+            st.schlichtzug = offen.schlichtzug
+            for stueck in stuecke:
+                if not _anders_anfangen(st, stueck, r, zuletzt=True):
+                    st.offen.append(stueck)
+        st.schlichtzug = False
+    st.ausgelassen += [(o.x[o.stellen], o.y[o.stellen], o.lage) for o in st.offen]
+    if st.bahnen > vorher:
+        st.konturen = max(st.konturen, 1)
 
 
 def _ganze_laeufe(drin, voll, geschlossen):
@@ -2286,12 +2460,14 @@ def _lauf(
     am_engpass=False,
     k=None,
     frei_um=0.0,
+    anders=None,
 ):
     """Ein Lauf: Eilgang über den Anfang, hinab – in der Luft senkrecht, im Material über die
     Rampe –, tangential hinein, die Bahn, tangential heraus, hinauf. `geraeumt`: (von, bis) –
     so nah und so fern von der Wand haben die Bahnen davor diese Lage schon geräumt; mit
-    `mit_stand` (Materialstand) dazu, was die Operationen davor weggenommen haben. Falsch nur beim
-    Restmaterial: Unter dem Anfang steht noch alles voll – nichts gefahren."""
+    `mit_stand` (Materialstand) dazu, was die Operationen davor weggenommen haben. `anders`: Hier
+    beginnt er nicht am Anfang, sondern wo unter einer Scheibe mit diesem Radius nichts steht
+    (_anders_anfangen). Falsch: nichts gefahren – unter dem Anfang steht noch alles voll."""
     x, y = proben.x[stellen], proben.y[stellen]
     geschlossen = len(stellen) > 2 and int(stellen[0]) == int(stellen[-1])
     p0 = (float(x[0]), float(y[0]))
@@ -2309,15 +2485,27 @@ def _lauf(
     an_den_enden = huelle.abstand_zur_wand(np.array([p0[0], p1[0]]), np.array([p0[1], p1[1]]), lage)
     mindest = min(mindest, float(an_den_enden.min()) - GLEICH)
 
+    spiel = WAND_SPIEL + (2 * schritt) ** 2 / (8 * r)  # wie in _bahnen
+
     def frei(qx, qy):
-        return bool(huelle.erlaubt(qx, qy, lage, ziel).all()) and bool(
-            (huelle.abstand_zur_wand(qx, qy, lage) >= mindest).all()
+        return (
+            bool(huelle.erlaubt(qx, qy, lage, ziel).all())
+            and bool((huelle.abstand_zur_wand(qx, qy, lage) >= mindest).all())
+            and not huelle.zu_nah(qx, qy, lage, r - spiel, r - GERADE_SPIEL, huelle.schutz).any()
         )
 
-    ein = _anfahrt(p0, t0, r_ein, gerade, frei, hinein=True, frei_rechts=not w.gleichlauf)
+    def anfang_frei(qx, qy):
+        return frei(qx, qy) and st.feld.hoch(float(qx[0]), float(qy[0]), anders) <= lage + MATERIAL
+
+    ein = _anfahrt(
+        p0, t0, r_ein, gerade, frei if anders is None else anfang_frei, hinein=True,
+        frei_rechts=not w.gleichlauf,
+    )  # fmt: skip
     aus = _anfahrt(p1, t1, r_ein, gerade, frei, hinein=False, frei_rechts=not w.gleichlauf)
     start = ein.aussen if ein is not None else p0
     rest = st.grosser is not None and st.feld is not None
+    if anders is not None and st.feld.hoch(start[0], start[1], anders) > lage + MATERIAL:
+        return False
     if rest and st.feld.hoch(start[0], start[1], frei_um) > lage + REST_BODEN:
         return False
     reichweite = d + (ein.r_e + ein.laenge_gerade if ein is not None else 0.0)
@@ -2336,8 +2524,11 @@ def _lauf(
         # Restmaterial: Es ist nachgesehen, unter der Stirn steht höchstens das Aufmaß an der Wand.
         and not (rest and frei_um >= r - REST_RAND)
     )
+    if anders is not None:
+        material = False
     oben_hier = vorige if material else lage
-    if rest:  # Streift die Stirn am Rand etwas, dort hinab im Vorschub, nicht im Eilgang.
+    if rest or anders is not None:
+        # Streift die Stirn am Rand etwas, dort hinab im Vorschub, nicht im Eilgang.
         oben_hier = max(oben_hier, st.feld.hoch(start[0], start[1], r - FELD_RAND))
     if mit_stand is not None and material:
         # Steht unter der Stirn (eine Zelle weiter) nichts mehr über der Lage, taucht er dort
@@ -2391,6 +2582,8 @@ def _lauf(
     innen = max(r - rand, r / 2)
     im_vollen = False
     if nachsehen and not material:
+        if anders is not None:
+            innen = anders
         im_vollen = st.feld.hoch(start[0], start[1], innen) > lage + MATERIAL
         if im_vollen:
             material, oben_hier = True, vorige
@@ -2438,7 +2631,9 @@ def _lauf(
         # .zu_nah): Dort steht, was schon das Schruppen nicht erreichte (an Manuels Ring von vorn
         # die Kerben, die zur Bohrung hin schmaler werden als Ø 10). Der Lauf fällt weg; was
         # stehen bleibt, zeigt das Abfahren. Ein Schrupplauf mitten im Material fällt nie weg:
-        # Sonst nähme der nächste mehr als ae.
+        # Sonst nähme der nächste mehr als ae. Die Kontur versucht es mit einem anderen Anfang.
+        if st.grosser is None:
+            return False
         st.ausgelassen.append((x, y, lage))
         return True
     if (
@@ -2457,9 +2652,13 @@ def _lauf(
         # 10 mm senkrecht ins Volle (Durchsicht 2026-11-28). Wie offen am Engpass: Der Lauf fällt
         # weg, die Bohrung ist Sache des Bohrens; was stehen bleibt, zeigt das Abfahren. Ebenso die
         # Kontur selbst, wenn unter der Mitte des Fräsers noch etwas steht (vorgebohrt fährt sie).
+        if st.grosser is None:
+            return False
         st.ausgelassen.append((x, y, lage))
         return True
     st.gefahren.append((np.asarray(x, dtype=float), np.asarray(y, dtype=float)))
+    if st.schlichtzug:
+        st.geschlichtet.append((lage, st.gefahren[-1]))
     hinab = neben if neben is not None else start
     punkte = st.punkte
     punkte.append(bn.Punkt(True, hinab[0], hinab[1], w.sicher))

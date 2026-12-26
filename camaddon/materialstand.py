@@ -186,11 +186,14 @@ class Materialstand:
     def trifft(self, lage, radius, x, y):
         """Je Punkt (x, y, gleich geformt): Trifft eine Scheibe mit `radius` um ihn Material, das
         mehr als MATERIAL über `lage` steht? (Um die nächste Zelle, auf eine Zelle genau.)"""
+        return self.trifft_ueber(lage, radius, x, y)
+
+    def trifft_ueber(self, hoehe, radius, x, y):
+        """Wie trifft, über einer Höhe je Zelle (oder einer für alle)."""
         q = self.quader
-        schritt_x, schritt_y = q.x[1] - q.x[0], q.y[1] - q.y[0]
         with np.errstate(invalid="ignore"):
-            ueber = q.h > lage + MATERIAL
-        weit = _aufweiten(ueber, radius, schritt_x, schritt_y)
+            ueber = q.h > hoehe + MATERIAL
+        weit = _aufweiten(ueber, radius, q.x[1] - q.x[0], q.y[1] - q.y[0])
         return self._je_punkt(weit, x, y)
 
     def _je_punkt(self, maske, x, y):

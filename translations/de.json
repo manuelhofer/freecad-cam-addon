@@ -2363,6 +2363,7 @@
     "ko.fehler.keine_wand": "Unter den gewählten Flächen ist keine Wand – eine senkrechte Fläche mit waagerechter Unterkante. Kontur fährt an solchen entlang.",
     "ko.fehler.nichts": "Neben den gewählten Wänden steht nichts, oder der Fräser passt nicht hinein – das Rohteil reicht nicht über sie hinaus, oder die Tasche ist schmaler als der Fräser.",
     "ko.kommt_nicht_hin": "Nicht überall: An manchen Stellen kommt dieser Fräser an der Wand nicht hin – dort bleibt Material stehen, bis dort geräumt wird.",
+    "ko.fehler.zu_eng": "Vor den gewählten Wänden steht noch Material, aber dieser Fräser kann dort nirgends eintauchen – es ist zu eng. Zuerst räumen oder einen kleineren Fräser wählen.",
     "ra.name": "Räumen {werkzeug}",
     "ra.eigenschaft.flaechen": "Die gewählten ebenen Flächen nach oben („Face6“ …): Jede wird geräumt – die Oberseite von außen nach innen, ein Taschenboden von innen nach außen. Leer: die Oberseite des Teils.",
     "ra.eigenschaft.zustellung": "Zustellung: höchstens so tief je Lage – beim Räumen die volle Schneidenlänge.",
