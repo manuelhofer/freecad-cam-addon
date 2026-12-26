@@ -12,6 +12,28 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-124 Kontur fährt neben einer Insel nicht mehr in deren Ecke (0.476.4)
+
+- Tasche 60 × 40 × 7 mit einer Insel 16 × 12, daneben ein Kanal von 8 mm, alle Wände gewählt: Die
+  Kontur mit Ø 12 fuhr an der Taschenwand in den Kanal hinein und dabei 4,3 mm in zwei Ecken der
+  Insel, über die ganzen 7 mm Tiefe. Auch bei 12,1 mm Kanal kam sie der Ecke 0,2 mm zu nah.
+- Ursache: Der Abstand zu einer Wand zählt an ihren beiden Enden absichtlich nicht (dahinter kann
+  es frei sein). Die Ecke, an der zwei gewählte Wände zusammenstoßen, ist aber das Ende von beiden
+  und fehlte deshalb ganz.
+- Jetzt zählt jede Ecke zwischen zwei Wänden derselben Kontur als Material. Freie Wandenden bleiben
+  ausgenommen wie bisher.
+- Vorher/nachher, kleinster Abstand der Fräsermitte zur Insel (nötig 6 mm): Kanal 8: 1,72 → 6,25;
+  12,1: 5,80 → 6,00; 16: 6,00 → 6,00. Einschnitt ins Teil bei Kanal 8: 7 mm tief → 0.
+- Geprüft im Wochen-Build: `test_kontur_inselecke` (neu, am alten Stand rot), `test_kontur`,
+  `test_kontur_wendel`, `test_rest`, `test_rest_kanal`, `test_goldene_bahnen`, `test_pruefstand`
+  (keine Bestmarke geändert), `test_testteil`, `szenario_rest`, `szenario_rest_kanal`.
+- Nicht geprüft: eine Ecke zwischen einer gewählten und einer nicht gewählten Wand, runde Inseln
+  und an der Maschine.
+- Gefunden, nicht behoben: Endet ein Zug an so einem Kanal und ist kein Platz für Rampe oder Helix,
+  fällt er weg (so gewollt, alt wie neu). Bei 8 mm bleibt neben der Insel deshalb Material stehen,
+  ohne dass die Kontur es sagt. Und die Bahnen um eine Insel laufen außerhalb des Rohteils in der
+  Luft weiter, bis 20 mm neben dem Block auf Tiefe.
+
 ## P-2026-12-26-123 Restmaterial taucht nie mehr ins Volle und sagt, wo etwas stehen bleibt (0.476.3)
 
 - Restmaterial fährt neben der Wand ohne Rampe hinab, weil der große Fräser dort schon war. Das nahm

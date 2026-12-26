@@ -64,6 +64,7 @@ GERADE_SPIEL = 0.005  # mm – an einer geraden Wand nur die Rechengenauigkeit
 KNICK = 1e-3  # rad – so weit muss ein Linienzug abknicken, damit der Punkt eine Ecke ist
 STRECKEN_JE_STUECK = 16  # so viele Strecken hintereinander haben einen Kasten (_Strecken)
 PUNKTE_JE_FRAGE = 64  # so viele Punkte hintereinander suchen dort gemeinsam
+ECKE_GLEICH = 0.01  # so nah (mm) beieinander sind die Enden zweier Wände dieselbe Ecke
 ABSTAND_STUECK = 2_000_000  # so viele Paare (Stelle, Ecke) rechnet _Huelle.zu_nah auf einmal
 REST_SPIEL = 0.02  # mm – so weit muss der kleine Fräser aus dem großen ragen, damit er dort fährt
 # Restmaterial: Weiter als so oft (Radius davor − Radius) von der Bahn des großen Fräsers ist es
@@ -1181,11 +1182,14 @@ class _Huelle:
         y = np.asarray(y, dtype=float)
         nah = np.zeros(len(x), dtype=bool)
         for kx, ky, geschlossen, z_oben in self.waende:
-            if z_oben <= lage + GLEICH or len(kx) < 2:
+            if z_oben <= lage + GLEICH or not len(kx):
                 continue
             kx = np.asarray(kx, dtype=float)
             ky = np.asarray(ky, dtype=float)
             weit = mindest if mindest_gerade is None else max(mindest, mindest_gerade)
+            if len(kx) == 1:  # eine Ecke (_wandecken): ein Punkt, ohne den Pfeil einer Sehne
+                nah |= np.hypot(x - kx[0], y - ky[0]) < weit
+                continue
             dort = np.flatnonzero(
                 ~nah
                 & (x > kx.min() - weit)
@@ -1311,6 +1315,21 @@ class _Strecken:
                 nah = np.minimum(nah, self._mit(x, y, gelten[offen]))
             ergebnis[von : von + PUNKTE_JE_FRAGE] = nah
         return ergebnis
+
+
+def _wandecken(wandkanten):
+    """[(x, y, False, z_oben)] mit nur einem Punkt – je Ecke, an der zwei Wände einer Kontur
+    zusammenstoßen. An den Enden einer einzelnen Wand misst _abstand_ohne_enden nicht; stehen
+    beide Wände da, ist die Ecke aber Material: Ohne sie fuhr die Bahn an der Taschenwand mit
+    Ø 12 in den 8 mm breiten Kanal neben einer Insel und 4,3 mm in deren Ecke (2026-12-26). So
+    hoch wie die niedrigere der beiden Wände."""
+    enden = [(x[e], y[e], z, i) for i, (x, y, z) in enumerate(wandkanten) for e in (0, -1)]
+    ecken = []
+    for n, (x, y, z, i) in enumerate(enden):
+        for x2, y2, z2, i2 in enden[n + 1 :]:
+            if i2 != i and math.hypot(x2 - x, y2 - y) < ECKE_GLEICH:
+                ecken.append((np.array([x]), np.array([y]), False, min(z, z2)))
+    return ecken
 
 
 def _abstand_ohne_enden(qx, qy, kx, ky, geschlossen, nur_gerade=False):
@@ -1536,6 +1555,7 @@ def planen(netz, werte, konturen_, schritt=SCHRITT, netz_fern=None, stand=None, 
     for k, (kx, ky) in ketten:
         if k.wandkanten:
             waende += [(wx, wy, False, z_oben) for wx, wy, z_oben in k.wandkanten]
+            waende += _wandecken(k.wandkanten)
         else:
             waende.append((kx, ky, k.geschlossen, k.z_oben))
     st = _Stand()
