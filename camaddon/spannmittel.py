@@ -33,11 +33,13 @@ import copy
 import json
 import math
 import os
+import re
+import textwrap
 import time
 import uuid
 from dataclasses import dataclass, field
 
-from .sprache import tr
+from .sprache import tr, verfuegbare_sprachen
 
 DATEINAME = "spannmittel.json"
 FORMAT = "camaddon-spannmittel"
@@ -804,6 +806,21 @@ def aus_katalog(reihe, groesse):
         quelle=quelle,
         masse={f: masse.get(f, wert) for f, wert in felder.items()},
     )
+
+
+def quelle_kurz(quelle):
+    """Where the sizes come from, in a few words: the catalogue page. Which of its columns became
+    which size is for the tooltip – but that a size is only an example value always stays."""
+    geschaetzt = ""
+    for sprache in verfuegbare_sprachen():  # saved in the language of that day
+        marke = tr("sm.katalog.geschaetzt", sprache=sprache, quelle="", felder="")
+        if marke in quelle:
+            quelle, rest = quelle.split(marke, 1)
+            geschaetzt = marke + rest
+            break
+    kurz = re.split(r":\s|;\s|\.\s(?=[A-ZÄÖÜ])", quelle, maxsplit=1)[0]
+    kurz = textwrap.shorten(kurz, 140, placeholder=" …")
+    return kurz + geschaetzt
 
 
 def _name(hersteller, name):

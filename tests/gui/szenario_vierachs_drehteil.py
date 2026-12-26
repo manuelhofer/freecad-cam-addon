@@ -130,6 +130,8 @@ def schritte(h):
     )
     h.pruefe("T2" in panel.mit_planbohrer.text(), f"Haken: {panel.mit_planbohrer.text()!r}")
     h.pruefe(panel.bohrer_dazu() is not None and panel.bohrer_dazu().nummer == 2, "nicht T2")
+    breite = panel.form.minimumSizeHint().width()
+    h.pruefe(breite <= 480, f"das Formular ist {breite} px breit")
     yield from h.warte_auf(lambda: panel.vorschau_plan is not None, 60000)
     text = panel.ergebnis_plan.text()
     h.pruefe(

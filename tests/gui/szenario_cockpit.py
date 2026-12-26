@@ -107,6 +107,19 @@ def schritte(h):
     doc.recompute()
     yield 600
     h.bild("2_begleiter_teil_da", dock)
+    # Schmal: Der Satz der Karte braucht mehr Zeilen und bekommt sie (bis 0.463.12 oben und unten
+    # abgeschnitten).
+    satz = dock.lbl_schritt_text
+    breite = dock.width()
+    dock.widget().resize(360, dock.widget().height())
+    yield 300
+    h.pruefe(
+        satz.height() >= satz.heightForWidth(satz.width()),
+        f"Satz abgeschnitten: {satz.height()} von {satz.heightForWidth(satz.width())} px",
+    )
+    h.bild("2b_begleiter_schmal", dock.widget())
+    dock.widget().resize(breite, dock.widget().height())
+    yield 300
 
     job = PathJob.Create("Job", [teil])
     rw.merke_maschine(job, pfad)

@@ -380,9 +380,15 @@ class SpannmittelDialog(QtGui.QDialog):
         self.feld_bezeichnung.setText(s.bezeichnung)
         self.feld_artikel.setText(s.artikel)
         self.feld_link.setText(s.link)
+        # Long texts from their start (not their end), and in full in the tooltip.
+        for feld in (self.feld_name, self.feld_hersteller, self.feld_bezeichnung, self.feld_link):
+            feld.setCursorPosition(0)
+            feld.setToolTip(feld.text())
         self.art_text.setText(sm.art_text(s.art))
         self._massfelder_bauen(s)
-        self.quelle.setText(tr("sm.quelle", quelle=s.quelle) if s.quelle else "")
+        kurz = sm.quelle_kurz(s.quelle)
+        self.quelle.setText(tr("sm.quelle", quelle=kurz) if kurz else "")
+        self.quelle.setToolTip(s.quelle)
         self._fuellt = False
         self._bild_zeigen()
 
@@ -557,10 +563,10 @@ class SpannmittelDialog(QtGui.QDialog):
         self.auf_nullpunkt.setStyleSheet(f"color: {farben.GRAU};")
         links.addWidget(self.auf_nullpunkt)
         links.addStretch()
-        teilung.addWidget(links_karte, 2)
+        teilung.addWidget(links_karte, 1)
         self.auf_bild = SpannmittelBild(auf_dem_tisch=True)
         self.auf_bild.setToolTip(tr("sm.auf.bild.tooltip"))
-        teilung.addWidget(self.auf_bild, 3)
+        teilung.addWidget(self.auf_bild, 1)
         for wahl in (self.wahl_spannmittel, self.wahl_unterbau, self.wahl_drehung):
             wahl.currentIndexChanged.connect(lambda _i: self._aufspannung_lesen())
         for feld in (self.feld_x, self.feld_y, self.feld_tiefe):

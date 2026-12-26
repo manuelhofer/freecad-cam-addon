@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-18 Abgeschnittene Texte: CAM-Begleiter, Spannmittel, Schruppen, 4 Achsen (0.466.1)
+
+- CAM-Begleiter: Der Satz der Karte „Nächster Schritt“ war in einem schmalen Fenster oben und unten
+  abgeschnitten (50 von 65 px). Ursache: Die Karte durfte nicht höher werden als ohne Zeilenumbruch.
+  Jetzt bekommt der Satz seine Höhe; in einem hohen Fenster wächst die Karte nicht mit.
+- 4-Achs-Assistent: Zwei nicht umbrechende Zeilen machten das Formular 779 px (Haken „Die
+  Querbohrungen mit … bohren“) und 728 px breit (Kammhöhe mit einem Schaftfräser). Der Haken heißt
+  „Querbohrungen mit T2 bohren“, der ganze Bohrer steht im Tooltip; die Kammhöhe bricht um. Jetzt
+  höchstens 480 px deutsch, 505 px englisch.
+- Spannmittel: Bezeichnung und Link zeigten ihr Ende statt des Anfangs, und „Woher die Maße kommen“
+  nannte interne Feldnamen („→ breite/laenge/hoehe; Jaw Width → backenbreite …“). Jetzt der Anfang,
+  der ganze Text im Tooltip, und nur die Katalogseite; was nur ein Beispielwert ist, bleibt stehen.
+  In „Aufspannung im Job“ ist die linke Spalte halb statt zwei Fünftel so breit wie das Fenster.
+- Schritt „Schruppen“: Warum eine Strategie nicht der Vorschlag ist, war auf 300 px gekürzt („… 53 %
+  langsame…“). Der Satz bricht jetzt um.
+- Geprüft im Wochen-Build: test_spannmittel, test_sprache, test_hilfe, szenario_cockpit, _spannmittel,
+  _vierachs_drehteil, _vierachs_neu (alle vier am alten Stand rot), _schritte_testteil; Bilder
+  deutsch hell angesehen, das 4-Achs-Fenster auch englisch dunkel.
+- Nicht geprüft: Schriftgrößen anderer Bildschirme – gemessen mit der Schrift der Szenarien.
+
 ## P-2026-12-26-17 4 Achsen: das einzige Teil liegt von selbst in der Stange, Beispiel-Werkzeuge als Knopf (0.466.0)
 
 - „4-Achs-Bearbeitung“ ohne angeklickte Fläche öffnete ein leeres Fenster mit grauem „Weiter“, auch

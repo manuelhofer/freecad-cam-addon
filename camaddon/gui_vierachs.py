@@ -2045,6 +2045,7 @@ class VierachsPanel:
             lambda _text: self._kammhoehe_zeigen()
         )
         self.kammhoehe = self._grau()
+        self.kammhoehe.setWordWrap(True)  # with a flat end the sentence made the form 728 px wide
         self.kammhoehe.hide()  # erst, wenn es eine Kammhöhe gibt
         schlichten.ganz(self.kammhoehe)
         from .gui_kollision import GELB
@@ -4135,11 +4136,10 @@ class VierachsPanel:
         self._fuellt = True
         try:
             if bohrer is not None:
-                self.mit_planbohrer.setText(
-                    tr(
-                        "va.plan.mit_bohrer",
-                        bohrer=self._zeile(bohrer),
-                    )
+                genannt = mg.genannt(bohrer, self._magazin())
+                self.mit_planbohrer.setText(tr("va.plan.mit_bohrer", bohrer=genannt))
+                self.mit_planbohrer.setToolTip(
+                    f"{self._zeile(bohrer)}\n\n" + tr("va.plan.mit_bohrer.tooltip")
                 )
                 if not self._planbohrer_von_hand:
                     self.mit_planbohrer.setChecked(True)

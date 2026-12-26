@@ -120,6 +120,20 @@ def schritte(h):
     h.pruefe(not p.lage_schruppen.text(), f"Fräser nicht radial: {p.lage_schruppen.text()!r}")
     h.pruefe(p.vorschau is not None, "keine Vorschau mit den Beispiel-Werkzeugen")
     h.bild("4_mit_beispielwerkzeugen", p.form)
+    # Finishing with the end mill: the sentence about the cusp height wraps.
+    kugel = p.wahl_schlichtfraeser.currentIndex()
+    schaft = p.wahl_schlichtfraeser.findText("VHM 12", QtCore.Qt.MatchContains)
+    p.wahl_schlichtfraeser.setCurrentIndex(schaft)
+    yield 800
+    breite = p.form.minimumSizeHint().width()
+    h.pruefe(
+        p.kammhoehe.isVisible() and breite <= 520,
+        f"mit dem Schaftfräser ist das Formular {breite} px breit: {p.kammhoehe.text()!r}",
+    )
+    h.bild("4b_schlichten_mit_schaftfraeser", p.form)
+    p.wahl_schlichtfraeser.setCurrentIndex(kugel)
+    yield 300
+    yield from h.warte_auf(lambda: not p.rechnet_noch(), 120000)
     job = p.job
     h.pruefe(p.accept() is True, "nicht angelegt")
     yield from h.warte_auf(lambda: beta.FertigFenster.offen is not None, 15000)

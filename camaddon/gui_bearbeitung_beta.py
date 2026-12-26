@@ -444,9 +444,9 @@ class BetaPanel(BearbeitungPanel):
             # täuschte (Planfräsen 8,1 min neben Räumen 9,8 min, dabei braucht es das Räumen der
             # Böden dazu) –, sondern der eine Halbsatz, warum es nicht der Vorschlag ist.
             grund = _grau()
-            grund.setWordWrap(False)
+            grund.setWordWrap(True)  # beside the tick, in two lines where it is narrow
             grund.hide()
-            block.widget.layout().itemAt(0).layout().insertWidget(2, grund)
+            block.widget.layout().itemAt(0).layout().insertWidget(2, grund, 2)
             self._beta_grund[block.s.kennung] = grund
         _aus_layout(self._block_aufbau, self.passt_nicht)
         self.passt_nicht.hide()
@@ -1354,7 +1354,7 @@ class BetaPanel(BearbeitungPanel):
             halbsatz = (
                 saetze[0].rsplit(" – ", 1)[1] if zeit is not None and " – " in saetze[0] else ""
             )
-            grund.setText(grund.fontMetrics().elidedText(halbsatz, QtCore.Qt.ElideRight, 300))
+            grund.setText(halbsatz)
             grund.setToolTip(tooltip)
             grund.setVisible(bool(halbsatz) and not an)
 

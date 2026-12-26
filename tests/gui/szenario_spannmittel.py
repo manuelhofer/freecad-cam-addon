@@ -110,6 +110,12 @@ def schritte(h):
     h.pruefe(d.quelle.text().startswith("Woher die Maße kommen"), f"Quelle: {d.quelle.text()!r}")
     h.pruefe(schraubstock.link.startswith("http"), f"Link: {schraubstock.link!r}")
     h.pruefe(len(d._massfelder) == len(sm.FELDER[sm.SCHRAUBSTOCK]), "Maßfelder fehlen")
+    for feld in (d.feld_bezeichnung, d.feld_link):
+        h.pruefe(
+            feld.cursorPosition() == 0 and feld.toolTip() == feld.text(),
+            f"zeigt das Ende statt des Anfangs: {feld.text()!r}",
+        )
+    h.pruefe("→" not in d.quelle.text(), f"Feldnamen in der Herkunft: {d.quelle.text()!r}")
     h.bild("3_schraubstock", d)
     zentrisch = next(s for s in d.sammlung.spannmittel if s.art == sm.ZENTRISCH)
     d.waehle(zentrisch)

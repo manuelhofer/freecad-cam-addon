@@ -180,6 +180,19 @@ if not vorschlaege or any(sm.passt(v, breit)[0] is None for v in vorschlaege):
 if len({v.hersteller for v in vorschlaege}) != len(vorschlaege):
     fehler.append("zwei Vorschläge vom selben Hersteller")
 
+# 9. „Woher die Maße kommen“ kurz: keine Zuordnung „→ breite/laenge/hoehe“; was nur ein Beispielwert
+# ist, bleibt stehen – auch wenn es in der anderen Sprache gespeichert wurde.
+lang = [r for r in sm.katalog_reihen() if len(sm.quelle_kurz(r.quelle)) > 145 or not r.quelle]
+if lang:
+    fehler.append(f"Quelle nicht kurz: {[sm.quelle_kurz(r.quelle) for r in lang][:3]}")
+for sprache_ in ("de", "en"):
+    notiz = tr(
+        "sm.katalog.geschaetzt", sprache=sprache_, quelle="a.com: Size → breite", felder="H, B"
+    )
+    kurz = sm.quelle_kurz(notiz)
+    if "→" in kurz or not kurz.startswith("a.com") or not kurz.endswith("H, B"):
+        fehler.append(f"Quelle mit Beispielwerten: {kurz!r}")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

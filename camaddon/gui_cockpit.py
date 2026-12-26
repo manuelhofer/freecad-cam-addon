@@ -537,7 +537,9 @@ class CockpitDock(QtGui.QDockWidget):
         karte = QtGui.QFrame()
         karte.setObjectName("cpHeroCard")
         karte.setStyleSheet(_hero_karten_stil())
-        karte.setSizePolicy(QtGui.QSizePolicy.Preferred, QtGui.QSizePolicy.Maximum)
+        # Not "Maximum": that caps the card at its height without line breaks, and a narrow window
+        # cut the sentence off at the top and bottom.
+        karte.setSizePolicy(QtGui.QSizePolicy.Preferred, QtGui.QSizePolicy.Preferred)
         in_karte = QtGui.QVBoxLayout(karte)
         in_karte.setContentsMargins(12, 12, 12, 12)
         in_karte.setSpacing(10)
