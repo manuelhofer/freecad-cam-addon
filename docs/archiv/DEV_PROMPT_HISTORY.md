@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-33 Programm: keine Sätze ohne Bewegung mehr, F unter G93 höchstens so groß wie lesbar (0.466.14)
+
+- Was war falsch: Schritte unter der dritten Nachkommastelle standen im Programm als Satz zum selben
+  Punkt, in G93 mit F bis 4,8e8 (Schlichten in Linien: 99 solche Sätze im Beispiel). Bei Fanuc und
+  Mazak, die höchstens 99999,999 lesen, standen außerdem F-Werte darüber.
+- Ursache: Verglichen wurde nur der ungerundete Punkt, und nur bei F0; die größte lesbare Zahl galt
+  für die Achsen, nicht für F.
+- Änderung: Ein G0/G1, der nach dem Runden denselben Punkt nennt wie der Satz davor, entfällt bei
+  jeder Steuerung – außer es hängt noch etwas daran (Werkzeuglänge, Spindelwinkel, anderes F) oder
+  eine andere Zeile stand dazwischen. F ist auf die belegte größte Zahl gedeckelt (Fanuc, Mazak);
+  für die übrigen Steuerungen ist keine Grenze belegt, dort bleibt F.
+- Gemessen (18 Jobs an 11 Steuerungen und je Maschine, 418 Programme alt gegen neu): 47 Programme
+  anders, nur weggefallene Sätze ohne Bewegung und gedeckelte F; die Hinweise sind gleich. Ring mit
+  Sektoren an Fanuc: 896 F über der Grenze → 0, das kostet zusammen 0,3 s.
+- Geprüft im Wochen-Build: test_postprozessor (am alten Stand rot), test_postprozessor_nachfahren
+  (kennt jetzt die Grenze), test_postprozessor_zufall, test_postprozessor_grbl, test_programmkopf,
+  test_programm_pruefen, test_rundachsen_din.
+- Nicht geprüft: ob eine Steuerung an den alten Sätzen wirklich hielt; an keiner Maschine gefahren.
+
 ## P-2026-12-26-32 Auf der Maschine prüfen: nichts verglichen heißt nicht „nirgends ins Teil“ (0.466.13)
 
 - Was war falsch: Liegt das Teil nirgends rund um die Achse, vergleicht die Simulation keine einzige

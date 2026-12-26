@@ -515,8 +515,10 @@ def an_der_drehmaschine(text):
     return "\n".join(aus)
 
 
-def vergleichen(job_saetze, prog_saetze):
-    """None, wenn jeder Vorschubsatz stimmt – sonst der erste Unterschied als Satz."""
+def vergleichen(job_saetze, prog_saetze, s=None):
+    """None, wenn jeder Vorschubsatz stimmt – sonst der erste Unterschied als Satz. F höchstens die
+    größte Zahl, die die Steuerung `s` liest (VR-13)."""
+    f_max = s.zahl_max if s is not None and s.zahl_max else math.inf
     if len(job_saetze) != len(prog_saetze):
         return f"{len(prog_saetze)} Vorschubsätze statt {len(job_saetze)}"
     for i, (soll, ist) in enumerate(zip(job_saetze, prog_saetze, strict=True)):
@@ -527,7 +529,7 @@ def vergleichen(job_saetze, prog_saetze):
         f_gleich = (
             soll[6] is not None
             and ist[6] is not None
-            and math.isclose(soll[6], ist[6], rel_tol=1e-3, abs_tol=0.002)
+            and math.isclose(min(soll[6], f_max), ist[6], rel_tol=1e-3, abs_tol=0.002)
         )
         if not (gleich and f_gleich):
             return f"Satz {i + 1} {ist} statt {soll}"
@@ -548,7 +550,7 @@ for datei in ("c_ring_nut_3achs.FCStd", "platte_zapfen_tasche.FCStd", "testteil_
             ist = vorschubsaetze_programm(
                 pp.programm(roh, s, fraese, job.Label).text, siemens=kennung == "siemens"
             )
-            unterschied = vergleichen(soll_roh, ist)
+            unterschied = vergleichen(soll_roh, ist, s)
             pruefe(not unterschied, f"{datei} {job.Label} {kennung} ohne Bögen: {unterschied}")
         # Mit ihm (vorbelegt): die gefassten Sätze – an der Fräse für jede Steuerung dieselben.
         # Das Programm bekommt immer die Bahn selbst (`roh`) und fasst sie einmal; `abschnitte`
@@ -574,7 +576,7 @@ for datei in ("c_ring_nut_3achs.FCStd", "platte_zapfen_tasche.FCStd", "testteil_
                 s = pp.steuerung(kennung, aenderung)
                 programm = pp.programm(roh, s, fraese, job.Label)
                 ist = vorschubsaetze_programm(programm.text, siemens=kennung == "siemens")
-                unterschied = vergleichen(soll, ist)
+                unterschied = vergleichen(soll, ist, s)
                 pruefe(not unterschied, f"{datei} {job.Label} {kennung} {aenderung}: {unterschied}")
                 # Bei jedem Vorschubsatz läuft die Spindel mit Drehzahl und Drehsinn der Operation,
                 # die Kühlung wie an ihr – auch nach Messstopp, Wechsel und Einstieg hinter einer
@@ -631,7 +633,7 @@ for datei in ("c_ring_nut_3achs.FCStd", "platte_zapfen_tasche.FCStd", "testteil_
                 ist = vorschubsaetze_programm(
                     an_der_drehmaschine(programm.text), siemens=kennung == "siemens"
                 )
-                unterschied = vergleichen(vorschubsaetze_job(roh, dreh), ist)
+                unterschied = vergleichen(vorschubsaetze_job(roh, dreh), ist, pp.steuerung(kennung))
                 pruefe(
                     not unterschied, f"{datei} {job.Label} {kennung} Drehmaschine: {unterschied}"
                 )
@@ -657,7 +659,7 @@ for datei in ("c_ring_nut_3achs.FCStd", "platte_zapfen_tasche.FCStd", "testteil_
                             [(*a[:6], 1.0, *a[7:]) for a in ist],
                         ) or ("G93" in p_h.text and "G93 im Programm")
                     else:
-                        u = vergleichen(soll_kurz, ist)
+                        u = vergleichen(soll_kurz, ist, s)
                     pruefe(
                         not befunde and not u,
                         f"Drehmaschine {kennung} {haken}={getattr(s, haken)}: {u} "

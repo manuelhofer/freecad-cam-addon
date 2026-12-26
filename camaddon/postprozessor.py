@@ -2492,6 +2492,10 @@ def programm(
     c_an = False
     g93 = False
     stand = {}  # Adresse → Wert, wie zuletzt angefahren (für den Vorschub ohne G93)
+    # What the last motion block said – address → word – and how many lines there were after it: a
+    # block that says the same place again moves nothing (_ohne_bewegung).
+    gesagt = {}
+    gesagt_bis = -1
     saetze = 0
     gesehen = set()
     auf_r = False  # G99: Bohrzyklen ziehen auf R zurück, sonst (G98) auf die Höhe davor
@@ -3178,6 +3182,8 @@ def programm(
                 )
                 if hinweis not in hinweise:
                     hinweise.append(hinweis)
+            ort = {}  # the axis words of this block; None: a word that turns on (modulo axis)
+            f_wort = None
             for adresse in ADRESSEN:
                 if adresse not in parameter:
                     continue
@@ -3197,9 +3203,11 @@ def programm(
                         # Ohne G93 (S5): F in mm/min so, dass die Zeit des Satzes stimmt – der Weg
                         # aus X, Y, Z und den Rundachsen in Grad (Spezifikation, Abschnitt 5).
                         if weg > 1e-9:
-                            woerter.append(_wort(s, "F", _zahl(weg * wert)))
+                            f_wort = _wort(s, "F", _f_zahl(s, weg * wert))
+                            woerter.append(f_wort)
                         continue
-                    woerter.append(_wort(s, "F", _zahl(wert, STELLEN_G93 if g93 else STELLEN)))
+                    f_wort = _wort(s, "F", _f_zahl(s, wert, STELLEN_G93 if g93 else STELLEN))
+                    woerter.append(f_wort)
                     continue
                 if adresse == "Y" and _ohne_y(info) and not transmit:
                     # Die Maschine hat diese Achse nicht (Y an der Drehmaschine): auf 0 weglassen –
@@ -3230,6 +3238,7 @@ def programm(
                         # schon steht, fährt nicht – aber ein Rundungsrest unter der letzten
                         # Stelle hieße sonst, gelesen wie eine Steuerung, eine ganze Umdrehung.
                         continue
+                    ort[adresse] = None
                     woerter.append(
                         _modulo_wort(
                             s, _adresse(s, adresse, info), wert, davor.get(adresse), stellen
@@ -3254,6 +3263,8 @@ def programm(
                         )
                     )
                 woerter.append(_wort(s, _adresse(s, adresse, info), _zahl(wert, stellen)))
+                if adresse in WEG_ADRESSEN:
+                    ort[adresse] = woerter[-1]
             if spindel_winkel is not None and bewegung and achse:
                 werte_w = _winkel_werte(spindel_winkel)
                 if hobeln is not None:
@@ -3312,8 +3323,20 @@ def programm(
             zeile = " ".join(woerter)
             if gross in ("G0", "G00") and zeilen and zeilen[-1] == zeile:
                 continue  # derselbe Eilgang noch einmal (absolut): nichts zu fahren
+            if len(zeilen) != gesagt_bis:
+                gesagt = {}  # another line in between: the axes may stand elsewhere now
+            if (
+                bewegung
+                and gross not in BOGEN
+                and _ohne_bewegung(woerter, ort, f_wort, gesagt, g93)
+            ):
+                continue
             zeilen.append(zeile)
             if bewegung:
+                gesagt.update(ort)
+                if f_wort is not None:
+                    gesagt["F"] = f_wort
+                gesagt_bis = len(zeilen)
                 saetze += 1
                 if vorschau is not None and saetze >= vorschau:
                     zeilen.append(_kommentar(s, tr("pp.vorschau_ende")))
@@ -3658,6 +3681,31 @@ def _weg(stand, parameter):
         if adresse in parameter and adresse in stand:
             summe += (float(parameter[adresse]) - stand[adresse]) ** 2
     return summe**0.5
+
+
+def _ohne_bewegung(woerter, ort, f_wort, gesagt, g93):
+    """Does this G0/G1 block, as it stands in the program, move nothing? After rounding to the
+    decimals of the program, steps below the last one are gone (VR-13: 140 blocks of a finishing
+    pass, with F up to 4.8e8 under G93). `ort`: its axis words, `gesagt`: the words since the last
+    other line.
+
+    Kept as soon as the block says anything else – a tool length, a spindle angle, an unknown
+    word – or an F that differs from the one in force: that one still counts for the next block
+    (under G93 every block carries its own)."""
+    if not ort or len(woerter) != 1 + len(ort) + (f_wort is not None):
+        return False
+    if f_wort is not None and not g93 and f_wort != gesagt.get("F"):
+        return False
+    return all(wort is not None and gesagt.get(a) == wort for a, wort in ort.items())
+
+
+def _f_zahl(s, wert, stellen=STELLEN):
+    """The number of an F word, at most the largest one the control reads (`zahl_max`, only where
+    it is known): under G93 F is 1 ÷ time, on a step of a few µm it goes beyond – the block then
+    takes a little longer than the path asks for, less than 1 ms."""
+    if s.zahl_max and wert > s.zahl_max:
+        return _zahl(s.zahl_max, 3)
+    return _zahl(wert, stellen)
 
 
 _MARKE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*:")

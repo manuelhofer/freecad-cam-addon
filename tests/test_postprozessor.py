@@ -999,9 +999,9 @@ pruefe(
     f"Schraube trotzdem in Geraden: {p_hh.hinweise}",
 )
 # Ein Bogen über 0,005° (Sehne 0,0004 mm): gerundet stünden Anfang und Ende gleich – jede
-# Steuerung führe einen Vollkreis. Er wird eine Gerade; ein Bogen über 359,995° bleibt der
-# Vollkreis, der ihm am nächsten ist.
-for grad, soll_g in ((0.005, "G1"), (-0.005, "G2")):  # −0,005°: im Uhrzeigersinn 359,995°
+# Steuerung führe einen Vollkreis. Er wird eine Gerade ohne Weg und entfällt (VR-13); ein Bogen
+# über 359,995° bleibt der Vollkreis, der ihm am nächsten ist.
+for grad, soll_g in ((0.005, None), (-0.005, "G2")):  # −0,005°: im Uhrzeigersinn 359,995°
     a_w = math.radians(180.0 - grad)
     bogen_w = pp.Abschnitt(
         "W", 1, 1000.0, False, "None",
@@ -1009,8 +1009,8 @@ for grad, soll_g in ((0.005, "G1"), (-0.005, "G2")):  # −0,005°: im Uhrzeiger
          C("G2", {"X": 25.0 + 5.0 * math.cos(a_w), "Y": 5.0 + 5.0 * math.sin(a_w), "I": 5.0, "J": 0.0})],
     )  # fmt: skip
     z_bw = pp.programm([bogen_w], pp.steuerung("fanuc"), None, "W").zeilen
-    letzter = next(x for x in reversed(z_bw) if x.startswith(("G1 X", "G2 ", "G1 Y")))
-    pruefe(letzter.startswith(soll_g), f"Bogen {grad}°: {letzter!r}")
+    quer_bw = [x[:2] for x in z_bw if x.startswith(("G1 X", "G2 ", "G1 Y"))]
+    pruefe(quer_bw == ([soll_g] if soll_g else []), f"Bogen {grad}°: {z_bw[-8:]}")
 # Eine Schraube mit kaum Drehung (0,005°) ist eine Gerade, kein „CP IPA+0“.
 winzig = dataclasses.replace(
     kreise,
@@ -1628,7 +1628,7 @@ begrenzt = [h for h in p_k.hinweise if "Messstopp" in h and "1500" in h]
 pruefe(not begrenzt, f"Messstopp: Hinweis Drehzahl begrenzt: {begrenzt}")
 
 # --- Keine Dopplungen (P-2026-10-04-15): derselbe Eilgang zweimal hintereinander und „M5“ nach
-# „M5“ am Ende schreibt er nur einmal; zwei gleiche G1 bleiben (nicht angefasst).
+# „M5“ am Ende schreibt er nur einmal; ebenso ein G1 zur Stelle, an der er schon steht (VR-13).
 doppelt = pp.Abschnitt(
     "Doppelt",
     1,
@@ -1646,8 +1646,12 @@ doppelt = pp.Abschnitt(
 )
 for kennung in ("siemens", "linuxcnc"):
     z = pp.programm([doppelt], pp.steuerung(kennung), pp.Maschineninfo("Fräse"), "D").zeilen
-    pruefe(z.count("G0 X10.000 Y5.000 Z5.000") == 1, f"{kennung}: Eilgang doppelt: {z}")
-    pruefe(z.count("G1 Z0.000") == 1, f"{kennung}: das zweite G1 fehlt: {z}")
+    pruefe(
+        sum(x.startswith("G0 ") and x.endswith("X10.000 Y5.000 Z5.000") for x in z) == 1,
+        f"{kennung}: Eilgang doppelt: {z}",
+    )
+    g1 = [x for x in z if x.startswith("G1 Z0.000")]
+    pruefe(g1 == ["G1 Z0.000 F300.000"], f"{kennung}: G1 ohne Bewegung: {z}")
     pruefe(
         not any(a == b == "M5" for a, b in zip(z, z[1:], strict=False)),
         f"{kennung}: M5 nach M5: {z[-6:]}",
@@ -1748,6 +1752,53 @@ pruefe(
     any(x.startswith("G2 ") and " J" not in x and " K0.000" in x for x in zd),
     f"J0 in G18: {[x for x in zd if x.startswith('G2')]}",
 )
+
+# --- Sätze ohne Bewegung nach dem Runden, F unter G93 (VR-13) ------------------------------------
+# Schritte unter der letzten Stelle stehen im Programm als derselbe Punkt – mit F bis 4,8e8. Sie
+# entfallen bei jeder Steuerung; was sonst am Satz hängt (ein anderes F, die Werkzeuglänge), bleibt,
+# und nach einer Zeile dazwischen gilt derselbe Punkt als neue Fahrt. Fanuc liest höchstens 99999.999.
+kurz_ = pp.Abschnitt(
+    "Kurz",
+    1,
+    1000.0,
+    False,
+    "None",
+    [
+        C("G0", {"X": 0.0, "Y": 0.0, "Z": 30.0, "A": 0.0}),
+        C("G93"),
+        C("G1", {"X": 1.0, "Z": 10.0, "A": 1.0, "F": 2.0}),
+        C("G1", {"X": 1.0004, "Z": 10.0002, "A": 1.0001, "F": 5.0e6}),  # derselbe Punkt
+        C(
+            "G1", {"X": 1.0008, "Z": 10.0002, "A": 1.0001, "F": 5.0e6}
+        ),  # gerundet 1.001: ein Schritt
+        C("G1", {"X": 2.0, "Z": 10.0, "A": 2.0, "F": 2.0}),
+        C("G94"),
+        C("G1", {"X": 3.0, "F": 5.0}),
+        C("G1", {"X": 3.0, "F": 5.0}),  # dasselbe F: nichts Neues
+        C("G1", {"X": 3.0, "F": 10.0}),  # ein anderes F gilt für den nächsten Satz
+        C("G1", {"X": 4.0}),
+        C("(Notiz)"),
+        C("G2", {"X": 4.0, "Y": 0.0, "I": 5.0, "J": 0.0, "F": 10.0}),  # ein Vollkreis fährt
+        C("G0", {"Z": 30.0}),
+    ],
+    "Fräser",
+)
+info_kurz = pp.Maschineninfo("Fräse", rundachsen={"A": "A"})
+for kennung in ("siemens", "fanuc", "haas", "linuxcnc", "mach", "grbl", "mazak"):
+    s_kurz = pp.steuerung(kennung)
+    z = pp.programm([kurz_], s_kurz, info_kurz, "K").zeilen
+    z = [re.sub(r"^N\d+ ", "", x) for x in z]
+    bei = f"{kennung}: {[x for x in z if x[:2] in ('G0', 'G1', 'G2')]}"
+    if s_kurz.g93:
+        pruefe(sum(x.startswith("G1 X1.000 ") for x in z) == 1, f"ohne Bewegung bleibt – {bei}")
+        f_groesste = max(float(x.split("F")[1]) for x in z if x.startswith("G1") and "F" in x)
+        soll = 99999.999 if s_kurz.zahl_max else 3.0e8
+        pruefe(abs(f_groesste - soll) < 0.5, f"größtes F {f_groesste} statt {soll} – {bei}")
+    pruefe(sum(x.startswith("G1 X1.001 ") for x in z) == 1, f"der Schritt fehlt – {bei}")
+    x3 = [x for x in z if x.startswith("G1 X3.000")]
+    pruefe([x.split("F")[1] for x in x3] == ["300.000", "600.000"], f"F verloren – {bei}")
+    pruefe(sum(x.startswith("G2 ") for x in z) == 1, f"der Vollkreis fehlt – {bei}")
+    pruefe(sum(x.startswith("G0 ") and "Z30.000" in x for x in z) >= 2, f"Eilgang fehlt – {bei}")
 
 if fehler:
     raise AssertionError("\n".join(fehler))

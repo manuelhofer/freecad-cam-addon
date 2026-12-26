@@ -1052,3 +1052,15 @@ Kühlart ein M-Befehl einstellbar sein und die Standard-M-Befehle, die es so gib
   Befehl mit M9 als Aus, keine, ohne Haken, Kühlart aus dem Magazin und „wie an der Bearbeitung“
   am echten Job), `szenario_programm` (Felder bei Fanuc leer, Bild).
 
+
+## 36. Sätze ohne Bewegung, größtes F (2026-12-23)
+
+- **Ein Satz ohne Bewegung entfällt** (`_ohne_bewegung`): Steht in einem G0/G1 nach dem Runden
+  derselbe Punkt wie im Satz davor, schreibt ihn keine Steuerung mehr – die Bahn hatte dort Schritte
+  unter der letzten Nachkommastelle, in G93 mit F bis 4,8e8. Er bleibt, sobald noch etwas an ihm
+  hängt (Werkzeuglänge, Spindelwinkel, ein anderes F als das geltende) oder eine andere Zeile
+  dazwischen stand; ein Vollkreis und eine ganze Umdrehung einer Moduloachse sind Bewegungen.
+- **F höchstens die größte Zahl der Steuerung** (`_f_zahl`, `Steuerung.zahl_max`): Fanuc und Mazak
+  lesen acht Ziffern, also F99999.999. Der Satz dauert damit unter 1 ms länger. Für die anderen
+  Steuerungen ist keine Grenze belegt – dort steht F, wie die Bahn es braucht.
+- **Geprüft:** `test_postprozessor`, `test_postprozessor_nachfahren`.
