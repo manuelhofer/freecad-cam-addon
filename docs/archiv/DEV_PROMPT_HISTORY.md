@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-104 Bohren, Gewinde, Reiben, Senken: Ebene R geht mit dem Rohteil mit (0.472.10)
+
+- Was war falsch: Die Ebene R der Bohrzyklen stand als feste Zahl in der Operation. Wurde das Rohteil danach höher, blieb R
+  liegen: am Prüfteil Rohteil bis Z 31, R weiter auf 24 – der Zyklus fuhr 7 mm im Eilgang ins Material.
+- Ursache: bohren.setze_r schrieb Oberkante + 3 mm einmal beim Anlegen.
+- Jetzt: R ist ein Ausdruck „Starttiefe + 3 mm“; die Starttiefe folgt der Oberkante des Rohteils. Gilt für alles, was über
+  bohren.bohrzyklus und das Gewindebohren angelegt wird. Wer R von Hand setzt, behält seine Zahl.
+- Neu: Liegt R unter dem Material (auch in älteren Dateien mit fester Zahl), steht es rot in „Programm schreiben“, mit dem Knopf
+  „R über das Rohteil setzen“. Verglichen wird mit dem Material, das vor der Operation dort noch steht: Wer absichtlich in
+  einer schon geräumten Tasche tiefer anfängt, bekommt keine Meldung.
+- Gemessen: Rohteil von 21 auf 31 -> R von 24 auf 34 (vorher 24).
+- Geprüft im Wochen-Build: test_r_ebene (neu, am Stand davor rot), test_bohren, test_gewinde, test_senken, test_reiben,
+  test_sprache.
+- Nicht geprüft: an der Maschine; FreeCAD 1.1 und 26.3 (dort heißt die Eigenschaft anders, der Weg dafür ist da).
+
 ## P-2026-12-26-103 3D-Schlichten, Bleistift, Entgraten, Hobeln: rechnen neu, wenn davor etwas ausfällt (0.472.9)
 
 - Was war falsch: 3D-Schlichten, Bleistift, Entgraten und Dichtnut hobeln wussten nicht, aus welchem Material ihre

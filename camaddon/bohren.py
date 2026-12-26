@@ -267,10 +267,9 @@ def bohrzyklus(
         obj.Locations = [FreeCAD.Vector(x, y, 0.0) for x, y in orte]
     else:
         obj.Base = [(vr.modell(job), tuple(flaechen))]
-    *_rohteil, oben = pf.rohteil_von_oben(job)
     obj.setExpression("FinalDepth", None)
     obj.FinalDepth = endtiefe
-    setze_r(obj, oben + UEBER_R)
+    setze_r(obj)
     setze_extra(obj, extra)
     obj.PeckEnabled = hub > 0
     obj.PeckDepth = hub if hub > 0 else float(tc.Tool.Diameter)
@@ -300,11 +299,17 @@ def ist_bohren(op):
 # Versionen funktionieren“).
 
 
-def setze_r(obj, hoehe):
-    """Die Ebene R der Bohrzyklen (G81–G85 „R“). FreeCAD 1.1: `RetractHeight`; 26.3 nennt sie am
-    Bohren `PeckRetract` (dort zu leicht mit der Sicherheitshöhe zu verwechseln), das Gewinde
-    behält `RetractHeight`."""
-    setattr(obj, "PeckRetract" if hasattr(obj, "PeckRetract") else "RetractHeight", hoehe)
+def setze_r(obj):
+    """Die Ebene R der Bohrzyklen (G81–G85 „R“): UEBER_R über der Starttiefe (Oberkante des
+    Rohteils) – als Ausdruck, damit sie mitgeht, wenn das Rohteil wächst. FreeCAD 1.1:
+    `RetractHeight`; 26.3 nennt sie am Bohren `PeckRetract` (dort zu leicht mit der
+    Sicherheitshöhe zu verwechseln), das Gewinde behält `RetractHeight`."""
+    obj.setExpression(name_r(obj), f"StartDepth + {UEBER_R:g} mm")
+
+
+def name_r(obj):
+    """So heißt die Ebene R an `obj` – None, wenn es keine hat."""
+    return next((n for n in ("PeckRetract", "RetractHeight") if hasattr(obj, n)), None)
 
 
 def setze_extra(obj, wert):

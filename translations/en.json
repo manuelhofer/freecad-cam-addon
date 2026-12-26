@@ -3542,6 +3542,8 @@
     "sf.einschalten": "Turn on “{operation}”",
     "sf.davor": "Move “{operation}” before it",
     "sf.anlegen": "Add roughing …",
+    "re.fehler": "“{operation}” rapids into the stock: plane R {r}, material up to {oben} {e_laenge}.",
+    "re.heben": "Set R above the stock",
     "ba.material.einer": "{noch} left – {wer} already removed {weg}",
     "ba.material.mehrere": "{noch} left – {wer} already removed {weg}",
     "ba.dazu.keine": "Into the job “{job}” (no operation yet): machine, stock and origin stay as they are there.",

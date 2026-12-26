@@ -3542,6 +3542,8 @@
     "sf.einschalten": "„{operation}“ einschalten",
     "sf.davor": "„{operation}“ davor setzen",
     "sf.anlegen": "Schruppen anlegen …",
+    "re.fehler": "„{operation}“ fährt im Eilgang ins Rohteil: Ebene R {r}, Material bis {oben} {e_laenge}.",
+    "re.heben": "R über das Rohteil setzen",
     "ba.material.einer": "noch {noch} – {weg} hat {wer} schon weggenommen",
     "ba.material.mehrere": "noch {noch} – {weg} haben {wer} schon weggenommen",
     "ba.dazu.keine": "In den Job „{job}“ (noch ohne Operation): Maschine, Rohteil und Nullpunkt bleiben, wie sie dort stehen.",

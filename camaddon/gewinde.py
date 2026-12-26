@@ -225,10 +225,9 @@ def _lege_eine_an(job, tc, gruppe, steigung, name):
     obj.CoolantMode = job.SetupSheet.CoolantMode
     pf._hoehen(obj, proxy, job)
     obj.Base = [(vr.modell(job), tuple(b.name for b in gruppe))]
-    *_rohteil, oben = pf.rohteil_von_oben(job)
     obj.setExpression("FinalDepth", None)
     obj.FinalDepth = min((tiefe_fuer(b, steigung) for b in gruppe), default=0.0)
-    bh.setze_r(obj, oben + UEBER_R)
+    bh.setze_r(obj)
     bh.setze_extra(obj, "None")
     obj.DwellEnabled = False
     obj.DwellTime = 0.0

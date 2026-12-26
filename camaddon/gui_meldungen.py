@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import FreeCAD
 from PySide import QtCore, QtGui
 
-from . import farben
+from . import farben, r_ebene
 from . import schruppen_fehlt as sf
 from .gui_teile import knopf
 from .job_operationen import operationen_von, verschiebe_neben
@@ -36,7 +36,7 @@ def messages(job):
         return []
     found = []
     for one in _jobs(job):
-        found += _roughing(one)
+        found += [*_planes_r(one), *_roughing(one)]
     return found
 
 
@@ -61,6 +61,19 @@ def change(document, name, action):
         document.abortTransaction()
         raise
     document.commitTransaction()
+
+
+def _planes_r(job):
+    """Drilling cycles that rapid into the stock (r_ebene)."""
+    button = tr("re.heben")
+    return [
+        Message(r_ebene.text(op, value), button, "", _lift(op, button))
+        for op, value in r_ebene.problems(job)
+    ]
+
+
+def _lift(op, name):
+    return lambda: change(op.Document, name, lambda: r_ebene.lift(op))
 
 
 def _roughing(job):
