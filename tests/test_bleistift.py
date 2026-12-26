@@ -168,6 +168,63 @@ except ValueError as grund:
 else:
     pruefe(False, "ohne Kehle: kein Satz")
 
+# --- (f) Die Tasche mit senkrechten Wänden ----------------------------------------------------------
+# 60 × 40 × 15, unten ringsum R 4 (gewählt), Kugel Ø 6: An der Wand springt die Hüllfläche vom Boden
+# auf die Oberkante. Zwischen zwei genauen Punkten darf die Bahn nirgends unter ihr liegen – bis
+# 0.464.0 lag sie dort bis 6,8 mm tiefer und schnitt 0,08 mm seitlich in die Wand, mit drei Bahnen
+# je Seite 0,23 mm; an der offenen Stufe 0,10 mm.
+
+
+def unten_gerundet(form_, radius, *mitten):
+    """`form_` mit `radius` an den Kanten auf z −16, deren Mitte (x, y) in `mitten` steht."""
+    kanten = [
+        k
+        for k in form_.Edges
+        for x, y in mitten
+        if k.BoundBox.Center.distanceToPoint(V(x, y, -16)) < 1e-6
+    ]
+    return form_.makeFillet(radius, kanten)
+
+
+def einschnitt(teil_, bahn_, form_, wand_x):
+    """(tiefste Stelle unter der Hüllfläche, tiefste seitlich in den Wänden y ±20 und x ±wand_x)
+    alle 0,02 mm auf der Bahn, auch im Eilgang."""
+    netz_ = vf.vernetze(teil_, 0.002).netz
+    tief = seitlich = -math.inf
+    for a_, b_ in zip(bahn_.punkte, bahn_.punkte[1:], strict=False):
+        strecke = math.dist((a_.x, a_.y, a_.z), (b_.x, b_.y, b_.z))
+        senkrecht = math.hypot(b_.x - a_.x, b_.y - a_.y) < 1e-9
+        t = np.linspace(0.0, 1.0, 2 if senkrecht else int(math.ceil(strecke / 0.02)) + 1)
+        x, y, z = (u + (v - u) * t for u, v in ((a_.x, b_.x), (a_.y, b_.y), (a_.z, b_.z)))
+        unter = bs.huelle_an(netz_, form_, x, y)
+        tief = max(tief, float(np.max(np.where(np.isfinite(unter), unter - z, -math.inf))))
+        # Die Kugel neben der Wand (Oberkante z −1): ihr Halbmesser auf Höhe der Wand.
+        ueber = np.clip(z + form_.radius + 1.0, 0.0, form_.radius)
+        breit = np.where(ueber < form_.radius, np.sqrt(form_.radius**2 - ueber**2), -math.inf)
+        seitlich = max(seitlich, float(np.max(y + breit - 20.0)))
+        seitlich = max(seitlich, float(np.max(np.abs(x) + breit - wand_x)))
+    return tief, seitlich
+
+
+block = Part.makeBox(100, 80, 40, V(-50, -40, -41))
+tasche = block.cut(Part.makeBox(60, 40, 15, V(-30, -20, -16)))
+tasche = unten_gerundet(tasche, 4.0, (30, 0), (-30, 0), (0, 20), (0, -20))
+stufe = Part.makeBox(60, 80, 40, V(-30, -40, -41)).cut(Part.makeBox(60, 60, 15, V(-30, -40, -16)))
+stufe = unten_gerundet(stufe, 4.0, (0, 20))
+for wo, teil_w, wand_x in (("Tasche", tasche, 30.0), ("Stufe", stufe, 1e3)):
+    alle = [f"Face{i + 1}" for i in range(len(teil_w.Faces))]
+    rund = [name for name in alle if bs.sb.ist_freiform(teil_w, name)]
+    pruefe(len(rund) == (4 if wo == "Tasche" else 1), f"{wo}: {len(rund)} Rundungen")
+    for je_seite in (0, 3):
+        b_w = bs.planen(teil_w, rund, werte(oben=0.0, sicher=3.0, bahnen=je_seite))
+        tief, seitlich = einschnitt(teil_w, b_w, form, wand_x)
+        print(ascii(f"{wo}, {je_seite} je Seite: {tief:.4f} tief, {seitlich:.4f} seitlich, "
+                    f"{b_w.laenge:.0f} mm, {b_w.bahnen} Bahnen"))  # fmt: skip
+        pruefe(tief < 0.03, f"{wo}, {je_seite} je Seite: {tief:.3f} unter der Hüllfläche")
+        pruefe(seitlich < 0.01, f"{wo}, {je_seite} je Seite: {seitlich:.3f} mm in der Wand")
+        soll_l = 160.0 if wo == "Tasche" else 58.0  # ringsum bzw. die Länge der Stufe
+        pruefe(b_w.laenge > soll_l, f"{wo}: nur {b_w.laenge:.0f} mm")
+
 # --- (d) Die Operation im Job ---------------------------------------------------------------------
 import Path.Main.Job as PathJob
 

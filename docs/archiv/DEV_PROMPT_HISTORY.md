@@ -12,6 +12,16 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-92 Bleistift schneidet an senkrechten Wänden nicht mehr ein (0.471.5)
+
+- War falsch: In einer Tasche 60 × 40 × 15 mit senkrechten Wänden, scharfen senkrechten Ecken und Bodenrundung R 4 (Kugel Ø 6) lag die Bahn „Bleistift“ stellenweise 6,75 mm unter der Hüllfläche und schnitt 0,076 mm seitlich in die Wand (648 von 12 050 Stellen, alle 0,02 mm abgetastet); mit drei Bahnen je Seite 10,7 mm tief und 0,23 mm seitlich, im gröberen Raster der Vorschau 0,29 mm. An einer offenen Stufe mit Kehle R 4 und drei Bahnen je Seite 0,096 mm seitlich.
+- Ursache: An einer senkrechten Wand springt die Hüllfläche vom Boden auf die Oberkante. Die Linie lag auf der Rasterstelle neben dem Sprung, genau gerechnet war sie nur alle 0,5 mm, dazwischen gerade verbunden. Lag ein Punkt vor und der nächste hinter dem Sprung, fuhr die Gerade durch die Wand. Die Bahnen daneben (`_daneben`) krochen ebenso über den Sprung.
+- Geändert in `camaddon/bleistift_bahn.py`: Neben einer Wand liegt die Linie 0,005 mm vor dem Sprung (`_an_die_wand`), bei „nur die Kehle“ in der Mitte der Rundung am Fuß der Wand (`_auf_den_bogen`). Jede Bahn wird alle 0,02 mm gegen die Hüllfläche geprüft (`_schneidet_ein`); wo eine Gerade noch einschnitte, rückt sie ein paar Hundertstel zurück, und an einem Sprung, der bleibt, endet sie (`_stuecke`, `_geteilt`). Die Bahnen neben der Kehle enden an der Wand. Der kurze Hub sieht alle 0,1 mm nach dem Höchsten unter seinem Weg statt an wenigen Stellen; weiter weg geht er über das Rohteil.
+- Gemessen vorher → nachher, Tasche R 4 mit scharfen Ecken: seitlich 0,076 → kein Einschnitt (0,005 mm Luft), Zeit 19 → 16 s; drei Bahnen je Seite 0,23 → kein Einschnitt, 132 → 59 s, Rest in der Rundung höchstens 0,25 → 0,06 mm. Tasche mit Ecken R 8: vorher wie nachher kein Einschnitt, Rest nur mit der Kehle 0,75 → 0,38 mm, drei je Seite 0,17 → 0,06 mm und 82 → 46 s. Stufe mit drei Bahnen je Seite: 0,096 mm in der Wand → keiner. Rechenzeit unter 0,3 s.
+- Glatte Kehle (Kuppel auf Platte, 0/1/3/4 Bahnen je Seite, Raster 0,25 und 0,5): Punkt für Punkt gleich. Halbkugel mit senkrechtem Fuß im Raster der Operation ebenso; im groben Raster der Vorschau (0,5) hat sie mehr Punkte.
+- Geprüft im Wochen-Build: test_bleistift (neu: Tasche und Stufe R 4, 0 und 3 Bahnen je Seite, alle 0,02 mm; am alten Stand 6 Fehler).
+- Nicht geprüft: 1.1.3, an der Maschine. Dieselbe Lücke hat das 3D-Schlichten nur mit Grenzwinkel 0 (nur Zeilen): in der Tasche R 4 mit Ecken R 8 0,14 mm seitlich; das ist hier nicht geändert.
+
 ## P-2026-12-26-91 Programm schreiben: nach „Platz öffnen“ bleibt die bearbeitete Maschine gewählt (0.471.4)
 
 - Nach dem Knopf „Platz … an der Maschine öffnen“ und OK suchte das Fenster die Maschine nur nach dem
