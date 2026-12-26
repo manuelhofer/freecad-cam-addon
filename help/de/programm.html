@@ -223,8 +223,13 @@ bisher. Ist in „Weiter bearbeiten“ <i>Messzyklus korrigiert den Schlichtfrä
 trägt der Zyklus eine Abweichung als Radius-Verschleiß beim Schlichtwerkzeug danach ein (Siemens D1
 des Werkzeugs, Fanuc/Haas mit Renishaw das D-Register mit der Werkzeugnummer) – aus einer Messung,
 bei Tasche und Zapfen der Breite in X, bei Bohrung und Welle dem Ø, bei der Nut ihrer Breite; über
-0,5 mm korrigiert er nicht und hält mit Alarm. Das wirkt nur, wenn der Gang danach mit
-Radiuskorrektur fährt (eine Kontur oder „Boden und Wände schlichten“ mit G41/G42) – sonst misst er nur.
+0,5 mm korrigiert er nicht und hält mit Alarm. Korrigiert wird nur,
+wenn der gemessene Schnitt und der danach dasselbe Werkzeug haben und beide mit Radiuskorrektur
+fahren (eine Kontur oder „Boden und Wände schlichten“ mit G41/G42) – so legt es <i>In zwei gleichen
+Schnitten</i> an, mitsamt den Leergängen. Sonst misst er nur, und Programm und Fenster sagen, warum:
+Das Maß nach dem Schruppen oder nach einem anderen Fräser sagt nichts über den Schlichtfräser. Fährt
+ein Programm mit G41/G42, steht im Kopf, von welchem Werkzeug der Radius in der Werkzeugtabelle
+stehen muss – mit Radius 0 führe die Fräsermitte auf der Kontur.
 Siemens ohne Werkzeugverwaltung: Den Werkzeugnamen (S_TNAME) bitte an der Maschine prüfen.</li>
 </ul>
 <p>Den Spindelwinkel beim Dichtnut-Hobeln findest du unter <a href="#hobeln">Dichtnut

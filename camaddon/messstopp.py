@@ -103,6 +103,22 @@ def korrektur_setzen(op, werkzeugnummer):
     op.Gcode = neu
 
 
+def korrektur_grund(davor, danach):
+    """Why the probing cycle must not correct the finishing tool – "" if it may. `davor`: the cut
+    being measured, `danach`: the one being corrected, each (name, tool number, runs with
+    G41/G42); `danach` None: none. The measured size only tells something about the next cut if
+    both take their radius from the same entry of the tool table."""
+    if danach is None or not danach[2]:
+        return tr("ms.grund.danach")
+    if davor is None:
+        return tr("ms.grund.nichts")
+    if int(davor[1]) != int(danach[1]):
+        return tr("ms.grund.werkzeug", davor=int(davor[1]), danach=int(danach[1]))
+    if not davor[2]:
+        return tr("ms.grund.gemessen", name=davor[0])
+    return ""
+
+
 def merkmal_von(zeilen_):
     """(messen.Merkmal, Toleranz) aus den Zeilen eines Messstopps – None ohne Zeile „(MESSEN …)“."""
     from . import messen

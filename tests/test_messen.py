@@ -281,11 +281,26 @@ def stopp_mit(m, korr=None):
     return pp.Abschnitt("Messstopp", 2, 900.0, False, "None", [C(z) for z in zeilen_], "Fräser")
 
 
+def kreis(name, werkzeug, mit=True):
+    """Ein Schlichtzug um ein Quadrat, wie ihn die Kontur schreibt – `mit` Radiuskorrektur."""
+    ecken = [(60.0, 40.0), (60.0, 20.0), (40.0, 20.0), (40.0, 40.0), (50.0, 40.0)]
+    b = [C("G0", {"X": 50.0, "Y": 55.0, "Z": 25.0}), C("G1", {"Z": 10.0, "F": 5.0})]
+    b += [C("(KOMP ANFANG G41 X50.0 Y40.0)")] * mit + [
+        C("G1", {"X": 50.0, "Y": 46.0, "Z": 10.0, "F": 9.0})
+    ]
+    for x, y in ecken:
+        b += [C(f"(KOMP X{x} Y{y})")] * mit + [C("G1", {"X": x, "Y": y + 6.0, "Z": 10.0, "F": 9.0})]
+    b += [C("(KOMP ENDE X50.0 Y55.0)")] * mit + [
+        C("G1", {"X": 50.0, "Y": 55.0, "Z": 10.0, "F": 9.0})
+    ]
+    return pp.Abschnitt(name, werkzeug, 900.0, False, "None", b, "Fräser")
+
+
 def programm(kennung, m, taster="99", korr=None):
     s = pp.steuerung(kennung, {"taster": taster} if taster else {})
-    return [
-        x.strip() for x in pp.programm([vorher, stopp_mit(m, korr), danach], s, fraese, "N").zeilen
-    ]
+    # Mit Korrektur: beide Schnitte mit T2 und G41 – nur dann darf der Zyklus korrigieren.
+    v, d = (kreis("Schnitt 1", 2), kreis("Schnitt 2", 2)) if korr else (vorher, danach)
+    return [x.strip() for x in pp.programm([v, stopp_mit(m, korr), d], s, fraese, "N").zeilen]
 
 
 for kennung, erwartet in (
@@ -332,6 +347,36 @@ pruefe(
     and any(x.endswith("Q288=+16.200 ;GROESSTMASS ~") for x in z_hk),
     "Heidenhain Nut korrigieren",
 )
+# Korrigiert wird nur, wenn der gemessene Schnitt dasselbe Werkzeug und G41 hatte und der danach G41
+# hat – sonst misst der Zyklus nur, und Programm und Fenster sagen, warum.
+for kennung, mit_k, ohne_k in (
+    ("siemens", "CYCLE977(203,", "CYCLE977(3,"),
+    ("fanuc", "G65 P9812 Y15.700 T2 U0.5", "G65 P9812 Y15.700 H0.020"),
+    ("heidenhain_tnc640", "Q330=+2 ;", "Q330=+0 ;"),
+):
+    s_k = pp.steuerung(kennung, {"taster": "99"})
+    schnitt_2 = kreis("Schnitt 2", 2)
+    for v, d, grund in (
+        (kreis("Schnitt 1", 2), schnitt_2, ""),
+        (kreis("Schnitt 1", 1), schnitt_2, "T1"),
+        (kreis("Schruppen", 2, False), schnitt_2, "„Schruppen“ davor"),
+        (kreis("Schnitt 1", 2), kreis("Schnitt 2", 2, False), "kein Schnitt danach"),
+    ):
+        p_k = pp.programm([v, stopp_mit(s_nut, 2), d], s_k, fraese, "N")
+        text = "\n".join(p_k.zeilen)
+        satz = [h for h in p_k.hinweise if "misst nur" in h]
+        pruefe(
+            (mit_k in text) == (not grund) and (ohne_k in text) == bool(grund),
+            f"{kennung}, {grund or 'beide T2 mit G41'}: korrigiert {mit_k in text}",
+        )
+        pruefe(
+            (
+                (len(satz) == 1 and grund in satz[0] and "misst nur" in text.lower())
+                if grund
+                else not satz
+            ),
+            f"{kennung}, {grund or 'beide T2 mit G41'}: Satz {satz}",
+        )
 # Ohne Taster, LinuxCNC (kein Zyklus), schräg: der Halt, die Meldung sagt das Sollmaß.
 for kennung, m, taster in (
     ("siemens", s_nut, ""),

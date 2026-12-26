@@ -218,8 +218,13 @@ before. If <i>Measuring cycle corrects the finishing cutter itself</i> is ticked
 machining”, the cycle enters a deviation as radius wear of the following finishing tool (Siemens D1
 of the tool, Fanuc/Haas with Renishaw the D register with the tool number) – from one measurement,
 the width in X for pockets and bosses, the Ø for bores and round bosses, the width for slots; above
-0.5 mm it does not correct and stops with an alarm. This only works if the next pass runs with
-cutter compensation (a contour or “Finish floor and walls” with G41/G42) – otherwise it only measures.
+0.5 mm it does not correct and stops with an alarm. It only corrects if
+the measured cut and the one after it use the same tool and both run with cutter compensation (a
+contour or “Finish floor and walls” with G41/G42) – that is what <i>In two equal cuts</i> creates, spring
+passes included. Otherwise it only measures, and the program and the window say why: the size after
+roughing or after another cutter says nothing about the finishing cutter. If a program runs with
+G41/G42, its header names the tool whose radius must be in the tool table – with radius 0 the centre
+of the cutter would run along the contour.
 Siemens without tool management: please check the tool name (S_TNAME) at the machine.</li>
 <li><b>Coolant</b> – as set at the operation: flood M8, mist M7, then M9. Off if you switch it
 by hand at the machine.</li>

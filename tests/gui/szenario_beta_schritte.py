@@ -474,6 +474,21 @@ def schritte(h):
     # Mehr als davor: keine zwei Schnitte – der Messstopp davor misst, was das Schruppen ließ.
     satz = frage.messen_text.text()
     h.pruefe("Tasche 59,4 × 39,4" in satz, f"Messen davor: {satz!r}")
+    # Gleich nach dem Schruppen (ohne G41) darf der Zyklus den Schlichtfräser nicht korrigieren:
+    # kein Haken, der Satz sagt, warum.
+    frage._zyklus = True
+    frage.taster.setText("99")
+    yield 200
+    satz = frage.messen_text.text()
+    h.pruefe(
+        not frage.korrigieren.isVisible()
+        and not frage.korrigieren_wert()
+        and "ohne Radiuskorrektur" in satz,
+        f"nach dem Schruppen: {frage.korrigieren.isVisible()} {satz!r}",
+    )
+    h.bild("4c_nur_messen", frage)
+    frage.taster.setText("")
+    frage._zyklus = False
     frage.accept()
     yield from h.warte_auf(lambda: beta.BearbeitungPanel.offen not in (None, panel), 60000)
     weiter = beta.BearbeitungPanel.offen

@@ -44,6 +44,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from . import bahn as bn
 from . import bogenfit as bf
 from . import job_zero
 from . import messstopp as ms
@@ -2356,7 +2357,7 @@ def _c_umdrehen(abschnitt, info):
     return buchstabe if drehsinn != soll else ""
 
 
-KOMP = "(KOMP "  # die Notizen der Kontur mit Radiuskorrektur (kontur_bahn._korrektur)
+KOMP = bn.KOMP  # die Notizen der Kontur mit Radiuskorrektur (kontur_bahn._korrektur)
 ROHZEILE = "ROH "  # ein Kommentar, den der Postprozessor als Zeile schreibt (_mit_korrektur)
 BEWEGT = ("G1", "G01", "G2", "G02", "G3", "G03")
 
@@ -2404,6 +2405,42 @@ def _mit_korrektur(befehle, s, abschnitt, info, hinweise):
             ergebnis.append((name, parameter))
         i += 1
     return ergebnis
+
+
+def _namen(abschnitt):
+    return [b[0] if isinstance(b, tuple) else b.Name for b in abschnitt.befehle]
+
+
+def _faehrt_korrigiert(abschnitt, s, info):
+    """Do all finishing passes of this operation come out with G41/G42 in the program?"""
+    if not bn.mit_radiuskorrektur(_namen(abschnitt)):
+        return False
+    befehle = [_befehl(b) for b in abschnitt.befehle]
+    aus = f"({ROHZEILE}{_fuellen(s.korrektur_aus, t=int(abschnitt.werkzeug or 0))})"
+    kreise = sum(n.startswith(bn.KOMP_ANFANG) for n, _p in befehle)
+    neu = _mit_korrektur(befehle, s, abschnitt, info, [])
+    return sum(n == aus for n, _p in neu) == kreise
+
+
+def _korrektur_grund(abschnitte, i, t, s, info):
+    """Why the probing cycle in operation `i` must not correct tool `t` although the job asks for
+    it ("" if it may): the cut before and the one after as they stand in this program – the tool
+    or the tick at the contour may have changed since the job was made (messstopp
+    .korrektur_grund)."""
+
+    def schnitt(abschnitt):
+        return abschnitt.name, abschnitt.werkzeug, _faehrt_korrigiert(abschnitt, s, info)
+
+    def schneidet(abschnitt):
+        namen_ = _namen(abschnitt)
+        return bool(abschnitt.werkzeug and namen_) and ms.KOMMENTAR not in namen_
+
+    davor = next((a for a in reversed(abschnitte[:i]) if schneidet(a)), None)
+    danach = [a for a in abschnitte[i + 1 :] if a.werkzeug == t and schneidet(a)]
+    mit = next((a for a in danach if _faehrt_korrigiert(a, s, info)), None)
+    return ms.korrektur_grund(
+        None if davor is None else schnitt(davor), None if mit is None else (mit.name, t, True)
+    )
 
 
 def _korrektur_kreis(befehle, i, s, abschnitt):
@@ -2607,6 +2644,13 @@ def programm(
     if einrichten:
         notiz(einrichten)
         hinweise.append(einrichten)
+    korrigierte = sorted({a.werkzeug for a in abschnitte if _faehrt_korrigiert(a, s, info)})
+    if korrigierte:
+        # With radius 0 in the tool table G41 drives the centre of the cutter along the contour –
+        # half the cutter into the part.
+        hinweis = tr("pp.kopf.korrektur", werkzeuge=", ".join(f"T{t}" for t in korrigierte))
+        notiz(hinweis)
+        hinweise.append(hinweis)
     if not info.name:
         hinweise.append(tr("pp.hinweis.ohne_maschine"))
     hinweise.extend(_ruest_hinweise(abschnitte))
@@ -3132,6 +3176,13 @@ def programm(
                 if text_.startswith(ms.MESSEN + " "):
                     gemessen = _merkmal_verschoben(ms.merkmal_von([name_]), versatz_messen)
                     korrigiert = ms.korrektur_von([name_])
+                    if korrigiert and s.taster.strip() and not info.drehmaschine:
+                        grund = _korrektur_grund(abschnitte, nummer_ab, korrigiert, s, info)
+                        if grund:
+                            korrigiert = None
+                            hinweis = tr("ms.nur_messen", name=abschnitt.name, grund=grund)
+                            hinweise.append(hinweis)
+                            notiz(hinweis)
                 messstopp = messstopp or name_ == ms.KOMMENTAR
                 im_messstopp = im_messstopp or name_ == ms.KOMMENTAR
                 continue

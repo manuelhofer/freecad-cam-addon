@@ -1270,6 +1270,9 @@ class _Stand:
     bereich: object = None  # mit Materialstand: die Zellen, wohin die Stirn kommt
     ziel: float = math.inf  # die tiefste Unterkante dabei
     mit_material: bool = False  # eine Kontur fuhr nur, wo Material steht
+    # The passes running now are the finishing passes (_kontur) – they carry the contour for
+    # G41/G42 (_lauf), also those that leave a rest: that cut is the one being measured.
+    schlichtzug: bool = False
     ausgelassen: int = 0  # Läufe, die nur im Zickzack hineinkämen (_lauf)
     # Die Stellen (x, y) der Läufe, die auf der laufenden Lage wirklich gefahren sind – und, fürs
     # Schlichten danach, die der tiefsten Schrupplage als Strecken (Anfänge, Enden): „Luft“ ist im
@@ -1621,11 +1624,13 @@ def _kontur(
             st.nur_gefahren = geschruppt_xy
         else:
             band = _schleife_zu(zug, schrupp, weitere)
+        st.schlichtzug = True
         _ein_zug(
             st, k, w, r, r_ein, gerade, schritt, zug, band, oben_schlichten, ziel, huelle, mit_stand,
             w.voll_ap if voll else 0.0,
         )  # fmt: skip
         st.nur_gefahren = None
+        st.schlichtzug = False
     if mit_stand is not None and st.bahnen == bahnen_vorher:
         st.konturen -= 1  # hier war nichts mehr zu tun
 
@@ -2040,20 +2045,28 @@ def _lauf(
     i_aus = len(punkte)
     if aus is not None:
         laenge += _anfahrt_punkte(punkte, aus, lage, hinein=False)
-    if (
-        w.korrektur
-        and k is not None
-        and k.geschlossen
-        and geschlossen
-        and abs(d - r) < GLEICH  # der Schlichtkreis, nicht ein Schrupp- oder Aufmaßzug
-        and ein is not None
-        and aus is not None
-        and not material
-        and neben is None
-        and i_kreis > i_ein
-        and len(punkte) > i_aus
-    ):
-        _korrektur(punkte, r, i_ein, i_kreis, i_aus, w.gleichlauf)
+    # Der Schlichtkreis, nicht ein Schrupp- oder Aufmaßzug – auch der, der einen Rest stehen lässt
+    # (Konturwerte.rest): Er ist der erste von zwei gleichen Schnitten, und nach ihm wird gemessen.
+    # Bis 0.464 fuhr er als Mitte mit dem Nennradius, erst der zweite mit G41: Der Messzyklus
+    # stellte den zweiten nach einem Schnitt nach, der auf den Verschleiß gar nicht hörte
+    # (Tasche 60 mit einem 0,02 kleineren Fräser: 60,04, am vierten Teil 60,16).
+    if w.korrektur and (st.schlichtzug or abs(d - r) < GLEICH):
+        if (
+            k is not None
+            and k.geschlossen
+            and geschlossen
+            and ein is not None
+            and aus is not None
+            and not material
+            and neben is None
+            and i_kreis > i_ein
+            and len(punkte) > i_aus
+        ):
+            _korrektur(punkte, r, i_ein, i_kreis, i_aus, w.gleichlauf)
+        if i_aus > i_kreis and not punkte[i_ein].notiz:
+            import dataclasses
+
+            punkte[i_kreis] = dataclasses.replace(punkte[i_kreis], notiz=bn.KOMP_OHNE)
     letzter = punkte[-1]
     punkte.append(bn.Punkt(True, letzter.x, letzter.y, w.sicher))
     st.laenge += laenge

@@ -1807,14 +1807,22 @@ pruefe("M0" in z_ohne_t and not any("CALL" in x for x in z_ohne_t), "ohne Taster
 mit_korr = ms.zeilen(25.0, 900.0)
 mit_korr.insert(1, ms.merkmal_zeile(merkmal_t, 0.02, korrigieren=2))
 messen_k = pp.Abschnitt("Messstopp", 2, 900.0, False, "None", [C(z) for z in mit_korr], "Bohrer")
+# Der Zyklus korrigiert nur zwischen zwei Schnitten desselben Werkzeugs mit G41/G42.
+ring = [C("G0", {"X": 50.0, "Y": 55.0, "Z": 25.0}), C("G1", {"Z": 10.0, "F": 5.0})]
+ring += [C("(KOMP ANFANG G41 X50.0 Y40.0)"), C("G1", {"X": 50.0, "Y": 46.0, "Z": 10.0, "F": 9.0})]
+for x_r, y_r in ((60.0, 40.0), (60.0, 20.0), (40.0, 20.0), (40.0, 40.0), (50.0, 40.0)):
+    ring += [C(f"(KOMP X{x_r} Y{y_r})"), C("G1", {"X": x_r, "Y": y_r + 6.0, "Z": 10.0, "F": 9.0})]
+ring += [C("(KOMP ENDE X50.0 Y55.0)"), C("G1", {"X": 50.0, "Y": 55.0, "Z": 10.0, "F": 9.0})]
+schnitt_k1 = pp.Abschnitt("Schnitt 1", 2, 900.0, False, "None", ring, "Fräser")
+schnitt_k2 = pp.Abschnitt("Schnitt 2", 2, 900.0, False, "None", ring, "Fräser")
 z_sk = pp.programm(
-    [bohren, messen_k, weiter_2], pp.steuerung("siemens", {"taster": "99"}), fraese, "M"
+    [schnitt_k1, messen_k, schnitt_k2], pp.steuerung("siemens", {"taster": "99"}), fraese, "M"
 ).zeilen
 erwartet_sk = 'CYCLE977(203,,1,1,59.400,,,2,1,0,,,,1,1,"2",,0,0.5,0.020,-0.020,0,1,0,,1,1)'
 pruefe(erwartet_sk in z_sk, f"Siemens mit Korrektur: {[x for x in z_sk if 'CYCLE977' in x]}")
 pruefe(not any("_OVR" in x for x in z_sk), "Siemens mit Korrektur: eigene Abfrage")
 z_fk = pp.programm(
-    [bohren, messen_k, weiter_2], pp.steuerung("fanuc", {"taster": "99"}), fraese, "M"
+    [schnitt_k1, messen_k, schnitt_k2], pp.steuerung("fanuc", {"taster": "99"}), fraese, "M"
 ).zeilen
 pruefe(
     "G65 P9812 X59.400 T2 U0.5" in z_fk and "G65 P9812 Y39.400 H0.020" in z_fk,
@@ -1824,7 +1832,7 @@ pruefe(
 # Grenzen ±0,5 statt der Toleranz – angehalten nur bei einem groben Fehler.
 for kennung in ("heidenhain", "heidenhain_tnc640"):
     z_hk = pp.programm(
-        [bohren, messen_k, weiter_2], pp.steuerung(kennung, {"taster": "99"}), fraese, "M"
+        [schnitt_k1, messen_k, schnitt_k2], pp.steuerung(kennung, {"taster": "99"}), fraese, "M"
     ).zeilen
     for erwartet in ("Q330=+2 ;WERKZEUG", "Q284=+59.900 ;GROESSTMASS 1. SEITE ~"):
         pruefe(

@@ -3192,9 +3192,18 @@ dann messsen ... dann vertigschlichten ... und dann nochmal vertig schlichten ..
   ist das des Schruppens davor), beim Räumen der Boden („AufmassBoden“), sonst „Aufmass“.
 - **Schlichtrest:** Der Schlichtzug der Kontur fährt um den Rest vor der Wand (`Konturwerte.rest`,
   Versatz R + Rest) – mit der Radiuskorrektur der Steuerung trägt er die Kontur um den Rest versetzt.
+  Bis 0.464 stimmte das nicht: Nur der Zug auf Maß bekam G41, der gemessene fuhr mit dem Nennradius.
+- **Korrigieren nur, was gemessen ist** (`messstopp.korrektur_grund`): KORR nur, wenn der gemessene
+  Schnitt (oder sein Leergang) und der danach dasselbe Werkzeug haben und beide mit G41/G42 fahren;
+  „Messstopp davor“ gleich nach dem Schruppen misst deshalb nur. Geprüft beim Anlegen
+  (`gangfolge.korrektur_setzen`, der Grund als „OhneKorrektur“ am Messstopp) und noch einmal am
+  Programm (`postprozessor._korrektur_grund`). Gerechnet an Tasche und Zapfen 60 × 40, Ø 12, Siemens,
+  Fanuc, Haas, Heidenhain, 4 Teile, mit und ohne Leergang, der Fräser im Radius bis 0,1 kleiner und
+  0,02 größer als Nenn: 60,000 an jedem Teil, ab Teil 2 kein Eintrag (vorher bis 60,8). Angenommen: Der Zyklus zählt
+  zum Verschleiß dazu.
 - **Leerfahrt** (`camaddon/leerfahrt.py`): eine Operation mit Verknüpfung `Quelle`; sie fährt deren
-  Fahrsätze noch einmal (ohne FreeCADs angehängtes „G0 Z Freifahrhöhe“) und rechnet mit, wenn die
-  Quelle sich ändert. Sie nimmt im Materialstand nichts weg, was die Quelle nicht nahm.
+  Fahrsätze mit den Notizen für G41/G42 noch einmal (ohne FreeCADs angehängtes „G0 Z
+  Freifahrhöhe“) und rechnet mit, wenn die Quelle sich ändert. Sie nimmt im Materialstand nichts weg, was die Quelle nicht nahm.
 - **Messstopp:** zwischen den beiden Schnitten, nach der Leerfahrt des ersten (`messstopp.py`; mit
   Taster und Zyklus misst die Maschine selbst, „korrigiert den Schlichtfräser selbst“ gilt für den
   zweiten Schnitt).

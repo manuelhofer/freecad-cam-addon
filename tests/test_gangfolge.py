@@ -153,6 +153,37 @@ pruefe(fahrten(folge.leer_fertig[0]) == fahrten(fertig), "Leerfahrt des zweiten 
 print(f"erster Schnitt {naechste_wand(vor):.3f}, zweiter {naechste_wand(fertig):.3f} mm vor der Wand; "
       f"je {len(fahrten(vor))} / {len(fahrten(fertig))} Sätze")  # fmt: skip
 
+# Mit Radiuskorrektur (G41/G42): beide Schnitte und beide Leergänge – nur dann darf der Messzyklus
+# korrigieren, was er am ersten misst.
+from types import SimpleNamespace  # noqa: E402
+
+for op in (vor, fertig):
+    pruefe(not gf.mit_korrektur(op), f"ohne Haken G41: {op.Label}")
+    op.Radiuskorrektur = True
+doc.recompute()
+for op in (vor, leer, fertig, folge.leer_fertig[0]):
+    pruefe(gf.mit_korrektur(op), f"kein G41: {op.Label}")
+pruefe(fahrten(leer) == fahrten(vor), "Leerfahrt mit Korrektur: andere Bahn")
+zapfen = messen.soll(messen.merkmal(form, waende), halb)
+stopp_k = ms.lege_an(job, tc_s, tc_s, zapfen)
+anderes = SimpleNamespace(Label="Schnitt T7", ToolController=SimpleNamespace(ToolNumber=7))
+anderes.Path = vor.Path
+nummer = int(fertig.ToolController.ToolNumber)
+for davor, danach, erwartet, wort in (
+    (leer, [fertig], nummer, ""),
+    (anderes, [fertig], None, "T7"),  # anderes Werkzeug gemessen
+    (grob, [fertig], None, grob.Label),  # nach dem Schruppen
+    (leer, [grob], None, "danach"),
+):
+    grund = gf.korrektur_setzen(stopp_k, davor, danach)
+    korr = ms.korrektur_von(stopp_k.Gcode)
+    pruefe(korr == erwartet, f"{davor.Label}: KORR {korr} statt {erwartet}")
+    pruefe(bool(grund) == bool(wort) and wort in grund, f"{davor.Label}: Grund {grund!r}")
+    pruefe(not grund or grund in stopp_k.OhneKorrektur, "der Grund steht nicht an der Operation")
+doc.removeObject(stopp_k.Name)
+vor.Radiuskorrektur = fertig.Radiuskorrektur = False
+doc.recompute()
+
 # Ändert sich der Schnitt, fährt die Leerfahrt den neuen (die Verknüpfung rechnet sie mit).
 vor.Schlichtrest = 0.2
 doc.recompute()

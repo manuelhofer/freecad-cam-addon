@@ -235,6 +235,36 @@ def messmerkmal(form, flaechen, davor):
     return None if m is None else messen.soll(m, wand_rest(davor))
 
 
+def mit_korrektur(op):
+    """Runs `op` with the control's cutter compensation (the notes in its computed path)?"""
+    from . import bahn as bn
+
+    return bn.mit_radiuskorrektur(b.Name for b in op.Path.Commands)
+
+
+def korrektur_setzen(stopp, davor, danach):
+    """Lets the probing cycle of `stopp` correct the tool of `danach` – the first of these
+    operations with G41/G42 – if the measured cut `davor` had the same tool and G41/G42; otherwise
+    it only measures, and the reason stands at the operation (property “OhneKorrektur”, shown in
+    the window “Angelegt”). All computed. Returns the reason ("" if it corrects)."""
+
+    def schnitt(op):
+        nummer = int(getattr(op.ToolController, "ToolNumber", 0) or 0)
+        return op.Label, nummer, mit_korrektur(op)
+
+    mit = next((op for op in danach if mit_korrektur(op)), None)
+    grund = ms.korrektur_grund(
+        None if davor is None else schnitt(davor), None if mit is None else schnitt(mit)
+    )
+    ms.korrektur_setzen(stopp, None if grund else int(mit.ToolController.ToolNumber))
+    if grund:
+        if "OhneKorrektur" not in stopp.PropertiesList:
+            text = tr("ms.eigenschaft.ohne_korrektur")
+            stopp.addProperty("App::PropertyString", "OhneKorrektur", lf.GRUPPE, text)
+        stopp.OhneKorrektur = tr("ms.nur_messen", name=stopp.Label, grund=grund)
+    return grund
+
+
 def direkt_dahinter(gruppe, quellen, folge_ops):
     """Die Reihenfolge der Operationen `gruppe`, in der die Folge `folge_ops` (Leerfahrt, Messstopp,
     zweiter Schnitt …) direkt hinter der letzten ihrer `quellen` steht statt hinten am Job – bei den

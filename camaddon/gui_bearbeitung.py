@@ -17588,6 +17588,7 @@ class BearbeitungPanel:
                 ko.lege_an(
                     self.job, tc, werte["zustellung"], aufmass, aufmass, True, aufmass,
                     tr("ba.schlichten_danach.leergang_name", werkzeug=werkzeug),
+                    korrektur=bool(werte.get("korrektur")),
                     flaechen=getattr(bahn, "leergang_waende", None) or bahn.kontur_waende,
                     rest=aufmass,
                 )  # fmt: skip

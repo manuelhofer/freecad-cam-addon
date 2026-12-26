@@ -12,6 +12,34 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-93 Messzyklus mit Korrektur: gemessen wird der Schnitt, den er nachstellt (0.471.6)
+
+- Was war falsch: „In zwei gleichen Schnitten“ mit Taster und „Messzyklus korrigiert den
+  Schlichtfräser selbst“ traf das Maß nur, wenn der Fräser genau Nennmaß hatte. Tasche 60, Fräser
+  Ø 12 vermessen 0,02 im Radius kleiner: 60,04 am ersten, 60,16 am vierten Teil; 0,1 nachgeschliffen:
+  60,20 bis 60,80 (gerechnet; am Zapfen dasselbe nach unten). „Messstopp davor“ nach einem anderen
+  Fräser verstellte den Schlichtfräser um dessen Fehler.
+- Ursache: Nur der Schnitt auf Maß fuhr mit G41, der gemessene mit 0,15 Rest als Mittelpunktbahn
+  mit Nennradius – er hörte weder auf die Werkzeugtabelle noch auf den Verschleiß. Der Leergang
+  verlor G41 ganz.
+- Geändert:
+  - Der Schlichtzug bekommt G41/G42 auch mit Rest, der Leergang nimmt es mit. Schruppzüge nicht.
+  - Korrigiert wird nur, wenn der gemessene Schnitt dasselbe Werkzeug hatte und beide mit G41/G42
+    fahren – geprüft beim Anlegen und noch einmal am Programm (Werkzeug oder Haken danach geändert).
+    Sonst misst der Zyklus nur; „Weiter bearbeiten“, „Angelegt“ und das Programm sagen, warum.
+    Gleich nach dem Schruppen heißt das: nur messen.
+  - Fährt ein Programm mit G41/G42, steht im Kopf und im Fenster, von welchem Werkzeug der Radius in
+    der Werkzeugtabelle stehen muss.
+- Gemessen vorher/nachher (geschriebenes Programm gelesen wie die Steuerung; Tasche und Zapfen,
+  Siemens, Fanuc, Haas, Heidenhain TNC und TNC 640, mit und ohne Leergang, 8 Fräserfälle, je 4 Teile):
+  daneben 136 von 160 → 0 von 160, jedes Teil 60,000, ab dem zweiten kein Eintrag mehr.
+- Die Bahn der Mitte ist gleich geblieben; neu sind nur die Sätze mit G41/G42 im ersten Schnitt.
+- Geprüft im Wochen-Build: test_kontur_korrektur, test_gangfolge, test_messen (alle drei am alten
+  Stand rot), test_postprozessor, test_kontur, test_goldene_bahnen (unverändert), test_pruefstand,
+  test_sprache, szenario_beta_schritte und szenario_messstopp_einmal (Bilder angesehen).
+- Nicht geprüft: an einer Steuerung; der Satz im Fenster „Angelegt“ ist nicht im Bild gesehen.
+  Angenommen ist, dass der Zyklus zum vorhandenen Verschleiß dazuzählt.
+
 ## P-2026-12-26-92 Bleistift schneidet an senkrechten Wänden nicht mehr ein (0.471.5)
 
 - War falsch: In einer Tasche 60 × 40 × 15 mit senkrechten Wänden, scharfen senkrechten Ecken und Bodenrundung R 4 (Kugel Ø 6) lag die Bahn „Bleistift“ stellenweise 6,75 mm unter der Hüllfläche und schnitt 0,076 mm seitlich in die Wand (648 von 12 050 Stellen, alle 0,02 mm abgetastet); mit drei Bahnen je Seite 10,7 mm tief und 0,23 mm seitlich, im gröberen Raster der Vorschau 0,29 mm. An einer offenen Stufe mit Kehle R 4 und drei Bahnen je Seite 0,096 mm seitlich.

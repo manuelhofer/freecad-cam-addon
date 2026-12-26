@@ -7,6 +7,9 @@
 # 3. Die Bahn selbst (die Mitte) ist mit und ohne Korrektur dieselbe.
 # 4. Der Postprozessor (LinuxCNC): „G41“, die Fahrt auf den ersten Konturpunkt, die Kontur, „G40“,
 #    keine Bögen des Ein- und Ausfahrens; GRBL (ohne Korrektur): die Mitte, keine Notizen.
+# 1b. Mit Rest 0,15 (der erste von zwei gleichen Schnitten): dieselbe Kontur, um 0,15 vor der Wand –
+#    auch er mit G41, sonst misst der Messzyklus einen Schnitt, der nicht auf den Verschleiß hört.
+#    Ein Schruppzug mit demselben Abstand bekommt keines.
 # 5. Heidenhain (Klartext): RL an der Kontur, R0 danach, nachgelesen ohne Befund.
 import math
 import os
@@ -60,7 +63,7 @@ form = ff.von_werkzeug(t1)
 r = float(form.radius)
 
 
-def bahn(teil, waende, korrektur):
+def bahn(teil, waende, korrektur, rest=0.0, aufmass=0.3):
     doc = FreeCAD.newDocument("Korrektur")
     objekt = doc.addObject("Part::Feature", "Teil")
     objekt.Shape = teil
@@ -69,7 +72,7 @@ def bahn(teil, waende, korrektur):
     job.Stock.ExtZpos = 0.0
     doc.recompute()
     ergebnis = ko.bahn_fuer(
-        job, job.Model.Group, form, 15.0, 2.0, 0.3, True, waende, korrektur=korrektur
+        job, job.Model.Group, form, 15.0, 2.0, aufmass, True, waende, korrektur=korrektur, rest=rest
     )
     FreeCAD.closeDocument(doc.Name)
     return ergebnis
@@ -112,6 +115,25 @@ pruefe(
     "Korrektur ändert die Bahn",
 )
 
+# 1b. Der erste von zwei gleichen Schnitten: 0,15 Rest, das Aufmaß des Schruppens einmal größer,
+#     einmal gleich (dann liegen Schrupp- und Schlichtzug auf demselben Versatz).
+for aufmass in (0.3, 0.15):
+    erster = bahn(teil5, waende5, True, rest=0.15, aufmass=aufmass)
+    kp = kontur_punkte(erster.punkte)
+    ecken = {(round(zahl(p.notiz, "X"), 3), round(zahl(p.notiz, "Y"), 3)) for p in kp}
+    anfang = [p for p in erster.punkte if p.notiz and p.notiz.startswith("KOMP ANFANG")]
+    print(f"Rest 0,15, Aufmaß {aufmass}: {len(kp)} Konturpunkte, {len(anfang)} Kreise")
+    pruefe(len(anfang) == 1, f"Rest 0,15, Aufmaß {aufmass}: {len(anfang)} Kreise mit G41 statt 1")
+    pruefe(
+        {(20.15, 20.15), (79.85, 20.15), (79.85, 59.85), (20.15, 59.85)} <= ecken,
+        f"Rest 0,15, Aufmaß {aufmass}: Ecken {sorted(ecken)}",
+    )
+    pruefe(
+        [(p.x, p.y, p.z) for p in erster.punkte]
+        == [(p.x, p.y, p.z) for p in bahn(teil5, waende5, False, 0.15, aufmass).punkte],
+        f"Rest 0,15, Aufmaß {aufmass}: Korrektur ändert die Bahn",
+    )
+
 # 2. Ecken R 10
 teil10, waende10 = tasche(10)
 mit10 = bahn(teil10, waende10, True)
@@ -136,6 +158,12 @@ def programm(kennung):
     return pp.programm([abschnitt], pp.steuerung(kennung), fraese, "Korrektur").zeilen
 
 
+# Der Radius muss an der Maschine stehen – im Kopf und im Fenster; ohne G41 kein Wort davon.
+for kennung, soll in (("linuxcnc", True), ("fanuc", True), ("heidenhain", True), ("grbl", False)):
+    p_kopf = pp.programm([abschnitt], pp.steuerung(kennung), fraese, "Korrektur")
+    im_kopf = [x for x in p_kopf.zeilen if "radius von t1" in x.lower()]
+    im_fenster = [x for x in p_kopf.hinweise if "Radius von T1" in x]
+    pruefe(bool(im_kopf) == bool(im_fenster) == soll, f"{kennung}: Kopf {im_kopf} {im_fenster}")
 z = programm("linuxcnc")
 k_ein = z.index("G41") if "G41" in z else -1
 k_aus = z.index("G40") if "G40" in z else -1

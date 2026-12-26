@@ -24,6 +24,19 @@ LAST_KURZ = 1.7  # × ae
 # dass der Span so dick bleibt wie mit dem ae des Einsatzes (spanausgleich). Wie der Einsatz
 # „Planen“ am Schaftfräser (werkzeuge.PLANEN_SCHAFT_AP).
 DUENN = 0.1
+# The notes of a contour with cutter compensation (kontur_bahn._korrektur) as they stand in the
+# path: „(KOMP ANFANG G41 X Y)“, „(KOMP X Y …)“, „(KOMP ENDE X Y)“ – and „(KOMP OHNE)“ where a
+# finishing pass should have been compensated but could not.
+KOMP = "(KOMP "
+KOMP_ANFANG = KOMP + "ANFANG"
+KOMP_OHNE = "KOMP OHNE"
+
+
+def mit_radiuskorrektur(befehlsnamen):
+    """Do all finishing passes of these commands (their names) carry the contour for G41/G42?
+    Only then does what is measured after them depend on the radius in the tool table."""
+    notizen = [n for n in befehlsnamen if n.startswith(KOMP)]
+    return any(n.startswith(KOMP_ANFANG) for n in notizen) and f"({KOMP_OHNE})" not in notizen
 
 
 def spanausgleich(ae, d):
@@ -137,7 +150,13 @@ def satzzeiten(punkte, vorschub, eintauchen=None, eilgang=None, beschleunigung=N
                 append(Satz(sqrt(dx * dx + dy * dy + dz * dz), f, a, r, r))
             else:
                 append(
-                    Satz(weg(von, nach), f, a, _richtung(von, nach, True), _richtung(von, nach, False))
+                    Satz(
+                        weg(von, nach),
+                        f,
+                        a,
+                        _richtung(von, nach, True),
+                        _richtung(von, nach, False),
+                    )
                 )
         von = nach
     return fz.zeiten(saetze)

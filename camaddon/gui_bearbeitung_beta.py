@@ -2632,12 +2632,11 @@ class BetaPanel(BearbeitungPanel):
         elif stopp is not None:
             self._beta_messstopp = False  # nur einmal
             if getattr(self, "_beta_korrigieren", False):
-                # Das Schlichtwerkzeug danach – das erste neue mit Radiuskorrektur.
+                # Das Schlichtwerkzeug danach – nur, wenn der gemessene Schnitt davor mit
+                # demselben Werkzeug und mit G41/G42 lief (gangfolge.korrektur_setzen).
                 neu = [o for o in operationen_von(self.job) if o.Name not in vorher]
-                mit = next((o for o in neu if getattr(o, "Radiuskorrektur", False)), None)
-                tc = getattr(mit, "ToolController", None)
-                if tc is not None:
-                    ms.korrektur_setzen(stopp, int(tc.ToolNumber))
+                self.job.Document.recompute()
+                gf.korrektur_setzen(stopp, davor, gf.schnitte(neu))
         if ergebnis and folge:
             self._beta_folge = None  # nur einmal
             self._folge_anhaengen(folge, davor_namen)
@@ -2667,13 +2666,6 @@ class BetaPanel(BearbeitungPanel):
             ergebnis = gf.folge(
                 self.job, neu, folge.get("ende"), bool(folge.get("leerfahrt")), stopp_anlegen
             )
-            if ergebnis.stopp is not None and getattr(self, "_beta_korrigieren", False):
-                mit = next(
-                    (o for o in ergebnis.fertig if getattr(o, "Radiuskorrektur", False)), None
-                )
-                tc = getattr(mit, "ToolController", None)
-                if tc is not None:
-                    ms.korrektur_setzen(ergebnis.stopp, int(tc.ToolNumber))
             if folge.get("nur_bohrungen") and ergebnis.alle:
                 # Direkt hinter „Bohrung fräsen“, vor Senken und Gewinde (Frage 3: „(b)“).
                 gruppe = list(self.job.Operations.Group)
@@ -2682,6 +2674,9 @@ class BetaPanel(BearbeitungPanel):
                 self._stopp_dahinter(davor_namen)
             if ergebnis.alle:
                 self.job.Document.recompute()
+            if ergebnis.stopp is not None and getattr(self, "_beta_korrigieren", False):
+                gemessen = (ergebnis.leer_vor or gf.schnitte(neu))[-1]
+                gf.korrektur_setzen(ergebnis.stopp, gemessen, ergebnis.fertig)
         except Exception as fehler:  # noqa: BLE001 – die angelegten Operationen bleiben
             FreeCAD.Console.PrintWarning(f"Beta: Folge nicht angelegt: {fehler}\n")
 
@@ -3207,6 +3202,7 @@ class WeiterFrage(QtGui.QDialog):
         from . import gui_programm as gp
         from . import postprozessor as pp
 
+        self._davor_ohne = None  # _davor_ohne_korrektur
         self._merkmal_job = self.merkmal = messmerkmal(job)
         self._merkmal_roh = messmerkmal_roh(job)
         self._kennung = gp.steuerung_des_jobs(job)
@@ -3302,7 +3298,11 @@ class WeiterFrage(QtGui.QDialog):
             if self.korrigieren.isChecked() and self._korrigieren_moeglich():
                 self.messen_text.setText(tr("beta.weiter.messen.mit_korrektur", **werte))
             else:
-                self.messen_text.setText(tr("beta.weiter.messen.mit", **werte))
+                text = tr("beta.weiter.messen.mit", **werte)
+                ohne = self._davor_ohne_korrektur()
+                if ohne and self._korrigieren_art():  # warum er hier nicht selbst korrigiert
+                    text += " " + tr("beta.weiter.messen.ohne_korrektur", name=ohne)
+                self.messen_text.setText(text)
         else:
             self.messen_text.setText(
                 tr("beta.weiter.messen.ohne_taster", was=_merkmal_text(self.merkmal))
@@ -3315,10 +3315,30 @@ class WeiterFrage(QtGui.QDialog):
         fräsen“ fährt ohne Radiuskorrektur (die Bahn der Mitte). Nicht an der Nut: Ihre Wände
         schlichtet „Schlichten danach“ meist mit einer Nut „nur schlichten“, ebenfalls ohne
         Radiuskorrektur (die Nut 16 mit dem Ø 12 im Szenario zwei_schnitte_nut) – der Satz
-        „trägt eine Abweichung … ein“ stimmte dort nicht; gemessen wird nur."""
+        „trägt eine Abweichung … ein“ stimmte dort nicht; gemessen wird nur. Und nicht, wenn der
+        gemessene Schnitt ohne Radiuskorrektur fuhr (_davor_ohne_korrektur)."""
+        return self._korrigieren_art() and not self._davor_ohne_korrektur()
+
+    def _korrigieren_art(self):
+        """Ist das, was gemessen wird, etwas, das eine Kontur mit Radiuskorrektur schlichtet?"""
         from . import messen
 
         return self.abschnitt() != LOECHER and getattr(self.merkmal, "art", None) != messen.NUT
+
+    def _davor_ohne_korrektur(self):
+        """Der Name der Operation, deren Schnitt gemessen wird, wenn sie ohne Radiuskorrektur
+        (G41/G42) fuhr – sonst "". Ihr Maß hängt dann nicht am Radius in der Werkzeugtabelle und
+        sagt nichts über den Schlichtfräser. In zwei gleichen Schnitten misst er den ersten, und
+        der fährt mit."""
+        if self.zwei_wert():
+            return ""
+        if self._davor_ohne is None:  # once: a roughing path has many commands
+            from . import gangfolge as gf
+
+            davor = gf.davor_messen(operationen_von(self._job))
+            fuhr_mit = davor is None or gf.mit_korrektur(davor)
+            self._davor_ohne = "" if fuhr_mit else davor.Label
+        return self._davor_ohne
 
     def korrigieren_wert(self):
         """Soll der Messzyklus den Schlichtfräser korrigieren? (nur mit Taster und Zyklus, nicht
@@ -3861,6 +3881,12 @@ class FertigFenster(QtGui.QDialog):
         aufbau.addWidget(karte)
         self.knapp_knoepfe = []
         self._knapp_zeigen()
+        # Der Messzyklus sollte korrigieren und misst nur: warum (gangfolge.korrektur_setzen).
+        saetze = [getattr(op, "OhneKorrektur", "") for op, _z in self._zeilen if op.Name in neu]
+        self.nur_messen = QtGui.QLabel("\n".join(satz for satz in saetze if satz))
+        self.nur_messen.setWordWrap(True)
+        self.nur_messen.setVisible(bool(self.nur_messen.text()))
+        karte_aufbau.addWidget(self.nur_messen)
         zeile = QtGui.QHBoxLayout()
         self.knopf_pruefen = knopf(
             tr("beta.fertig.pruefen"),

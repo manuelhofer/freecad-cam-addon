@@ -25,6 +25,7 @@ import FreeCAD
 import Path
 import Path.Op.Base as PathOp
 
+from . import bahn as bn
 from . import namen
 from . import planfraesen as pf
 from .sprache import tr
@@ -139,7 +140,9 @@ class Leerfahrt(PathOp.ObjectOp):
         modul = _leer_modul(quelle) if befehle else None
         if modul is not None:
             befehle = self._schlichtzug(obj, quelle, modul)
-        fahrten = [b for b in befehle if b.Name in FAHREN]
+        # The notes for G41/G42 belong to the moves: without them the spring pass would run on the
+        # nominal radius – next to the cut it repeats, as soon as the tool table says otherwise.
+        fahrten = [b for b in befehle if b.Name in FAHREN or b.Name.startswith(bn.KOMP)]
         # FreeCAD hängt jeder Operation „G0 Z<Freifahrhöhe>“ an – auch dieser: das der Quelle
         # stünde sonst doppelt da.
         if fahrten and fahrten[-1].Name in ("G0", "G00") and set(fahrten[-1].Parameters) == {"Z"}:
@@ -158,7 +161,6 @@ class Leerfahrt(PathOp.ObjectOp):
         """Die Befehle des Schlichtzugs der Quelle (modul.schlichtzug) – mit den Vorschüben des
         Werkzeugs, wie die Quelle sie fährt; leer, wenn es nicht geht (dann der Fehler wie ohne
         Quelle)."""
-        from . import bahn as bn
         from . import vierachs_operation as vo
 
         vorschub = float(self.horizFeed or 0.0) * 60.0
