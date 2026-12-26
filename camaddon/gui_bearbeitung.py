@@ -83,6 +83,7 @@ from . import reiben as rbn
 from . import reichweite as rw
 from . import ringnut as rnop
 from . import ringnut_bahn as rnb
+from . import rundung_bahn as rdb
 from . import schlichten3d as s3op
 from . import schlichten3d_bahn as s3b
 from . import schraege_bohrung as sbop
@@ -5219,6 +5220,14 @@ class _Schlichten3D(_Strategie):
                         mindestens=f"{math.ceil(bahn.ausspannen[1]):.0f}",
                     )
             return text
+        # Rundungen mit (fast) dem Radius des Fräsers, je in einem Zug (rundung_bahn)
+        n = int(getattr(bahn, "kehlen", 0) or 0)
+        if n:
+            kehlen = tr("ba.zahl.rundung") if n == 1 else tr("ba.zahl.rundungen", n=n)
+            if not (bahn.zeilen or bahn.hoehenlinien or bahn.spirale):
+                return tr("ba.ergebnis_s3_rundung", rundungen=kehlen, zeit=zeit)
+            ohne = self.ergebnis_text(dataclasses.replace(bahn, kehlen=0), zeit)
+            return tr("ba.ergebnis_s3_dazu", text=ohne, rundungen=kehlen)
         zeilen = tr("ba.zahl.zeile") if bahn.zeilen == 1 else tr("ba.zahl.zeilen", n=bahn.zeilen)
         werte = {
             "zeilen": zeilen,
@@ -7096,6 +7105,11 @@ class _Block:
         ausspannen = daten.get("ausspannen") if isinstance(daten, dict) else None
         empfehlung = daten.get("empfehlung") if isinstance(daten, dict) else None
         text = self._ausspannen_oder_empfehlung(satz, ausspannen, empfehlung) or satz
+        if isinstance(daten, dict) and daten.get("rundung") is not None:
+            # Der Fräser kommt in keine der Rundungen: die Kugel, die hineinpasst, als Verweis.
+            verweis = self._rundung_verweis(daten.get("rundung_empfehlung"))
+            if verweis:
+                text = f"{html.escape(satz, quote=False)} {verweis}"
         if self.s.kennung == "bohrung":
             # Passt ein kleinerer eigener Fräser (_bohrungsfraeser_anbieten), ist er der nächste
             # Schritt – als Verweis, auch unter „Nicht dabei“ in der Übersicht. Bis 0.398.0 stand
@@ -7213,6 +7227,7 @@ class _Block:
                 "flanke": daten.get("flanke"),
             }
             ecken = None
+            unterkante = daten.get("rundung")
         elif not getattr(was[2], "hinterschnitt", False):
             # Von oben: eine Kugel für den Rest an der Unterkante (_mit_unterkante), deren Hals,
             # Schaft und Halter frei bleiben – gerechnet wie die Empfehlungen (Zweifler
@@ -7220,6 +7235,9 @@ class _Block:
             pruefung, ecken = {"pruefung": None, "ausspannen": None}, None
             if self.s.kennung == "schlichten3d":
                 unterkante = getattr(was[2], "unterkante", None)
+            # Oder für die Rundung, in die der Fräser nicht hineinpasst (_rundung_verweis).
+            if unterkante is None and self.s.kennung in ("schlichten3d", "bleistift"):
+                unterkante = getattr(was[2], "rundung", None)
         else:
             bahn = was[2]
             pruefung = {"pruefung": bahn.pruefung, "ausspannen": bahn.ausspannen}
@@ -7290,7 +7308,7 @@ class _Block:
         Gemerkten, rechnet die Empfehlung damit (_empfehlung_anstossen)."""
         if schluessel is None or not isinstance(daten, dict):
             return
-        if not daten.get("pruefung") and not daten.get("flanke"):
+        if not any(daten.get(k) for k in ("pruefung", "flanke", "rundung")):
             return
         merk = self.panel.__dict__.setdefault("_fehler_merk", {})
         merk[schluessel] = (satz, daten)
@@ -7332,6 +7350,8 @@ class _Block:
             daten = dict(was[2]) if isinstance(was[2], dict) else {}
             if haupt is not None:
                 daten["empfehlung"] = haupt
+            if unten is not None:
+                daten["rundung_empfehlung"] = unten
             self.hinweis.setText(self._fehler_text(was[1], daten))
             return
         zeit, bahn = was[1], was[2]
@@ -7458,6 +7478,7 @@ class _Block:
         Rest stehen (schlichten3d_bahn.Unterkante – unter den Teilboden fährt die Spitze nie,
         B-033), wie hoch; beim 3D-Schlichten der nächste Schritt als Verweis (Manuel: der nächste
         Schritt ist ein Knopf, unterkante_verweis)."""
+        text = self._mit_rundung(text, bahn)
         unterkante = getattr(bahn, "unterkante", None)
         if unterkante is None or self.s.kennung not in ("schlichten3d", "restschlichten"):
             return text
@@ -7466,6 +7487,31 @@ class _Block:
         text = f"{text}. {satz}" if text else satz
         verweis = self.unterkante_verweis()
         return f"{text} {verweis}" if verweis else text
+
+    def _mit_rundung(self, text, bahn):
+        """Hinter der Ergebniszeile: Ist der Fräser zu groß für eine gewählte Rundung
+        (rundung_bahn.Rundungsrest), wie viel dort stehen bleibt, der größte Radius, der
+        hineinpasst, und der nächste Schritt als Verweis – steht der schon am Rest an der
+        Unterkante, dort."""
+        rundung = getattr(bahn, "rundung", None)
+        if rundung is None:
+            return text
+        satz = html.escape(rdb.satz(rundung), quote=False)
+        text = f"{text}. {satz}" if text else satz
+        if getattr(bahn, "unterkante", None) is not None:
+            return text
+        verweis = self._rundung_verweis(getattr(bahn, "unterkante_empfehlung", None))
+        return f"{text} {verweis}" if verweis else text
+
+    def _rundung_verweis(self, vorschlag):
+        """Die Kugel, die in die Rundung passt (empfehlung.unterkante_vorschlag): „Restschlichten
+        mit T… anhaken“ hinter 3D-Schlichten und Bleistift, beim Restschlichten nichts – dort wählt
+        man den Fräser im Block selbst."""
+        if vorschlag is None or self.s.kennung not in ("schlichten3d", "bleistift"):
+            return ""
+        if self._unterkante_schon_kleiner():
+            return ""
+        return self._kugel_verweis(vorschlag)
 
     def unterkante_verweis(self):
         """Was den Rest an der Unterkante kleiner macht (_mit_unterkante), aus der Empfehlung
@@ -7478,8 +7524,11 @@ class _Block:
         if self.s.kennung != "schlichten3d" or self._unterkante_schon_kleiner():
             return ""
         vorschlag = getattr(self.vorschau, "unterkante_empfehlung", None)
-        if vorschlag is None:
-            return ""
+        return self._kugel_verweis(vorschlag) if vorschlag is not None else ""
+
+    def _kugel_verweis(self, vorschlag):
+        """Der Verweis zu einem empfehlung.Unterkantenvorschlag (unterkante_verweis)."""
+        self._kugel_vorschlag = vorschlag  # für _unterkante_kugel_anlegen
         d = einheiten.text(vorschlag.d, einheiten.LAENGE, 1)
         bibliothek = self.panel.bibliothek
         kugel = next(
@@ -7512,7 +7561,7 @@ class _Block:
         (empfehlung.unterkante_vorschlag – Schaft, Hals, Schneide und Länge wie für die Ecken,
         Hals, Schaft und Halter an der Unterkante frei) in die Werkzeugverwaltung, gespeichert, das
         Restschlichten mit ihr angehakt."""
-        vorschlag = getattr(self.vorschau, "unterkante_empfehlung", None)
+        vorschlag = getattr(self, "_kugel_vorschlag", None)
         bibliothek = self.panel.bibliothek
         if vorschlag is None or not vorschlag.werkzeug_neu or bibliothek is None:
             return

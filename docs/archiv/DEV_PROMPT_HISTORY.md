@@ -12,6 +12,18 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-110 Rundungen mit dem Radius der Kugel werden in einem Zug fertig statt „nichts zu fräsen“ (0.474.2)
+
+- War falsch: Bodenrundung einer Tasche genau im Radius der Kugel (R 3, Kugel Ø 6; ebenso R 2 bis 3,2): Das 3D-Schlichten meldete „nichts zu fräsen“ als „schon erledigt“, der Assistent nahm den Haken weg, und die Rundung blieb voll stehen; der Bleistift fand „keine Kehle“, das Restschlichten „keinen Rest“. Bei R 3,05 mit gerundeten Ecken fuhr das 3D-Schlichten nur ein kurzes Stück und sagte nichts.
+- Ursache: Boden und Wand halten die Kugel zugleich. Die gewählte Rundung bestimmt die Höhe des Fräsers nirgends oder nur auf einem Streifen, der schmaler ist als das Raster (0,25 mm, in der Vorschau 0,5) – `raster.gewaehlt` blieb leer.
+- Neu `camaddon/rundung_bahn.py`: sucht unter den gewählten, von oben sichtbaren Flächen die hohlen, deren Radius höchstens 0,6 mm über dem des Fräsers liegt (gemessen aus Punkten und Normalen der Fläche), und rechnet je Stelle, wo die Kugel sie berührt. Dort folgt der Zug dem Knick der Hüllfläche, geprüft wie beim Bleistift alle 0,02 mm.
+- 3D-Schlichten und Restschlichten fahren diese Züge zum Schluss, auch neben anderen Flächen, deren Zeilen Satz für Satz gleich bleiben; der Bleistift findet sie ebenso. Verdeckte Rundungen bleiben „schon erledigt“.
+- Ist die Kugel zu groß (R 2 mit Kugel Ø 6), nimmt der Zug, was geht, und darunter steht: „Der Fräser ist zu groß für die Rundung: Dort bleiben bis 0,42 mm stehen – hinein passt höchstens Radius 2.“ mit dem Verweis „Restschlichten mit T… anhaken“. Kommt der Fräser gar nicht hinein (Nut 5 mm breit), steht das rot da. Die Empfehlung ist die vorhandene (`empfehlung.unterkante_vorschlag`), hier mit der größten Kugel, die hineinpasst und deren Hals, Schaft und Halter frei bleiben.
+- Gemessen, Tasche 60 × 40 × 15, Kugel Ø 6, größter Rest in der Rundung nach dem 3D-Schlichten; vorher blieb sie überall ganz stehen: R 2: 0,42 mm, R 2,95: 0,026, R 3: 0,008, R 3,05: 0,017, R 3,2: 0,018 mm; 16 s (R 3,2: 31 s). R 3,35: 0,27 → 0,03 mm (16 → 46 s). R 4: unverändert 0,20 mm, 53 s. Mit senkrechten Ecken R 8: R 3 0,009 mm in 12 s. Offene Stufe R 3: 0,007 mm in 5 s. Nirgends ein Einschnitt ins Teil (alle 0,02 mm abgetastet). Kugel Ø 4 nach Ø 6 in R 2: vorher „kein Rest“, jetzt 0,007 mm.
+- Texte und Hilfe deutsch und englisch, `docs/aufbau.md`.
+- Geprüft im Wochen-Build: test_bleistift und test_schlichten3d (neue Fälle R 2, 2,95, 3, 3,05, Nut, Kuppel mit Rundung, Restschlichten, verdeckte Rundungen, Empfehlung; am Stand davor rot), test_restschlichten, test_goldene_bahnen, test_pruefstand, test_sprache, szenario_bleistift, szenario_schlichten3d und das neue szenario_rundung_kugel (R 3 und R 2 im Assistenten bis zum angelegten Programm, Fenster selbst angesehen).
+- Nicht geprüft: das vorhandene szenario_rundung, 1.1.3, an der Maschine. Körper aus einem STL haben keine gezeichneten Radien; dort bleibt es bei der alten Meldung.
+
 ## P-2026-12-26-109 Teil geändert: Nullpunkt und Rundachse behalten die Flächen, Taschenreihe wird nicht verwechselt (0.474.1)
 
 - Gehört zu den beiden Commits davor („gewählte Flächen werden wiedergefunden“ und „Programm schreiben meldet es“), nur

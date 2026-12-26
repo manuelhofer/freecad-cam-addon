@@ -773,6 +773,114 @@ for _form in (ff.kugel(6.0), ff.torus(6.0, 3.0)):
         "Kugel/Torus: Abstand von der scharfen Ecke geändert",
     )
 
+# Tasche 60 × 40 × 15 mit Bodenrundung im Radius der Kugel: Zeilen gibt es dort keine, bis 0.464.0
+# hieß es „nichts zu fräsen“ (SchonWeg – der Assistent nahm den Haken weg), die Rundung stand voll da.
+# Jetzt zum Schluss ein Zug je Rundung; in R 2 bleiben 0,41 mm, das steht an der Bahn. Neben einer
+# Kuppel, die die Zeilen schlichten, bleiben deren Sätze, wie sie waren.
+from camaddon import bleistift_bahn as bs
+from camaddon import empfehlung as em
+from camaddon import materialstand as mst
+
+
+def tasche_mit(radius, mit_kuppel=False):
+    koerper = Part.makeBox(60, 40, 15, V(-30, -20, -16))
+    t = Part.makeBox(100, 80, 40, V(-50, -40, -41)).cut(koerper)
+    t = t.makeFillet(
+        radius,
+        [
+            k
+            for k in t.Edges
+            if abs(k.BoundBox.ZMin + 16) < 1e-6 and abs(k.BoundBox.ZMax + 16) < 1e-6
+        ],
+    )
+    if mit_kuppel:
+        t = t.fuse(Part.makeSphere(8, V(0, 0, -19)).common(koerper)).removeSplitter()
+    alle = [f"Face{i + 1}" for i in range(len(t.Faces))]
+    frei = [n for n in alle if s3.ist_freiform(t, n)]
+    kugeln = [n for n in frei if isinstance(t.Faces[int(n[4:]) - 1].Surface, Part.Sphere)]
+    return t, frei, kugeln
+
+
+def w_tasche(**weiter):
+    grund_ = {"form": ff.kugel(3.0), "oben": 0.0, "sicher": 3.0}
+    return s3.Schlichtwerte(**{**grund_, **weiter})
+
+
+for radius, weiter in (
+    (3.0, {}),
+    (3.0, {"schritt": s3.VORSCHAU_SCHRITT, "raster": s3.VORSCHAU_RASTER}),
+    (3.0, {"richtung": "x", "grenzwinkel": 0.0}),
+    (3.35, {"schritt": s3.VORSCHAU_SCHRITT, "raster": s3.VORSCHAU_RASTER}),
+    (2.0, {}),
+    (2.0, {"richtung": s3.WINKEL, "winkel": 30.0}),
+):
+    t, frei, _ = tasche_mit(radius)
+    b = s3.planen(t, frei, w_tasche(**weiter))
+    tief = [p for p in b.punkte if not p.eilgang and p.z < -15.8]
+    x_, y_ = max(abs(p.x) for p in tief), max(abs(p.y) for p in tief)
+    pruefe(b.kehlen >= 1 and b.laenge > 160, f"R {radius} {weiter}: {b.kehlen}, {b.laenge:.0f} mm")
+    pruefe(abs(x_ - 27) < 0.25 and abs(y_ - 17) < 0.25, f"R {radius} {weiter}: bis {x_}, {y_}")
+    netz_t = vf.vernetze(t, 0.002).netz
+    luft = min(
+        p.z - float(z)
+        for p, z in zip(
+            b.punkte,
+            bs.huelle_an(netz_t, ff.kugel(3.0), [p.x for p in b.punkte], [p.y for p in b.punkte]),
+            strict=True,
+        )
+        if math.isfinite(z)
+    )
+    pruefe(luft > -0.03, f"R {radius} {weiter}: {luft:.3f} unter der Hüllfläche")
+    if radius < 3.0:
+        pruefe(b.rundung is not None and abs(b.rundung.rest - 0.414) < 0.02, f"Rest {b.rundung}")
+        # Die größte Kugel, die hineinpasst – Ø 4, nicht Ø 5; der Schaft Ø 6 kommt nicht hinein.
+        kugeln = [
+            wz.Werkzeug(nummer=n, name=f"Kugel {d}", art=wz.KUGELFRAESER, durchmesser=d,
+                        schneidenlaenge=20.0, gesamtlaenge=60.0)
+            for n, d in ((3, 6.0), (4, 3.0), (5, 5.0), (6, 4.0))
+        ]  # fmt: skip
+        vorschlag = em.unterkante_vorschlag(t, b.rundung, kugeln[0], 3.0, wz.Bibliothek(kugeln))
+        pruefe(
+            vorschlag is not None and vorschlag.werkzeug == kugeln[3].kennung,
+            f"Empfehlung in R 2: {vorschlag}",
+        )
+    else:
+        pruefe(b.rundung is None, f"R {radius}: Rest gemeldet {b.rundung}")
+
+t, frei, kugeln = tasche_mit(3.0, mit_kuppel=True)
+nur, beide = s3.planen(t, kugeln, w_tasche()), s3.planen(t, frei, w_tasche(richtung="x"))
+ohne = s3.planen(t, frei, w_tasche(richtung="x", unterkante=False))  # ohne die Züge am Schluss
+pruefe(nur.kehlen == 0, f"nur die Kuppel: {nur.kehlen} Rundungen")
+pruefe(
+    beide.kehlen >= 1 and ohne.kehlen == 0 and beide.punkte[: len(ohne.punkte)] == ohne.punkte,
+    f"Kuppel und Rundung: {beide.kehlen}, {beide.zeilen} Zeilen statt {ohne.zeilen}",
+)
+
+# Restschlichten Kugel Ø 4 in R 2 nach Ø 6; nach sich selbst kein Rest.
+t, frei, _ = tasche_mit(2.0)
+b = s3.planen(t, frei, w_tasche(form=ff.kugel(2.0), davor=ff.kugel(3.0)))
+pruefe(b.kehlen >= 1 and b.rundung is None, f"Restschlichten: {b.kehlen}, {b.rundung}")
+try:
+    s3.planen(t, frei, w_tasche(davor=ff.kugel(3.0)))
+    pruefe(False, "Restschlichten nach demselben Fräser: gefahren")
+except ValueError as grund:
+    pruefe("Kein Rest" in str(grund), f"nach demselben Fräser: {grund}")
+
+# Von oben verdeckt bleibt es „schon weg“: dieselbe Tasche unter einem Deckel.
+t, _, _ = tasche_mit(3.0)
+t = t.fuse(Part.makeBox(100, 80, 5, V(-50, -40, -1))).removeSplitter()
+verdeckt = [
+    f"Face{i + 1}"
+    for i, f in enumerate(t.Faces)
+    if isinstance(f.Surface, Part.Cylinder) and s3.ist_freiform(t, f"Face{i + 1}")
+]
+pruefe(len(verdeckt) == 4, f"verdeckte Rundungen: {verdeckt}")
+try:
+    s3.planen(t, verdeckt, w_tasche(oben=5.0, sicher=8.0))
+    pruefe(False, "verdeckte Rundungen: gefahren")
+except ValueError as grund:
+    pruefe(isinstance(grund, mst.SchonWeg), f"verdeckt: nicht „schon weg“: {grund!r}")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

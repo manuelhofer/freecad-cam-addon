@@ -24,6 +24,10 @@ dort, zwischen ihren Enden bleibt ein Rest. Der Bleistift fährt den Knick in ei
 - **Fahren:** Linie für Linie, die nächste zuerst (von ihrem näheren Ende, ein Ring ab der
   nächsten Stelle), im Eilgang über dem Rohteil hin, senkrecht hinab im Eintauchvorschub, auf
   der Linie im Vorschub, hinauf.
+- **Rundungen mit (fast) dem Radius der Kugel** sieht das Raster nicht: Boden und Wand halten die
+  Kugel, die gewählte Rundung bestimmt nirgends die Höhe. Dort zählt, wo die Kugel die Rundung
+  berührt (rundung_bahn). Bleibt in einer engeren Rundung etwas stehen, sagt es
+  Bleistiftbahn.rundung.
 - **Bahnen je Seite** (`bahnen`, Vorgabe 0 – nur die Kehle): daneben je Seite so viele Bahnen,
   quer im Abstand `seitlich` (0: der Zeilenabstand des Fräsers bei der Grathöhe GRATHOEHE) – im
   Raum gemessen: An einer steilen Seite rückt die nächste Bahn quer weniger weit, damit sie im
@@ -100,6 +104,7 @@ class Bleistiftbahn:
     z_min: float
     ringe: int = 0  # davon geschlossen (Bahnen, nicht Kehlen)
     bahnen: int = 0  # Bahnen zusammen – mit denen neben den Kehlen
+    rundung: object = None  # rundung_bahn.Rundungsrest: der Fräser ist zu groß für eine Rundung
 
 
 def _verschoben(a, di, dj):
@@ -472,9 +477,32 @@ def _geteilt(raum, geschlossen, huelle, aufmass):
     return ergebnis
 
 
+def linienzuege(z, nah, xs, ys, huelle):
+    """(points every ABSTAND mm, directions to the wall, closed) per corner of the envelope `z` in
+    the raster `xs`, `ys`, near the places `nah` – at a vertical wall just in front of it
+    (_an_die_wand)."""
+    schritt = float(xs[1] - xs[0])
+    maske, versatz = knicke(z, nah, schritt)
+    for zellen, geschlossen in _linien(maske):
+        i = np.array([c[0] for c in zellen])
+        j = np.array([c[1] for c in zellen])
+        xy = np.column_stack(
+            [xs[i] + versatz[i, j, 0] * schritt, ys[j] + versatz[i, j, 1] * schritt]
+        )
+        xy = _geglaettet(xy, geschlossen)
+        laenge = float(np.sum(np.hypot(*np.diff(xy, axis=0).T)))
+        if laenge < MINDESTLAENGE:
+            continue
+        dicht, zur_wand = _an_die_wand(
+            _dichter(xy, geschlossen, ABSTAND), geschlossen, schritt, huelle
+        )
+        yield dicht, zur_wand, geschlossen
+
+
 def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
     """Die Bahn „Bleistift“ (Bleistiftbahn) an den Kehlen der Freiformflächen `namen` von
     `form_teil`. ValueError mit einem Satz, wenn es nicht geht."""
+    from . import rundung_bahn as rb
     from . import vierachs_flaechen as vf
 
     w = werte
@@ -506,28 +534,25 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
     def huelle(x, y):
         return huelle_an(netz_alle, geformt, x, y, kern_netz)
 
-    schritt = float(raster.xs[1] - raster.xs[0])
-    maske, versatz = knicke(raster.z, raster.gewaehlt, schritt)
+    enge = rb.rundungen(form_teil, flaechen, netz_alle, w.form, aufmass)
+    zelle = float(raster.xs[1] - raster.xs[0])
+    gewaehlt = sb._erweitert(raster.gewaehlt, 1.5 * zelle, zelle, zelle) if enge else None
+    nah_dran = raster.gewaehlt | rb.nah(enge, raster.xs, raster.ys)
     linien = []  # je Kehle die Bahnen in ihrer Reihenfolge: [(raum, geschlossen), …]
     seitlich = w.seitlich if w.seitlich > 0 else sb.zeilenabstand(w.form, GRATHOEHE)
-    for zellen, geschlossen in _linien(maske):
-        i = np.array([c[0] for c in zellen])
-        j = np.array([c[1] for c in zellen])
-        xy = np.column_stack(
-            [
-                raster.xs[i] + versatz[i, j, 0] * schritt,
-                raster.ys[j] + versatz[i, j, 1] * schritt,
-            ]
-        )
-        xy = _geglaettet(xy, geschlossen)
-        laenge = float(np.sum(np.hypot(*np.diff(xy, axis=0).T)))
-        if laenge < MINDESTLAENGE:
-            continue
-        dicht = _dichter(xy, geschlossen, ABSTAND)
-        dicht, zur_wand = _an_die_wand(dicht, geschlossen, schritt, huelle)
+    for dicht, zur_wand, geschlossen in linienzuege(
+        raster.z, nah_dran, raster.xs, raster.ys, huelle
+    ):
         if w.bahnen <= 0:  # with passes beside it the line stays at the wall, they do the rest
             dicht = _auf_den_bogen(dicht, zur_wand, huelle)
         bahnen = _stuecke(dicht, geschlossen, huelle, aufmass, zur_wand)
+        if enge:
+            bahnen = [
+                (raum, zu)
+                for raum, zu in bahnen
+                if np.mean(raster.bei(gewaehlt, raum[:, 0], raum[:, 1])) > 0.3
+                or rb.beruehrt(enge, raum, w.form, aufmass)
+            ]
         if not bahnen:
             continue
         if w.bahnen > 0:
@@ -543,12 +568,18 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
                         neben.extend(seite[k])
             bahnen = neben + bahnen
         linien.append(bahnen)
+    gefahren = [bahn for gruppe in linien for bahn in gruppe]
+    rundung = rb.rest(enge, gefahren, huelle, w.form, aufmass)
     if not linien:
+        if rundung is not None:
+            raise rb.zu_eng(rundung)
         raise ValueError(tr("bs.fehler.keine_kehle"))
     # Ein kurzer Hub nur zwischen den Bahnen nebeneinander – weiter weg (die Stücke einer
     # geteilten Kehle) über das Rohteil.
     nah = 2.0 * ((w.bahnen + 1) * seitlich + w.form.radius)
-    return _fahren(linien, w, netz_alle, geformt, aufmass, kern_netz, nah)
+    bahn = _fahren(linien, w, netz_alle, geformt, aufmass, kern_netz, nah)
+    bahn.rundung = rundung
+    return bahn
 
 
 def _daneben(dicht, z, geschlossen, seite, seitlich, anzahl, huelle, aufmass):

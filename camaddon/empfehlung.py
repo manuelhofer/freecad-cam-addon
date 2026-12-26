@@ -625,13 +625,18 @@ def unterkante_vorschlag(form, unterkante, werkzeug, radius, bibliothek, netz=No
     Kugel Ø 3 mit dem Schaft Ø 6 ihres Vorbilds ab 4,5 mm über der Spitze an einer Kuppel mit 84°
     am Fuß senkrecht gerechnet bis 1,7 mm im Teil; mit Hals wie _neue_kugeln 7 mm frei). Nicht
     empfehlen(): Es lässt die Achse kippen (hinterschnitt_bahn.suchen_stueck) – an der
-    3-Achs-Fräse hieße „frei“ dort ins Teil. Geht keine: nur `d`, die Größe, die fehlt."""
+    3-Achs-Fräse hieße „frei“ dort ins Teil. Geht keine: nur `d`, die Größe, die fehlt.
+    `unterkante.passend` (rundung_bahn.Rundungsrest): Der Rest steht in einer Rundung mit diesem
+    Radius – dann die größte Kugel, die hineinpasst, eine größere nicht."""
     from . import reichweite as rw
     from . import schlichten3d_bahn as sb
     from . import werkzeuge as wz
 
     if bibliothek is None or unterkante is None or radius <= 0:
         return None
+    passend = getattr(unterkante, "passend", None)
+    hoechstens = radius if passend is None else min(radius, passend + 2e-6)
+    lieber = radius / 2 if passend is None else passend
     probe = wz.Bibliothek.aus_dict(bibliothek.als_dict())  # eine Kopie: nichts eintragen
     for name in ("aufnahme_vorschlag", "magazin_fuer_pruefung"):
         if hasattr(bibliothek, name):
@@ -659,16 +664,16 @@ def unterkante_vorschlag(form, unterkante, werkzeug, radius, bibliothek, netz=No
         (
             w
             for w in probe.werkzeuge
-            if w.art == wz.KUGELFRAESER and 0 < float(w.durchmesser) / 2 < radius - 1e-6
+            if w.art == wz.KUGELFRAESER and 0 < float(w.durchmesser) / 2 < hoechstens - 1e-6
         ),
-        key=lambda w: (float(w.durchmesser) / 2 > radius / 2 + 1e-6, -float(w.durchmesser)),
+        key=lambda w: (float(w.durchmesser) / 2 > lieber + 1e-6, -float(w.durchmesser)),
     )
     for w in kleiner:
         frei = luft(w)
         if frei is not None and frei >= sb.KOERPER_LUFT:
             return Unterkantenvorschlag(d=float(w.durchmesser), werkzeug=w.kennung, luft=frei)
     vorbild = next((v for v in probe.werkzeuge if v.kennung == werkzeug.kennung), None)
-    d = max((k for k in KUGEL_DURCHMESSER if k / 2 <= radius / 2 + 1e-6), default=0.0)
+    d = max((k for k in KUGEL_DURCHMESSER if k / 2 <= lieber + 1e-6), default=0.0)
     if d <= 0:
         return None
     if vorbild is None or vorbild.art != wz.KUGELFRAESER:

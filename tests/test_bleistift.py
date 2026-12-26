@@ -225,6 +225,56 @@ for wo, teil_w, wand_x in (("Tasche", tasche, 30.0), ("Stufe", stufe, 1e3)):
         soll_l = 160.0 if wo == "Tasche" else 58.0  # ringsum bzw. die Länge der Stufe
         pruefe(b_w.laenge > soll_l, f"{wo}: nur {b_w.laenge:.0f} mm")
 
+# --- (g) Die Rundung hat (fast) den Radius der Kugel -----------------------------------------------
+# Boden und Wand halten die Kugel, die gewählte Rundung bestimmt nirgends ihre Höhe: Bis 0.464.0 „keine
+# Kehle“. Jetzt ein Zug je Kante; in R 2 bleiben (√2 − 1) · 1 = 0,41 mm, das sagt die Bahn.
+ecken = ((30, 0), (-30, 0), (0, 20), (0, -20))
+for radius, bleibt in ((2.0, 0.414), (2.95, None), (3.0, None), (3.05, None)):
+    teil_r = block.cut(Part.makeBox(60, 40, 15, V(-30, -20, -16)))
+    teil_r = unten_gerundet(teil_r, radius, *ecken)
+    alle = [f"Face{i + 1}" for i in range(len(teil_r.Faces))]
+    rund = [name for name in alle if bs.sb.ist_freiform(teil_r, name)]
+    b_r = bs.planen(teil_r, rund, werte(oben=0.0, sicher=3.0))
+    tief, seitlich = einschnitt(teil_r, b_r, form, 30.0)
+    print(ascii(f"R {radius}: {b_r.laenge:.0f} mm, {tief:.4f} tief, {seitlich:.4f} seitlich, "
+                f"Rest {b_r.rundung and round(b_r.rundung.rest, 3)}"))  # fmt: skip
+    pruefe(tief < 0.03 and seitlich < 0.01, f"R {radius}: {tief:.3f}, seitlich {seitlich:.3f}")
+    pruefe(160.0 < b_r.laenge < 190.0, f"R {radius}: {b_r.laenge:.0f} mm")
+    # Die Kugelmitte 3 mm vor Boden und Wand, an allen vier Wänden
+    unten = np.array([(p.x, p.y) for p in b_r.punkte if not p.eilgang and p.z < -15.9])
+    pruefe(
+        abs(np.abs(unten[:, 0]).max() - 27.0) < 0.04
+        and abs(np.abs(unten[:, 1]).max() - 17.0) < 0.04,
+        f"R {radius}: Bahn bis x {np.abs(unten[:, 0]).max():.3f}, y {np.abs(unten[:, 1]).max():.3f}",
+    )
+    if bleibt is None:
+        pruefe(b_r.rundung is None, f"R {radius}: Rest gemeldet {b_r.rundung}")
+    else:
+        pruefe(
+            b_r.rundung is not None
+            and abs(b_r.rundung.rest - bleibt) < 0.02
+            and abs(b_r.rundung.passend - radius) < 1e-3,
+            f"R {radius}: Rest {b_r.rundung and (b_r.rundung.rest, b_r.rundung.passend)}",
+        )
+# In eine Nut 5 mm breit kommt die Kugel Ø 6 gar nicht: ein eigener Satz mit dem Rest und dem Radius.
+nut = Part.makeBox(60, 40, 20, V(-30, -20, -20)).cut(Part.makeBox(60, 5, 8, V(-30, -2.5, -8)))
+kanten = [
+    k
+    for k in nut.Edges
+    if k.BoundBox.XLength > 50
+    and k.BoundBox.ZMin == k.BoundBox.ZMax
+    and abs(k.BoundBox.ZMin + 8) < 1e-6
+]
+nut = nut.makeFillet(1.0, kanten)
+alle = [f"Face{i + 1}" for i in range(len(nut.Faces))]
+try:
+    bs.planen(nut, [n for n in alle if bs.sb.ist_freiform(nut, n)], werte(oben=0.0, sicher=3.0))
+    pruefe(False, "enge Nut: gefahren")
+except ValueError as grund:
+    pruefe(
+        "höchstens Radius 1" in str(grund) and grund.daten["rundung"].rest > 5.0, f"Nut: {grund}"
+    )
+
 # --- (d) Die Operation im Job ---------------------------------------------------------------------
 import Path.Main.Job as PathJob
 

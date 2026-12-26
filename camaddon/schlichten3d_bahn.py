@@ -264,6 +264,9 @@ class Schlichtbahn:
     # Nur `vom_rand` (das 3D-Schruppen „Entlang“): So dick (mm, senkrecht zur Fläche) bleibt
     # zwischen zwei Zeilen höchstens eine Stufe über dem Aufmaß stehen (_stufen_dicke).
     stufe_dicke: float = 0.0
+    # Der Fräser ist zu groß für eine gewählte Rundung (rundung_bahn.Rundungsrest); None: nirgends
+    rundung: object = None
+    kehlen: int = 0  # so viele Rundungen mit (fast) dem Radius des Fräsers, je ein Zug am Schluss
 
 
 @dataclass
@@ -1772,7 +1775,8 @@ def koerper_an_der_unterkante(form_teil, unterkante, radius, koerper, netz=None)
     an), ein dickerer stößt an steilen Wänden an – Kugel Ø 3 mit Schaft Ø 6 ab 4,5 mm über der
     Spitze an einer Kuppel R 20 mit 84° am Fuß 0,78 mm im Teil (Zweifler 2026-11-15, distToShape).
     `netz`: das des Teils (vierachs_flaechen.vernetze(…).netz), wer mehrere Fräser prüft, vernetzt
-    einmal; None ohne Stellen."""
+    einmal; None ohne Stellen. `unterkante.schritt` 0: genau an den Stellen statt im Raster (eine
+    Rundung am Fuß einer Wand: gerundet läge die Kugel oben auf der Wand)."""
     from . import fraeserform as ff
     from . import vierachs_flaechen as vf
 
@@ -1781,26 +1785,37 @@ def koerper_an_der_unterkante(form_teil, unterkante, radius, koerper, netz=None)
         return None
     stellen = np.asarray(stellen, dtype=float).reshape(-1, 2)
     s = float(unterkante.schritt)
-    x0, y0 = stellen.min(axis=0)
-    i = np.rint((stellen[:, 0] - x0) / s).astype(int)
-    j = np.rint((stellen[:, 1] - y0) / s).astype(int)
-    nx, ys = int(i.max()) + 1, y0 + s * np.arange(int(j.max()) + 1)
     if netz is None:
         netz = vf.vernetze(form_teil, VORSCHAU_TOLERANZ).netz
-    spitze = hf.je_zeile(netz, ff.kugel(float(radius)), ys, x0, s, nx, True)[i, j]
+    if s > 0:
+        x0, y0 = stellen.min(axis=0)
+        i = np.rint((stellen[:, 0] - x0) / s).astype(int)
+        j = np.rint((stellen[:, 1] - y0) / s).astype(int)
+        nx, ys = int(i.max()) + 1, y0 + s * np.arange(int(j.max()) + 1)
+
+        def hoehe(form):
+            return hf.je_zeile(netz, form, ys, x0, s, nx, True)[i, j]
+
+    else:
+        from . import bleistift_bahn as bb
+
+        def hoehe(form):
+            return bb.huelle_an(netz, form, stellen[:, 0], stellen[:, 1])
+
+    spitze = hoehe(ff.kugel(float(radius)))
     boden = float(unterkante.boden)
     # Wohin die Spitze nur unter dem Teilboden käme, fährt sie nicht (_nie_unter_dem_boden).
     gefahren = spitze >= boden - BODEN_GLEICH
     if not gefahren.any():
         return None
-    spitze, i, j = spitze[gefahren], i[gefahren], j[gefahren]
+    spitze = spitze[gefahren]
     hoechstes = float(form_teil.BoundBox.ZMax)
     schlimmst = -math.inf
     for von, _bis, r in koerper:
         if r <= radius + GLEICH or hoechstes - (float(spitze.min()) + von) <= schlimmst:
             continue  # nicht dicker als die Kugel, oder höher als alles im Teil
         # Die Stirn einer Scheibe so dick wie der Körper: das Höchste des Teils in ihrem Umkreis.
-        oben = hf.je_zeile(netz, ff.scheibe(float(r)), ys, x0, s, nx, True)[i, j]
+        oben = hoehe(ff.scheibe(float(r)))[gefahren]
         schlimmst = max(schlimmst, float(np.max(oben - (spitze + von))))
     return schlimmst
 
@@ -3895,7 +3910,7 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         maske, _rest_mm, davor = _rest(raster, netz_alle, w, abstand)
         raster.gewaehlt = raster.gewaehlt & maske
         if not raster.gewaehlt.any():
-            raise ValueError(tr("s3.fehler.kein_rest"))
+            richtungen = ()  # nur noch die Rundungen, die der Fräser davor nicht ausfuhr
     if steil_flach and set(richtungen) - {FLAECHE, AEQUI}:  # die beiden ohne Höhenlinien
         vorweg = _hoehenlinien(raster, w, abstand)
     beste, bahnen = None, []
@@ -3937,6 +3952,25 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         bahn = _ohne_einschnitt(bahn, genau, w)
         if beste is None or bahn.zeit < beste.zeit:
             beste = bahn
+
+    def raster_dazu():
+        return raster or _raster(netz_alle, netz_rest, geformt, box, w, netz_gewaehlt)
+
+    linien, rundung = [], None
+    # Nur zur fertigen Bahn, nicht zu den Zustellungen davor (in_stufen) und nicht beim Schruppen.
+    if w.unterkante and not w.vom_rand and w.zeilenabstand <= 0:
+        from . import rundung_bahn as rb
+
+        linien, rundung = rb.kehlen(
+            form_teil, flaechen, raster_dazu, netz_alle, geformt, w.form, max(w.aufmass, 0.0),
+            w.boden, None if w.davor is None else maske,
+        )  # fmt: skip
+    if linien:
+        beste = _mit_kehlen(beste, linien, w, abstand, netz_alle, geformt)
+    if beste is None and rundung is not None:
+        raise rb.zu_eng(rundung)
+    if beste is None and not richtungen:
+        raise ValueError(tr("s3.fehler.kein_rest"))
     if beste is None:
         from . import materialstand as mst
 
@@ -3946,7 +3980,7 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         raise mst.SchonWeg(tr("s3.fehler.nichts"))
     # Was an der Unterkante stehen bleibt, sagt der Assistent – gezeigt im Teil (B-033).
     if raster is None and math.isfinite(w.boden) and w.unterkante:
-        raster = _raster(netz_alle, netz_rest, geformt, box, w, netz_gewaehlt)
+        raster = raster_dazu()
     # Auf Wahl zum Schluss je Insel eine Runde mit der Spitze auf dem Teilboden; ohne sie bleibt
     # die Bahn Satz für Satz, wie sie war.
     runden = _bodenrunde(raster, w) if getattr(w, "bodenrunde", False) else []
@@ -3956,7 +3990,32 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
     erreicht = (
         raster is not None and raster.roh is not None and bool(np.any(raster.ideal & raster.unter))
     )
-    return replace(_nie_unter_dem_boden(beste, w), unterkante=unterkante, boden_erreicht=erreicht)
+    return replace(
+        _nie_unter_dem_boden(beste, w),
+        unterkante=unterkante,
+        boden_erreicht=erreicht,
+        rundung=rundung,
+    )
+
+
+def _mit_kehlen(bahn, linien, w, abstand, netz, geformt):
+    """Die `bahn` (None: keine Zeilen) und danach ein Zug je Rundung mit (fast) dem Radius des
+    Fräsers (`linien` aus rundung_bahn.kehlen) – die Zeilen lassen sie aus."""
+    from . import bleistift_bahn as bb
+
+    knapp = 2.0 * float(w.form.radius)  # zwischen zwei Zügen derselben Rundung nur kurz heben
+    zug = bb._fahren(linien, w, netz, geformt, max(w.aufmass, 0.0), None, knapp)
+    if bahn is None:
+        return Schlichtbahn(zug.punkte, 0, True, abstand, zug.z_min, zug.laenge, zug.zeit,
+                            kehlen=zug.linien)  # fmt: skip
+    return replace(
+        bahn,
+        punkte=list(bahn.punkte) + zug.punkte,
+        z_min=min(bahn.z_min, zug.z_min),
+        laenge=bahn.laenge + zug.laenge,
+        zeit=bahn.zeit + zug.zeit,
+        kehlen=zug.linien,
+    )
 
 
 def richtung_stueck(
@@ -4122,4 +4181,8 @@ def _im_winkel(form_teil, namen, w, toleranz):
         if stellen is not None and len(stellen):
             stellen = np.column_stack(zurueck(stellen[:, 0], stellen[:, 1]))
         unterkante = replace(unterkante, linien=linien, stellen=stellen)
-    return replace(bahn, punkte=punkte, winkel=winkel, unterkante=unterkante)
+    rundung = bahn.rundung
+    if rundung is not None:
+        stellen = np.column_stack(zurueck(rundung.stellen[:, 0], rundung.stellen[:, 1]))
+        rundung = replace(rundung, stellen=stellen)
+    return replace(bahn, punkte=punkte, winkel=winkel, unterkante=unterkante, rundung=rundung)
