@@ -455,6 +455,7 @@ class SchwenkenPanel:
     def _schliessen(self):
         FreeCADGui.Selection.removeObserver(self)
         SchwenkenPanel.offen = None
+        self._knoepfe = None  # sonst stürzt FreeCAD später ab (gui_hilfe.dialog_schliessen)
         dialog_schliessen(self.grundjob.Document)
 
 

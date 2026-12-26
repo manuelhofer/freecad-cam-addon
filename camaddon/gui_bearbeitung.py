@@ -9103,6 +9103,7 @@ class BearbeitungPanel:
     def _vor_dem_schliessen(self):
         BearbeitungPanel.offen = None
         self.geschlossen = True
+        self._knoepfe = None  # sonst stürzt FreeCAD später ab (gui_hilfe.dialog_schliessen)
         from . import nebenrechner as nr
 
         nr.memory_back_soon()

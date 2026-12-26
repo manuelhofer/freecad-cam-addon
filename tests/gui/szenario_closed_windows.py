@@ -77,6 +77,8 @@ def schritte(h):
         yield 500
         windows.append(weakref.ref(panel))
         panel.reject()
+        # A window that keeps FreeCAD's button box crashes FreeCAD later (gui_hilfe.dialog_schliessen).
+        h.pruefe(panel._knoepfe is None, "das geschlossene Fenster hält die Knopfleiste fest")
         panel = None
         yield 1000
     yield from check("4 axes", windows)
@@ -139,6 +141,8 @@ def schritte(h):
                 yield from h.warte_auf(lambda: not panel.vorschau_laeuft(), 60000)  # noqa: B023
         windows.append(weakref.ref(panel))
         panel.reject()
+        # A window that keeps FreeCAD's button box crashes FreeCAD later (gui_hilfe.dialog_schliessen).
+        h.pruefe(panel._knoepfe is None, "das geschlossene Fenster hält die Knopfleiste fest")
         panel = None
         yield 1000
     yield from check("Bearbeitung", windows)

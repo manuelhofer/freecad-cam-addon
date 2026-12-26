@@ -12,6 +12,12 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-28 Absturz beim Schließen eines Fensters behoben: 4 Achsen, Bearbeitung und Schwenken (0.466.9)
+
+Unsere Fenster merkten sich FreeCADs Knopfleiste und hielten sie nach dem Schließen fest. PySide
+führte deren Adresse dann weiter; lag später ein neues Element dort, stürzte FreeCAD beim nächsten
+Schließen ab. Jetzt lassen sie die Leiste vor dem Schließen los.
+
 ## P-2026-12-26-27 Rundgewinde: Rundung ohne Seitenbahnen als Versuch hinter einem Schalter
 
 - rundgewinde.rundung() kennt seitenbahnen=False: Macht eine Bahn den Grund fertig, fährt die Kugel im

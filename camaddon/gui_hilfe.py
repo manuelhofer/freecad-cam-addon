@@ -37,7 +37,12 @@ def dialog_schliessen(dokument):
     die Maschinendatei, war sie aktiv, das Fenster im Teil blieb stehen („Cannot close dialog of
     nullptr document“), und die erste Ebene von „Alles aus dieser Aufspannung“ ging nicht auf
     („Active task dialog found“). Deshalb erst das eigene Dokument aktiv – in 1.1 ändert das
-    nichts."""
+    nichts.
+
+    Ein Fenster, das sich FreeCADs Knopfleiste gemerkt hat (`_knoepfe`), lässt sie vorher los:
+    Unser Fenster-Objekt lebt nach dem Schließen weiter, bis Python aufräumt. Hielte es die Leiste,
+    bliebe deren Adresse bei PySide eingetragen, obwohl FreeCAD sie löscht; liegt später ein neues
+    Element dort, stürzt FreeCAD beim nächsten Schließen ab (26.12.2026, szenario_vierachs_neu)."""
     import FreeCAD
     import FreeCADGui
 
