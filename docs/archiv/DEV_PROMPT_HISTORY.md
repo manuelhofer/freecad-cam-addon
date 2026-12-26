@@ -12,6 +12,33 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-37 Abzeilen am Umfang mit Y schneidet nicht mehr ins Fertigteil (0.466.18)
+
+- Falsch war: Schlichten am Umfang mit der Querachse Y schnitt ins Fertigteil: mit den Vorgaben bis 0,72 mm, mit
+  „Kugel anstellen“ aus bis 4,0 mm (Kugel Ø 8), mit „C dreht nicht zurück“ aus 0,79 mm, mit Torus- und Schaftfräser bis
+  0,22 mm; Schruppen ohne Sektoren 0,25 mm.
+- Erste Ursache: Geprüft wurde nur die Mitte einzelner Schritte. Springt die Hüllfläche zwischen Mitte und Ende (Wand
+  längs der Werkzeugachse), blieb das unbemerkt.
+- Zweite Ursache (der bisher ungeklärte Rest von 0,125 mm): Beim Zusammenfassen der Punkte wird quer zur Normalen
+  gemessen. An den eingeschobenen Zwischenstellungen war die Normale nur geschätzt und lag an einer Kante 77° daneben;
+  0,16 mm ins Teil galten so als harmlose Verschiebung längs der Bahn. Jetzt kommt sie aus dem Weg der Kugelmitte.
+- Dritte Ursache: Ohne „Kugel anstellen“ wurde der Schaft der Kugel gar nicht gerechnet; er ging an einem Teil, das unter
+  die Drehmitte reicht, um den ganzen Kugelradius hinein. Jetzt rechnet die Hüllfläche ihn immer mit.
+- Neu ist eine Schlussprüfung (vierachs_quer.keep_off): Die fertige Bahn wird so dicht gegen die Hüllfläche gehalten, dass
+  dazwischen höchstens 0,002 mm fehlen, Sprünge der Hüllfläche werden auf 0,01 mm eingegrenzt. Wo die Bahn zu tief liegt,
+  kommt ein Punkt auf der Hüllfläche dazu. Was sich nicht klären lässt, fährt über das Teil: Es bleibt etwas stehen. Sie
+  ersetzt _nachsehen und gilt für Schlichten, Schruppen und Wendel mit Y.
+- Gemessen mit eigener Rechnung (dichte Punkte auf dem Körper) an 7 Teilen in je 25 Fällen (Kugel Ø 6 und Ø 8, Torus,
+  Schaftfräser, beide Haken an und aus, Schruppen mit und ohne Sektoren): tiefster Einschnitt 4,0 mm vorher, 0,0074 mm
+  nachher; Sätze tiefer als 0,01 mm 86491 vorher, 0 nachher. Beim Schlichten 5 % mehr Sätze, Laufzeit 5960 vorher, 5316 min
+  nachher. Rechnen je Schlichtbahn im Mittel 4,1 vorher, 5,7 s nachher.
+  Ohne Rechenkern (Python-Rückfall) an einem Teil 61 vorher, 75 s nachher.
+- Am großen Ausweichteil doppelt so viele Sätze (97572 vorher, 199544 nachher) und 27 vorher, 52 s Rechnen nachher.
+- Geprüft im Wochen-Build: test_vierachs_quer (neu, am alten Stand 12 Fehler), dazu test_vierachs_schlichten, _bahn,
+  _wendel, _eilgang, _flaechen, _schlichten_op, _operation, _frei, _pruefen, _kurvennut, test_pruefstand und
+  test_goldene_bahnen (Referenzen unverändert). An einer A-Achse ein Teil nachgemessen.
+- Nicht geprüft: am Ausweichteil nur ein Schlichtfall mit der Kugel Ø 6; FreeCAD 1.1.3; an der Maschine.
+
 ## P-2026-12-26-36 Heidenhain: Tiefbohren taucht nach jedem Hub mit 0,5 mm Luft wieder ein (0.466.17)
 
 - Beim Tiefbohren (G83 mit Zustellung, im Assistenten ab 3 × D) stand im Zyklus 200 „Q200=+0“. Q200

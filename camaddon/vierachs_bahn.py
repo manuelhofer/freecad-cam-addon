@@ -195,9 +195,10 @@ QUER_SEITLICH_SPITZE = 0.02  # mm
 # stellungen) zwischen zwei Punkten um mehr als so viel (und mehr als QUER_SPRUNG_MITTE-mal so viel
 # wie um sie herum), hebt sie erst längs der Werkzeugachse und dreht dann (_heben_vor_drehen).
 QUER_HEBEN_AB = 0.25  # mm
-# Schritte, auf denen die Spitze mehr als QUER_HEBEN_AB steigt oder fällt, sieht _nachsehen in der
-# Mitte nach – höchstens so viele Runden, jede halbiert die Schritte, die zu tief lagen.
-QUER_NACHSEHEN_RUNDEN = 6
+# The last check of the finished path with the cross axis (vierachs_quer.keep_off): deeper than
+# this below the envelope – which includes allowance and mesh tolerance – no move may go.
+QUER_TIEFER = 0.004  # mm
+PATH_STANDS = 1e-4  # mm – if the ball centre moves less, the path has no direction (_path_normal)
 # Grad – so weit steht die Kugel mit der Querachse neben der Normalen, in Vorschubrichtung geneigt
 # (ziehend): Sie schneidet nicht mit der Spitze (Manuel, 2026-10-04: „als Haken, der aber pauschal
 # angehakt ist“) – wie das Anstellen beim 5-Achs-Schlichten (angestellt.WINKEL).
@@ -1726,29 +1727,37 @@ def _schruppen_quer(
     kugelform = form.nur_kugel
     spiel = schrupp_spiel(w.aufmass)
 
+    def final_check(tiefer):
+        """_final_check for a layer: not deeper than its limit, shank and holder off the part."""
+
+        def more(a_s, q_s, psi_s, height, extra):
+            limit = vq.lagen_grenze(w.stange_radius, q_s, radius, tiefer)
+            height = np.maximum(height, np.maximum(limit, w.r_tiefste) - (zugabe - extra))
+            if stufen:
+                height = height + _stufen_hoeher(
+                    netz, laengs, radial, stufen, np.radians(np.mod(psi_s, 360.0)), q_s, height,
+                    np.clip(a_s, teil_hinten, teil_vorne), aussen, extra, radius,
+                )  # fmt: skip
+            return height
+
+        return _final_check(
+            netz, laengs, radial, form, zugabe, teil_hinten, teil_vorne,
+            max(QUER_TIEFER, spiel), more,
+        )  # fmt: skip
+
     def lage_rechnen(versatz, tiefer):
         winkel_i = (drehung * (versatz + k)) % je_umdrehung
         r = _ring_radien(huelle.bei(a, winkel_i), herkunft, winkel_i, ring_r, je_umdrehung)
         r = r + zugabe
         r = np.where(np.isfinite(r), r, w.stange_radius)  # trifft nichts: oben
         winkel = drehung * (versatz + k) * schritt_phi
-        a_p, x_p, q_p, psi_p, fest, _neu, normale = _quer_plan(
+        a_p, x_p, q_p, psi_p, fest, normale = _quer_plan(
             a, r, winkel, radius, schritt_phi, stetig=w.stetig
         )
         psi_p, x_p, q_p = vq.stellungen(
             netz, laengs, radial, form, zugabe, a_p, x_p, q_p, psi_p, teil_hinten, teil_vorne
         )
         a_p, x_p, q_p, psi_p, fest, normale = _heben_vor_drehen(a_p, x_p, q_p, psi_p, fest, normale)
-
-        def umrechnen(a_m, x_m, q_m, psi_m, halten=True):
-            return vq.stellungen(
-                netz, laengs, radial, form, zugabe, a_m, x_m, q_m, psi_m, teil_hinten, teil_vorne,
-                halten=halten,
-            )  # fmt: skip
-
-        a_p, x_p, q_p, psi_p, fest, normale = _nachsehen(
-            a_p, x_p, q_p, psi_p, fest, normale, umrechnen
-        )
         grenze = vq.lagen_grenze(w.stange_radius, q_p, radius, tiefer)
         if stufen:  # Schaft und Halter nicht ins Teil – in der Stellung des Fräsers
             # Gerechnet in der nächsten Rasterrichtung (wie vierachs_quer.stellungen), die Spitze
@@ -1822,6 +1831,7 @@ def _schruppen_quer(
             rest.leer(a_p, x, psi_p, q_p, radius) if lage > 1 else None,
             ),  # fmt: skip
             normale=normale,
+            check=final_check(lage * w.zustellung),
         )
         punkte.append(Punkt(True, a_anfang, sicher, punkte[-1].phi))
         gefahren += 1
@@ -2671,12 +2681,12 @@ def schlichten(netz, laengs, radial, werte, schritt_phi=SCHRITT_PHI_SCHLICHTEN):
         # Fräsers (vierachs_quer).
         zugabe = w.aufmass + netz.toleranz
 
-        def umrechnen(a_p, x_p, q_p, psi_p, halten=True):
+        def umrechnen(a_p, x_p, q_p, psi_p):
             return vq.stellungen(
-                netz, laengs, radial, form, zugabe, a_p, x_p, q_p, psi_p, teil_hinten, teil_vorne,
-                halten=halten,
-            )  # fmt: skip
+                netz, laengs, radial, form, zugabe, a_p, x_p, q_p, psi_p, teil_hinten, teil_vorne
+            )
 
+        check = _final_check(netz, laengs, radial, form, zugabe, teil_hinten, teil_vorne)
         ueber = None
         if ueberspringen:
 
@@ -2707,6 +2717,7 @@ def schlichten(netz, laengs, radial, werte, schritt_phi=SCHRITT_PHI_SCHLICHTEN):
             material_oben=lambda a_k, winkel_k: _material_oben(w, form, a_k, winkel_k),
             stetig=w.stetig,
             ueber=ueber,
+            check=check,
         )
         if form.nur_kugel:
             # Mit der Querachse steht die Kugel woanders als auf dem Strahl der Spirale (quer
@@ -2997,12 +3008,12 @@ def wendel_stueck(
     bahnen = 0
     zugabe = w.aufmass + netz.toleranz
 
-    def umrechnen(a_p, x_p, q_p, psi_p, halten=True):
+    def umrechnen(a_p, x_p, q_p, psi_p):
         return vq.stellungen(
-            netz, laengs, radial, form, zugabe, a_p, x_p, q_p, psi_p, teil_hinten, teil_vorne,
-            halten=halten,
-        )  # fmt: skip
+            netz, laengs, radial, form, zugabe, a_p, x_p, q_p, psi_p, teil_hinten, teil_vorne
+        )
 
+    check = _final_check(netz, laengs, radial, form, zugabe, teil_hinten, teil_vorne)
     for gang, versatz in spuren:
         # Die Bahn beginnt dort, wo sie `a_vorne` erreicht (auf einen Winkelschritt genau) –
         # nicht bei φ = 0, das läge bis zu einer Umdrehung vor dem Teil.
@@ -3045,6 +3056,7 @@ def wendel_stueck(
                 w.anstellen if form.nur_kugel else 0.0,
                 material_oben=lambda a_k, winkel_k: _material_oben(w, form, a_k, winkel_k),
                 stetig=w.stetig,
+                check=check,
             )
         else:
             a, r, winkel, t, _ = _verfeinert(
@@ -3931,6 +3943,7 @@ def _spirale_quer(
     material_oben=None,
     stetig=False,
     ueber=None,
+    check=None,
 ):
     """Hängt die ganze Spirale mit der Querachse an `punkte` (_quer_plan, normale_quer): die
     Rundachse steht auf ψ, die Spitze bei x längs der Werkzeugachse, quer um q versetzt.
@@ -3943,26 +3956,20 @@ def _spirale_quer(
     – damit fährt die Kugel durchs Freie mit dem Freivorschub (_quer_frei). `stetig`: C dreht nie
     zurück (_stetig). `ueber`: (a, x, q, ψ) → je Stellung, ob der Fräser dort nur Flächen
     berührt, die nicht gewählt sind (_ueber_anderen) – dort fährt er UEBERSPRINGEN höher im
-    Freivorschub. Gibt die tiefste Spitze zurück."""
+    Freivorschub. `check`: die Schlussprüfung (_final_check). Gibt die tiefste Spitze zurück."""
     neigung = math.copysign(float(anstellen), drehung) if kugel else 0.0
-    a_p, x_p, q_p, psi_p, fest, eingefuegt, normale = _quer_plan(
+    a_p, x_p, q_p, psi_p, fest, normale = _quer_plan(
         a, r, winkel, radius, schritt_phi, neigung, stetig
     )
     pruef_radius = radius if kugel else 0.0
-    if not kugel or neigung:
-        # Angestellt steht der Schaft der Kugel schräg: In einer Innenecke des Querschnitts käme
-        # er der zweiten Wand näher als die Kugel – die Hüllfläche in genau dieser Stellung
-        # rechnet ihn mit (dort hebt die Kugel ab, statt in die Wand zu schneiden).
-        psi_p, x_p, q_p = umrechnen(a_p, x_p, q_p, psi_p)
-        a_p, x_p, q_p, psi_p, fest, normale = _heben_vor_drehen(a_p, x_p, q_p, psi_p, fest, normale)
-        a_p, x_p, q_p, psi_p, fest, normale = _nachsehen(
-            a_p, x_p, q_p, psi_p, fest, normale, umrechnen
-        )
-    elif eingefuegt.any():  # die Kugel: ihr Plan liegt auf der Hüllfläche, die Übergänge nicht
-        w = np.flatnonzero(eingefuegt)
-        psi_w, x_w, q_w = umrechnen(a_p[w], x_p[w], q_p[w], psi_p[w], halten=False)
-        psi_p, x_p, q_p = psi_p.copy(), x_p.copy(), q_p.copy()
-        psi_p[w], x_p[w], q_p[w] = psi_w, x_w, q_w
+    # Der Plan der Kugel kennt ihren Schaft nicht: In einer Innenecke des Querschnitts kommt er der
+    # zweiten Wand näher als die Kugel – die Hüllfläche in genau dieser Stellung rechnet ihn mit
+    # (dort hebt die Kugel ab, statt in die Wand zu schneiden). Auch ohne Anstellen: Sonst ging der
+    # Schaft bis 3 mm in ein Teil, das vorne unter die Drehmitte reicht.
+    psi_p, x_p, q_p = umrechnen(a_p, x_p, q_p, psi_p)
+    a_p, x_p, q_p, psi_p, fest, normale = _heben_vor_drehen(a_p, x_p, q_p, psi_p, fest, normale)
+    if kugel:
+        normale = _path_normal(x_p, q_p, psi_p, radius, normale)
     tiefste = float(np.min(x_p))
     gehoben = None
     if ueber is not None:
@@ -3996,8 +4003,49 @@ def _spirale_quer(
         neigung,
         frei=frei,
         normale=normale,
+        check=check,
     )
     return tiefste
+
+
+def _path_normal(x, q, psi, radius, normale):
+    """The normal of the path (degrees) at each point of the spiral with the cross axis: square to
+    the way of the ball centre in the cross-section, on the side of `normale` or of the tool axis –
+    the ball touches there. The plan (_quer_plan) only guesses the normal of the poses it puts in
+    between; the envelope then lifts them, and along an edge the guess was 77° off:
+    _zusammen_quer took 0.16 mm into the part for a harmless shift along the path. Where the
+    centre stands still, `normale` stays."""
+    rad = np.radians(psi)
+    mx = (x + radius) * np.cos(rad) - q * np.sin(rad)
+    my = (x + radius) * np.sin(rad) + q * np.cos(rad)
+    if len(mx) < 3:
+        return normale
+    dx, dy = np.zeros(len(mx)), np.zeros(len(mx))
+    dx[1:-1], dy[1:-1] = mx[2:] - mx[:-2], my[2:] - my[:-2]
+    dx[[0, -1]], dy[[0, -1]] = mx[[1, -1]] - mx[[0, -2]], my[[1, -1]] - my[[0, -2]]
+    square = np.degrees(np.arctan2(dx, -dy))
+    # Of the two directions square to the way the one on the side of the tool axis.
+    square = psi + (square - psi + 90.0) % 180.0 - 90.0
+    return np.where(np.hypot(dx, dy) > PATH_STANDS, square, normale)
+
+
+def _final_check(netz, laengs, radial, form, zugabe, a_von, a_bis, tiefer=QUER_TIEFER, more=None):
+    """The last check of a finished path with the cross axis (vierachs_quer.keep_off) as a function
+    (a, x, q, psi, free) → the same, lifted where a move cuts more than `tiefer` into the envelope
+    of the tool with `zugabe`. `more`(a, q, psi, height, extra) → the height, if something else
+    holds the tip up, too."""
+
+    def height(extra):
+        def ask(a, q, psi):
+            h = vq.envelope(netz, laengs, radial, form, extra, a, q, psi, a_von, a_bis)
+            return h if more is None else more(a, q, psi, h, extra)
+
+        return ask
+
+    lowest, target = height(zugabe - tiefer), height(zugabe)
+    return lambda a, x, q, psi, free: vq.keep_off(
+        a, x, q, psi, free, form.radius, form.nur_kugel, lowest, target
+    )
 
 
 def _ueber_anderen(netz, flaechen_netz, laengs, radial, form, zugabe, a, q, psi, x):
@@ -4066,9 +4114,8 @@ def _rest_ueber_quer(w, form, punkte):
 
 def _quer_plan(a, r, winkel, radius, schritt_phi, neigung=0.0, stetig=False):
     """Der Plan der Spirale mit der Querachse für eine Kugel mit `radius` (normale_quer):
-    (a, Spitze x, Versatz q, ψ in Grad, Punkte, die bleiben, eingefügte Zwischenstellungen,
-    Normale der Hüllfläche in Grad – an den Zwischenstellungen zwischen denen ihrer Nachbarn
-    gedreht). Springt ψ zwischen zwei Punkten um
+    (a, Spitze x, Versatz q, ψ in Grad, Punkte, die bleiben, Normale der Hüllfläche in Grad – an
+    den Zwischenstellungen zwischen denen ihrer Nachbarn gedreht). Springt ψ zwischen zwei Punkten um
     mehr als QUER_SPRUNG Schritte (eine Innenecke: dort liegt die Kugel in der Ecke, die Normale
     ist nicht eindeutig; um eine Außenkante rollt sie mit 1–3° je Punkt, das bleibt), dreht das
     Werkzeug um die ruhende Kugelmitte in Schritten von `schritt_phi`. `neigung`: die Kugel so
@@ -4076,7 +4123,7 @@ def _quer_plan(a, r, winkel, radius, schritt_phi, neigung=0.0, stetig=False):
     psi, x, q, normale = normale_quer(r, winkel, radius, a, neigung, stetig, mit_normale=True)
     rho = np.asarray(r, dtype=float) + radius
     phi = np.radians(np.asarray(winkel, dtype=float))
-    teile_a, teile_x, teile_q, teile_psi, teile_neu, teile_n, fest = [], [], [], [], [], [], []
+    teile_a, teile_x, teile_q, teile_psi, teile_n, fest = [], [], [], [], [], []
     anzahl = 0
     # Nur an den Sprüngen ist etwas zu tun; dazwischen gehen die Punkte am Stück durch (bis
     # P-2026-10-11-09 Punkt für Punkt: 0,7 s an der Schlichtbahn des 4-Achs-Testteils).
@@ -4094,7 +4141,6 @@ def _quer_plan(a, r, winkel, radius, schritt_phi, neigung=0.0, stetig=False):
             teile_q.append(q[vorher:k])
             teile_psi.append(psi[vorher:k])
             teile_n.append(normale[vorher:k])
-            teile_neu.append(np.zeros(k - vorher, dtype=bool))
             anzahl += k - vorher
             vorher = k
         if k < len(psi):
@@ -4109,7 +4155,6 @@ def _quer_plan(a, r, winkel, radius, schritt_phi, neigung=0.0, stetig=False):
                     # (Manuel, 2026-10-05: „es hackt … an den Kanten“ – um die ruhende Mitte
                     # gedreht und dann weiter, pendelte Y alle fünf Sätze zurück).
                     a_t, x_t, q_t = um_kante
-                    teile_neu.append(np.ones(schritte - 1, dtype=bool))
                 else:
                     # In einer Innenecke: Die Kugel liegt in der Ecke, das Werkzeug dreht um
                     # die ruhende Mitte.
@@ -4117,7 +4162,6 @@ def _quer_plan(a, r, winkel, radius, schritt_phi, neigung=0.0, stetig=False):
                     a_t = np.full(schritte - 1, a[k - 1])
                     x_t = rho[k - 1] * np.cos(beta) - radius
                     q_t = rho[k - 1] * np.sin(beta)
-                    teile_neu.append(np.zeros(schritte - 1, dtype=bool))
                 teile_a.append(a_t)
                 teile_x.append(x_t)
                 teile_q.append(q_t)
@@ -4125,19 +4169,18 @@ def _quer_plan(a, r, winkel, radius, schritt_phi, neigung=0.0, stetig=False):
                 teile_n.append(normale[k - 1] + (normale[k] - normale[k - 1]) * t)
                 fest.extend(range(anzahl - 1, anzahl + schritte))
                 anzahl += schritte - 1
-    a_alle, x_alle, q_alle, psi_alle, fest, eingefuegt, n_alle = _uebergaenge(
+    a_alle, x_alle, q_alle, psi_alle, fest, n_alle = _uebergaenge(
         np.concatenate(teile_a),
         np.concatenate(teile_x),
         np.concatenate(teile_q),
         np.concatenate(teile_psi),
         fest,
         radius,
-        np.concatenate(teile_neu),
         np.concatenate(teile_n),
     )
     fest.extend((np.flatnonzero(_a_knicke(a_alle)) + 1).tolist())
     fest = sorted({i for i in fest if 0 < i < len(a_alle) - 1})
-    return a_alle, x_alle, q_alle, psi_alle, fest, eingefuegt, n_alle
+    return a_alle, x_alle, q_alle, psi_alle, fest, n_alle
 
 
 def _um_die_kante(a, x, q, psi, k, radius, t, zwischen):
@@ -4168,22 +4211,18 @@ def _um_die_kante(a, x, q, psi, k, radius, t, zwischen):
     return a_t, cx * cu + cy * su - radius, cy * cu - cx * su
 
 
-def _uebergaenge(a, x, q, psi, fest, radius, eingefuegt=None, normale=None):
+def _uebergaenge(a, x, q, psi, fest, radius, normale=None):
     """Wo die Mitte der Kugel zwischen zwei Punkten des Plans springt – viel weiter als die
     Schritte um sie herum (QUER_SPRUNG_MITTE) –, Zwischenstellungen auf der Geraden
     zwischen den beiden Mitten, alle QUER_UEBERGANG; ihre Höhe rechnet danach die Hüllfläche
     (vierachs_quer.stellungen). Das geschieht, wo das Teil unter die Drehmitte geht: Von der Achse
     aus sieht die Spirale dort nicht jede Stelle der Hüllfläche, die Mitte springt (an Manuels
     Teil hinten um gut 1 mm – die Gerade darüber schnitt 0,05 mm ins Teil, P-2026-10-03-22).
-    Gibt (a, x, q, ψ, fest, eingefügt, Normale) zurück, die Nummern in `fest` verschoben,
-    `eingefügt` je Punkt, ob er dazukam – mit denen, die schon `eingefuegt` waren (um eine
-    Außenkante); die Normale (Grad, ohne Angabe ψ) an den neuen zwischen denen der Nachbarn."""
-    eingefuegt = (
-        np.zeros(len(a), dtype=bool) if eingefuegt is None else np.asarray(eingefuegt, dtype=bool)
-    )
+    Gibt (a, x, q, ψ, fest, Normale) zurück, die Nummern in `fest` verschoben; die Normale (Grad,
+    ohne Angabe ψ) an den neuen zwischen denen der Nachbarn."""
     normale = np.asarray(psi if normale is None else normale, dtype=float)
     if len(a) < 2:
-        return a, x, q, psi, fest, eingefuegt, normale
+        return a, x, q, psi, fest, normale
     rad = np.radians(psi)
     mx = (x + radius) * np.cos(rad) - q * np.sin(rad)
     my = (x + radius) * np.sin(rad) + q * np.cos(rad)
@@ -4196,7 +4235,7 @@ def _uebergaenge(a, x, q, psi, fest, radius, eingefuegt=None, normale=None):
     umgebung = np.median(fenster, axis=1)
     noetig = sprung > QUER_SPRUNG_MITTE * umgebung + QUER_UEBERGANG
     if not noetig.any():
-        return a, x, q, psi, fest, eingefuegt, normale
+        return a, x, q, psi, fest, normale
     schritte = np.flatnonzero(noetig)
     teile = np.ceil(sprung[schritte] / QUER_UEBERGANG).astype(np.int64)
     je = teile - 1
@@ -4222,7 +4261,6 @@ def _uebergaenge(a, x, q, psi, fest, radius, eingefuegt=None, normale=None):
         np.concatenate([q, q_z])[ordnung],
         np.concatenate([psi, psi_z])[ordnung],
         [int(neue_nummer[i]) for i in fest],
-        np.concatenate([eingefuegt, np.ones(len(a_z), dtype=bool)])[ordnung],
         np.concatenate([normale, n_z])[ordnung],
     )
 
@@ -4267,42 +4305,6 @@ def _heben_vor_drehen(a, x, q, psi, fest, normale):
     return a, x, q, psi, fest, normale
 
 
-def _nachsehen(a, x, q, psi, fest, normale, umrechnen, toleranz=BAHN_TOLERANZ):
-    """Die Stellungen aus der Hüllfläche des Fräsers (vierachs_quer.stellungen) liegen auf ihr –
-    die Gerade dazwischen (x, q und ψ zugleich) nicht immer: Rollt die Kugel um eine Kante und
-    steigt dabei, lag sie an Manuels Nasen-Testteil in der Mitte 0,03 mm unter der Hüllfläche
-    (P-2026-10-11-61). Je Schritt, auf dem die Spitze mehr als QUER_HEBEN_AB steigt oder fällt und
-    der nicht nur längs der Werkzeugachse fährt: die Mitte über `umrechnen` ((a, x, q, ψ) → (ψ, x,
-    q)) nachgerechnet; liegt die Gerade dort mehr als `toleranz` tiefer, kommt die Stellung dazu –
-    bis zu QUER_NACHSEHEN_RUNDEN Runden. Gibt (a, x, q, ψ, fest, Normale) zurück."""
-    a, x, q, psi, normale = (np.asarray(v, dtype=float) for v in (a, x, q, psi, normale))
-    fest = list(fest)
-    for _ in range(QUER_NACHSEHEN_RUNDEN):
-        if len(x) < 2:
-            break
-        dreht = (np.abs(np.diff(psi)) > 1e-9) | (np.abs(np.diff(q)) > 1e-9)
-        pruefen = np.flatnonzero((np.abs(np.diff(x)) > QUER_HEBEN_AB) & dreht)
-        if not len(pruefen):
-            break
-        a_m, x_m, q_m, psi_m, n_m = (
-            (v[pruefen] + v[pruefen + 1]) / 2 for v in (a, x, q, psi, normale)
-        )
-        psi_s, x_s, q_s = (
-            np.asarray(v, dtype=float) for v in umrechnen(a_m, x_m, q_m, psi_m, halten=False)
-        )
-        tief = np.flatnonzero(x_m < x_s - toleranz)
-        if not len(tief):
-            break
-        nach = pruefen[tief] + 1
-        a = np.insert(a, nach, a_m[tief])
-        x = np.insert(x, nach, x_s[tief])
-        q = np.insert(q, nach, q_s[tief])
-        psi = np.insert(psi, nach, psi_s[tief])
-        normale = np.insert(normale, nach, n_m[tief])
-        fest = [int(i + np.searchsorted(pruefen[tief], i, side="left")) for i in fest]
-    return a, x, q, psi, fest, normale
-
-
 def _quer_ausgeben(
     punkte,
     a,
@@ -4319,6 +4321,7 @@ def _quer_ausgeben(
     innen=QUER_INNEN,
     frei=None,
     normale=None,
+    check=None,
 ):
     """Hängt die Stellungen (a, x, q, ψ) an `punkte`: im Eilgang über den Anfang, die Punkte
     zusammengefasst (_zusammen_quer, geprüft am Weg des Punkts `radius` über der Spitze, längs der
@@ -4326,7 +4329,7 @@ def _quer_ausgeben(
     QUER_INNEN hinausgeht, ist das Spiel beim Schruppen, und darum rücken die bleibenden Punkte
     nach außen), am Ende radial hinaus. Der Winkel zählt weiter, wo die Rundachse steht.
     `frei` je Stellung (_quer_frei): das Stück dorthin durchs Freie – wo es wechselt, bleibt der
-    Punkt."""
+    Punkt. `check`: die Schlussprüfung der bleibenden Punkte (_final_check)."""
     weiter = punkte[-1].phi
     if drehung > 0:
         versatz = 360.0 * math.ceil((weiter - psi[0]) / 360.0 - 1e-9)
@@ -4349,11 +4352,13 @@ def _quer_ausgeben(
     # Am Stück umgerechnet, dann je Punkt nur noch angelegt – dieselben Zahlen wie float() je
     # Punkt (P-2026-10-11-09: an der Schlichtbahn des 4-Achs-Testteils 0,4 s für 70 000 Punkte).
     i = np.asarray(bleibt, dtype=np.int64)
-    a_b = np.asarray(a, dtype=float)[i].tolist()
-    x_b = (np.asarray(x, dtype=float)[i] + np.asarray(hebung, dtype=float)).tolist()
-    psi_b = (np.asarray(psi, dtype=float)[i] + versatz).tolist()
-    q_b = np.asarray(q, dtype=float)[i].tolist()
-    frei_b = frei[i].tolist() if frei is not None else [False] * len(i)
+    a_b, x_b, q_b, psi_b = (np.asarray(v, dtype=float)[i] for v in (a, x, q, psi))
+    x_b = x_b + np.asarray(hebung, dtype=float)
+    frei_b = frei[i] if frei is not None else np.zeros(len(i), dtype=bool)
+    if check is not None:
+        a_b, x_b, q_b, psi_b, frei_b = check(a_b, x_b, q_b, psi_b, frei_b)
+    a_b, x_b, q_b, frei_b = (v.tolist() for v in (a_b, x_b, q_b, frei_b))
+    psi_b = (psi_b + versatz).tolist()
     if frei_b:
         frei_b[0] = False
     punkte.extend(
