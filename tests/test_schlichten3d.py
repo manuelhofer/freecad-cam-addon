@@ -9,10 +9,11 @@
 # (die Breitenkreise, gleich weit auseinander, flach wie steil: ohne Höhenlinien und Wenden, um
 # 5 % schneller als die Spirale), die Spirale schneller als Zeilen; äquidistant Ringe vom Fuß
 # nach oben, im Raum gleich weit; im Quader alle so gut wie die Zeilen. Steil/Flach an einer Halbkugel R 15 (am Fuß senkrecht): Mit Höhenlinien, wo es steiler
-# ist als 45°, bleibt an der Flanke höchstens 0,035 stehen, entlang der Fläche ebenso, mit Zeilen
+# ist als 45°, bleibt an der Flanke höchstens 0,045 stehen, entlang der Fläche ebenso, mit Zeilen
 # allein mehr als 0,045. Eine Welle am Rand eines Blocks ohne Platte: nirgends ins Teil, auch nicht
 # an der Außenkante. In einer Mulde (Halbkugel R 12,5) heben die Höhenlinien am Rand nicht mehr ab
-# (B-013). Äquidistant in einer Kavität mit runden Ecken nirgends ins Teil (B-014). Dann die
+# (B-013). Äquidistant in einer Kavität mit runden Ecken nirgends ins Teil (B-014). An einem Turm
+# mit steilen Flanken auch auf den Sätzen zwischen den Punkten nicht, bei jedem Muster. Dann die
 # Operation im Job: „3D-Schlichten T3“, Art „schlichten3d“.
 import math
 import os
@@ -38,6 +39,7 @@ from camaddon import schlichten3d_bahn as s3
 from camaddon import sprache
 from camaddon import uebergabe_werkzeuge as ue
 from camaddon import vierachs_flaechen as vf
+from camaddon import vierachs_huelle as vh
 from camaddon import werkzeuge as wz
 
 fehler = []
@@ -245,14 +247,16 @@ for grenz, richtung in ((0.0, "auto"), (45.0, "x"), (45.0, "flaeche"), (45.0, "a
     name = f"{grenz:g}° {richtung}"
     pruefe(np.min(rest_h[r_h < 14]) > -0.02, f"{name}: ins Teil {np.min(rest_h[r_h < 14]):.3f}")
     pruefe(np.max(rest_h[r_h < 9]) < 0.03, f"{name}: oben {np.max(rest_h[r_h < 9]):.3f}")
+    # Bei 69° sind 0,045 senkrecht nach oben 0,016 zur Fläche. Bis 2026-12-26 galten hier 0,035: Die
+    # Spitze lag am Hang bis 0,017 zu tief (senkrecht zur Fläche) und nahm den Grat mit weg.
     if richtung in ("flaeche", "aequidistant"):
-        pruefe(np.max(flanke) < 0.035, f"{richtung}: Flanke {np.max(flanke):.3f}")
+        pruefe(np.max(flanke) < 0.045, f"{richtung}: Flanke {np.max(flanke):.3f}")
         pruefe(
             (bahn_h.flaeche or bahn_h.aequidistant) and bahn_h.hoehenlinien == 0,
             f"{richtung}: Höhenlinien",
         )
     elif grenz:
-        pruefe(np.max(flanke) < 0.035, f"Steil/Flach: Flanke {np.max(flanke):.3f}")
+        pruefe(np.max(flanke) < 0.045, f"Steil/Flach: Flanke {np.max(flanke):.3f}")
         pruefe(bahn_h.hoehenlinien > 10, f"Höhen {bahn_h.hoehenlinien}")
     else:
         pruefe(np.max(flanke) > 0.045, f"nur Zeilen: Flanke {np.max(flanke):.3f}")
@@ -349,6 +353,69 @@ tiefste = min(
 print(ascii(f"Kavität äquidistant: {len(b_k.punkte)} Punkte, tiefste {tiefste:.4f}"))
 pruefe(tiefste > -0.01, f"Kavität: {tiefste:.3f} mm ins Teil (B-014)")
 pruefe(len(b_k.punkte) > 3000, f"Kavität: nur {len(b_k.punkte)} Punkte")
+
+# --- Auch zwischen den Bahnpunkten nirgends ins Teil ---------------------------------------------
+# A slim tower on a plate, freeform flanks up to 88°: between two correct points at a steep wall, one
+# below and one on top, the straight move used to run through the wall (ghost from an STL: 0.23 mm),
+# and the contour lines were interpolated into it. Measured along the whole way, not at the points:
+# the envelope of the same cutter thinner by `tief` lies above the path only where the real one is
+# deeper than that in the part (square to the surface).
+
+
+def saetze_im_teil(netz, bahn_, duenner, tief, aufmass=0.0):
+    """How many moves are deeper than `tief` in the part (plus `aufmass`), probed every 0.1 mm;
+    `duenner`: the cutter thinner by `tief`, thicker by `aufmass`."""
+    enden = np.array([(p.x, p.y, p.z) for p in bahn_.punkte])
+    vorschub = np.array([not p.eilgang for p in bahn_.punkte[1:]])
+    von, nach = enden[:-1][vorschub], enden[1:][vorschub]
+    n = np.maximum(1, np.ceil(np.linalg.norm(nach - von, axis=1) / 0.1)).astype(int) + 1
+    wer = np.repeat(np.arange(len(von)), n)
+    t = (np.arange(len(wer)) - np.repeat(np.cumsum(n) - n, n)) / (n - 1)[wer]
+    q = von[wer] + t[:, None] * (nach - von)[wer]
+    tiefste_spitze = vh.je_stellung(
+        netz, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), duenner, np.zeros(len(q)), q[:, 0], q[:, 1]
+    )
+    return len(np.unique(wer[tiefste_spitze + aufmass - tief > q[:, 2] + 1e-6]))
+
+
+umriss = Part.BSplineCurve()
+umriss.interpolate(
+    [V(x, 0, z) for x, z in ((0, 50), (5, 49), (9, 45), (11, 38), (11.6, 28), (12, 10))]
+)
+turm = Part.Face(
+    Part.Wire([umriss.toShape(), Part.makeLine(V(12, 0, 10), V(0, 0, 10)), Part.makeLine(V(0, 0, 10), V(0, 0, 50))])
+).revolve(V(), V(0, 0, 1), 360)  # fmt: skip
+turm.translate(V(30, 30, 0))
+teil_t = Part.makeBox(60, 60, 10).fuse(turm).removeSplitter()
+flanke_t = [
+    f"Face{i + 1}" for i in range(len(teil_t.Faces)) if s3.ist_freiform(teil_t, f"Face{i + 1}")
+]
+netz_t = vf.vernetze(teil_t, s3.TOLERANZ_NETZ).netz
+TIEF = 0.01
+for was, fraeser, duenner, weiter in (
+    ("Kugel, äquidistant", ff.kugel(3.0), ff.kugel(2.99), {"richtung": "aequidistant"}),
+    ("Kugel, Zeilen", ff.kugel(3.0), ff.kugel(2.99), {"richtung": "x"}),
+    ("Kugel, Spirale", ff.kugel(3.0), ff.kugel(2.99), {"richtung": "spirale"}),
+    ("Kugel, Fläche entlang", ff.kugel(3.0), ff.kugel(2.99), {"richtung": "flaeche"}),
+    ("Kugel, Aufmaß 0,2", ff.kugel(3.0), ff.kugel(3.19), {"richtung": "aequidistant", "aufmass": 0.2}),
+    ("Torus", ff.torus(3.0, 1.0), ff.torus(2.99, 0.99), {"richtung": "aequidistant"}),
+    ("Torus, Zeilen", ff.torus(3.0, 1.0), ff.torus(2.99, 0.99), {"richtung": "x"}),
+    ("Schaft", ff.scheibe(3.0), ff.scheibe(2.99), {"richtung": "aequidistant", "grathoehe": 0.3}),
+):  # fmt: skip
+    t0 = time.time()
+    b_turm = s3.planen(
+        teil_t, flanke_t, werte(form=fraeser, oben=50.0, sicher=55.0, unterkante=False, **weiter)
+    )
+    dauer = time.time() - t0
+    im_teil = saetze_im_teil(netz_t, b_turm, duenner, TIEF, weiter.get("aufmass", 0.0))
+    print(ascii(f"Turm {was}: {im_teil} von {len(b_turm.punkte)} Sätzen tiefer als {TIEF} im Teil, "
+                f"{b_turm.zeit:.2f} min, gerechnet in {dauer:.1f} s"))  # fmt: skip
+    pruefe(im_teil == 0, f"Turm {was}: {im_teil} Sätze tiefer als {TIEF} mm im Teil")
+im_teil = saetze_im_teil(
+    vf.vernetze(teil_k, s3.TOLERANZ_NETZ).netz, b_k, ff.kugel(3.0 - TIEF), TIEF
+)
+print(ascii(f"Kavität: {im_teil} Sätze tiefer als {TIEF} im Teil"))
+pruefe(im_teil == 0, f"Kavität: {im_teil} Sätze tiefer als {TIEF} mm im Teil")
 
 # Eine Tasche 60 × 40 × 15 mit senkrechten Wänden, unten eine Rundung R 3 (gewählt), der scharfe
 # Schaftfräser Ø 12: Fällt die Stelle hinter dem Zeilenende genau auf die Wand, war ihre Höhe die

@@ -66,6 +66,7 @@ hinein, auch nicht an Nachbarflächen.
 Gerechnet in x, y, z des Jobs (bahn.Punkt). Läuft ohne Oberfläche.
 """
 
+import copy
 import math
 from dataclasses import dataclass, replace
 
@@ -129,6 +130,14 @@ KERN_AB_ECKEN_RAUM = 8
 STUFE = 5.0  # mm – liegen die vier Rasterpunkte um eine Stelle weiter auseinander, springt dort
 # die Hüllfläche (die Kugel stößt an eine Wand): dort genau gerechnet (B-014); oben an einer
 # Rundung, wo sie steil wird, bis etwa 3 mm
+# mm – how deep (square to the surface) the cutter may be in the part anywhere on the path, points
+# and straight moves alike (_ohne_einschnitt). With ANLAUF_QUER it stays below 0.01 mm.
+EINSCHNITT = 0.004
+ANLAUF_LAENGS = 0.2  # mm – a straight move is probed this densely along its length …
+ANLAUF_QUER = 0.005  # mm – … and, where it cuts in, this densely in the plane
+ANLAUF_STELLEN = 4000  # at most so many places per move
+ANLAUF_BLOCK = 500_000  # places asked for at once
+HOEHENLINIE_HALBIERUNGEN = 6  # raster 0.25 mm / 2^6: contour corners to 0.004 mm (_auf_hoehe)
 GRAT_STEIGUNG = 0.5  # so flach muss ein Grat des Abstandsfelds längs laufen, damit er eine Bahn
 # bekommt – an der Ecke eines Rechtecks steigt er mit 0,71 und die Ringe laufen um ihn herum
 FLUSS_PROBEN = 64  # so viele Stellen je Kurve, an denen der Abstand quer gemessen wird
@@ -1376,6 +1385,150 @@ def _ohne_luft(punkte, oben, hoch):
     return neu
 
 
+def _ohne_einschnitt(bahn, genau, w):
+    """The path with no point and no straight move deeper than EINSCHNITT in the part (plus stock
+    allowance) – for every pattern, after its points have been thinned out. The patterns take the
+    height at their points only (some from the raster, bilinear); between two correct points next
+    to a steep wall, one below and one on top, the straight line runs through the wall over its
+    whole height: at the ghost (STL) up to 0.23 mm deep (2026-12-26).
+
+    How deep: the exact envelope of the cutter made thinner by EINSCHNITT (Form.geschrumpft) – where
+    it lies above the path, the cutter is deeper than that in the part, square to the surface. Such
+    points move up onto the envelope; such moves get points on the envelope, the worst place first
+    (as in turning finishing, vierachs_bahn): up a wall this goes straight up first, then across,
+    down a wall the other way round. A path that is fine everywhere stays exactly as it is."""
+    if genau is None or bahn is None or len(bahn.punkte) < 2:
+        return bahn
+    aufmass = max(w.aufmass, 0.0)
+    mass = aufmass - EINSCHNITT
+    form = w.form.mit_aufmass(mass) if mass > 0 else w.form.geschrumpft(-mass)
+    if form is None:  # an outline that cannot be made thinner exactly: measured straight up
+        form, mass = w.form.mit_aufmass(aufmass), aufmass
+        spiel = EINSCHNITT
+    else:
+        spiel = 0.0
+    grenze = genau.mit_form(form, mass - spiel)
+
+    def mindestens_bei(x, y):
+        """The lowest tip height over (x, y). Where the cutter does not even reach the stock there
+        is no limit: only the allowance is there, and nothing to leave it on. The U around the
+        end of the rows (_ums_ende) stays level – else freiwege would drive it at cutting feed."""
+        z = grenze.ganz(x, y)
+        return np.where(_ganz_neben_rohteil(w, x, y), -math.inf, z)
+
+    punkte = list(bahn.punkte)
+    p = np.array([(q.x, q.y, q.z) for q in punkte])
+    im_schnitt = np.array([not q.eilgang and q.bogen is None for q in punkte])
+    im_schnitt[0] = False
+    # Points first: every point a feed move starts or ends at.
+    beruehrt = im_schnitt.copy()
+    beruehrt[:-1] |= im_schnitt[1:]
+    k = np.flatnonzero(beruehrt)
+    zu_tief = k[mindestens_bei(p[k, 0], p[k, 1]) > p[k, 2] + GLEICH]
+    if len(zu_tief):
+        neu = genau.ganz(p[zu_tief, 0], p[zu_tief, 1])
+        for i, z in zip(zu_tief.tolist(), neu.tolist(), strict=True):
+            hub = max(z - p[i, 2], 0.0)
+            p[i, 2] += hub
+            # The rapid straight down to just above it keeps its distance.
+            if punkte[i - 1].eilgang and math.hypot(*(p[i, :2] - p[i - 1, :2])) < GLEICH:
+                p[i - 1, 2] = max(p[i - 1, 2], min(p[i - 1, 2] + hub, w.sicher))
+
+    def stellen(nummern, laengs, quer):
+        """Blocks of (moves, move of each place, share t, place) – probes on the moves `nummern`,
+        both ends included, at most about ANLAUF_BLOCK places at once (memory)."""
+        d = p[nummern] - p[nummern - 1]
+        anzahl = np.linalg.norm(d, axis=1) / laengs
+        if quer > 0:
+            anzahl = np.maximum(anzahl, np.hypot(d[:, 0], d[:, 1]) / quer)
+        alle_n = np.clip(np.ceil(anzahl - 1e-9), 1, ANLAUF_STELLEN).astype(int) + 1
+        block = np.cumsum(alle_n) // ANLAUF_BLOCK
+        for nummer in np.unique(block):
+            uhren.atmen()
+            hier = block == nummer
+            wo, n = nummern[hier], alle_n[hier]
+            wer = np.repeat(np.arange(len(wo)), n)
+            t = (np.arange(len(wer)) - np.repeat(np.cumsum(n) - n, n)) / (n - 1)[wer]
+            yield wo, wer, t, p[wo - 1][wer] + t[:, None] * d[hier][wer]
+
+    # Straight moves: straight up or down needs no look, its lower end is a point.
+    quer = np.hypot(np.diff(p[:, 0], prepend=p[0, 0]), np.diff(p[:, 1], prepend=p[0, 1]))
+    schlecht = [
+        wo[np.unique(wer[mindestens_bei(q[:, 0], q[:, 1]) > q[:, 2] + GLEICH])]
+        for wo, wer, _t, q in stellen(
+            np.flatnonzero(im_schnitt & (quer > GLEICH)), ANLAUF_LAENGS, 0.0
+        )
+    ]
+    dazu = {}
+    if schlecht:
+        for wo, wer, t, q in stellen(np.concatenate(schlecht), ANLAUF_LAENGS, ANLAUF_QUER):
+            mindestens, genau_z = mindestens_bei(q[:, 0], q[:, 1]), genau.ganz(q[:, 0], q[:, 1])
+            ende = np.cumsum(np.bincount(wer))
+            for i, von, bis in zip(wo, ende - np.diff(ende, prepend=0), ende, strict=True):
+                innen = _ueber(t[von:bis], mindestens[von:bis], genau_z[von:bis], q[von:bis, 2])
+                if innen:
+                    k = von + np.array(innen)
+                    dazu[int(i)] = np.column_stack([q[k, :2], genau_z[k]]).tolist()
+    if not dazu and not len(zu_tief):
+        return bahn
+    ergebnis = []
+    for i, punkt in enumerate(punkte):
+        for x, y, z in dazu.get(i, ()):
+            ergebnis.append(replace(punkt, x=x, y=y, z=z, notiz=None))
+        ergebnis.append(replace(punkt, z=float(p[i, 2])) if p[i, 2] != punkt.z else punkt)
+    return _mit_punkten(bahn, ergebnis, w)
+
+
+def _mit_punkten(bahn, punkte, w):
+    """The path `bahn` with other points: length and time go with them."""
+    laenge = sum(bn.weg(a, b) for a, b in zip(punkte, punkte[1:], strict=False) if not b.eilgang)
+    zeit = bn.zeit(punkte, w.vorschub if w.vorschub > 0 else 1000.0, w.eintauchen or None)
+    return replace(bahn, punkte=punkte, laenge=laenge, zeit=zeit)
+
+
+def _ganz_neben_rohteil(w, x, y):
+    """Per place (x, y): is the whole cutter beside the stock (Schlichtwerte.rohteil, turned:
+    rohteil_ecken)? Nowhere, if the stock is not known."""
+    if w.rohteil is None and w.rohteil_ecken is None:
+        return np.zeros(np.shape(x), dtype=bool)
+    ecken = w.rohteil_ecken
+    if ecken is None:
+        x0, x1, y0, y1 = w.rohteil
+        ecken = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+    abstand = np.full(np.shape(x), math.inf)
+    links, rechts = np.ones(np.shape(x), dtype=bool), np.ones(np.shape(x), dtype=bool)
+    for (ax, ay), (bx, by) in zip(ecken, (*ecken[1:], ecken[0]), strict=True):
+        dx, dy = bx - ax, by - ay
+        laenge = max(dx * dx + dy * dy, GLEICH)
+        t = np.clip(((x - ax) * dx + (y - ay) * dy) / laenge, 0.0, 1.0)
+        abstand = np.minimum(abstand, np.hypot(x - ax - t * dx, y - ay - t * dy))
+        seite = dx * (y - ay) - dy * (x - ax)
+        links &= seite >= 0.0
+        rechts &= seite <= 0.0
+    return ~(links | rechts) & (abstand > w.form.radius)
+
+
+def _ueber(t, mindestens, genau, gerade):
+    """The places (indices, in order) where a straight move needs a point on the envelope `genau`
+    so that it stays above `mindestens` everywhere: the worst place first, then both halves again.
+    `t`: share of the move per place, `gerade`: the height of the straight line (its ends count)."""
+    letzte = len(t) - 1
+    hoehe = {0: float(gerade[0]), letzte: float(gerade[letzte])}
+    stapel = [(0, letzte)]
+    while stapel:
+        a, b = stapel.pop()
+        if b - a < 2:
+            continue
+        anteil = (t[a + 1 : b] - t[a]) / (t[b] - t[a])
+        fehlt = mindestens[a + 1 : b] - (hoehe[a] + anteil * (hoehe[b] - hoehe[a]))
+        k = int(np.argmax(fehlt))
+        if fehlt[k] > GLEICH:
+            m = a + 1 + k
+            hoehe[m] = float(genau[m])
+            stapel += [(a, m), (m, b)]
+    return sorted(set(hoehe) - {0, letzte})
+
+
 def _nie_unter_dem_boden(bahn, w):
     """Die Bahn, kein Punkt unter dem Teilboden – die letzte Sicherung hinter _ueber_dem_boden:
     Was eine Richtung zwischen den Rasterstellen genau nachrechnet oder verbindet, kann um
@@ -1799,19 +1952,25 @@ def _hoehenlinien(raster, w, abstand_z):
     laenge = 0.0
     hoehen = 0
     z_min = math.inf
+    je_hoehe = []
     for k in range(1, anzahl + 1):
         z = oben - (oben - unten) * k / anzahl
-        stuecke = []
+        teile = []
         for linie, geschlossen in rb._hoehenlinien(raster.z, raster.xs, raster.ys, z):
             behalten = raster.bei(steil, linie[:, 0], linie[:, 1])
             # Kurze Lücken der Maske (am Rand einer Mulde berührt die Kugel an den Ecken der
             # Vernetzung die Kante statt der Fläche) zerteilten den Ring – jede kostete einen
             # Hub. Entlang der Höhenlinie bleibt die Spitze auf der Hüllfläche: durchfahren.
             behalten = _luecken_gefuellt(linie, geschlossen, behalten, w.form.radius)
-            for teil, zu in _stuecke(linie, geschlossen, behalten):
-                teil = rb._vereinfacht(teil, TOLERANZ_GERADE, zu)
-                if len(teil) >= 2:
-                    stuecke.append((_gerichtet(teil, zu, raster, w.gleichlauf), zu))
+            teile.extend(_stuecke(linie, geschlossen, behalten))
+        je_hoehe.append((z, teile))
+    _auf_hoehe(raster, je_hoehe)
+    for z, teile in je_hoehe:
+        stuecke = []
+        for teil, zu in teile:
+            teil = rb._vereinfacht(teil, TOLERANZ_GERADE, zu)
+            if len(teil) >= 2:
+                stuecke.append((_gerichtet(teil, zu, raster, w.gleichlauf), zu))
         if not stuecke:
             continue
         hoehen += 1
@@ -1839,6 +1998,53 @@ def _hoehenlinien(raster, w, abstand_z):
                 laenge += bn.weg(punkte[-1], punkt)
                 punkte.append(punkt)
     return punkte, laenge, hoehen, z_min
+
+
+def _auf_hoehe(raster, je_hoehe):
+    """Moves the corners of the contour lines [(z, [(points, closed)])] exactly onto the envelope
+    (in place). Marching squares puts a corner on a grid edge by linear interpolation between two
+    nodes 0.25 mm apart; at a steep wall the envelope is anything but linear there: at the ghost
+    (STL) 3301 moves of the contours ran more than 0.05 mm inside the wall, 90 of them more than
+    0.2 mm (measured 2026-12-26). The exact place is found on the same grid edge by halving, all
+    corners at once; it ends on the outer side, never in the part."""
+    if raster.genau is None:
+        return
+    teile = [(z, teil) for z, stuecke in je_hoehe for teil, _zu in stuecke]
+    if not teile:
+        return
+    p = np.vstack([teil for _z, teil in teile])
+    hoehe = np.repeat([z for z, _teil in teile], [len(teil) for _z, teil in teile])
+    xs, ys = raster.xs, raster.ys
+    fx = (p[:, 0] - xs[0]) / (xs[1] - xs[0])
+    fy = (p[:, 1] - ys[0]) / (ys[1] - ys[0])
+    laengs_x = np.abs(fy - np.rint(fy)) < 1e-6
+    laengs_y = np.abs(fx - np.rint(fx)) < 1e-6
+    k = np.flatnonzero(laengs_x != laengs_y)  # both: the corner is a grid node, already exact
+    if not len(k):
+        return
+    laengs = laengs_x[k]
+    i0 = np.where(laengs, np.floor(fx[k]), np.rint(fx[k])).astype(int)
+    j0 = np.where(laengs, np.rint(fy[k]), np.floor(fy[k])).astype(int)
+    i1, j1 = i0 + laengs, j0 + ~laengs
+    a, b = np.column_stack([xs[i0], ys[j0]]), np.column_stack([xs[i1], ys[j1]])
+    z = hoehe[k]
+    a_innen, b_innen = raster.z[i0, j0] > z, raster.z[i1, j1] > z
+    gut = a_innen != b_innen
+    k, a, b, z, a_innen = k[gut], a[gut], b[gut], z[gut], a_innen[gut]
+    innen = np.where(a_innen[:, None], a, b)
+    aussen = np.where(a_innen[:, None], b, a)
+    for _ in range(HOEHENLINIE_HALBIERUNGEN):
+        uhren.atmen()
+        mitte = (innen + aussen) / 2
+        drin = raster.genau.ganz(mitte[:, 0], mitte[:, 1]) > z
+        innen[drin] = mitte[drin]
+        aussen[~drin] = mitte[~drin]
+    p[k] = aussen
+    anfang = 0
+    for _z, stuecke in je_hoehe:
+        for nummer, (teil, zu) in enumerate(stuecke):
+            stuecke[nummer] = (p[anfang : anfang + len(teil)], zu)
+            anfang += len(teil)
 
 
 def _bodenrunde(raster, w):
@@ -2947,9 +3153,39 @@ class _Genau:
         x = np.atleast_1d(np.asarray(x, dtype=float))
         y = np.atleast_1d(np.asarray(y, dtype=float))
         werte = self._ganz_im_kern(x, y)
+        if werte is None and len(x) >= vh.PARALLEL_AB_STELLUNGEN:
+            # Many places without the kernel (_ohne_einschnitt): all at once with numpy, 30 µs
+            # each instead of 800 (ghost, 2026-12-26) – and on the helper processes.
+            netz = self._benutztes_netz(0)
+            werte = vh.je_stellung(
+                netz, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), self.form, np.zeros(len(x)), x, y
+            )
+            werte = np.where(np.isfinite(werte) & (werte > hf.KEIN_TREFFER), werte, -np.inf)
+            werte = werte + self.aufmass
         if werte is None and len(x) >= GENAU_VERTEILT_AB:
             werte = self._verteilt(x, y, "ganz_stueck")
         return werte if werte is not None else self._ganz(x, y, kern_fragen=False)
+
+    def mit_form(self, form, aufmass):
+        """The same meshes with another cutter shape (the values looked up so far do not apply)."""
+        neu = copy.copy(self)
+        neu.form, neu.aufmass, neu._gerechnet = form, aufmass, {}
+        return neu
+
+    def _benutztes_netz(self, nummer):
+        """Das Netz `nummer` (0: alle, 1: Rest) nur mit Punkten, die ein Dreieck braucht."""
+        netz = self._fuer_kern.get(nummer)
+        if netz is None:
+            # Der Kern rechnet auch gegen Punkte, die kein Dreieck braucht (_an nicht: es nimmt
+            # nur die Punkte seiner Dreiecke) – ein solcher Punkt höbe die Spitze.
+            netz = self.netze[nummer][0]
+            benutzt, neu = np.unique(netz.dreiecke, return_inverse=True)
+            if len(benutzt) != len(netz.punkte):
+                netz = vh.Netz(
+                    netz.punkte[benutzt], neu.reshape(netz.dreiecke.shape), netz.toleranz
+                )
+            self._fuer_kern[nummer] = netz
+        return netz
 
     def _im_kern(self, nummer, x, y):
         """Die Spitze an allen Stellen (x, y) gegen das Netz `nummer` (0: alle, 1: Rest) in einer
@@ -2963,17 +3199,7 @@ class _Genau:
 
         if len(x) < KERN_AB_STELLEN_GENAU or not kern.bereit():
             return None
-        netz = self._fuer_kern.get(nummer)
-        if netz is None:
-            # Der Kern rechnet auch gegen Punkte, die kein Dreieck braucht (_an nicht: es nimmt
-            # nur die Punkte seiner Dreiecke) – ein solcher Punkt höbe die Spitze.
-            netz = self.netze[nummer][0]
-            benutzt, neu = np.unique(netz.dreiecke, return_inverse=True)
-            if len(benutzt) != len(netz.punkte):
-                netz = vh.Netz(
-                    netz.punkte[benutzt], neu.reshape(netz.dreiecke.shape), netz.toleranz
-                )
-            self._fuer_kern[nummer] = netz
+        netz = self._benutztes_netz(nummer)
         if not len(netz.dreiecke):
             return np.full(len(x), hf.KEIN_TREFFER)
         # Längs y, die Höhe z, quer x – wie ringgrenze.Nachrechner.hoehe.
@@ -3680,7 +3906,7 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
             raise ValueError(tr("s3.fehler.kein_rest"))
     if steil_flach and set(richtungen) - {FLAECHE, AEQUI}:  # die beiden ohne Höhenlinien
         vorweg = _hoehenlinien(raster, w, abstand)
-    beste = None
+    beste, bahnen = None, []
     verteilt = _richtungen_verteilt(
         form_teil, flaechen, netz_alle, netz_rest, box, w, richtungen, abstand, geformt, raster,
         vorweg,
@@ -3705,7 +3931,19 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
             bahn = richtung_stueck(
                 netz_alle, netz_rest, box, w, richtung, abstand, geformt, raster, vorweg
             )
-        if bahn is not None and (beste is None or bahn.zeit < beste.zeit):
+        if bahn is not None:
+            bahnen.append(bahn)
+    # Nowhere into the part (_ohne_einschnitt) – going around costs time, so the fastest path is
+    # the first one that, corrected, is no slower than the others uncorrected.
+    genau = raster.genau if raster is not None else None
+    if genau is None and bahnen:
+        genau = _Genau(netz_alle, netz_rest, geformt, max(w.aufmass, 0.0))
+    bahnen.sort(key=lambda b: b.zeit)
+    for bahn in bahnen:
+        if beste is not None and bahn.zeit >= beste.zeit:
+            break
+        bahn = _ohne_einschnitt(bahn, genau, w)
+        if beste is None or bahn.zeit < beste.zeit:
             beste = bahn
     if beste is None:
         from . import materialstand as mst

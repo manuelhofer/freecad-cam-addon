@@ -20,7 +20,7 @@ Läuft ohne Oberfläche.
 
 import functools
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 
 import numpy as np
@@ -237,6 +237,33 @@ class Form:
             vorher = (stueck.punkt(stueck.rho_bis), stueck.normale(stueck.rho_bis))
         neu.extend(_ecke(vorher[0], vorher[1], (1.0, 0.0), aufmass))  # zur Seite hin
         return Form(tuple(_gehoben(s, aufmass) for s in neu))
+
+    def geschrumpft(self, mass):
+        """The cutter thinner by `mass` all around (the body worn down by a ball of that radius),
+        tip at z = 0 again – the counterpart of mit_aufmass. It answers "how deep is it in the
+        part": moved up by `mass`, the thinner cutter touches the part exactly when the real one
+        is `mass` deep in it, measured square to the surface. None where the outline has a sharp
+        joint or a hollow piece (offsetting piece by piece would not be exact there)."""
+        if mass <= 0:
+            return self
+        rand = self.radius - mass  # the shank gets thinner, too
+        neu = []
+        vorher = None
+        for s in self.stuecke:
+            if s.art == HOHL or (s.art == BOGEN and s.radius <= mass):
+                return None
+            von = s.normale(s.rho_von)
+            if vorher is not None and math.hypot(von[0] - vorher[0], von[1] - vorher[1]) > 1e-6:
+                return None
+            vorher = s.normale(s.rho_bis)
+            neu.append(_gehoben(_versetzt(s, -mass), -mass))
+        if neu[0].rho_von > _GENAU or neu[-1].rho_von >= rand - _GENAU:
+            return None  # a sharp tip on the axis, or nothing left of the last piece
+        letztes = neu[-1]
+        if letztes.rho_bis > rand:
+            z_bis = float(letztes.hoehe(rand)) if letztes.art == GERADE else letztes.z_bis
+            neu[-1] = replace(letztes, rho_bis=rand, z_bis=z_bis)
+        return Form(tuple(neu))
 
 
 def _kreuz(o, a, b):

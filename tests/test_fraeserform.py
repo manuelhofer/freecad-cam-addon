@@ -87,6 +87,20 @@ pruefe(
     "Scheibe + 0,3",
 )
 pruefe(nah(torus.mit_aufmass(0.3).hoehe(rho), ff.torus(3.3, 1.3).hoehe(rho), 1e-6), "Torus + 0,3")
+# Thinner all around (geschrumpft): the counterpart of mit_aufmass, for "how deep in the part".
+schmal = np.linspace(0.0, 2.7, 28)
+for name, ganz, duenner in (
+    ("Kugel", kugel, ff.kugel(2.7)),
+    ("Torus", torus, ff.torus(2.7, 0.7)),
+    ("Scheibe", ff.scheibe(3.0), ff.scheibe(2.7)),
+):
+    pruefe(nah(ganz.geschrumpft(0.3).hoehe(schmal), duenner.hoehe(schmal), 1e-6), f"{name} − 0,3")
+bis_rand = np.linspace(0.0, oben - 0.05, 60)
+zurueck = konik.geschrumpft(0.3)
+pruefe(abs(zurueck.radius - (oben - 0.3)) < 1e-9, f"Konik − 0,3: Radius {zurueck.radius}")
+zurueck = zurueck.mit_aufmass(0.3)
+pruefe(nah(zurueck.hoehe(bis_rand), konik.hoehe(bis_rand), 1e-6), "Konik − 0,3 + 0,3")
+pruefe(fase.geschrumpft(0.1) is None, "Fasenfräser (scharfe Ecke): nicht Stück für Stück")
 fase_auf = fase.mit_aufmass(0.2)
 pruefe(abs(fase_auf.radius - (4.0 + 0.2)) < 1e-9, f"Fase + 0,2 bis {fase_auf.radius}")
 

@@ -12,6 +12,37 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-57 3D-Schlichten: auch zwischen den Bahnpunkten nicht mehr ins Teil (0.467.10)
+
+- Das 3D-Schlichten schnitt an steilen Wänden seitlich ins Fertigteil, bei allen Mustern: am Geist
+  (STL, Kugel Ø 6) bis 0,23 mm. Tiefer als 0,02 mm lagen bei den Ringen im gleichen Abstand 298
+  Sätze, bei Zeilen 4903, bei der Spirale 4932.
+- Ursachen: Die Muster kannten die Höhe nur an ihren Punkten. Neben einer Wand liegt oft ein
+  richtiger Punkt unten und der nächste oben; der gerade Satz dazwischen lief über die ganze
+  Wandhöhe durch die Wand. Einzelne Punkte lagen selbst zu tief (Höhe zwischen Rasterknoten
+  gemittelt). Bei Zeilen und Spirale kam das meiste von den Höhenlinien: Ihre Ecken waren zwischen
+  zwei Rasterknoten geradlinig gerechnet.
+- Neu: _ohne_einschnitt prüft nach dem Vereinfachen jeden Satz auf der ganzen Strecke, für alle
+  Muster, Fräserformen und Aufmaße, und setzt nur dort Punkte dazu, wo er tiefer als 0,004 mm im
+  Teil läge – hinauf erst senkrecht, dann hinüber, hinab umgekehrt. Gemessen wird senkrecht zur
+  Fläche, mit einem ringsum dünneren Fräser (Form.geschrumpft). _auf_hoehe rückt die Ecken der
+  Höhenlinien auf ihre Höhe. Wo der Fräser ganz neben dem Rohteil läuft, gibt es keine Grenze: Das
+  U um das Zeilenende bleibt waagrecht (test_entlang).
+- Gemessen am Geist, Sätze tiefer als 0,01 mm, vorher → nachher: Ringe 720 → 0, Zeilen 6380 → 0,
+  Spirale 6442 → 0; ebenso 0 mit Aufmaß 0,3, mit Torus Ø 6 R 1 und Schaftfräser Ø 6. Mit einem
+  zweiten Rechenweg (genauer Abstand Kugel – Dreiecke): Ringe 0,2295 → 0,0046 mm, Zeilen 0,1939 →
+  0,0039 mm. Fahrzeit: Ringe 55,78 → 55,86 min, Zeilen 94,93 → 93,81 min.
+- Rechenzeit der Bahn am Geist: Ringe etwa 0,6 → 1,1 s, Zeilen 0,5 → 1,1 s. Der größte Teil läuft
+  schon im Rechenkern (Rechnung 12); eine eigene Rechnung dafür braucht es nicht.
+- Am Hang bleibt dafür etwas mehr Grat stehen: Die zu tiefen Stellen nahmen ihn vorher mit weg. An einer Halbkugel R 15 (47–69° steil, Zeilen) senkrecht zur
+  Fläche höchstens 0,007 → 0,009 mm. In test_schlichten3d gilt an ihrer Flanke darum 0,045 statt
+  0,035 mm senkrecht nach oben (gemessen 0,034 → 0,043 entlang der Fläche).
+- Neue Prüfung in test_schlichten3d: ein schlanker Turm, acht Fälle, gemessen auf der Strecke statt
+  an den Punkten. Am alten Stand rot (1758 bis 15673 Sätze tiefer als 0,01 mm), jetzt 0.
+- Geprüft im Wochen-Build: test_schlichten3d, test_fraeserform, test_entlang, test_schruppen3d,
+  test_goldene_bahnen (Referenzen unverändert), test_pruefstand, test_restschlichten.
+- Nicht geprüft: an der Maschine; die Rechenzeit ohne Rechenkern; das Release von FreeCAD.
+
 ## P-2026-12-26-56 Rundum ohne Y: nicht seitlich in einen Span über mehrere Lagen fahren (0.467.9)
 
 - Falsch war: Seit Sektor für Sektor am Stück gefräst wird, fuhr der Fräser an manchen Teilen auf voller Tiefe seitlich in

@@ -455,10 +455,17 @@ eben). Kein OCL.
    einen Ringpunkt mehr als 5 mm auseinander (eine Stufe der Hüllfläche – die Kugel stößt an eine
    senkrechte Wand), gilt dort die genaue Höhe gegen die Dreiecke im Umkreis, und die Stelle nur,
    wo die gewählten Flächen die Höhe bestimmen – bilinear lag die Kugel in einer Kavität mit
-   runden Ecken bis 0,088 mm in der Wand. Gemessen (Kugel Ø 6, Grathöhe 0,01, 796 mm/min): Kuppel – 51
+   runden Ecken bis 0,088 mm in der Wand. **Auch zwischen den Punkten nicht ins Teil
+   (2026-12-26, alle Muster):** Neben einer steilen Wand liegen zwei richtige Punkte oft einer
+   unten und einer oben; der gerade Satz dazwischen lief über die ganze Wandhöhe durch die Wand
+   (am Geist bis 0,23 mm). `_ohne_einschnitt` misst nach dem Vereinfachen jeden Satz auf der
+   Strecke gegen die genaue Hüllfläche des ringsum um 0,004 mm dünneren Fräsers
+   (`Form.geschrumpft`) – das ist die Tiefe senkrecht zur Fläche – und setzt nur dort Punkte
+   dazu, wo er tiefer liegt. `_auf_hoehe` rückt die Ecken der Höhenlinien auf ihre Höhe: Marching
+   Squares legte sie an steilen Wänden bis 0,19 mm ins Teil. Gemessen (Kugel Ø 6, Grathöhe 0,01, 796 mm/min): Kuppel – 51
    Ringe, 5,07 min (Fläche entlang 4,29 bleibt), auf der Kuppel höchstens 0,017 statt 0,020;
    Halbkugel 4,91 min, an der Flanke 0,021 mm (Höhenlinien mit Zeilen 0,026, Fläche entlang
-   0,034); Welle 6,7 min (Zeilen 6,41 bleiben). Ecken unter 90° ohne eigenen Gang:
+   0,034; seit 2026-12-26 0,029, 0,029 und 0,043 – die Spitze lag dort bis 0,017 mm zu tief); Welle 6,7 min (Zeilen 6,41 bleiben). Ecken unter 90° ohne eigenen Gang:
    *nachgemessen 2026-10-05* – an der Welle liegt der Rest gleichmäßig verteilt (99 % unter
    0,016 mm), die 0,03 mm sind eine einzelne Zelle bei (56, 4), nicht die Winkelhalbierenden der
    Ecken; ein eigener Gang dort brächte nichts – gelassen.
