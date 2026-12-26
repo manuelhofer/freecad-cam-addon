@@ -104,8 +104,13 @@ def in_zeile(p):
     return abs(p.q) < 1e-9 or abs(abs(p.q) - q_soll) < 1e-6
 
 
-vorschub = [p for p in vorschub_alle if in_zeile(p)]
-helix = [p for p in vorschub_alle if not in_zeile(p)]
+def an_der_wand(a):
+    """Die Fahrt quer an der Wand (VR-08) steht dichter davor als die Zeilen enden (−26,75)."""
+    return a < -26.9 or a > -13.1
+
+
+vorschub = [p for p in vorschub_alle if in_zeile(p) and not an_der_wand(p.a)]
+helix = [p for p in vorschub_alle if not in_zeile(p) and not an_der_wand(p.a)]
 pruefe(
     {round(p.q, 3) for p in vorschub} == {0.0, round(q_soll, 3), round(-q_soll, 3)},
     f"Zeilen quer: {sorted({round(p.q, 3) for p in vorschub})}",
@@ -205,14 +210,117 @@ pruefe(rampen >= 2, f"nur {rampen} Rampen")
 pruefe(vb.dauer(bahn, 500.0) > 0.0, "keine Zeit")
 befehle = vb.befehle(bahn, LAENGS, RADIAL, "C", 1, 500.0)
 schnitte = [b for b in befehle if b.Name == "G1"]
+in_zeilen = [b for b in schnitte if not an_der_wand(b.Parameters["Z"])]
 pruefe(all("Y" in b.Parameters and "X" in b.Parameters for b in schnitte), "G1 ohne Y")
 pruefe(all(abs(b.Parameters.get("C", 0.0)) < 1e-9 for b in schnitte), "C dreht")
 pruefe(
-    abs(max(b.Parameters["Y"] for b in schnitte) - q_soll) < 1e-6
-    and abs(min(b.Parameters["Y"] for b in schnitte) + q_soll) < 1e-6,
+    abs(max(b.Parameters["Y"] for b in in_zeilen) - q_soll) < 1e-6
+    and abs(min(b.Parameters["Y"] for b in in_zeilen) + q_soll) < 1e-6,
     "Y nicht bis zum Rand",
 )
 print(ascii(f"Abflachung geplant: {len(bahn.punkte)} Punkte, {len(schnitte)} Saetze"))
+
+# --- Die Ecken an der Wand (VR-08) ------------------------------------------------------------
+# Die Zeilen enden nebeneinander an der Wand; der runde Fräser ließ dort in beiden Ecken der Fläche
+# einen Zwickel stehen, so hoch wie die Stange darüber. Jetzt eine Fahrt quer an der Wand entlang
+# über beide Ränder der Fläche.
+
+
+def an_den_waenden(b, teil, grad):
+    """(größter Rest über der Fläche dicht an den Wänden bei a −30 und −10, kleinster Wert am
+    ganzen Teil – negativ: ins Teil), in mm: die Bahn `b` in der Stange Ø 24 nachgefahren."""
+    paare = [(p, n) for p, n in zip(b.punkte, b.punkte[1:], strict=False) if not n.eilgang]
+    stange = rm.Stange(12.0, -60.0, 1.0)
+    stange.fahre_stuecke(
+        [(p.a, p.r, p.phi, p.q) for p, _n in paare],
+        [(n.a, n.r, n.phi, n.q) for _p, n in paare],
+        ff.scheibe(3.0),
+    )
+    dicht = vh.vernetze(teil, 0.01)
+    v = rm.vergleiche(
+        stange,
+        rm.teilradien(dicht, LAENGS, RADIAL, stange),
+        0.0,
+        rm.teilradien(dicht, LAENGS, RADIAL, stange, rm.GENAU),
+    )
+    a = stange.a[:, None] + 0 * stange.phi[None, :]
+    winkel = np.degrees(np.angle(np.exp(1j * stange.phi)))[None, :] + 0 * a
+    zone = (((a > -29.7) & (a < -27.5)) | ((a > -12.5) & (a < -10.3))) & (np.abs(winkel) < grad)
+    return float(np.nanmax(np.where(zone, v.rest, np.nan))), float(v.kleinster)
+
+
+mit_ecken = vp.planen(netz, LAENGS, RADIAL, werte, ebenen, form_teil=flach_welle)
+ecken_rest, ecken_tief = an_den_waenden(mit_ecken, flach_welle, 35.0)
+pruefe(ecken_rest < 0.3, f"Ecken an der Wand: {ecken_rest:.2f} mm bleiben")
+pruefe(ecken_tief >= -rm.BLAU_AB, f"Ecken an der Wand: {ecken_tief:.3f} mm ins Teil")
+pruefe(getattr(mit_ecken, "ecken_rest", None) == 0.0, "Ecken: Rest gemeldet, wo keiner bleibt")
+# Hinab von Lage zu Lage nur in einer Zeile, wo schon alles weg ist – nie in den Zwickel hinein.
+an_wand = [
+    (p, n)
+    for p, n in zip(mit_ecken.punkte, mit_ecken.punkte[1:], strict=False)
+    if not n.eilgang and an_der_wand(n.a) and an_der_wand(p.a)
+]
+pruefe(bool(an_wand), "Ecken: keine Fahrt an der Wand")
+hinab = [n.q for p, n in an_wand if n.r < p.r - 1e-9 and p.a == n.a]
+pruefe(
+    bool(hinab) and all(abs(q) <= q_soll + 1e-6 for q in hinab),
+    f"Ecken: hinab bei q {sorted({round(q, 2) for q in hinab})}, nicht in einer Zeile",
+)
+# Endet die Fläche hinter dem Futterschutz, enden dort die Zeilen – nicht an der Wand: Die Fahrt
+# rückt dann nicht zum Futter hin nach (die Wand liegt 2,5 mm weiter, als der Fräser darf).
+futter = dataclasses.replace(werte, a_futter=-32.5)
+am_futter = vp.planen(netz, LAENGS, RADIAL, futter, ebenen, form_teil=flach_welle)
+grenze = -32.5 + 3.0 + futter.abstand_futter
+pruefe(
+    min(p.a for p in am_futter.punkte) >= grenze - 1e-6,
+    f"Ecken: bis a {min(p.a for p in am_futter.punkte):.2f}, vor dem Futter ist bei {grenze} Schluss",
+)
+# Nur im Gleichlauf fährt sie nicht (die halbe Fahrt wäre Gegenlauf): Der Rest wird genannt.
+nur_gl = vp.planen(
+    netz,
+    LAENGS,
+    RADIAL,
+    dataclasses.replace(werte, nur_gleichlauf=True),
+    ebenen,
+    form_teil=flach_welle,
+)
+gl_rest = getattr(nur_gl, "ecken_rest", 0.0)
+pruefe(gl_rest > 1.0, f"nur Gleichlauf: Rest in den Ecken {gl_rest:.2f}")
+# Eine Tasche mit eckigen Enden, 8 breit: An den Seiten steht das Teil im Weg – in den Ecken bleibt
+# (√2 − 1) · 3 = 1,24 mm, und das Teil bleibt heil.
+eckig = Part.makeCylinder(10, 40, V(0, 0, -40)).cut(Part.makeBox(10, 8, 20, V(7, -4, -30)))
+eckig = eckig.removeSplitter()
+eckig_ebenen = [
+    e
+    for e in vp.ebenen(eckig, LAENGS, RADIAL, [f"Face{i + 1}" for i in range(len(eckig.Faces))])
+    if abs(e.tiefe - 7.0) < 1e-6
+]
+pruefe(len(eckig_ebenen) == 1, f"eckige Tasche: {eckig_ebenen}")
+eckig_bahn = vp.planen(
+    vp.netz_ohne(eckig, [e.name for e in eckig_ebenen]),
+    LAENGS,
+    RADIAL,
+    dataclasses.replace(werte, zeilenabstand=2.0),
+    eckig_ebenen,
+    form_teil=eckig,
+)
+eckig_rest = getattr(eckig_bahn, "ecken_rest", 0.0)
+pruefe(1.2 < eckig_rest < 1.4, f"eckige Tasche: Rest in den Ecken {eckig_rest:.2f} (1,24)")
+# An den Wänden selbst: Von der Achse aus stehen sie über ihrem Grund – der Vergleich auf den
+# Strahlen (an_den_waenden) kennt dort nur das äußerste Stück.
+im_teil = [p for p in eckig_bahn.punkte if not p.eilgang and p.r < 10.0]
+pruefe(
+    bool(im_teil) and all(abs(p.q) <= 1.0 and -27.0 <= p.a <= -13.0 for p in im_teil),
+    "eckige Tasche: der Fräser fährt in die Wand",
+)
+if hasattr(vplan, "ecken_text"):
+    pruefe(vplan.ecken_text(mit_ecken) == "", "Ecken: Hinweis ohne Rest")
+    satz = vplan.ecken_text(eckig_bahn)
+    pruefe("1,2" in satz.replace(".", ","), f"Hinweis: {satz}")
+    pruefe(vplan.ecken_text(nur_gl, True) != vplan.ecken_text(nur_gl), "Hinweis im Gleichlauf")
+else:
+    fehler.append("kein Hinweis auf den Rest in den Ecken")
+print(ascii(f"Ecken: Rest {ecken_rest:.2f}, Gleichlauf {gl_rest:.2f}, eckig {eckig_rest:.2f}"))
 
 # Mit den Nuten gerechnet bleibt es dieselbe Bahn: Zwischen den Wänden wäre die Abflachung eine
 # offene Nut, 20 breit – zu breit für die Bahn „Nut“ mit Ø 6, also Zeilen.

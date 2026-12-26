@@ -2224,6 +2224,8 @@
     "vp.fehler.zeilenabstand": "Der Zeilenabstand ist breiter als der ebene Teil der Stirn – zwischen den Zeilen bliebe Material stehen.",
     "vp.fehler.keine_ebene": "Unter den gewählten Flächen ist nichts, was „Plan indexiert“ fräsen kann. Es fräst: eine ebene Fläche längs der Stange (Abflachung), den Boden einer Nut, eine Querbohrung oder eine Nut auf dem Mantel.",
     "vp.fehler.nichts": "Über den gewählten Flächen steht nichts mehr – es gibt nichts zu fräsen.",
+    "vp.ecken": "In den Ecken an der Wand bleibt bis zu {rest} Material stehen: Der Fräser ist rund, und weiter hinaus steht das Teil im Weg. Ein kleinerer Fräser lässt weniger stehen.",
+    "vp.ecken_gleichlauf": "In den Ecken an der Wand bleibt bis zu {rest} Material stehen: Die Fahrt quer an der Wand, die es wegnimmt, liefe zur Hälfte im Gegenlauf. Mit Zeilen hin und her fährt der Fräser sie.",
     "ve.name": "Rundum entgraten {werkzeug}",
     "ve.eigenschaft.kantenradius": "Radius am Rand von Querbohrungen, den der Kugelfräser abzeilt (0: Kantenbruch mit der Fasenbreite).",
     "ve.eigenschaft.querachse": "Mit der Querachse (Y): Die Ränder von Querbohrungen fährt der Kugelfräser bei stehender Rundachse rundum – außen von oben, innen mit einem Lollipop durch die Bohrung. Der Fasenfräser kommt mit ihr auch an Kanten, für die er seitlich versetzt stehen muss.",

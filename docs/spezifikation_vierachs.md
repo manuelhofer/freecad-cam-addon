@@ -1077,6 +1077,17 @@ bauen“):*
     arbeiten weiter auf allen gewählten Flächen – auch der ebenen; wer die Ebene nur planen
     will, wählt sie allein. Nicht dabei: der Rest nach „Plan indexiert“ fürs Schlichten (es
     nimmt nur die Schruppbahnen).
+  - *Ecken an der Wand (2026-12-26):* Endet eine Fläche an einer Wand, ließen die Zeilen (und
+    Stiche) in beiden Ecken einen Zwickel stehen, so hoch wie die Stange darüber. Jetzt fährt der
+    Fräser danach je Lage einmal quer an der Wand entlang über beide Ränder der Fläche
+    (`vierachs_planbahn._an_der_wand`), nur so weit, wie die Hüllfläche es erlaubt und in der Lage
+    noch Material steht; hinab geht es in einer schon geräumten Zeile. Ohne Aufmaß rückt er dabei
+    bis auf 0,01 mm an die Wand. Nachgefahren mit Ø 8 (Rest vorher → nachher, Zeit): Abflachung
+    1,76 → 0,02 mm, 3,16 → 4,01 min; Absatz 1,79 → 0,02 mm, 2,37 → 2,81 min; Sechskant
+    1,76 → 0,02 mm, 1,81 → 2,42 min (mit „Stirnseite“ 8,9 min). Nach Stichen bleiben bis 0,55 mm am
+    seitlichen Rand. Nicht bei „nur im Gleichlauf“ (die halbe Fahrt wäre Gegenlauf), auf schrägen
+    Flächen und wo die Zeilen vor dem Futter enden statt an der Wand. Was in einer Ecke stehen
+    bleibt (`Planbahn.ecken_rest`), nennen Vorschau und Ausgabefenster mit dem Maß.
 - **V4d – Entgraten** (Manuel: „Und Entgraten nicht vergessen“): eigene
   Operation „Rundum entgraten“ – an den Kanten der gewählten Flächen (auch
   zwischen ihnen und dem Rest) eine Fase mit dem Fasenfräser (oder dem

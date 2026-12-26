@@ -4913,6 +4913,9 @@ class VierachsPanel:
                 huebe=tr("va.plan.hub") if dazu.huebe == 1 else tr("va.plan.huebe", n=dazu.huebe),
                 zeit=self._dauer_text("planbohren", dazu, bohrer, self._bohreinsatz(bohrer)),
             )
+        ecken = vplan.ecken_text(bahn, not stiche and self.plan_nur_gleichlauf.isChecked())
+        if ecken:
+            text += " " + ecken
         if bahn.hinten_frei > 0:
             text += " " + tr("vb.hinten_frei", laenge=weg_text(bahn.hinten_frei))
         return text

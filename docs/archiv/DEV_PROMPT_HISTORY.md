@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-63 Plan indexiert: keine Zwickel mehr in den Ecken an der Wand (0.467.16)
+
+- Falsch war: Endet eine ebene Fläche an einer Wand (Abflachung, Absatz, Sechskant), blieb in beiden Ecken Material bis
+  1,8 mm stehen, nach Stichen bis 2,0 mm (die Grenze der Messung), ohne ein Wort dazu.
+- Ursache: Die Zeilen enden nebeneinander an der Wand, der runde Fräser lässt dort außen je einen Zwickel und zwischen den
+  Zeilen einen Grat stehen. „Stirnseite“ räumt ihn an Absatz und Sechskant weg, braucht am Sechskant aber 8,9 min und
+  greift an der Abflachung nicht.
+- Jetzt fährt der Fräser nach den Zeilen je Lage einmal quer an der Wand entlang über beide Ränder der Fläche: nur so weit,
+  wie nichts vom Teil im Weg steht und in der Lage noch Material steht, hinab nur in einer schon geräumten Zeile. Steht
+  nichts mehr an, fährt er nicht. Ohne Aufmaß rückt er dabei bis auf 0,01 mm an die Wand (die Zeilen enden im Raster).
+- Nicht bei „nur im Gleichlauf“ (die halbe Fahrt wäre Gegenlauf), nicht auf schrägen Flächen, und nicht, wo die Zeilen vor
+  dem Futter enden statt an der Wand: So kommt der Fräser dem Futter nie näher als mit den Zeilen.
+- Bleibt in einer Ecke etwas stehen (Tasche mit eckigen Enden, „nur im Gleichlauf“), nennen Vorschau und Ausgabefenster es
+  mit dem Maß. Texte und Hilfe deutsch und englisch, Spezifikation ergänzt.
+- Gemessen mit Ø 8, vorher und nachher im selben Wochen-Build (Rest, Zeit): Abflachung 1,76 auf 0,02 mm, 3,16 auf 4,01 min;
+  nach „Rundum schruppen“ 1,58 auf 2,17 min; Absatz 1,79 auf 0,02 mm, 2,37 auf 2,81 min; Sechskant 1,76 auf 0,02 mm, 1,81
+  auf 2,42 min. Stiche: 2,0 auf 0,55 mm (seitlicher Rand). Torusfräser: 1,7 auf 0,42 mm (sein Eckenradius an der Wand). Kein
+  Schnitt ins Fertigteil, kein Eilgang im Material. „Nur im Gleichlauf“ und die Zweiflach-Welle unverändert.
+- Geprüft im Wochen-Build vom 23.12.: test_sprache, test_vierachs_operation, test_vierachs_plan (neu: Rest in den Ecken, eckige Tasche, am alten Stand
+  rot; Grenze am Futter, rot am ersten Entwurf, der 2,5 mm zu nah kam), test_vierachs_eilgang, test_vierachs_geschwenkt, test_vierachs_vierte_achse, test_vierachs_kurvennut,
+  test_pruefstand, test_goldene_bahnen, dazu szenario_vierachs_plan, szenario_vierachs_nase, szenario_vierachs_sechskant.
+- Nicht geprüft: der neue Satz im Fenster als Bild, und an der Maschine.
+
 ## P-2026-12-26-62 Programm: Der Winkel der Rundachse wächst nicht mehr ohne Grenze (0.467.15)
 
 - Nachbesserung zu 96990df3 (die Rundachse zählt über die Operationen weiter).

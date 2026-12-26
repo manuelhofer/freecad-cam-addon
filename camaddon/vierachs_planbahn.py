@@ -425,6 +425,8 @@ class Planbahn:
     # So viele Eilgänge hat die allgemeine Prüfung (vierachs_bahn.eilgaenge_sichern) geändert:
     # Sie kamen dem Teil oder dem Material näher als den Sicherheitsabstand.
     eilgaenge_gesichert: int = 0
+    # mm – so weit steht in der Ecke einer Fläche an einer Wand noch Material (VR-08); 0: nichts
+    ecken_rest: float = 0.0
 
 
 def ebener_radius(form):
@@ -1352,6 +1354,15 @@ def _rahmen(laengs, radial, ebene):
     return FreeCAD.Matrix(*zeilen, 0.0, 0.0, 0.0, 1.0)
 
 
+def _flaeche_im_teil(form_teil, laengs, radial, ebene):
+    """(Part.Face, FreeCAD.Matrix back from the frame of the face, _rahmen) – None without a shape
+    or for a face that is none of the part's (a bore's)."""
+    nummer = ebene.name[4:] if ebene.name.startswith("Face") else ""
+    if form_teil is None or not nummer.isdigit() or int(nummer) > len(form_teil.Faces):
+        return None
+    return form_teil.Faces[int(nummer) - 1], _rahmen(laengs, radial, ebene).inverse()
+
+
 def _sehnen(von, nach):
     """[(x, y, z)] – der Bogen von `von` nach `nach` (bahn.Punkt mit `bogen`) in Sehnen, die
     höchstens SEHNE vom Bogen abweichen; der letzte Punkt ist `nach`."""
@@ -1510,6 +1521,10 @@ def planen(
     zugabe = netz.toleranz + vb.RAND
     geformt = form.mit_aufmass(netz.toleranz)
     sicher = vb.sicher_radius(w)
+    wand_bezug = (netz, laengs, radial, geformt, a_ende)
+    # So weit um das Feld führt _Stand das Material: wie der Fräser mit dem Sicherheitsabstand
+    # reicht.
+    weit_e = radius + w.sicherheit + 1.0
     # Wie tief ein Eilgang hinab darf (B-038): Der Fräser um den Sicherheitsabstand größer, rundum
     # wie von einer Kugel abgerollt, gegen das Teil mit dem Schutz vor dem Reitstock – so hält
     # jeder Eilgang den Sicherheitsabstand auch seitlich zu Wand und Hindernis, nicht nur über dem
@@ -1517,6 +1532,7 @@ def planen(
     # Prüfung wie bei den Rundum-Bahnen (vierachs_bahn.eilgang_tiefst).
     teil_tiefst, teil_oben = vb.eilgang_tiefst(netz, laengs, radial, form, w.sicherheit)
 
+    ecken_rest = 0.0  # so weit steht in einer Ecke an der Wand noch Material (_an_der_wand)
     ungeprueft = []  # (von, bis) der Punkte, die vb.eilgaenge_sichern auslässt
     gesichert_material = 0  # so viele Eilgänge kamen dem Material zu nah (je Fahrt geprüft)
     punkte = [vb.Punkt(True, a_anfang, sicher, 0.0)]
@@ -1622,11 +1638,21 @@ def planen(
             )
             if stiche is not None:
                 stueck, raeumbahn = stiche
-                stueck, mehr = _im_stand_sichern(stueck, punkte[-1], w, ebene)
+                stand_e = _Stand(
+                    w, ebene, a_ende - weit_e, ebene.q_von - weit_e, ebene.q_bis + weit_e
+                )
+                stueck, mehr = _im_stand_sichern(stueck, punkte[-1], w, ebene, stand_e)
                 gesichert_material += mehr
+                ab = len(punkte)
                 punkte.extend(stueck)
                 letzter = punkte[-1]
                 punkte.append(vb.Punkt(True, letzter.a, sicher, ebene.phi, q=letzter.q))
+                mehr, rest = _an_der_wand(
+                    punkte, ab, w, ebene, wand_bezug, ziel, sicher, teil_tiefst, stand_e,
+                    _flaeche_im_teil(form_teil, laengs, radial, ebene),
+                )  # fmt: skip
+                gesichert_material += mehr
+                ecken_rest = max(ecken_rest, rest)
                 flaechen_gefraest += 1
                 lagen_gesamt += raeumbahn.lagen
                 zeilen_gesamt += raeumbahn.ringe
@@ -1703,9 +1729,8 @@ def planen(
         # nichts über `vorige` steht (am Drehteil fuhr ihr Eilgang sonst neben der Zeile, wo die
         # Stange noch rund stand, ins Material).
         stand = np.array(oben_grob, dtype=float)
-        # Das Material über der Fläche, Fahrt für Fahrt (_Stand) – für die Eilgänge hinab: so weit
-        # um das Feld, wie der Fräser mit dem Sicherheitsabstand reicht.
-        weit_e = radius + w.sicherheit + 1.0
+        # Das Material über der Fläche, Fahrt für Fahrt (_Stand) – für die Eilgänge hinab.
+        zeilen_ab = len(punkte)
         stand_e = _Stand(w, ebene, a_von - weit_e, ebene.q_von - weit_e, ebene.q_bis + weit_e)
         for lage in lagen:
             schlichtlage = lage is None
@@ -1894,6 +1919,12 @@ def planen(
             vorige = lage
             if not schlichtlage:
                 stand = np.where(geraeumt, np.minimum(stand, lage_a[None, :]), stand)
+        mehr, rest = _an_der_wand(
+            punkte, zeilen_ab, w, ebene, wand_bezug, ziel, sicher, teil_tiefst, stand_e,
+            _flaeche_im_teil(form_teil, laengs, radial, ebene), w.nur_gleichlauf,
+        )  # fmt: skip
+        gesichert_material += mehr
+        ecken_rest = max(ecken_rest, rest)
     if flaechen_gefraest == 0:
         raise ValueError(tr("vp.fehler.nichts"))
     letzter = punkte[-1]
@@ -1912,7 +1943,154 @@ def planen(
         seiten_gebohrt,
         mantel_gefraest,
         gesichert + gesichert_material,
+        ecken_rest,
     )
+
+
+def _an_der_wand(
+    punkte, ab, w, ebene, bezug, ziel, sicher, teil_tiefst, stand_e, flaeche, nur_gleichlauf=False
+):
+    """What the face still needs where it ends at a wall (VR-08): the rows (or strokes) run up to
+    the wall one beside the other, so the round cutter leaves a wedge in both corners and a ridge
+    between two rows. One pass along the wall over both edges of the face takes them away, level by
+    level, as far as nothing of the part stands in the way – and closer to it than the rows end,
+    whose places along the bar are a grid (no allowance: up to NUT_LUFT, like in a groove).
+
+    `punkte` from `ab` on: the path over the face, down to `ziel`; `bezug`: (mesh, laengs, radial,
+    form with the tolerance of the mesh, how far back the cutter may go in front of the chuck);
+    `stand_e` (_Stand): the material that is left; `flaeche`: (Part.Face, the inverse of _rahmen)
+    or None; `nur_gleichlauf`: no pass, only the rest. Appends to `punkte`; returns (rapids changed
+    by the check, how far the material still stands out of a corner (mm; 0: all clear))."""
+    netz, laengs, radial, geformt, a_ende = bezug
+    radius = float(w.form.radius)
+    rad = math.radians(ebene.phi)
+    unten = [
+        (p.a, p.q)
+        for p in punkte[ab:]
+        if not p.eilgang and p.r <= ziel + vb.GLEICH and ebene.q_von <= p.q <= ebene.q_bis
+    ]
+    if not unten or abs(ebene.steigung) > GERADE:
+        return 0, 0.0
+    gesichert, rest = 0, 0.0
+
+    def frei_bei(a_von, anzahl, q_werte, schritt=vh.SCHRITT_A):
+        """Where the cutter may stand on the face without touching the part: (places, offsets)."""
+        hoch = vh.je_versatz(netz, laengs, radial, geformt, rad, a_von, schritt, anzahl, q_werte)
+        return hoch <= ziel + vb.GLEICH
+
+    hinten, vorne = min(a for a, _q in unten), max(a for a, _q in unten)
+    for a, hinaus, a_wand in ((hinten, 1.0, ebene.a_von), (vorne, -1.0, ebene.a_bis)):
+        if (a - a_wand) * hinaus < radius - vb.GLEICH:
+            continue  # the cutter runs out over the end of the face: nothing is left there
+        if hinaus > 0 and a_wand + radius < a_ende:
+            continue  # the rows end in front of the chuck, not at the wall
+        am_ende = [q for a_k, q in unten if abs(a_k - a) <= vb.GLEICH]
+        if nur_gleichlauf:
+            # Along the wall half of it would be conventional milling: say what is left instead.
+            rest = max(rest, _ecken_rest(ebene, flaeche, a, a_wand, am_ende, radius))
+            continue
+        q_start = min(am_ende, key=lambda q: min(q - ebene.q_von, ebene.q_bis - q))
+        if w.aufmass <= vb.GLEICH:
+            # Closer to the wall, in steps of a hundredth, as far as the cutter may stand there.
+            luft = min((a - a_wand) * hinaus - radius, vh.SCHRITT_A)  # the grid of the rows
+            naeher = int(math.floor(luft / NUT_LUFT + 1e-6)) - 1
+            if naeher > 0:
+                stellen = frei_bei(
+                    a if hinaus < 0 else a - naeher * NUT_LUFT, naeher + 1, am_ende, NUT_LUFT
+                )
+                stellen = stellen.all(axis=1)[:: 1 if hinaus < 0 else -1]
+                a -= hinaus * NUT_LUFT * max(int(np.logical_and.accumulate(stellen).sum()) - 1, 0)
+        # As far to both sides as the cutter may stand there.
+        enden = []
+        for rand in (ebene.q_von, ebene.q_bis):
+            stellen = np.linspace(
+                q_start, rand, max(2, int(math.ceil(abs(rand - q_start) / vh.SCHRITT_A)) + 1)
+            )
+            # The rows too: the outermost one lies between two of these places.
+            dazu = [q for q in am_ende if min(q_start, rand) < q < max(q_start, rand)]
+            stellen = np.unique(np.concatenate((stellen, dazu)))
+            stellen = stellen if rand > q_start else stellen[::-1]
+            frei = np.logical_and.accumulate(frei_bei(a, 1, stellen)[0])
+            enden.append(float(stellen[max(int(frei.sum()) - 1, 0)]))
+        rest = max(rest, _ecken_rest(ebene, flaeche, a, a_wand, enden, radius))
+        # What this pass would take away – nothing: no pass.
+        probe = [vb.Punkt(False, a, ziel, ebene.phi, q=q) for q in (q_start, *enden)]
+        davor = stand_e.h.copy()
+        stand_e.abtragen(probe, 1)
+        weg = davor > stand_e.h + REST_WAND
+        stand_e.h = davor
+        if not weg.any():
+            continue
+        oben = float(davor[weg].max())
+        # Down beside the wall, where a rapid may go down to the level (the rows are clear there),
+        # and in the feed to the wall.
+        frei_ab = _frei_ab(teil_tiefst, stand_e, ebene.phi)
+        weiter = a + hinaus * np.arange(0.0, 2.0 * radius + w.sicherheit, vh.SCHRITT_A)
+        weiter = weiter[weiter >= min(a, hinten)]  # nearer to the chuck than the rows: never
+        frei = frei_bei(float(weiter.min()), len(weiter), [q_start])[:, 0]
+        darf = np.logical_and.accumulate(frei if hinaus > 0 else frei[::-1])
+        tief = frei_ab(weiter, np.full(len(weiter), q_start))
+        gut = np.flatnonzero(darf & (tief <= ziel + w.sicherheit + vb.EILGANG_GENAU))
+        a_hinab = float(weiter[gut[0]]) if len(gut) else a
+        anzahl = max(1, int(math.ceil((oben - ziel) / w.zustellung - 1e-9)))
+        beginn = len(punkte)
+        _eilgang(punkte, a_hinab, sicher, ebene.phi, q_start)
+        erste = oben - (oben - ziel) / anzahl
+        _abwaerts(
+            punkte, a_hinab, q_start, ebene.phi, min(sicher, erste + w.sicherheit), sicher, frei_ab
+        )
+        punkte.append(vb.Punkt(False, a_hinab, erste, ebene.phi, True, q_start))
+        # Level by level from one side to the other, only as far out as material still stands above
+        # the level (a round bar is narrower there), and down to the next one in the outermost row
+        # of that side: it is clear, so the cutter never plunges into the wedge.
+        reihen = [q for q in am_ende if enden[0] <= q <= enden[1]]
+        reihen = (min(reihen), max(reihen))
+        seite = 0 if q_start == reihen[0] else 1
+        for lage in oben - (oben - ziel) * np.arange(1, anzahl + 1) / anzahl:
+            aussen = enden
+            if lage > ziel + vb.GLEICH:
+                q_da = stand_e.q[(weg & (davor > lage + vb.GLEICH)).any(axis=0)]
+                aussen = (
+                    min(reihen[0], max(enden[0], float(q_da.min()))),
+                    max(reihen[1], min(enden[1], float(q_da.max()))),
+                )
+            hier = punkte[-1]
+            for r_hier, q in (
+                (hier.r, reihen[seite]),
+                (float(lage), reihen[seite]),
+                (float(lage), aussen[seite]),
+                (float(lage), aussen[1 - seite]),
+            ):
+                hinab = r_hier < hier.r and q == punkte[-1].q and a == punkte[-1].a
+                neu = vb.Punkt(False, a, r_hier, ebene.phi, hinab, q)
+                if (neu.a, neu.r, neu.q) != (punkte[-1].a, punkte[-1].r, punkte[-1].q):
+                    punkte.append(neu)
+            seite = 1 - seite
+        punkte.append(vb.Punkt(True, a, sicher, ebene.phi, q=punkte[-1].q))
+        stueck, mehr = _im_stand_sichern(punkte[beginn:], punkte[beginn - 1], w, ebene, stand_e)
+        punkte[beginn:] = stueck
+        gesichert += mehr
+    return gesichert, rest
+
+
+def _ecken_rest(ebene, flaeche, a, a_wand, q_werte, radius):
+    """How far the material stands out of the corners of the face at the wall `a_wand` (mm), when
+    the round cutter stood at `a` at the offsets `q_werte`; 0 without the shape or where the face
+    has no such corner (rounded like the cutter)."""
+    if flaeche is None:
+        return 0.0
+    import FreeCAD
+
+    form, zurueck = flaeche
+    nach_innen = math.copysign(ECKE_INNEN, a - a_wand)
+    rest = 0.0
+    for rand, q in ((ebene.q_von, min(q_werte)), (ebene.q_bis, max(q_werte))):
+        innen = rand + math.copysign(ECKE_INNEN, q - rand)
+        ort = FreeCAD.Vector(a_wand + nach_innen, -innen, ebene.tiefe)
+        if form.isInside(zurueck.multVec(ort), 1e-3, True):
+            # From the line it stands on: an even gap to the wall (allowance, grid) is no corner.
+            rest = max(rest, math.hypot(radius, rand - q) - radius)
+    return rest if rest > REST_WAND else 0.0
 
 
 def _stand_im_rahmen(w, ebene, xs, ys):
@@ -2171,6 +2349,8 @@ def _eilgang(punkte, a, r, phi, q):
 
 # mm – so fein führt _Stand das Material über einer Fläche (wie die Zeilen längs, SCHRITT_A)
 STAND_RASTER = vh.SCHRITT_A
+REST_WAND = 0.05  # mm – so wenig an der Wand lohnt keine Fahrt (_an_der_wand)
+ECKE_INNEN = 0.05  # mm – so weit innen in der Ecke fragt _ecken_rest, ob die Fläche dort ist
 
 
 class _Stand:

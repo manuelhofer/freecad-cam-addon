@@ -132,6 +132,10 @@ class PlanIndexiert(PathOp.ObjectOp):
 
             hinweis = tr("vb.hinten_frei", laenge=weg_text(bahn.hinten_frei))
             FreeCAD.Console.PrintWarning(f"{obj.Label}: {hinweis}\n")
+        zeilen = weg_der_operation(obj) == vp.WEG_ZEILEN
+        ecken = ecken_text(bahn, zeilen and bool(getattr(obj, "NurGleichlauf", False)))
+        if ecken:
+            FreeCAD.Console.PrintWarning(f"{obj.Label}: {ecken}\n")
         self.commandlist.extend(vo.kommentar_vorn(obj))  # in geschwenkter Lage
         self.commandlist.extend(
             vb.befehle(
@@ -146,6 +150,19 @@ class PlanIndexiert(PathOp.ObjectOp):
                 fraeser_radius=float(obj.OpToolDiameter) / 2,
             )
         )
+
+
+def ecken_text(bahn, nur_gleichlauf=False):
+    """What is left in the corners of a face at a wall, as a sentence with the number
+    (vierachs_planbahn._an_der_wand, VR-08) – "" when nothing is."""
+    from .reichweite import weg_text
+
+    rest = getattr(bahn, "ecken_rest", 0.0)
+    if rest <= 0:
+        return ""
+    if nur_gleichlauf:
+        return tr("vp.ecken_gleichlauf", rest=weg_text(rest))
+    return tr("vp.ecken", rest=weg_text(rest))
 
 
 def rechne(obj, job, modell):

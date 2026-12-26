@@ -2224,6 +2224,8 @@
     "vp.fehler.zeilenabstand": "The row spacing is wider than the flat part of the tip – material would remain between the rows.",
     "vp.fehler.keine_ebene": "Nothing among the selected faces can be milled by “Indexed facing”. It mills: a flat face along the bar, the floor of a slot, a cross hole or a slot on the outside of the bar.",
     "vp.fehler.nichts": "Nothing is left above the selected faces – there is nothing to mill.",
+    "vp.ecken": "Up to {rest} of material is left in the corners at the wall: the cutter is round, and further out the part is in the way. A smaller cutter leaves less.",
+    "vp.ecken_gleichlauf": "Up to {rest} of material is left in the corners at the wall: the pass along the wall that removes it would be half conventional milling. With rows back and forth the cutter does it.",
     "ve.name": "All-round deburring {werkzeug}",
     "ve.eigenschaft.kantenradius": "Radius at the rim of cross holes milled by the ball cutter in several passes (0: edge break with the chamfer width).",
     "ve.eigenschaft.querachse": "With the cross axis (Y): the ball end mill runs around the rims of cross bores while the rotary axis stands still – outside from above, inside with a lollipop cutter through the bore. The chamfer mill also reaches edges it has to stand beside sideways.",
