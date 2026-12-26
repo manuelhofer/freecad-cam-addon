@@ -2042,7 +2042,7 @@ for kennung in ("siemens", "fanuc", "haas", "linuxcnc", "mach", "grbl", "mazak")
     if s_kurz.g93:
         pruefe(sum(x.startswith("G1 X1.000 ") for x in z) == 1, f"ohne Bewegung bleibt – {bei}")
         f_groesste = max(float(x.split("F")[1]) for x in z if x.startswith("G1") and "F" in x)
-        soll = 99999.999 if s_kurz.zahl_max else 3.0e8
+        soll = 99999.999 if s_kurz.zahl_max or s_kurz.f_ziffern else 3.0e8
         pruefe(abs(f_groesste - soll) < 0.5, f"größtes F {f_groesste} statt {soll} – {bei}")
     pruefe(sum(x.startswith("G1 X1.001 ") for x in z) == 1, f"der Schritt fehlt – {bei}")
     x3 = [x for x in z if x.startswith("G1 X3.000")]

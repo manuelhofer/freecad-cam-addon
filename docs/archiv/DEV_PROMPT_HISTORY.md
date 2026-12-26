@@ -12,6 +12,10 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-48 test_postprozessor: die Grenze für F unter G93 gilt auch bei Haas
+
+
+
 ## P-2026-12-26-47 Heidenhain: ergänzt wird die Zahl des Jobs, nie die des Wechselpunkts (0.467.1)
 
 - Nennt die Bahn nach einem Werkzeugwechsel nur X, schreibt der Klartext Y dazu. Stand der Wechselpunkt
