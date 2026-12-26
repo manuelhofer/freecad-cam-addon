@@ -12,6 +12,25 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-74 Unmögliche Längen aus Katalogen nicht mehr glauben und nichts zu Kurzes vorschlagen (0.469.2)
+
+- War falsch: 296 Größen aus acht Reihen von Harvey hatten die Schneidenlänge in 25,4-facher Größe
+  (Ø 0,5 mit 38,1 mm Schneide bei 38 mm Gesamtlänge), 33 Größen der MAPAL-Reihe M9835 die Spalten
+  vertauscht (Ø 74 statt Ø 4,1), vier weitere eine Schneide so lang wie das Werkzeug. Fehlte die
+  Schneidenlänge, sprang bei den Vorschlägen die Gesamtlänge ein.
+- Änderung: Beim Einlesen werden Harvey (geteilt durch 25,4 ergibt überall 1,5 oder 3 × D) und MAPAL
+  berichtigt; sonst gilt eine Schneide, die mindestens so lang ist wie das Werkzeug, als unbekannt, mit
+  Hinweis. Vorschläge aus dem Katalog brauchen eine bekannte Länge, die reicht.
+- Bleibt deshalb nichts übrig, steht das im Assistenten samt der Tiefe da.
+- Gezählt über alle Kataloge (320.194 Größen): 329 berichtigt, 4 auf unbekannt. Bei bekannter Tiefe nicht
+  mehr vorgeschlagen, weil die Länge fehlt: 685 von 155.466 Bohrern, 687 von 8.465 Reibahlen, 902 von
+  4.743 Gewindefräsern, 80 Schaft- und 48 Torusfräser. Speicher unverändert 261 MB.
+- Geprüft: test_werkzeugkiste_datei (am Stand davor rot), test_werkzeugwahl (am Stand 0.464.6 rot),
+  test_werkzeugkiste, test_werkzeuge, test_empfehlung, test_sprache, szenario_werkzeugverwaltung,
+  szenario_werkzeugkiste, szenario_beta_schritte.
+- Nicht geprüft: der neue Satz „keins reicht“ im Bild; szenario_katalog_bohrung scheitert am Reiben,
+  am Stand 0.464.6 genauso.
+
 ## P-2026-12-26-73 Schnittwerte aus Katalogen je Größe statt je Durchmesser (0.469.1)
 
 - Das Addon merkte sich die Schnittwerte einer Katalogreihe je Durchmesser. Gibt es denselben

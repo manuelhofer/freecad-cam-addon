@@ -3412,6 +3412,8 @@ def _vorschlag_zeile(v, namen=None):
         nummer = getattr(v.eigenes, "nummer", 0)
         name = _werkzeug_text(v.eigenes)
         teile.append(tr("beta.werkzeuge.eigenes", name=f"T{nummer} {name}" if nummer else name))
+    elif v.zu_kurz:
+        teile.append(tr("beta.werkzeuge.zu_kurz"))
     elif v.weg not in ("bohrfraesen", "tauchfraesen"):
         teile.append(tr("beta.werkzeuge.keins"))
     if v.katalog:

@@ -3951,6 +3951,14 @@ class _Gewinde(_Strategie):
         return False  # FreeCADs eigene Operation – sie ändert FreeCADs Fenster
 
 
+def _keins_reicht(tiefe, ohne_tiefe):
+    """Nothing in the catalogue reaches `tiefe`: the sentence saying so, if there would be something
+    without the depth (`ohne_tiefe`) – otherwise ""."""
+    if not ohne_tiefe:
+        return ""
+    return tr("ba.katalog.zu_kurz", tiefe=einheiten.text(tiefe, einheiten.LAENGE, 1))
+
+
 def _gewinde_text(w):
     """„EMUGE C0803001.0008 (M8 × 1,25)“ mit Link – das Gewinde statt nur des Ø."""
     d, p = float(w.durchmesser), float(w.steigung)
@@ -15996,7 +16004,7 @@ class BearbeitungPanel:
             )
             fraeser = ww.gewindefraeser_im_katalog(d, tiefe, katalog)
             if not fraeser:
-                return ""
+                return _keins_reicht(tiefe, ww.gewindefraeser_im_katalog(d, 0.0, katalog, 1))
             from .gui_bearbeitung_beta import _werkzeug_text
 
             teile = [f"{_werkzeug_text(w)} – {html.escape(g.name)}" for w, g in fraeser]
@@ -16010,6 +16018,8 @@ class BearbeitungPanel:
             )
             art = wz.REIBAHLE if block is self.reiben else wz.BOHRER
             gefunden = ww.bohrer_im_katalog(d, tiefe, katalog, art=art)
+            if not gefunden:
+                return _keins_reicht(tiefe, ww.bohrer_im_katalog(d, 0.0, katalog, 1, art))
         if not gefunden:
             return ""
         from .gui_bearbeitung_beta import _werkzeug_text
@@ -16044,7 +16054,7 @@ class BearbeitungPanel:
         tiefe = max((b.z_oben - b.z_unten for b in bb.bohrungen(form, namen or [""])), default=0.0)
         gefunden = ww.fraeser_fuer_bohrung(d, tiefe, ww.katalog_werkzeuge())
         if not gefunden:
-            return ""
+            return _keins_reicht(tiefe, ww.fraeser_fuer_bohrung(d, 0.0, ww.katalog_werkzeuge(), 1))
         from .gui_bearbeitung_beta import _werkzeug_text
 
         return tr("ba.katalog.bohrfraeser", namen=", ".join(_werkzeug_text(w) for w in gefunden))

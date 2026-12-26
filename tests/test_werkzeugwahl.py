@@ -106,6 +106,29 @@ vb = {
 if vb is None or vb.katalog[0].hersteller != "Sandvik Coromant":
     fehler.append(f"vorbohren, bekannter Hersteller: {vb}")
 
+# A length nobody knows does not reach: the overall length does not stand in for the cutting edge, and
+# an edge as long as the whole tool is a mistake in the data. Nothing left: the result says why.
+unbekannt = werkzeug(wz.BOHRER, 20, schneide=0.0)
+unmoeglich = werkzeug(wz.BOHRER, 20, schneide=500.0)
+gut = werkzeug(wz.BOHRER, 20, schneide=40.0)
+v = {x.weg: x for x in ww.vorschlaege(m, [], [unbekannt, unmoeglich])}
+vb = v.get("vorbohren")
+if vb is None or vb.katalog or vb.eigenes is not None or not vb.zu_kurz:
+    fehler.append(f"vorbohren, Schneide unbekannt oder unmöglich: {vb}")
+vb = {x.weg: x for x in ww.vorschlaege(m, [unbekannt], [unmoeglich, gut])}.get("vorbohren")
+if vb is None or vb.zu_kurz or vb.eigenes is not None or vb.katalog != [gut]:
+    fehler.append(f"vorbohren, einer reicht: {vb}")
+if ww.bohrer_im_katalog(20, 50.0, [unbekannt, unmoeglich, gut]):
+    fehler.append("Bohrer 50 mm tief vorgeschlagen, obwohl keiner reicht")
+if ww.bohrer_im_katalog(20, 30.0, [unbekannt, unmoeglich, gut]) != [gut]:
+    fehler.append("Bohrer 30 mm tief: nicht der, der reicht")
+fraeser = [werkzeug(wz.SCHAFTFRAESER, 12, s) for s in (0.0, 500.0, 20.0, 35.0)]
+fraeser[2].hals_laenge = 15.0  # edge and neck reach 35 mm
+for nummer, frei in enumerate(fraeser):
+    ist = ww.fraeser_fuer_bohrung(20.0, 33.0, [frei])
+    if bool(ist) != (nummer >= 2):
+        fehler.append(f"Fräser {nummer} für die Bohrung 33 mm tief: {ist}")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()

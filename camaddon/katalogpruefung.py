@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Cutting data of a tool catalogue that cannot be true (werkzeugkiste_datei calls this for every
+"""Cutting data and dimensions of a tool catalogue that cannot be true (werkzeugkiste_datei calls this for every
 size it reads): a speed read as fz, a lost decimal point, inch values taken for millimetres.
 
-What is dropped here is replaced by the guide value (werkzeugkiste.richtwert) and the tool says so.
+Cutting data dropped here is replaced by the guide value (werkzeugkiste.richtwert) and the tool says
+so; a dropped length stays unknown and the tool is not suggested where the length counts (reicht).
 A rule that throws away correct values is worse than none, so every limit was counted over all
 320,000 sizes of the supplied catalogues (2026-12-26). Three limits that look obvious are missing on
 purpose:
@@ -46,6 +47,46 @@ NUR_RICHTWERTE = frozenset(
         "st5541", "st5541-r", "st5551", "st5551-r",
     )
 )  # fmt: skip
+
+# Harvey ball and end mills of 0.5 to 6 mm: the flute length is 25.4 times too long (Harvey 739611:
+# D 0.5, flute 38.1, overall 38). Divided, all 296 sizes give 1.5 or 3 times the diameter.
+SCHNEIDE_MAL_ZOLL = frozenset(
+    f"har-{nummer}xx" for nummer in (7396, 7407, 7408, 7410, 7412, 7413, 7414, 7434)
+)
+SCHNEIDE_ZU_LANG = 30.0  # x D: only then divided, so a corrected file is not corrected again
+# MAPAL Tritan-Drill-Alu up to 8.4 mm: the columns moved by two. The diameter has the overall length,
+# the shank the diameter (M9835-0410AU: 4.1); flute length and shank are lost.
+VERSCHOBEN = "mapal-m9835"
+
+
+def masse(kennung, werte):
+    """What has to change in the dimensions `werte` of one size ({field: number}, the series' common
+    ones included): {field: right value, 0 for unknown}. A cutting edge at least as long as the tool
+    is unknown; if it is even longer, the overall length may be the wrong one: unknown as well."""
+    d, schneide, gesamt, schaft = (
+        float(werte.get(feld) or 0.0)
+        for feld in ("durchmesser", "schneidenlaenge", "gesamtlaenge", "schaft")
+    )
+    if kennung == VERSCHOBEN and not gesamt and 0 < schaft < d / 5:
+        return {"durchmesser": schaft, "gesamtlaenge": d, "schaft": 0.0}
+    if kennung in SCHNEIDE_MAL_ZOLL and schneide > SCHNEIDE_ZU_LANG * d > 0:
+        return {"schneidenlaenge": round(schneide / 25.4, 3)}
+    if gesamt and schneide >= gesamt:
+        falsch = {"schneidenlaenge": 0.0}
+        return {**falsch, "gesamtlaenge": 0.0} if schneide > gesamt else falsch
+    return {}
+
+
+def reicht(werkzeug, tiefe, mit_hals=False):
+    """Does the tool reach `tiefe` with its cutting edge – `mit_hals`: with edge and neck? An unknown
+    length does not count as reaching: the overall length says nothing about it, half of it is in the
+    holder. Without `tiefe` everything reaches."""
+    if not tiefe:
+        return True
+    laenge = (mit_hals and getattr(werkzeug, "auskragung", 0.0)) or werkzeug.schneidenlaenge or 0.0
+    if werkzeug.gesamtlaenge and laenge >= werkzeug.gesamtlaenge:
+        return False
+    return laenge >= tiefe - 1e-6
 
 
 def schnittwerte(kennung, art, d, schneiden, hochvorschub, werte):

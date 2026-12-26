@@ -30,9 +30,11 @@ dort ein größeres steht:
 Läuft ohne Oberfläche.
 """
 
+import math
 import threading
 from dataclasses import dataclass, field
 
+from . import katalogpruefung as kp
 from . import werkzeuge as wz
 
 RAND = 1.0  # mm: so viel Luft bleibt um einen Bohrer im freien Kreis
@@ -55,6 +57,7 @@ class Vorschlag:
     eigenes: object = None  # das größte passende aus der Werkzeugverwaltung
     katalog: list = field(default_factory=list)  # größere aus dem Katalog (bis zu 3)
     grenze: float = 0.0  # mm: so groß darf es höchstens sein
+    zu_kurz: bool = False  # nothing left, but only because of the depth: the window says so
 
 
 def masse(form, namen):
@@ -349,9 +352,9 @@ def bohrer_im_katalog(durchmesser, tiefe, katalog, hoechstens=3, art=wz.BOHRER):
         if w.art == art
         and abs(w.durchmesser - durchmesser) <= 0.005
         and not w.faehigkeiten.get("wendeplatten")
-        and (not tiefe or (w.schneidenlaenge or w.gesamtlaenge or 0) >= tiefe - 1e-6)
+        and kp.reicht(w, tiefe)
     ]
-    gut.sort(key=lambda w: w.schneidenlaenge or w.gesamtlaenge or 0)
+    gut.sort(key=lambda w: w.schneidenlaenge or math.inf)
     return _je_mass_einer(gut, lambda w: getattr(w, "hersteller", ""), hoechstens)
 
 
@@ -359,7 +362,7 @@ def gewindefraeser_im_katalog(kernloch_d, tiefe, katalog, hoechstens=3):
     """[(Gewindefräser, Gewinde)] des Katalogs, deren Steigung zum Kernloch `kernloch_d` ein
     Gewinde der Tabelle ergibt (gewinde_bahn.gewinde_fuer) und die mit Luft hineinpassen – je
     Gewinde einer, das gröbste zuerst, darin der dickste Fräser (am steifsten). Was `tiefe` nicht
-    erreicht (Auskragung bzw. Schneidenlänge bekannt und kürzer), fällt weg."""
+    erreicht (Auskragung bzw. Schneidenlänge kürzer oder unbekannt), fällt weg."""
     from . import gewinde_bahn as gfb
 
     gut = []
@@ -368,8 +371,7 @@ def gewindefraeser_im_katalog(kernloch_d, tiefe, katalog, hoechstens=3):
             continue
         if w.durchmesser > kernloch_d - 2 * gfb.LUFT + gfb.GLEICH:
             continue
-        reicht = getattr(w, "auskragung", 0.0) or w.schneidenlaenge or 0.0
-        if tiefe and reicht and reicht < tiefe - 1e-6:
+        if not kp.reicht(w, tiefe, mit_hals=True):
             continue
         gewinde = gfb.gewinde_fuer(kernloch_d, w.steigung)
         if gewinde is not None:
@@ -399,8 +401,7 @@ def fraeser_fuer_bohrung(durchmesser, tiefe, katalog, hoechstens=3):
             continue
         if w.faehigkeiten.get("mittenschneidend") is False:
             continue
-        reicht = getattr(w, "auskragung", 0.0) or w.schneidenlaenge or 0.0
-        if tiefe and reicht and reicht < tiefe - 1e-6:
+        if not kp.reicht(w, tiefe, mit_hals=True):
             continue
         gut.append(w)
     gut.sort(key=lambda w: (not w.faehigkeiten.get("bohrfraesen"), -w.durchmesser))
@@ -475,8 +476,7 @@ def _passend(werkzeuge, arten, grenze, tiefe, bedingung=None, vorzug=None):
     for w in werkzeuge:
         if w.art not in arten or not w.durchmesser or w.durchmesser > grenze + 1e-6:
             continue
-        laenge = w.schneidenlaenge or w.gesamtlaenge
-        if tiefe and laenge and laenge < tiefe - 1e-6:
+        if not kp.reicht(w, tiefe):
             continue
         if bedingung is not None and not bedingung(w):
             continue
@@ -505,6 +505,8 @@ def _vorschlag(weg, arten, grenze, tiefe, eigene, katalog, bedingung=None, vorzu
         if len(auswahl) >= 3:
             break
     if eigenes is None and not auswahl:
+        if tiefe and any(_passend(w, arten, grenze, 0.0, bedingung) for w in (eigene, katalog)):
+            return Vorschlag(weg, grenze=grenze, zu_kurz=True)
         return None
     return Vorschlag(weg, eigenes, auswahl, grenze)
 
@@ -523,11 +525,11 @@ def _vorbohren_vorzug(eigene):
     """Der Schlüssel bei gleichem Ø: erst der Wendeplattenbohrer, dann ein Hersteller, von dem schon
     Werkzeuge in der Werkzeugverwaltung stehen (Manuel, 2026-11-08: „ich hab halt sandvik“), dann
     der mit der kürzeren nutzbaren Bohrtiefe – ein HSS-Bohrer mit Morsekegel, 422 mm lang, ist an der
-    Fräse selten die Wahl. Die Bohrtiefe zuerst, weil nicht jeder Katalog die Gesamtlänge nennt."""
+    Fräse selten die Wahl."""
     bekannt = {_hersteller(w) for w in eigene} - {""}
 
     def vorzug(werkzeug):
-        laenge = werkzeug.schneidenlaenge or werkzeug.gesamtlaenge or 1e9
+        laenge = werkzeug.schneidenlaenge or 1e9
         return (
             0 if werkzeug.faehigkeiten.get("wendeplatten") else 1,
             0 if _hersteller(werkzeug) in bekannt else 1,

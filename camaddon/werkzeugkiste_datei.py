@@ -262,6 +262,19 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
             eigene = groesse.get("faehigkeiten", {})
             if wz.nennt_former(groesse.get("name"), eigene.get("einsatzzweck")):
                 groesse["faehigkeiten"] = {wz.FORMT: True, **eigene}
+
+        falsch = kp.masse(kennung, {**gemeinsam, **groesse})
+        if "schneidenlaenge" in falsch and not falsch["schneidenlaenge"]:
+            laengen = {**gemeinsam, **groesse}
+            pruefung.hinweise.append(
+                tr(
+                    "wd.hinweis.schneide",
+                    stelle=stelle_g,
+                    schneide=einheiten.text(laengen["schneidenlaenge"], einheiten.LAENGE),
+                    gesamt=einheiten.text(laengen["gesamtlaenge"], einheiten.LAENGE),
+                )
+            )
+        groesse.update(falsch)
         werte_groesse = _schnittwerte(daten_groesse.get("schnittwerte"), art, stelle_g, pruefung)
         preis = daten_groesse.get("preis_netto")
         groesse["_werte"] = _glaubhaft(

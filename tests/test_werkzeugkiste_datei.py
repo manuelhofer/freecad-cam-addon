@@ -470,6 +470,72 @@ for kennung, klasse, art, fz_echt, vc_echt in (
     )
     pruefe("Richtwerte" not in teile[kennung].bezeichnung, f"{kennung}: Vermerk ohne Grund")
 
+# --- Dimensions that cannot be true: put right where it is certain (Harvey: flute length x 25.4, MAPAL
+# M9835: columns moved), otherwise unknown -------------------------------------------------------------
+
+
+def mit_massen(kennung, art, *groessen):
+    return {**eine(kennung, art, 1.0, 2, {}), "groessen": list(groessen)}
+
+
+falsch = [
+    mit_massen(
+        "har-7396xx",
+        "kugelfraeser",
+        {"artikel": "har a", "durchmesser": 0.5, "schneidenlaenge": 38.1, "gesamtlaenge": 38.0},
+        {"artikel": "har b", "durchmesser": 0.5, "schneidenlaenge": 0.75, "gesamtlaenge": 38.0},
+    ),
+    mit_massen(
+        "mapal-m9835",
+        "bohrer",
+        {"artikel": "map a", "durchmesser": 74.0, "schaft": 4.1, "schneiden": 3},
+        {
+            "artikel": "map b",
+            "durchmesser": 8.5,
+            "schneidenlaenge": 61,
+            "gesamtlaenge": 103,
+            "schaft": 10,
+        },
+    ),
+    mit_massen(
+        "t-lang",
+        "schaftfraeser",
+        {
+            "artikel": "lang a",
+            "durchmesser": 9.5,
+            "schneidenlaenge": 75,
+            "gesamtlaenge": 22,
+            "schneiden": 2,
+        },
+        {
+            "artikel": "lang b",
+            "durchmesser": 9.5,
+            "schneidenlaenge": 22,
+            "gesamtlaenge": 75,
+            "schneiden": 2,
+        },
+    ),
+]
+p = wd.lesen(schreibe(os.path.join(tmp, "masse.json"), falsch), vorhandene=[])
+pruefe(not p.fehler, f"unmögliche Maße: {p.fehler}")
+pruefe(
+    [("kann nicht stimmen" in h) for h in p.hinweise] == [True], f"unmögliche Maße: {p.hinweise}"
+)
+masse_ist = {
+    w.artikel: (w.durchmesser, w.schneidenlaenge, w.gesamtlaenge, w.schaft)
+    for r in p.reihen
+    for w in wk.werkzeuge(r)
+}
+for name, soll in {
+    "har a": (0.5, 1.5, 38.0, 0.0),
+    "har b": (0.5, 0.75, 38.0, 0.0),
+    "map a": (4.1, 0.0, 74.0, 0.0),
+    "map b": (8.5, 61.0, 103.0, 10.0),
+    "lang a": (9.5, 0.0, 0.0, 0.0),
+    "lang b": (9.5, 22.0, 75.0, 0.0),
+}.items():
+    pruefe(masse_ist.get(name) == soll, f"Maße {name}: {masse_ist.get(name)} statt {soll}")
+
 # --- Values per size, not per diameter: two sizes of the same diameter keep their own (neck length,
 # corner radius); a size without any gets guide values and says so; micro values are not rounded up --
 

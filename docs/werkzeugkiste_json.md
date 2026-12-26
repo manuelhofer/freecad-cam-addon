@@ -251,6 +251,10 @@ fz über 16 % von D (Hochvorschub und unter Ø 1: 60 %), bei Bohrern f über 20 
 0,001 mm, bei Fräsern ab Ø 1 eine vc unter 5 m/min und einen fz, der über dem Fünffachen der anderen
 Klassen liegt (gehärteter Stahl und Superlegierungen: Dreifaches). Dafür gilt der Richtwert, und die
 Bezeichnung nennt die Klassen. 18 Reihen von Seco stehen dort ganz auf Richtwerten.
+
+Eine Schneidenlänge, die mindestens so groß ist wie die Gesamtlänge, gilt als unbekannt. Werkzeuge mit
+unbekannter Schneidenlänge schlägt das Addon nicht vor, wo es auf die Tiefe ankommt (vorbohren, Ecken
+schlichten, bohren, reiben, Bohrung und Gewinde fräsen) – die Gesamtlänge steht nicht für sie ein.
 Ein zweites Beispiel mit echten Daten, 79 Reihen ohne Schnittwerte, von einem KI-Agenten nach
 Abschnitt 6 zusammengestellt (Manuel, 2026-10-07):
 [`camaddon/werkzeugkiste_daten/hoffmann.json`](../camaddon/werkzeugkiste_daten/hoffmann.json) (kommt mit dem Addon, seit P-2026-10-16-48).
