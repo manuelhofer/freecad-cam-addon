@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""The caches that hold shapes, emptied once no document is open any more.
+"""The caches that hold shapes, emptied once no document is open in the window any more.
 
 Many modules remember what they worked out for a shape, so that an assistant does not calculate the
 same thing at every click. Each cache is limited in number, but not in size, and none of them knows
@@ -8,8 +8,8 @@ about 220 MB until FreeCAD ended.
 
 A module registers its cache right where it defines it: `shape_caches.register(_CACHE)` – anything
 with `clear()` that is never bound to a new object. Register a cache whose entries hold a shape, its
-mesh or its material, and also one whose key is the `hashCode` or `id` of a shape: once the shape is
-gone, that number may belong to another one.
+mesh or its material. One whose key is the `hashCode` or `id` of a shape must hold that shape as well:
+once the shape is gone, that number may belong to another one, which would get its values.
 """
 
 _caches = []
@@ -31,6 +31,19 @@ AFTER_CLOSING_MS = 1000  # opening another part closes and opens in one go: noth
 _observer = []
 
 
+def _document_open():
+    """Is a document open that somebody sees? The add-on opens the file of a machine out of sight to
+    calculate with it, and leaves it open (maschinenzugang): that one has no window."""
+    import FreeCAD
+
+    names = list(FreeCAD.listDocuments())
+    if not FreeCAD.GuiUp:
+        return bool(names)
+    import FreeCADGui
+
+    return any(FreeCADGui.getDocument(name).mdiViewsOfType("Gui::MDIView") for name in names)
+
+
 class _Observer:
     """Document observer: a document was closed – look a moment later whether it was the last."""
 
@@ -48,11 +61,9 @@ class _Observer:
         self.timer.start()
 
     def look(self):
-        import FreeCAD
-
         from . import nebenrechner as nr
 
-        if FreeCAD.listDocuments():
+        if _document_open():
             return
         pool = nr._pool
         if pool is not None and pool.offen():

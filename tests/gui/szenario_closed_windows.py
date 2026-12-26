@@ -1,7 +1,8 @@
 # A closed window leaves memory: open each window of the add-on a few times, let it work, close it,
 # collect – nothing may live on. A closed "4 axes" assistant used to stay for good with its preview
 # (10–15 MB each, about 160 MB with a large STL), held by its own timers.
-# At the end, with no document open any more, no cache of the add-on holds a shape either.
+# At the end, with no document open any more, no cache of the add-on holds a shape either – nor when
+# only a machine is left that the add-on itself has opened out of sight.
 # ZEITLIMIT: 400
 import gc
 import os
@@ -26,6 +27,7 @@ def schritte(h):
     yield 500
 
     import camaddon
+    from camaddon import formteile as ft
     from camaddon import (
         gui_bearbeitung,
         gui_maschine,
@@ -35,7 +37,9 @@ def schritte(h):
         gui_werkzeuge,
         shape_caches,
     )
+    from camaddon import maschinenzugang as mz
     from camaddon import nebenrechner as nr
+    from camaddon import reichweite as rw
     from camaddon import vierachs_rohteil as vr
     from camaddon import werkzeuge as wz
 
@@ -186,4 +190,29 @@ def schritte(h):
     h.pruefe(not nr.pool()._gemeinsam, "gemeinsame Daten der Nebenrechner sind noch da")
     h.pruefe(
         not any(a.dokumente for a in nr.pool()._arbeiter), "ein Nebenrechner hat noch Kopien offen"
+    )
+
+    # A job with a machine: the add-on opens the machine out of sight to calculate with it and leaves
+    # it open. The part closed, the window shows no document any more: the caches are emptied.
+    doc = FreeCAD.newDocument("Teil")
+    teil = doc.addObject("Part::Box", "Kasten")
+    job = doc.addObject("App::FeaturePython", "Job")
+    job.addProperty("App::PropertyString", rw.EIGENSCHAFT_MASCHINE)
+    setattr(job, rw.EIGENSCHAFT_MASCHINE, os.path.join(beispiele, "grob_g550.FCStd"))
+    doc.recompute()
+    mz._maschine(job, None)
+    ft.vernetzt(teil.Shape, 0.1)
+    # Another document still in sight: nothing is emptied.
+    other = FreeCAD.newDocument("Anderes")
+    FreeCAD.closeDocument(other.Name)
+    yield 2500
+    h.pruefe(shape_caches.still_held(), "geleert, obwohl das Teil noch offen ist")
+    teil = job = None
+    FreeCAD.closeDocument(doc.Name)
+    doc = other = None
+    h.pruefe(len(FreeCAD.listDocuments()) == 1, "die Maschine ist nicht verborgen offen geblieben")
+    yield from h.warte_auf(lambda: not shape_caches.still_held(), 10000)
+    h.pruefe(
+        not shape_caches.still_held(),
+        f"verborgene Maschine offen, noch gehalten: {shape_caches.still_held()}",
     )

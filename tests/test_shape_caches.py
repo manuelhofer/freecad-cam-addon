@@ -6,9 +6,13 @@ in the window and in the idle workers. Before, a large STL kept about 220 MB unt
   worker is still calculating;
 - a worker then has no document open and no shared data any more, and it calculates on;
 - every module that remembers something per shape registers its cache: none is found afterwards that
-  still holds a shape (the assistants fill far more of them: tests/gui/szenario_closed_windows.py).
+  still holds a shape (the assistants fill far more of them: tests/gui/szenario_closed_windows.py);
+- the edge passes of finishing and the faces in the kernel, both filed under the number OpenCascade
+  gives a shape, hold their shape – else another part gets that number, and the passes of a lower
+  part cut 3 mm into it – and are empty afterwards.
 """
 
+import contextlib
 import os
 import pathlib
 import sys
@@ -16,11 +20,12 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 import FreeCAD  # noqa: E402
+import Part  # noqa: E402
 from PySide import QtCore  # noqa: E402
 
+from camaddon import angestellt, kern, schlicht_rand, shape_caches  # noqa: E402
 from camaddon import formteile as ft  # noqa: E402
 from camaddon import nebenrechner as nr  # noqa: E402
-from camaddon import shape_caches  # noqa: E402
 from camaddon import vierachs_rohteil as vr  # noqa: E402
 
 app = QtCore.QCoreApplication.instance() or QtCore.QCoreApplication([])
@@ -37,6 +42,15 @@ def fill(document):
     ft.volumen(shape)
     ft.kennung(shape)
     ft.nummern(shape)
+    with contextlib.suppress(ValueError):  # remembered as well
+        schlicht_rand._zuege(shape, ("Face6",), 3.0, 0.0, 1.0)
+    angestellt._kern_schluessel(shape)
+
+
+def holds(cache, shape):
+    return any(
+        isinstance(x, Part.Shape) and x.isSame(shape) for value in cache.values() for x in value
+    )
 
 
 def filled():
@@ -52,6 +66,13 @@ for name in ("Eins", "Zwei"):
 fill(documents[0])
 assert vr.ist_eben(documents[0].getObject("Kasten").Shape.Faces[0])
 assert filled() >= 4 and shape_caches.still_held(), "the caches are not filled – nothing to check"
+
+by_number = [schlicht_rand._zuege_gemerkt]
+if kern.bereit():
+    by_number.append(angestellt._kern_teile)
+for cache in by_number:
+    assert cache, "a cache filed under the number of the shape is not filled – nothing to check"
+    assert holds(cache, documents[0].getObject("Kasten").Shape), "the shape can go, its number stay"
 
 nr._pool = pool = nr.Nebenrechner(anzahl=1)
 kopie = pool.kopie(documents[0])
@@ -80,6 +101,7 @@ assert pool.warten([job]) == [9]
 observer.look()
 assert not observer.timer.isActive()
 assert not filled(), "a cache is still filled"
+assert not any(by_number), "values filed under the number of a shape that is gone"
 assert (
     not shape_caches.still_held()
 ), f"these still hold a shape and are not registered: {shape_caches.still_held()}"

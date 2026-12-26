@@ -34,6 +34,7 @@ import math
 import FreeCAD
 
 from . import bahn as bn
+from . import shape_caches
 from . import simultan as si
 from .job_operationen import job_von
 from .sprache import tr
@@ -198,7 +199,10 @@ def _normale(form, spitze, radius, aufmass, kontakt):
 
 
 KERN_FLAECHEN_HOECHSTENS = 300  # darüber liest das Auslesen der Flächen länger, als es spart
-_kern_teile = {}  # Kennung der Form -> Schlüssel im Kern (kern.flaechen_ablegen), höchstens zwei
+# Kennung der Form -> (die Form – festgehalten, damit OpenCascade ihre Nummer keiner anderen gibt –,
+# Schlüssel im Kern (kern.flaechen_ablegen)), höchstens zwei.
+_kern_teile = {}
+shape_caches.register(_kern_teile)
 
 
 def _kern_schluessel(form):
@@ -217,7 +221,7 @@ def _kern_schluessel(form):
     except Exception:
         return None
     if kennung in _kern_teile:
-        return _kern_teile[kennung]
+        return _kern_teile[kennung][1]
     schluessel = None
     if len(form.Faces) <= KERN_FLAECHEN_HOECHSTENS and stl_teil.flaechennetz_fuer(form) is None:
         fnetz = vf.vernetze(form, vh.TOLERANZ)
@@ -231,7 +235,7 @@ def _kern_schluessel(form):
             2 * vh.TOLERANZ,
             flaechen_nurbs.kanten(form),
         )
-    _kern_teile[kennung] = schluessel
+    _kern_teile[kennung] = (form, schluessel)
     while len(_kern_teile) > 2:
         del _kern_teile[next(iter(_kern_teile))]
     return schluessel

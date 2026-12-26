@@ -13,7 +13,7 @@ import math
 import Part
 
 from . import bahn as bn
-from . import uhren
+from . import shape_caches, uhren
 from .sprache import tr
 
 SCHRITT = 0.2
@@ -58,7 +58,10 @@ def ergaenzen(
 
 
 ZUEGE_MERKEN = 4  # so viele Randzüge bleiben gemerkt (Form, Flächen, Fräser, Schritt)
-_zuege_gemerkt = {}  # Schlüssel -> [Züge] oder die Fehlermeldung (ValueError)
+# Schlüssel -> (die Form – festgehalten, damit OpenCascade ihre Nummer keiner anderen gibt: Die bekäme
+# sonst die Randzüge dieser –, [Züge] oder die Fehlermeldung (ValueError)).
+_zuege_gemerkt = {}
+shape_caches.register(_zuege_gemerkt)
 
 
 def _zuege(form, namen, radius, aufmass, schritt):
@@ -69,13 +72,13 @@ def _zuege(form, namen, radius, aufmass, schritt):
     from . import vierachs_flaechen as vf
 
     schluessel = (vf.kennung(form), namen, float(radius), float(aufmass), float(schritt))
-    gemerkt = _zuege_gemerkt.get(schluessel)
+    gemerkt = _zuege_gemerkt.get(schluessel, (None, None))[1]
     if gemerkt is None:
         try:
             gemerkt = _zuege_rechnen(form, namen, radius, aufmass, schritt)
         except ValueError as fehler:
             gemerkt = fehler
-        _zuege_gemerkt[schluessel] = gemerkt
+        _zuege_gemerkt[schluessel] = (form, gemerkt)
         while len(_zuege_gemerkt) > ZUEGE_MERKEN:
             del _zuege_gemerkt[next(iter(_zuege_gemerkt))]
     if isinstance(gemerkt, ValueError):

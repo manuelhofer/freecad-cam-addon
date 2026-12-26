@@ -12,6 +12,24 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-51 Kein Teil bekommt mehr die Randzüge eines geschlossenen, und eine verborgene Maschine hält keine Formen fest (0.467.4)
+
+- Nachbesserung zu „Ist das letzte Dokument zu, halten die Zwischenspeicher keine Formen mehr“ (b9afc46b), zwei Fehler.
+- Falsch war 1: Ein Teil konnte die gemerkten Randzüge des 3D-Schlichtens und die im Rechenkern abgelegten Flächen eines
+  vorher geschlossenen Teils bekommen. Nachgestellt mit sieben ähnlichen Teilen, nacheinander geöffnet und geschlossen:
+  je 11-mal bei 46.152 Dokumenten, zum Beispiel höchster Punkt 24,000 statt 27,000 mm, also 3 mm zu tief im Teil.
+- Ursache: Beide Speicher (schlicht_rand, angestellt) erkennen die Form an der Nummer, die OpenCascade ihr gibt, hielten
+  sie aber nicht fest und wurden beim Schließen nicht geleert. Ist die Form weg, bekommt eine andere ihre Nummer.
+- Geändert: Beide Speicher halten ihre Form fest, wie die anderen auch, und werden beim Schließen mit geleert. Solange
+  ein Eintrag da ist, kann seine Nummer also keiner anderen Form gehören, auch nicht nach einem Neuberechnen.
+- Falsch war 2: Hatte das Addon die Datei der Maschine verborgen geöffnet, um mit ihr zu rechnen, blieb sie offen, galt
+  als offenes Dokument, und nach dem Schließen des Teils wurde nichts geleert.
+- Geändert: Mit Oberfläche zählt nur ein Dokument, das ein Fenster hat; ohne Oberfläche wie bisher jedes.
+- Gemessen nachher: 0 fremde Randzüge und 0 fremde Kernflächen bei 43.680 Dokumenten.
+- Geprüft im Wochen-Build: test_shape_caches (vorher rot), szenario_closed_windows (der neue Abschnitt mit verborgener
+  Maschine vorher rot), test_angestellt, test_simultan_abtrag, test_simultan_bereiche.
+- Nicht geprüft: Windows; test_pruefstand und test_goldene_bahnen (an den Rechnungen der Bahnen ist nichts geändert).
+
 ## P-2026-12-26-50 Ist das letzte Dokument zu, halten die Zwischenspeicher keine Formen mehr (0.467.3)
 
 - Was war: Rund 60 Zwischenspeicher in 29 Modulen merken sich, was zu einer Form gerechnet wurde. Keiner wusste, wann ihr Dokument geschlossen ist: Nach dem Schließen eines Teils aus einem STL (68.242 Flächen) blieben rund 220 MB bis zum Ende von FreeCAD belegt, dazu die offenen Kopien und gemeinsamen Daten in den Nebenrechnern.
