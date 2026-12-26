@@ -2751,6 +2751,13 @@ def programm(
                 continue
         befehle = [_befehl(b) for b in befehle_roh]
         befehle = _mit_korrektur(befehle, s, abschnitt, info, hinweise)
+        if info.drehmaschine and abschnitt.stirn and not transmit and ebene != "G17":
+            # An arc in X/Y under G18 is an alarm or runs into the part in Z. Switching to G17 is no
+            # way out: whether the tool length then stays in the same axes is up to the machine
+            # (Siemens: setting data 42940 and 42950), so the arcs become short straight lines.
+            from . import stirnseite as st
+
+            befehle = st.ohne_boegen(befehle)
         umdrehen = _rund_umdrehen(abschnitt, info)
         if umdrehen:
             for _name, werte in befehle:
@@ -4700,6 +4707,7 @@ def nachlesen(programm, s, info=None):
         laenge_mit_wechsel=not laenge,
         nur_ascii=s.nur_ascii,
         f_ziffern=s.f_ziffern,
+        x_durchmesser=info.drehmaschine and info.x_durchmesser,
     )
     return pruefung.befunde, pruefung.saetze
 
@@ -4723,6 +4731,7 @@ def _befund_text(art, zeile, satz):
         "spindel": lambda: tr("pp.befund.spindel", zeile=zeile, satz=satz),
         "vorschub": lambda: tr("pp.befund.vorschub", zeile=zeile, satz=satz),
         "kreis": lambda: tr("pp.befund.kreis", zeile=zeile, satz=satz),
+        "ebene": lambda: tr("pp.befund.ebene", zeile=zeile, satz=satz),
         "doppelt": lambda: tr("pp.befund.doppelt", zeile=zeile, satz=satz),
         "ende": lambda: tr("pp.befund.ende"),
         "zeichen": lambda: tr("pp.befund.zeichen", zeile=zeile, satz=satz),

@@ -98,7 +98,8 @@ for runde in range(120):
             fehler.append(f"Runde {runde} {kennung}: {traceback.format_exc().splitlines()[-1]}")
             continue
         programme += 1
-        arten = {b.art for b in befunde} - {"kreis"}
+        # Die Bögen sind gewürfelt: ihre Mitte passt nicht, und die Bahn verlangt G18 mit Y.
+        arten = {b.art for b in befunde} - {"kreis", "ebene"}
         if s.dialekt == "mpr":
             continue
         if arten:

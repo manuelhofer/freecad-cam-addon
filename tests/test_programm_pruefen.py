@@ -5,9 +5,12 @@
 # Anfang und Ende verschieden weit liegt (auch in G18), derselbe Satz zweimal, kein M30. Was der
 # Postprozessor für eine Tasche an jeder Steuerung und für eine Welle an der Drehmaschine
 # schreibt, liest sich sauber; an der LinuxCNC-Drehmaschine mit G43 im ersten Fahrsatz, an Fanuc
-# und Haas ohne G90 (dort der Längsdrehzyklus) und G49 im Kopf.
+# und Haas ohne G90 (dort der Längsdrehzyklus) und G49 im Kopf. Eine Kreistasche an der Stirnseite
+# der Drehmaschine ohne TRANSMIT: kein Bogen unter G18, die Geraden liegen auf der Bahn des Jobs.
 # Ausführen: freecadcmd tests/test_programm_pruefen.py
 
+import dataclasses
+import math
 import os
 import sys
 
@@ -19,6 +22,7 @@ import Path
 from camaddon import postprozessor as pp
 from camaddon import programm_pruefen as prp
 from camaddon import sprache
+from camaddon import stirnseite as st
 
 fehler = []
 
@@ -102,6 +106,21 @@ pruefe(arten(siemens, siemens=True) == [("laenge", 8)], f"Siemens: {arten(siemen
 # Ein Kreis in G18 (Z, X; I, K): Mitte bei Z 5, X 0 – vom Anfang 5, vom Ende 5.
 g18 = "%\nG18\nM3 S100\nG1 X0 Z0 F50\nG2 X0 Z10 I0 K5\nG2 X1 Z20 I0 K5\nM30"
 pruefe(arten(g18) == [("kreis", 6)], f"G18: {arten(g18)}")
+# An der Drehmaschine: ein Kreis in X/Y unter G18 – auch der, dessen Radien in Z/X zufällig stimmen
+# (J 0; er liefe in Z ins Teil). In G17 zählt X im Durchmesser, I im Radius: 2 x r 10 ohne Befund.
+stirn_kreis = "%\nEBENE\nM3 S1\nG0 X20 Y0 Z-2\nG3 X-20 Y0 Z-2 I-10 F50\nG3 X20 Y0 I10 J0\nM30"
+wie_dreh = {"drehmaschine": True, "laenge_mit_wechsel": True, "x_durchmesser": True}
+for ebene, soll in (("G18", [("ebene", 5), ("ebene", 6)]), ("G17", [])):
+    ist = arten(stirn_kreis.replace("EBENE", ebene), **wie_dreh)
+    pruefe(ist == soll, f"Kreis an der Stirn in {ebene}: {ist}")
+# Wie X zählt, sagt auch das Programm: DIAMOF/DIAMON, G8/G7. X-10 im Radius, davor im Durchmesser.
+for radius, durchmesser in (("DIAMOF", "DIAMON"), ("G8", "G7")):
+    text = f"G17\nM3 S1\n{durchmesser}\nG0 X20 Y0 Z0\n{radius}\nG3 X-10 Y0 I-10 J0 F9\n{durchmesser}\nG3 X20 Y0 I10 J0\nM30"
+    ist = arten(text, drehmaschine=True, laenge_mit_wechsel=True)
+    pruefe(ist == [], f"{radius}/{durchmesser}: {ist}")
+# Der Drehkreis in Z/X bleibt gut: X 20 -> 30 im Durchmesser, Mitte I 5, K 0.
+drehkreis = "G18\nM3 S1\nG0 X20 Z0\nG2 X30 Z-5 I5 K0 F9\nM30"
+pruefe(arten(drehkreis, **wie_dreh) == [], f"Drehkreis: {arten(drehkreis, **wie_dreh)}")
 # In G93 gehört F in jeden Satz im Vorschub.
 g93 = "%\nM3 S100\nG93\nG1 X1 F2\nG1 X2\nG94\nG1 X3\nG1 X4 F100\nM30"
 pruefe(arten(g93) == [("vorschub", 5), ("vorschub", 7)], f"G93: {arten(g93)}")
@@ -166,6 +185,89 @@ for kennung in pp.STEUERUNGEN:
     programm = pp.programm([welle], s, dreh, "W")
     befunde, _saetze = pp.nachlesen(programm, s, dreh)
     pruefe(not befunde, f"Drehmaschine {kennung}: {[(b.art, b.satz) for b in befunde]}")
+# Eine Kreistasche an der Stirnseite ohne TRANSMIT (zwei Halbkreise mit J 0, einer sinkt; ein
+# Viertelkreis): Unter G18 darf kein Bogen stehen – kurze Geraden auf der Bahn des Jobs. Gelesen
+# mit X im Durchmesser und C des Teils, am engen Rahmen (Y bis 4) dreht C mit. Das G17
+# aus dem Job steht nicht im Programm: G18 aus dem Kopf gilt bis zum Ende.
+kreise = [
+    C("G0", {"Z": 5.0}),
+    C("G0", {"X": 10.0, "Y": 0.0}),
+    C("G1", {"X": 10.0, "Y": 0.0, "Z": -2.0, "F": 5.0}),
+    C("G3", {"X": -10.0, "Y": 0.0, "Z": -2.0, "I": -10.0, "J": 0.0, "F": 15.0}),
+    C("G3", {"X": 10.0, "Y": 0.0, "Z": -4.0, "I": 10.0, "J": 0.0}),
+    C("G2", {"X": 15.0, "Y": 5.0, "Z": -4.0, "I": 5.0, "J": 0.0}),
+    C("G0", {"Z": 5.0}),
+]
+
+
+def zur_bahn(x, y, z):
+    """Abstand von der Bahn: die Halbkreise R 10 (der zweite sinkt) und der Viertelkreis R 5."""
+    a = math.atan2(y, x) % (2 * math.pi)
+    a = 0.0 if a > 2 * math.pi - 1e-3 else a
+    soll_z = [-2.0] if a <= math.pi + 1e-3 else []
+    soll_z += [-2.0 - 2.0 * (a - math.pi) / math.pi] if a >= math.pi - 1e-3 else []
+    soll_z += [-4.0] if a < 1e-3 else []
+    kreis = min((math.hypot(math.hypot(x, y) - 10.0, z - q) for q in soll_z), default=99.0)
+    viertel = (
+        math.hypot(math.hypot(x - 15.0, y) - 5.0, z + 4.0) if x <= 15.001 and y >= -1e-3 else 99
+    )
+    return min(kreis, viertel)
+
+
+for y_weg in (51.0, 4.0):
+    for halb in (True, False):
+        rahmen = st.Rahmen(-40.0, 200.0, -y_weg, y_weg, (0.0, 0.0), 1, "C")
+        stirn_info = pp.Maschineninfo(
+            "Drehmaschine", True, halb, {"C": "C"}, {1: "3"}, stirn=rahmen, linear={"X", "Y", "Z"}
+        )
+        abschnitt = pp.Abschnitt(
+            "Kreis", 1, 3000.0, False, "None", kreise, "Fräser", stirn=(st.MIT, 5.0)
+        )
+        mit_g17 = dataclasses.replace(abschnitt, befehle=[C("G17"), *kreise])
+        for kennung in pp.STEUERUNGEN:
+            s = pp.steuerung(kennung)
+            if s.dialekt != "gcode":
+                continue
+            p_k = pp.programm([abschnitt, mit_g17], s, stirn_info, "K")
+            befunde, _saetze = pp.nachlesen(p_k, s, stirn_info)
+            pruefe(not befunde, f"Stirn {kennung}: {[(b.art, b.satz) for b in befunde[:3]]}")
+            ab_kopf = p_k.zeilen[next(k for k, z in enumerate(p_k.zeilen) if z == "G18") + 1 :]
+            falsch = [z for z in ab_kopf if z.split()[0] in ("G17", "G18", "G19", "G2", "G3")]
+            pruefe(not falsch, f"Stirn {kennung}: {falsch[:3]}")
+            ort, davor, weit, punkte = {"C": 0.0}, None, 0.0, 0
+            for z in ab_kopf:
+                if z.split()[0] not in ("G0", "G1") or "G53" in z or "SUPA" in z:
+                    continue
+                for wort in z.split()[1:]:
+                    if wort[0] in "XYZC" and wort[1:2] in "-0123456789":
+                        ort[wort[0]] = float(wort[1:]) / (2.0 if wort[0] == "X" and halb else 1.0)
+                if not {"X", "Y", "Z"} <= set(ort):
+                    continue
+                w = -math.radians(ort["C"])  # the frame turns the part by +C (Rahmen.drehsinn 1)
+                am_teil = (
+                    ort["X"] * math.cos(w) - ort["Y"] * math.sin(w),
+                    ort["X"] * math.sin(w) + ort["Y"] * math.cos(w),
+                    ort["Z"],
+                )
+                if z.startswith("G1") and ort["Z"] <= -2.0 and davor and davor[2] <= -2.0:
+                    halbwegs = [(a + b) / 2.0 for a, b in zip(davor, am_teil, strict=True)]
+                    weit = max(weit, zur_bahn(*am_teil), zur_bahn(*halbwegs))
+                    punkte += 1
+                davor = am_teil
+            pruefe(
+                punkte > 200 and weit < 0.004,
+                f"Stirn {kennung}, Y {y_weg}: {punkte} Geraden, {weit:.4f} mm neben der Bahn",
+            )
+# Steht der Kopf der Drehmaschine auf G17 (selbst eingetragen), bleiben die Bögen und lesen sich gut.
+s = pp.steuerung("siemens", {"kopf_drehen": "G17"})
+p_17 = pp.programm(
+    [abschnitt], s, dataclasses.replace(stirn_info, stirn=st.Rahmen(-40.0, 200.0, -51.0, 51.0)), "K"
+)
+pruefe(
+    sum(z.startswith(("G2 ", "G3 ")) for z in p_17.zeilen) == 3
+    and not pp.nachlesen(p_17, s, stirn_info)[0],
+    f"G17 im Kopf: {[z for z in p_17.zeilen if z.startswith(('G2 ', 'G3 '))]}",
+)
 # An Fanuc- und Haas-Drehmaschinen ist G90 der Längsdrehzyklus, G49 gibt es nicht: ein eigener
 # Anfang ohne beide (P-2026-10-04-53).
 for kennung in ("fanuc", "haas"):

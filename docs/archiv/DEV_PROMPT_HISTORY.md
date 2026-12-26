@@ -12,6 +12,33 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-88 Drehmaschine: Bögen an der Stirnseite ohne TRANSMIT als kurze Geraden (0.471.1)
+
+- An der Drehmaschine steht G18 im Kopf. Ohne TRANSMIT schrieben Siemens, Fanuc, Mazak, Haas, LinuxCNC,
+  GRBL und Mach einen Kreis in X/Y (Kreistasche, Kontur an der Stirn) trotzdem als G2/G3 mit I/J: ein
+  Alarm an der Maschine, oder – mit J 0, das im Satz wegfällt – ein Bogen in Z ins Teil. In zwei
+  gespeicherten Programmen mit Stirnbearbeitung standen 8 und 239 solcher Bögen.
+- G17 schreibt das Programm nicht: Ob die Werkzeuglänge beim Wechsel der Ebene in derselben Achse bleibt,
+  hängt an Siemens von zwei Settingdaten ab (42940, 42950), Mazak nimmt G17 im Drehbetrieb nicht an, für
+  Fanuc, Haas, LinuxCNC und Mach ließ es sich nicht belegen. Stattdessen stehen dort kurze Geraden,
+  höchstens 0,002 mm neben dem Bogen (die vorhandene Toleranz). Länger wird das Programm dadurch: aus
+  8 Bögen werden 197 Geraden, aus 239 werden 8235.
+- Wer unter „Anfang an der Drehmaschine“ G17 einträgt, behält die Bögen. TRANSMIT, Fräsmaschinen und
+  Rundum-Bahnen bleiben, wie sie waren. Hobelbahnen an der Stirn haben nur Geraden: nicht betroffen.
+- Das Nachlesen meldet an der Drehmaschine einen Bogen mit Y oder J unter G18 („ebene“), rechnet X im
+  Durchmesser um (auch nach DIAMON/DIAMOF, G7/G8) und beendet G93 dort auch mit G98/G99. Bis dahin
+  verglich es Durchmesser mit Radius und meldete Kreise mit falschem Grund oder gar nicht.
+- Gemessen ohne FreeCAD-Fenster: Kreistasche mit sinkendem Halbkreis an 7 Steuerungen, mit weitem und
+  engem Y und X als Durchmesser oder Radius: vorher 3 Bögen unter G18, jetzt keiner, jede Gerade unter
+  0,004 mm neben der Bahn des Jobs. 2225 Programme anderer Fälle (Fräse, 4 und 5 Achsen, rundum,
+  Stirn ohne Bögen, TRANSMIT; alle 11 Steuerungen) und 66 Hobelprogramme Satz für Satz gleich.
+- test_programm_pruefen ist mit dem alten Postprozessor rot (nachgewiesen mit gestelltem FreeCAD).
+- Geprüft im Wochen-Build: test_programm_pruefen, test_stirnseite, test_sprache,
+  test_postprozessor_zufall, test_bogenfit, test_hobeln_drehmaschine.
+- Nicht geprüft: an einer Maschine oder einem Simulator der Steuerung. Heidenhain und woodWOP an einer
+  Drehmaschine sind unverändert. Ob TRANSMIT mit seinem G17 dieselbe Frage zur Werkzeuglänge hat, ist
+  offen.
+
 ## P-2026-12-26-87 Auf der Maschine prüfen: gelber Satz, wenn ein Bohrer in volles Material des fertigen Teils bohrt (0.471.0)
 
 - Was fehlte: Bohrer waren von „Schneide im fertigen Teil“ ausgenommen, weil sie im Loch immer anliegen. Ein Loch an der

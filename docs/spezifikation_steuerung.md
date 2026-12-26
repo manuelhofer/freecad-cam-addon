@@ -990,6 +990,17 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
 - TRACYL nicht gebaut: Es rechnet auf einem einzigen Zylinderradius; die Mantelbahnen
   (4-Achs-Bearbeitung) wechseln den Radius. Gäbe es eine Operation auf festem Radius (Nut auf dem
   Mantel), käme `TRACYL(d)` dazu.
+- **Ohne TRANSMIT stehen Bögen als kurze Geraden im Programm** (`stirnseite.ohne_boegen`, höchstens
+  `BOGEN_TOLERANZ` = 0,002 mm neben dem Bogen). Bis dahin stand ein Kreis in X/Y unter dem G18 aus dem
+  Kopf: ein Alarm, oder – mit J 0 – ein Bogen in Z ins Teil. G17 schreibt das Programm nicht, weil die
+  Länge des Werkzeugs dabei die Achse wechseln kann: An Siemens legen das zwei Settingdaten fest (42940
+  `TOOL_LENGTH_CONST`, 42950 `TOOL_LENGTH_TYPE`; mit 42950 = 2 und 42940 = 0 wirkt Länge 1 in G18 in X,
+  in G17 in Y); Mazak nimmt G17 im Drehbetrieb nicht an; für Fanuc, Haas, LinuxCNC und Mach ließ es sich
+  nicht belegen. Steht unter „Anfang an der Drehmaschine“ (`kopf_drehen`) G17, bleiben die Bögen.
+  Ebenenbefehle aus der Bahn entfallen an der Stirn. Hobelbahnen haben nur Geraden.
+- `programm_pruefen` meldet an der Drehmaschine einen Bogen mit Y oder J unter G18 (`EBENE`) und rechnet
+  X im Durchmesser auf den Radius um (`x_durchmesser`, danach DIAMON/DIAMOF, G7/G8). G98/G99 beendet
+  dort G93 (Fanuc, Haas).
 
 ## 31. Gegenprobe für woodWOP (P-2026-10-26-06)
 

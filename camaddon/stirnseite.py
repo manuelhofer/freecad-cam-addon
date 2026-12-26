@@ -287,6 +287,68 @@ def befehle(befehle_, rahmen, modus=MIT, sicher_z=None, programm=False):
     return _Umrechnung(rahmen, modus, sicher_z, Path.Command, programm).rechne(list(befehle_))
 
 
+def bogen_punkte(von, nach, mitte, im_uhrzeigersinn):
+    """Points along the arc in X/Y from `von` to `nach` (x, y, z) around `mitte` (x, y), without the
+    start: chords at most BOGEN_TOLERANZ off the arc, Z evenly along it. Start = end: a full circle.
+    """
+    (x0, y0, z0), (x1, y1, z1), (mx, my) = von, nach, mitte
+    r = math.hypot(x0 - mx, y0 - my)
+    a0 = math.atan2(y0 - my, x0 - mx)
+    a1 = math.atan2(y1 - my, x1 - mx)
+    bogen = a1 - a0
+    if im_uhrzeigersinn and bogen >= -GENAU:
+        bogen -= 2.0 * math.pi
+    elif not im_uhrzeigersinn and bogen <= GENAU:
+        bogen += 2.0 * math.pi
+    schritt = 2.0 * math.acos(max(-1.0, 1.0 - BOGEN_TOLERANZ / max(r, 1e-6)))
+    n = max(2, int(math.ceil(abs(bogen) / max(schritt, 1e-6))))
+    return [
+        (
+            mx + r * math.cos(a0 + bogen * k / n),
+            my + r * math.sin(a0 + bogen * k / n),
+            z0 + (z1 - z0) * k / n,
+        )
+        for k in range(1, n + 1)
+    ]
+
+
+def ohne_boegen(befehle_):
+    """The blocks [(name, {address: value})] with every arc in X/Y as short straight lines
+    (bogen_punkte) – right in whatever plane the control stands. Plane words of the path are dropped:
+    without arcs nothing needs them, and they would leave the plane of the lathe (G18) switched."""
+    raus, pos = [], {}
+    for name, werte in befehle_:
+        gross = name.upper()
+        if gross in ("G17", "G18", "G19"):
+            continue
+        # Without a Y axis there is no Y word: such a path runs at Y 0.
+        ohne_y = "Y" not in werte and "Y" not in pos
+        stand = {"Y": 0.0, **pos} if ohne_y else pos
+        if gross not in ("G2", "G02", "G3", "G03") or not {"X", "Y", "Z"} <= set(stand):
+            raus.append((name, werte))
+            if gross in ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03"):
+                pos.update({a: float(werte[a]) for a in "XYZ" if a in werte})
+            elif gross in ZYKLEN:  # back at the height before it
+                pos.update({a: float(werte[a]) for a in "XY" if a in werte})
+            continue
+        von = tuple(stand[a] for a in "XYZ")
+        nach = tuple(float(werte.get(a, stand[a])) for a in "XYZ")
+        mitte = (von[0] + float(werte.get("I", 0.0)), von[1] + float(werte.get("J", 0.0)))
+        punkte = bogen_punkte(von, nach, mitte, gross in ("G2", "G02"))
+        if all(math.dist(von, q) < BOGEN_TOLERANZ for q in punkte):
+            punkte = [nach]  # tiny: rounded, its points would be the same block twice
+        punkte[-1] = nach
+        rest = {a: w for a, w in werte.items() if a not in "XYZIJKR"}  # F, C: in the first block
+        for punkt in punkte:
+            satz = dict(zip("XYZ", punkt, strict=True))
+            if ohne_y:
+                del satz["Y"]
+            raus.append(("G1", {**satz, **rest}))
+            rest = {}
+        pos.update(raus[-1][1])
+    return raus
+
+
 class _Umrechnung:
     def __init__(self, rahmen, modus, sicher_z, befehl, programm=False):
         self.r = rahmen
@@ -551,25 +613,7 @@ class _Umrechnung:
         x0, y0, z0 = self.pos
         x1, y1, z1 = self._ziel(p)
         mx, my = x0 + float(p.get("I", 0.0)), y0 + float(p.get("J", 0.0))
-        r = math.hypot(x0 - mx, y0 - my)
-        a0 = math.atan2(y0 - my, x0 - mx)
-        a1 = math.atan2(y1 - my, x1 - mx)
-        im_uhrzeigersinn = name in ("G2", "G02")
-        bogen = a1 - a0
-        if im_uhrzeigersinn and bogen >= -GENAU:
-            bogen -= 2.0 * math.pi
-        elif not im_uhrzeigersinn and bogen <= GENAU:
-            bogen += 2.0 * math.pi
-        schritt = 2.0 * math.acos(max(-1.0, 1.0 - BOGEN_TOLERANZ / max(r, 1e-6)))
-        n = max(2, int(math.ceil(abs(bogen) / max(schritt, 1e-6))))
-        punkte = [
-            (
-                mx + r * math.cos(a0 + bogen * k / n),
-                my + r * math.sin(a0 + bogen * k / n),
-                z0 + (z1 - z0) * k / n,
-            )
-            for k in range(1, n + 1)
-        ]
+        punkte = bogen_punkte((x0, y0, z0), (x1, y1, z1), (mx, my), name in ("G2", "G02"))
         f = float(p["F"]) if "F" in p else None
         if all(erreichbar(self.r, q[0], q[1], self.winkel) for q in punkte):
             # Bleibt im Rahmen: ein Bogen, Ende und Mitte gedreht.

@@ -354,6 +354,11 @@ C mit, polar mit X und C. Muss C dabei neben der Drehmitte umschlagen (X kommt n
 hinter die Mitte), fährt das Werkzeug hoch, C dreht, und es taucht an derselben Stelle wieder ein.</p>
 <p>Das Prüffenster rechnet genauso. Erreicht die Maschine eine Stelle mit keiner Stellung von C,
 sagt es das.</p>
+<p><b>Bögen</b> stehen an der Stirnseite als kurze Geraden im Programm (höchstens 0,002 mm neben dem
+Bogen): An der Drehmaschine gilt die Ebene Z/X („G18“), ein Kreis in X und Y brächte dort einen Alarm
+oder liefe in Z ins Teil. Auf „G17“ stellt das Programm nicht um – ob die Werkzeuglänge dann in derselben
+Achse bleibt, hängt an den Einstellungen der Maschine. Weißt du, dass deine es so verträgt, trag unter
+„Befehle“ bei „Anfang an der Drehmaschine“ G17 ein: Dann bleiben die Bögen.</p>
 <p><b>Stirnseite mit TRANSMIT</b> (Siemens, Gruppe „C-Achse“, vorbelegt aus): Hat die Maschine die
 Option, rechnet die Steuerung C selbst. Das Programm schaltet die C-Achse an („SPOS“), dann
 „DIAMOF“, „TRANSMIT“ und „G17“; die Bahn steht in X und Y wie im Job, mit der Drehmitte als

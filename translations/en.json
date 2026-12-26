@@ -3556,6 +3556,7 @@
     "pp.befund.spindel": "Line {zeile}: feed with the spindle stopped – “{satz}”",
     "pp.befund.vorschub": "Line {zeile}: feed without a valid F – “{satz}”",
     "pp.befund.kreis": "Line {zeile}: arc with different radii at start and end – “{satz}”",
+    "pp.befund.ebene": "Line {zeile}: arc in X/Y while plane G18 (Z/X) is active – “{satz}”",
     "pp.befund.doppelt": "Line {zeile}: the same block twice – “{satz}”",
     "pp.befund.ende": "The program has no end (M30).",
     "pp.feld.kopf_drehmaschine": "Program start (lathe)",

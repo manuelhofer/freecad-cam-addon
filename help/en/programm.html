@@ -345,6 +345,11 @@ C along, polar with X and C. If C has to flip beside the centre of rotation (X d
 enough past the centre), the tool lifts, C turns, and it plunges again at the same spot.</p>
 <p>The check window computes the same way. If the machine cannot reach a spot at any position of
 C, it says so.</p>
+<p><b>Arcs</b> on the face are written as short straight lines (at most 0.002 mm off the arc): on a
+lathe the plane Z/X (“G18”) is active, where a circle in X and Y would raise an alarm or run into the part
+in Z. The program does not switch to “G17” – whether the tool length then stays in the same axis depends on
+the settings of the machine. If you know yours takes it, enter G17 under “Commands” at “Start on a lathe”:
+then the arcs stay.</p>
 <p><b>Face with TRANSMIT</b> (Siemens, group “C axis”, off by default): if the machine has the
 option, the control computes C itself. The program switches the C axis on (“SPOS”), then
 “DIAMOF”, “TRANSMIT” and “G17”; the path is in X and Y as in the job, with the centre of rotation

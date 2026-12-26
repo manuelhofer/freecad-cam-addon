@@ -3556,6 +3556,7 @@
     "pp.befund.spindel": "Zeile {zeile}: Vorschub bei stehender Spindel – „{satz}“",
     "pp.befund.vorschub": "Zeile {zeile}: Vorschub ohne gültiges F – „{satz}“",
     "pp.befund.kreis": "Zeile {zeile}: Kreis mit verschiedenen Radien am Anfang und Ende – „{satz}“",
+    "pp.befund.ebene": "Zeile {zeile}: Kreis in X/Y, eingeschaltet ist aber die Ebene G18 (Z/X) – „{satz}“",
     "pp.befund.doppelt": "Zeile {zeile}: derselbe Satz zweimal – „{satz}“",
     "pp.befund.ende": "Das Programm hat kein Ende (M30).",
     "pp.feld.kopf_drehmaschine": "Programmanfang (Drehmaschine)",
