@@ -2515,11 +2515,12 @@ def programm(
     if s.rohteil and rohteil is not None:
         zeilen.extend(_zeilen(_rohteil_befehl(s, info, rohteil, abschnitte)))
     for glaetten in s.glaetten_an():
-        zeilen.extend(
-            _zeilen(_fuellen(glaetten.befehl, toleranz=_zahl(s.toleranz, koordinatenstellen)))
+        befehle_ = _zeilen(
+            _fuellen(glaetten.befehl, toleranz=_zahl(s.toleranz, koordinatenstellen))
         )
-        if glaetten.option:
-            hinweise.append(tr("pp.hinweis.option", befehl=glaetten.befehl.split("\n")[0]))
+        zeilen.extend(befehle_)
+        if glaetten.option and befehle_:
+            hinweise.append(tr("pp.hinweis.option", befehl=befehle_[0]))
     if einrichten:
         notiz(einrichten)
         hinweise.append(einrichten)

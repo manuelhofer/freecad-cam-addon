@@ -1476,8 +1476,11 @@ pruefe(not hinweise_a["siemens"] and len(hinweise_a["siemens_alt"]) == 1, f"Hinw
 befunde, _saetze = pp.nachlesen(programme_a["siemens_alt"], alt_s, info_a)
 pruefe(not befunde, f"alte 840D nachgelesen: {[(b.art, b.satz) for b in befunde]}")
 mit_832 = pp.steuerung("siemens_alt", {"glaetten": ["g64", "cycle832"], "toleranz": 0.02})
-z_832 = pp.programm(teile_a[:1], mit_832, info_a, "A").zeilen
+p_832 = pp.programm(teile_a[:1], mit_832, info_a, "A")
+z_832 = p_832.zeilen
 pruefe("CYCLE832(0.020)" in z_832, f"CYCLE832: {z_832[:8]}")
+h_832 = [h for h in p_832.hinweise if "CYCLE832" in h]
+pruefe(len(h_832) == 1 and h_832[0].startswith("CYCLE832(0.020) "), f"Hinweis CYCLE832: {h_832}")
 pruefe(all(pp.glaetten_text("siemens_alt", g.kennung)[1] for g in alt_s.glaetten_angebot), "Texte")
 pruefe(
     not any(getattr(alt_s, f_) for f_ in (*pp.MESSEN_SIEMENS, *pp.KORRIGIEREN_SIEMENS))

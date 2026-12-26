@@ -12,6 +12,11 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-49 Alte 840D: Im Hinweis zu CYCLE832 steht die Zahl statt eines Platzhalters (0.467.2)
+
+- Mit dem Haken CYCLE832 stand im Ausgabefenster „CYCLE832({toleranz}) ist an vielen Maschinen eine Option“.
+- Jetzt steht dort der Befehl wie im Programm, zum Beispiel CYCLE832(0.020). Das Programm selbst war richtig.
+
 ## P-2026-12-26-48 test_postprozessor: die Grenze für F unter G93 gilt auch bei Haas
 
 
