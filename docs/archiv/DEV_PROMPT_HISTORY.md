@@ -12,6 +12,34 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-111 Jede Rundung bekommt ihren Zug – auch in der schmalen Nut, im Sackloch und schräg (0.474.3)
+
+- Beanstandet (Zweifler zu 72fa20aa), alles nachgestellt und bestätigt: Kugel Ø 6 in einer Nut
+  6,3 bis 7 mm mit R 3 fuhr nur eine der beiden Rundungen, ohne ein Wort (an der anderen blieben
+  0,29 bis 0,98 mm); Nut 7,25 bis 8 mm in der Vorschau ein Zug, in der Operation zwei; Tasche
+  20 × 7,8 0,60 mm Rest; Sackloch Ø 6,4 bis 9 mit R 3 „nichts zu fräsen“ (der Haken ging weg);
+  Nut 6,5 um 17° gedreht nur ein Punkt je Ende, um 30° „nichts zu fräsen“; Rundung zu zwei
+  Dritteln unter einem Überstand „nichts zu fräsen“; Rundung R 2 bis 5 ohne Hinweis.
+- Ursache: Die Züge kamen aus den Knicken im Raster (0,25 mm, Vorschau 0,5 mm). Liegen zwei
+  Rundungen oder ein kleiner Ring enger als ein paar Zellen beieinander, sieht das Raster nur
+  einen Knick oder keinen.
+- Geändert: Die Züge kommen aus den gezeichneten Rundungen selbst, Querschnitt für Querschnitt:
+  die Stelle, an der der Fräser im Bogen liegt, geprüft an der Hüllfläche des Teils, benachbarte
+  Flächen verkettet. Verdeckte Querschnitte fallen einzeln weg, nicht die ganze Fläche. Danach
+  wird jede gewählte Rundung nachgemessen; bleibt mehr als 0,05 mm, steht es da. Passt der Radius,
+  aber der Fräser hat keinen Platz, sagt es das („nötig ist ein kleinerer Fräser“).
+- Gemessen (Rest an den Rundungen, Kugel Ø 6): Nut 6,1 bis 8,5 mm mit R 3 höchstens 0,005 mm, auch
+  um 5 bis 60° gedreht; Sackloch Ø 6,1 bis 16 0,007 mm; kleine Taschen höchstens 0,009 mm; mit R 2
+  überall 0,42 mm und der Hinweis; Überstand: der freie Teil in 3 s; R 2 bis 5: Hinweis 0,40 mm.
+  Vorschau und Operation fahren in allen diesen Fällen gleich viele Züge.
+- Kein Zug geht ins Teil: die Hüllfläche wird höchstens berührt (−0,0002 mm in der Operation).
+- Die Kuppel auf der Platte rechnet wie vorher (test_bleistift, test_goldene_bahnen).
+- Tests am Stand davor rot (test_schlichten3d 30 Fehler, test_bleistift „keine Kehle“).
+- Geprüft im Wochen-Build: test_bleistift, test_schlichten3d, test_restschlichten,
+  test_goldene_bahnen, test_pruefstand, test_sprache, szenario_rundung_kugel (mit Nut und
+  Sackloch, Bilder angesehen), szenario_bleistift, szenario_schlichten3d.
+- Nicht geprüft: 26.3, an der Maschine; test_hilfe ist rot wie am Stand davor (Hilfe „ziel“).
+
 ## P-2026-12-26-110 Rundungen mit dem Radius der Kugel werden in einem Zug fertig statt „nichts zu fräsen“ (0.474.2)
 
 - War falsch: Bodenrundung einer Tasche genau im Radius der Kugel (R 3, Kugel Ø 6; ebenso R 2 bis 3,2): Das 3D-Schlichten meldete „nichts zu fräsen“ als „schon erledigt“, der Assistent nahm den Haken weg, und die Rundung blieb voll stehen; der Bleistift fand „keine Kehle“, das Restschlichten „keinen Rest“. Bei R 3,05 mit gerundeten Ecken fuhr das 3D-Schlichten nur ein kurzes Stück und sagte nichts.

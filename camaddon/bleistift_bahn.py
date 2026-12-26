@@ -25,9 +25,9 @@ dort, zwischen ihren Enden bleibt ein Rest. Der Bleistift fährt den Knick in ei
   nächsten Stelle), im Eilgang über dem Rohteil hin, senkrecht hinab im Eintauchvorschub, auf
   der Linie im Vorschub, hinauf.
 - **Rundungen mit (fast) dem Radius der Kugel** sieht das Raster nicht: Boden und Wand halten die
-  Kugel, die gewählte Rundung bestimmt nirgends die Höhe. Dort zählt, wo die Kugel die Rundung
-  berührt (rundung_bahn). Bleibt in einer engeren Rundung etwas stehen, sagt es
-  Bleistiftbahn.rundung.
+  Kugel, die gewählte Rundung bestimmt nirgends die Höhe. Dort kommt die Linie aus der gezeichneten
+  Rundung (rundung_bahn.zuege), nicht aus dem Raster; Knicke daneben zählen nicht noch einmal.
+  Bleibt in einer Rundung etwas stehen, sagt es Bleistiftbahn.rundung.
 - **Bahnen je Seite** (`bahnen`, Vorgabe 0 – nur die Kehle): daneben je Seite so viele Bahnen,
   quer im Abstand `seitlich` (0: der Zeilenabstand des Fräsers bei der Grathöhe GRATHOEHE) – im
   Raum gemessen: An einer steilen Seite rückt die nächste Bahn quer weniger weit, damit sie im
@@ -477,12 +477,14 @@ def _geteilt(raum, geschlossen, huelle, aufmass):
     return ergebnis
 
 
-def linienzuege(z, nah, xs, ys, huelle):
+def linienzuege(z, nah, xs, ys, huelle, ohne=None):
     """(points every ABSTAND mm, directions to the wall, closed) per corner of the envelope `z` in
-    the raster `xs`, `ys`, near the places `nah` – at a vertical wall just in front of it
-    (_an_die_wand)."""
+    the raster `xs`, `ys`, near the places `nah`, not at `ohne` – at a vertical wall just in front
+    of it (_an_die_wand)."""
     schritt = float(xs[1] - xs[0])
     maske, versatz = knicke(z, nah, schritt)
+    if ohne is not None:
+        maske &= ~ohne
     for zellen, geschlossen in _linien(maske):
         i = np.array([c[0] for c in zellen])
         j = np.array([c[1] for c in zellen])
@@ -534,28 +536,11 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
     def huelle(x, y):
         return huelle_an(netz_alle, geformt, x, y, kern_netz)
 
-    enge = rb.rundungen(form_teil, flaechen, netz_alle, w.form, aufmass)
-    zelle = float(raster.xs[1] - raster.xs[0])
-    gewaehlt = sb._erweitert(raster.gewaehlt, 1.5 * zelle, zelle, zelle) if enge else None
-    nah_dran = raster.gewaehlt | rb.nah(enge, raster.xs, raster.ys)
     linien = []  # je Kehle die Bahnen in ihrer Reihenfolge: [(raum, geschlossen), …]
     seitlich = w.seitlich if w.seitlich > 0 else sb.zeilenabstand(w.form, GRATHOEHE)
-    for dicht, zur_wand, geschlossen in linienzuege(
-        raster.z, nah_dran, raster.xs, raster.ys, huelle
-    ):
-        if w.bahnen <= 0:  # with passes beside it the line stays at the wall, they do the rest
-            dicht = _auf_den_bogen(dicht, zur_wand, huelle)
-        bahnen = _stuecke(dicht, geschlossen, huelle, aufmass, zur_wand)
-        if enge:
-            bahnen = [
-                (raum, zu)
-                for raum, zu in bahnen
-                if np.mean(raster.bei(gewaehlt, raum[:, 0], raum[:, 1])) > 0.3
-                or rb.beruehrt(enge, raum, w.form, aufmass)
-            ]
-        if not bahnen:
-            continue
-        if w.bahnen > 0:
+
+    def dazu(dicht, geschlossen, bahnen):
+        if w.bahnen > 0 and len(dicht) > 2:
             z = huelle(dicht[:, 0], dicht[:, 1])
             seiten = [
                 _daneben(dicht, z, geschlossen, s, seitlich, w.bahnen, huelle, aufmass)
@@ -568,8 +553,23 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
                         neben.extend(seite[k])
             bahnen = neben + bahnen
         linien.append(bahnen)
+
+    enge = rb.rundungen(form_teil, flaechen, netz_alle, w.form, aufmass)
+    ohne = rb.nah(enge, raster.xs, raster.ys, w.form, aufmass) if enge else None
+    for dicht, zur_wand, geschlossen in linienzuege(
+        raster.z, raster.gewaehlt, raster.xs, raster.ys, huelle, ohne
+    ):
+        if w.bahnen <= 0:  # with passes beside it the line stays at the wall, they do the rest
+            dicht = _auf_den_bogen(dicht, zur_wand, huelle)
+        bahnen = _stuecke(dicht, geschlossen, huelle, aufmass, zur_wand)
+        if bahnen:
+            dazu(dicht, geschlossen, bahnen)
+    anteil = 1.0 if w.bahnen > 0 else 0.5
+    for gruppe in rb.zuege(enge, huelle, w.form, aufmass, toleranz, anteil):
+        for zug in gruppe:
+            dazu(zug.xy, zug.geschlossen, zug.bahnen)
     gefahren = [bahn for gruppe in linien for bahn in gruppe]
-    rundung = rb.rest(enge, gefahren, huelle, w.form, aufmass)
+    rundung = rb.rest(enge, gefahren, huelle, w.form, aufmass, toleranz)
     if not linien:
         if rundung is not None:
             raise rb.zu_eng(rundung)

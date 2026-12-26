@@ -3361,6 +3361,8 @@
     "ba.ergebnis_s3_dazu": "{text}, finally {rundungen} in one pass",
     "rb.rest": "The cutter is too large for the fillet: up to {rest} {e_laenge} remain there – the largest radius that fits is {radius}.",
     "rb.fehler.zu_eng": "The cutter does not get into the selected fillet: up to {rest} {e_laenge} remain there – the largest radius that fits is {radius}.",
+    "rb.rest_platz": "Up to {rest} {e_laenge} remain at the fillet: there is not enough room everywhere for radius {radius} – a smaller cutter is needed.",
+    "rb.fehler.kein_platz": "The cutter does not get into the selected fillet: up to {rest} {e_laenge} remain there – there is no room for radius {radius}, a smaller cutter is needed.",
     "ba.ergebnis_bs": "→ {kehlen}, {laenge} long, about {zeit}",
     "ba.flaeche.bohrung_durch": "{name}  hole Ø {d}, through",
     "ba.flaeche.bohrung_sack": "{name}  hole Ø {d}, bottom {z}\u00a0{e_laenge}",

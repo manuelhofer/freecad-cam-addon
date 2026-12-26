@@ -3953,17 +3953,14 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         if beste is None or bahn.zeit < beste.zeit:
             beste = bahn
 
-    def raster_dazu():
-        return raster or _raster(netz_alle, netz_rest, geformt, box, w, netz_gewaehlt)
-
     linien, rundung = [], None
     # Nur zur fertigen Bahn, nicht zu den Zustellungen davor (in_stufen) und nicht beim Schruppen.
     if w.unterkante and not w.vom_rand and w.zeilenabstand <= 0:
         from . import rundung_bahn as rb
 
         linien, rundung = rb.kehlen(
-            form_teil, flaechen, raster_dazu, netz_alle, geformt, w.form, max(w.aufmass, 0.0),
-            w.boden, None if w.davor is None else maske,
+            form_teil, flaechen, netz_alle, geformt, w.form, max(w.aufmass, 0.0), w.boden,
+            w.davor, w.rest,
         )  # fmt: skip
     if linien:
         beste = _mit_kehlen(beste, linien, w, abstand, netz_alle, geformt)
@@ -3980,7 +3977,7 @@ def planen(form_teil, namen, werte, toleranz=TOLERANZ_NETZ):
         raise mst.SchonWeg(tr("s3.fehler.nichts"))
     # Was an der Unterkante stehen bleibt, sagt der Assistent – gezeigt im Teil (B-033).
     if raster is None and math.isfinite(w.boden) and w.unterkante:
-        raster = raster_dazu()
+        raster = _raster(netz_alle, netz_rest, geformt, box, w, netz_gewaehlt)
     # Auf Wahl zum Schluss je Insel eine Runde mit der Spitze auf dem Teilboden; ohne sie bleibt
     # die Bahn Satz für Satz, wie sie war.
     runden = _bodenrunde(raster, w) if getattr(w, "bodenrunde", False) else []

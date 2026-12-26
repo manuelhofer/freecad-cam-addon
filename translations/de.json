@@ -3361,6 +3361,8 @@
     "ba.ergebnis_s3_dazu": "{text}, zum Schluss {rundungen} in einem Zug",
     "rb.rest": "Der Fräser ist zu groß für die Rundung: Dort bleiben bis {rest} {e_laenge} stehen – hinein passt höchstens Radius {radius}.",
     "rb.fehler.zu_eng": "Der Fräser kommt nicht in die gewählte Rundung: Dort bleiben bis {rest} {e_laenge} stehen – hinein passt höchstens Radius {radius}.",
+    "rb.rest_platz": "An der Rundung bleiben bis {rest} {e_laenge} stehen: Für Radius {radius} ist dort nicht überall Platz – nötig ist ein kleinerer Fräser.",
+    "rb.fehler.kein_platz": "Der Fräser kommt nicht in die gewählte Rundung: Dort bleiben bis {rest} {e_laenge} stehen – für Radius {radius} ist kein Platz, nötig ist ein kleinerer Fräser.",
     "ba.ergebnis_bs": "→ {kehlen}, {laenge} lang, etwa {zeit}",
     "ba.flaeche.bohrung_durch": "{name}  Bohrung Ø {d}, durchgehend",
     "ba.flaeche.bohrung_sack": "{name}  Bohrung Ø {d}, Grund {z}\u00a0{e_laenge}",

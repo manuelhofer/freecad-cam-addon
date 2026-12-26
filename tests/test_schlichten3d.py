@@ -777,6 +777,7 @@ for _form in (ff.kugel(6.0), ff.torus(6.0, 3.0)):
 # hieß es „nichts zu fräsen“ (SchonWeg – der Assistent nahm den Haken weg), die Rundung stand voll da.
 # Jetzt zum Schluss ein Zug je Rundung; in R 2 bleiben 0,41 mm, das steht an der Bahn. Neben einer
 # Kuppel, die die Zeilen schlichten, bleiben deren Sätze, wie sie waren.
+from camaddon import bahn as bn
 from camaddon import bleistift_bahn as bs
 from camaddon import empfehlung as em
 from camaddon import materialstand as mst
@@ -880,6 +881,136 @@ try:
     pruefe(False, "verdeckte Rundungen: gefahren")
 except ValueError as grund:
     pruefe(isinstance(grund, mst.SchonWeg), f"verdeckt: nicht „schon weg“: {grund!r}")
+
+
+# Zwei Rundungen dicht nebeneinander und kleine Ringe (Kugel Ø 6): keine wird still ausgelassen, die
+# Vorschau findet dieselben wie die Operation. Bis hierher: Nut 6,5 und 7 mm nur eine von beiden, Nut
+# 7,25 bis 8 mm in der Vorschau eine, in der Operation zwei, Sackloch Ø 6,4 bis 8,5 „nichts zu fräsen“.
+def am_grund_gerundet(koerper, radius, grund, waehlen=lambda b: True):
+    return koerper.makeFillet(
+        radius,
+        [
+            k
+            for k in koerper.Edges
+            if max(abs(k.BoundBox.ZMin - grund), abs(k.BoundBox.ZMax - grund)) < 1e-6
+            and waehlen(k.BoundBox)
+        ],
+    )
+
+
+def nut_mit(breite, radius, winkel=0.0):
+    t = Part.makeBox(100, 80, 41, V(-50, -40, -41))
+    t = t.cut(Part.makeBox(102, breite, 11, V(-51, -breite / 2, -10)))
+    t = am_grund_gerundet(t, radius, -10, lambda b: b.XLength > 50)
+    t.rotate(V(), V(0, 0, 1), winkel)
+    return t
+
+
+def loch_mit(durchmesser, radius):
+    t = Part.makeBox(40, 40, 41, V(-20, -20, -41))
+    return am_grund_gerundet(
+        t.cut(Part.makeCylinder(durchmesser / 2, 13, V(0.1, 0.07, -12))), radius, -12
+    )
+
+
+def bleibt(t, frei, punkte, r=3.0):
+    """Der größte Abstand der Flächen `frei` zur Kugel irgendwo auf der Bahn (mm)."""
+    weg = [
+        np.linspace((a.x, a.y, a.z + r), (b.x, b.y, b.z + r), max(2, int(bn.weg(a, b) / 0.1) + 2))
+        for a, b in zip(punkte, punkte[1:], strict=False)
+        if not b.eilgang
+    ]
+    weg, groesster = np.vstack(weg), 0.0
+    for name in frei:
+        f = t.Faces[int(name[4:]) - 1]
+        u0, u1, v0, v1 = f.ParameterRange
+        for u in np.linspace(u0, u1, 9)[1:-1]:
+            for v in np.linspace(v0, v1, 9)[1:-1]:
+                q = np.array(tuple(f.valueAt(float(u), float(v))))
+                groesster = max(groesster, float(np.min(np.linalg.norm(weg - q, axis=1))) - r)
+    return groesster
+
+
+grob = {"schritt": s3.VORSCHAU_SCHRITT, "raster": s3.VORSCHAU_RASTER}
+kleine_tasche = Part.makeBox(20, 7.8, 11, V(-10, -3.9, -10))
+kleine_tasche = kleine_tasche.makeFillet(
+    3.3, [k for k in kleine_tasche.Edges if k.BoundBox.ZLength > 10]
+)
+kleine_tasche = am_grund_gerundet(
+    Part.makeBox(40, 40, 41, V(-20, -20, -41)).cut(kleine_tasche), 3.0, -10
+)
+for was, t, rest_soll in (
+    *((f"Nut {b}, R 3", nut_mit(b, 3.0), 0.0) for b in (6.3, 6.5, 7.0, 7.25, 8.0)),
+    ("Nut 6,5 um 17° gedreht", nut_mit(6.5, 3.0, 17.0), 0.0),
+    ("Nut 6,5 um 30° gedreht", nut_mit(6.5, 3.0, 30.0), 0.0),
+    ("Nut 7,5, R 2", nut_mit(7.5, 2.0), 0.414),
+    *((f"Sackloch Ø {d}, R 3", loch_mit(d, 3.0), 0.0) for d in (6.4, 8.0, 9.0)),
+    ("Sackloch Ø 8, R 2", loch_mit(8.0, 2.0), 0.414),
+    ("Tasche 20 × 7,8", kleine_tasche, 0.0),
+):
+    frei = [n for n in (f"Face{i + 1}" for i in range(len(t.Faces))) if s3.ist_freiform(t, n)]
+    gefunden = []
+    for weiter, toleranz in (({}, s3.TOLERANZ_NETZ), (grob, s3.VORSCHAU_TOLERANZ)):
+        try:
+            b = s3.planen(t, frei, w_tasche(**weiter), toleranz)
+        except ValueError as grund:
+            pruefe(False, f"{was}, {weiter}: {grund!r}")
+            continue
+        steht = bleibt(t, frei, b.punkte)
+        pruefe(steht < rest_soll + 0.03, f"{was}, {weiter}: {steht:.3f} mm bleiben stehen")
+        gemeldet = 0.0 if b.rundung is None else b.rundung.rest
+        pruefe(abs(gemeldet - rest_soll) < 0.02, f"{was}, {weiter}: gemeldet {gemeldet:.3f}")
+        gefunden.append(b.kehlen)
+    pruefe(len(set(gefunden)) == 1, f"{was}: Operation und Vorschau fahren {gefunden} Züge")
+
+# Tasche mit runden Ecken R 8 und R 2 am Grund, Kugel Ø 4: ein Ring, auch im groben Netz der Vorschau
+# (bis hierher dort acht Züge mit acht Hüben).
+t = Part.makeBox(60, 40, 17, V(-30, -20, -16))
+t = t.makeFillet(8.0, [k for k in t.Edges if k.BoundBox.ZLength > 10])
+t = am_grund_gerundet(Part.makeBox(100, 80, 41, V(-50, -40, -41)).cut(t), 2.0, -16)
+frei = [n for n in (f"Face{i + 1}" for i in range(len(t.Faces))) if s3.ist_freiform(t, n)]
+for weiter, toleranz in (({}, s3.TOLERANZ_NETZ), (grob, s3.VORSCHAU_TOLERANZ)):
+    b = s3.planen(t, frei, w_tasche(form=ff.kugel(2.0), **weiter), toleranz)
+    pruefe(b.kehlen == 1 and b.rundung is None, f"Ecken R 8, {weiter}: {b.kehlen} Züge")
+
+# Kommt der Fräser nicht hinein, heißt das nicht „schon erledigt“ – auch nicht im Radius der Kugel.
+for t, wort in ((loch_mit(6.0, 2.9), "Radius 2.9"), (loch_mit(6.0, 2.0), "Radius 2")):
+    frei = [n for n in (f"Face{i + 1}" for i in range(len(t.Faces))) if s3.ist_freiform(t, n)]
+    try:
+        s3.planen(t, frei, w_tasche())
+        pruefe(False, f"Sackloch Ø 6 ({wort}): gefahren")
+    except ValueError as grund:
+        pruefe(
+            not isinstance(grund, mst.SchonWeg) and wort in str(grund).replace(",", "."),
+            f"Sackloch Ø 6: {grund!r}",
+        )
+
+# Zwei Drittel der Rundung unter einem Überstand: Der freie Teil wird gefahren (bis hierher „schon
+# erledigt“) – bis an den Überstand, mehr geht nicht, und das ist keine Meldung wert.
+stufe = Part.makeBox(60, 80, 41, V(-30, -40, -41)).cut(Part.makeBox(62, 61, 17, V(-31, -41, -16)))
+stufe_r3 = am_grund_gerundet(stufe, 3.0, -16, lambda b: b.XLength > 50 and b.YMin > 15)
+halb = stufe_r3.fuse(Part.makeBox(40, 50, 5, V(-10, -10, -5))).removeSplitter()
+frei = [n for n in (f"Face{i + 1}" for i in range(len(halb.Faces))) if s3.ist_freiform(halb, n)]
+b = s3.planen(halb, frei, w_tasche())
+unten = [p.x for p in b.punkte if not p.eilgang and p.z < -15.9]
+pruefe(
+    min(unten) < -29.9 and abs(max(unten) + 13.0) < 0.1 and b.rundung is None,
+    f"halb verdeckt: x {min(unten):.2f} … {max(unten):.2f}, {b.rundung}",
+)
+
+# Eine Rundung, die von R 2 auf R 5 wächst: Am engen Ende bleibt etwas stehen, das steht darunter.
+kante = [
+    k
+    for k in stufe.Edges
+    if k.BoundBox.XLength > 50 and k.BoundBox.YMin > 15 and abs(k.BoundBox.ZMax + 16) < 1e-6
+]
+t = stufe.makeFillet(2.0, 5.0, kante)
+frei = [n for n in (f"Face{i + 1}" for i in range(len(t.Faces))) if s3.ist_freiform(t, n)]
+b = s3.planen(t, frei, w_tasche())
+pruefe(
+    b.kehlen >= 1 and b.rundung is not None and 0.3 < b.rundung.rest < 0.43,
+    f"R 2 bis 5: {b.kehlen} Züge, {b.rundung and (b.rundung.rest, b.rundung.passend)}",
+)
 
 if fehler:
     raise AssertionError("\n".join(fehler))

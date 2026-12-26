@@ -275,6 +275,42 @@ except ValueError as grund:
         "höchstens Radius 1" in str(grund) and grund.daten["rundung"].rest > 5.0, f"Nut: {grund}"
     )
 
+# Zwei Rundungen dicht nebeneinander (Nut 6,5 bis 8 mm, R 3) und der kleine Ring am Grund eines
+# Sacklochs Ø 8: je Rundung ein Zug, in der Vorschau dieselben (bis hierher in der Nut nur einer, am
+# Sackloch „keine Kehle“). Mit Bahnen je Seite ebenso, nirgends ins Teil.
+for wo, laenge, weiter in (
+    *((breite, 200.0, {}) for breite in (6.5, 7.0, 8.0)),
+    (7.0, 600.0, {"bahnen": 2}),
+    ("Loch", 2 * math.pi, {}),
+):
+    if wo == "Loch":
+        teil_r = block.cut(Part.makeCylinder(4, 13, V(0.1, 0.07, -12)))
+        kanten = [k for k in teil_r.Edges if abs(k.BoundBox.ZMax + 12) < 1e-6]
+    else:
+        teil_r = block.cut(Part.makeBox(102, wo, 11, V(-51, -wo / 2, -10)))
+        kanten = [
+            k
+            for k in teil_r.Edges
+            if k.BoundBox.XLength > 50
+            and max(abs(k.BoundBox.ZMax + 10), abs(k.BoundBox.YLength)) < 1e-6
+        ]
+    teil_r = teil_r.makeFillet(3.0, kanten)
+    alle = [f"Face{i + 1}" for i in range(len(teil_r.Faces))]
+    rund = [name for name in alle if bs.sb.ist_freiform(teil_r, name)]
+    for raster, toleranz in ((bs.RASTER, bs.TOLERANZ_NETZ), (bs.VORSCHAU_RASTER, 0.05)):
+        b_r = bs.planen(
+            teil_r, rund, werte(oben=0.0, sicher=3.0, raster=raster, **weiter), toleranz
+        )
+        tief, _seitlich = einschnitt(teil_r, b_r, form, 1e3)
+        pruefe(
+            b_r.linien == (1 if wo == "Loch" else 2)
+            and b_r.rundung is None
+            and tief < 0.03
+            and 0.97 * laenge < b_r.laenge < 1.1 * laenge,
+            f"{wo}, Raster {raster}, {weiter}: {b_r.linien} Kehlen, {b_r.laenge:.1f} mm, "
+            f"{tief:.3f} tief, {b_r.rundung}",
+        )
+
 # --- (d) Die Operation im Job ---------------------------------------------------------------------
 import Path.Main.Job as PathJob
 
