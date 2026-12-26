@@ -791,14 +791,24 @@ class ProgrammDialog(QtGui.QDialog):
             self._fuellt = False
         self._steuerung_gewaehlt()
 
-    def _maschinen_fuellen(self):
+    def _maschinen_fuellen(self, bearbeitet=None):
         """Die Maschinen zur Wahl – gewählt die, die sich der Job gemerkt hat; hat er keine, die
-        erste offene (auch ungespeichert); sonst „keine“."""
+        erste offene (auch ungespeichert); sonst „keine“. `bearbeitet` (name, file, document): the
+        machine just edited instead – found by its document, else its file, by name only if neither
+        is there: two machines may have the same name."""
         self._maschinen = pp.maschinen_zur_wahl()
         pfad = rw.gemerkte_maschine(self.job)
+        gleich = [lambda _n, p, _d: msp.gleiche_datei(p, pfad)]
+        if bearbeitet is not None:
+            name_b, datei_b, dok_b = bearbeitet
+            gleich = [
+                lambda _n, _p, d: d is not None and d is dok_b,
+                lambda _n, p, _d: msp.gleiche_datei(p, datei_b),
+                lambda n, _p, _d: n == name_b,
+                *gleich,
+            ]
         gewaehlt = next(
-            (k for k, (_n, p, _d) in enumerate(self._maschinen) if msp.gleiche_datei(p, pfad)),
-            None,
+            (k for passt in gleich for k, e in enumerate(self._maschinen) if passt(*e)), None
         )
         if gewaehlt is None and pfad and os.path.isfile(pfad):
             self._maschinen.append((os.path.splitext(os.path.basename(pfad))[0], pfad, None))
@@ -1389,10 +1399,9 @@ class ProgrammDialog(QtGui.QDialog):
         name, pfad, dok = self._maschinen[k]
         platz, ohne_nummer = self._ohne_antrieb
 
-        def danach():
+        def danach(dokument):
             try:
-                self._maschinen_fuellen()
-                self.maschine_waehlen(name)
+                self._maschinen_fuellen((name, pfad, dokument))
                 self.raise_()
             except RuntimeError:  # the window was closed meanwhile
                 pass

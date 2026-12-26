@@ -115,8 +115,8 @@ def bearbeiten_oeffnen(eltern, dokument, datei):
 
 def platz_bearbeiten(eltern, datei, dokument, platz, spindel=False, danach=None):
     """„Maschine bearbeiten“ with the tool station `platz` selected – `spindel`: with the spindle that
-    drives it. The machine is `dokument` or, not open yet, the file `datei`; `danach()` runs after
-    OK."""
+    drives it. The machine is `dokument` or, not open yet, the file `datei`; `danach(document)` runs
+    after OK."""
     if FreeCADGui.Control.activeDialog():
         QtGui.QMessageBox.information(eltern, tr("ms.titel"), tr("pp.platz.anderes_fenster"))
         return None
@@ -133,7 +133,8 @@ def platz_bearbeiten(eltern, datei, dokument, platz, spindel=False, danach=None)
     panel = bearbeiten_oeffnen(eltern, dokument, datei)
     if panel is None:
         return None
-    panel.danach = danach
+    if danach is not None:
+        panel.danach = lambda: danach(dokument)
     aufnahme = next(
         (
             a

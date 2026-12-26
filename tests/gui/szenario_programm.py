@@ -14,6 +14,7 @@
 # die Bearbeitung aus, gelb steht warum, darunter der Knopf „Platz 1 an der Maschine öffnen …“ – er
 # öffnet „Maschine bearbeiten“ mit gewähltem Platz; die Spindel wieder eingetragen und OK: Die Bahn
 # steht wieder da. Dasselbe mit einer Spindel ohne Nummer im NC-Namen: Der Knopf wählt die Spindel.
+# Dabei heißen beide Maschinen gleich – nach OK ist trotzdem die bearbeitete gewählt, nicht die erste.
 import os
 import tempfile
 
@@ -280,9 +281,14 @@ def schritte(h):
     nc_name = antrieb.NcName
     h.pruefe(d.knopf_platz.isHidden(), "Knopf zum Platz, obwohl T1 angetrieben ist")
 
+    # Die gespeicherte Maschine heißt jetzt genauso und steht in der Liste davor: Der Name reicht
+    # nicht, um nach OK dieselbe wieder zu wählen.
+    _maschine.Label = "Meine Drehmaschine"
+
     def maschine_neu_lesen():
         d._maschinen_fuellen()
-        d.maschine_waehlen("Meine Drehmaschine")
+        k = next(k for k, (_n, _p, dok) in enumerate(d._maschinen) if dok is meine.Document)
+        d.wahl_maschine.setCurrentIndex(k + 1)
 
     for ohne_nummer in (False, True):
         if ohne_nummer:
@@ -330,7 +336,9 @@ def schritte(h):
             "M1=3 S1=" in text
             and "C4=" in text
             and d.knopf_platz.isHidden()
-            and d.wahl_maschine.currentText().startswith("Meine Drehmaschine"),
+            and d.wahl_maschine.currentText() == "Meine Drehmaschine – nicht gespeichert"
+            and d._maschinen[0][0] == "Meine Drehmaschine"
+            and d._maschinen[0][2] is asm.Document,
             f"nach OK: {d.wahl_maschine.currentText()!r} {d.hinweise.text()!r} {text[:500]!r}",
         )
     # Fanuc schreibt die Stirnseite ohne Transformation: kein Haken, den man setzen könnte.

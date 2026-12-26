@@ -12,6 +12,21 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-91 Programm schreiben: nach „Platz öffnen“ bleibt die bearbeitete Maschine gewählt (0.471.4)
+
+- Nach dem Knopf „Platz … an der Maschine öffnen“ und OK suchte das Fenster die Maschine nur nach dem
+  Namen und nahm die erste, die so heißt. Bei zwei gleichnamigen Drehmaschinen stand dann still die andere
+  da, mit ihren Antrieben, ihrem C-Drehsinn und ihrem Wechselpunkt; lag sie in einer Datei, merkte sich
+  der Job auch noch die falsche.
+- Jetzt wählt es die Maschine aus dem Dokument, das bearbeitet wurde, sonst die mit derselben Datei; der
+  Name zählt nur noch, wenn beides fehlt.
+- Der Hinweis zur ausgelassenen Bearbeitung sagt jetzt auch, dass das Programm so nicht abzufahren ist:
+  Was danach kommt, rechnet damit, dass sie gefahren ist (Schlichten führe sonst ins volle Material).
+- szenario_programm: Zwei Maschinen heißen gleich, nach OK muss die bearbeitete gewählt sein; mit dem
+  Code davor rot.
+- Geprüft im Wochen-Build: szenario_programm (Bilder angesehen), test_postprozessor, test_sprache.
+- Nicht geprüft: die Ersatzwege über Datei und Name (das Dokument ist nach OK immer offen).
+
 ## P-2026-12-26-90 Drehmaschine: Vollkreis an der Stirnseite geht bei −X nicht mehr verloren (0.471.3)
 
 - Begann ein Vollkreis links von seiner Mitte (−X-Seite) und lag Y am Ende um einen Rundungsrest
