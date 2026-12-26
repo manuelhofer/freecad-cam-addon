@@ -362,6 +362,114 @@ if p.reihen:
     pruefe(nahe(zurueck.ae_max, 0.4), f"ae max gespeichert: {zurueck.ae_max}")
     pruefe("ae_max" not in wz.Einsatz(art=wz.SCHLICHTEN).als_dict(), "ae max 0 wird gespeichert")
 
+# --- Cutting data that cannot be true (katalogpruefung): dropped, the guide value takes its place and
+# the tool says so; odd but correct values (counted over all supplied catalogues) stay ---------------
+
+
+def eine(kennung, art, d, z, werte, **mehr):
+    groesse = {"artikel": f"{kennung} {d}", "durchmesser": d, "schneiden": z, "gesamtlaenge": 60.0}
+    return {
+        "kennung": kennung,
+        "hersteller": "Test",
+        "titel": kennung,
+        "quelle": "Test",
+        "art": art,
+        "groessen": [{**groesse, "schneidenlaenge": 2.5 * d, "schnittwerte": werte, **mehr}],
+    }
+
+
+schlecht = [
+    # YG-1 GM814: the feed rate times 1000 in one class only.
+    eine("t-gm", "schaftfraeser", 12.0, 3, {
+        "P1": {"schruppen": {"vc": 315, "fz": 0.074}},
+        "M": {"schruppen": {"vc": 165, "fz": 221818.2}},
+    }),
+    # OSG 8206: titanium 12 times steel; YG-1 SEME70: hardened steel 6 times.
+    eine("t-klasse", "schaftfraeser", 10.0, 4, {
+        "P1": {"schruppen": {"vc": 131, "fz": 0.1}},
+        "M": {"schruppen": {"vc": 80, "fz": 0.05}},
+        "S": {"schruppen": {"vc": 70, "fz": 1.2}},
+        "H": {"schruppen": {"vc": 40, "fz": 0.45}},
+    }),
+    # Ceratizit 54 078: vc 1, fz is right. Ceratizit 10 721: f 180. Moldino: 0 and 0.0001.
+    eine("t-vc", "schaftfraeser", 12.0, 4, {"P1": {"schlichten": {"vc": 1, "fz": 0.079}}}),
+    eine("t-f180", "bohrer", 8.2, 2, {
+        "P1": {"bohren": {"vc": 85, "f": 0.115}},
+        "N2": {"bohren": {"f": 180}},
+    }),
+    eine("t-f0", "bohrer", 6.0, 2, {"P1": {"bohren": {"vc": 119, "f": 0}}}),
+    eine("t-f0001", "bohrer", 10.0, 2, {"P1": {"bohren": {"vc": 119, "f": 0.0001}}}),
+    # A series on the list: nothing of it counts, although no single value stands out.
+    eine("seco-st5541", "schaftfraeser", 12.0, 4, {"P1": {"schruppen": {"vc": 620, "fz": 0.007}}}),
+]  # fmt: skip
+p = wd.lesen(schreibe(os.path.join(tmp, "schlecht.json"), schlecht), vorhandene=[])
+pruefe(not p.fehler, f"unmögliche Werte: {p.fehler}")
+pruefe(
+    sum("nicht stimmen können" in h for h in p.hinweise) == len(schlecht),
+    f"unmögliche Werte: Hinweise {p.hinweise}",
+)
+teile = {r.kennung: wk.werkzeuge(r)[0] for r in p.reihen}
+
+
+def einsatz(kennung, klasse, art):
+    werkzeug = teile[kennung]
+    return (
+        next(e for e in werkzeug.schnittwerte[klasse] if e.art == art),
+        wk.richtwert(werkzeug, art, klasse),
+    )
+
+
+for kennung, klasse, art, fz_echt, vc_echt in (
+    ("t-gm", "P1", wz.SCHRUPPEN, 0.074, 315),
+    ("t-gm", "M", wz.SCHRUPPEN, None, 165),
+    ("t-klasse", "P1", wz.SCHRUPPEN, 0.1, 131),
+    ("t-klasse", "S", wz.SCHRUPPEN, None, 70),
+    ("t-klasse", "H", wz.SCHRUPPEN, None, 40),
+    ("t-vc", "P1", wz.SCHLICHTEN, 0.079, None),
+    ("t-f180", "P1", wz.BOHREN, 0.057, 85),
+    ("t-f180", "N2", wz.BOHREN, None, None),
+    ("t-f0", "P1", wz.BOHREN, None, 119),
+    ("t-f0001", "P1", wz.BOHREN, None, 119),
+    ("seco-st5541", "P1", wz.SCHRUPPEN, None, None),
+):
+    ist, richt = einsatz(kennung, klasse, art)
+    soll_fz, soll_vc = fz_echt or richt.fz, vc_echt or richt.vc
+    pruefe(nahe(ist.fz, soll_fz, 0.0011), f"{kennung} {klasse}: fz {ist.fz} statt {soll_fz}")
+    pruefe(nahe(ist.vc, soll_vc, 0.6), f"{kennung} {klasse}: vc {ist.vc} statt {soll_vc}")
+for kennung, klassen in (("t-gm", "für M –"), ("t-klasse", "für S, H –"), ("t-f180", "für N2 –")):
+    text = teile[kennung].bezeichnung
+    pruefe("Richtwerte" in text and klassen in text, f"{kennung}: kein Vermerk in „{text}“")
+pruefe("Richtwerte" in teile["seco-st5541"].bezeichnung, "Reihe auf Richtwerten: kein Vermerk")
+
+richtig = [
+    # LMT HFC01: a high-feed cutter with fz of half its diameter.
+    eine("t-hfc", "hochvorschubfraeser", 1.0, 4, {"P1": {"schruppen": {"vc": 100, "fz": 0.5}}}, eckradius=0.1),
+    # Harvey in nickel alloys: 0.0001 in per tooth on 3/16 in.
+    eine("t-har", "kugelfraeser", 4.75, 4, {"S": {"schruppen": {"vc": 45.7, "fz": 0.00254}}}),
+    # Guehring HSS drill in titanium: vc 4 and a sixth of the feed in aluminium.
+    eine("t-hss", "bohrer", 6.0, 2, {
+        "S": {"bohren": {"vc": 4, "f": 0.03}},
+        "N1": {"bohren": {"vc": 60, "f": 0.2}},
+        "P1": {"bohren": {"vc": 25, "f": 0.12}},
+    }),
+    # Seco JCG790 (ceramic): fast and small on purpose, not on the list.
+    eine("seco-jcg790-r", "torusfraeser", 12.0, 4, {"S": {"schruppen": {"vc": 700, "fz": 0.036}}}, eckradius=1.0),
+]  # fmt: skip
+p = wd.lesen(schreibe(os.path.join(tmp, "richtig.json"), richtig), vorhandene=[])
+pruefe(not p.fehler and not p.hinweise, f"richtige Werte verworfen: {p.fehler} {p.hinweise}")
+teile = {r.kennung: wk.werkzeuge(r)[0] for r in p.reihen}
+for kennung, klasse, art, fz_echt, vc_echt in (
+    ("t-hfc", "P1", wz.SCHRUPPEN, 0.5, 100),
+    ("t-hss", "S", wz.BOHREN, 0.015, 4),
+    ("seco-jcg790-r", "S", wz.SCHRUPPEN, 0.036, 700),
+):
+    ist, _richt = einsatz(kennung, klasse, art)
+    pruefe(
+        nahe(ist.fz, fz_echt) and nahe(ist.vc, vc_echt),
+        f"{kennung}: vc {ist.vc}, fz {ist.fz} geändert",
+    )
+    pruefe("Richtwerte" not in teile[kennung].bezeichnung, f"{kennung}: Vermerk ohne Grund")
+
 shutil.rmtree(tmp, ignore_errors=True)
 wd.vergessen()
 if fehler:

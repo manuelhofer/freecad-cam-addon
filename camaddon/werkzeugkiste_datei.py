@@ -32,6 +32,7 @@ from dataclasses import dataclass, field, fields, replace
 import FreeCAD
 
 from . import einheiten
+from . import katalogpruefung as kp
 from . import werkstoffe as ws
 from . import werkzeuge as wz
 from . import werkzeugkiste as wk
@@ -265,7 +266,15 @@ def _reihe(daten, nummer, name, pruefung, gesehen, index):
         werte_groesse = _schnittwerte(daten_groesse.get("schnittwerte"), art, stelle_g, pruefung)
         mit_werten = mit_werten or bool(werte_groesse)
         preis = daten_groesse.get("preis_netto")
-        groesse["_werte"] = _vereint(werte_reihe, werte_groesse)
+        groesse["_werte"] = _glaubhaft(
+            kennung,
+            art,
+            groesse,
+            gemeinsam,
+            _vereint(werte_reihe, werte_groesse),
+            stelle_g,
+            pruefung,
+        )
         groesse["_preis"] = float(preis) if isinstance(preis, (int, float)) else 0.0
         fehlt = [f for f in _KENNZEICHNEND.get(art, ()) if not (groesse.get(f) or gemeinsam.get(f))]
         if fehlt:
@@ -476,6 +485,29 @@ def _vereint(reihe, groesse):
     return ergebnis
 
 
+def _glaubhaft(kennung, art, groesse, gemeinsam, werte, stelle, pruefung):
+    """`werte` of one size without the cutting data that cannot be true (katalogpruefung) – the guide
+    value takes its place. The classes concerned go into groesse["_verworfen"] for the note at the
+    tool (_groesse), a file being read gets a hint."""
+    if not werte:
+        return werte
+    faehig = {**gemeinsam.get("faehigkeiten", {}), **groesse.get("faehigkeiten", {})}
+    d, z = (
+        float(groesse.get(feld, gemeinsam.get(feld, 0)) or 0)
+        for feld in ("durchmesser", "schneiden")
+    )
+    werte, weg = kp.schnittwerte(kennung, art, d, z, bool(faehig.get("hochvorschub")), werte)
+    if weg:
+        klassen = {klasse for klasse, *_rest in weg}
+        groesse["_verworfen"] = tuple(k for k in ws.KLASSEN if k in klassen)
+        if kennung in kp.NUR_RICHTWERTE:
+            felder = tr("wd.alle_werte")
+        else:
+            felder = ", ".join(f"{k}/{e}/{f} = {w:g}" for k, e, f, w in weg)
+        pruefung.hinweise.append(tr("wd.hinweis.unmoeglich", stelle=stelle, felder=felder))
+    return werte
+
+
 def _gemeinsam(felder):
     """Die gemeinsamen Felder für werkzeugkiste.Reihe: Maße und Schneidstoff; die Beschichtung
     nur zum Vergleichen (werkzeuge() setzt Felder mit „_“ nicht ans Werkzeug)."""
@@ -507,6 +539,13 @@ def _groesse(daten, gemeinsam, titel, marke, hersteller, mit_werten, art):
         teile.append(tr("wd.preis", preis=preis))
     if not mit_werten and wz.einsatzarten(art) is not None:
         teile.append(wk.RICHTWERTE)
+    elif daten.get("_verworfen"):  # what the catalogue says cannot be true: visible at the tool
+        klassen = ", ".join(daten["_verworfen"])
+        teile.append(
+            tr("wd.richtwerte.klassen", klassen=klassen)
+            if daten["_werte"]
+            else tr("wd.richtwerte.alle")
+        )
     # Die Größen einer Reihe haben meist dieselbe Bezeichnung: ein Text für alle statt einer je
     # Größe (320 000 Größen; der Zwischenspeicher behält das bei).
     bezeichnung = " · ".join(teile)
@@ -696,7 +735,7 @@ def _stand():
     # Der Code nach seinem Inhalt, nicht nach der Zeit: Ein Update über den Addon-Manager schreibt
     # alle Dateien neu – nach der Zeit prüfte es dann die Kataloge jedes Mal neu (18 s im
     # Nebenrechner), auch wenn sich an diesen Dateien nichts geändert hatte.
-    for pfad in (wk.__file__, wz.__file__, ws.__file__, __file__):
+    for pfad in (wk.__file__, wz.__file__, ws.__file__, kp.__file__, __file__):
         with open(pfad, "rb") as datei:
             inhalt = hashlib.blake2b(datei.read(), digest_size=12).hexdigest()
         teile.append((os.path.basename(pfad), inhalt))

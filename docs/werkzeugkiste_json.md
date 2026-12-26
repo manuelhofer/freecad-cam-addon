@@ -245,6 +245,12 @@ Name, gleiche Artikelnummer oder (ohne Nummer) gleiche Maße –, bleibt, wie es
 Schnittwerte aus der Datei werden Katalogwerte: `f` wird fz je Schneide, `ap_d`/`ae_d` Vielfache
 von D; fehlt vc oder fz, steht der Richtwert ein – vc nie über der höchsten, die die Datei für die
 Klasse nennt. Eine Reihe ganz ohne Schnittwerte trägt „Richtwerte (geschätzt)“ in der Bezeichnung.
+
+Schnittwerte, die nicht stimmen können, lässt es weg (`camaddon/katalogpruefung.py`): fz oder f von 0,
+fz über 16 % von D (Hochvorschub und unter Ø 1: 60 %), bei Bohrern f über 20 % von D oder ab Ø 1 unter
+0,001 mm, bei Fräsern ab Ø 1 eine vc unter 5 m/min und einen fz, der über dem Fünffachen der anderen
+Klassen liegt (gehärteter Stahl und Superlegierungen: Dreifaches). Dafür gilt der Richtwert, und die
+Bezeichnung nennt die Klassen. 18 Reihen von Seco stehen dort ganz auf Richtwerten.
 Ein zweites Beispiel mit echten Daten, 79 Reihen ohne Schnittwerte, von einem KI-Agenten nach
 Abschnitt 6 zusammengestellt (Manuel, 2026-10-07):
 [`camaddon/werkzeugkiste_daten/hoffmann.json`](../camaddon/werkzeugkiste_daten/hoffmann.json) (kommt mit dem Addon, seit P-2026-10-16-48).

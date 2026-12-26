@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-71 Unmögliche Schnittwerte aus Katalogen verwerfen, dafür Richtwert mit Vermerk (0.468.3)
+
+- In den mitgelieferten Katalogen standen Schnittwerte, die nicht stimmen können, und das Addon hat
+  sie übernommen: YG-1 GM814 Ø 12 in rostfrei fz 221 818 mm, OSG 8206 in Titan das 12-Fache von Stahl,
+  Ceratizit 54 078 mit vc 1 m/min, Ceratizit 10 721 in Messing 180 mm je Umdrehung, 163 Bohrer von
+  Moldino mit 0 oder 0,0001 mm je Umdrehung, 18 Reihen von Seco mit fz um 0,02–0,06 % vom Durchmesser.
+- Neu prüft `katalogpruefung.py` jede Größe beim Einlesen. Nur der unmögliche Wert fällt weg, die
+  übrigen Werte des Katalogs bleiben; an seine Stelle tritt der Richtwert. Die Bezeichnung des
+  Werkzeugs sagt es und nennt die Klassen, beim Einlesen eigener Dateien kommt ein Hinweis je Größe.
+- Gezählt über alle 320 194 Größen der Kataloge, davon 132 949 mit Werten: betroffen sind 1 076 –
+  Seco-Reihen 653, Moldino 163, eine Klasse weit über den anderen 120 (davon YG-1 SEME70 in H 106),
+  fz zu hoch 71 (OSG 3791 65, GM814 6), Ceratizit 10 721 41, fz 0 35, Ceratizit 54 078 6 (manche
+  Größe zählt bei zwei Regeln).
+- Bewusst NICHT dabei ist eine Untergrenze für den fz von Fräsern: Unter 0,06 % vom Durchmesser liegen
+  rund 790 Größen, vor allem Harvey in Superlegierungen, und die sind richtig. vc unter 5 gilt nur bei
+  Fräsern als unmöglich (HSS-Bohrer und Reibahlen fahren wirklich 2–4 m/min).
+- Die 18 Seco-Reihen stehen ganz auf Richtwerten statt umgerechnet zu werden: Dass sie in Zoll gelesen
+  wurden, ist eine Vermutung, mit dem gedruckten Katalog hat sie niemand verglichen.
+- Geprüft: `test_werkzeugkiste_datei` (neue Fälle, am alten Stand rot mit 12 Abweichungen),
+  `test_werkzeugkiste`, `test_kataloge`, `test_sprache` ohne FreeCAD mit Ersatzmodulen; Stichproben je
+  Regel mit den fertigen Werten angesehen.
+- Nicht geprüft: die Richtwerte selbst am Schnitt; ob die Seco-Werte umgerechnet stimmen.
+
 ## P-2026-12-26-70 Gewindeformer: auch am Einsatzzweck und an üblichen Namen erkannt (0.468.2)
 
 - Falsch war: 76 Größen von OSG („HY-PRO NRT“) nennt der Katalog nur im Einsatzzweck „Gewindeformen“. Sie
