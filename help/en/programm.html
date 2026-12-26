@@ -419,7 +419,14 @@ height and the rotary axes to 0. Computed from the <b>selected machine</b>, per 
 length – exactly like “Check on machine” (on a swivel head the points depend on the length).
 Drilling cycles stay when the plane lies level in the program (swivel table); on a swivel head
 they are written out as rapid and feed moves, G83 in pecks. Without a machine only for an A table
-(about X) with rotary table C, the pivot at the base job's zero point.</li>
+(about X) with rotary table C, the pivot at the base job's zero point.<br>
+On a swivel table these numbers contain <b>where the work offset lies from the rotary axes</b>. The
+program header and the setup sheet name it, with the rotary axes at 0 (“From axis A Y … Z …”): if G54
+does not lie exactly there, the tilted faces end up beside their place, at 90° about 1.4 mm per mm
+of height. So: clamp, probe G54, enter the values in “Check on machine”, write the program again.
+If neither a clamping device nor a work offset is entered, the window says so, and <b>Enter work
+offset …</b> leads to the field. On a swivel head the calculated length of each tool stands there
+instead.</li>
 </ul>
 <p><b>Before the first run</b> look at it in the control's simulation: whether the swivel data
 set, the direction and the retract suit the machine is decided by the machine builder. And whether the control takes <b>the same swivel position</b> that “Check on machine” ran
@@ -600,7 +607,8 @@ its page (clickable in the PDF).</li>
 <li><b>Per setup:</b> the stock (block with allowance, standing cylinder, round bar, n-sided bar,
 a body), the clamping device with its depth (vise, three-jaw chuck, chuck of the rotary axis)
 and the origin – named as in the wizard's choice (“centre top of the stock”), otherwise per axis
-with its distance from left, front, bottom –, plus the job's work offset (G54 …) and – once
+with its distance from left, front, bottom –, plus the job's work offset (G54 …), for planes
+without a swivel cycle where the work offset lies from the rotary axes, and – once
 “Write program” has saved one – its program: file, program number and control (“W.nc · O1234 ·
 Fanuc”). And a picture
 from the 3D view with the jaws; every tilted plane has its own picture. At the top: the material

@@ -63,6 +63,9 @@ class Aufspannung:
     job: object = None  # der Job der Aufspannung (fürs Bild)
     ebenen: dict = field(default_factory=dict)  # Lage (Schritt.lage) → Job der Ebene (3+2)
     ebenen_bilder: dict = field(default_factory=dict)  # Lage → Pfad eines Bilds der Ebene
+    # Tilted planes without a swivel cycle: where the work offset must lie from the rotary axes
+    # (ebenen_lage.des_jobs), "" without
+    drehachsen: str = ""
     # Wie tief jeder Fräser neben dem Rohteil fährt und wie hoch Spannmittel dort höchstens
     # stehen dürfen (neben_text), "" ohne
     neben: str = ""
@@ -166,6 +169,7 @@ def blatt(job, datum, version, bibliothek=None):
             knapp = _knapp(aufjob, op, tc, bibliothek, ebene is not None)
             if knapp and knapp not in ergebnis.hinweise:
                 ergebnis.hinweise.append(knapp)
+        aufspannung.drehachsen = drehachsen_text(aufjob) if mit_ebenen else ""
         aufspannung.neben, zu_hoch = neben_text(aufjob, gesehen, tr)
         if zu_hoch and zu_hoch not in ergebnis.hinweise:
             ergebnis.hinweise.append(zu_hoch)
@@ -180,6 +184,18 @@ def blatt(job, datum, version, bibliothek=None):
         if w.geschaetzt:
             ergebnis.hinweise.insert(0, tr("eb.hinweis.geschaetzt", nummer=w.nummer))
     return ergebnis
+
+
+def drehachsen_text(job):
+    """Where the work offset must lie from the rotary axes – the sentences in the head of the program
+    (ebenen_lage), for tilted planes the control does not swivel itself; "" otherwise."""
+    from . import ebenen_lage as el
+
+    try:
+        saetze = el.des_jobs(job, steuerung_des_jobs(grundjob(job)))
+        return " ".join(s.strip() + ("" if s.endswith(":") else ".") for s in saetze)
+    except Exception:  # noqa: BLE001 – one line less, the sheet still comes
+        return ""
 
 
 def neben_text(job, werkzeuge, tr):
@@ -993,6 +1009,8 @@ def html(blatt, tr, laenge, minuten_text):
                   (tr("eb.nullpunkt"), a.nullpunkt)]  # fmt: skip
         if a.neben:
             zeilen.insert(2, (tr("eb.neben"), a.neben))
+        if a.drehachsen:
+            zeilen.append((tr("eb.drehachsen"), a.drehachsen))
         if a.register:
             zeilen.append((tr("eb.register"), a.register))
         if a.programm:

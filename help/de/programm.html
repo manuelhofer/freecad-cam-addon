@@ -432,7 +432,14 @@ Maschine</b>, je Werkzeug mit seiner Länge – genau wie „Auf der Maschine pr
 hängen die Punkte von der Länge ab). Bohrzyklen bleiben, wenn die Ebene im Programm waagerecht
 liegt (Schwenktisch); am Schwenkkopf stehen sie ausgeschrieben als Eilgang und Vorschub, G83 in
 Hüben. Ohne Maschine nur für einen Tisch A (um X) mit Rundtisch C, den Drehpunkt im Nullpunkt des
-Grundjobs.</li>
+Grundjobs.<br>
+Am Schwenktisch steckt in diesen Zahlen, <b>wo der Nullpunkt gegenüber den Drehachsen liegt</b>.
+Der Kopf des Programms und das Einrichtblatt nennen es, bei Rundachsen auf 0 („Von Achse A aus Y … Z …“):
+Liegt G54 nicht genau dort, sitzen die geschwenkten Flächen daneben, bei 90° rund 1,4 mm je mm
+Höhe. Also: spannen, G54 antasten, die Werte in „Auf der Maschine prüfen“ eintragen, Programm neu
+schreiben. Ist weder ein Spannmittel noch ein Nullpunkt eingetragen, sagt es das Fenster, und
+<b>Nullpunkt eintragen …</b> führt zum Feld. Am Schwenkkopf steht statt dessen die gerechnete
+Länge je Werkzeug da.</li>
 </ul>
 <p><b>Vor dem ersten Lauf</b> in der Simulation der Steuerung ansehen: Ob der Schwenkdatensatz,
 die Richtung und das Freifahren zur Maschine passen, legt der Maschinenhersteller fest. Und ob die
@@ -620,7 +627,8 @@ führt „im Katalog“ zu seiner Seite (im PDF anklickbar).</li>
 N-Kant-Stange, ein Körper), das Spannmittel mit der Spanntiefe (Schraubstock, Dreibackenfutter,
 Futter der Rundachse) und der Nullpunkt – so benannt wie bei der Wahl im Assistenten („Mitte
 oben des Rohteils“), sonst je Achse mit dem Abstand von links, vorne, unten –, dazu das
-Nullpunkt-Register des Jobs (G54 …) und – hat „Programm schreiben“ schon gespeichert – das
+Nullpunkt-Register des Jobs (G54 …), bei Ebenen ohne Schwenkzyklus die Lage des Nullpunkts zu den
+Drehachsen und – hat „Programm schreiben“ schon gespeichert – das
 Programm dazu: Datei, Programmnummer und Steuerung („W.nc · O1234 · Fanuc“). Dazu ein Bild aus der 3D-Ansicht mit den Backen; jede
 geschwenkte Ebene hat ihr eigenes Bild. Oben steht der Werkstoff, mit dem die Schnittwerte
 gerechnet sind.</li>

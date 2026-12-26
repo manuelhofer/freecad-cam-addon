@@ -339,6 +339,31 @@ class BefehlAufMaschinePruefen:
         FreeCADGui.Control.showDialog(PruefPanel(jobs, job, assembly, maschine))
 
 
+def nullpunkt_eintragen(jobs, job, danach):
+    """Opens “Check on the machine” for `job` with the cursor in the work offset (X), or uses the
+    one already open; `danach()` runs when it closes. False if that is not possible now."""
+    panel = PruefPanel.offen
+    if panel is None:
+        if FreeCADGui.Control.activeDialog():
+            QtGui.QMessageBox.information(
+                FreeCADGui.getMainWindow(), tr("rw.titel"), tr("el.fenster_offen")
+            )
+            return False
+        gewaehlt = maschine_fuer(job, FreeCADGui.getMainWindow())
+        if gewaehlt is None:
+            return False
+        assembly, maschine = gewaehlt
+        zeige_dokument(assembly.Document)
+        panel = PruefPanel(jobs, job, assembly, maschine)
+        FreeCADGui.Control.showDialog(panel)
+    elif job in panel.jobs:
+        panel.wahl_job.setCurrentIndex(panel.jobs.index(job))
+    panel.beim_schliessen.append(danach)
+    feld = panel.felder_nullpunkt[ACHSEN[0]]
+    QtCore.QTimer.singleShot(0, feld.setFocus)
+    return True
+
+
 def maschine_fuer(job, hauptfenster):
     """Die Maschine, auf der der Job geprüft wird: (Assembly, Maschine) oder None.
 
@@ -598,6 +623,7 @@ class PruefPanel:
         self.assembly = assembly
         self.maschine = maschine
         self.zurueck_zu = job.Document if job.Document is not assembly.Document else None
+        self.beim_schliessen = []  # functions to call once the window has closed
         self.pruefung = None  # reichweite.Pruefung für die gewählte Werkstückaufnahme
         self._reitstock = None  # reitstock.Anstellung der letzten Prüfung (None: kein Reitstock)
         self.ergebnis = None
@@ -655,6 +681,8 @@ class PruefPanel:
         FreeCADGui.Control.closeDialog()
         if self.zurueck_zu is not None and self.zurueck_zu.Name in FreeCAD.listDocuments():
             zeige_dokument(self.zurueck_zu)
+        for danach in self.beim_schliessen:
+            QtCore.QTimer.singleShot(0, danach)
         return True
 
     # --- Aufbau ---------------------------------------------------------------------

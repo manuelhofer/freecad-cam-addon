@@ -246,6 +246,13 @@ pruefe(
 )
 seite = eb.html(b, tr, laenge, minuten_text)
 pruefe(seite.count("class='lage'") == 2, "Zwischenzeilen der Lagen")
+# Ebenen ohne Schwenkzyklus: wo der Nullpunkt gegenüber den Drehachsen liegen muss (ebenen_lage) –
+# nur mit Maschine; mit ihr geprüft im szenario_schwenkteil.
+titel = tr("eb.drehachsen")
+pruefe(not b.aufspannungen[0].drehachsen and titel not in seite, "Drehachsen ohne Maschine")
+b.aufspannungen[0].drehachsen = "von Achse A aus Y -30"
+seite = eb.html(b, tr, laenge, minuten_text)
+pruefe(titel in seite and "von Achse A aus Y -30" in seite, "Drehachsen fehlen im Blatt")
 doc.removeObject(op.Name)
 doc.removeObject(ebene.Name)
 doc.recompute()

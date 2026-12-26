@@ -695,6 +695,12 @@ class ProgrammDialog(QtGui.QDialog):
         self.hinweise.setTextFormat(QtCore.Qt.RichText)
         self.hinweise.linkActivated.connect(lambda ziel: self.feld_zeigen(ziel.split(":", 1)[1]))
         banner_aufbau.addWidget(self.hinweise)
+        # Tilted planes without a swivel cycle: straight to the field for the work offset.
+        self.knopf_nullpunkt = knopf(
+            tr("el.knopf"), tr("el.knopf.tooltip"), self.nullpunkt_eintragen
+        )
+        self.knopf_nullpunkt.hide()
+        banner_aufbau.addWidget(self.knopf_nullpunkt, 0, QtCore.Qt.AlignLeft)
         self._hinweis_banner.hide()
         rechts_aufbau.addWidget(self._hinweis_banner)
         kopf = QtGui.QHBoxLayout()
@@ -1253,6 +1259,7 @@ class ProgrammDialog(QtGui.QDialog):
         if self._ohne_kette and not (s.schwenkzyklus and s.schwenken):
             # Sonst stillschweigend: der gedachte Tisch A, C um den Nullpunkt (schwenken).
             programm.hinweise.append(tr("pp.hinweis.ebene_ohne_kette"))
+        programm.hinweise.extend(pr.nullpunkt_hinweis(self.job, self._teile, s))
         return programm
 
     def _gross(self):
@@ -1354,6 +1361,7 @@ class ProgrammDialog(QtGui.QDialog):
         self.hinweise.setText("<br>".join(self._hinweis_html(h) for h in hinweise))
         self._hinweis_banner.setVisible(bool(hinweise))
         self.hinweise.setVisible(bool(hinweise))
+        self.knopf_nullpunkt.setVisible(tr("el.hinweis") in hinweise)
         self.ergebnis.setText("")
 
     def _hinweis_html(self, hinweis):
@@ -1382,6 +1390,28 @@ class ProgrammDialog(QtGui.QDialog):
         titel, eingabe = self.felder[feld]
         blaettere_zu(titel)
         eingabe.setFocus()
+
+    def nullpunkt_eintragen(self):
+        """The button at “the planes hang on the work offset”: “Check on the machine” at its field.
+        This window steps aside and comes back with the new program when that one closes."""
+        from . import gui_reichweite
+
+        def danach():
+            try:
+                if ProgrammDialog.offen not in (None, self):
+                    self.close()  # meanwhile written anew from “Check on the machine”
+                    return
+                self.show()
+                self.raise_()
+                ProgrammDialog.offen = self
+                self._teile = None
+                self._zeige_aenderung = True
+                self.vorschau_rechnen()
+            except (RuntimeError, ReferenceError):  # the window or the document is gone
+                pass
+
+        if gui_reichweite.nullpunkt_eintragen(self.jobs, self.job, danach):
+            self.hide()
 
     def vorschau_kopieren(self):
         """Kopiert die gezeigte NC-Vorschau in die Zwischenablage und bestätigt kurz am Knopf."""

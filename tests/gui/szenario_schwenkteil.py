@@ -187,6 +187,41 @@ def schritte(h):
             datei.write(text)
         h.bild("0_programm", d)
         h.pruefe("keine zwei Rundachsen" not in d.hinweise.text(), f"{d.hinweise.text()!r}")
+        # Ohne Schwenkzyklus hängen die Ebenen am Nullpunkt: Eingetragen ist keiner – der Hinweis
+        # hat einen Knopf, der „Auf der Maschine prüfen“ am Feld öffnet; danach kommt das Fenster
+        # mit neu gerechnetem Programm und ohne Hinweis zurück.
+        h.pruefe("muss G54 genau hier liegen:)" in text, "Kopf ohne Lage")
+        h.pruefe(
+            d.knopf_nullpunkt.isVisible() and "Eingetragen ist nichts" in d.hinweise.text(),
+            f"kein Knopf zum Nullpunkt: {d.hinweise.text()!r}",
+        )
+        d.knopf_nullpunkt.click()
+        yield from h.warte_auf(lambda: gui_reichweite.PruefPanel.offen is not None, 30000)
+        yield 1000
+        p = gui_reichweite.PruefPanel.offen
+        h.pruefe(p is not None and not d.isVisible(), "der Knopf öffnet das Fenster nicht")
+        if p is not None:
+            feld = p.felder_nullpunkt["X"]
+            h.pruefe(p.form.focusWidget() is feld, f"Zeiger in {p.form.focusWidget()}")
+            h.bild("0a_nullpunkt", p.form)
+            for feld in p.felder_nullpunkt.values():
+                feld.setText(feld.placeholderText())  # so gespannt, wie angenommen
+            p.reject()
+            yield from h.warte_auf(lambda: d.isVisible() and not d.knopf_nullpunkt.isVisible())
+            yield 800
+            h.pruefe(
+                d.isVisible() and gui_programm.ProgrammDialog.offen is d
+                and "Eingetragen ist nichts" not in d.hinweise.text(),
+                f"nach dem Eintragen: {d.hinweise.text()!r}",
+            )  # fmt: skip
+            h.pruefe(len(rw.eingetragener_nullpunkt(grundjob)) == 3, "Nullpunkt nicht eingetragen")
+            h.bild("0aa_programm_danach", d)
+        # Das Einrichtblatt nennt dasselbe – mit Schwenkzyklus steht es nicht da.
+        from camaddon import einrichtblatt as eb
+
+        drehachsen = eb.blatt(grundjob, "2026-12-26", "0", bibliothek).aufspannungen[0].drehachsen
+        h.pruefe("Von Achse A aus" in drehachsen, f"Einrichtblatt: {drehachsen!r}")
+        print(ascii(drehachsen))
         # Siemens: die Gruppe „5 Achsen simultan“ – TCPM aus (Manuel: „TCPM bleibt aus … später
         # als Haken“), TRAORI und TRAFOOF vorbelegt (P-2026-10-04-55).
         d.wahl_steuerung.setCurrentIndex(d.wahl_steuerung.findData("siemens"))

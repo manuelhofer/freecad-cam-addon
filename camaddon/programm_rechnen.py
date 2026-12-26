@@ -81,6 +81,15 @@ def abschnitte_und_kette(job, gewaehlt):
             FreeCAD.closeDocument(verborgen.Name)
 
 
+def nullpunkt_hinweis(job, teile, s):
+    """[sentence] if tilted planes without a swivel cycle hang on a work offset nobody has entered
+    (ebenen_lage.hinweis) – the window has a button for it –, else []."""
+    from . import ebenen_lage as el
+
+    satz = el.hinweis(job, teile, s)
+    return [satz] if satz else []
+
+
 def maschine_je_operation(job, dok):
     """Eine Funktion Operation → schwenken.Maschine (je Werkzeugnummer einmal) für die erste
     Maschine im Dokument – None, wenn es keine gibt; die Funktion gibt None, wenn die Maschine
@@ -172,6 +181,7 @@ def programm(
     if ohne and not (s.schwenkzyklus and s.schwenken):
         # Sonst stillschweigend: der gedachte Tisch A, C um den Nullpunkt (schwenken).
         ergebnis.hinweise.append(tr("pp.hinweis.ebene_ohne_kette"))
+    ergebnis.hinweise.extend(nullpunkt_hinweis(job, teile, s))
     antwort = {"zeilen": ergebnis.zeilen, "hinweise": ergebnis.hinweise, "saetze": ergebnis.saetze}
     if nachlesen:
         befunde, saetze = pp.nachlesen(ergebnis, s, info)

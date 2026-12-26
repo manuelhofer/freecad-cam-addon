@@ -12,6 +12,29 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-80 Ebenen ohne Schwenkzyklus: Programmkopf und Einrichtblatt nennen, wo der Nullpunkt liegen muss (0.470.0)
+
+- Ohne Schwenkzyklus (LinuxCNC, Mach, Haas, Mazak, Fanuc ohne Option) rechnet das Addon X, Y, Z der
+  geschwenkten Ebenen fertig aus – mit der Lage des Nullpunkts zu den Drehachsen darin. Das stand
+  nirgends. Wird 1 mm höher gespannt als gerechnet, sitzt eine Fläche bei 90° 1,41 mm daneben, und
+  von oben stimmt trotzdem alles.
+- Der Kopf des Programms schreibt es jetzt, je Drehachse eine kurze Zeile („Von Achse A aus
+  Y -40.000 Z -79.000“), und was zu tun ist, wenn anders gespannt wird. Im Einrichtblatt steht
+  dasselbe unter „Nullpunkt zu den Drehachsen“. Die Zahlen kommen aus derselben Abbildung, die die
+  Punkte rechnet.
+- Am Schwenkkopf hängen die Punkte statt dessen an der Werkzeuglänge: dort steht sie je Werkzeug.
+- Ist weder ein Spannmittel noch ein Nullpunkt eingetragen, sagt „Programm schreiben“ das, und der
+  Knopf „Nullpunkt eintragen …“ öffnet „Auf der Maschine prüfen“ am Feld. Wird das geschlossen, kommt
+  das Programmfenster neu gerechnet zurück.
+- Mit Schwenkzyklus und ohne Ebenen ändert sich nichts: 7680 Programme ohne 3+2 Zeichen für Zeichen
+  wie davor.
+- Geprüft im Wochen-Build: `test_schwenken` (ein Punkt auf der genannten Achse bleibt beim Drehen
+  stehen; 1 mm höher gespannt; Kopf bei LinuxCNC, Fanuc, Siemens mit und ohne Zyklus, Heidenhain;
+  Schwenkkopf; Hinweis mit und ohne Eintrag), `test_einrichtblatt`, `test_sprache`, alle
+  `test_postprozessor*`, `szenario_schwenkteil` (Knopf, Feld, Rückkehr; Bilder angesehen),
+  `szenario_programm`, `szenario_einrichtblatt`. Am alten Stand gibt es weder Zeile noch Knopf.
+- Nicht geprüft: an einer Maschine; die neue Zeile im Einrichtblatt nur als Text, nicht im Bild.
+
 ## P-2026-12-26-79 Spannmittelhöhe und Backen-Warnung: in geschwenkten Ebenen zählt die Schneide (0.469.7)
 
 - „Neben dem Rohteil: … Spannmittel höchstens bis Z …“ (Einrichtblatt) und die Warnung „steckt im

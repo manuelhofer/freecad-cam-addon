@@ -462,6 +462,9 @@ class Schwenkung:
     # die Schwenkhöhe kennt (Rohr und Futter); am Wechselpunkt stand es irgendwo über dem Tisch.
     # None: dort, wo es steht.
     ueber: tuple = None
+    # What the points were calculated with (ebenen_lage.Lage) – for the head of a program without a
+    # swivel cycle.
+    lage: object = None
 
     def gesamt(self):
         """Die Abbildung Ebene → Programm."""

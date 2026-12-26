@@ -4105,6 +4105,7 @@ def abschnitte(job, maschine=None, mit_ebenen=True):
 
 
 def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False):
+    from . import ebenen_lage as el
     from . import job_schnittwerte as js
     from . import kuehlung as kl
     from . import magazin as mg
@@ -4138,7 +4139,10 @@ def _abschnitte_des_jobs(job, maschine, bibliothek, magazin=None, revolver=False
             fuer_op = geladen if geladen is not False else None
         if geschwenkt:
             if id(fuer_op) not in gerechnet:
-                gerechnet[id(fuer_op)] = (fuer_op, sw.schwenkung_fuer(job, fuer_op))
+                neu = sw.schwenkung_fuer(job, fuer_op)
+                if fuer_op is not None and neu is not None and neu.abbildung is not None:
+                    neu.lage = el.lage(fuer_op, neu.rund)
+                gerechnet[id(fuer_op)] = (fuer_op, neu)
             schwenkung = gerechnet[id(fuer_op)][1]
         befehle, hinweis = list(op.Path.Commands), ""
         if (
@@ -4872,6 +4876,12 @@ def _kopfzeilen(s, abschnitte, marken, info=None):
                 ),
             )
         )
+    if not (s.schwenkzyklus and s.schwenken):
+        # 3+2 calculated by the addon: the points hang on where the work offset lies.
+        from . import ebenen_lage as el
+
+        for satz in el.saetze(el.der_abschnitte(abschnitte), register, _zahl):
+            zeilen.append(_kommentar(s, satz))
     if marken:
         zeilen.append(_kommentar(s, tr("pp.kopf.marken")))
         zeilen.append(_kommentar(s, f"  {MARKE_ANFANG} – {tr('pp.kopf.anfang')}"))

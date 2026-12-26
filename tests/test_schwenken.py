@@ -659,6 +659,66 @@ for kennung in ("siemens", "heidenhain"):
         if re.match(r"(G0|L) ", z_) and not re.search(r"SUPA|M91| [AC][-+]?\d", z_)
     ]
     pruefe(" X" in ziele[0] and " Z" in ziele[1], f"{kennung} aus der Ebene: {ziele[:3]}")
+# --- Ohne Schwenkzyklus: wo der Nullpunkt gegenüber den Drehachsen liegen muss --------------------
+# X, Y, Z sind dann fertig gerechnet – mit der Lage des Nullpunkts zu den Drehachsen darin. Kopf und
+# Einrichtblatt nennen sie; gegengeprüft an der Abbildung selbst: Ein Punkt auf der Achse bleibt
+# beim Drehen (hier um 37°), wo er ist.
+from camaddon import ebenen_lage as el  # noqa: E402
+
+eine = teile[0].schwenkung.lage
+pruefe(eine is not None and set(eine.achsen) == {"A"} and not eine.kopf, f"Lage: {eine}")
+beide = el.lage(je_op, {"A": 90.0, "C": 90.0})
+pruefe(
+    {b: "".join(w) for b, w in beide.achsen.items()} == {"A": "YZ", "C": "XY"},
+    f"Lage zu den Achsen: {beide.achsen}",
+)
+for b, werte_l in beide.achsen.items():
+    auf_achse = [-werte_l.get(a, 12.0) for a in "XYZ"]
+    bleibt = je_op.abbildung({"A": 0.0, "C": 0.0} | {b: 37.0}).punkt(auf_achse)
+    pruefe(nahe_v(bleibt, auf_achse, 1e-4), f"Achse {b}: {auf_achse} dreht nach {bleibt}")
+register_l = str((list(grundjob.Fixtures) or ["G54"])[0])
+for kennung, mehr, mit_zeile in (
+    ("linuxcnc", {}, True), ("fanuc", {}, True), ("siemens", {"schwenkzyklus": False}, True),
+    ("siemens", {}, False), ("heidenhain", {}, False), ("fanuc", {"schwenkzyklus": True}, False),
+):  # fmt: skip
+    s_l = pp.steuerung(kennung, mehr)
+    kopf_l = pp.programm(zwei, s_l, nur_oben, "Block").text
+    saetze_l = el.saetze([(1, eine)], register_l, lambda mm: f"{mm:.3f}")
+    werte_l = " ".join(f"{a} {eine.achsen['A'][a]:.3f}" for a in "YZ")
+    pruefe(
+        len(saetze_l) == 3 and register_l in saetze_l[0] and saetze_l[1].endswith(werte_l),
+        f"Sätze: {saetze_l}, {werte_l}",
+    )
+    for satz_l in saetze_l:  # Fanuc: in Großbuchstaben ohne Umlaute
+        steht = pp._kommentar(s_l, satz_l) in kopf_l
+        pruefe(steht == mit_zeile, f"Kopf {kennung} {mehr}: {satz_l} {steht}")
+pruefe(
+    "Ebenen ohne Schwenkzyklus"
+    not in pp.programm(
+        [dataclasses.replace(teile[0], schwenkung=None)], pp.steuerung("linuxcnc"), info, "B"
+    ).text,
+    "Zeile auch ohne Ebene",
+)
+# 1 mm höher gespannt: Die Zeile geht mit – und ein Punkt der um 90° geschwenkten Seite wandert.
+hoeher = sw.Maschine(nc_pruefung, je_op.aufnahme, je_op.laenge, je_op.nullpunkt + V(0, 0, 1))
+lage_h = el.lage(hoeher, {"A": 90.0, "C": 90.0})
+pruefe(
+    nahe(lage_h.achsen["A"]["Z"] - beide.achsen["A"]["Z"], 1.0, 1e-4)
+    and nahe(lage_h.nullpunkt[2] - beide.nullpunkt[2], 1.0),
+    f"1 mm höher: {beide.achsen} → {lage_h.achsen}",
+)
+daneben = math.dist(
+    hoeher.abbildung({"A": 90.0, "C": 90.0}).punkt((10.0, 20.0, 5.0)),
+    je_op.abbildung({"A": 90.0, "C": 90.0}).punkt((10.0, 20.0, 5.0)),
+)
+pruefe(nahe(daneben, math.sqrt(2.0), 1e-3), f"1 mm höher, bei 90° daneben: {daneben:.3f}")
+# Der Hinweis im Fenster: nur, solange nichts eingetragen ist, und nur ohne Zyklus.
+lcnc_l, siemens_l = pp.steuerung("linuxcnc"), pp.steuerung("siemens")
+pruefe(el.hinweis(grundjob, teile, lcnc_l) == sprache.tr("el.hinweis"), "kein Hinweis")
+pruefe(not el.hinweis(grundjob, teile, siemens_l), "Hinweis trotz Schwenkzyklus")
+rw.setze_nullpunkt(grundjob, {"X": 0.0, "Y": 0.0, "Z": 5.0})
+pruefe(not el.hinweis(grundjob, teile, lcnc_l), "Hinweis trotz Nullpunkt")
+rw.setze_nullpunkt(grundjob, {})
 # Am Schwenkkopf liegt X/Y der Ebene schräg im Raum: dort bleibt „erst Z, dann X/Y“ – bei 30° und 90°.
 kopf_asm, kopf_ma = beispielmaschine.fuenfachs_kopf_kopf()
 kopf_p = rw.Pruefung(kopf_asm, kopf_ma)
@@ -676,6 +736,18 @@ for kennung in ("siemens", "heidenhain"):
     for marken_ in (True, False):
         wege = anfahrten(am_kopf, pp.steuerung(kennung, {"marken": marken_}), nur_oben)
         pruefe(wege == [["Z", "XY"]] * 2, f"Schwenkkopf {kennung}, Marken {marken_}: {wege}")
+# Am Kopf dreht sich das Werkzeug: Nicht der Nullpunkt, die Werkzeuglänge steckt in den Punkten.
+nummer_k = int(op.ToolController.ToolNumber)
+lage_k = el.lage(kopf_m, {a.buchstabe: 30.0 for a in kopf_m.rundachsen})
+pruefe(lage_k.kopf and not lage_k.achsen and lage_k.laenge > 0, f"Lage am Kopf: {lage_k}")
+for abschnitt_k in am_kopf:
+    abschnitt_k.schwenkung.lage = lage_k
+text_k = pp.programm(am_kopf, lcnc_l, nur_oben, "Block").text
+pruefe(
+    f"T{nummer_k} {lage_k.laenge:.3f}" in text_k and "Ebenen ohne Schwenkzyklus" not in text_k,
+    f"Kopf am Schwenkkopf: {text_k.splitlines()[:12]}",
+)
+pruefe(not el.hinweis(grundjob, am_kopf, lcnc_l), "Schwenkkopf: Hinweis zum Nullpunkt")
 FreeCAD.closeDocument(kopf_asm.Document.Name)
 FreeCAD.setActiveDocument(doc.Name)
 # Heidenhain (iTNC 530, TNC 640): PLANE SPATIAL – der Nullpunkt auf den Ursprung der Ebene

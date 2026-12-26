@@ -878,6 +878,14 @@ Gewinde eine (LinuxCNC G33.1), behalten G81 ff. ihre Rückzugsebene. Neue Platzh
   Programm längs Z steht (`_laengs_z`). Am Schwenkkopf liegt X/Y der Ebene schräg im Raum: dort
   bleibt „erst Z, dann X/Y“. Ohne Zyklus unverändert (Schwenkhöhe, über den Punkt, hinunter).
 
+- **Ohne Schwenkzyklus: wo der Nullpunkt liegen muss (`ebenen_lage.py`, 2026-12-26):** Die Punkte
+  enthalten die Lage des Nullpunkts zu den Drehachsen des Tischs; 1 mm höher gespannt sitzt eine
+  Fläche bei 90° 1,41 mm daneben. `ebenen_lage.lage` liest sie aus derselben Abbildung, die die
+  Punkte rechnet (der Fixpunkt je gedrehter Rundachse), `Schwenkung.lage` trägt sie; Programmkopf und
+  Einrichtblatt schreiben dieselben Sätze (`saetze`). Eine Achse am Kopf hat keinen Fixpunkt: dort
+  zählt die Werkzeuglänge, sie steht je Werkzeug da. Hinweis mit Knopf „Nullpunkt eintragen …“ im
+  Fenster, solange weder Spannmittel noch Nullpunkt eingetragen sind. Mit Zyklus nichts davon.
+
 ## 23. Programmnummer je Job (P-2026-10-25-79)
 
 - Fanuc und Mazak „O{nummer:04d}“, Haas „O{nummer:05d}“ im Kopf (auch an der Drehmaschine);
