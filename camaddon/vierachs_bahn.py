@@ -134,6 +134,10 @@ SEKTOREN_AB = 0.5
 # „Plan indexiert“ fertig macht), fährt sie so viel höher im Freivorschub darüber – mehr als das
 # Aufmaß des Schruppens und die Kämme (bis 0,7 mm), die an den Nachbarflächen noch stehen können.
 UEBERSPRINGEN = 2.0  # mm
+# So far from every surface the tool stays there, sideways too: Beside a shoulder that is not
+# chosen the roughing allowance stands on the wall – only 2 mm higher, the ball ran through it at
+# the free feed.
+UEBERSPRINGEN_BESIDE = 1.0  # mm
 UEBERSPRINGEN_GENAU = 0.01  # mm – so viel tiefer muss die gewählte Fläche liegen, damit sie es tut
 # So tief bliebe ein Hindernis zwischen zwei Zeilen im Abstand g höchstens unentdeckt, wenn nur
 # auf den Zeilen geprüft wird: g² ÷ (8 R). Mehr – ein großer Fräser mit großem ae – und auch
@@ -2696,8 +2700,24 @@ def schlichten(netz, laengs, radial, werte, schritt_phi=SCHRITT_PHI_SCHLICHTEN):
                 # Fläche den Fräser hält (_ueber_anderen).
                 a_s, _spitze, winkel_s = _auf_dem_strahl(a_p, x_p, q_p, psi_p, radius)
                 draussen = ~w.bereich.bei(a_s, np.radians(winkel_s))
-                return draussen | _ueber_anderen(
+                lifted = draussen | _ueber_anderen(
                     netz, w.flaechen_netz, laengs, radial, form, zugabe, a_p, q_p, psi_p, x_p
+                )
+                height = np.array(x_p, dtype=float)
+                height[lifted] = np.maximum(
+                    height[lifted] + UEBERSPRINGEN,
+                    vq.envelope(
+                        netz, laengs, radial, form, UEBERSPRINGEN_BESIDE,
+                        a_p[lifted], q_p[lifted], psi_p[lifted], teil_hinten, teil_vorne,
+                    ),
+                )  # fmt: skip
+                if w.rest is None or not form.nur_kugel:
+                    return height, lifted
+                # What the roughing left higher than that (a corner it does not reach) is cut at
+                # the cutting feed – the ball stands there as on the ray through its centre.
+                a_s, tip, angle = _auf_dem_strahl(a_p, height, q_p, psi_p, radius)
+                return height, lifted & (
+                    tip >= _nicht_tiefer(w.rest, form, 0.0, a_s, np.radians(angle))
                 )
 
         anfang = len(punkte)
@@ -3954,9 +3974,10 @@ def _spirale_quer(
     `material_oben`: (a, Winkel in Grad) → wie hoch die Spitze eines radialen Fräsers dieser
     Form dort stehen muss, um das Material vor dem Schlichten gerade zu berühren (_material_oben)
     – damit fährt die Kugel durchs Freie mit dem Freivorschub (_quer_frei). `stetig`: C dreht nie
-    zurück (_stetig). `ueber`: (a, x, q, ψ) → je Stellung, ob der Fräser dort nur Flächen
-    berührt, die nicht gewählt sind (_ueber_anderen) – dort fährt er UEBERSPRINGEN höher im
-    Freivorschub. `check`: die Schlussprüfung (_final_check). Gibt die tiefste Spitze zurück."""
+    zurück (_stetig). `ueber`: (a, x, q, ψ) → je Stellung die Höhe der Spitze und ob dort nichts
+    mehr steht: x, oder höher, wo der Fräser nur Flächen berührt, die nicht gewählt sind
+    (_ueber_anderen) – dort fährt er UEBERSPRINGEN höher und überall UEBERSPRINGEN_BESIDE vom Teil
+    weg, im Freivorschub, wo nichts mehr steht. `check`: die Schlussprüfung (_final_check). Gibt die tiefste Spitze zurück."""
     neigung = math.copysign(float(anstellen), drehung) if kugel else 0.0
     a_p, x_p, q_p, psi_p, fest, normale = _quer_plan(
         a, r, winkel, radius, schritt_phi, neigung, stetig
@@ -3973,11 +3994,12 @@ def _spirale_quer(
     tiefste = float(np.min(x_p))
     gehoben = None
     if ueber is not None:
-        gehoben = np.asarray(ueber(a_p, x_p, q_p, psi_p), dtype=bool)
+        height, clear = ueber(a_p, x_p, q_p, psi_p)
+        gehoben = height > x_p
         if gehoben.any():
             # Angehoben – hinaus längs der Werkzeugachse, weg vom Teil; die Punkte, an denen es
             # wechselt, bleiben (auch beim Zusammenfassen).
-            x_p = np.where(gehoben, np.asarray(x_p, dtype=float) + UEBERSPRINGEN, x_p)
+            x_p = height
             wechsel = np.flatnonzero(gehoben[:-1] != gehoben[1:])
             fest = sorted(
                 set(np.asarray(fest).tolist()) | set(wechsel.tolist()) | set((wechsel + 1).tolist())
@@ -3987,7 +4009,7 @@ def _spirale_quer(
         frei = _quer_frei(a_p, x_p, q_p, psi_p, radius, material_oben)
     if gehoben is not None and gehoben.any():
         a_s, spitze, winkel_s = _auf_dem_strahl(a_p, x_p, q_p, psi_p, radius)
-        darueber = _frei(a_s, spitze, winkel_s, gehoben)
+        darueber = _frei(a_s, spitze, winkel_s, clear)
         frei = darueber if frei is None else (np.asarray(frei, dtype=bool) | darueber)
     _quer_ausgeben(
         punkte,

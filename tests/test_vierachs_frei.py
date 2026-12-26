@@ -309,6 +309,51 @@ pruefe(
 )
 FreeCAD.closeDocument(nase.Name)
 
+# Chosen faces with the cross axis: the spiral skips the others 2 mm higher at the free feed. Beside
+# the shoulder of a stepped shaft (only the thick cylinder chosen) the roughing allowance still
+# stands on the wall: 9 of those moves cut it at ten times the feed. Now the tool
+# stays UEBERSPRINGEN_BESIDE off every surface.
+doc = FreeCAD.newDocument("Absatz")
+teil = doc.addObject("Part::Feature", "Teil")
+teil.Shape = (
+    Part.makeCylinder(15, 15, V(0, 0, 0))
+    .fuse(Part.makeCylinder(10, 15, V(0, 0, 15)))
+    .removeSplitter()
+)
+doc.recompute()
+vorne = max(teil.Shape.Faces, key=lambda f: f.CenterOfMass.z)
+lage = vr.berechne(teil.Shape, vorne, achse, durchmesser=35.0)
+job = vr.richte_ein(doc, teil, lage, vr.Stange(35.0, frei_hinten=40.0), achse)
+tc = job.Tools.Group[0]
+tc.Tool.Diameter = 12
+tc.HorizFeed = "1000 mm/min"
+schruppen = vo.lege_an(job, tc, achse, zustellung=2.5, steigung=4.8, aufmass=0.3)
+tc2 = js.controller_ohne_transaktion(doc, job, kugel, kugel.schnittwerte[wz.ALLE][0])
+form = job.Model.Group[0].Shape
+dick = max(
+    (i for i, f in enumerate(form.Faces) if isinstance(f.Surface, Part.Cylinder)),
+    key=lambda i: form.Faces[i].Area,
+)
+schlichten = vs.lege_an(job, tc2, achse, 0.5, querachse=True, flaechen=[f"Face{dick + 1}"])
+doc.recompute()
+bb = job.Stock.Shape.BoundBox
+ecken = [
+    V(x, y, z).dot(achse.laengs)
+    for x in (bb.XMin, bb.XMax)
+    for y in (bb.YMin, bb.YMax)
+    for z in (bb.ZMin, bb.ZMax)
+]
+stange = Voxelstange(17.5, min(ecken), max(ecken), h=0.25)
+stange.fahre(vo.rechne(schruppen, job, job.Model.Group, 6.0).punkte, 6.0, False)
+bahn = vs.rechne(schlichten, job, job.Model.Group)
+weg = np.asarray(stange.fahre(bahn.punkte, 3.0, True))
+frei = np.array([bool(p.frei) for p in bahn.punkte])
+schneiden = int(np.sum(frei & (weg > 0)))
+print(f"Absatz, nur der dicke Zylinder: {int(frei.sum())} freie Saetze, {schneiden} im Material")
+pruefe(bahn.querachse and frei.any(), "Absatz: keine Spirale mit Querachse oder nichts frei")
+pruefe(schneiden == 0, f"Absatz: {schneiden} freie Sätze über den anderen Flächen schneiden")
+FreeCAD.closeDocument(doc.Name)
+
 FreeCAD.closeDocument(asm.Document.Name)
 if fehler:
     raise AssertionError("\n".join(fehler))

@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-38 Überspringen mit Y: nicht mit Freivorschub durch das Wandaufmaß (0.466.19)
+
+- Falsch war: Beim Schlichten gewählter Flächen mit Y fuhr der Fräser über den übrigen Flächen 2 mm höher und immer im
+  Freivorschub. Neben einer Schulter stand aber das Aufmaß des Schruppens noch an der Wand: An der Absatzwelle nahm die
+  Kugel dort 334 mm³ mit 10000 mm/min ab, der Schaftfräser 410 mm³.
+- Ursache: Angehoben wurde nur längs der Werkzeugachse, seitlich wurde nichts angesehen.
+- Jetzt hält der Fräser beim Überspringen von jeder Fläche 1 mm Abstand, auch seitlich, und fährt über die Schulter
+  hinweg. Steht dort nach dem Schruppen noch mehr (Ecken, die der Schruppfräser nicht erreicht), fährt die Kugel im
+  Schnittvorschub.
+- Gemessen in 3D (Stange als Voxel, erst Schruppen, dann Schlichten), freier Weg im Material: Absatzwelle 334 und 410 mm³
+  vorher, 0 nachher; Nocke 198 und 277 vorher, 0 nachher; Abflachung 67 und 110 vorher, 0 nachher. Laufzeit dort gleich.
+  An einem Teil mit engen Ecken Kugel 355 vorher, 63 mm³ nachher (Laufzeit 5,65 vorher, 6,76 min nachher), Schaftfräser
+  32 vorher, 3 mm³ nachher. Kein Einschnitt ins Fertigteil über 0,002 mm.
+- Bleibt: Der Rest nach dem Schruppen ist je Strahl gerechnet und kennt nicht jede Ecke, daher die 63 mm³. Schaft- und
+  Torusfräser prüfen den Rest nicht; lässt das Schruppen einen Streifen stehen (Befund F4), fahren sie dort noch frei.
+- Hilfe (deutsch und englisch) nachgezogen.
+- Geprüft im Wochen-Build: test_vierachs_frei (neuer Teil, am alten Stand 9 freie Sätze im Material), _schlichten,
+  _schlichten_op, _flaechen, _quer.
+- Nicht geprüft: FreeCAD 1.1.3; Torusfräser beim Überspringen; an der Maschine.
+
 ## P-2026-12-26-37 Abzeilen am Umfang mit Y schneidet nicht mehr ins Fertigteil (0.466.18)
 
 - Falsch war: Schlichten am Umfang mit der Querachse Y schnitt ins Fertigteil: mit den Vorgaben bis 0,72 mm, mit
