@@ -12,6 +12,17 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-34 Auf der Maschine prüfen: kein falscher Hinweis mehr zum Messstopp (0.466.15)
+
+- Falsch war: Unter lauter grünen Ergebnissen stand zum Messstopp „Die Bahn ist für ein Werkzeug längs Z gerechnet … so
+  gefahren, passt sie nicht zum Teil“, bei jedem 4-Achs-Job mit Messstopp und radialem Werkzeug.
+- Ursache: Der Messstopp ist für die Prüfung eine gewöhnliche Bearbeitung längs Z. Er fährt aber nur Z hoch und hält an,
+  er schneidet nichts.
+- Jetzt gibt es den Hinweis zum Messstopp nicht mehr; für jede andere Bearbeitung quer zu Z bleibt er.
+- Geprüft im Wochen-Build: test_reichweite (neu: derselbe Job mit radialem Halter, als Bearbeitung mit Hinweis, als
+  Messstopp ohne; am alten Stand rot).
+- Nicht geprüft: das Bild im Prüffenster (szenario_vierachs_nocke).
+
 ## P-2026-12-26-33 Programm: keine Sätze ohne Bewegung mehr, F unter G93 höchstens so groß wie lesbar (0.466.14)
 
 - Was war falsch: Schritte unter der dritten Nachkommastelle standen im Programm als Satz zum selben

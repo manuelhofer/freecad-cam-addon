@@ -11,7 +11,7 @@ aufschlagen) und je Thema in seiner Spezifikation (Lesekarte in
 
 ## Projektstatus
 
-- **Version:** 0.466.14 auf `main`. Was die letzten Versionen brachten, steht im Verlauf (neueste oben); seit 0.457.0 rechnet das Räumen mit dem Adaptiv-Kern im Rust-Rechenkern, FreeCADs Kern bleibt Rückfall.
+- **Version:** 0.466.15 auf `main`. Was die letzten Versionen brachten, steht im Verlauf (neueste oben); seit 0.457.0 rechnet das Räumen mit dem Adaptiv-Kern im Rust-Rechenkern, FreeCADs Kern bleibt Rückfall.
 - **Voller Lauf am 12.12. auf f4fcf40b** (Wochen-Build 27.1 dev vom 09.12.): 168 Prüfdateien grün, dazu
   `test_simultan_gesamt` und `test_simultan_folge` ohne Kern grün. Szenarien der Oberfläche liefen nur einzeln zu den
   geänderten Fenstern; die stabile Version 26.3 und Windows sind nicht gelaufen.

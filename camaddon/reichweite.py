@@ -41,6 +41,7 @@ from . import bestueckung as bs
 from . import halter as hl
 from . import job_schnittwerte as js
 from . import maschine as m
+from . import messstopp as ms
 from . import verfahren as vf
 from . import vierachs_rohteil as vr
 from . import werkzeuge as wz
@@ -1456,7 +1457,9 @@ class Pruefung:
             ebene is None
             and self._werkzeug_quer(aufnahme, grundstellung, eingespannt)
             and not _simultan(op)
+            and not ms.ist_messstopp(op)
         ):
+            # A measuring stop only lifts Z and halts (VR-12): no path that could not fit the part.
             # Eine Simultanbahn (Flanke, Entgraten 3D) hat je Satz ihre eigene Werkzeugachse – die
             # Richtung der Aufnahme in Grundstellung sagt nichts über sie (B-015, P-2026-10-10-21).
             # Ebenso eine geschwenkte Ebene: Die Rundachsen stellen das Teil so, dass das Werkzeug

@@ -25,6 +25,7 @@ import FreeCAD
 from camaddon import PARAMETER_PFAD, beispielmaschine, sprache
 from camaddon import halter as hl
 from camaddon import maschine as m
+from camaddon import messstopp as ms
 from camaddon import reichweite as rw
 from camaddon import schraege_achse as sa
 from camaddon import verfahren as vf
@@ -474,6 +475,17 @@ pruefe(
     any("längs Z gerechnet" in h and "T2" in h for h in e.hinweise),
     f"T2 mit radialem Halter: {e.hinweise}",
 )
+# Der Messstopp fährt nur Z hoch und hält an (VR-12): dafür kein „so gefahren, passt sie nicht“.
+gcode_davor = op.Gcode
+op.Gcode = ms.zeilen(80.0, 3000.0)
+teil.recompute()
+e_halt = p.pruefe_job(job, bibliothek=b2)
+pruefe(
+    ms.ist_messstopp(op) and not any("längs Z gerechnet" in h for h in e_halt.hinweise),
+    f"Messstopp mit radialem Halter: {e_halt.hinweise}",
+)
+op.Gcode = gcode_davor
+teil.recompute()
 # Die Länge geschätzt: Beim gewinkelten Halter heißt das Feld „Länge ab Bezugspunkt“ (D-40).
 pruefe(
     any("geschätzt aus Halter" in h and "„Länge ab Bezugspunkt“" in h for h in e.hinweise),
