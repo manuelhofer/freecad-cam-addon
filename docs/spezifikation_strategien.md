@@ -3462,22 +3462,28 @@ von einem zweiten nachgerechnet. An der Maschine ist nichts davon gelaufen.
 **Gebaut** (Zahlen im Verlauf ab P-2026-12-25-01): Zeilen fahren nicht mehr die Taschenwand hinauf;
 Schrittweite des Torusfräsers folgt der Neigung der Flächen; vier Korrekturen am Umfang ohne Y.
 
-**Bestätigt, in Arbeit** (Stand 2026-12-26, 00:25):
-- Kontur allein in einer langen, schmalen Tasche: erster Umlauf bis 11,5 mm tief in voller Breite
-  (100 × 12, Ø 12, 5°). Eintauchwinkel des Fräsers kommt bei Kontur, Räumen, Restmaterial, Planfräsen
-  und 3D-Schruppen nicht an (immer 5°).
-- Restmaterial meldet „kein Rest“, wo der große Fräser gar nicht hineinpasste, und taucht in manchen
-  geschlossenen Taschen ins Volle.
-- Rundgewinde nach „Rundum schruppen“: Die Rundung stuft ab der rohen Stange, bei Ø 115 für Ø 110
-  rund 1390 statt 360 min.
-- Bleistift in einer Tasche mit steilen Wänden: Die Bahn liegt laut Abtragsmodell stellenweise 6,6 mm
-  unter dem Teil; ob und wie weit das ein Schnitt in die Wand ist, wird gemessen.
-- Kugel mit dem Radius der Bodenrundung: 3D-Schlichten sagt „nichts zu fräsen“, die Rundung steht noch.
-- Heidenhain: X/Y fehlen nach Werkzeugwechsel und Schwenken, falscher Zyklus nach einem Gewinde,
-  Tieflochbohren im Eilgang bis auf den Grund. Fanuc, Mazak, Haas: F in G93 mit mehr als acht Ziffern.
-  Ältere 840D kennt CTOL, WORKPIECE und den 16. Wert von CYCLE800 nicht.
-- Zentrieren unter einer zylindrischen Ansenkung schneidet in deren Wand; „Gewinde bohren“ lehnt M8 in
-  Ø 6,8 und M12 in Ø 10,2 ab; Gewindeformer gelten als Gewindebohrer.
+Dazu die bestätigten Fehler, alle behoben und veröffentlicht (bis 0.477.1): Kontur und Restmaterial tauchen
+nicht mehr ins Volle, der Eintauchwinkel des Fräsers gilt überall, Kontur neben Inseln, Rundgewinde nach „Rundum
+schruppen“, Bleistift an steilen Wänden, Kugel mit dem Radius der Bodenrundung, Heidenhain, G93 und alte 840D,
+Zentrieren unter einer Ansenkung, Kernlöcher für M8 und M12, Gewindeformer; „Auf der Maschine prüfen“ meldet
+Halter, Schaft, Hals und Spindelnase im stehenden Rohteil.
+
+**Gefunden, noch nicht behoben** (Stand 2026-12-26, 23:30; nichts davon ist angefangen):
+- **„Rundum schruppen“ neben einem hohen Bund:** Der Bahnplaner rechnet nicht damit, dass dort noch Rohteil
+  steht; in `szenario_pruefen_ausspannen` fährt der Halter bei 30 mm Ausspannung im Eilgang 20 mm tief hinein. Die
+  Prüfung meldet es jetzt, angelegt wird die Bahn weiter so.
+- Kontur: Ø 10 in einer Bohrung Ø 11 geht senkrecht hinab (Mitte und 84 % der Stirn frei); mitten in der Tasche
+  kann ein schmaler Steg ohne Meldung stehen bleiben; außerhalb des Rohteils fährt sie im Vorschub auf Tiefe
+  (bis 20 mm); rechnet rund ein Drittel länger als vor 0.476.1; in einer L-Tasche bis 40 % mehr Weg.
+- Räumen lässt einen Kanal von 8 mm still stehen und neben Inseln Reste.
+- Bleistift mit zwei Bahnen je Seite: kurzer Eilgang bis 1,57 mm durch stehendes Material.
+- Körper aus STL: Die Erkennung der Rundungen greift nicht.
+- Bohren: Eine frisch angelegte Operation verschwindet beim ersten Doppelklick und „Abbrechen“ (Vorschlag:
+  `deleteOnReject = False` in `bohren.lege_an`; `gewinde` und `senken` ansehen).
+- „Teil geändert“: Eine Reihe, die um genau eine Teilung verschoben ist, wird nicht erkannt; Simultanbahnen
+  melden nichts; die Eintauchstellen der Nut gehen nicht mit.
+- Prüfen: Ein Schaft bis 0,5 mm dicker als die Schneide bleibt schräg und an der Stange ungemeldet; ein Halter
+  zählt bei „Spannmittel höchstens bis Z“ nicht mit; Übergänge zwischen zwei Operationen sind nicht geprüft.
 
 **Braucht erst Manuels Ja** (mit Bild und Zahlen, Vorwahl bleibt bis dahin):
 - Rundung des Rundgewindes mittig, je Stufe eine Bahn statt mehrerer: rund 91 statt 260 min bei gleichen
