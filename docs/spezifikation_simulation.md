@@ -216,7 +216,9 @@ Besprechung:
     Schlitten, Revolver), gegen die Werkstückseite und das Teil.
   - Nicht geprüft: das Rohteil (das Addon trägt kein Material ab – dafür
     gibt es den CAM-Simulator); Teile, die zusammen fahren; Paare, die sich
-    schon in der Grundstellung berühren (Führungen) – ein Hinweis nennt sie.
+    schon in der Grundstellung berühren (Führungen) – ein Hinweis nennt sie. Teil und
+    Spannmittel gegen das, was mit dem Werkzeug fährt, prüft es seit 2026-12-26 immer: Ein hohes
+    Teil steckt gebaut zufällig in der Spindel, das Paar fiel für den ganzen Lauf weg.
   - **Eilgang durchs Rohteil (P-2026-10-04-17, zur Bestätigung durch Manuel):** Seit es den
     Abtrag im Quader gibt (W-006 S3d), fährt „Kollision prüfen“ ihn der Reihe nach mit
     (`restmaterial.QuaderAbtrag.eilgaenge_ins_material`): Nimmt ein Eilgang mit der Form seines

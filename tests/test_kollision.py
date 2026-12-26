@@ -653,6 +653,41 @@ for _ in range(200):
 pruefe(not groesser, f"Quaderlücke größer als der Abstand: {groesser[:3]}")
 pruefe(getrennt > 20, f"Quaderlücke nur {getrennt}-mal über 0")
 
+# --- Ein hohes Teil gegen die Spindel ---------------------------------------------------------------
+# Gebaut steht die Spindelnase 130 mm über dem Tisch, genau über der Mitte: Ein 150 mm hohes Teil
+# steckt dort in ihr – bis 2026-12-26 fiel das Paar deshalb für den ganzen Lauf weg. T1 25 mm lang
+# ohne Halter, 15 mm neben dem Teil auf Z 60: Die Nase steht auf Z 85, unter der Oberkante, die
+# Spindel (Ø 90) steckt 30 mm im Teil. 100 mm hoch als Gegenprobe; hoch darüber ist beides frei.
+for hoehe in (150.0, 100.0):
+    hoch = FreeCAD.newDocument("Hoch")
+    block = hoch.addObject("Part::Feature", "Block")
+    block.Shape = Part.makeBox(100, 60, hoehe)
+    hoch.recompute()
+    hoher_job = PathJob.Create("Job", [block])
+    op = PathCustom.Create("Eigene")
+    hoch.recompute()
+    unten = rw.vorschlag_nullpunkt(hoher_job)
+    bibliothek = wz.Bibliothek([kurz])
+    bibliothek.halter_vorschlagen = False
+    spindel = {("„Spindel“", "das Teil", True)}
+    for bahn, soll in (
+        (["G0 X-15 Y30 Z220", "G1 Z60 F10"], spindel),
+        (["G0 X-15 Y30 Z220", "G1 Z200 F10"], set()),
+    ):
+        op.Gcode = bahn
+        hoch.recompute()
+        fahrt = ab.abfahrt(p, hoher_job, unten, bibliothek)
+        e = kb.kollision(fahrt, hoher_job, unten, bibliothek)
+        gefunden = {(b.a, b.b, b.beruehrung) for b in e.befunde if b.a == "„Spindel“"}
+        pruefe(gefunden == soll, f"{hoehe:g} hoch, {bahn[1]}: {[b.text() for b in e.befunde]}")
+    # Noch ohne Stellung (der erste Punkt unerreichbar) steht die Maschine wie gebaut, das hohe
+    # Teil in der Spindel – kein Befund.
+    fahrt._wirksam[:2] = [(None,) * len(fahrt.achsen)] * 2
+    e = kb.kollision(fahrt, hoher_job, unten, bibliothek)
+    gefunden = [b.text() for b in e.befunde if b.a == "„Spindel“"]
+    pruefe(gefunden == [], f"{hoehe:g} hoch, noch ohne Stellung: {gefunden}")
+    FreeCAD.closeDocument(hoch.Name)
+
 FreeCAD.closeDocument(teil.Name)
 FreeCAD.closeDocument(asm.Document.Name)
 assert not fehler, "\n".join(fehler)

@@ -12,6 +12,18 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-85 Auf der Maschine prüfen: Teil und Spannmittel immer gegen Spindel, Kopf, Schlitten und Revolver (0.470.5)
+
+- Was falsch war: Ob Teil oder Spannmittel gegen die Werkzeugseite geprüft werden, hing daran, ob sie sich in der
+  Grundstellung schon berühren. Ein 150 mm hohes Teil steckt dort in der Spindel, also fiel das Paar ganz weg: Die
+  Spindel fuhr ins Teil, das Urteil blieb grün. Bei 100 mm Höhe wurde es gefunden.
+- Jetzt: Diese Paare werden immer gebildet und überall dort gezählt, wo alle Achsen dazwischen eine Stellung haben.
+- Der Hinweis „berühren sich schon in der Grundstellung“ kommt nun auch für Teil und Spannmittel, aber nur, wenn sich
+  die beiden gegeneinander bewegen. Das Teil auf dem festen Tisch eines Portals braucht keinen.
+- Geprüft im Wochen-Build: test_kollision mit Teilen von 100 und 150 mm Höhe (ohne die Änderung bei 150 mm kein
+  Befund), test_simultan_bereiche mit den Beispielmaschinen.
+- Nicht geprüft: Revolver und Schlitten einer Drehmaschine mit einem hohen Teil als eigener Fall.
+
 ## P-2026-12-26-84 Auf der Maschine prüfen: Eilgang quer durchs fertige Teil nach einer Berührung ist ein Crash (0.470.4)
 
 - Was falsch war: Berührt die Schneide das fertige Teil (das tut sie beim Schlichten immer), galt das Paar für den

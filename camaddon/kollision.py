@@ -21,10 +21,11 @@ am Nullpunkt, die Bauteile der Maschine an ihren Gliedern. Geprüft wird
   Bohren: Deren Ergebnis zeigt das Modell meist nicht. Im Eilgang gleich nach einem
   Vorschub zählt der Kern auch – bei diesen Operationen, wenn er am Anfang frei war.
 
-Zwei Maschinenteile (oder das Teil und ein Maschinenteil), die sich schon in
-der Grundstellung berühren, prüft es nicht – so liegen Führungen und
-Spannflächen aufeinander; hängen sie nicht an einem gemeinsamen Gelenk, sagt
-es ein Hinweis. Das Rohteil zählt bei den Abständen nicht (Entscheidung 4c-7: kein Fehlalarm in
+Zwei Maschinenteile (oder das Teil und ein Maschinenteil, das nicht mit dem
+Werkzeug fährt), die sich schon in der Grundstellung berühren, prüft es nicht –
+so liegen Führungen und Spannflächen aufeinander; hängen sie nicht an einem
+gemeinsamen Gelenk, sagt es ein Hinweis. Teil und Spannmittel gegen Spindel,
+Kopf, Schlitten und Revolver prüft es immer. Das Rohteil zählt bei den Abständen nicht (Entscheidung 4c-7: kein Fehlalarm in
 einer gefrästen Tasche) – nur ein Eilgang durch Rohteil, das dort noch steht, ist ein Befund
 (`rohteil`, _eilgaenge_ins_rohteil: mit dem Abtrag im Quader, restmaterial.fuer_quader).
 
@@ -647,6 +648,9 @@ class _Paar:
     # The core where the operation may cut into the finished part (INS_TEIL_ERLAUBT): only in a
     # rapid, and only if it was clear of the part where that rapid began.
     erst_frei: bool = False
+    # Part or clamping against what moves with the tool: counts only where every axis between them
+    # has a position. In the position the file was built in, the part may sit inside the spindle.
+    nur_gestellt: bool = False
 
 
 # --- Das Ergebnis ---------------------------------------------------------------------------
@@ -1779,20 +1783,23 @@ class _Welt:
         w = [k for k in self.maschine if k.glied in werkzeugseite]
         s = [k for k in self.maschine if k.glied in werkstueckseite]
         r = [k for k in self.maschine if k not in w and k not in s]
-        if self.teil is not None:
-            s.append(self.teil)
-        if self.schraubstock is not None:
-            s.append(self.schraubstock)
-        paare = [
+        # Part and clamping do not belong to the machine: that a tall part reaches into the spindle
+        # where the file was built (130 mm above the table on the example mill) means nothing. The
+        # pair used to drop out for the whole run then, without a word.
+        gespannt = [k for k in (self.teil, self.schraubstock) if k is not None]
+        paare = [_Paar(a, b, nur_gestellt=True) for a in w for b in gespannt]
+        paare += [
             _Paar(a, b)
-            for a, b in [(a, b) for a in w for b in s + r] + [(a, b) for a in s for b in r]
+            for a, b in [(a, b) for a in w for b in s + r]
+            + [(a, b) for a in s + gespannt for b in r]
             if not self._beruehren_sich_schon(a, b)
         ]
-        return paare, s + r
+        return paare, s + gespannt + r
 
     def _beruehren_sich_schon(self, a, b):
         """Berühren sich zwei Körper schon in der Grundstellung? Dann prüft es sie nicht –
-        mit Hinweis, wenn zwei Maschinenteile nicht an einem gemeinsamen Gelenk hängen."""
+        mit Hinweis, wenn sie sich gegeneinander bewegen (das Teil liegt auf dem festen Tisch eines
+        Portals: keiner) und nicht als Maschinenteile an einem gemeinsamen Gelenk hängen."""
         schluessel = (id(a), id(b))
         if schluessel not in self._schon_gemessen and _quader_spalt(a, b) > BERUEHRT:
             # Die Hüllquader liegen auseinander – ohne OpenCascade, das an einem Körper aus einem
@@ -1804,7 +1811,8 @@ class _Welt:
             abstand, _stelle = self._abstand(a, b)
             beruehren = abstand <= BERUEHRT
             self._schon_gemessen[schluessel] = beruehren
-            if beruehren and a.art == b.art == MASCHINE and not self._nachbarn(a.glied, b.glied):
+            nachbarn = a.art == b.art == MASCHINE and self._nachbarn(a.glied, b.glied)
+            if beruehren and not nachbarn and any(self._paarfaktoren(_Paar(a, b))):
                 self.ergebnis.hinweise.append(tr("kb.schon_beruehrt", a=a.name, b=b.name))
         return self._schon_gemessen[schluessel]
 
@@ -1994,8 +2002,10 @@ class _Welt:
         abfahrt = self.abfahrt
         von, nach = abfahrt.wirksam(i), abfahrt.wirksam(naechste)
         wege = {}
-        for achse, a, b in zip(abfahrt.achsen, von, nach, strict=True):
+        ohne = np.zeros(len(abfahrt.achsen), dtype=bool)  # axes without a position so far
+        for j, (achse, a, b) in enumerate(zip(abfahrt.achsen, von, nach, strict=True)):
             if a is None and b is None:
+                ohne[j] = True
                 continue
             wert = b if a is None else a if b is None else a + s * (b - a)
             wert = self.verfahren.begrenzt(achse, wert)
@@ -2027,6 +2037,8 @@ class _Welt:
         spalt = np.maximum(np.maximum(unten[pa] - oben[pb], unten[pb] - oben[pa]), 0.0)
         # Welche Paare zählen hier?
         aktiv = ~feld.schon
+        if ohne.any():
+            aktiv &= ~(feld.nur_gestellt & (feld.faktoren[:, ohne] > 0.0).any(axis=1))
         if not ziel.eilgang:
             aktiv &= ~(feld.nur_eilgang | feld.erst_frei)
         elif anfang is None:
@@ -2462,6 +2474,7 @@ class _Paarfeld:
         self.pb = np.array([index[id(p.b)] for p in paare], dtype=int)
         self.nur_eilgang = np.array([p.nur_eilgang for p in paare], dtype=bool)
         self.kern = np.array([p.kern for p in paare], dtype=bool)
+        self.nur_gestellt = np.array([p.nur_gestellt for p in paare], dtype=bool)
         self.erst_frei = np.array([p.erst_frei for p in paare], dtype=bool)
         # Beim Kern zählt nur eine Berührung: kein Warnabstand, auch nicht für den Schritt.
         self.reicht = np.where(self.kern, BERUEHRT, welt.warn)
