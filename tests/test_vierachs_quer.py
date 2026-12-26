@@ -4,7 +4,7 @@
 # the normal). Every move of finishing (balls, torus and end mill, both options on and off) and of
 # roughing without sectors is sampled densely, the tool against the part, measured square to the
 # surface. Then keep_off alone at a wall: the foot of the wall stays, a gap beside the path stays
-# closed, and a wall nobody can sample is driven over.
+# closed, and a wall nobody can sample is driven over. And roughing a stepped shaft leaves Y alone.
 import os
 import sys
 import time
@@ -117,6 +117,33 @@ for stetig in (True, False):
     saetze = too_deep(grob.punkte, ff.scheibe(6.0 + 0.26), 0.26)
     pruefe(saetze == 0, f"roughing, C steady {stetig}: {saetze} moves cut into the allowance")
 dauer = time.monotonic() - start
+
+# --- Roughing a plain stepped shaft: Y as good as still --------------------------------------
+# Along the spiral the envelope climbs at the shoulder in the steps of its raster; taken for a
+# slope round the part, they made Y swing out and back 561 times, 569 mm in all, up to 4.5 mm.
+# What is left (8 times, 3 mm) sits at the very front of the bar and right at the shoulder.
+shaft = Part.makeCylinder(30, 40, V(0, 0, -80)).fuse(Part.makeCylinder(20, 40, V(0, 0, -40)))
+wave = vb.schruppen(
+    vh.vernetze(shaft.removeSplitter()),
+    LAENGS,
+    RADIAL,
+    vb.Schruppwerte(
+        fraeser_radius=6.0,
+        stange_radius=35.0,
+        zustellung=3.0,
+        steigung=4.8,
+        aufmass=0.3,
+        a_stange_vorne=1.0,
+        a_futter=-100.0,
+        querachse=True,
+    ),
+)
+y = np.array([p.q for p in wave.punkte])
+turns = int(np.sum((np.diff(y)[1:] * np.diff(y)[:-1] < 0) & (np.abs(np.diff(y)[1:]) > 0.05)))
+travel, out = float(np.abs(np.diff(y)).sum()), float(np.abs(y).max())
+print(f"stepped shaft: Y turns back {turns} times, {travel:.1f} mm in all, at most {out:.2f} mm")
+pruefe(turns < 20, f"shaft: Y turns back {turns} times")
+pruefe(travel < 10.0 and out < 0.2, f"shaft: Y goes {travel:.1f} mm, out to {out:.2f} mm")
 
 
 # --- keep_off alone: a wall at q = 1, 10 mm high --------------------------------------------

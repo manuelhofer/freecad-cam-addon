@@ -1750,13 +1750,22 @@ def _schruppen_quer(
         )  # fmt: skip
 
     def lage_rechnen(versatz, tiefer):
-        winkel_i = (drehung * (versatz + k)) % je_umdrehung
-        r = _ring_radien(huelle.bei(a, winkel_i), herkunft, winkel_i, ring_r, je_umdrehung)
-        r = r + zugabe
-        r = np.where(np.isfinite(r), r, w.stange_radius)  # trifft nichts: oben
+        def around(columns):
+            """The height of the plan at the places of the spiral, so many columns further round."""
+            at = (drehung * (versatz + k) + columns) % je_umdrehung
+            r = _ring_radien(huelle.bei(a, at), herkunft, at, ring_r, je_umdrehung) + zugabe
+            return np.where(np.isfinite(r), r, w.stange_radius)  # trifft nichts: oben
+
+        r = around(0)
         winkel = drehung * (versatz + k) * schritt_phi
+        # The slope round the part, at the place of each point (as _ableitung). Along the spiral
+        # the envelope climbs at a shoulder, too, in steps – its raster runs along the axis every
+        # 0.25 mm –, and Y swung out and back at every step, even on a plain stepped shaft.
+        slope = (8.0 * (around(1) - around(-1)) - around(2) + around(-2)) / (
+            12.0 * math.radians(schritt_phi)
+        )
         a_p, x_p, q_p, psi_p, fest, normale = _quer_plan(
-            a, r, winkel, radius, schritt_phi, stetig=w.stetig
+            a, r, winkel, radius, schritt_phi, stetig=w.stetig, slope=slope
         )
         psi_p, x_p, q_p = vq.stellungen(
             netz, laengs, radial, form, zugabe, a_p, x_p, q_p, psi_p, teil_hinten, teil_vorne
@@ -3852,7 +3861,9 @@ def _spirale(
     punkte.append(Punkt(True, float(a[bis]), sicher, float(winkel[bis] + versatz)))
 
 
-def normale_quer(r, winkel, radius, a=None, neigung=0.0, stetig=False, mit_normale=False):
+def normale_quer(
+    r, winkel, radius, a=None, neigung=0.0, stetig=False, mit_normale=False, slope=None
+):
     """Die Spirale mit der Querachse (V5e): Je Punkt steht die Werkzeugachse längs der
     Normalen der Hüllfläche – im Querschnitt. Die Mitte der Kugel liegt auf dem Strahl φ im
     Abstand ρ = r + R von der Achse; die Normale der Kurve ρ(φ) hat den Winkel ψ = φ − β mit
@@ -3869,21 +3880,23 @@ def normale_quer(r, winkel, radius, a=None, neigung=0.0, stetig=False, mit_norma
     ψ = φ − β + Neigung, die Mitte quer um ρ · sin(β − Neigung); positiv zu wachsendem φ hin
     (die Kugel schneidet dann nicht mit der Spitze, ANSTELLEN_QUER). `stetig`: ψ nur so weit zur
     Normalen, dass es nie gegen die Spirale zurückläuft (_stetig). `mit_normale`: dazu je Punkt
-    die Richtung der Normalen der Hüllfläche (Grad) – mit Neigung oder `stetig` ist sie nicht ψ."""
+    die Richtung der Normalen der Hüllfläche (Grad) – mit Neigung oder `stetig` ist sie nicht ψ.
+    `slope`: dρ/dφ per point at its place along the axis, if known – nothing jumps then where a
+    ring begins; else it is taken along the spiral."""
     rho = np.asarray(r, dtype=float) + radius
     phi = np.radians(np.asarray(winkel, dtype=float))
     if len(rho) < 2:
         ergebnis = np.asarray(winkel, dtype=float), np.asarray(r, dtype=float), np.zeros(len(rho))
         return (*ergebnis, np.asarray(winkel, dtype=float)) if mit_normale else ergebnis
     grenzen = [0, len(rho)]
-    if a is not None and len(a) > 2:
+    if a is not None and len(a) > 2 and slope is None:
         grenzen = [0] + (np.flatnonzero(_a_knicke(np.asarray(a, dtype=float))) + 1).tolist()
         grenzen = sorted(set(grenzen) | {len(rho)})
     beta = np.zeros(len(rho))
     for von, bis in zip(grenzen, grenzen[1:], strict=False):
         if bis - von < 2:
             continue
-        steigung = _ableitung(rho[von:bis], phi[von:bis])
+        steigung = _ableitung(rho[von:bis], phi[von:bis]) if slope is None else slope[von:bis]
         stueck = np.where(
             rho[von:bis] > GLEICH, np.arctan2(steigung, np.maximum(rho[von:bis], GLEICH)), 0.0
         )
@@ -3893,8 +3906,11 @@ def normale_quer(r, winkel, radius, a=None, neigung=0.0, stetig=False, mit_norma
         # Innenecke verschmiert der Sprung über das Fenster – auch das ist eine gültige Stellung.
         if len(stueck) > 2 * QUER_GLATT + 1:
             kern = np.ones(2 * QUER_GLATT + 1) / (2 * QUER_GLATT + 1)
-            innen = np.convolve(stueck, kern, mode="valid")
-            stueck = np.concatenate([stueck[:QUER_GLATT], innen, stueck[-QUER_GLATT:]])
+            if slope is not None:  # to the very ends, else Y swings there from facet to facet
+                stueck = np.convolve(np.pad(stueck, QUER_GLATT, mode="reflect"), kern, mode="valid")
+            else:
+                innen = np.convolve(stueck, kern, mode="valid")
+                stueck = np.concatenate([stueck[:QUER_GLATT], innen, stueck[-QUER_GLATT:]])
         beta[von:bis] = stueck
     normale = np.degrees(phi - beta)
     # ψ muss nicht genau die Normale sein: Die Kugelmitte liegt für jedes ψ auf der
@@ -4134,15 +4150,18 @@ def _rest_ueber_quer(w, form, punkte):
     return _rest_ueber(w, form, spitze, a, np.radians(winkel))
 
 
-def _quer_plan(a, r, winkel, radius, schritt_phi, neigung=0.0, stetig=False):
+def _quer_plan(a, r, winkel, radius, schritt_phi, neigung=0.0, stetig=False, slope=None):
     """Der Plan der Spirale mit der Querachse für eine Kugel mit `radius` (normale_quer):
     (a, Spitze x, Versatz q, ψ in Grad, Punkte, die bleiben, Normale der Hüllfläche in Grad – an
     den Zwischenstellungen zwischen denen ihrer Nachbarn gedreht). Springt ψ zwischen zwei Punkten um
     mehr als QUER_SPRUNG Schritte (eine Innenecke: dort liegt die Kugel in der Ecke, die Normale
     ist nicht eindeutig; um eine Außenkante rollt sie mit 1–3° je Punkt, das bleibt), dreht das
     Werkzeug um die ruhende Kugelmitte in Schritten von `schritt_phi`. `neigung`: die Kugel so
-    viele Grad neben der Normalen (normale_quer); `stetig`: ψ läuft nie zurück (_stetig)."""
-    psi, x, q, normale = normale_quer(r, winkel, radius, a, neigung, stetig, mit_normale=True)
+    viele Grad neben der Normalen (normale_quer); `stetig`: ψ läuft nie zurück (_stetig);
+    `slope`: normale_quer."""
+    psi, x, q, normale = normale_quer(
+        r, winkel, radius, a, neigung, stetig, mit_normale=True, slope=slope
+    )
     rho = np.asarray(r, dtype=float) + radius
     phi = np.radians(np.asarray(winkel, dtype=float))
     teile_a, teile_x, teile_q, teile_psi, teile_n, fest = [], [], [], [], [], []

@@ -12,6 +12,34 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-39 Umfang schruppen mit Y: Y pendelt nicht mehr an Schultern und Stirnkanten (0.466.20)
+
+- Falsch war: Beim Schruppen am Umfang mit Y schwang Y an jeder Schulter und an der vorderen Stirnkante hin und her, C ruckte
+  mit. An einer reinen Absatzwelle (Ø 60 auf Ø 40, Schaftfräser Ø 12), die gar kein Y braucht: 581 Umkehren über 0,05 mm.
+- Ursache (gemessen): Die Richtung der Fläche rundum wurde längs der Spirale abgelesen. Dort steigt die Hüllfläche an einer
+  Schulter auch, weil die Spirale längs weiterläuft, und zwar in Stufen (Raster 0,25 mm längs). Jede Stufe zählte als
+  Steigung rundum, Y fuhr dafür bis 4,5 mm hinaus und wieder zurück.
+- Jetzt wird die Steigung an jeder Stelle nur rundum gerechnet (gleiche Stelle längs, die Winkel daneben). Geglättet wird bis
+  an die Enden der Bahn. Das Schlichten ist nicht geändert.
+- Gemessen an sieben Teilen, je 8 Fälle (Schaftfräser Ø 12 und Torus Ø 10, mit und ohne Sektoren, mit und ohne „C dreht nicht
+  zurück“), Summen vorher und nachher:
+  Absatzwelle Umkehren 4616 und 0, Sätze 23572 und 6104, Zeit 340 und 338 min; Nocke 7804 und 1142, Sätze 47448 und 26010,
+  315 und 311 min; Abflachung 3628 und 738, Sätze 29234 und 21444, 257 und 256 min; vier größere Teile 59458 und 43066,
+  Sätze 1846685 und 1745386, 3353 und 3323 min. Einzeln wurde die Nocke mit Torus länger: 38,1 vorher, 39,6 min nachher
+  (ihre letzte Lage läuft jetzt wie alle anderen bis ganz nach hinten).
+- Einschnitt: in allen 56 Fällen keiner; der Torus bleibt mindestens 0,292 mm vom Fertigteil weg (Aufmaß 0,3), wie vorher.
+- Rest nach dem Schruppen praktisch gleich: Mittel höchstens 0,0012 mm mehr, Anteil über 0,5 mm höchstens 0,15 Prozentpunkte
+  mehr. Rechenzeit an den zwei größten Teilen in Summe 113 vorher, 130 s nachher; sie streut, weil andere
+  Läufe daneben rechneten, und ist deshalb nicht entschieden.
+- Bleibt: Wo der Fräser wirklich um eine Ecke herumfährt, kehrt Y je Umdrehung einmal um. In der Prüfung
+  (gröberes Netz) kehrt Y an der Welle noch 8-mal um, höchstens 0,13 mm weit.
+- Geprüft im Wochen-Build: test_vierachs_quer (neuer Teil; am alten Stand rot mit 561 Umkehren und 569 mm Weg, jetzt 8 und
+  3 mm), test_vierachs_bahn, _operation, _schlichten_op, _eilgang, _frei, test_pruefstand, test_goldene_bahnen (Referenzen unverändert),
+  szenario_vierachs_schruppen. Vorher und nachher je im selben Wochen-Build gemessen: die zwei
+  größten Teile in dem vom 23.12., die fünf anderen in dem vom 16.12.; an den zwei größten gaben beide Builds vorher
+  dieselben Bahnzahlen.
+- Nicht geprüft: FreeCAD 1.1.3; an der Maschine.
+
 ## P-2026-12-26-38 Überspringen mit Y: nicht mit Freivorschub durch das Wandaufmaß (0.466.19)
 
 - Falsch war: Beim Schlichten gewählter Flächen mit Y fuhr der Fräser über den übrigen Flächen 2 mm höher und immer im
