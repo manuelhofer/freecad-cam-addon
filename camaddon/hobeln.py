@@ -707,23 +707,25 @@ def lege_an(job, tc, flaechen=(), name=None, zustellung=None, rest=REST, aufmass
         obj.Skizze = skizze
         obj.Vorgefraest = True
         name = name or tr("ho.name_flaeche", werkzeug=f"T{tc.ToolNumber}")
-    try:
-        liste = hb.hobelnuten(vs._teil(job.Model.Group), list(flaechen) or None)
-    except ValueError:
-        liste = []
-    if liste:
-        obj.setExpression("FinalDepth", None)
-        obj.FinalDepth = min(n.z_boden for n in liste)
-    if skizze is not None:
-        with contextlib.suppress(ValueError):
-            obj.setExpression("FinalDepth", None)
-            obj.FinalDepth = flaeche_der_skizze(vs._teil(job.Model.Group), skizze, job).z
+    _endtiefe(obj, job)
     obj.Label = namen.eindeutig(dokument, name or tr("ho.name", werkzeug=f"T{tc.ToolNumber}"), obj)
     if FreeCAD.GuiUp:
         from . import gui_vierachs_operation
 
         gui_vierachs_operation.Ansicht(obj.ViewObject)
     return obj
+
+
+def _endtiefe(obj, job):
+    """Die Endtiefe: der tiefste Grund der Nuten, bei „Fläche hobeln“ die Fläche der Skizze."""
+    form_teil = vs._teil(job.Model.Group)
+    with contextlib.suppress(ValueError):
+        if getattr(obj, "Skizze", None) is not None:
+            tief = flaeche_der_skizze(form_teil, obj.Skizze, job).z
+        else:
+            tief = min(n.z_boden for n in hb.hobelnuten(form_teil, list(obj.Flaechen) or None))
+        obj.setExpression("FinalDepth", None)
+        obj.FinalDepth = tief
 
 
 def _werkstoff(job, tc):

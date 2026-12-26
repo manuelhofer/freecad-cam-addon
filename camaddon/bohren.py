@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from . import bahn as bn
 from . import bohrung_bahn as bb
 from . import einheiten, namen
+from . import modellstand as mds
 from .sprache import tr
 
 GLEICH_D = 0.02  # mm – so genau muss der Bohrer zur Bohrung passen
@@ -278,6 +279,7 @@ def bohrzyklus(
     obj.KeepToolDown = False
     setze_heraus_im_vorschub(obj, heraus_im_vorschub)
     obj.Label = namen.eindeutig(dokument, name, obj)
+    mds.remember(obj, job)  # FreeCAD rechnet sie selbst: der Modellstand schon beim Anlegen
     if FreeCAD.GuiUp:
         import Path.Op.Gui.Base as PathOpGui
         import Path.Op.Gui.Drilling as DrillingGui

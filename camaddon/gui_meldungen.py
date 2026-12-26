@@ -29,16 +29,24 @@ class Message:
     tooltip: str
     action: object  # called without arguments; the dialog refreshes afterwards
     closes: bool = False  # the action opens another window: close this one first
+    quiet: bool = False  # not red: nothing is known to be wrong
 
 
 def messages(job):
     """[Message] for the job – empty when everything fits."""
     if job is None:
         return []
-    found = []
+    found = part_messages(job)
     for one in _jobs(job):
-        found += [*_lost_faces(one), *_planes_r(one), *_roughing(one)]
+        found += [*_planes_r(one), *_roughing(one)]
     return found
+
+
+def part_messages(job):
+    """[Message] about operations that no longer fit the part or the stock – quick enough for the
+    cockpit, which asks after every recompute."""
+    jobs = _jobs(job)
+    return [m for one in jobs for m in _lost_faces(one)] + _outdated(jobs)
 
 
 def _jobs(job):
@@ -76,7 +84,51 @@ def _lost_faces(job):
 def _edit(op):
     from . import gui_vierachs_operation as gvo
 
+    if mds.is_cycle(op):  # FreeCAD's own window: there the holes are chosen
+        import FreeCADGui
+
+        return lambda: FreeCADGui.getDocument(op.Document.Name).setEdit(op)
     return lambda: gvo.bearbeiten(op, voll=True)
+
+
+def _outdated(jobs):
+    """Operations calculated from an older state of the part or the stock."""
+    old, unknown, pilots = [], [], []
+    for job in jobs:
+        its_old, its_unknown = mds.outdated(job)
+        pilots += [op for op in its_old if mds.cannot_follow(mds.calculated(op), job)]
+        old += [op for op in its_old if op not in pilots]
+        unknown += its_unknown
+    button = tr("mds.neu_rechnen")
+    found = []
+    if old:
+        names = [op.Label for op in old]
+        text = tr(
+            "mds.ueberholt", anzahl=len(old), namen=", ".join(names[:3]) + ", …" * (len(names) > 3)
+        )
+        found.append(Message(text, button, "\n".join(names), _recalculate(jobs, button)))
+    elif unknown:
+        text = tr("mds.unbekannt", anzahl=len(unknown))
+        tooltip = tr("mds.unbekannt.tooltip")
+        found.append(Message(text, button, tooltip, _recalculate(jobs, button), quiet=True))
+    for op in pilots:
+        button = tr("mds.ausschalten")
+        found.append(
+            Message(tr("mds.vorbohren", operation=op.Label), button, "", _pause(op, button))
+        )
+    return found
+
+
+def _recalculate(jobs, name):
+    def all_jobs():
+        for job in jobs:
+            mds.recalculate(job)
+
+    return lambda: change(jobs[0].Document, name, all_jobs)
+
+
+def _pause(op, name):
+    return lambda: change(op.Document, name, lambda: setattr(op, "Active", False))
 
 
 def _planes_r(job):
@@ -181,7 +233,7 @@ class MessageBar(QtGui.QFrame):
         for row, message in enumerate(self.shown):
             label = QtGui.QLabel(html.escape(message.text))
             label.setWordWrap(True)
-            label.setStyleSheet(f"color: {farben.ROT};")
+            label.setStyleSheet(f"color: {farben.GRAU if message.quiet else farben.ROT};")
             self.rows.addWidget(label, row, 0)
             button = knopf(message.button, message.tooltip, lambda m=message: self._run(m))
             self.rows.addWidget(button, row, 1)

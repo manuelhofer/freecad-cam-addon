@@ -135,6 +135,10 @@ class Leerfahrt(Operation):
                 obj.addProperty(typ, name, GRUPPE, text)
         obj.setEditorMode("Aufmass", 1)  # nur lesen: das der Quelle
 
+    def execute(self, obj):
+        _hoehen_der_quelle(obj)
+        return super().execute(obj)
+
     def opExecute(self, obj):
         quelle = getattr(obj, "Quelle", None)
         befehle = list(quelle.Path.Commands) if quelle is not None else []
@@ -177,6 +181,19 @@ class Leerfahrt(Operation):
         return list(bn.befehle(bahn.punkte, vorschub, vo.eintauchvorschub(self)))
 
 
+def _hoehen_der_quelle(obj):
+    """Tiefen und Höhen wie die Quelle – beim Anlegen und bei jedem Rechnen: Sie ändern sich mit
+    dem Teil und dem Rohteil."""
+    quelle = getattr(obj, "Quelle", None)
+    if quelle is None:
+        return
+    for feld in ("StartDepth", "FinalDepth", "SafeHeight", "ClearanceHeight"):
+        beide = feld in quelle.PropertiesList and feld in obj.PropertiesList
+        if beide and getattr(obj, feld) != getattr(quelle, feld):
+            obj.setExpression(feld, None)
+            setattr(obj, feld, getattr(quelle, feld))
+
+
 def lege_an(job, quelle, name=None):
     """Legt die Leerfahrt zu `quelle` im Job an (hinten) – ohne eigene Transaktion, die hält der
     Aufrufer. Werkzeug, Kühlung, Höhen und Tiefen wie die Quelle. Gibt die Operation zurück."""
@@ -193,11 +210,8 @@ def lege_an(job, quelle, name=None):
     obj.OpToolDiameter = quelle.ToolController.Tool.Diameter
     obj.CoolantMode = getattr(quelle, "CoolantMode", job.SetupSheet.CoolantMode)
     pf._hoehen(obj, proxy, job)
-    for feld in ("StartDepth", "FinalDepth", "SafeHeight", "ClearanceHeight"):
-        if feld in quelle.PropertiesList and feld in obj.PropertiesList:
-            obj.setExpression(feld, None)
-            setattr(obj, feld, getattr(quelle, feld))
     obj.Quelle = quelle
+    _hoehen_der_quelle(obj)
     if gang_aufmass(quelle) is not None:
         obj.Aufmass = gang_aufmass(quelle)
     obj.Label = namen.eindeutig(dokument, name or tr("lf.name", quelle=quelle.Label), obj)

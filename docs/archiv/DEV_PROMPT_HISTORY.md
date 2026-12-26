@@ -12,6 +12,26 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-107 Teil oder Rohteil geändert: „Programm schreiben“ meldet es, „Neu rechnen“ bringt alles nach (0.473.0)
+
+- Was war falsch: Nach einer Änderung am Teil rechnet FreeCAD die Fräsoperationen nicht neu, und nichts sagte es. Am Prüfteil
+  Tasche von Z 10 auf Z 6 vertieft: Die Räumbahn ging weiter bis 10. Die Platte 6 mm dicker: Gebohrt wurde weiter auf die alte
+  Tiefe, oder FreeCAD verlor die Bohrungen ganz („stale base geometry“).
+- Jetzt: Jede Operation merkt sich, aus welchem Teil und Rohteil sie gerechnet ist. Passt es nicht mehr, steht in
+  „Programm schreiben“ eine rote Zeile mit den Namen und dem Knopf „Neu rechnen“ (ein Schritt Rückgängig). Er führt nach:
+  Flächen, Endtiefe, eine feste Starttiefe an der Oberkante, Tiefen von Bohren, Zentrieren und Gewinde samt der Bohrungen,
+  Höhen der Leerfahrt.
+- Wird eine Bohrung anders als die übrigen, bohrt der Zyklus sie nicht mit der falschen Tiefe mit: Sie fällt heraus und wird
+  gemeldet. Vorbohrungen zum Räumen haben freie Stellen und können nicht folgen: gemeldet, mit dem Knopf „Ausschalten“.
+- Dateien ohne Modellstand: eine graue Zeile „nicht bekannt“, nicht rot.
+- Am nicht geänderten Teil keine Meldung – geprüft nach Speichern und Laden, Neuberechnen aller Objekte,
+  Rückgängig, mit einem zweiten Dokument offen und nach einem Neustart von FreeCAD.
+- Gemessen am Prüfteil: Tasche tiefer -> Bahn bis Z 6,0; Platte 6 dicker und drei Ecken verrundet -> Zentrieren 17,3 -> 23,3,
+  Bohren 8 -> 14, Gewinde 9 -> 15, R 24 -> 30, alle vier Bohrungen unter ihren neuen Nummern.
+- Geprüft im Wochen-Build: test_teil_geaendert (neu; der Stand davor rechnet und meldet es nicht), test_sprache,
+  szenario_teil_geaendert (neu, Bilder angesehen).
+- Nicht geprüft: FreeCAD 1.1 und 26.3; die Bahnen selbst sind auf den Bildern nicht zu sehen (Prüfstand ohne 3D-Ansicht).
+
 ## P-2026-12-26-106 Teil geändert: Die gewählten Flächen werden wiedergefunden oder gemeldet, nie verwechselt (0.472.12)
 
 - Was war falsch: Die Fräsoperationen kennen ihre Flächen nur als Nummer. Kommt am Teil eine Verrundung dazu, wandern die

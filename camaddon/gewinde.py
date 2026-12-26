@@ -23,6 +23,7 @@ from . import bohren as bh
 from . import bohrung_bahn as bb
 from . import einheiten, namen
 from . import gewinde_bahn as gfb
+from . import modellstand as mds
 from .sprache import tr
 
 GLEICH_D = 0.02  # mm – so weit darf das Kernloch neben seinem Bereich liegen
@@ -236,6 +237,7 @@ def _lege_eine_an(job, tc, gruppe, steigung, name):
         "gw.name", werkzeug=f"T{tc.ToolNumber}", gewinde=gewinde_name(durchmesser, steigung)
     )
     obj.Label = namen.eindeutig(dokument, titel, obj)
+    mds.remember(obj, job)  # FreeCAD rechnet sie selbst: der Modellstand schon beim Anlegen
     if FreeCAD.GuiUp:
         import Path.Op.Gui.Base as PathOpGui
         import Path.Op.Gui.Tapping as TappingGui
