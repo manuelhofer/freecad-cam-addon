@@ -8,7 +8,8 @@
 //!   [`section::run`], [`voxelbar::run`], [`coverage::run`], [`sweep::run`], [`contour::run`], [`load_window::run`],
 //!   [`stencil::run`], [`envelope::run`], [`simplify::run`], [`surface_foot::run`],
 //!   [`surface_foot::segment::run_on`], [`adaptive::run`], [`bar_rest::rest`],
-//!   [`bar_rest::lowest`], [`cross_chain::run`], [`free_moves::run`]
+//!   [`bar_rest::lowest`], [`cross_chain::run`], [`free_moves::run`],
+//!   [`surface_points::run`]
 //! * **from C, C++ or anything that can call C** (FreeCAD itself, Python via ctypes) –
 //!   the functions in [`ffi`], declared in `include/cam_kernel.h`; build the shared or
 //!   static library
@@ -54,6 +55,7 @@ pub mod spare_passes;
 pub mod stencil;
 pub mod stock;
 pub mod surface_foot;
+pub mod surface_points;
 pub mod sweep;
 pub mod tilted_stock;
 pub mod voxelbar;

@@ -3534,26 +3534,109 @@ def _spirale(raster, w, abstand, vorweg):
     return Schlichtbahn(punkte, 0, True, abstand, z_min, laenge, zeit, hoehen, True, umlaeufe)
 
 
-def _fluss_gitter(f, laengs_u, ss, tt):
-    """[len(tt), len(ss), 3] – die Punkte der Fläche `f` an den Parametern längs `ss` und quer
-    `tt` (längs u: u = s, v = t)."""
-    if laengs_u:
-        return np.array([[tuple(f.valueAt(s, t)) for s in ss] for t in tt])
-    return np.array([[tuple(f.valueAt(t, s)) for s in ss] for t in tt])
+class _FlussFlaeche:
+    """Punkte und Normalen einer Fläche `f` (Part.Face) an vielen Parametern auf einmal: eine
+    B-Spline-Fläche im Rechenkern (Rechnung 42), alles andere – und ohne Kern – Stelle für Stelle
+    bei OpenCascade. Beide geben dasselbe bis auf Rundung (1e-13 mm); OpenCascade richtete die
+    Fläche je Frage neu ein: an einer Freiform 160 × 110 mm 20 von 40 s „3D-Schlichten“."""
+
+    def __init__(self, f):
+        from . import flaechen_nurbs, kern
+
+        self.f = f
+        self.nurbs = None
+        self.herum = -1.0 if f.Orientation == "Reversed" else 1.0
+        if f.Surface.TypeId == "Part::GeomBSplineSurface" and kern.kennt_flaechenpunkte():
+            self.nurbs = flaechen_nurbs.flaeche(f)
+            if not self._wie_opencascade():
+                self.nurbs = None
+
+    def _wie_opencascade(self):
+        """Geben Kern und OpenCascade an neun Stellen dasselbe? Sonst liest `flaechen_nurbs` die
+        Fläche anders, als sie im Teil liegt (Parameter, Lage, Seite), und OpenCascade rechnet."""
+        u0, u1, v0, v1 = self.f.ParameterRange
+        u, v = (np.linspace(a, b, 5)[1:4] for a, b in ((u0, u1), (v0, v1)))
+        u, v = np.repeat(u, 3), np.tile(v, 3)
+        werte = self._im_kern(u, v)
+        if werte is None:
+            return False
+        for a, b, zeile in zip(u.tolist(), v.tolist(), werte, strict=True):
+            try:
+                normale = tuple(self.f.normalAt(a, b))
+            except Exception:  # an einem Pol hat die Fläche keine Normale
+                continue
+            soll = np.array([*self.f.valueAt(a, b), *normale])
+            ist = np.concatenate([zeile[:3], self.herum * zeile[3:]])
+            if not (np.abs(ist - soll) <= 1e-9 * (1.0 + np.abs(soll))).all():
+                return False
+        return True
+
+    def _im_kern(self, u, v):
+        if self.nurbs is None:
+            return None
+        from . import kern
+
+        werte = kern.flaechenpunkte(self.nurbs, u, v)
+        if werte is None or not np.isfinite(werte[:, :3]).all():
+            self.nurbs = None  # ab hier OpenCascade
+            return None
+        return werte
+
+    def punkte(self, u, v):
+        """(n, 3) – die Punkte an den Parametern `u`, `v` (n,)."""
+        werte = self._im_kern(u, v)
+        if werte is not None:
+            return werte[:, :3]
+        paare = zip(u.tolist(), v.tolist(), strict=True)
+        return np.array([tuple(self.f.valueAt(a, b)) for a, b in paare]).reshape(-1, 3)
+
+    def nach_oben(self, u, v):
+        """(Punkte, Normalen), je (n, 3) – nan, wo die Fläche nicht nach oben schaut (NACH_OBEN)."""
+        werte = self._im_kern(u, v)
+        p, n = np.full((len(u), 3), np.nan), np.full((len(u), 3), np.nan)
+        offen = np.arange(len(u))
+        if werte is not None:
+            normalen = self.herum * werte[:, 3:]
+            with np.errstate(invalid="ignore"):
+                oben = normalen[:, 2] >= NACH_OBEN
+                # Ohne Normale oder mit einer genau an der Grenze entscheidet OpenCascade.
+                unklar = ~(np.abs(normalen[:, 2] - NACH_OBEN) > 1e-9)
+            oben &= ~unklar
+            p[oben], n[oben] = werte[oben, :3], normalen[oben]
+            offen = np.flatnonzero(unklar)
+        for k in offen.tolist():
+            a, b = float(u[k]), float(v[k])
+            try:
+                normale = self.f.normalAt(a, b)
+            except Exception:  # an einem Pol hat die Fläche keine Normale
+                continue
+            if normale.z < NACH_OBEN:
+                continue
+            p[k] = tuple(self.f.valueAt(a, b))
+            n[k] = tuple(normale)
+        return p, n
 
 
-def _fluss_kurven(f, laengs_u, abstand):
-    """[t] – die Werte des Querparameters der Kurven einer Fläche `f` (längs u: v je Kurve),
+def _fluss_gitter(flaeche, laengs_u, ss, tt):
+    """[len(tt), len(ss), 3] – die Punkte der `flaeche` (_FlussFlaeche) an den Parametern längs
+    `ss` und quer `tt` (längs u: u = s, v = t)."""
+    s, t = np.tile(ss, len(tt)), np.repeat(tt, len(ss))
+    p = flaeche.punkte(s, t) if laengs_u else flaeche.punkte(t, s)
+    return p.reshape(len(tt), len(ss), 3)
+
+
+def _fluss_kurven(flaeche, laengs_u, abstand):
+    """[t] – die Werte des Querparameters der Kurven einer `flaeche` (längs u: v je Kurve),
     so dicht, dass zwei Nachbarn im Raum nirgends weiter als `abstand` auseinander liegen.
     Quer erst grob, dann so fein vorgerechnet, dass auf einen Abstand vier Schritte kommen."""
-    u0, u1, v0, v1 = f.ParameterRange
+    u0, u1, v0, v1 = flaeche.f.ParameterRange
     s0, s1, t0, t1 = (u0, u1, v0, v1) if laengs_u else (v0, v1, u0, u1)
     ss = np.linspace(s0, s1, FLUSS_PROBEN)
-    grob = _fluss_gitter(f, laengs_u, ss, np.linspace(t0, t1, 17))
+    grob = _fluss_gitter(flaeche, laengs_u, ss, np.linspace(t0, t1, 17))
     quer = float(np.linalg.norm(np.diff(grob, axis=0), axis=2).max(axis=1).sum())
     fein = int(min(FLUSS_FEIN, max(16, math.ceil(4.0 * quer / abstand))))
     tt = np.linspace(t0, t1, fein + 1)
-    P = _fluss_gitter(f, laengs_u, ss, tt)
+    P = _fluss_gitter(flaeche, laengs_u, ss, tt)
     schritte = np.linalg.norm(np.diff(P, axis=0), axis=2).max(axis=1)
     weg = np.concatenate([[0.0], np.cumsum(schritte)])
     if weg[-1] <= GLEICH:
@@ -3562,36 +3645,33 @@ def _fluss_kurven(f, laengs_u, abstand):
     return np.interp(np.linspace(0.0, weg[-1], anzahl + 1), weg, tt)
 
 
-def _fluss_kurve(f, laengs_u, t, schritt, form):
-    """(x, y) der Spitze längs einer Kurve der Fläche `f` (Querparameter `t`), etwa `schritt`
-    auseinander: dort, wo der Fräser `form` die Fläche an der Kurve berührt – seine Achse um
-    den Abstand der Stütze (Form.stuetze) von P weg, zur Seite, zu der die Normale zeigt (die
-    Kugel: P + r · n). Stellen, an denen die Fläche nicht nach oben schaut, fallen weg (nan)."""
-    u0, u1, v0, v1 = f.ParameterRange
+def _fluss_spitzen(flaeche, laengs_u, quer, schritt, form):
+    """[(x, y)] der Spitze längs der Kurven der `flaeche` (_FlussFlaeche) an den Querparametern
+    `quer`, etwa `schritt` auseinander: dort, wo der Fräser `form` die Fläche an der Kurve berührt –
+    seine Achse um den Abstand der Stütze (Form.stuetze) von P weg, zur Seite, zu der die Normale
+    zeigt (die Kugel: P + r · n). Stellen, an denen die Fläche nicht nach oben schaut, fallen weg
+    (nan)."""
+    u0, u1, v0, v1 = flaeche.f.ParameterRange
     s0, s1 = (u0, u1) if laengs_u else (v0, v1)
     grob = np.linspace(s0, s1, FLUSS_PROBEN)
-    pg = _fluss_gitter(f, laengs_u, grob, [t])[0]
-    weg = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pg, axis=0), axis=1))])
-    anzahl = max(2, int(math.ceil(weg[-1] / schritt - 1e-9)) + 1)
-    ss = np.interp(np.linspace(0.0, weg[-1], anzahl), weg, grob)
-    p = np.full((anzahl, 3), np.nan)
-    n = np.full((anzahl, 3), np.nan)
-    for k, s in enumerate(ss):
-        u, v = (s, t) if laengs_u else (t, s)
-        try:
-            normale = f.normalAt(u, v)
-        except Exception:  # an einem Pol hat die Fläche keine Normale
-            continue
-        if normale.z < NACH_OBEN:
-            continue
-        p[k] = tuple(f.valueAt(u, v))
-        n[k] = tuple(normale)
-    seitlich = np.hypot(n[:, 0], n[:, 1])
-    with np.errstate(invalid="ignore"):
-        neigung = np.arctan2(seitlich, n[:, 2])
-        rho, _z = form.stuetze(np.nan_to_num(neigung))
-        weit = np.where(seitlich > 1e-9, rho / np.where(seitlich > 1e-9, seitlich, 1.0), 0.0)
-    return p[:, 0] + weit * n[:, 0], p[:, 1] + weit * n[:, 1]
+    laengs = []
+    for pg in _fluss_gitter(flaeche, laengs_u, grob, quer):
+        weg = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pg, axis=0), axis=1))])
+        anzahl = max(2, int(math.ceil(weg[-1] / schritt - 1e-9)) + 1)
+        laengs.append(np.interp(np.linspace(0.0, weg[-1], anzahl), weg, grob))
+    enden = np.cumsum([len(ss) for ss in laengs])
+    s, t = np.concatenate(laengs), np.repeat(quer, [len(ss) for ss in laengs])
+    p, n = flaeche.nach_oben(s, t) if laengs_u else flaeche.nach_oben(t, s)
+    linien = []
+    for ab, bis in zip([0, *enden[:-1].tolist()], enden.tolist(), strict=True):
+        pk, nk = p[ab:bis], n[ab:bis]
+        seitlich = np.hypot(nk[:, 0], nk[:, 1])
+        with np.errstate(invalid="ignore"):
+            neigung = np.arctan2(seitlich, nk[:, 2])
+            rho, _z = form.stuetze(np.nan_to_num(neigung))
+            weit = np.where(seitlich > 1e-9, rho / np.where(seitlich > 1e-9, seitlich, 1.0), 0.0)
+        linien.append((pk[:, 0] + weit * nk[:, 0], pk[:, 1] + weit * nk[:, 1]))
+    return linien
 
 
 def _geschlossen(x, y, schritt):
@@ -3612,15 +3692,15 @@ def _flaeche_entlang(form_teil, flaechen, raster, w, abstand, laengs_u, geformt)
 
 
 def _fluss_linien(form_teil, flaechen, w, abstand, laengs_u, geformt):
-    """[(x, y)] – je Fläche ihre Kurven (_fluss_kurven, _fluss_kurve), wie _flaeche_entlang sie
+    """[(x, y)] – je Fläche ihre Kurven (_fluss_kurven, _fluss_spitzen), wie _flaeche_entlang sie
     fährt: das Einzige daran, das die Flächen (OpenCascade) braucht."""
     from . import vierachs_flaechen as vf
 
     linien = []
     for nummer in vf.nummern(flaechen):
-        f = ft.flaeche(form_teil, nummer)
-        for t in _fluss_kurven(f, laengs_u, abstand):
-            linien.append(_fluss_kurve(f, laengs_u, float(t), w.schritt, geformt))
+        flaeche = _FlussFlaeche(ft.flaeche(form_teil, nummer))
+        quer = _fluss_kurven(flaeche, laengs_u, abstand)
+        linien += _fluss_spitzen(flaeche, laengs_u, quer, w.schritt, geformt)
     return linien
 
 

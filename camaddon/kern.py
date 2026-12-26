@@ -65,6 +65,7 @@ _OP_STANGENREST_TIEFSTE = 38
 _OP_ENTBEHRLICH = 39
 _OP_FREIE_WEGE = 40
 _OP_ZYLINDER_ABGELEGT = 41
+_OP_FLAECHENPUNKTE = 42
 _STUECK_ART = {"eben": 0.0, "gerade": 1.0, "bogen": 2.0, "hohl": 3.0}
 
 _pfad_gemerkt = False  # False: noch nicht gesucht; None: es gibt keinen
@@ -1859,6 +1860,48 @@ def entbehrlich(punkte, arten, netz, raster, zahlen):
     )
     ergebnis = _antwort_feld(dauer.rufen_teile(teile))
     return ergebnis if ergebnis is not None and ergebnis.shape[1] == 6 else None
+
+
+FLAECHENPUNKTE_JE_FRAGE = 100_000  # je Stelle 48 Bytes Antwort: höchstens 5 MB auf einmal
+
+
+def kennt_flaechenpunkte():
+    """Kennt der Kern Rechnung 42 (flaechenpunkte)? Ein älterer beiliegender nicht."""
+    return bereit() and _OP_FLAECHENPUNKTE in _rechnungen(pfad())
+
+
+def flaechenpunkte(nurbs, u, v):
+    """(n, 6): je Parameterpaar (u, v) der Punkt der Fläche `nurbs` (flaechen_nurbs.Nurbs) und ihre
+    Normale S_u × S_v, Länge 1 (Rechnung 42, kernel/src/surface_points.rs) – nan, wo sie keine hat
+    (an einem Pol). None, wenn es nicht ging."""
+    dauer = _dauer_fuer(_OP_FLAECHENPUNKTE)
+    if dauer is None:
+        return None
+    paare = np.ascontiguousarray(np.column_stack((u, v)), dtype="<f8")
+    zahlen = np.concatenate(
+        [np.asarray(nurbs.bereich, float), nurbs.knoten_u, nurbs.knoten_v]
+        + [nurbs.pole.reshape(-1), nurbs.gewichte.reshape(-1)]
+    ).astype("<f8")
+    gestalt = struct.pack("<4Q", nurbs.grad_u, nurbs.grad_v, *nurbs.pole.shape[:2])
+    ergebnis = np.empty((len(paare), 6))
+    for ab in range(0, len(paare), FLAECHENPUNKTE_JE_FRAGE):
+        stueck = paare[ab : ab + FLAECHENPUNKTE_JE_FRAGE]
+        werte = _antwort_feld(
+            dauer.rufen_teile(
+                (
+                    _MAGIC_HIN,
+                    struct.pack("<4I", _OP_FLAECHENPUNKTE, 0, 0, 0),
+                    struct.pack("<2Q", len(zahlen), len(stueck)),
+                    gestalt,
+                    zahlen,
+                    stueck,
+                )
+            )
+        )
+        if werte is None or werte.shape != (len(stueck), 6):
+            return None
+        ergebnis[ab : ab + len(stueck)] = werte
+    return ergebnis
 
 
 # math.hypot liegt seit Python 3.10 höchstens eine Stelle (ulp) neben der wahren Länge; darauf baut

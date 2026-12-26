@@ -21,7 +21,7 @@ use crate::surface_foot::{self, FootBase};
 use crate::{
     adaptive, arcfit, bar_rest, bar_stock, capsules, contour, coverage, cross_chain, distance,
     dropcutter, envelope, free_moves, geodesic, harmonic, height_mesh, load_window, poses, raster,
-    section, simplify, spare_passes, stencil, sweep, tilted_stock, voxelbar, wire,
+    section, simplify, spare_passes, stencil, surface_points, sweep, tilted_stock, voxelbar, wire,
 };
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -292,6 +292,13 @@ fn answer_unguarded(input: &[u8]) -> Vec<u8> {
                         .collect();
                     wire::reply_grid(spare.len(), 6, &flat)
                 }
+                Err(message) => wire::reply_error(&message),
+            }
+        }
+        Ok(wire::Request::SurfacePoints(surface, pairs, count)) => {
+            threads(count);
+            match surface_points::run(&surface, &pairs) {
+                Ok(rows) => wire::reply_grid(pairs.len(), 6, &rows),
                 Err(message) => wire::reply_error(&message),
             }
         }

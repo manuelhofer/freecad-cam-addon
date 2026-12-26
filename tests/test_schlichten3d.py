@@ -36,11 +36,10 @@ from Path.Tool.camassets import user_asset_store
 from camaddon import fraeserform as ff
 from camaddon import hoehenfeld as hf
 from camaddon import job_schnittwerte as js
-from camaddon import kern
+from camaddon import kern, sprache, stl_teil
 from camaddon import restmaterial as rm
 from camaddon import schlichten3d as s3op
 from camaddon import schlichten3d_bahn as s3
-from camaddon import sprache, stl_teil
 from camaddon import uebergabe_werkzeuge as ue
 from camaddon import vierachs_flaechen as vf
 from camaddon import vierachs_huelle as vh

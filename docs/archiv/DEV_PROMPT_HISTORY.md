@@ -12,6 +12,27 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-26-117 Rechenkern: Schlichten entlang der Fläche rechnet 3- bis 5-mal so schnell (Rechnung 42) (0.475.5)
+
+- Das 3D-Schlichten entlang der Fläche fragte OpenCascade je Stelle nach Punkt und Normale. Rechnung 42
+  (kernel/src/surface_points.rs) rechnet sie für B-Spline-Flächen auf einmal. Andere Flächen, Pole und
+  Stellen genau an der Grenze "schaut nach oben" entscheidet weiter OpenCascade. Vor jeder Fläche werden
+  neun Stellen mit OpenCascade verglichen; passt eine nicht, rechnet OpenCascade die ganze Fläche.
+- Wirkt erst mit dem nächsten Kern-Bau. Mit dem beiliegenden Kern dieselben Bahnen wie bisher, auf das
+  Bit, in etwa derselben Zeit.
+- Gemessen, Freiform 160 × 110, ein Prozess, vorher → neuer Kern: entlang der Fläche 12,64 → 3,29 s (553 →
+  495 MB), automatische Wahl 14,43 → 4,99 s (867 → 570 MB), Restschlichten 16,30 → 3,07 s (838 → 534 MB),
+  Torus 20,32 → 4,53 s (910 → 602 MB). Gleich viele Punkte, höchstens 4e-12 mm auseinander, auf
+  0,0001 mm gerundet gleich.
+- Doku: kernel/README.md und docs/rechenkern_plan.md für Rechnung 40 bis 42 auf Stand, dazu, was sich
+  als Nächstes lohnt.
+- Geprüft im Wochen-Build mit neuem und mit beiliegendem Kern: test_kern (Freiform, umgedreht, gedreht,
+  Kugel, Rohr, Pol, kaputte Anfragen, ohne Kern), test_schlichten3d, test_restschlichten,
+  test_goldene_bahnen, szenario_schlichten3d; mit neuem Kern auch test_bleistift und test_rundung;
+  test_kern, test_schlichten3d und test_restschlichten auch mit einem musl-Bau.
+  Rust-Eigentests, clippy und fmt sauber.
+- Nicht geprüft: Windows, der auf GitHub gebaute Kern, das Release von FreeCAD, an der Maschine.
+
 ## P-2026-12-26-116 Rechenkern: "Auf der Maschine prüfen" an Freiformteilen in 23 s ganz fertig (Rechnung 41) (0.475.4)
 
 - An Freiformflächen brach die Kollisionsprüfung oft am Zeitdeckel ab. Neben einer Schräge gab der Kern

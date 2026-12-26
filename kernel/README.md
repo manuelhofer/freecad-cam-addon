@@ -7,9 +7,7 @@ It is written in Rust. The addon itself stays a Python addon; it starts this pro
 hands it numbers and gets numbers back. If the program is missing for a platform, the
 addon computes the same thing in Python as before, only slower.
 
-Status: thirty-three operations exist and the addon uses them through the bridge
-`camaddon/kern.py` (op 33 has its bridge function, `kern.adaptiv`, but is not wired into
-the clearing yet):
+Status: the addon uses these operations through the bridge `camaddon/kern.py`:
 
 | No. | Operation | Module | Replaces in the addon |
 |---|---|---|---|
@@ -48,6 +46,7 @@ the clearing yet):
 | 39 | stretches of a ball path that other stretches make up for | `src/spare_passes.rs` | nothing: `schlichten3d_bahn._ohne_entbehrliches` leaves the path as it is without it (equidistant finishing, rings side by side on steep walls) |
 | 40 | which chords of a path run free, over whole runs of moves of a stored height field (server mode) | `src/free_moves.rs` | `freiwege._abfahren` (free-move check; without it ops 9 and 10, move by move) |
 | 41 | distance of flat-ended cylinders from a stored mesh (server mode) | `src/capsules.rs` (`cylinder_triangle`) | `netzabstand.Netz.kapseln` with `strecken`, `Netz.kapseln_weit` (collision check; without it the bound of op 14, and OpenCascade where that is not enough) |
+| 42 | points and normals of a B-spline surface at many parameter pairs | `src/surface_points.rs` | `schlichten3d_bahn._FlussFlaeche` (finishing along the parameter lines of a face; without it OpenCascade's `valueAt` and `normalAt`, one by one) |
 
 `cam-kernel --operations` lists what a given build knows.
 
@@ -75,9 +74,10 @@ The C interface offers every stateless operation: drop cutter, stock cut, mesh h
 poses, capsule distance, mesh section, voxel bar, capsule coverage, sweep cut, harmonic
 field, 3D surface distance, 2D geodesic distance, tilted-tool stock cut, arc fitting,
 height-field mesh, bar stock cut, load window, stencil count, line envelope, polyline
-simplification, adaptive clearing and stencil set (ops 1–7, 15, 16, 18–28, 33, 34). The
+simplification, adaptive clearing, stencil set, rest and lowest tip on the bar and the chain
+with the cross axis (ops 1–7, 15, 16, 18–28, 33, 34, 36–38). The
 measured and the probed stock cut (ops 8 and 35) are reached through the program and from
-Rust (`HeightField::cut_measured`, `cut_probed`). The server operations
+Rust (`HeightField::cut_measured`, `cut_probed`), and so are ops 39 and 42. The server operations
 (9–14, 29, 30, 40, 41) keep state between calls; a C caller keeps its own
 mesh and calls the stateless function instead. `tests/ffi.rs` checks that the C functions
 give the same answers as the program, bit for bit (for ops 15, 16, 18–28, 33 and 34). Every function honours `threads`
@@ -268,6 +268,23 @@ Measured on the collision check of a 3D roughing path (free-form face 160 × 110
 27 665 stations, one process, 2026-12-26): before, 70 s for 2.5 % of the path (458 questions to
 OpenCascade took 65 s of it); now the whole path in 23 s with 84 such questions. The wide search
 alone, with op 14: 16 % of the path in 70 s.
+
+## Points and normals of a surface (op 42)
+
+Finishing "along the face" follows the parameter lines of a face and needs point and normal
+every half millimetre. The addon asked OpenCascade twice per place, and OpenCascade sets a
+B-spline surface up anew for each question. Op 42 evaluates the surface (`src/nurbs.rs`, the
+same code as ops 29 to 32) at all places of a face at once. Only B-spline surfaces go this way;
+planes, cylinders and the like are quick to ask and stay with OpenCascade.
+
+The answer agrees with OpenCascade to 1e-13 mm, not to the last bit. Before a face is handed over
+the addon compares nine places with OpenCascade, and where a normal points up by just as much as
+the limit asks for (within 1e-9), OpenCascade decides. At a pole one tangent is only rounding
+noise: the kernel gives no normal there, and OpenCascade is asked.
+
+Measured (same face, one process, 2026-12-26): finishing along the face with a ball Ø 6 12.6 → 3.3 s,
+choosing the pattern 14.4 → 5.0 s, rest finishing with a ball Ø 3 16.3 → 3.1 s; every path with the
+same number of points and equal to 4e-12 mm.
 
 ## Around the bar: rest, lowest tip, chain (ops 36–38)
 

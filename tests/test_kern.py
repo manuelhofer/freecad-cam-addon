@@ -3476,6 +3476,97 @@ finally:
     if KERN_VORHER is not None:
         os.environ["CAMADDON_KERN"] = KERN_VORHER
 
+# Rechnung 42 (schlichten3d_bahn._FlussFlaeche): Punkte und Normalen einer B-Spline-Fläche auf einmal –
+# gegen valueAt/normalAt von OpenCascade, an einer Freiform, ihrer umgedrehten, einer verschobenen und
+# gedrehten, einer rationalen Kuppel (mit Pol) und einem rund geschlossenen Rohr; dann die Kurven
+# „entlang der Fläche“ mit und ohne Kern.
+V_42 = FreeCAD.Vector
+wellen_42 = Part.BSplineSurface()
+wellen_42.interpolate(
+    [
+        [V_42(x, y, 20 + 5 * np.sin(x / 9) * np.cos(y / 7)) for y in np.linspace(0, 50, 12)]
+        for x in np.linspace(0, 80, 17)
+    ]
+)
+eben_42 = wellen_42.toShape()
+gedreht_42 = eben_42.copy()
+gedreht_42.Placement = FreeCAD.Placement(V_42(7, -3, 4), FreeCAD.Rotation(V_42(1, 2, 9), 33))
+kopf_42 = eben_42.copy()  # auf den Kopf gestellt: umgedreht schaut sie wieder nach oben
+kopf_42.Placement = FreeCAD.Placement(V_42(0, 50, 0), FreeCAD.Rotation(V_42(1, 0, 0), 180))
+kugel_42 = Part.makeSphere(15.0).toNurbs().Faces[0]
+rohr_42 = Part.BSplineSurface()
+rohr_42.buildFromPolesMultsKnots(
+    [
+        [V_42(z / 3, (9 + z / 9) * np.cos(w), (9 + z / 9) * np.sin(w)) for z in (0, 10, 25, 60)]
+        for w in np.linspace(0, 2 * np.pi, 9)[:-1]
+    ],
+    [1] * 9, [4, 4], list(range(9)), [0, 1], True, False, 3, 3,
+)  # fmt: skip
+flaechen_42 = {
+    "Freiform": eben_42,
+    "umgedreht": kopf_42.reversed(),
+    "gedreht": gedreht_42,
+    "Kugel": kugel_42,
+    "Rohr": rohr_42.toShape(),
+}
+zufall_42 = np.random.default_rng(42)
+if kennt(42):
+    for name_42, f_42 in flaechen_42.items():
+        f_42 = f_42.Faces[0]
+        flaeche_42 = s3d._FlussFlaeche(f_42)
+        pruefe(flaeche_42.nurbs is not None, f"Flächenpunkte, {name_42}: nicht im Kern")
+        u0, u1, v0, v1 = f_42.ParameterRange
+        u_42 = np.r_[u0, u1, u0, u1, zufall_42.uniform(u0, u1, 300)]
+        v_42 = np.r_[v0, v1, v1, v0, zufall_42.uniform(v0, v1, 300)]
+        p_k, n_k = flaeche_42.nach_oben(u_42, v_42)
+        nur_p_k = flaeche_42.punkte(u_42, v_42)
+        flaeche_42.nurbs = None
+        p_o, n_o = flaeche_42.nach_oben(u_42, v_42)
+        nur_p_o = flaeche_42.punkte(u_42, v_42)
+        pruefe(
+            np.array_equal(np.isnan(p_k), np.isnan(p_o)),
+            f"Flächenpunkte, {name_42}: andere Stellen schauen nach oben",
+        )
+        pruefe(np.isfinite(p_o[:, 0]).sum() > 100, f"Flächenpunkte, {name_42}: kaum Stellen")
+        weg_42 = max(
+            float(np.nanmax(np.abs(a - b))) for a, b in ((p_k, p_o), (n_k, n_o), (nur_p_k, nur_p_o))
+        )
+        pruefe(weg_42 <= 1e-11, f"Flächenpunkte, {name_42}: {weg_42:.1e} neben OpenCascade")
+        print(ascii(f"Rechnung 42, {name_42}: {weg_42:.1e} neben OpenCascade"))
+    for laengs_42 in (True, False):
+        linien_42 = []
+        for im_kern in (True, False):
+            flaeche_42 = s3d._FlussFlaeche(eben_42.Faces[0])
+            if not im_kern:
+                flaeche_42.nurbs = None
+            quer_42 = s3d._fluss_kurven(flaeche_42, laengs_42, 0.7)
+            linien_42.append(s3d._fluss_spitzen(flaeche_42, laengs_42, quer_42, 0.5, ff.kugel(3.0)))
+        mit_42, ohne_42 = linien_42
+        pruefe(
+            [len(a[0]) for a in mit_42] == [len(a[0]) for a in ohne_42],
+            "Kurven entlang der Fläche: andere Punktzahl",
+        )
+        paare_42 = zip(mit_42, ohne_42, strict=True)
+        weg_42 = max(float(np.nanmax(np.abs(np.array(a) - b))) for a, b in paare_42)
+        pruefe(weg_42 <= 1e-10, f"Kurven entlang der Fläche: {weg_42:.1e} mm verschieden")
+    nurbs_42 = s3d._FlussFlaeche(eben_42.Faces[0]).nurbs
+    for name_42, u_42, v_42 in (
+        ("nan", np.nan, 0.5),
+        ("unendlich", 0.5, np.inf),
+        ("neben der Fläche", 2.0, 0.5),
+    ):
+        antwort_42 = kern.flaechenpunkte(nurbs_42, np.array([0.5, u_42]), np.array([0.5, v_42]))
+        pruefe(antwort_42 is None, f"Flächenpunkte, {name_42}: müsste None geben")
+    leer_42 = kern.flaechenpunkte(nurbs_42, np.empty(0), np.empty(0))
+    pruefe(leer_42 is not None and leer_42.shape == (0, 6), "Flächenpunkte: leere Frage")
+    pol_42 = kern.flaechenpunkte(
+        s3d._FlussFlaeche(kugel_42).nurbs, *(np.array([w]) for w in (1.0, np.pi / 2))
+    )
+    pruefe(np.isnan(pol_42[0, 3:]).all(), f"Flächenpunkte am Pol: {pol_42}")
+else:
+    pruefe(not kern.kennt_flaechenpunkte(), "Rechnung 42 ohne Kern")
+    pruefe(s3d._FlussFlaeche(eben_42.Faces[0]).nurbs is None, "Flächenpunkte ohne Kern")
+
 if fehler:
     raise AssertionError("\n".join(fehler))
 print()  # OpenCascade schreibt Warnungen ohne Zeilenende

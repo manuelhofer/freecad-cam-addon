@@ -78,6 +78,7 @@ Was Manuel dazu festgelegt hat (wörtlich, nicht neu verhandeln):
 | Rechnung 39 | `kernel/src/spare_passes.rs` | Welche Stücke einer Kugelbahn wegfallen können, weil andere Stücke dieselbe Fläche ohnehin fertig machen – `schlichten3d_bahn._ohne_entbehrliches` (Brücke `kern.entbehrlich`); ohne sie bleibt die Bahn, wie sie ist (in Python dauerte es Minuten) |
 | Rechnung 40 | `kernel/src/free_moves.rs` | Freie Sehnen über ganze Strecken von Sätzen am abgelegten Höhenfeld: je Satz erst urteilen, dann abtragen – `freiwege._abfahren` über `_strecke_im_kern` (Brücke `kern.freie_wege`); hängt eine Antwort an der letzten Stelle von `hypot`, hört der Kern vor dem Satz auf, und Python beurteilt ihn. Ein älterer Kern: Rechnung 9/10, Satz für Satz |
 | Rechnung 41 | `kernel/src/capsules.rs`, `cylinder_triangle` | Abstand flacher Zylinder zum abgelegten Netz selbst, wo Rechnung 14 nur eine Schranke gibt – `netzabstand.Netz.kapseln` mit `strecken` und `Netz.kapseln_weit` (beide nur in `kollision._netzschranke`); ein älterer Kern gibt die Schranke |
+| Rechnung 42 | `kernel/src/surface_points.rs` | Punkte und Normalen einer B-Spline-Fläche an vielen Parametern auf einmal – `schlichten3d_bahn._FlussFlaeche` (Brücke `kern.flaechenpunkte`); auf 1e-13 mm wie OpenCascade; wo es keine Normale gibt oder sie genau an der Grenze „schaut nach oben“ liegt, entscheidet OpenCascade. Ohne sie: `valueAt`/`normalAt` Stelle für Stelle |
 | Einhängung Adaptiv | `camaddon/raeumen_bahn.py`, `adaptiv_kern` → `_adaptiv_im_rechenkern` | immer, wenn der Kern Rechnung 33 kennt; sonst FreeCADs Kern (`_adaptiv_in_freecad`); `CAMADDON_ADAPTIV=freecad` erzwingt ihn (P-2026-12-19-03) |
 | Protokoll | `kernel/src/wire.rs` | Anfrage/Antwort binär über stdin/stdout; Tabelle `OPERATIONS` |
 | Programm | `kernel/src/main.rs` | `cam-kernel`; `--version`, `--operations` |
@@ -217,8 +218,8 @@ im Ordner `kernel/`, dann `CAMADDON_KERN=$PWD/target/x86_64-unknown-linux-musl/r
 
 ## 7. Was als Nächstes in den Kern soll
 
-**Nachtrag 2026-12-26: Rechnung 40 und 41 neu – nur im Quelltext.** Beide wirken erst mit dem nächsten
-Kern-Bau; der beiliegende Kern rechnet wie bisher.
+**Nachtrag 2026-12-26: Rechnung 40, 41 und 42 neu – nur im Quelltext.** Sie wirken erst mit dem nächsten
+Kern-Bau; mit dem beiliegenden Kern rechnet das Addon wie bisher. Gemessen in einem Prozess, ohne Profil.
 - **Auf der Maschine prüfen (Rechnung 41, `NETZ_WEIT`)**: Neben einer Schräge gab die Netzschranke des
   flachen Fräsers bis zu 0, wo er 0,9 mm weg war; dann rechnete OpenCascade. Dazu suchte sie nur 2 mm
   über den Warnabstand hinaus, und für einen längeren Schritt rechnete wieder OpenCascade. Jetzt gibt der
@@ -231,7 +232,19 @@ Kern-Bau; der beiliegende Kern rechnet wie bisher.
   eine andere von gleich guten Anfahrseiten als der ausgelieferte (musl) – auch ohne jede Änderung im
   Quelltext. Bahnen alt gegen neu nur mit einem musl-Bau vergleichen; damit waren sie auf das Bit gleich.
 - **Freie Wege (Rechnung 40)**: Schlichtbahn mit 50 000 Sätzen 3,96 → 0,46 s, Räumbahn mit 11 500 Sätzen
-  1,76 → 0,19 s, Bahn und Feld auf das Bit gleich. Mit diesem Kern laufen dafür keine Nebenrechner mehr.
+  1,76 → 0,19 s, Bahn und Feld auf das Bit gleich. Mit diesem Kern laufen dafür keine Nebenrechner mehr
+  (mit ihnen waren es 2,3 und 0,8 s).
+- **3D-Schlichten entlang der Flächen (Rechnung 42)**: entlang der Fläche 12,6 → 3,3 s, automatische Wahl
+  14,4 → 5,0 s, Restschlichten 16,3 → 3,1 s; dieselben Punkte auf 4e-12 mm, ausgegeben dieselben Zahlen.
+- **Ohne Rust, nur geschickter in Python**: `raeumen_bahn._Naehe` (nahe an einer Überlaststelle? Kacheln
+  statt jeder Punkt gegen jede Stelle) und `kontur_bahn._Strecken` (Abstand zu den Wänden: erst das nächste
+  Stück, dann nur, was näher liegen kann). Beide auf das Bit gleich, sie wirken sofort. Platte 300 × 200
+  mit beiliegendem Kern: Räumen 52 → 27 s (Spitze 1185 → 695 MB), Kontur-Restmaterial 9,2 → 6,5 s; mit
+  dem neuen Kern 23 und 5,9 s, das Schnellfahren im Freien danach 11,4 → 1,4 s.
+- **Was noch lohnt** (Messung 2026-12-26, je Stelle die heutigen Kosten): `flanke_bahn._schneidet` mit
+  Rechnung 32 vorentscheiden (etwa 3 s je Planung), `schraege_bohrung_bahn._weitester`,
+  `wegkippen.stoesst`, `raum_material.strahlen_stueck`, `vierachs_bahn._clear_of_rest` (1,5–2,5 s),
+  `kontur_bahn._abstand_ohne_enden`; in der Kollision `_stelle` als Sammelfrage.
 
 **Nachtrag 2026-12-26: Rechnung 39 neu – nur im Quelltext.** Der beiliegende Kern (`camaddon/bin`) kennt
 sie noch nicht: Der Haken „Doppelte Wege auslassen“ erscheint erst mit dem nächsten Kern-Bau.

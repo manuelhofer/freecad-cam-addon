@@ -650,6 +650,16 @@
 //! a flat-ended cylinder that is clear of the mesh gets its distance to it, where op 14 gives a
 //! bound that can be far below.
 //!
+//! **op 42 – points and normals of a B-spline surface** (`src/surface_points.rs`). flags: 0.
+//! ```text
+//! n_numbers  u64
+//! n_pairs    u64
+//! shape      u64 × 4             as one surface of op 29: degrees u, v; poles along u, v
+//! numbers    f64 × n_numbers     as there: range in use, knots, poles, weights
+//! pairs      f64 × 2 × n_pairs   (u, v), within the range in use
+//! ```
+//! Reply: grid `n_pairs × 6`: x, y, z, unit normal `S_u × S_v` (NaN where there is none).
+//!
 //! **Tool profile**, one piece = 8 doubles, from the tip outwards:
 //! kind (0 flat, 1 line, 2 arc, 3 hollow), rho_from, rho_to, z_from, z_to, centre_rho,
 //! centre_z, radius.
@@ -758,6 +768,7 @@ pub const OPERATIONS: &[(u32, &str)] = &[
     (OP_SPARE_PASSES, "spare-passes"),
     (OP_FREE_MOVES, "free-moves-stored"),
     (OP_CYLINDERS_STORED, "cylinder-distance-stored"),
+    (OP_SURFACE_POINTS, "surface-points"),
 ];
 const OP_DROPCUTTER: u32 = 1;
 const OP_STOCK_CUT: u32 = 2;
@@ -800,6 +811,7 @@ const OP_BAR_LOWEST: u32 = 38;
 const OP_SPARE_PASSES: u32 = 39;
 const OP_FREE_MOVES: u32 = 40;
 const OP_CYLINDERS_STORED: u32 = 41;
+const OP_SURFACE_POINTS: u32 = 42;
 
 pub struct StockCutJob {
     pub threads: u32,
@@ -840,6 +852,8 @@ pub enum Request {
     CrossChain(CrossChainJob, u32),
     BarLowest(LowestJob, u32),
     SparePasses(SparePassesJob, u32),
+    /// Op 42: surface, pairs (u, v), threads.
+    SurfacePoints(nurbs::Surface, Vec<[f64; 2]>, u32),
 }
 
 struct Reader<'a> {
@@ -1040,6 +1054,8 @@ impl Request {
             OP_SPARE_PASSES => {
                 parse_spare_passes(&mut r).map(|job| Request::SparePasses(job, threads))
             }
+            OP_SURFACE_POINTS => parse_surface_points(&mut r)
+                .map(|(surface, pairs)| Request::SurfacePoints(surface, pairs, threads)),
             OP_STORE_FIELD
             | OP_CUT_STORED
             | OP_FREE_MOVES
@@ -1340,6 +1356,16 @@ fn parse_surface_distance(r: &mut Reader) -> Result<SurfaceDistanceJob, String> 
         mask,
         rounds,
     })
+}
+
+fn parse_surface_points(r: &mut Reader) -> Result<(nurbs::Surface, Vec<[f64; 2]>), String> {
+    let n_numbers = r.count()?;
+    let n_pairs = r.count()?;
+    let shape = r.u64_arrays::<4>(1)?;
+    let numbers = r.f64s(n_numbers)?;
+    let pairs = r.f64_arrays::<2>(n_pairs)?;
+    let surface = nurbs::unpack(&shape, &numbers)?.pop().ok_or("no surface")?;
+    Ok((surface, pairs))
 }
 
 fn parse_spare_passes(r: &mut Reader) -> Result<SparePassesJob, String> {
