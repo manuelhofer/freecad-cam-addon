@@ -60,6 +60,33 @@ def _entry(commands):
     return None
 
 
+def begins_across(commands):
+    """Does the path begin such that it can come from above its first point (`across_then_down`)?"""
+    return _entry(commands) is not None
+
+
+def z_first(commands):
+    """[(Z, rapid?)] – a path that begins with a feed in Z only, before any X/Y: The program leaves it
+    as it is, so these moves happen where the operation before ended. Empty: another beginning."""
+    if _entry(commands) is not None:
+        return []
+    moves = []
+    for name, words in commands:
+        g = name.upper()
+        if g not in RAPID + FEED + ARC + CYCLES:
+            if g.startswith(("(", "M")) or g in _HARMLESS:
+                continue
+            return []
+        axes = set(words) & {"X", "Y", "Z", *ROTARY}
+        if axes & {"X", "Y"}:
+            return moves
+        if g not in RAPID + FEED or axes - {"Z"}:
+            return []
+        if axes:
+            moves.append((float(words["Z"]), g in RAPID))
+    return []
+
+
 def entry_height(commands):
     """The height at which the path comes to its first point: the last “G0 Z” before X/Y, else the Z
     of that rapid itself; None: it says none."""
@@ -112,11 +139,14 @@ def across_then_down(commands, top=True):
 
 def up_then_across(commands):
     """The path, coming from below its entry height: a first rapid in X, Y and Z at once goes up
-    first. (“G0 Z”, then “G0 X Y” is already in that order.)"""
+    first. “G0 Z”, then “G0 X Y” is already in that order; of several “G0 Z” (Waterline: up, down
+    and up again) the last one stays."""
     entry = _entry(commands)
-    if entry is None or entry[1]:
+    if entry is None:
         return commands
-    first = entry[0]
+    first, lead = entry
+    if lead:
+        return [c for i, c in enumerate(commands) if i not in lead[:-1]]
     name, words = commands[first]
     if name.upper() not in RAPID or "Z" not in words:
         return commands
@@ -125,8 +155,15 @@ def up_then_across(commands):
 
 def across_then_in(commands):
     """The path at a lathe, X outside at the tool change point: “G0 X”, then “G0 X Z …” becomes all
-    the other axes first, then X in – otherwise X goes in where Z still stands, beside the chuck."""
+    the other axes first, then X in – otherwise X goes in where Z still stands, beside the chuck.
+    X and Z in one first rapid: the same, not obliquely in."""
     moves = [i for i, (name, _w) in enumerate(commands) if name.upper() in RAPID + FEED + ARC]
+    if moves:
+        name, words = commands[moves[0]]
+        if name.upper() in RAPID and {"X", "Z"} <= set(words):
+            along = {a: w for a, w in words.items() if a != "X"}
+            split = [(name, along), (name, {"X": words["X"]})]
+            return [*commands[: moves[0]], *split, *commands[moves[0] + 1 :]]
     if len(moves) < 2:
         return commands
     i, j = moves[:2]
@@ -142,21 +179,16 @@ def across_then_in(commands):
     return [*commands[:i], (name_j, along), *commands[i + 1 : j], *into, *commands[j + 1 :]]
 
 
-def rotary_zero(commands, angles, turn_height, z, top):
-    """Where the rotary axes turn to `angles` ({letter: target}) before the path, as (index, [the
-    moves to put in there]): at the top right away; otherwise on `turn_height` (safe for the part
-    turning under the tool), `z`: where Z stands now (None: unknown). Not put in here: A path with
-    a word for the rotary axis gets no arcs fitted (bogenfit), and this one is a 3-axis path."""
+def rotary_zero(angles, turn_height, z, top):
+    """How the rotary axes turn to `angles` ({letter: target}) before the path, as (index, [the
+    moves to put in there]): before anything else – at the top right away; otherwise up to
+    `turn_height` first (safe for the part turning under the tool; no way across while the part is
+    still turned), `z`: where Z stands now (None: unknown). Not put in here: A path with a word for
+    the rotary axis gets no arcs fitted (bogenfit), and this one is a 3-axis path."""
     turn = ("G0", dict(angles))
     if top or turn_height is None or (z is not None and z >= turn_height - 1e-6):
         return 0, [turn]
-    up = ("G0", {"Z": turn_height})
-    for i, (name, words) in enumerate(commands):
-        if name.upper() in RAPID and "Z" in words:
-            return i, [up, turn]
-        if name.upper() in FEED + ARC + CYCLES:
-            break
-    return 0, [up, turn]
+    return 0, [("G0", {"Z": turn_height}), turn]
 
 
 def put_in(commands, index, moves):

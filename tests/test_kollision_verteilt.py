@@ -126,6 +126,39 @@ selbst = kb.kollision_parallel(
     fahrt, job, nullpunkt, bibliothek, 1.0, rohteil=True, nebenrechner=allein
 )
 assert allein.in_arbeit == 0 and gemeldet(selbst) == gemeldet(einzeln)
+
+# Zwei Bearbeitungen mit Wechselzeit, ohne Wechselpunkt, tief: Zeit, Punkt und die Namen der beiden
+# stehen aus den Nebenrechnern genauso im Befund (Abfahrt.anfang, zwischen).
+from Path.Tool import Controller  # noqa: E402
+
+from camaddon import maschine as m  # noqa: E402
+
+for ba in m.betriebsarten(ma):
+    if hasattr(ba, "WechselAn"):
+        ba.WechselAn = False
+ma.Wechselzeit = 5.0
+tc2 = Controller.Create("T2", tool=op.ToolController.Tool, toolNumber=2)
+job.Proxy.addToolController(tc2)
+zweite = PathCustom.Create("Zweite")
+zweite.ToolController = tc2
+op.Gcode = ["G0 X50 Y30 Z30", "G1 Z8 F10", *(f"G1 X{50 + k * 0.25:.2f} F10" for k in range(60))]
+zweite.Gcode = ["G0 X10 Y30 Z15", "G1 Z14 F10", *(f"G1 X{10 + k * 0.1:.2f} F10" for k in range(60))]
+teil.recompute()
+zwei = wz.Bibliothek(
+    [
+        werkzeug,
+        wz.Werkzeug(
+            nummer=2, durchmesser=5.0, schneidenlaenge=5.0, gesamtlaenge=60.0, schaft=4.0
+        ),
+    ]
+)
+zwei.halter_vorschlagen = False
+fahrt = ab.abfahrt(p, job, nullpunkt, zwei)
+hier = kb.kollision(fahrt, job, nullpunkt, zwei, 1.0, rohteil=True)
+dort = kb.kollision_parallel(fahrt, job, nullpunkt, zwei, 1.0, rohteil=True, nebenrechner=pool)
+assert any(b.zwischen for b in hier.befunde), [b.text() for b in hier.befunde]
+assert gemeldet(dort) == gemeldet(hier), f"\n{gemeldet(dort)}\n!=\n{gemeldet(hier)}"
+assert [b.text() for b in dort.befunde] == [b.text() for b in hier.befunde]
 pool.beenden()
 FreeCAD.closeDocument(teil.Name)
 FreeCAD.closeDocument(asm.Document.Name)

@@ -3483,7 +3483,7 @@ Halter, Schaft, Hals und Spindelnase im stehenden Rohteil.
 - „Teil geändert“: Eine Reihe, die um genau eine Teilung verschoben ist, wird nicht erkannt; Simultanbahnen
   melden nichts; die Eintauchstellen der Nut gehen nicht mit.
 - Prüfen: Ein Schaft bis 0,5 mm dicker als die Schneide bleibt schräg und an der Stange ungemeldet; ein Halter
-  zählt bei „Spannmittel höchstens bis Z“ nicht mit; Übergänge zwischen zwei Operationen sind nicht geprüft.
+  zählt bei „Spannmittel höchstens bis Z“ nicht mit. (Übergänge zwischen zwei Operationen: seit 0.478.0 geprüft.)
 
 **Braucht erst Manuels Ja** (mit Bild und Zahlen, Vorwahl bleibt bis dahin):
 - Rundung des Rundgewindes mittig, je Stufe eine Bahn statt mehrerer: rund 91 statt 260 min bei gleichen

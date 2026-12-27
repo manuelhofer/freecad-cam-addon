@@ -702,6 +702,8 @@ class Befund:
     # Gleich nach einem Werkzeugwechsel ohne Wechselpunkt: das neue Werkzeug („T2“) – die
     # Maschine wechselt, wo sie steht, ein längeres steckt dann im Teil.
     wechsel: str = ""
+    # Auf dem Weg zwischen zwei Operationen (abfahren.Abfahrt.zwischen): ihre Namen; leer: nicht.
+    zwischen: tuple = ()
     # Ein Eilgang durch Rohteil, das dort noch steht (_eilgaenge_ins_rohteil): so tief (mm).
     ins_rohteil: float = 0.0
     # Halter, Schaft, Hals oder Spindelnase (`a`) im Rohteil, das dort noch steht
@@ -754,6 +756,8 @@ class Befund:
         else:
             werte["abstand"] = rw.weg_text(self.abstand)
             text = tr("kb.naehe.eilgang", **werte) if self.eilgang else tr("kb.naehe", **werte)
+        if self.zwischen:
+            text += " " + tr("kb.zwischen", davor=self.zwischen[0], danach=self.zwischen[1])
         if self.wechsel:
             text += " " + tr("kb.wechsel_ohne_punkt", werkzeug=self.wechsel)
         if self.anschlag:
@@ -873,8 +877,12 @@ class Fahrtdaten:
     achsen: list  # Nummern in pruefung.kette.achsen
     nullpunkt: tuple
     operationen: (
-        list  # [(Name, Controller-Name, Werkzeugnummer, Aufnahme-Name, Länge, erste, Sätze, Art)]
+        # [(Name, Controller-Name, Werkzeugnummer, Aufnahme-Name, Länge, erste, Sätze, Art, Versatz,
+        # Lage (lage_als_daten))]
+        list
     )
+    wechselzeit: float = 0.0  # mit wechsel_vor: wann der Weg nach einem Wechsel beginnt (anfang)
+    wechsel_vor: frozenset = frozenset()
 
 
 @dataclass(frozen=True)
@@ -1006,9 +1014,12 @@ def fahrtdaten(abfahrt):
                 op.saetze,
                 op.art,
                 op.versatz,
+                lage_als_daten(op.lage),
             )
             for op in abfahrt.operationen
         ],
+        abfahrt.wechselzeit,
+        frozenset(abfahrt.wechsel_vor),
     )
 
 
@@ -1025,9 +1036,10 @@ def _fahrt_aus(fahrt, pruefung):
             erste,
             saetze,
             art,
+            lage=_lage_aus_daten(lage),
             versatz=versatz,
         )
-        for (name, tc_name, nummer, aufnahme, laenge, erste, saetze, art, versatz) in (
+        for (name, tc_name, nummer, aufnahme, laenge, erste, saetze, art, versatz, lage) in (
             fahrt.operationen
         )
     ]
@@ -1036,6 +1048,8 @@ def _fahrt_aus(fahrt, pruefung):
         [kette[i] for i in fahrt.achsen],
         list(fahrt.stationen),
         operationen,
+        wechselzeit=fahrt.wechselzeit,
+        wechsel_vor=set(fahrt.wechsel_vor),
         nullpunkt=FreeCAD.Vector(*fahrt.nullpunkt),
         _wirksam=list(fahrt.wirksam),
     )
@@ -1663,6 +1677,8 @@ def _ins_rohteil(abfahrt, job, ergebnis, bibliothek=None):
             if abtrag is not None and sw.ist_umspannen(job) and abtrag.quader.anfang is None:
                 abtrag = None  # what the setups before took away is unknown: the same
                 davor_fehlt = tr("lk.rohteil.aufspannung")
+        if abtrag is not None:  # auch die Wege zwischen zwei Operationen
+            abtrag.anfaenge = abtrag.anfaenge_als_bahn(abfahrt.anfaenge())
         befunde = _eilgaenge_ins_rohteil(abfahrt, job, abtrag) if abtrag is not None else []
     except Exception as fehler:  # ohne Abtrag bleibt die Prüfung, wie sie war
         FreeCAD.Console.PrintWarning(f"CAM-Addon: Eilgänge ins Rohteil: {fehler}\n")
@@ -1689,9 +1705,14 @@ def _namen(namen):
     return ", ".join(f"„{n}“" for n in namen)
 
 
+def _zwischen_namen(abfahrt, station):
+    zwischen = abfahrt.zwischen(station)
+    return () if zwischen is None else tuple(abfahrt.operationen[k].name for k in zwischen)
+
+
 def _eilgaenge_ins_rohteil(abfahrt, job, abtrag):
     """[Befund] – je Operation der Eilgang, der mit der Schneide am tiefsten durch Rohteil fährt, das
-    dort noch steht."""
+    dort noch steht – und ebenso je Übergang zwischen zwei Operationen."""
     from . import restmaterial as rm
 
     schlimmste = {}
@@ -1699,10 +1720,11 @@ def _eilgaenge_ins_rohteil(abfahrt, job, abtrag):
         nummer = abfahrt.stationen[k].operation
         if rm._ist_ringnut(job, abfahrt.operationen[nummer].name):
             continue  # under the rim no height field knows; its own path checks it
-        if nummer not in schlimmste or tiefe > schlimmste[nummer][1]:
-            schlimmste[nummer] = (k, tiefe)
+        stelle = nummer, abfahrt.zwischen(k)
+        if stelle not in schlimmste or tiefe > schlimmste[stelle][1]:
+            schlimmste[stelle] = (k, tiefe)
     befunde = []
-    for nummer, (k, tiefe) in schlimmste.items():
+    for (nummer, _zwischen), (k, tiefe) in schlimmste.items():
         station = abfahrt.stationen[k]
         op = abfahrt.operationen[nummer]
         befunde.append(
@@ -1720,6 +1742,7 @@ def _eilgaenge_ins_rohteil(abfahrt, job, abtrag):
                 x_durchmesser=abfahrt.pruefung.x_durchmesser,
                 umgekehrt=abfahrt.pruefung.umgekehrt,
                 ins_rohteil=tiefe,
+                zwischen=_zwischen_namen(abfahrt, k),
             )
         )
     return befunde
@@ -1807,8 +1830,11 @@ def _befund_im_rohteil(abfahrt, nummer, fund, werkzeug):
     masse, laenge, halter, _nase = werkzeug
     ziel = abfahrt.stationen[fund.station]
     davor = abfahrt.stationen[max(fund.station - 1, 0)] if fund.t < 1.0 else ziel
-    zeit = davor.zeit + fund.t * (ziel.zeit - davor.zeit)
-    punkt = tuple(p + fund.t * (q - p) for p, q in zip(davor.punkt, ziel.punkt, strict=True))
+    ab_zeit, ab_punkt = davor.zeit, davor.punkt
+    if fund.t < 1.0 and fund.station:
+        ab_zeit, ab_punkt = abfahrt.anfang(fund.station)
+    zeit = ab_zeit + fund.t * (ziel.zeit - ab_zeit)
+    punkt = tuple(p + fund.t * (q - p) for p, q in zip(ab_punkt, ziel.punkt, strict=True))
     # Die Stelle in Koordinaten der Assembly, wo das Teil dann steht (die rote Kugel).
     wege = {
         achse: pruefung.verfahren.weg_bei(achse, w)
@@ -1832,6 +1858,7 @@ def _befund_im_rohteil(abfahrt, nummer, fund, werkzeug):
         x_durchmesser=pruefung.x_durchmesser,
         umgekehrt=pruefung.umgekehrt,
         im_rohteil=fund.tiefe,
+        zwischen=_zwischen_namen(abfahrt, fund.station),
         auch_im_rohteil=_name_im_rohteil(fund.auch, nr, halter) if fund.auch else "",
     )
     if fund.art not in (HALS, SCHAFT):  # der Halter oder die Nase der Spindel
@@ -2810,9 +2837,19 @@ class _Welt:
         bisher = self.schlimmste.get(schluessel)
         if bisher is not None and bisher.abstand <= abstand + NICHT_SCHLIMMER:
             return
-        punkt = tuple(p + s * (q - p) for p, q in zip(station.punkt, ziel.punkt, strict=True))
+        ab_zeit, ab_punkt = station.zeit, station.punkt
+        if naechste != i:
+            ab_zeit, ab_punkt = abfahrt.anfang(naechste)
+        punkt = tuple(p + s * (q - p) for p, q in zip(ab_punkt, ziel.punkt, strict=True))
         wechsel = ""
-        if station.operation != ziel.operation:  # ohne Wechselpunkt direkt von der davor
+        # Direkt von der davor, nicht vom Wechselpunkt. Hat es vorher gehoben (uebergang), liegt es
+        # nur dort am Wechsel, wo die davor endete: Das Programm kannte die Längen nicht.
+        if (
+            station.operation != ziel.operation
+            and station.ziel != ab.WECHSEL
+            and (station.ziel != ab.UEBERGANG or s <= 1e-6)
+            and ziel.ziel != ab.WECHSEL
+        ):
             vorher, jetzt = (abfahrt.operationen[k] for k in (station.operation, ziel.operation))
             nummer = getattr(jetzt.tc, "ToolNumber", None)
             if (
@@ -2834,7 +2871,7 @@ class _Welt:
             a=paar.a.name,
             b=paar.b.name,
             abstand=max(abstand, 0.0),
-            zeit=station.zeit + s * (ziel.zeit - station.zeit),
+            zeit=ab_zeit + s * (ziel.zeit - ab_zeit),
             station=naechste,
             satz=ziel.satz,
             punkt=rw._programmpunkt(punkt, ziel.rund),
@@ -2844,6 +2881,7 @@ class _Welt:
             x_durchmesser=abfahrt.pruefung.x_durchmesser,
             umgekehrt=abfahrt.pruefung.umgekehrt,
             wechsel=wechsel,
+            zwischen=_zwischen_namen(abfahrt, naechste),
             anschlag=anschlag,
             halter_am_teil=halter_am_teil,
         )

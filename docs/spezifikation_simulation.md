@@ -581,3 +581,15 @@ Werkzeugwechselpunkt … damit auch die Simulation korrekt ablaufen kann.“
   (`WechselzeitVorgabe`). Die Liste der Maschinen trägt sie mit (`maschinenspeicher.Eintrag
   .wechselzeit`), so zählt auch der Assistent „Bearbeitung“ die Wechsel: in seinen Fragen und im
   Wettbewerb (ein Block, dessen Werkzeug sonst niemand nimmt, bringt einen Wechsel mit).
+- **Seit 0.478.0 (P-2026-12-27-02) fährt es zwischen zwei Bearbeitungen die Wege des Programms**
+  (Regeln: [spezifikation_steuerung.md](spezifikation_steuerung.md), 38): Zum Wechselpunkt nur, wo das
+  Programm ihn anfährt (neues Werkzeug, oder jede Bearbeitung mit eigener Sprungmarke), an der Fräse nur
+  mit Z. Sonst Stationen mit `ziel` UEBERGANG: hoch auf die höhere der beiden Höhen, bei einem längeren
+  Werkzeug um den Unterschied höher, dann hinüber, dann hinab. Diese Wege zählen gegen das stehende
+  Rohteil mit (Schneide, Schaft, Halter, Spindelnase), gerechnet mit dem neuen Werkzeug ab der Stelle, an
+  der die Maschine steht (`Abfahrt.anfaenge`); der Befund nennt beide Bearbeitungen (`Befund.zwischen`).
+  Dreht auf dem Stück eine Rundachse, bleibt es gegen das Rohteil ungeprüft.
+  Eine Bearbeitung nur aus Eilgängen lässt die Prüfung aus wie das Programm, mit Hinweis.
+  Offen: Am Anfang und Ende des Programms fährt die Prüfung zum Home-Punkt, das Programm zum
+  Wechselpunkt, und das Hinabfahren zum ersten Punkt fehlt; zwei Bearbeitungen in derselben Ebene ohne
+  Sprungmarken fährt sie über den Wechselpunkt, das Programm direkt; den Weg des Tasters kennt sie nicht.

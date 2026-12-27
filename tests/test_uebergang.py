@@ -11,18 +11,21 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    os.path.dirname(os.path.abspath(__file__)),
+]
 
 import Path  # noqa: E402
+from programm_fahrten import fahrten  # noqa: E402
 
 from camaddon import messstopp as ms  # noqa: E402
 from camaddon import postprozessor as pp  # noqa: E402
 from camaddon import sprache  # noqa: E402
+from camaddon import uebergang as ug  # noqa: E402
 
 sprache.setze_sprache("de")
 fehler = []
-TOP = 1000.0  # a point in machine coordinates with Z: above everything
-_ACHSE = re.compile(r"(?<![A-Z])([XYZABC])(?:\d*=)?(?:AC[PN]\()?([-+]?\d+\.?\d*)")
 
 
 def pruefe(bedingung, text):
@@ -40,35 +43,6 @@ def op(name, t, befehle, nase=100.0, stopp=False, **mehr):
 
 def maschine(punkt=None, wks=False, **mehr):
     return pp.Maschineninfo("M", wechselpunkt=punkt or {}, wechsel_wks=wks, **mehr)
-
-
-def fahrten(text):
-    """(kind, X, Y, Z, {rotary}, block) for every block with an axis word: kind "eil", "vorschub"
-    or "zyklus". X/Y in machine coordinates are the text „M…“, Z there is TOP."""
-    ort, rund, eil = {"X": "?", "Y": "?", "Z": TOP}, {}, True
-    for zeile in text.splitlines():
-        satz = re.sub(r"\([^)]*\)|;.*", "", zeile).strip().upper()
-        satz = re.sub(r"^N?\d+\s+", "", satz)
-        if re.match(r"TOOL|BLK|CYCL DEF|WORKPIECE|G4\b|G04\b|G10\b|MSG|T\d", satz) or ":" in satz:
-            continue
-        code = re.findall(r"\bG0?([0123])\b", satz)
-        if code:
-            eil = code[-1] == "0"
-        if satz.startswith(("L ", "C ")):
-            eil = "FMAX" in satz
-        zyklus = re.search(r"G8[1-9]\b|G7[34]\b|CYCLE8|CYCL CALL|M99", satz)
-        if "CYCLE" in satz:
-            yield "zyklus", *ort.values(), dict(rund), satz
-            continue
-        werte = {a: float(w) for a, w in _ACHSE.findall(satz)}
-        in_mks = re.search(r"\bG53\b|SUPA|M91", satz)
-        for a in ort:
-            if a in werte and not (zyklus and a == "Z"):
-                ort[a] = werte[a] if not in_mks else TOP if a == "Z" else f"M{werte[a]:g}"
-        rund.update({a: w for a, w in werte.items() if a in "ABC"})
-        if werte or zyklus:
-            art = "zyklus" if zyklus else "eil" if eil else "vorschub"
-            yield art, *ort.values(), dict(rund), satz
 
 
 def befund(text, z_a, z_b, start_b):
@@ -164,6 +138,34 @@ for kennung in ("fanuc", "siemens", "heidenhain"):
     pruefe(not re.search(r"Z[-+]?100", anfang), f"{kennung}: WKS-Punkt vor dem ersten Werkzeug")
     pruefe(re.search(r"Z[-+]?100", p.text), f"{kennung}: WKS-Punkt danach fehlt")
     pruefe(sprache.tr("pp.hinweis.wechselpunkt_wks_anfang") in p.hinweise, f"{kennung}: WKS stumm")
+
+# --- The measuring stop right after a tool change, change point in WKS: no move without the length --
+# (review of 2026-12-27: “T1 M6, G0 Z40, G0 X-60 Y-40” – the spindle nose at Z40, the tool below it)
+for kennung in ("fanuc", "linuxcnc", "haas"):
+    for name, teile in (
+        ("zuerst", [op("Stopp", 1, STOPP, stopp=True), op("B", 1, tief)]),
+        ("mit T2", [op("A", 1, hoch), op("Stopp", 2, STOPP, stopp=True), op("B", 2, tief)]),
+    ):
+        text = pp.programm(teile, pp.steuerung(kennung), WKS, "P").text
+        ohne_laenge = True  # nothing holds before the first change, nor after each one
+        z_steht = None  # the last Z: the same one again does not move the machine
+        for zeile in text.splitlines():
+            satz = re.sub(r"\([^)]*\)", "", zeile)
+            z = re.search(r"\bZ[-+]?\d+\.?\d*", satz)
+            if re.search(r"\bT\d+\b.*M0?6", satz):
+                ohne_laenge = True
+            elif re.search(r"\bG43\b", satz):
+                ohne_laenge = False
+            elif ohne_laenge and z and "G53" not in satz:
+                pruefe(z.group(0) == z_steht, f"{kennung}, Messstopp {name}: „{zeile}“ ohne Länge")
+            z_steht = z.group(0) if z else z_steht
+
+# --- The lathe, coming from outside: X and Z in one rapid go in one after the other ----------------
+bahn = ug.across_then_in([("G0", {"X": 20.0, "Z": 5.0}), ("G1", {"Z": -10.0})])
+pruefe(
+    bahn == [("G0", {"Z": 5.0}), ("G0", {"X": 20.0}), ("G1", {"Z": -10.0})],
+    f"schräg hinein: {bahn}",
+)
 
 # --- The rotary axis: a path without its word is made for 0 ---------------------------------------
 rundum = ["G0 Z40", "G0 X10 Y0 A0", "G1 Z20 F5", "G1 X60 A5506 F5", "G0 Z40"]

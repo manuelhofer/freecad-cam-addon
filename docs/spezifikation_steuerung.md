@@ -1193,9 +1193,16 @@ An der Fräse, Werkzeug längs Z:
   Schwenkhöhe). PLANE RESET … MB MAX an einem Schwenkkopf zählt nicht dazu.
 - **Siemens, dasselbe Werkzeug noch einmal:** D1 steht im ersten Satz mit Z (der Wechselpunkt fährt mit D0).
 - **Heidenhain, Taster:** erst über das Merkmal, dann hinab auf die sichere Höhe.
+- **Messstopp gleich nach einem Wechsel, Wechselpunkt in WKS** (P-2026-12-27-02): Die Länge des neuen
+  Werkzeugs gilt noch nicht. Es bleibt am Wechselpunkt stehen; als erstes Werkzeug fährt es mit seiner
+  Länge auf die Höhe des Messstopps. Vorher ging es ohne Länge auf den Punkt, das Werkzeug lag tiefer.
+- **Zurück auf 0 dreht die Rundachse vor dem Weg quer** (P-2026-12-27-02), nicht erst danach.
 
-An der Drehmaschine: Vom Wechselpunkt außen erst Z, Y und C, dann X hinein. Der Messstopp schaltet kein
+An der Drehmaschine: Vom Wechselpunkt außen erst Z, Y und C, dann X hinein, auch wenn die Bahn beides in
+einem Satz hat (P-2026-12-27-02). Der Messstopp schaltet kein
 TRANSMIT ein.
 
 **Geprüft:** `test_uebergang` liest das fertige Programm Satz für Satz: 3600 Übergänge (fünf Steuerungen,
 mit und ohne Sprungmarken, fünf Arten Wechselpunkt, dasselbe und neues Werkzeug, Messstopp).
+`test_uebergang_pruefung` fährt dieselben Übergänge mit „Auf der Maschine prüfen“ und vergleicht Punkt für
+Punkt mit dem Programm (636 Übergänge an der 3-Achs-Beispielfräse und der mit 4. Achse, Fanuc).

@@ -484,8 +484,11 @@ pruefe(not kb._auf_wegen(V(0, 0, 5), V(0, 0, 1), [(V(0, 0, 5), V(0, 0, 3)), (V(0
        "Lücke zwischen zwei Hüben übersehen")  # fmt: skip
 
 # --- Werkzeugwechsel ohne Wechselpunkt: Die Maschine wechselt, wo sie steht ----------------------
-# T1 (50 mm) endet 2 mm über dem Teil, T2 ist 10 mm länger: Seine Schneide steckt nach dem
-# Wechsel 8 mm im Teil – der Befund sagt, dass es am Wechsel liegt und was hilft. Ist T2 kürzer,
+# T1 (50 mm) endet 2 mm über dem Teil, T2 ist 10 mm länger. An der Fräse hebt das Programm vorher
+# um den Unterschied (uebergang.travel_height): Nichts stößt an. Wo es das nicht kann (an der
+# Drehmaschine, nach einer Ebene, oder es kennt die Längen nicht: 50 mm sind kürzer als der
+# vorgeschlagene Halter), steckt die Schneide nach dem Wechsel 8 mm im Teil – der Befund
+# sagt, dass es am Wechsel liegt, zwischen welchen Bearbeitungen, und was hilft. Ist T2 kürzer,
 # stößt nichts an.
 from Path.Tool import Controller  # noqa: E402
 
@@ -501,13 +504,20 @@ teil.recompute()
 mit_wechsel = [ba for ba in mschn.betriebsarten(ma) if getattr(ba, "WechselAn", False)]
 for ba in mit_wechsel:
     ba.WechselAn = False
-for laenge, soll in ((60.0, "T2"), (45.0, None)):
-    bibliothek = wz.Bibliothek([t1(), t1(nummer=2, gesamtlaenge=laenge)])
+einstieg_echt = ab._einstieg
+for lang1, laenge, hebt, soll in (
+    (100.0, 110.0, True, None),
+    (50.0, 60.0, True, "T2"),
+    (50.0, 60.0, False, "T2"),
+    (50.0, 45.0, False, None),
+):
+    ab._einstieg = einstieg_echt if hebt else lambda *_: ab._Einstieg(False)
+    bibliothek = wz.Bibliothek([t1(gesamtlaenge=lang1), t1(nummer=2, gesamtlaenge=laenge)])
     bibliothek.halter_vorschlagen = False
     fahrt = ab.abfahrt(p, job, nullpunkt, bibliothek)
     e = kb.kollision(fahrt, job, nullpunkt, bibliothek)
     if soll is None:
-        pruefe(e.befunde == [], f"T2 kürzer: {[b.text() for b in e.befunde]}")
+        pruefe(e.befunde == [], f"T2 {laenge}, {hebt}: {[b.text() for b in e.befunde]}")
         continue
     pruefe(
         e.befunde
@@ -515,10 +525,12 @@ for laenge, soll in ((60.0, "T2"), (45.0, None)):
             b.wechsel == "T2"
             and b.operation == "Zweite"
             and "kein Wechselpunkt eingetragen" in b.text()
+            and "auf dem Weg von „Eigene“ zu „Zweite“" in b.text()
             for b in e.befunde
         ),
         f"am Wechsel: {[b.text() for b in e.befunde]}",
     )
+ab._einstieg = einstieg_echt
 # Mit dem Wechselpunkt der Beispielmaschine (D-5): Z fährt vor dem Wechsel ganz nach oben – das
 # längere T2 kommt von oben, nichts stößt an.
 for ba in mit_wechsel:
@@ -559,6 +571,52 @@ for bahn, soll in (
     )
     e = kb.kollision(fahrt, job, nullpunkt, bibliothek)
     pruefe(not any(b.ins_rohteil for b in e.befunde), "ohne rohteil=True ein Rohteil-Befund")
+
+# --- Der Weg zwischen zwei Bearbeitungen gegen das stehende Rohteil (Manuel, 2026-12-27) ----------
+# Die zweite fährt auf Z 15 los, das Rohteil steht bis Z 21: ohne Wechselpunkt quer hindurch, mit
+# Wechselpunkt von oben hinein – beides ein Befund, der die zwei Bearbeitungen nennt. Von Z 30: nichts.
+# Mit T2, 10 mm länger, zählt dessen Spitze.
+zweite = PathCustom.Create("Zweite")
+bibliothek = wz.Bibliothek([t1(gesamtlaenge=100.0), t1(nummer=2, gesamtlaenge=110.0)])
+bibliothek.halter_vorschlagen = False
+op.Gcode = ["G0 X50 Y30 Z30", "G1 Z10 F10", "G0 Z30"]
+for wechselt in (False, True):
+    for ba in mit_wechsel:
+        ba.WechselAn = wechselt
+    for tc in (op.ToolController, tc2):
+        zweite.ToolController = tc
+        for z in (15, 30):
+            # Mit T2 alles in einem Satz: Dann gehört der Weg quer allein zur Grenze der beiden.
+            hin = [f"G0 X10 Y30 Z{z}"] if tc is tc2 else [f"G0 Z{z}", "G0 X10 Y30"]
+            zweite.Gcode = [*hin, "G1 Z14 F10", "G0 Z30"]
+            if z == 15:  # auch die erste hört tief auf, in ihrer Tasche
+                op.Gcode = ["G0 X50 Y30 Z30", "G1 Z10 F10", "G0 Z15"]
+            else:
+                op.Gcode = ["G0 X50 Y30 Z30", "G1 Z10 F10", "G0 Z30"]
+            teil.recompute()
+            e = kb.kollision(
+                ab.abfahrt(p, job, nullpunkt, bibliothek), job, nullpunkt, bibliothek, rohteil=True
+            )
+            rohteil = [b for b in e.befunde if b.ins_rohteil > 0]
+            name = f"Übergang {tc.Label}, Z {z}, Wechselpunkt {wechselt}"
+            texte = [b.text() for b in e.befunde]
+            if z == 30:
+                pruefe(not rohteil, f"{name}: {texte}")
+                continue
+            pruefe(
+                len(rohteil) == 1
+                and rohteil[0].zwischen == ("Eigene", "Zweite")
+                and rohteil[0].operation == "Zweite"
+                and "auf dem Weg von „Eigene“ zu „Zweite“" in rohteil[0].text(),
+                f"{name}: {texte}",
+            )
+            # Unterwegs liegt es nicht am Wechsel selbst.
+            pruefe(not any("direkt beim Werkzeugwechsel" in x for x in texte), f"{name}: {texte}")
+for ba in mit_wechsel:
+    ba.WechselAn = True
+teil.removeObject(zweite.Name)
+bibliothek = wz.Bibliothek([t1()])
+bibliothek.halter_vorschlagen = False
 
 # --- Was nicht geprüft wurde, steht im Urteil (reichweite.Luecke) ---------------------------------
 # Bis 2026-12-26 hieß es grün „Nichts berührt sich“, auch ohne Modell im Job.

@@ -600,6 +600,8 @@ class Abtrag:
             self.a, self.r, self.phi, self.operation, self.gueltig = stationen
             q = np.zeros(len(self.a))
         self._punkte = np.stack([self.a, self.r, self.phi, q], axis=1)
+        # {Station: Zeile wie _punkte} – die Wege zwischen zwei Operationen (kollision setzt es).
+        self.anfaenge = {}
         self.fraeser = fraeser  # je Operation (Nummer in der Abfahrt) Form oder Radius
         self.aufmass = aufmass
         self._formen = formen
@@ -683,8 +685,21 @@ class Abtrag:
         noch steht (_eilgaenge_im_material)."""
         return _eilgaenge_im_material(
             self.stange, "r", self._punkte, self.operation, self.gueltig, self.fraeser, eilgang,
-            schwelle,
+            schwelle, self.anfaenge,
         )  # fmt: skip
+
+    def anfaenge_als_bahn(self, anfaenge):
+        """abfahren.Abfahrt.anfaenge() als Zeilen wie _punkte: (a, r, φ, q), φ wie an der Station –
+        auf dem Weg dorthin dreht nichts."""
+        l_, u_, v_ = vh.rahmen(self.laengs, self.radial)
+        ergebnis = {}
+        for k, punkt in anfaenge.items():
+            phi = math.radians(self.phi[k])
+            radial = u_ * math.cos(phi) + v_ * math.sin(phi)
+            quer = v_ * math.cos(phi) - u_ * math.sin(phi)
+            p = np.asarray(punkt, dtype=float)
+            ergebnis[k] = float(p @ l_), float(p @ radial), float(self.phi[k]), float(p @ quer)
+        return ergebnis
 
     def vergleich(self):
         """Das Restmaterial gegen das fertige Teil (Vergleich) – die Radien des Teils und, mit
@@ -803,13 +818,18 @@ def _kegel_radien(radien, stange, kegel, delta):
         radien[zeilen[i], spalten[j]] = r[i, j] if np.isnan(alt) else min(alt, r[i, j])
 
 
-def _eilgaenge_im_material(koerper, feld, punkte, operation, gueltig, fraeser, eilgang, schwelle):
+def _eilgaenge_im_material(
+    koerper, feld, punkte, operation, gueltig, fraeser, eilgang, schwelle, anfaenge=None
+):
     """[(Station, Tiefe in mm)] – die Eilgänge (`eilgang`: je Station, ob die Maschine sie im
     Eilgang anfährt), die vom Rohteil `koerper` (Quader oder Stange; `feld`: sein Höhen- bzw.
     Radienfeld, „h“ oder „r“) mehr als `schwelle` wegnähmen: der Reihe nach auf einer eigenen
     Kopie abgefahren – die Vorschübe zwischen zwei Eilgängen gebündelt, jeder Eilgang für sich
-    mit der Form seines Fräsers. Die Kollision kennt das Rohteil sonst nicht."""
+    mit der Form seines Fräsers. Die Kollision kennt das Rohteil sonst nicht. `anfaenge`: {Station:
+    Punkt} – der Weg von der Operation davor (abfahren.Abfahrt.anfaenge), mit dem neuen Werkzeug."""
     import copy
+
+    anfaenge = anfaenge or {}
 
     kopie = copy.deepcopy(koerper)
     kopie.zuruecksetzen()
@@ -827,14 +847,21 @@ def _eilgaenge_im_material(koerper, feld, punkte, operation, gueltig, fraeser, e
         vorschub.clear()
 
     for k in range(1, len(punkte)):
-        if not (gueltig[k - 1] and gueltig[k] and operation[k - 1] == operation[k]):
+        von = punkte[k - 1 : k]
+        if k in anfaenge and gueltig[k]:
+            von = np.asarray(anfaenge[k], dtype=float).reshape(1, -1)
+            if not eilgang[k]:  # der erste Satz der Operation ist schon Vorschub
+                vorschub_fahren()
+                kopie.fahre_stuecke(von, punkte[k : k + 1], fraeser[int(operation[k])])
+                continue
+        elif not (gueltig[k - 1] and gueltig[k] and operation[k - 1] == operation[k]):
             continue
         if not eilgang[k]:
             vorschub.append(k)
             continue
         vorschub_fahren()
         vorher = getattr(kopie, feld).copy()
-        kopie.fahre_stuecke(punkte[k - 1 : k], punkte[k : k + 1], fraeser[int(operation[k])])
+        kopie.fahre_stuecke(von, punkte[k : k + 1], fraeser[int(operation[k])])
         weg = vorher - getattr(kopie, feld)
         tiefe = float(np.max(weg)) if weg.size else 0.0
         if tiefe > schwelle:
@@ -1484,6 +1511,8 @@ class QuaderAbtrag:
     ):
         self.quader = quader
         self.punkte = np.asarray(punkte, dtype=float).reshape(-1, 3)  # je Station die Spitze
+        # {Station: Punkt} – für die Prüfung der Wege zwischen zwei Operationen (kollision setzt es).
+        self.anfaenge = {}
         self.operation, self.gueltig = operation, gueltig
         self.fraeser = fraeser  # je Operation (Nummer in der Abfahrt) Form oder Radius
         self.aufmass = aufmass
@@ -1552,12 +1581,17 @@ class QuaderAbtrag:
             yield
         self.bis = max(self.bis, index + 1)
 
+    @staticmethod
+    def anfaenge_als_bahn(anfaenge):
+        """abfahren.Abfahrt.anfaenge() in den Koordinaten der Bahn: im Job, wie `punkte`."""
+        return dict(anfaenge)
+
     def eilgaenge_ins_material(self, eilgang, schwelle=EILGANG_SCHWELLE):
         """[(Station, Tiefe in mm)] – die Eilgänge, die Material wegnähmen, das dort noch steht
         (_eilgaenge_im_material)."""
         return _eilgaenge_im_material(
             self.quader, "h", self.punkte, self.operation, self.gueltig, self.fraeser, eilgang,
-            schwelle,
+            schwelle, self.anfaenge,
         )  # fmt: skip
 
     def _in_ringen(self, nummer):

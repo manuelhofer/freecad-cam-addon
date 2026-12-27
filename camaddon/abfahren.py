@@ -28,6 +28,7 @@ from . import job_schnittwerte as js
 from . import maschine as m
 from . import messstopp as ms
 from . import reichweite as rw
+from . import uebergang as ug
 from .kette import LINEAR
 from .sprache import tr
 from .werkstoffe import mit_dezimalzeichen
@@ -57,12 +58,14 @@ class Station:
     stellungen: tuple | None
     eilgang: bool  # die Bewegung hierher
     # Eine Fahrt der Maschine, die nicht im Programm steht (Spezifikation Simulation 13):
-    # HOME zum Home-Punkt oder von ihm weg, WECHSEL zum Werkzeugwechselpunkt; "" die Bahn.
+    # HOME zum Home-Punkt oder von ihm weg, WECHSEL zum Werkzeugwechselpunkt, UEBERGANG ohne
+    # Wechselpunkt hinüber zur nächsten Operation; "" die Bahn.
     ziel: str = ""
 
 
 HOME = "home"
 WECHSEL = "wechsel"
+UEBERGANG = "uebergang"
 
 
 @dataclass
@@ -285,6 +288,60 @@ class Abfahrt:
         feld = np.array(zeilen, dtype=float).reshape(len(zeilen), len(self.achsen))  # None: NaN
         return {a: feld[:, k] for k, a in enumerate(self.achsen)}
 
+    def zwischen(self, index):
+        """(Operation davor, Operation danach) – gehört der Weg zur Station `index` zum Übergang
+        zwischen zwei Operationen (weg von der einen, zum Wechselpunkt, hinüber, hin zur nächsten)?
+        Sonst None."""
+        s, nummer = self.stationen, self.stationen[index].operation
+        aussen = (WECHSEL, UEBERGANG)
+        if index and s[index - 1].operation != nummer:
+            return s[index - 1].operation, nummer
+        if s[index].ziel not in aussen and not (index and s[index - 1].ziel in aussen):
+            return None
+        i = index - 1  # auf dem Hinweg liegt vor ihr kein Punkt der eigenen Bahn
+        while i >= 0 and s[i].operation == nummer and s[i].ziel in aussen:
+            i -= 1
+        if i < 0:
+            return None
+        if s[i].operation != nummer:
+            return s[i].operation, nummer
+        danach = next((x.operation for x in s[index:] if x.operation != nummer), None)
+        return None if danach is None or s[index].ziel not in aussen else (nummer, danach)
+
+    def anfang(self, index):
+        """(Zeit, Punkt im Programm), wo der Weg zur Station `index` beginnt. Gehört sie zu einer
+        anderen Operation als die davor, zählt der Punkt für deren Werkzeug: Die Maschine steht noch
+        dort, die neue Spitze reicht um den Unterschied der Längen weiter hinunter – und der Weg
+        beginnt erst nach dem Wechsel."""
+        davor, station = self.stationen[index - 1], self.stationen[index]
+        zeit = davor.zeit + (self.wechselzeit if index in self.wechsel_vor else 0.0)
+        if davor.operation == station.operation:
+            return zeit, davor.punkt
+        return zeit, self.kinematik(station.operation).programm(self.stellungen_an(index - 1))
+
+    def anfaenge(self):
+        """{Station: Punkt am Werkstück} – je Operation nach der ersten: wo ihr Werkzeug am Anfang des
+        Wegs zu ihrer ersten Station steht (anfang). Ohne die, auf deren Weg eine Rundachse dreht; der
+        Revolver steht schon auf dem Platz des neuen Werkzeugs.
+        """
+        ergebnis = {}
+        for i in range(1, len(self.stationen)):
+            davor, station = self.stationen[i - 1], self.stationen[i]
+            if davor.operation == station.operation or station.stellungen is None:
+                continue
+            von, nach = self.stellungen_an(i - 1), self.stellungen_an(i)
+            dreht = False
+            for achse in [a for a in nach if a.art != LINEAR]:
+                if self.pruefung.programmbuchstabe(achse) is None:  # Revolver, Spindel
+                    von[achse] = nach[achse]
+                elif abs(math.remainder(nach[achse] - von.get(achse, 0.0), 360.0)) > 1e-6:
+                    dreht = True
+            if dreht:
+                continue
+            lage = self.kinematik(station.operation).am_werkstueck(von)
+            ergebnis[i] = tuple(float(c) for c in lage)
+        return ergebnis
+
     def stellungen_an(self, index):
         """{Achse: Stellung} an Station `index`, wie die Maschine dort steht."""
         return {
@@ -472,6 +529,7 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
     hält dort an (4a/4b); nur das Programm lässt die Operation aus (postprozessor).
     """
     from . import maschinenzugang as mz
+    from . import postprozessor as pp
     from . import schwenken as sw
     from . import simultan_operation as so
     from . import vierachs_operation as vo
@@ -483,7 +541,9 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
         return ergebnis
     vorbereitet = []
     bewegt = set()  # die Achsen, die für eine der benutzten Werkzeugaufnahmen fahren
-    for op, ebene in rw.operationen_mit_ebene(job):
+    alle = rw.operationen_mit_ebene(job)
+    leer = [pp.ohne_arbeit(op) for op, _ebene in alle]
+    for (op, ebene), ohne_arbeit in zip(alle, leer, strict=True):
         tc = getattr(op, "ToolController", None)
         aufnahme = pruefung.werkzeugaufnahme(getattr(tc, "ToolNumber", 0)) if tc else None
         if aufnahme is None:
@@ -492,6 +552,10 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
                 if tc
                 else rw.luecke_ohne_werkzeug(op)
             )
+            continue
+        if ohne_arbeit and not all(leer):
+            # Nichts zu fräsen: Das Programm lässt sie aus, samt ihrem Werkzeugwechsel.
+            ergebnis.hinweise.append(tr("pp.hinweis.leer", name=op.Label))
             continue
         linear, _drehachsen = pruefung.achsen_fuer(aufnahme)
         if len(linear) > 3:
@@ -574,12 +638,21 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
                 _heimat(pruefung.maschine, ergebnis.achsen, "Wechsel"), home, strict=True
             )
         )
-    zuerst = _rueckzug(pruefung.maschine, ergebnis.achsen)
-    fraese = not m.x_im_durchmesser(pruefung.maschine)  # an der Drehmaschine zieht X weg
+    fraese = not _ist_drehmaschine(pruefung)  # an der Drehmaschine zieht X weg
+    zuerst = _rueckzug(pruefung.maschine, ergebnis.achsen, fraese)
+    # Die Wege zwischen zwei Operationen wie im Programm (uebergang): Wann es zum Wechselpunkt
+    # fährt, hängt an der Steuerung.
+    steuerung = _steuerung(job)
+    vorlage = steuerung.wechselpunkt_wks if wechsel_wks else steuerung.wechselpunkt_mks
+    mit_punkt = bool(steuerung.wechselpunkt and vorlage)  # schreibt das Programm ihn?
+    einstiege = [_einstieg(eintrag, fraese) for eintrag in vorbereitet]
+    hoechste = max((e.z for e in einstiege if e.z is not None), default=None)
+    dreh_hoch = max((e.z for e in einstiege if e.z is not None and e.dreht), default=None)
 
-    def anfahren(stellungen, nummer, ziel):
-        """Eine Station außerhalb des Programms: die Maschine im Eilgang auf `stellungen`
-        (None: die Achse bleibt), ihr Punkt im Programm aus der Kinematik der Operation."""
+    def anfahren(stellungen, nummer, ziel, rund=None, eilgang=True):
+        """Eine Station außerhalb der Bahn: die Maschine im Eilgang auf `stellungen`
+        (None: die Achse bleibt), ihr Punkt im Programm aus der Kinematik der Operation. `rund`: die
+        Rundachsen, auf die es dabei dreht; None: Sie bleiben."""
         nonlocal vorher
         wirksam = _wirksam(vorher, stellungen, len(index))
         if vorher is not None:
@@ -588,8 +661,9 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
             )
         werte = {a: w for a, w in zip(ergebnis.achsen, wirksam, strict=True) if w is not None}
         punkt = tuple(ergebnis.kinematik(nummer).programm(werte))
-        rund = vorher[1] if vorher is not None else dict.fromkeys(rw.RUNDACHSEN, 0.0)
-        ergebnis.stationen.append(Station(0.0, nummer, 0, punkt, rund, stellungen, True, ziel))
+        if rund is None:
+            rund = vorher[1] if vorher is not None else dict.fromkeys(rw.RUNDACHSEN, 0.0)
+        ergebnis.stationen.append(Station(0.0, nummer, 0, punkt, rund, stellungen, eilgang, ziel))
         vorher = (punkt, rund, wirksam)
 
     def zurueckziehen(nach, nummer, ziel):
@@ -601,28 +675,83 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
             anfahren(erst, nummer, ziel)
         anfahren(nach, nummer, ziel)
 
+    def hoehe(z, nummer, loeser, linearachsen, eilgang=True, auch_tiefer=False):
+        """Die wegziehende Achse auf `z` (im Programm der Operation `nummer`, mit ihrem Werkzeug),
+        alles andere bleibt – nur hinauf, außer mit `auch_tiefer`."""
+        steht = {a: w for a, w in zip(ergebnis.achsen, vorher[2], strict=True) if w is not None}
+        x, y, jetzt = ergebnis.kinematik(nummer).programm(steht)
+        geloest, _dreh = loeser(vorher[1])
+        if geloest is None or abs(z - jetzt) < 1e-6 or (z < jetzt and not auch_tiefer):
+            return
+        werte = geloest.werte(x, y, z)
+        stellungen = [None] * len(index)
+        for achse, wert in zip(linearachsen, werte, strict=True):
+            if achse in index and zuerst[index[achse]]:
+                stellungen[index[achse]] = wert
+        anfahren(tuple(stellungen), nummer, UEBERGANG, eilgang=eilgang)
+
+    def erreichbar(ziel):
+        """Fährt das Programm diesen Wechselpunkt an? An der Fräse nur mit Z – ohne ginge es auf
+        Arbeitshöhe quer."""
+        zieht = any(w is not None and z for w, z in zip(ziel, zuerst, strict=True))
+        return any(w is not None for w in ziel) and (zieht or not fraese)
+
     anflug = False  # die nächste Station kommt vom Home- oder Wechselpunkt
+    anflug_von = HOME  # woher sie kommt (Station.ziel)
     vorheriger_tc = None
     gewechselt = []  # je Werkzeugwechsel die Station, vor der er dauert (Wechselzeit)
     davor = None  # (Lösung, Linearachsen) der Operation davor – für den Wechselpunkt in WKS
-    for k, (op, tc, aufnahme, eingespannt, linear, befehle, ebene, schritte, versatz) in enumerate(
-        vorbereitet
-    ):
-        vorbereitet[k] = None  # die Schritte dieser Operation nicht länger als nötig
+    nummer_davor = 0  # an welcher Stelle in `vorbereitet` die Operation davor stand
+    for nummer_ab, eintrag in enumerate(vorbereitet):
+        op, tc, aufnahme, eingespannt, linear, befehle, ebene, schritte, versatz = eintrag
+        del eintrag
+        vorbereitet[nummer_ab] = None  # die Schritte dieser Operation nicht länger als nötig
         geschwenkt = ebene is not None
         loesung = pruefung.loeser(aufnahme, eingespannt, rw._plus(nullpunkt_des_jobs, versatz))
         nummer = len(ergebnis.operationen)
-        # Vor jeder Bearbeitung zum Wechselpunkt – wie das Programm, in dem jede hinter ihrer
-        # Sprungmarke ein vollständiger Einstieg ist (D-4); gewechselt wird nur, wo sich das
-        # Werkzeug ändert (die Wechselzeit). Der Messstopp fährt selbst dorthin (unten), und wer
-        # schon vom Wechselpunkt kommt, muss nicht noch einmal.
+        # Zum Wechselpunkt, wo das Programm es tut (uebergang.drives_to_change_point): mit einem
+        # neuen Werkzeug, und wo jede Bearbeitung hinter ihrer Sprungmarke ein vollständiger
+        # Einstieg ist (D-4). Sonst hebt es auf die höhere der beiden Höhen und fährt dort hinüber.
+        # Gewechselt wird nur, wo sich das Werkzeug ändert (die Wechselzeit). Der Messstopp fährt
+        # selbst zum Wechselpunkt (unten), und wer schon von dort kommt, muss nicht noch einmal.
+        einstieg = einstiege[nummer_ab]
+        messstopp = ms.ist_messstopp(op)
         if nummer:
-            ziel = _wechsel_ziel(wechsel, wechsel_wks, vorher, davor, index)
-            if any(w is not None for w in ziel) and not anflug and not ms.ist_messstopp(op):
-                zurueckziehen(ziel, nummer - 1, WECHSEL)
-                anflug = True
-            if getattr(tc, "ToolNumber", None) != getattr(vorheriger_tc, "ToolNumber", None):
+            neues = getattr(tc, "ToolNumber", None) != getattr(vorheriger_tc, "ToolNumber", None)
+            einfach = einstieg.einfach and einstiege[nummer_davor].einfach
+            neuer_einstieg = neues or (steuerung.marken and steuerung.einstieg_je_marke)
+            hoch = None  # so hoch muss es sein, bevor es quer geht (im Programm der davor)
+            if einfach and vorher is not None:
+                am_job = einstiege[nummer_davor].versatz
+                # Um wie viel es länger ist, weiß das Programm nur aus der Werkzeugverwaltung.
+                laenger = 0.0
+                if neues:
+                    laenger = pp._laenger(
+                        *(
+                            pp._einspannung_des_controllers(c, bibliothek)[3]
+                            for c in (vorheriger_tc, tc)
+                        )
+                    )
+                hoch = ug.travel_height(vorher[0][2] + am_job, einstieg.z, laenger) - am_job
+            if messstopp:
+                dorthin = neues
+            else:
+                # In einer Ebene fährt es immer hin (das Programm in derselben Ebene ohne
+                # Sprungmarken nicht: spezifikation_simulation 13, offen).
+                dorthin = (fraese and not einfach) or ug.drives_to_change_point(steuerung, neues)
+            if not anflug:
+                unten = hoch if hoechste is None or hoch is None else max(hoch, hoechste - am_job)
+                ziel = _wechsel_ziel(wechsel, wechsel_wks, vorher, davor, index, unten)
+                if dorthin and mit_punkt and erreichbar(ziel):
+                    zurueckziehen(ziel, nummer - 1, WECHSEL)
+                    anflug, anflug_von = True, WECHSEL
+                elif not messstopp and hoch is not None:
+                    hoehe(hoch, nummer - 1, *davor)
+                    if einstieg.z is not None or (einstieg.quer and neuer_einstieg):
+                        anflug, anflug_von = True, UEBERGANG
+            if neues:
                 gewechselt.append(len(ergebnis.stationen))
+        nummer_davor = nummer_ab
         vorheriger_tc = tc
         davor = (loesung, linear)
         ergebnis.operationen.append(
@@ -642,7 +771,6 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
                 *((None, None) if geschwenkt else _programm_ab(op, job)),
             )
         )
-        anflug_von = WECHSEL if nummer else HOME  # woher die erste Station kommt (ziel)
         if nummer == 0 and any(h is not None for h in home):
             anfahren(home, nummer, HOME)
             anflug = True
@@ -652,14 +780,43 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
             # uebergang.across_then_down) – so auch hier, damit die Kollision das Hinunterfahren sieht.
             anfahren(wechsel, nummer, WECHSEL)
             anflug, anflug_von = True, WECHSEL
-        if ms.ist_messstopp(op) and vorher is not None:
+        if messstopp and vorher is not None:
             # Zum Messen weg vom Teil: an den Wechselpunkt, wie der Postprozessor ihn schreibt
-            # (Spezifikation Strategien 12.4, an Manuels Siemens F_HOME) – statt nur Z hoch.
-            ziel = _wechsel_ziel(wechsel, wechsel_wks, vorher, davor, index)
-            if any(w is not None for w in ziel):
-                zurueckziehen(ziel, nummer, WECHSEL)
-                anflug = True
+            # (Spezifikation Strategien 12.4, an Manuels Siemens F_HOME) – ohne einen nur Z hoch.
+            if anflug:  # schon dort (mit einem anderen Werkzeug gewechselt)
+                anfahren((None,) * len(index), nummer, WECHSEL)
                 continue
+            unten = vorher[0][2]
+            if hoechste is not None:
+                unten = max(unten, hoechste - einstieg.versatz)
+            ziel = _wechsel_ziel(wechsel, wechsel_wks, vorher, davor, index, unten)
+            if mit_punkt and erreichbar(ziel):
+                zurueckziehen(ziel, nummer, WECHSEL)
+                anflug, anflug_von = True, WECHSEL
+            elif einstieg.stopp_z is not None:
+                hoehe(einstieg.stopp_z, nummer, loesung, linear)
+            continue
+        if nummer and vorher is not None and einstieg.einfach:
+            # Ohne eigenes Wort für die Rundachse ist sie für 0 gerechnet: Das Programm dreht sie davor
+            # zurück (uebergang.rotary_zero), bevor es quer geht und schon mit dem neuen Werkzeug –
+            # hinter einer Sprungmarke auch, wenn sie schon dort steht.
+            verdreht = any(abs(math.remainder(w, 360.0)) > 1e-6 for w in vorher[1].values())
+            je_marke = steuerung.marken and steuerung.einstieg_je_marke
+            if dreh_hoch is not None and not einstieg.dreht and einstiege[nummer_davor].einfach:
+                if (verdreht or je_marke) and (anflug_von == UEBERGANG or wechsel_wks):
+                    frei = max(dreh_hoch, dreh_hoch if einstieg.z is None else einstieg.z)
+                    hoehe(frei - einstieg.versatz, nummer, loesung, linear)
+                if verdreht:
+                    null = {b: 360.0 * round(w / 360.0) for b, w in vorher[1].items()}
+                    _geloest, dreh = loesung(null)
+                    stellungen = [None] * len(index)
+                    for achse, wert in dreh.items():
+                        if achse in index:
+                            stellungen[index[achse]] = wert
+                    anfahren(tuple(stellungen), nummer, anflug_von, null)
+            for z, eilgang in einstieg.erst_z:  # ihr erster Satz fährt nur Z: hier, dann quer
+                hoehe(z, nummer, loesung, linear, eilgang, auch_tiefer=True)
+                anflug = False
         ohne_vorschub = False
         # In einer Ebene beginnt die Operation dort, wo die davor endete: hoch auf die
         # Schwenkhöhe, schwenken – das fährt die Maschine mit, und die Kollision prüft es.
@@ -678,16 +835,45 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
                 geloest, dreh = loesung(schritt.rund)
                 for punkt, rund in _punkte(schritt, geloest):
                     stellungen = _stellungen(geloest, dreh, punkt, linear, index)
+                    if anflug_von == UEBERGANG and anflug and stellungen is not None:
+                        # Schon auf der Höhe des ersten Punkts: hinüber ist der erste Satz selbst.
+                        anflug = any(
+                            z and s is not None and w is not None and abs(s - w) > 1e-6
+                            for z, s, w in zip(zuerst, stellungen, vorher[2], strict=True)
+                        )
                     if anflug and stellungen is not None:
                         # Vom Home- oder Wechselpunkt: erst die anderen Achsen über den Punkt, die
-                        # wegziehende bleibt oben.
+                        # wegziehende bleibt oben. Steht sie nicht ganz oben, dreht die Rundachse
+                        # wie im Programm zuletzt, auf der sicheren Höhe (uebergang.across_then_down).
+                        zuletzt = [False] * len(index)
+                        if einstieg.einfach and (anflug_von == UEBERGANG or wechsel_wks):
+                            zuletzt = [
+                                a.art != LINEAR and pruefung.programmbuchstabe(a) is not None
+                                for a in ergebnis.achsen
+                            ]
+                        dreht_noch = any(
+                            r and s is not None and w is not None and abs(s - w) > 1e-6
+                            for r, s, w in zip(zuletzt, stellungen, vorher[2], strict=True)
+                        )
+                        bleibt = zuletzt if dreht_noch else [False] * len(index)
                         anfahren(
                             tuple(
-                                None if z else s for s, z in zip(stellungen, zuerst, strict=True)
+                                None if z or b else s
+                                for s, z, b in zip(stellungen, zuerst, bleibt, strict=True)
                             ),
                             nummer,
                             anflug_von,
+                            vorher[1] if dreht_noch else rund,
                         )
+                        if dreht_noch:
+                            anfahren(
+                                tuple(
+                                    None if b else s
+                                    for s, b in zip(stellungen, bleibt, strict=True)
+                                ),
+                                nummer,
+                                anflug_von,
+                            )
                     anflug = False
                     wirksam = _wirksam(vorher, stellungen, len(index))
                     if vorher is not None:
@@ -951,16 +1137,72 @@ def _wechsel_wks(maschine, achsen):
     return ergebnis
 
 
-def _wechsel_ziel(mks, wks, vorher, davor, index):
+@dataclass
+class _Einstieg:
+    """Womit eine Operation beginnt – für den Weg von der davor (abfahrt)."""
+
+    einfach: bool  # an der Fräse von oben, ohne Ebene und geschwenkte Lage (Abschnitt.von_oben)
+    z: float | None = None  # ihre erste sichere Höhe, vom Nullpunkt des Jobs (uebergang)
+    versatz: float = 0.0  # so viel höher zählt der Job als ihr Programm (Z)
+    dreht: bool = False  # fährt sie eine Rundachse?
+    quer: bool = False  # kann sie von oben über ihren ersten Punkt kommen (uebergang)?
+    erst_z: list = field(default_factory=list)  # beginnt sie nur mit Z: [(Z, Eilgang)]
+    stopp_z: float | None = None  # ein Messstopp: so hoch fährt er
+
+
+def _einstieg(eintrag, fraese):
+    from . import postprozessor as pp
+    from . import vierachs_operation as vo
+
+    op, _tc, _aufnahme, _eingespannt, _linear, befehle, ebene, _schritte, versatz = eintrag
+    anfang = [pp._befehl(b) for b in befehle[: pp.ANFANG_SAETZE]]
+    einfach = fraese and ebene is None and not vo.schwenk(op)
+    dz = float(versatz[2]) if versatz is not None else 0.0
+    if ms.ist_messstopp(op):
+        hoehen = [float(w["Z"]) for name, w in anfang if name.upper() in ug.RAPID and "Z" in w]
+        return _Einstieg(einfach, versatz=dz, stopp_z=hoehen[-1] if hoehen else None)
+    z = ug.entry_height(anfang) if einfach else None
+    dreht = einfach and any(b in w for _name, w in anfang for b in ug.ROTARY)
+    quer = einfach and ug.begins_across(anfang)
+    erst_z = ug.z_first(anfang) if einfach else []
+    return _Einstieg(einfach, None if z is None else z + dz, dz, dreht, quer, erst_z)
+
+
+def _steuerung(job):
+    """Die Steuerung, für die „Programm schreiben“ den Job schreibt."""
+    from . import einrichtblatt as eb
+    from . import postprozessor as pp
+
+    try:
+        steuerung = eb.steuerung_des_jobs(rw.grundjob_von(job))
+    except Exception:  # noqa: BLE001 – eine kaputte Einstellung: wie ohne Wahl
+        steuerung = pp.steuerung(pp.VORGABE)
+    if steuerung.dialekt == "mpr":  # woodWOP fährt selbst frei, das Programm sagt nichts davon
+        steuerung = pp.steuerung(pp.VORGABE)
+    return steuerung
+
+
+def _ist_drehmaschine(pruefung):
+    """Eine Drehmaschine – wie das Programm sie erkennt (postprozessor.maschineninfo)."""
+    from . import maschinenspeicher as msp
+
+    art = msp.beschreibe(pruefung.verfahren.assembly, pruefung.maschine).art
+    if art == msp.UNBEKANNT:
+        return m.x_im_durchmesser(pruefung.maschine)
+    return art == msp.DREHMASCHINE
+
+
+def _wechsel_ziel(mks, wks, vorher, davor, index, mindestens=None):
     """Die Stellungen zum Werkzeugwechsel: in MKS `mks`; in WKS (`wks` nicht leer) der Punkt der
     Spitze, an dem die Operation davor endete, mit den Werten des Wechselpunkts, gelöst mit
-    ihrem Werkzeug – nur die Achsen mit eigenem Wechselpunkt fahren."""
+    ihrem Werkzeug – nur die Achsen mit eigenem Wechselpunkt fahren, an der Fräse Z nie tiefer als
+    `mindestens` (wie im Programm)."""
     if not wks or vorher is None or davor is None:
         return mks
     loesung, linear = davor
     punkt = list(vorher[0])
     for stelle, wert in wks.values():
-        punkt[stelle] = wert
+        punkt[stelle] = wert if stelle != 2 or mindestens is None else max(wert, mindestens)
     geloest, _dreh = loesung(vorher[1])
     if geloest is None:
         return mks
@@ -975,7 +1217,7 @@ def _von_oben(op, geschwenkt, wechsel_wks, wechsel, zuerst):
     """Kommt `op` als erste Operation vom Wechselpunkt oben (abfahrt)? Wie im Programm
     (uebergang.across_then_down): eine 4-Achs-Operation ohne Schwenken, der Wechselpunkt
     in MKS mit der Achse, die wegzieht (an der Fräse Z). Andere Operationen beginnen wie bisher an
-    ihrem ersten Punkt – ihr Programm fährt Z zuerst."""
+    ihrem ersten Punkt; das Hinabfahren dorthin zeigt die Prüfung nicht (offen)."""
     from . import vierachs_operation as vo
 
     if geschwenkt or wechsel_wks or vo.schwenk(op) or not vo.ist_rundum(op):
@@ -983,10 +1225,10 @@ def _von_oben(op, geschwenkt, wechsel_wks, wechsel, zuerst):
     return any(w is not None and z for w, z in zip(wechsel, zuerst, strict=True))
 
 
-def _rueckzug(maschine, achsen):
+def _rueckzug(maschine, achsen, fraese):
     """Je Achse, ob sie zum Wechsel- und Home-Punkt zuerst fährt: an der Fräse Z – das Werkzeug
-    hoch –, an der Drehmaschine (X im Durchmesser) X – das Werkzeug vom Teil weg."""
-    buchstabe = "X" if m.x_im_durchmesser(maschine) else "Z"
+    hoch –, an der Drehmaschine X – das Werkzeug vom Teil weg."""
+    buchstabe = "Z" if fraese else "X"
     betriebsarten = m.betriebsarten(maschine)
     ergebnis = []
     for achse in achsen:

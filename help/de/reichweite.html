@@ -112,8 +112,10 @@ hat das Werkzeug keinen, ist er durchscheinend angedeutet, wenn die Länge ab
 Spindelnase länger ist. Werkzeug und Werkstück fahren mit
 der Maschine mit. Nichts davon kommt ins Dokument; Schließen nimmt es wieder
 weg. Hat die Maschine einen <b>Home-Punkt</b> (in „Maschine bearbeiten“ je Achse), beginnt
-das Abfahren dort („Home-Punkt“ statt der Satznummer), fährt vor jedem Werkzeugwechsel zum
-Wechselpunkt („zum Werkzeugwechsel“) und endet wieder am Home-Punkt.</p>
+das Abfahren dort („Home-Punkt“ statt der Satznummer) und endet wieder dort. Von einer Bearbeitung zur
+nächsten fährt es genau die Wege, die das geschriebene Programm fährt: zum Wechselpunkt („zum
+Werkzeugwechsel“), wo das Programm ihn anfährt, sonst erst hoch und dann hinüber („auf dem Weg
+zwischen zwei Bearbeitungen“).</p>
 <ul>
 <li><b>Operation</b> – springt an ihren Anfang; beim Abspielen zeigt sie, wo
 die Bahn gerade ist.</li>
@@ -224,6 +226,9 @@ Operation steht die tiefste Stelle da, und bei Halter und Spindel, wie weit das 
 heraus müsste. Schon Weggefrästes ist weg: In einer breiten Tasche darf der Halter hinein.</li>
 <li>Ein <b>Eilgang</b> nähme mit der Schneide mehr als 0,1 mm Material mit: ein Crash.</li>
 </ul>
+<p>Beides gilt auch für den <b>Weg von einer Bearbeitung zur nächsten</b>, mit dem neuen Werkzeug
+gerechnet: Der Befund nennt dann beide Bearbeitungen. Dreht dabei eine Rundachse, ist nur dieses eine
+Stück gegen das stehende Rohteil nicht geprüft, gegen Teil, Spannmittel und Maschine schon.</p>
 <p>Das <b>sieht die Prüfung am stehenden Rohteil nicht</b>: den Spindelkopf und andere
 Maschinenteile neben der runden Nase, die Nase über einem gewinkelten Halter oder ohne
 Halter; Rohteil unter einem Überhang; und einen Schaft, der höchstens 0,5 mm dicker ist als die

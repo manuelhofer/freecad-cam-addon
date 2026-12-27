@@ -2706,11 +2706,12 @@ def programm(
     steht_oben = False  # am Wechselpunkt, Z ganz oben – seither fuhr Z nicht (uebergang)
     aussen = False  # Drehmaschine: am Wechselpunkt, X außen
     masse_davor = {}  # Abschnitt.masse des Werkzeugs in der Spindel
+    dort_gewechselt = False  # der letzte Wechsel war am Wechselpunkt, seither fuhr nichts
     dreht, dreh_z = _rundachsen_im_programm(abschnitte, s, info)
     # Die größte sichere Höhe der Bearbeitungen von oben: Tiefer führt kein Weg zum Wechselpunkt.
     hoechste = max(
         (
-            z
+            z - (float(a.mantel) if a.mantel is not None and vierte_achse(info) else 0.0)
             for a in abschnitte
             if info.wechsel_wks and a.von_oben and not a.messstopp and a.schwenkung is None
             for z in (ug.entry_height([_befehl(b) for b in a.befehle[:ANFANG_SAETZE]]),)
@@ -2967,10 +2968,13 @@ def programm(
             nullpunkt = []
             if info.wechsel_wks and not eingewechselt and _braucht_z(s, info):
                 # In WKS zählt der Punkt mit der Werkzeuglänge, und noch gilt keine.
+                dort_gewechselt = False
                 if info.wechselpunkt:
                     hinweise.append(tr("pp.hinweis.wechselpunkt_wks_anfang"))
             else:
-                zeilen.extend(zum_wechselpunkt(hoch))
+                hin = zum_wechselpunkt(hoch)
+                dort_gewechselt = bool(hin)
+                zeilen.extend(hin)
             z_oben = _wechselpunkt_oben(s, info)
             if zurueck is not None:  # die Rundachsen oben auf 0
                 zeilen.extend(_schwenken_aus(s, zurueck, False, _wechselpunkt_oben(s, info), info))
@@ -3225,7 +3229,7 @@ def programm(
             if nullen:
                 hoehen = [h for h in (z_anfang, dreh_z) if h is not None]
                 auf_null = ug.rotary_zero(
-                    befehle, nullen, max(hoehen, default=None), stand.get("Z"), steht_oben
+                    nullen, max(hoehen, default=None), stand.get("Z"), steht_oben
                 )
         folge = befehle
         if boegen_fassbar(s, abschnitt, info) and not any(
@@ -3304,7 +3308,15 @@ def programm(
                 # Zum Messen an den Wechselpunkt (Spezifikation Strategien 12.4: an Manuels
                 # Siemens F_HOME) – ohne einen bleibt es beim Z hoch.
                 messstopp = False
-                weg = zum_wechselpunkt()
+                if gewechselt and laenge_offen and info.wechsel_wks and _braucht_z(s, info):
+                    # Gerade gewechselt, die Länge des neuen Werkzeugs gilt noch nicht: Den Punkt in
+                    # WKS führe die Spindelnase an, das Werkzeug steckte tiefer. Es steht schon dort
+                    # – oder, als erstes Werkzeug, fährt es mit seiner Länge auf die Höhe.
+                    if dort_gewechselt:
+                        continue
+                    weg = []
+                else:
+                    weg = zum_wechselpunkt()
                 if weg:
                     zurueck = None
                     if s.schwenken_aus_zuerst and zyklus and geschwenkt is not None:

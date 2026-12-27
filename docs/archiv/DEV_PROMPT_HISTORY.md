@@ -12,6 +12,42 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-27-02 „Auf der Maschine prüfen“ fährt zwischen zwei Bearbeitungen die Wege des Programms (0.478.0)
+
+Zweiter Teil von „Übergänge … das muss perfektioniert werden“ (Manuel, 2026-12-27).
+
+Was es bewirkt (Regeln: spezifikation_simulation.md, 13; spezifikation_steuerung.md, 38):
+
+1. Die Prüfung fährt zwischen zwei Bearbeitungen denselben Weg wie das geschriebene Programm: zum
+   Wechselpunkt nur, wo das Programm es tut, sonst hoch, hinüber, hinab. Vorher fuhr sie immer zum
+   Wechselpunkt und sah einen zu tiefen Weg nicht.
+2. Diese Wege zählen gegen das Rohteil, das noch steht – Schneide, Schaft und Halter, mit dem neuen
+   Werkzeug gerechnet. Der Befund nennt beide Bearbeitungen.
+3. „Kein Wechselpunkt eingetragen“ steht nur noch da, wo das Werkzeug wirklich am Wechsel ansteht.
+4. Eine Bearbeitung nur aus Eilgängen lässt die Prüfung aus wie das Programm.
+
+Im Programm, gefunden von zwei unabhängigen Prüfern:
+
+5. Messstopp gleich nach dem Werkzeugwechsel mit Wechselpunkt in WKS: Es fuhr ohne Werkzeuglänge auf den
+   Punkt, das Werkzeug lag um seine Länge tiefer. Jetzt nicht mehr.
+6. Die Rundachse dreht zurück auf 0, bevor es quer geht. Drehmaschine: X und Z in einem Satz von außen
+   wird erst Z, dann X. Waterline: kein doppeltes Auf und Ab vor dem Weg quer.
+
+Die Prüfer beanstandeten an der ersten Fassung zwölf Punkte; elf sind behoben, darunter zwei falsche
+Alarme (Rundachse dreht zurück, Revolver). Offen: zwei Bearbeitungen in derselben Ebene ohne Sprungmarken.
+
+Vorher / jetzt, Wege Programm gegen Prüfung verschieden: test_uebergang_pruefung 0 von 636.
+
+Geprüft (Wochen-Build): test_uebergang, _uebergang_pruefung, _uebergang_rohteil (neu; die Fälle der Prüfer
+sind am Stand davor rot), _kollision, _kollision_verteilt, _abfahren, _schraeg_abtrag, _restmaterial,
+_postprozessor, _postprozessor_nachfahren, _postprozessor_grbl, _programm_pruefen, _programmkopf, _messen,
+_schwenken, _stirnseite, _hobeln_drehmaschine, _ebenen_auslassen, _mpr, _einrichtblatt, _raum_bahn,
+_bahnzugang, _flanke, _vierachs_a_achse, _vierachs_vierte_achse, _vierachs_geschwenkt, _vierachs_pruefen,
+_simultan_nc, _gesamt, _folge, _bereiche, _planung, _restbild, _hilfe, _sprache: grün. In der stabilen
+Version (26.3.0): _uebergang, _uebergang_pruefung, _uebergang_rohteil, _kollision grün. Szenarien abfahren,
+kollision, kollision_rohteil, home, rundum_drehmaschine grün, Bilder stichprobenweise angesehen.
+Nicht geprüft: an einer echten Steuerung, Windows.
+
 ## P-2026-12-27-01 Programm: Der Weg von einer Bearbeitung zur nächsten ist sicher (0.477.2)
 
 Manuel, 2026-12-27, zu „Die Übergänge zwischen zwei Bearbeitungen prüft das Addon noch nicht“: „ja wichtiges
@@ -40,7 +76,7 @@ Geprüft (Wochen-Build): test_uebergang (am alten Stand rot), _postprozessor, _p
 _postprozessor_grbl, _programm_pruefen, _programmkopf, _messen, _schwenken, _vierachs_a_achse,
 _vierachs_vierte_achse, _vierachs_geschwenkt, _stirnseite, _hobeln_drehmaschine, _ebenen_auslassen, _mpr,
 _einrichtblatt, _simultan_nc, _simultan_gesamt, _simultan_folge, _simultan_bereiche, _hilfe, _sprache: grün.
-In der stabilen Version (FreeCAD 27.1.0): test_uebergang, _postprozessor, _schwenken grün.
+In der stabilen Version (FreeCAD 26.3.0): test_uebergang, _postprozessor, _schwenken grün.
 Geändert mit Absicht: Referenz freiform_simultan_nc.json (genau ein Satz mehr: beide Rundachsen auf 0 vor
 dem Schruppen); test_schwenken erwartet an Siemens nach der geschriebenen Schwenkhöhe erst X/Y.
 Aufgefallen: kuppel_simultan_gesamt.json passt ohne Rechenkern schon am Stand davor nicht mehr zum

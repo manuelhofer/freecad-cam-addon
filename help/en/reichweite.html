@@ -104,9 +104,11 @@ the overall length, above it the <b>holder</b> from the tool manager with its
 contour (see <a href="halter.html">Holders</a>); without one it is hinted
 at, translucent, if the gauge length is longer. Tool and workpiece move with the machine. None of this goes into the
 document; Close removes it again. If the machine has a <b>home position</b> (per axis in
-“Edit machine”), traversing starts there (“home position” instead of the block number), moves
-to the change position before every tool change (“to the tool change”) and ends at home
-again.</p>
+“Edit machine”), traversing starts there (“home position” instead of the block number) and ends there
+again. From one operation to the next it takes exactly the moves of the written program: to the
+change position (“to the tool change”) where the program goes there, otherwise up first and then
+across (“on the way between two
+operations”).</p>
 <ul>
 <li><b>Operation</b> – jumps to its start; while playing it shows where the
 path is.</li>
@@ -217,6 +219,9 @@ operation is shown, and for holder and spindle how far the tool would have to st
 has been milled away is gone: the holder may go into a wide pocket.</li>
 <li>A <b>rapid</b> would take more than 0.1 mm of material with the cutting part: a crash.</li>
 </ul>
+<p>Both also hold for the <b>way from one operation to the next</b>, computed with the new tool: the
+finding then names both operations. If a rotary axis turns on that way, just this one move is not
+checked against the standing stock, but it is against part, fixtures and machine.</p>
 <p>This is what the check <b>does not see against the standing stock</b>: the spindle head and other
 machine parts beside the round nose, the nose above an angled holder or without a holder; stock
 under an overhang; and a shank at most 0.5 mm thicker than the flutes (9.7 with a 10 shank) when the

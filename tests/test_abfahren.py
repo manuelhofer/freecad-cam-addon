@@ -296,22 +296,33 @@ pruefe(
     "Messstopp nicht am Wechselpunkt",
 )
 FreeCAD.closeDocument(teil_m.Name)
-# Der Wechselpunkt in WKS (Manuel, 2026-10-03: „sollte MKS sein … oder wechselbar“): X 200 ist
-# dann die Spitze im Programm – die Operation davor endete bei (0, 0, 10), zum Wechsel fährt
-# nur X, auf (200, 0, 10); Y und Z haben keinen eigenen Wechselpunkt und bleiben stehen.
+# Der Wechselpunkt in WKS (Manuel, 2026-10-03: „sollte MKS sein … oder wechselbar“): X 200 ist dann
+# die Spitze im Programm. Nur X: Das Programm fährt ihn nicht an (es ginge auf Arbeitshöhe quer), also
+# auch die Prüfung nicht – sie fährt auf der sicheren Höhe hinüber.
 pruefe(m.wechsel_bezug(ma) == m.WECHSEL_MKS, f"Vorgabe: {m.wechsel_bezug(ma)}")
 ma.WechselBezug = m.WECHSEL_WKS
 fahrt = ab.abfahrt(p, job, FreeCAD.Vector())
-am_wechsel = [s for s in fahrt.stationen if s.ziel == ab.WECHSEL]
-# Die Stationen zum Wechsel: am Wechselpunkt (Z hat keinen Wert – kein Schritt „erst Z“), dann
-# über den ersten Punkt der nächsten Operation.
-pruefe(
-    len(am_wechsel) == 2
-    and all(
-        abs(a - b) < 1e-6 for a, b in zip(am_wechsel[0].punkt, (200.0, 0.0, 10.0), strict=True)
-    ),
-    f"WKS: Spitze am Wechselpunkt {[s.punkt for s in am_wechsel]}",
-)
+pruefe(not any(s.ziel == ab.WECHSEL for s in fahrt.stationen), "WKS nur mit X angefahren")
+# Mit Z 60: erst Z auf 60, dann X 200, Y bleibt; dann über den ersten Punkt der nächsten Operation.
+# Mit Z 5, tiefer als die sichere Höhe 10: auf 10.
+z1 = next(b for b in m.betriebsarten(ma) if b.Art == m.ART_LINEAR and b.NcName == "Z1")
+z1.WechselAn = True
+for wert, hoehe in ((60.0, 60.0), (5.0, 10.0)):
+    z1.Wechsel = wert
+    fahrt = ab.abfahrt(p, job, FreeCAD.Vector())
+    am_wechsel = [s.punkt for s in fahrt.stationen if s.ziel == ab.WECHSEL]
+    pruefe(
+        len(am_wechsel) == 3
+        and all(
+            abs(a - b) < 1e-6
+            for ist, soll in zip(
+                am_wechsel, ((0.0, 0.0, hoehe), (200.0, 0.0, hoehe), (50.0, 30.0)), strict=True
+            )
+            for a, b in zip(ist, soll, strict=False)
+        ),
+        f"WKS, Z {wert}: Spitze am Wechselpunkt {am_wechsel}",
+    )
+z1.WechselAn = False
 pruefe(m.wechselpunkt(ma) == {"X": 200.0}, f"WKS: wechselpunkt {m.wechselpunkt(ma)}")
 ma.WechselBezug = m.WECHSEL_MKS
 pruefe(
@@ -377,7 +388,9 @@ pruefe(fahrt.operationen[1].erste == 1 and fahrt.stationen[1].operation == 1, "z
 # Die Schaltzeit von T (0,25 s für 180°) bremst den Wechsel mindestens auf 30°/720°/s.
 pruefe(fahrt.dauer >= 30 / 720 - 1e-9, f"Wechsel: {fahrt.dauer}")
 # Auch im Vorschub: G1 auf denselben Punkt ist kein Weg, aber der Revolver schwenkt.
-job.Operations.Group[1].Gcode = ["G1 X40 Y0 Z80 F10"]
+# (Beide im Vorschub: Eine Bearbeitung nur aus Eilgängen fährt das Programm nicht, die Prüfung auch.)
+for op in job.Operations.Group:
+    op.Gcode = ["G1 X40 Y0 Z80 F10"]
 teil.recompute()
 fahrt = ab.abfahrt(p, job)
 pruefe(

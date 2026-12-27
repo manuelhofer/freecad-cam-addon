@@ -186,6 +186,32 @@ mitten = sa.SchraegAbtrag(
 )  # fmt: skip
 funde = mitten.eilgaenge_ins_material([True, True])
 pruefe(len(funde) == 1 and funde[0][1] > 4.0, f"Senker durch den Klotz: {funde}")
+# Der Weg von der Operation davor (anfaenge), schon mit dem neuen Werkzeug: quer durch den Klotz –
+# sonst gehört das Stück zwischen zwei Operationen zu keiner. Über ihm: nichts.
+for anfang, soll in (((40.0, 30.0, 10.0), True), ((-10.0, 30.0, 45.0), False), (None, False)):
+    grenze = sa.SchraegAbtrag(
+        rm.Quader(0.0, 30.0, 0.0, 60.0, 0.0, 20.0), [(-10, -20, 40), (-10, 30, 10 if soll else 40)],
+        [(0, 0, 1), (0, 0, 1)], np.array([0, 1]), np.ones(2, dtype=bool),
+        {0: ff.scheibe(5.0), 1: ff.scheibe(5.0)}, {0: (5.0, 20.0, False), 1: (5.0, 20.0, False)},
+        0.0, [],
+    )  # fmt: skip
+    grenze.anfaenge = {} if anfang is None else {1: anfang}
+    funde = grenze.eilgaenge_ins_material([True, True])
+    pruefe(bool(funde) == soll, f"Übergang ab {anfang}: {funde}")
+# Quer hinein am Übergang, dann nur hoch: ein Crash, nicht noch einer in der eigenen Bahn.
+hoch = [(-10, 30, 40), (15, 30, 10), (15, 30, 40)]
+for achse in ((0, 0, 1), SCHRAEG):
+    einmal = sa.SchraegAbtrag(
+        rm.Quader(0.0, 30.0, 0.0, 60.0, 0.0, 20.0), hoch, [achse] * 3, np.array([0, 1, 1]),
+        np.ones(3, dtype=bool), {0: ff.scheibe(5.0), 1: ff.scheibe(5.0)},
+        {0: (5.0, 20.0, False), 1: (5.0, 20.0, False)}, 0.0, [],
+    )  # fmt: skip
+    einmal.anfaenge = {1: (-10.0, 30.0, 10.0)}
+    funde = einmal.eilgaenge_ins_material([True] * 3)
+    print("quer hinein, dann hoch:", achse, funde)
+    pruefe([k for k, _t in funde][:1] == [1], f"Übergang {achse}: {funde}")
+    if achse == (0, 0, 1):
+        pruefe(len(funde) == 1, f"doppelt gemeldet: {funde}")
 # Die Zylinder liegen alle in der Form, die äußersten auf ihrem Rand.
 for form in (ff.torus(10.0, 2.0), senker, ff.radien(3.0, 4.0, 7.0), ff.scheibe(5.0)):
     for versatz, radius, _laenge, _kugel in sa.stufen(form, 20.0):

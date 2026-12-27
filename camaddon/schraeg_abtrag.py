@@ -150,6 +150,8 @@ class SchraegAbtrag(rm.QuaderAbtrag):
         eilgang = np.asarray(eilgang, dtype=bool)
         faehrt = self.gueltig[1:] & self.gueltig[:-1]
         faehrt &= self.operation[1:] == self.operation[:-1]
+        for k in self.anfaenge:  # the way from the operation before, with the new tool
+            faehrt[k - 1] = self.gueltig[k]
         self.ausgelassen = 0
         # Feeds take away along the whole tool, as upright ones do: what the shank stands in is not
         # what this asks, and backing off along its own axis the flutes would „hit“ just that.
@@ -158,9 +160,18 @@ class SchraegAbtrag(rm.QuaderAbtrag):
         koerper = {n: (r, laenge + lang, kugel) for n, (r, laenge, kugel) in self.koerper.items()}
         offen, ergebnis = 1, []  # the feeds from station `offen` on are not driven yet
 
+        def uebergang(k):
+            """The way from the operation before to station `k`: no axis turns on it."""
+            _abtragen(q, np.array([self.anfaenge[k], self.punkte[k]]), self.achsen[[k, k]],
+                      self.operation[[k, k]], np.ones(2, dtype=bool), self.fraeser, koerper,
+                      np.array([1]))  # fmt: skip
+
         def abtragen(bis):
             k = np.arange(offen, bis)
             k = k[~eilgang[k]]
+            for grenze in self.anfaenge:  # a path that begins with a feed
+                if offen <= grenze < bis and not eilgang[grenze] and self.gueltig[grenze]:
+                    uebergang(grenze)
             if len(k):
                 _abtragen(q, self.punkte, self.achsen, self.operation, self.gueltig, self.fraeser,
                           koerper, k)  # fmt: skip
@@ -178,6 +189,9 @@ class SchraegAbtrag(rm.QuaderAbtrag):
             tiefe = self._eilgang_tiefe(q, k)
             if tiefe > schwelle:
                 ergebnis.append((int(k), tiefe))
+                if k in self.anfaenge:
+                    uebergang(k)
+                    continue
                 _abtragen(q, self.punkte, self.achsen, self.operation, self.gueltig, self.fraeser,
                           koerper, np.array([k]))  # fmt: skip
         return ergebnis
@@ -189,6 +203,8 @@ class SchraegAbtrag(rm.QuaderAbtrag):
         koerper = self.innen[nummer]
         da, db = self.achsen[k - 1], self.achsen[k]
         a, b = self.punkte[k - 1], self.punkte[k]
+        if k in self.anfaenge:  # no rotary axis turns on this way
+            da, a = db, np.asarray(self.anfaenge[k], dtype=float)
         radius = max(self.koerper[nummer][0], *(r for _v, r, _l, _k in koerper))
         laenge = max(v + lang for v, _r, lang, _k in koerper)
         enden = np.array([a, b, a + laenge * da, b + laenge * db])

@@ -1157,6 +1157,13 @@ class Abspieler(QtGui.QWidget):
                 zeit=zeit_text(self.zeit),
                 dauer=zeit_text(abfahrt.dauer),
             )
+        elif station.ziel == ab.UEBERGANG:
+            stelle = tr(
+                "ab.stelle_uebergang",
+                operation=op.name,
+                zeit=zeit_text(self.zeit),
+                dauer=zeit_text(abfahrt.dauer),
+            )
         else:
             stelle = tr(
                 "ab.stelle",

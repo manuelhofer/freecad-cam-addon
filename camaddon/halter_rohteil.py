@@ -1055,7 +1055,11 @@ def _bahn(stand, k):
     achse0, achse1 = stand.lage(bahn[davor])[1], stand.lage(bahn[k])[1]
     weiter &= np.einsum("ij,ij->i", achse0, achse1) >= math.cos(math.radians(DREHUNG)) - 1e-9
     von = np.where(weiter[:, None], bahn[davor], bahn[k])
-    return _Block(von, bahn[k], k, np.where(weiter, 0.0, 1.0), np.ones(len(k)))
+    t0 = np.where(weiter, 0.0, 1.0)
+    anfang = getattr(stand.abtrag, "anfaenge", {}).get(int(k[0]))
+    if anfang is not None:  # der Weg von der Operation davor, schon mit diesem Werkzeug
+        von[0, : len(anfang)], t0[0] = anfang, 0.0
+    return _Block(von, bahn[k], k, t0, np.ones(len(k)))
 
 
 def _schneidradius(abtrag, nummer, werkzeug):
