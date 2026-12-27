@@ -51,6 +51,7 @@ from . import messstopp as ms
 from . import schwenken as sw
 from . import simultan as si
 from . import simultan_operation as so
+from . import uebergang as ug
 from .job_operationen import operationen_von
 from .sprache import tr
 
@@ -712,7 +713,8 @@ KORRIGIEREN_RENISHAW = {
 # dem Register D.
 KORREKTUR_OHNE_D = {"korrektur_links": "G41", "korrektur_rechts": "G42", "korrektur_aus": "G40"}
 KORR_GRENZE = 0.5  # mm – Korrigieren: angehalten nur, wenn die Abweichung größer ist (S_TDIF, U)
-_HH_KOPF = "L Z{sicher_vz} R0 FMAX\n"
+# Erst über das Merkmal, dann hinab: Der Taster kommt vom Wechselpunkt.
+_HH_KOPF = "L X{x_vz} Y{y_vz} R0 FMAX\nL Z{sicher_vz} R0 FMAX\n"
 _HH_HOEHEN = (
     "Q261={z_vz} ;MESSHOEHE ~\nQ320=+0 ;SICHERHEITS-ABST. ~\nQ260={sicher_vz} ;SICHERE HOEHE ~\n"
     "Q301=+1 ;FAHREN AUF S. HOEHE ~\n"
@@ -1563,7 +1565,7 @@ class Abschnitt:
     # schwenkt das Programm zurück, wenn es ohne sie weitergeht.
     fest: object = None
     # Eine Operation ohne Schwenken (3 Achsen, oder die 4. Achse rundum): Nach dem Wechselpunkt
-    # oben kommt sie von oben an ihren ersten Punkt – erst X/Y, dann Z (_erst_ueber_den_punkt).
+    # oben kommt sie von oben an ihren ersten Punkt – erst X/Y, dann Z (uebergang.across_then_down).
     von_oben: bool = False
     # In einem Job mit Stange quer zu Z (an der 4. Achse): der Radius der Stange
     # (vierachs_rohteil.mantel_oben) – an einer Fräse mit 4. Achse (vierte_achse) zählt Z im
@@ -2670,6 +2672,7 @@ def programm(
         for treffer in _EBENE.finditer(zeile.upper()):
             ebene = "G1" + treffer.group(1)
     werkzeug = None
+    eingewechselt = False  # war schon ein Werkzeug drin? (`werkzeug` ist nach einer Messung None)
     messungen = 0  # so oft hat ein Taster gemessen – für eindeutige Sprungmarken (Siemens)
     spindel_an = None  # ("haupt" oder Nummer des Antriebs, Drehzahl, Richtung)
     # Hat das Programm die Kühlung ein- und danach wieder ausgeschaltet? Dann lässt der Schluss
@@ -2700,17 +2703,56 @@ def programm(
     nullpunkt_aktiv = None  # der Nullpunkt, den das Programm zuletzt angewählt hat
     fest_stand = None  # die Schwenkung in geschwenkter Lage, in der die Maschine gerade steht
     gedreht = {}  # rotary axis → its angle after the last operation (_weiterzaehlen)
+    steht_oben = False  # am Wechselpunkt, Z ganz oben – seither fuhr Z nicht (uebergang)
+    aussen = False  # Drehmaschine: am Wechselpunkt, X außen
+    masse_davor = {}  # Abschnitt.masse des Werkzeugs in der Spindel
+    dreht, dreh_z = _rundachsen_im_programm(abschnitte, s, info)
+    # Die größte sichere Höhe der Bearbeitungen von oben: Tiefer führt kein Weg zum Wechselpunkt.
+    hoechste = max(
+        (
+            z
+            for a in abschnitte
+            if info.wechsel_wks and a.von_oben and not a.messstopp and a.schwenkung is None
+            for z in (ug.entry_height([_befehl(b) for b in a.befehle[:ANFANG_SAETZE]]),)
+            if z is not None
+        ),
+        default=None,
+    )
+
+    def zum_wechselpunkt(mindestens=None):
+        """Die Sätze zum Wechselpunkt; danach weiß das Programm, wo die Maschine steht."""
+        nonlocal steht_oben, aussen
+        if mindestens is None and geschwenkt is None:
+            mindestens = stand.get("Z")
+        if mindestens is not None and hoechste is not None:
+            mindestens = max(mindestens, hoechste)  # quer über alles, was dieses Programm anfährt
+        saetze_w = _zum_wechselpunkt(s, info, mindestens)
+        if saetze_w:
+            stand.pop("X", None)  # dort steht die Maschine nicht mehr
+            stand.pop("Y", None)
+            steht_oben = _wechselpunkt_oben(s, info)
+            aussen = info.drehmaschine and ("X" in info.wechselpunkt or not info.wechselpunkt)
+            if info.wechsel_wks and "Z" in info.wechselpunkt and not info.drehmaschine:
+                stand["Z"] = _wechsel_z(info, mindestens)
+        return saetze_w
+
+    if info.wechselpunkt and "Z" not in info.wechselpunkt and _braucht_z(s, info):
+        hinweise.append(tr("pp.hinweis.wechselpunkt_ohne_z", maschine=info.name))
     for nummer_ab, abschnitt in enumerate(abschnitte):
         stellen = abschnitt.koordinatenstellen
         if fest_stand is not None and getattr(abschnitt.fest, "rund", None) != fest_stand.rund:
             # Weiter ohne die geschwenkte Lage: hoch über Stange und Futter, die Rundachsen auf 0.
             zeilen.extend(_schwenken_aus(s, fest_stand, False, False, info))
+            if fest_stand.hoehe is not None:
+                stand["Z"] = float(fest_stand.hoehe)
             fest_stand = None
         # Jede Bearbeitung ein vollständiger Einstieg hinter ihrer Marke (D-4): Wechselpunkt,
         # Werkzeug, Spindel, Kühlung und Ebene neu – auch mit demselben Werkzeug wie davor.
         einstieg = bool(
             s.marken and s.einstieg_je_marke and abschnitt.werkzeug and not abschnitt.messstopp
         )
+        # Wer hinter der Marke einsteigt, hat die Rundachse irgendwo: ihr erstes Wort immer.
+        rund_offen = set(ROTATION) if einstieg else set()
         if s.marken and s.marke:
             zeilen.append(_fuellen(s.marke, marke=marken[nummer_ab], n=nummer_ab + 1))
         if marken and (not s.marke or "{n}" in s.marke):
@@ -2767,6 +2809,8 @@ def programm(
             and info.stirn is not None
             and s.transmit
             and s.transmit_ein
+            # Er fährt nur weg: Unter TRANSMIT und im Radius gälte der Wechselpunkt nicht.
+            and not abschnitt.messstopp
         )
         if transmit and hobeln_drehen:
             transmit = False
@@ -2885,9 +2929,33 @@ def programm(
                     hinweise.append(hinweis)
             nullpunkt_aktiv = register
         gewechselt = False
+        # Eine Fräsbearbeitung von oben, davor keine Ebene: Ihre Höhen lassen sich vergleichen.
+        schlicht = (
+            abschnitt.von_oben
+            and not abschnitt.messstopp
+            and not info.drehmaschine
+            and not (abschnitt.stirn and info.stirn is not None)
+        )
+        ohne_ebene = schlicht and geschwenkt is None
+        z_anfang = ug.entry_height(befehle) if schlicht else None
+        zurueck_hoch = False  # aus einer Ebene zurück, und Z steht dabei hoch
         geschwenkt_neu = False  # the swivel cycle was written for this operation, on or off …
         z_oben = False  # … and Z stands at the top of its travel
         if abschnitt.werkzeug and (abschnitt.werkzeug != werkzeug or einstieg):
+            dasselbe = abschnitt.werkzeug == werkzeug
+            hoch = None  # so hoch muss es mindestens sein, bevor es quer geht
+            if ohne_ebene and not steht_oben and stand.get("Z") is not None:
+                laenger = 0.0 if dasselbe else _laenger(masse_davor, abschnitt.masse)
+                hoch = ug.travel_height(stand["Z"], z_anfang, laenger)
+            if hoch is not None and not _wechselpunkt_mit_z(s, info):
+                # Ohne Wechselpunkt oben bleibt die Spindel beim Wechsel, wo sie steht.
+                if hoch > stand["Z"] + 1e-6:
+                    zeilen.append(f"G0 {_wort(s, 'Z', _zahl(hoch, stellen))}")
+                    stand["Z"] = hoch
+                if not dasselbe and info.name and s.wechselpunkt and not info.wechselpunkt:
+                    hinweis = tr("pp.hinweis.ohne_wechselpunkt", maschine=info.name)
+                    if hinweis not in hinweise:
+                        hinweise.append(hinweis)
             if spindel_an is not None:
                 zeilen.extend(_spindel_aus(s, spindel_an))
                 spindel_an = None
@@ -2897,7 +2965,12 @@ def programm(
                 zurueck, geschwenkt = geschwenkt, None
             zeilen.extend(nullpunkt)
             nullpunkt = []
-            zeilen.extend(_zum_wechselpunkt(s, info))
+            if info.wechsel_wks and not eingewechselt and _braucht_z(s, info):
+                # In WKS zählt der Punkt mit der Werkzeuglänge, und noch gilt keine.
+                if info.wechselpunkt:
+                    hinweise.append(tr("pp.hinweis.wechselpunkt_wks_anfang"))
+            else:
+                zeilen.extend(zum_wechselpunkt(hoch))
             z_oben = _wechselpunkt_oben(s, info)
             if zurueck is not None:  # die Rundachsen oben auf 0
                 zeilen.extend(_schwenken_aus(s, zurueck, False, _wechselpunkt_oben(s, info), info))
@@ -2942,8 +3015,13 @@ def programm(
                 s.laenge_ein_drehen if info.drehmaschine else s.laenge_ein,
                 t=int(abschnitt.werkzeug),
             )
+            if dasselbe and not laenge_offen and s.laenge_wieder and not info.drehmaschine:
+                # Dasselbe Werkzeug steckt schon: Ob der Wechsel seine Länge nach dem Wechselpunkt
+                # (D0) wieder einschaltet, hängt an der Maschine (Siemens D1).
+                laenge_offen = _fuellen(s.laenge_wieder, t=int(abschnitt.werkzeug))
             werkzeug = abschnitt.werkzeug
-            gewechselt = True
+            masse_davor = abschnitt.masse
+            eingewechselt = gewechselt = True
         zeilen.extend(nullpunkt)  # ohne Wechsel (Bahn ohne Werkzeug am Anfang)
         if not sw.gleiche(geschwenkt, abschnitt.schwenkung) or (
             einstieg and abschnitt.schwenkung is not None
@@ -2963,12 +3041,13 @@ def programm(
                 if zyklus and geschwenkt is not None:  # G69/CYCLE800(), hoch, Rundachsen auf 0
                     zeilen.extend(_zeilen(s.schwenken_aus))
                     zurueck, geschwenkt = geschwenkt, None
-                weg = _zum_wechselpunkt(s, info)
+                weg = zum_wechselpunkt()
                 zeilen.extend(weg)
                 z_oben = bool(weg) and _wechselpunkt_oben(s, info)
                 if zurueck is not None:
                     oben = _wechselpunkt_oben(s, info)
                     zeilen.extend(_schwenken_aus(s, zurueck, False, oben, info))
+                    zurueck_hoch = steht_oben or zurueck.hoehe is not None
                 if weg and s.laenge_wieder and werkzeug:
                     laenge_offen = _fuellen(s.laenge_wieder, t=int(werkzeug))
             # MB MAX and _FR 4 retract along the tool as it stands now: up only if that is along Z.
@@ -2976,6 +3055,12 @@ def programm(
             if geschwenkt is not None and abschnitt.schwenkung is None:
                 oben = _wechselpunkt_oben(s, info)
                 zeilen.extend(_schwenken_aus(s, geschwenkt, zyklus, oben, info))
+                # PLANE RESET … MB MAX zieht längs des Werkzeugs und schreibt keine Höhe: Am
+                # Schwenkkopf steht Z danach vielleicht neben dem Teil.
+                hoehe_steht = geschwenkt.hoehe is not None and not (
+                    zyklus and s.schwenken_aus_dreht
+                )
+                zurueck_hoch = steht_oben or hoehe_steht
             if abschnitt.schwenkung is not None:
                 umgekehrt = _rund_umdrehen(abschnitt, info)
                 rund = sw.text_rundachsen(
@@ -3095,12 +3180,14 @@ def programm(
         im_messstopp = bool(abschnitt.messstopp)  # … und sein Halt (M0): Tür auf und zu
         # An der Stirnseite der Drehmaschine rechnet das Programm die Bahn erst um (stirnseite):
         # dort nicht umstellen. Auf der Fräse gibt es diese Umrechnung nicht (info.stirn None).
-        erst_oben = (
-            gewechselt
-            and abschnitt.von_oben
-            and not info.drehmaschine
-            and not (abschnitt.stirn and info.stirn is not None)
+        # Ohne Wechsel ebenso, wo es vom Wechselpunkt kommt (Messstopp) oder tiefer weitergeht.
+        tiefer = bool(
+            ohne_ebene
+            and stand.get("Z") is not None
+            and z_anfang is not None
+            and z_anfang < stand["Z"] - 1e-6
         )
+        erst_oben = schlicht and (gewechselt or steht_oben or tiefer or zurueck_hoch)
         if zyklus and z_oben and not info.drehmaschine and not abschnitt.messstopp:
             # The same after the swivel cycle: X/Y still stand where the last operation ended, and
             # on a swivel table the clamping may be there now. Only where the tool stands along
@@ -3114,8 +3201,32 @@ def programm(
             # Nach jedem Werkzeugwechsel erst X/Y, dann Z – auch ohne Wechselpunkt an der Maschine
             # (GitHub-Issue 6, 2026-11-30: „Problem besteht weiterhin“ – seine Fräse hatte keinen).
             # Mit der Rundachse im Satz nur, wenn Z sicher ganz oben steht (_wechselpunkt_oben).
-            oben = _wechselpunkt_oben(s, info) or (geschwenkt_neu and z_oben)
-            befehle = _erst_ueber_den_punkt(befehle, oben=oben)
+            oben = steht_oben or (geschwenkt_neu and z_oben)
+            befehle = ug.across_then_down(befehle, top=oben)
+        elif ohne_ebene and stand.get("Z") is not None:
+            befehle = ug.up_then_across(befehle)
+        elif aussen and abschnitt.von_oben and not abschnitt.stirn and not abschnitt.messstopp:
+            befehle = ug.across_then_in(befehle)
+        auf_null = None  # (Stelle, Sätze): dort drehen die Rundachsen auf 0
+        nullen = {}
+        if schlicht and abschnitt.fest is None and abschnitt.befehle_tcpm is None:
+            # Ohne ihr Wort ist die Bearbeitung für Winkel 0 gerechnet – so fährt auch die Prüfung.
+            # Hinter einer Sprungmarke immer: Dort weiß niemand, wo die Achse steht.
+            for b in dreht:
+                if any(b in w for _n, w in befehle) or not befehle:
+                    continue
+                winkel = gedreht.get(b)
+                gerade = winkel is not None and abs(winkel - 360.0 * round(winkel / 360.0)) < 1e-6
+                if gerade and not einstieg:
+                    continue
+                if gerade:
+                    stand.pop(b, None)
+                nullen[b] = 360.0 * round((winkel or 0.0) / 360.0)
+            if nullen:
+                hoehen = [h for h in (z_anfang, dreh_z) if h is not None]
+                auf_null = ug.rotary_zero(
+                    befehle, nullen, max(hoehen, default=None), stand.get("Z"), steht_oben
+                )
         folge = befehle
         if boegen_fassbar(s, abschnitt, info) and not any(
             n.startswith("(" + ROHZEILE) for n, _p in befehle  # mit Radiuskorrektur: die Kontur
@@ -3123,6 +3234,9 @@ def programm(
             # Ketten kurzer Geraden in Bögen und längere Geraden gefasst (Haken „boegen“) – Stück
             # für Stück: Die Vorschau rechnet nur ihren Anfang.
             folge = bf.gefasst(befehle, stellen=stellen)
+        if auf_null is not None:
+            # Erst jetzt: Mit einem Wort der Rundachse darin fasste bogenfit keine Bögen.
+            folge = ug.put_in(folge, *auf_null)
         for name_, parameter in folge:
             if name_.startswith("("):
                 text_ = name_.strip("()")
@@ -3190,7 +3304,7 @@ def programm(
                 # Zum Messen an den Wechselpunkt (Spezifikation Strategien 12.4: an Manuels
                 # Siemens F_HOME) – ohne einen bleibt es beim Z hoch.
                 messstopp = False
-                weg = _zum_wechselpunkt(s, info)
+                weg = zum_wechselpunkt()
                 if weg:
                     zurueck = None
                     if s.schwenken_aus_zuerst and zyklus and geschwenkt is not None:
@@ -3391,6 +3505,10 @@ def programm(
                 # Drehmaschine im ersten Satz – dort zählt die Korrektur auch in X.
                 woerter.append(laenge_offen)
                 laenge_offen = ""
+            if "Z" in parameter:
+                steht_oben = False
+            if "X" in parameter:
+                aussen = False
             weg = _weg(stand, parameter) if bewegung else 0.0
             if achse and bewegung and s.spindel_achse_f_mit and hobeln is None:
                 if "F" in parameter and float(parameter["F"]) > 0.0:
@@ -3473,6 +3591,7 @@ def programm(
                     vorher = davor.get(adresse)
                     if (
                         vorher is not None
+                        and adresse not in rund_offen
                         and abs(wert - vorher) < 180.0
                         and _modulo_zahl(wert, stellen) == _modulo_zahl(vorher, stellen)
                     ):
@@ -3481,6 +3600,7 @@ def programm(
                         # Stelle hieße sonst, gelesen wie eine Steuerung, eine ganze Umdrehung.
                         continue
                     ort[adresse] = None
+                    rund_offen.discard(adresse)
                     woerter.append(
                         _modulo_wort(
                             s, _adresse(s, adresse, info), wert, davor.get(adresse), stellen
@@ -3601,6 +3721,7 @@ def programm(
         gedreht.update(
             {b: stand[b] for b in ROTATION if b in stand and any(b in w for _n, w in befehle)}
         )
+        gedreht.update(nullen)
         if abschnitt.schwenkung is not None:
             gedreht = {}  # the tilting cycle turned the axes back
         for buchstabe in getattr(abschnitt.fest, "rund", None) or ():
@@ -3618,13 +3739,13 @@ def programm(
     if s.schwenken_aus_zuerst and zyklus and geschwenkt is not None:
         zeilen.extend(_zeilen(s.schwenken_aus))  # Fanuc G69 vor G53
         zurueck, geschwenkt = geschwenkt, None
-    if werkzeug is not None:
-        zeilen.extend(_zum_wechselpunkt(s, info))
+    if eingewechselt:
+        zeilen.extend(zum_wechselpunkt())
     if zurueck is not None:  # die Rundachsen oben auf 0
-        oben = werkzeug is not None and _wechselpunkt_oben(s, info)
+        oben = eingewechselt and _wechselpunkt_oben(s, info)
         zeilen.extend(_schwenken_aus(s, zurueck, False, oben, info))
     if geschwenkt is not None:
-        oben = werkzeug is not None and _wechselpunkt_oben(s, info)
+        oben = eingewechselt and _wechselpunkt_oben(s, info)
         zeilen.extend(_schwenken_aus(s, geschwenkt, zyklus, oben, info))
     if c_an and s.c_aus:
         zeilen.extend(_zeilen(_fuellen(s.c_aus, h=_haupt(info))))
@@ -4049,10 +4170,60 @@ def _ohne_y(info):
     )
 
 
-def _zum_wechselpunkt(s, info):
+def _zum_wechselpunkt(s, info, mindestens=None):
     if not s.wechselpunkt:
         return []
-    return _wechselpunkt_saetze(s, info)
+    return _wechselpunkt_saetze(s, info, mindestens)
+
+
+def _braucht_z(s, info):
+    """Fährt die Fräse mit eigenen Achswerten zum Wechselpunkt? Dann nur mit Z: Ohne ginge es auf
+    der Höhe der Bearbeitung quer."""
+    vorlage = s.wechselpunkt_wks if info.wechsel_wks else s.wechselpunkt_mks
+    return bool(s.wechselpunkt and not info.drehmaschine and "{achsen}" in (vorlage or ""))
+
+
+def _wechselpunkt_mit_z(s, info):
+    """Zieht der Weg zum Wechselpunkt an der Fräse Z hoch?"""
+    return _wechselpunkt_oben(s, info) or (_braucht_z(s, info) and "Z" in info.wechselpunkt)
+
+
+def _wechsel_z(info, mindestens=None):
+    """Z des Wechselpunkts in WKS – nie tiefer als `mindestens`: Er zählt vom Nullpunkt, und liegt
+    der unten am Teil, kann er mitten darin liegen."""
+    z = float(info.wechselpunkt["Z"])
+    return z if mindestens is None else max(z, float(mindestens))
+
+
+def _laenger(davor, danach):
+    """Um so viel (mm) reicht das neue Werkzeug weiter hinunter – 0, wo eine Länge fehlt."""
+    alt, neu = (float((m or {}).get("nase") or 0.0) for m in (davor, danach))
+    return max(neu - alt, 0.0) if alt and neu else 0.0
+
+
+ANFANG_SAETZE = 500  # so weit vorn steht das erste Wort der Rundachse einer Bahn
+
+
+def _rundachsen_im_programm(abschnitte, s, info):
+    """({Buchstaben}, Höhe) – die Rundachsen, die Bearbeitungen dieses Programms an einer Fräse
+    selbst fahren (nicht die geschwenkten Ebenen), und die größte sichere Höhe dieser Bahnen: Dort
+    dreht sich das Teil frei unter dem Werkzeug."""
+    if info.drehmaschine or not s.rundachsen:
+        return (), None
+    buchstaben, hoehen = set(), []
+    for a in abschnitte:
+        if a.schwenkung is not None or a.fest is not None or a.unter_trafo:
+            continue
+        befehle = [_befehl(b) for b in a.befehle[:ANFANG_SAETZE]]
+        eigene = {b for _n, w in befehle for b in ROTATION if b in w}
+        if not eigene:
+            continue
+        buchstaben |= eigene
+        z = ug.entry_height(befehle)
+        if z is not None:
+            unten = a.mantel if a.mantel is not None and vierte_achse(info) else 0.0
+            hoehen.append(z - float(unten))
+    return tuple(sorted(buchstaben)), max(hoehen, default=None)
 
 
 def _wechselpunkt_oben(s, info):
@@ -4088,57 +4259,7 @@ def _laengs_z(schwenkung):
     return schwenkung.gesamt().richtung((0.0, 0.0, 1.0))[2] > 0
 
 
-def _erst_ueber_den_punkt(befehle, oben=True):
-    """Die Befehle einer 4-Achs-Operation, die vom Wechselpunkt oben kommt: Beginnt sie mit
-    „G0 Z…“ allein und dann dem Eilgang an ihren ersten Punkt, fährt der erste Satz stattdessen
-    X, Y und die Rundachse dorthin – Z bleibt oben –, der zweite dann Z hinunter (ohne die
-    Rundachse, die schon steht). So fährt auch abfahren() vom Wechselpunkt an. Das „G0 Z“ der
-    Bahn ging sonst an der Stelle hinunter, an der die Spindel beim Wechsel stand: An der
-    3-Achs-Fräse mit 4. Achse ragen Futter (Z 80 über der Achse), Teilapparat (85) und Reitstock
-    (45) über die sichere Höhe der Bahn (Achse + Radius + 2, am Rohr Ø 40 Z 22; Zweifler
-    2026-11-14)."""
-    bewegt = [i for i, (name, _w) in enumerate(befehle) if name.upper() in BEWEGUNG]
-    if len(bewegt) < 2:
-        return befehle
-    i, j = bewegt[:2]
-    (name_i, werte_i), (name_j, werte_j) = befehle[i], befehle[j]
-    if name_i.upper() not in ("G0", "G00") or name_j.upper() not in ("G0", "G00"):
-        return befehle
-    if "Z" not in werte_i or not set(werte_i) <= {"Z", "F"}:
-        return befehle
-    if (
-        "Z" not in werte_j
-        and set(werte_j) & {"X", "Y"}
-        and (oben or not set(werte_j) & set(ROTATION))
-    ):
-        # Die Bahnen der Fräse (bahn.befehle): „G0 Z“ und dann „G0 X Y“ auf dieser Höhe – nach dem
-        # Werkzeugwechsel andersherum: erst hinüber, dann hinab (GitHub-Issue 6: mit Z auf 3 mm
-        # über dem Teil ging es sonst quer über Spannmittel und Messeinrichtung). Das gilt auch
-        # ohne Wechselpunkt (`oben` False): Der Wechsel lässt die Spindel oben stehen, und so
-        # schreibt es jedes CAM – „T M6“, „G0 X Y“, „G43 H Z“.
-        return [
-            *befehle[:i],
-            (name_j, dict(werte_j)),
-            *befehle[i + 1 : j],
-            (name_i, dict(werte_i)),
-            *befehle[j + 1 :],
-        ]
-    if not oben or "Z" not in werte_j or not set(werte_j) & {"X", "Y"}:
-        return befehle
-    ueber = {b: w for b, w in werte_j.items() if b not in ("Z", "F")}
-    # Die Rundachse steht danach schon: im Satz hinunter nicht noch einmal (ein A-Wort je Satz der
-    # Bahn, wie test_vierachs_a_achse es zählt).
-    hinunter = {b: w for b, w in werte_j.items() if b not in ROTATION}
-    return [
-        *befehle[:i],
-        (name_i, ueber),
-        *befehle[i + 1 : j],
-        (name_j, hinunter),
-        *befehle[j + 1 :],
-    ]
-
-
-def _wechselpunkt_saetze(s, info):
+def _wechselpunkt_saetze(s, info, mindestens=None):
     """Die Sätze zum Wechselpunkt: zuerst die Achse, die das Werkzeug wegzieht (an der
     Drehmaschine X, sonst Z), dann die anderen – leer ohne Wechselpunkt oder Befehl. Ein Befehl
     ohne {achsen} kennt den Punkt selbst – etwa ShopTurns Zyklus F_HOME, der zum
@@ -4149,7 +4270,7 @@ def _wechselpunkt_saetze(s, info):
         return []
     if "{achsen}" not in vorlage:
         return _zeilen(vorlage) if info.name else []
-    if not info.wechselpunkt:
+    if not info.wechselpunkt or (_braucht_z(s, info) and "Z" not in info.wechselpunkt):
         return []
     zuerst = "X" if info.drehmaschine else "Z"
 
@@ -4157,6 +4278,8 @@ def _wechselpunkt_saetze(s, info):
         ergebnis = []
         for b in buchstaben:
             wert = float(info.wechselpunkt[b])
+            if b == "Z" and info.wechsel_wks and not info.drehmaschine:
+                wert = _wechsel_z(info, mindestens)
             if b == "X" and info.drehmaschine and info.x_durchmesser:
                 wert *= 2.0
             ergebnis.append(_wort(s, b, _zahl(wert)))

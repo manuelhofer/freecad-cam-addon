@@ -12,6 +12,41 @@ patch_naming:
 
 # Verlauf (LOG/ARCHIV)
 
+## P-2026-12-27-01 Programm: Der Weg von einer Bearbeitung zur nächsten ist sicher (0.477.2)
+
+Manuel, 2026-12-27, zu „Die Übergänge zwischen zwei Bearbeitungen prüft das Addon noch nicht“: „ja wichtiges
+thema .. verketten ... das muss perfektioniert werden .. generell auch werkzeugwechsel wege usw das da
+nichts kaputt geht“. Acht Helfer haben gesucht, je ein Zweifler hat nachgerechnet. Dieser Patch behebt, was
+im geschriebenen Programm gefährlich war; die Prüfung auf der Maschine folgt.
+
+Was es bewirkt (Regeln: spezifikation_steuerung.md, 38; Code: neues Modul uebergang.py):
+
+1. Rundachse: Nach einer Rundum-Bearbeitung blieb A irgendwo stehen, eine Querbohrung danach kam 106°
+   verdreht. Jetzt dreht das Programm vorher auf 0 (das nächste Vielfache von 360°).
+2. Ohne Wechselpunkt fuhr es nach dem Wechselsatz auf der alten, tieferen Höhe quer. Jetzt vorher hoch, bei
+   einem längeren Werkzeug um den Unterschied höher, und ein Hinweis.
+3. Nach Messstopp, bei Waterline, PlanarSurface, Gewindebohren und eigenen Bahnen ging es vom Wechselpunkt
+   erst hinunter, dann quer. Jetzt immer erst hinüber.
+4. Wechselpunkt nur aus X/Y: Es ging auf Arbeitshöhe quer. Jetzt nicht mehr, mit Hinweis. Wechselpunkt in
+   WKS: nicht mehr vor dem ersten Werkzeug und nie tiefer als die höchste sichere Höhe.
+5. Drehmaschine: Vom Wechselpunkt erst Z, dann X hinein – vorher fuhr X an der alten Stelle neben dem Futter
+   hinein. Beim Messstopp an der Stirn schaltet es kein TRANSMIT mehr ein.
+6. Heidenhain-Taster: erst über das Merkmal, dann hinab. Siemens: D1 auch beim selben Werkzeug.
+7. Hinter einer Sprungmarke fehlte das Wort einer Endlosachse, wenn sie laut Programm schon richtig stand.
+
+Vorher / jetzt, Übergänge mit falschem Weg: 2044 von 3600 / 0 von 3600 (test_uebergang).
+
+Geprüft (Wochen-Build): test_uebergang (am alten Stand rot), _postprozessor, _postprozessor_nachfahren,
+_postprozessor_grbl, _programm_pruefen, _programmkopf, _messen, _schwenken, _vierachs_a_achse,
+_vierachs_vierte_achse, _vierachs_geschwenkt, _stirnseite, _hobeln_drehmaschine, _ebenen_auslassen, _mpr,
+_einrichtblatt, _simultan_nc, _simultan_gesamt, _simultan_folge, _simultan_bereiche, _hilfe, _sprache: grün.
+In der stabilen Version (FreeCAD 27.1.0): test_uebergang, _postprozessor, _schwenken grün.
+Geändert mit Absicht: Referenz freiform_simultan_nc.json (genau ein Satz mehr: beide Rundachsen auf 0 vor
+dem Schruppen); test_schwenken erwartet an Siemens nach der geschriebenen Schwenkhöhe erst X/Y.
+Aufgefallen: kuppel_simultan_gesamt.json passt ohne Rechenkern schon am Stand davor nicht mehr zum
+Wochen-Build. Mit Rechenkern ist die Prüfung grün.
+Nicht geprüft: an einer echten Steuerung, Windows.
+
 ## P-2026-12-26-130 Halter im stehenden Rohteil: Winkelkopf ohne Absturz, Ausspannung stimmt, Spindelnase und knapper Schaft zählen mit (0.477.1)
 
 Alle fünf Beanstandungen der Durchsicht von fb0571c1 stimmten. Behoben:

@@ -1166,3 +1166,36 @@ Kühlart ein M-Befehl einstellbar sein und die Standard-M-Befehle, die es so gib
   einer Marke einsteigt, findet dort denselben Winkel – die Achse dreht vom Stand der Maschine
   dorthin.
 - **Geprüft:** `test_postprozessor`, `test_postprozessor_nachfahren`.
+
+## 38. Der Weg von einer Bearbeitung zur nächsten (P-2026-12-27-01)
+
+Manuel, 2026-12-27: „Übergänge … verketten ... das muss perfektioniert werden .. generell auch
+werkzeugwechsel wege usw das da nichts kaputt geht“. Die Regeln stehen an einer Stelle,
+`camaddon/uebergang.py` – ohne FreeCAD, für das Programm und für „Auf der Maschine prüfen“.
+
+An der Fräse, Werkzeug längs Z:
+
+- **Quer nur auf der höheren der beiden Höhen** – dort, wo die letzte Bearbeitung endete, oder dort, wo
+  die nächste beginnt. Geht es höher weiter: erst Z, dann X/Y. Geht es tiefer weiter: erst X/Y, dann Z.
+  X, Y und Z zusammen in einem Eilgang teilt das Programm.
+- **Vom Wechselpunkt oben immer erst X/Y, dann Z** – nach dem Werkzeugwechsel wie nach dem Messstopp, auch
+  bei Waterline, PlanarSurface, Gewindebohren und einer Bahn, die mit einem Bohrzyklus anfängt.
+- **Ohne Wechselpunkt mit Z** fährt das Programm vor dem Wechselsatz auf diese Höhe. Steht das neue Werkzeug
+  weiter heraus, um den Unterschied höher. Ein Hinweis sagt, dass die Maschine keinen Wechselpunkt hat.
+- **Ein Wechselpunkt nur aus X und Y** wird an der Fräse nicht angefahren (es ginge auf Arbeitshöhe quer) –
+  mit Hinweis.
+- **Ein Wechselpunkt in WKS** liegt nie tiefer als die höchste sichere Höhe des Programms. Vor dem ersten
+  Werkzeug entfällt er: Dort gilt noch keine Werkzeuglänge.
+- **Rundachse:** Eine Bearbeitung ohne eigenes Wort für sie ist für Winkel 0 gerechnet. Kommt die Achse im
+  Programm vor, stellt es sie davor auf das nächste Vielfache von 360°, auf einer Höhe, auf der sich das
+  Teil frei dreht. Hinter einer Sprungmarke steht das erste Wort jeder Rundachse immer.
+- **Aus einer Ebene zurück:** erst X/Y nur, wenn Z sicher oben steht (Wechselpunkt oder geschriebene
+  Schwenkhöhe). PLANE RESET … MB MAX an einem Schwenkkopf zählt nicht dazu.
+- **Siemens, dasselbe Werkzeug noch einmal:** D1 steht im ersten Satz mit Z (der Wechselpunkt fährt mit D0).
+- **Heidenhain, Taster:** erst über das Merkmal, dann hinab auf die sichere Höhe.
+
+An der Drehmaschine: Vom Wechselpunkt außen erst Z, Y und C, dann X hinein. Der Messstopp schaltet kein
+TRANSMIT ein.
+
+**Geprüft:** `test_uebergang` liest das fertige Programm Satz für Satz: 3600 Übergänge (fünf Steuerungen,
+mit und ohne Sprungmarken, fünf Arten Wechselpunkt, dasselbe und neues Werkzeug, Messstopp).

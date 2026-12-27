@@ -189,7 +189,7 @@ def eilgaenge_job(abschnitte, info):
     """[(X, Y, Z, A, B, C)] der Eilgänge im Job, die etwas fahren – ohne den Zug nach oben nach
     einem Messstopp (dort fährt der Postprozessor zum Wechselpunkt) und ohne das „G0 Z“ allein am
     Anfang einer Operation, die von oben kommt: Nach einem Werkzeugwechsel fährt das Programm
-    erst X/Y, dann Z (postprozessor._erst_ueber_den_punkt, GitHub-Issue 6) – Z an der alten
+    erst X/Y, dann Z (uebergang.across_then_down, GitHub-Issue 6) – Z an der alten
     Stelle gibt es dann nicht."""
     aus = []
     pos = {"X": None, "Y": None, "Z": None}

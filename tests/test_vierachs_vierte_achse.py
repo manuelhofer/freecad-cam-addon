@@ -18,7 +18,7 @@
 #
 # Nacharbeit nach dem Zweifler (2026-11-14):
 # - Anfahrt: Nach „T1 M6“ fährt das Programm oben über den ersten Punkt und erst dann Z hinunter
-#   (postprozessor._erst_ueber_den_punkt) – aus einer Startstellung über Reitstock oder Futter
+#   (uebergang.across_then_down) – aus einer Startstellung über Reitstock oder Futter
 #   geht der erste Eilgang nicht hinein (Gegenprobe: die Bahn selbst, Z zuerst, ginge hinein); das
 #   Abfahren beginnt am Wechselpunkt oben.
 # - Rest vorn: Die Welle wird bis an ihre Stirn gefräst wie in der Mitte (bis 0.377 blieben dort

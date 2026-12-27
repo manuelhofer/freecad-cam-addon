@@ -648,8 +648,8 @@ def abfahrt_schritte(pruefung, job, nullpunkt_des_jobs=None, bibliothek=None):
             anflug = True
         elif nummer == 0 and fraese and _von_oben(op, geschwenkt, wechsel_wks, wechsel, zuerst):
             # Eine 4-Achs-Operation zuerst: Das Programm fährt vor dem ersten Wechsel zum
-            # Wechselpunkt und kommt von dort oben an den ersten Punkt (postprozessor.
-            # _erst_ueber_den_punkt) – so auch hier, damit die Kollision das Hinunterfahren sieht.
+            # Wechselpunkt und kommt von dort oben an den ersten Punkt (
+            # uebergang.across_then_down) – so auch hier, damit die Kollision das Hinunterfahren sieht.
             anfahren(wechsel, nummer, WECHSEL)
             anflug, anflug_von = True, WECHSEL
         if ms.ist_messstopp(op) and vorher is not None:
@@ -973,7 +973,7 @@ def _wechsel_ziel(mks, wks, vorher, davor, index):
 
 def _von_oben(op, geschwenkt, wechsel_wks, wechsel, zuerst):
     """Kommt `op` als erste Operation vom Wechselpunkt oben (abfahrt)? Wie im Programm
-    (postprozessor._erst_ueber_den_punkt): eine 4-Achs-Operation ohne Schwenken, der Wechselpunkt
+    (uebergang.across_then_down): eine 4-Achs-Operation ohne Schwenken, der Wechselpunkt
     in MKS mit der Achse, die wegzieht (an der Fräse Z). Andere Operationen beginnen wie bisher an
     ihrem ersten Punkt – ihr Programm fährt Z zuerst."""
     from . import vierachs_operation as vo

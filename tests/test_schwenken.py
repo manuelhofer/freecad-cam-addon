@@ -740,7 +740,7 @@ for kennung in ("siemens", "heidenhain"):
 # am Kopf bei B90 waagerecht, Z steht danach neben dem Teil. Heidenhain fährt dabei nicht zum
 # Wechselpunkt: am Kopf erst Z, am Tisch (Werkzeug längs Z) erst X/Y. Ebenso aus der Ebene des
 # Kopfs in eine, in der das Werkzeug wieder längs Z steht (gestellt, eine Maschine mit Kopf und
-# Tisch). Siemens steht am Wechselpunkt, sonst bleibt auch dort „erst Z“.
+# Tisch). Siemens steht am Wechselpunkt oder auf der geschriebenen Schwenkhöhe: erst X/Y.
 
 
 def weiter_nach(davor, danach, s_, info_):
@@ -771,7 +771,8 @@ for davor in am_kopf:
     wege = weiter_nach(davor, weiter, s_a, nur_oben)
     pruefe(wege == ["XY", "Z"], f"siemens, {davor.name} → Weiter vom Wechselpunkt: {wege}")
     wege = weiter_nach(davor, weiter, s_a, ohne_punkt)
-    pruefe(wege == ["Z", "XY"], f"siemens, {davor.name} → Weiter ohne Wechselpunkt: {wege}")
+    # Vor den Rundachsen steht dort „G0 Z<Schwenkhöhe>“: Z ist oben, also erst hinüber.
+    pruefe(wege == ["XY", "Z"], f"siemens, {davor.name} → Weiter ohne Wechselpunkt: {wege}")
 # Am Kopf dreht sich das Werkzeug: Nicht der Nullpunkt, die Werkzeuglänge steckt in den Punkten.
 nummer_k = int(op.ToolController.ToolNumber)
 lage_k = el.lage(kopf_m, {a.buchstabe: 30.0 for a in kopf_m.rundachsen})
